@@ -6145,15 +6145,16 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
   });
 
   it.each([
-    { cliParity: false, env: undefined, sourceHome: '/real/codex/home' },
-    { cliParity: true, env: undefined, sourceHome: '/real/codex/home' },
-    { cliParity: true, env: { CODEX_HOME: '/shell/home' }, sourceHome: '/shell/home' },
-  ])('stages from $sourceHome before spawn (Full CLI: $cliParity)', async ({ cliParity, env: runEnv, sourceHome }) => {
+    { cliParity: false, env: undefined, hostHome: '/real/codex/home', sourceHome: '/real/codex/home' },
+    { cliParity: true, env: undefined, hostHome: '/real/codex/home', sourceHome: '/real/codex/home' },
+    { cliParity: true, env: { CODEX_HOME: '/shell/home' }, hostHome: '/real/codex/home', sourceHome: '/real/codex/home' },
+    { cliParity: true, env: { CODEX_HOME: '/shell/home' }, hostHome: undefined, sourceHome: '/shell/home' },
+  ])('stages from $sourceHome before spawn (Full CLI: $cliParity)', async ({ cliParity, env: runEnv, hostHome, sourceHome }) => {
     const { mcpJsonInjection, mkdtempCalls, readCalls, writeCalls } = createCodexHomeFsSpies({
       existingConfigToml: '[sandbox]\nmode = "workspace-write"\n',
     });
     const def = createFakeDef({ id: 'codex', externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection, hostEnv: { CODEX_HOME: '/real/codex/home' } });
+    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection, hostEnv: { CODEX_HOME: hostHome } });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'codex', prompt: 'hi', cwd: '/work', ...(runEnv ? { env: runEnv } : {}) }, cliParity
       ? { cliParity, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: true } }

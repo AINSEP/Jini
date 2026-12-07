@@ -52,15 +52,17 @@ async function refuseUnstageableOrSkip({ input, mcpHome, deps }: { input: { read
     message: `AgentExecutor: disabling personal configuration requires run-scoped ${mcpHome.envVar} staging.` });
 }
 
-function resolveStagingHostEnv({ hostEnv }: Pick<HomeDeps, 'hostEnv'>, { cliParityEnv }: RunHomeOptions = {}): NodeJS.ProcessEnv {
+function resolveStagingHostEnv({ hostEnv, envVar }: Pick<HomeDeps, 'hostEnv'> & Pick<HomeSlot, 'envVar'>, { cliParityEnv }: RunHomeOptions = {}): NodeJS.ProcessEnv {
   // Full CLI prefers a nonblank login-shell override before falling back to the host env.
-  const cliParityHome = cliParityEnv?.CODEX_HOME;
-  return cliParityHome?.trim() ? { ...hostEnv, CODEX_HOME: cliParityHome } : hostEnv;
+  // Staging is different: use the shell only if the host did not select the native login source.
+  if (hostEnv[envVar]?.trim()) return hostEnv;
+  const cliParityHome = cliParityEnv?.[envVar];
+  return cliParityHome?.trim() ? { ...hostEnv, [envVar]: cliParityHome } : hostEnv;
 }
 
 /** Stages through the slot; a rejection or a refusal releases every earlier staged resource before the run fails. */
 async function stageRunHome({ input, stage, mcpHome, mcpJsonInjection, deps }: { input: { readonly runId: string; readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly def: RuntimeAgentDef }; stage: Stage; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions | undefined; deps: HomeDeps }, optional: RunHomeOptions = {}): Promise<PreparedRunHome | null> {
-  const hostEnv = resolveStagingHostEnv({ hostEnv: deps.hostEnv }, optional);
+  const hostEnv = resolveStagingHostEnv({ hostEnv: deps.hostEnv, envVar: mcpHome.envVar }, optional);
   let staged: Awaited<ReturnType<HomeSlot['stage']>>;
   try {
     staged = await stage({

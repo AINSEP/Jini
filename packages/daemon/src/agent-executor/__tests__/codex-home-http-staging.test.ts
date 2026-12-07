@@ -33,7 +33,7 @@ it.each(['stdio', 'http'] as const)('host-owned %s bridge staging keeps locked n
   expect(removed).toBe(true);
 });
 
-it('HTTP configuration preserves MCP isolation and native state links', async () => {
+it('HTTP configuration isolates MCP and operator rollouts while linking native auth', async () => {
   const source = await mkdtemp(join(tmpdir(), 'codex-source-'));
   await mkdir(join(source, 'sessions'));
   await writeFile(join(source, 'sessions', 'native.jsonl'), 'native session');
@@ -50,7 +50,7 @@ it('HTTP configuration preserves MCP isolation and native state links', async ()
     expect(config.projects).toBeUndefined();
     expect(config.model).toBe('personal');
     expect(config.mcp_servers).toEqual({ jini: { url: 'http://127.0.0.1:1234/mcp', tool_timeout_sec: 400, http_headers: { Authorization: 'Bearer endpoint' } } });
-    expect(await readFile(join(staged!.path, 'sessions', 'native.jsonl'), 'utf8')).toBe('native session');
+    await expect(access(join(staged!.path, 'sessions', 'native.jsonl'))).rejects.toMatchObject({ code: 'ENOENT' });
     await writeFile(join(source, 'auth.json'), 'rotated login');
     expect(await readFile(join(staged!.path, 'auth.json'), 'utf8')).toBe('rotated login');
     await staged!.cleanup();

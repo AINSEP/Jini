@@ -134,7 +134,8 @@ function assembleAgentRuntimeBindings({ runtime, store }: { runtime: NativeAgent
 /** Bind a native runtime to the launcher's port shape. Every member forwards its arguments unchanged except where a
  * comment above says what the binding adds. @example createAgentRuntimeBindings({ runtime }) satisfies AgentRuntimePort */
 export function createAgentRuntimeBindings({ runtime }: { runtime: NativeAgentRuntime }, { codexSessionStoreDir }: {
-  /** App-private root for Codex rollouts, SQLite and run-home aliases. Omit to keep using native state. */
+  /* Previous behavior: App-private root for Codex rollouts, SQLite and run-home aliases. Omit to keep using native state. */
+  /** App-private root for Codex rollouts, SQLite and run-home aliases. Without a root, staged homes have scratch-only rollouts. */
   codexSessionStoreDir?: string;
 } = {}): ReturnType<typeof assembleAgentRuntimeBindings> {
   const profile = runtime.codex.profileState;

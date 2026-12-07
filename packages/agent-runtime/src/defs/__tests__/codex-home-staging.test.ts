@@ -12,11 +12,14 @@ const jini = { command: 'host-bridge', args: ['serve'], env: { JINI_RUN_ID: 'blu
 const read = ({ path }: { path: string }) => readFile(path, 'utf8');
 const write = ({ path, content }: { path: string; content: string }) => writeFile(path, content, 'utf8');
 
-it.each([true, false])('keeps native login and sessions across scratch cleanup (inherit user settings: %s)', async userSettings => {
+it.each([true, false])('keeps native login but never links operator sessions without an app store (inherit user settings: %s)', async userSettings => {
   const source = await mkdtemp(join(tmpdir(), 'codex-home-source-'));
   try {
     await writeFile(join(source, 'config.toml'), original);
     await writeFile(join(source, 'auth.json'), '{"refresh":"old"}');
+    await mkdir(join(source, 'sessions'));
+    await mkdir(join(source, 'archived_sessions'));
+    await writeFile(join(source, 'sessions', 'operator.jsonl'), 'operator only');
     await mkdir(join(source, 'skills'));
     await writeFile(join(source, 'skills', 'operator.md'), 'local only');
     const result = await stageCodexHome({
@@ -30,6 +33,9 @@ it.each([true, false])('keeps native login and sessions across scratch cleanup (
       expect((await readdir(home.path)).sort()).toEqual([
         'archived_sessions', 'auth.json', 'config.toml', 'sessions', ...(userSettings ? ['skills'] : []),
       ]);
+      expect((await lstat(join(home.path, 'sessions'))).isSymbolicLink()).toBe(false);
+      expect((await lstat(join(home.path, 'archived_sessions'))).isSymbolicLink()).toBe(false);
+      expect(await readdir(join(home.path, 'sessions'))).toEqual([]);
       const doc = parse(await readFile(join(home.path, 'config.toml'), 'utf8'));
       expect(doc.model).toBe(userSettings ? 'operator-model' : undefined);
       expect(doc.mcp_servers).toMatchObject({
@@ -44,8 +50,8 @@ it.each([true, false])('keeps native login and sessions across scratch cleanup (
     }
     await expect(readdir(home.path)).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await readFile(join(source, 'auth.json'), 'utf8')).toBe('{"refresh":"new"}');
-    expect(await readFile(join(source, 'sessions', 'rollout.jsonl'), 'utf8')).toBe('{"session":"active"}');
-    expect(await readFile(join(source, 'archived_sessions', 'old.jsonl'), 'utf8')).toBe('{"session":"archived"}');
+    expect(await readdir(join(source, 'sessions'))).toEqual(['operator.jsonl']);
+    expect(await readdir(join(source, 'archived_sessions'))).toEqual([]);
     expect(await readFile(join(source, 'config.toml'), 'utf8')).toBe(original);
   } finally {
     await rm(source, { recursive: true, force: true });
