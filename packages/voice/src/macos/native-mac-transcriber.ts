@@ -1,7 +1,8 @@
 /**
- * Node-native binding of `../../speech/macos`'s on-device recognizer: the real `fs`,
- * `execFile`, temp-file naming and the published Swift helper source, with the host's helper binary
- * path, error wording and temp-file prefix injected.
+ * Node-native binding of the local on-device recognizer (`./mac-on-device-transcriber.js`):
+ * the real `fs`, `execFile`, temp-file naming and the published Swift helper source
+ * (`./speech-helper.swift`), with the host's helper binary path, error wording and temp-file prefix
+ * injected.
  *
  * **Zero downloaded model data.** The helper links `Speech`/`SFSpeechRecognizer` against the
  * speech models macOS ships with the OS; nothing is fetched at install or first run. whisper.cpp

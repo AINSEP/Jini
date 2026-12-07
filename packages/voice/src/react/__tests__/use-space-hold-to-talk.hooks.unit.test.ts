@@ -123,6 +123,41 @@ describe("useSpaceHoldToTalk", () => {
     expect(onRelease).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["stable", "inline"])("rebinds to a different textarea (%s resolver)", (kind) => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const next = document.createElement("textarea");
+    document.body.append(next);
+    const anchorRef = { current: anchor };
+    const onEngage = vi.fn();
+    const onRelease = vi.fn();
+    const onCancel = vi.fn();
+    let current = textarea;
+    const resolveCurrent = () => current;
+    const { rerender } = renderHook(({ target }) => useSpaceHoldToTalk(
+      { anchorRef, enabled: true, onEngage, onRelease, onCancel },
+      { resolveTextarea: kind === "stable" ? resolveCurrent : () => target },
+    ), { initialProps: { target: textarea } });
+
+    pressSpace(textarea);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).toHaveBeenCalledTimes(1);
+
+    current = next;
+    rerender({ target: next });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    releaseSpace(textarea);
+    pressSpace(textarea);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onRelease).not.toHaveBeenCalled();
+    expect(onEngage).toHaveBeenCalledTimes(1);
+
+    pressSpace(next);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).toHaveBeenCalledTimes(2);
+    releaseSpace(next);
+    expect(onRelease).toHaveBeenCalledTimes(1);
+  });
+
   it("binds nothing when voice input is unavailable — space stays an ordinary character", () => {
     const { anchor, textarea } = mountComposerLikeDom();
     const onEngage = vi.fn();
