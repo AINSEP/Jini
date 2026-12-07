@@ -136,18 +136,45 @@ describe("PCM session cancellation", () => {
     expect(f.transcribe).not.toHaveBeenCalled();
   });
 
-  it("stops a stream granted after cancellation without constructing an audio graph", async () => {
+  it.each(["cancel", "stop"] as const)("rejects a pending start and stops a late grant after %s", async (action) => {
     const f = setup();
     let grant!: (stream: typeof f.stream) => void;
     f.getUserMedia.mockImplementationOnce(() => new Promise(resolve => { grant = resolve; }));
-    const pending = f.capture.start();
-    await f.capture.cancel();
+    const pending = expect(f.capture.start()).rejects.toMatchObject({ code: "capture-cancelled" });
+    if (action === "cancel") await f.capture.cancel();
+    else await expect(f.capture.stopAndTranscribe()).rejects.toMatchObject({ code: "capture-cancelled" });
     grant(f.stream);
     await pending;
 
     for (const track of f.tracks) expect(track.stop).toHaveBeenCalledTimes(1);
     expect(f.context.createMediaStreamSource).not.toHaveBeenCalled();
     expect(f.transcribe).not.toHaveBeenCalled();
+  });
+
+  it("keeps a discarded start cancelled when the permission request rejects later", async () => {
+    const f = setup();
+    let deny!: (error: Error) => void;
+    f.getUserMedia.mockImplementationOnce(() => new Promise((_resolve, reject) => { deny = reject; }));
+    const pending = expect(f.capture.start()).rejects.toMatchObject({ code: "capture-cancelled" });
+    await f.capture.cancel();
+    deny(new Error("permission denied after cancellation"));
+    await pending;
+    expect(f.context.createMediaStreamSource).not.toHaveBeenCalled();
+  });
+
+  it("ignores audio callbacks queued before stop", async () => {
+    const f = setup();
+    await f.capture.start();
+    const queued = f.processor.onaudioprocess!;
+    queued({ inputBuffer: { getChannelData: () => new Float32Array([1]) } });
+
+    const result = f.capture.stopAndTranscribe();
+    const getChannelData = vi.fn(() => new Float32Array([2]));
+    queued({ inputBuffer: { getChannelData } });
+    await result;
+
+    expect(getChannelData).not.toHaveBeenCalled();
+    expect(f.transcribe).toHaveBeenCalledExactlyOnceWith({ samples: new Float32Array([1]), sampleRate: 48000 });
   });
 });
 
