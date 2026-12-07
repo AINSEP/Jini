@@ -56,3 +56,40 @@ function parseOverride(
   if (/^\d+$/.test(value)) return Number(value);
   return value;
 }
+
+export interface TrustedOriginPolicy {
+  readonly listenerOrigin: string;
+  readonly publicOrigin?: string;
+  readonly publicRoute?: (required: { method: string; path: string }) => boolean;
+}
+
+export interface TrustedOriginRequest {
+  readonly host?: string | readonly string[];
+  readonly origin?: string | readonly string[];
+  readonly method: string;
+  readonly path: string;
+}
+
+function configuredOrigin(value: string | undefined): URL | null {
+  if (!value || !/^https?:\/\/[^\s/@?#\\,]+\/?$/i.test(value)) return null;
+  return URL.parse(value);
+}
+
+function matchesOrigin({ host, origin }: TrustedOriginRequest, expected: URL): boolean {
+  if (typeof host !== 'string' || host.toLowerCase() !== expected.host) return false;
+  return origin === undefined || (typeof origin === 'string' && origin.toLowerCase() === expected.origin);
+}
+
+/** Trust the direct Host, never proxy hints. Only allow the public authority on routes explicitly admitted by the host. */
+export function isTrustedOrigin(
+  request: TrustedOriginRequest,
+  { listenerOrigin, publicOrigin, publicRoute }: TrustedOriginPolicy,
+): boolean {
+  // Compare the wire authority instead of parsing it: URL parsing accepts alternative loopback
+  // spellings and silently discards delimiters that should not grant the listener's authority.
+  const listener = configuredOrigin(listenerOrigin);
+  if (listener && matchesOrigin(request, listener)) return true;
+  const published = configuredOrigin(publicOrigin);
+  if (!published || !matchesOrigin(request, published)) return false;
+  return publicRoute?.({ method: request.method, path: request.path }) === true;
+}

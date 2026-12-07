@@ -52,73 +52,27 @@
  * only ever supplies a plain version string), and inventing that plumbing is a host-level decision
  * out of this file's scope, not something to paper over with an unused type change here.
  */
-import { createApiError } from '@jini-ai/protocol';
-import { defineJsonRoute, err, ok } from '@jini-ai/core/contracts/server';
+import { defineLivenessRoute, defineReadinessRoute, defineVersionRoute, type HealthHttpDeps } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
-export interface HealthReadinessResult {
-  readonly ok: boolean;
-  readonly checks: Record<string, boolean>;
-}
+export type { HealthHttpDeps, HealthReadinessResult, LivenessResponse, ReadinessResponse, VersionResponse } from '@jini-ai/core/contracts/server';
 
-export interface HealthHttpDeps {
-  /** Resolves the running build's version string. May be sync or async, matching `daemon-status.ts#DaemonStatusDeps.getVersion`. */
-  readonly getVersion: () => Promise<string> | string;
-  /** Host-owned readiness probe (e.g. "is the sqlite handle healthy and is the process not mid-shutdown"). Defaults to always-ready (`{ok: true, checks: {}}`) — a host with nothing worth checking gets a working route with no wiring required. */
-  readonly checkReadiness?: () => Promise<HealthReadinessResult>;
-}
+/**
+ * Compatibility notes from the original probe type declarations.
+ * Resolves the running build's version string. May be sync or async, matching `daemon-status.ts#DaemonStatusDeps.getVersion`.
+ * The running build's version string. Matches OD's real `/api/health` — see module doc.
+ * Mirrors `ok` — OD's real `/api/ready` carries both fields; see module doc.
+ * The running build's version string. Matches OD's real `/api/ready` — see module doc.
+ */
 
-async function defaultCheckReadiness(): Promise<HealthReadinessResult> {
-  return { ok: true, checks: {} };
-}
-
-export interface LivenessResponse {
-  readonly ok: true;
-  /** The running build's version string. Matches OD's real `/api/health` — see module doc. */
-  readonly version: string;
-}
-
-export interface ReadinessResponse {
-  readonly ok: true;
-  /** Mirrors `ok` — OD's real `/api/ready` carries both fields; see module doc. */
-  readonly ready: true;
-  /** The running build's version string. Matches OD's real `/api/ready` — see module doc. */
-  readonly version: string;
-  readonly checks: Record<string, boolean>;
-}
-
-export interface VersionResponse {
-  readonly version: string;
-}
-
-function livenessRoute(path: string) {
-  return defineJsonRoute<void, LivenessResponse, HealthHttpDeps>({ method: 'get', path, parse: () => ok({ value: undefined }), handle: async ({ input: _input, deps }) => ok({ value: { ok: true, version: await deps.getVersion() } }) });
-}
-
-function readinessRoute(path: string) {
-  return defineJsonRoute<void, ReadinessResponse, HealthHttpDeps>({
-    method: 'get', path, parse: () => ok({ value: undefined }), handle: async ({ input: _input, deps }) => {
-      const checkReadiness = deps.checkReadiness ?? defaultCheckReadiness;
-      const [result, version] = await Promise.all([checkReadiness(), deps.getVersion()]);
-      if (!result.ok) {
-        return err({ error: createApiError({ code: 'SERVICE_UNAVAILABLE', message: 'service not ready' }, { details: { checks: result.checks } }) });
-      }
-      return ok({ value: { ok: true, ready: true, version, checks: result.checks } });
-    }
-  });
-}
-
-function versionRoute(path: string) {
-  return defineJsonRoute<void, VersionResponse, HealthHttpDeps>({ method: 'get', path, parse: () => ok({ value: undefined }), handle: async ({ input: _input, deps }) => ok({ value: { version: await deps.getVersion() } }) });
-}
-
-export const healthRoute = livenessRoute('/health');
-export const apiHealthRoute = livenessRoute('/api/health');
-export const readyRoute = readinessRoute('/ready');
-export const apiReadyRoute = readinessRoute('/api/ready');
-export const versionInfoRoute = versionRoute('/version');
-export const apiVersionInfoRoute = versionRoute('/api/version');
+// The shared probe specs retain the daemon route-table's existing reporter and gate wiring.
+export const healthRoute = defineLivenessRoute({ path: '/health' });
+export const apiHealthRoute = defineLivenessRoute({ path: '/api/health' });
+export const readyRoute = defineReadinessRoute({ path: '/ready' });
+export const apiReadyRoute = defineReadinessRoute({ path: '/api/ready' });
+export const versionInfoRoute = defineVersionRoute({ path: '/version' });
+export const apiVersionInfoRoute = defineVersionRoute({ path: '/api/version' });
 
 /**
  * All six health/readiness/version routes as data, none behind a gate. Mount the list before the body parser, the bearer-auth and the origin guard — see module doc.

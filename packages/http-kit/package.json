@@ -21,6 +21,8 @@
       "./html-response": "node",
       "./range": "universal",
       "./node-bridge": "node",
+      "./node-listener": "node",
+      "./health": "node",
       "./dev-proxy": "node",
       "./admin/request-ports": "universal",
       "./admin/request-auth": "universal"
@@ -76,6 +78,16 @@
       "types": "./dist/node-bridge.d.ts",
       "import": "./dist/node-bridge.js",
       "default": "./dist/node-bridge.js"
+    },
+    "./node-listener": {
+      "types": "./dist/node-listener.d.ts",
+      "import": "./dist/node-listener.js",
+      "default": "./dist/node-listener.js"
+    },
+    "./health": {
+      "types": "./dist/health.d.ts",
+      "import": "./dist/health.js",
+      "default": "./dist/health.js"
     },
     "./dev-proxy": {
       "types": "./dist/dev-proxy.d.ts",
