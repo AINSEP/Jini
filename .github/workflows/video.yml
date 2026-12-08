@@ -44,7 +44,10 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - if: runner.os == 'Linux'
+        run: pnpm install --frozen-lockfile
+      - if: runner.os == 'Windows'
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - if: runner.os == 'Linux'
         run: pnpm --filter @jini-ai/cms... run build
       - if: runner.os == 'Linux'
