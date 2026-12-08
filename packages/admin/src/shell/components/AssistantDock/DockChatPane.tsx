@@ -10,7 +10,7 @@ import type { DockLeadingAccessory } from "./DockLeadingAccessory.js";
 import type { FolderPathButton } from "./FolderPathButton.js";
 import type { dockSettingsMenuSections, DockSettingsMenuSection } from "./dock-header-rules.js";
 import type { CHAT_TOOL_CALL_OPTIONS, chatPaneDisplayProps } from "./chat-display-preferences.js";
-import type { REPLY_LENGTH_OPTIONS } from "./assistant-runtime-preferences.js";
+import type { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents";
 import { chatPaneSessionProps, chatPaneChromeProps, chatPaneComposerProps } from "./dock-pane-props.js";
 
 type DockState = AssistantDockState;

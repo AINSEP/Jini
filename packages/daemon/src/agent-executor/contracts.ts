@@ -24,7 +24,7 @@ import type {
 } from '@jini-ai/protocol';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { AcpMcpServerInput, AcpPermissionHandler } from '../ports/agent-runtime-sessions.js';
-import type { PromptAugmenter } from '@jini-ai/core/contracts/agents';
+import type { PromptAugmenter, ReplyLength } from '@jini-ai/core/contracts/agents';
 import type { ProcessSnapshot, StartupSpanSink, StopProcessesResult } from '@jini-ai/core/contracts/runtime';
 import type {
    RunByteJournal,
@@ -172,6 +172,8 @@ export interface AgentExecutorRunInput {
   readonly cwd: string;
   /** Trusted host instructions for this run. Omission uses the prompt augmenter; an empty string disables that fallback. */
   readonly systemPromptOverlay?: string;
+  /** Host-selected reply length. The native Claude and Codex runners default to Short. */
+  readonly replyLength?: ReplyLength;
   /** Optional host-selected model id, forwarded to every runtime transport. */
   readonly model?: string;
   /** Optional host-selected reasoning effort, forwarded to runtime argv builders. */
@@ -277,7 +279,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "filesystemRoot" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay">): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "filesystemRoot" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -660,8 +662,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * When present, `systemOverlay()` is called once per `run()` and its result (if non-null) is
    * threaded through to `buildArgs` as `RuntimeBuildOptions.systemPromptOverlay` — a def with no
    * append-system-prompt mechanism ignores it.
-   * @default undefined — no overlay is computed and no def sees `systemPromptOverlay`,
-   * byte-identical to pre-this-option behavior.
+   * @default undefined — no host overlay is requested. Native Claude and Codex still get reply-length guidance.
    */
   readonly promptAugmenter?: PromptAugmenter;
 }

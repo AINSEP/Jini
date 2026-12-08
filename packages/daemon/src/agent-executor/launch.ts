@@ -5,6 +5,7 @@ import type { MessageAttachmentImage } from '../attachment-content.js';
 import { createCommandPlanner, createProcessTreeDeps } from './runtime-bindings.js';
 import type { AgentRuntimePort, PreparedRunHome } from '../ports/agent-runtime.js';
 import {
+  replyLengthGuidance,
   type ModelCatalogSnapshot,
   type PreparedAgentLogFile, type PreparedPromptFile,
   type RuntimeAgentDef,
@@ -261,7 +262,9 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // argument, plus grok-build's staged file, silently received no overlay at all.
   // The executor has no prior-turn counter; preserve the shared callback's existing zero.
   const hostOverlay = input.systemPromptOverlay ?? scope.options.promptAugmenter?.systemOverlay?.({ agentId: def.id, turnIndex: 0 });
-  const systemPromptOverlay = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  const instructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  const useReplyLength = input.replyLength !== undefined || def.id === 'claude' || def.id === 'codex';
+  const systemPromptOverlay = useReplyLength ? [instructions, replyLengthGuidance(input)].filter(Boolean).join('\n\n') : instructions;
   const deliverOverlay = (prompt: string) => resolveSystemPromptOverlayDelivery({
     systemPromptDelivery: def.systemPromptDelivery,
     overlay: systemPromptOverlay, prompt,

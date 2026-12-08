@@ -1,6 +1,7 @@
 /** Personal assistant runtime preferences in `core.interface`; mirrors the website's
  *  `@jini-ai/cms/settings/site/admin-interface` keys and defaults. Non-UI: a later toggle only renders. */
 import { readBoolean } from '../../../core/ledger-slice.js';
+import { DEFAULT_REPLY_LENGTH, REPLY_LENGTH_OPTIONS, type ReplyLength } from '@jini-ai/core/contracts/agents';
 import type { ChatDisplayLedgerPort } from './chat-display-preferences.js';
 import { CHAT_DISPLAY_NAMESPACE } from './chat-display-preferences.js';
 
@@ -8,28 +9,19 @@ export const PREFER_SUBAGENTS_KEY = 'preferSubagents';
 export const REPLY_LENGTH_KEY = 'replyLength';
 export const USE_CLAUDE_IN_CHROME_KEY = 'useClaudeInChrome';
 
-export type ReplyLength = 'short' | 'normal' | 'detailed';
-
-/** The gear's segmented reply-length choices, using dock dictionary keys. */
-export const REPLY_LENGTH_OPTIONS: readonly { value: ReplyLength; label: string }[] = [
-  { value: 'short', label: 'Short' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'detailed', label: 'Detailed' },
-];
-
 export interface AssistantRuntimePreferences {
   /** Delegate multi-step or output-heavy work to a subagent when the runtime supports one. */
   preferSubagents: boolean;
   /** Use the person's logged-in Chrome. Default ON (owner decision 2026-11-30); owner-only, probe-gated server-side. */
   useClaudeInChrome: boolean;
-  /** How much the assistant writes; Normal preserves the existing prompt. */
+  /** How much the assistant writes. */
   replyLength: ReplyLength;
 }
 
 export const DEFAULT_ASSISTANT_RUNTIME_PREFERENCES: Readonly<AssistantRuntimePreferences> = Object.freeze({
   preferSubagents: true,
   useClaudeInChrome: true,
-  replyLength: 'normal',
+  replyLength: DEFAULT_REPLY_LENGTH,
 });
 
 const KEYS: Readonly<Record<keyof AssistantRuntimePreferences, string>> = {
@@ -44,7 +36,7 @@ export function readAssistantRuntimePreferences({ values }: { values: Map<string
   return {
     preferSubagents: readBoolean({ values, key: PREFER_SUBAGENTS_KEY, fallback: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.preferSubagents }),
     useClaudeInChrome: readBoolean({ values, key: USE_CLAUDE_IN_CHROME_KEY, fallback: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.useClaudeInChrome }),
-    replyLength: replyLength === 'short' || replyLength === 'detailed' ? replyLength : DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.replyLength,
+    replyLength: REPLY_LENGTH_OPTIONS.find(option => option.value === replyLength)?.value ?? DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.replyLength,
   };
 }
 

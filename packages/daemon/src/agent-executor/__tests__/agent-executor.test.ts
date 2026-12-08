@@ -1,5 +1,6 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { RuntimeLock, RuntimeLockAcquireContext, RuntimeLockHandoffContext } from '@jini-ai/core/contracts/agents';
+import { replyLengthGuidance } from '@jini-ai/core/contracts/agents';
 import { delegatedResultMarker } from '@jini-ai/protocol';
 import { createDelegatedResultCorrelation, type DelegatedResultCorrelation } from '../../delegated-result-correlation.js';
 import { createNodeCredentialCrypto } from '../../run-credentials.js';
@@ -6840,6 +6841,7 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
 // ---------------------------------------------------------------------------
 
 const OVERLAY_TEXT = 'HOUSE-RULES-OVERLAY: always call the credential tool before curl.';
+const NATIVE_OVERLAY_TEXT = `${OVERLAY_TEXT}\n\n${replyLengthGuidance()}`;
 const OVERLAY_USER_PROMPT = 'summarize the repo';
 
 /** A `PromptAugmenter` whose only job is to return `OVERLAY_TEXT` from `systemOverlay()`. */
@@ -6879,6 +6881,7 @@ interface OverlayProbeOptions {
   readonly overlay?: string | null;
   readonly resumeSessionId?: string;
   readonly systemPromptOverlay?: string;
+  readonly replyLength?: 'short' | 'normal' | 'detailed';
   readonly capabilities?: RuntimeCapabilityMap;
   readonly probeFailure?: boolean;
 }
@@ -6944,10 +6947,11 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
     }),
   }, { promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
   const { run } = await lifecycle.start({ contextRef: `ctx-overlay-${def.id}` });
-  const { resumeSessionId, systemPromptOverlay } = options;
+  const { resumeSessionId, systemPromptOverlay, replyLength } = options;
   const runPromise = executor.run({ runId: run.id, agentId: def.id, prompt: OVERLAY_USER_PROMPT, cwd: '/work' }, {
     ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
     ...(systemPromptOverlay === undefined ? {} : { systemPromptOverlay }),
+    ...(replyLength === undefined ? {} : { replyLength }),
   });
   await flushAsync();
   await runPromise;
@@ -7029,6 +7033,29 @@ function registryDef(id: string): RuntimeAgentDef {
 }
 
 describe('AgentExecutor — system-prompt overlay reaches the bytes each transport actually sends', () => {
+  it.each(['claude', 'codex'])('defaults a native %s runner to short replies without a host preference', async (id) => {
+    const def = registryDef(id);
+    const short = /Keep replies short and direct\./;
+    for (const hostOverlay of [undefined, 'Preserve these host instructions.']) {
+      const probe = await probeOverlayDelivery(def, hostOverlay === undefined
+        ? { overlay: null }
+        : { overlay: null, systemPromptOverlay: hostOverlay });
+      expect(probe.argv.join(' ')).toMatch(short);
+      if (hostOverlay) expect(probe.argv.join(' ')).toContain(hostOverlay);
+      expect(probe.stdin).not.toMatch(short);
+    }
+  });
+
+  it('appends the host-selected reply length to the native runner overlay', async () => {
+    const probe = await probeOverlayDelivery(registryDef('claude'), {
+      systemPromptOverlay: 'Preserve these host instructions.', replyLength: 'detailed',
+    });
+    const overlay = probe.argv[probe.argv.indexOf('--append-system-prompt') + 1];
+    expect(overlay).toContain('Preserve these host instructions.');
+    expect(overlay).toContain('Give a detailed reply.');
+    expect(overlay).not.toContain('Keep replies short and direct.');
+  });
+
   // Transport 1 of 4: stdin. These 6 defs' `buildArgs` declares `_prompt` and discards it, so argv can
   // never carry the overlay for them; the stdin write is the only channel there is.
   it.each(['amp', 'codebuddy', 'cursor-agent', 'mimo', 'qoder', 'qwen'])(
@@ -7119,7 +7146,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     const probe = await probeOverlayDelivery(registryDef('claude'));
 
     expect(probe.argv).toContain('--append-system-prompt');
-    expect(probe.argv).toContain(OVERLAY_TEXT);
+    expect(probe.argv[probe.argv.indexOf('--append-system-prompt') + 1]).toBe(NATIVE_OVERLAY_TEXT);
     expect(probe.stdin).not.toContain(OVERLAY_TEXT);
     expect(probe.stdin).toContain(OVERLAY_USER_PROMPT);
     expect(totalOverlayDeliveries(probe)).toBe(1);
@@ -7171,7 +7198,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
 
   it.each([undefined, 'prior-thread'])('Codex native config keeps instructions out of user text (session %s)', async resumeSessionId => {
     const probe = await probeOverlayDelivery(registryDef('codex'), { ...(resumeSessionId ? { resumeSessionId } : {}) });
-    const setting = `developer_instructions=${JSON.stringify(OVERLAY_TEXT)}`;
+    const setting = `developer_instructions=${JSON.stringify(NATIVE_OVERLAY_TEXT)}`;
     const index = probe.argv.indexOf(setting);
     expect(index).toBeGreaterThan(0);
     expect(probe.argv[index - 1]).toBe('-c');
@@ -7190,7 +7217,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
       });
       expect(probe.argv).not.toContain('--append-system-prompt');
       const input = JSON.parse(probe.stdin.trim()) as { message: { content: Array<{ type: 'text'; text: string }> } };
-      expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${OVERLAY_TEXT}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
+      expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${NATIVE_OVERLAY_TEXT}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
       expect(totalOverlayDeliveries(probe)).toBe(1);
       expect(warn.mock.calls).toEqual([['[agent-executor] The agent cannot accept its system prompt flag; sending system instructions before the user message instead.']]);
     } finally {
