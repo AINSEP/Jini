@@ -256,7 +256,7 @@ function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | un
   return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
 }
 
-function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }, _options = {}) {
+function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
   // Phase 8, hoisted deliberately above EVERY step that writes or sends the prompt. Four
   // different channels carry a prompt in this driver, and they do not all run at the same point:
   // the `promptViaFile` staging below writes its file BEFORE `buildArgs`, `buildArgs` itself runs
@@ -324,7 +324,7 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
   // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
   // never rejects (a failed probe keeps the safe no-optional-flags baseline).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
-  const overlay = resolveRunOverlay({ scope, input, def, imageDelivery }, {});
+  const overlay = resolveRunOverlay({ scope, input, def, imageDelivery });
 
   return { input, def, streamFormat, imageDelivery, launch, spawnEnv, overlay, modelCatalog };
 }
