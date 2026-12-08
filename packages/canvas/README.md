@@ -81,9 +81,24 @@ For `@jini-ai/canvas/adapters/excalidraw`, install `@jini-ai/ui`, the Excalidraw
 npm install @jini-ai/canvas @jini-ai/ui @excalidraw/excalidraw@0.18.1 react@^18.3.1 react-dom@^18.3.1
 ```
 
-Excalidraw 0.18.1 declares React 19 support, but pins Radix Tabs 1.0.2, which has a React 18
-peer ceiling. This limit applies to the stock adapter only. React 19 hosts can use
-`@jini-ai/canvas/sketch-editor` with an injected compatible engine.
+Excalidraw 0.18.1 declares React 19 support, but pins Radix Tabs 1.0.2, whose peer range
+stops at React 18. To use the stock adapter in a React 19 host, add this override to the
+host's root `package.json` (npm syntax) and regenerate the host lockfile.
+
+```json
+{
+  "overrides": {
+    "@excalidraw/excalidraw@0.18.1": {
+      "@radix-ui/react-tabs": "1.1.13"
+    }
+  }
+}
+```
+
+For pnpm, use the equivalent selector
+`@excalidraw/excalidraw@0.18.1>@radix-ui/react-tabs` in the host's overrides. This limit is
+specific to the stock adapter. React 19 hosts can also use `@jini-ai/canvas/sketch-editor`
+with an injected compatible engine.
 
 The adapter imports Excalidraw's public stylesheet
 `@excalidraw/excalidraw/index.css`. Your browser bundler resolves it using Excalidraw's
