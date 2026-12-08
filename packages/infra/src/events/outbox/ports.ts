@@ -117,7 +117,8 @@ export type Empty = Record<string, never>;
 export type Intent<E> = { event: E; scope: string; idempotencyKey: string };
 /** An intent plus the digest of the request that produced it (see `outboxRequestDigest`).
  * The digest must cover the whole event (including operation and payload) and any other request
- * fields that define the effect. The fenced SQL adapter also compares the stored event. */
+ * fields that define the effect. The fenced SQL adapter derives its own digest from the event
+ * instead and compares the stored event on replay. */
 export type EnqueueIntent<E> = Intent<E> & { requestDigest: string };
 /** A matching replay under (scope, idempotencyKey) is existing; a mismatch conflicts. */
 export type EnqueueReceipt =

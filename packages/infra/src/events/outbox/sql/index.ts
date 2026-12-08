@@ -5,6 +5,7 @@ import type {
   CancelWhereInput, Completion, EnqueueIntent, EnqueueReceipt, Fence, FencedClaim, FencedEnqueuePort,
   FencedOutboxControlPort, FencedOutboxStatus, ListUncertainInput, ResolveUncertainInput, UncertainRow,
 } from '../ports.js';
+import { outboxRequestDigest } from '../request-digest.js';
 import { assertFencedTable } from './migration.js';
 import { runEnqueue, type FencedSqlKernel, type RunOwnedTransaction, type SqlFencedOutboxTransaction } from './session.js';
 
@@ -41,7 +42,7 @@ function toClaim<E>(row: StoredRow): FencedClaim<E> {
 function newRow<E>(intent: EnqueueIntent<E>, id: string): StoredRow {
   const encoded = JSON.stringify(intent.event);
   if (encoded === undefined) throw new TypeError('fenced outbox event must serialize to JSON');
-  return { id, scope: intent.scope, idempotency_key: intent.idempotencyKey, request_digest: intent.requestDigest,
+  return { id, scope: intent.scope, idempotency_key: intent.idempotencyKey, request_digest: outboxRequestDigest({ request: JSON.parse(encoded) }),
     event_json: encoded, status: 'pending', attempts: 0, claim_token: '', lease_expires_at: EPOCH,
     next_attempt_at: EPOCH, suppressed: 0, evidence_id: null, resolved_at: null, unresolved_attempt: null };
 }
@@ -61,11 +62,11 @@ async function insert<E>(db: Db, table: string, intent: EnqueueIntent<E>, id: st
   const inserted = await db.insertInto(table).values(row)
     .onConflict(conflict => conflict.columns(['scope', 'idempotency_key']).doNothing()).returning('id').executeTakeFirst();
   if (inserted) return { status: 'inserted' };
-  const replay = await db.selectFrom(table).select(['request_digest', 'event_json']).where('scope', '=', intent.scope)
+  const replay = await db.selectFrom(table).select('event_json').where('scope', '=', intent.scope)
     .where('idempotency_key', '=', intent.idempotencyKey).executeTakeFirstOrThrow();
-  // The caller digest can cover more than the event, but cannot substitute for comparing the event.
-  const matches = replay.request_digest === row.request_digest && (replay.event_json === row.event_json
-    || canonicalJson({ value: JSON.parse(replay.event_json) }) === canonicalJson({ value: JSON.parse(row.event_json) }));
+  // Older rows stored a caller digest. The stored event remains the source of truth for replay.
+  const matches = replay.event_json === row.event_json
+    || canonicalJson({ value: JSON.parse(replay.event_json) }) === canonicalJson({ value: JSON.parse(row.event_json) });
   return matches ? { status: 'existing' } : { status: 'conflict', reason: 'request-digest-mismatch' };
 }
 

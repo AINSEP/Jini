@@ -11,6 +11,7 @@ import { sql } from 'kysely';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fencedOutboxConformance, processFencedOutbox, type EnqueueIntent, type FencedConformanceSubject } from '../index.js';
 import { type SqlFencedOutboxTransaction, withSqlFencedOutboxTransaction } from '../sql/index.js';
+import { outboxRequestDigest } from '../request-digest.js';
 import { deferredValue } from './fenced-fixtures.js';
 import { NOW, row, type TestEvent } from './fixtures.js';
 import { sqlMigrations, sqlStore } from './fenced-sql-fixtures.js';
@@ -66,6 +67,18 @@ describe.each(['sqlite', 'postgres'] as const)('fenced SQL outbox [%s]', (dialec
   for (const check of fencedOutboxConformance({ createSubject: async () => makeSubject(await openDb(dialect)) }, { controls: true })) {
     it(check.name, { timeout: 15_000 }, check.run);
   }
+
+  it('stores an event-derived digest and replays legacy rows without trusting the caller digest', { timeout: 15_000 }, async () => {
+    const kernel = await openDb(dialect);
+    const outbox = sqlStore<typeof event>(kernel, table);
+    const storedDigest = () => kernel.query(sql<{ request_digest: string }>`SELECT request_digest FROM ${sql.table(table)}`);
+    expect(await outbox.enqueueWithReceipt({ intent })).toEqual({ status: 'inserted' });
+    expect(await storedDigest()).toEqual([{ request_digest: outboxRequestDigest({ request: event }) }]);
+    const replay = { intent: { ...intent, requestDigest: 'different-caller-digest' } };
+    expect(await outbox.enqueueWithReceipt(replay)).toEqual({ status: 'existing' });
+    await kernel.execute(sql`UPDATE ${sql.table(table)} SET request_digest = ${'legacy-caller-digest'}`);
+    expect(await outbox.enqueueWithReceipt(replay)).toEqual({ status: 'existing' });
+  });
 
   it('requires the stored operation and payload to match even when the digest is reused', { timeout: 15_000 }, async () => {
     const outbox = sqlStore<typeof event>(await openDb(dialect), table);
