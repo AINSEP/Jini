@@ -1,3 +1,4 @@
+import { canonicalJson } from '@jini-ai/core/records';
 import type { Kysely } from 'kysely';
 import { canComplete, cancelStatus, completionUncertainty, resolvedStatus, uncertaintyLimit } from '../fenced-state.js';
 import type {
@@ -56,12 +57,16 @@ function completionValues(row: StoredRow, completion: Completion): Partial<Store
 
 async function insert<E>(db: Db, table: string, intent: EnqueueIntent<E>, id: string): Promise<EnqueueReceipt> {
   // The unique index arbitrates across connections; never overwrite the winning row on replay.
-  const inserted = await db.insertInto(table).values(newRow(intent, id))
+  const row = newRow(intent, id);
+  const inserted = await db.insertInto(table).values(row)
     .onConflict(conflict => conflict.columns(['scope', 'idempotency_key']).doNothing()).returning('id').executeTakeFirst();
   if (inserted) return { status: 'inserted' };
-  const replay = await db.selectFrom(table).select('request_digest').where('scope', '=', intent.scope)
+  const replay = await db.selectFrom(table).select(['request_digest', 'event_json']).where('scope', '=', intent.scope)
     .where('idempotency_key', '=', intent.idempotencyKey).executeTakeFirstOrThrow();
-  return replay.request_digest === intent.requestDigest ? { status: 'existing' } : { status: 'conflict', reason: 'request-digest-mismatch' };
+  // The caller digest can cover more than the event, but cannot substitute for comparing the event.
+  const matches = replay.request_digest === row.request_digest && (replay.event_json === row.event_json
+    || canonicalJson({ value: JSON.parse(replay.event_json) }) === canonicalJson({ value: JSON.parse(row.event_json) }));
+  return matches ? { status: 'existing' } : { status: 'conflict', reason: 'request-digest-mismatch' };
 }
 
 /**

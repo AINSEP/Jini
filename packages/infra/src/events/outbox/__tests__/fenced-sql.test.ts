@@ -67,6 +67,18 @@ describe.each(['sqlite', 'postgres'] as const)('fenced SQL outbox [%s]', (dialec
     it(check.name, { timeout: 15_000 }, check.run);
   }
 
+  it('requires the stored operation and payload to match even when the digest is reused', { timeout: 15_000 }, async () => {
+    const outbox = sqlStore<typeof event>(await openDb(dialect), table);
+    expect(await outbox.enqueueWithReceipt({ intent })).toEqual({ status: 'inserted' });
+    expect(await outbox.enqueueWithReceipt({ intent: { ...intent, event: { payload: { enabled: true }, operation: 'activate' } } }))
+      .toEqual({ status: 'existing' });
+    for (const event of [{ operation: 'activate', payload: { enabled: false } }, { operation: 'deactivate', payload: { enabled: true } }]) {
+      expect(await outbox.enqueueWithReceipt({ intent: { ...intent, event } }))
+        .toEqual({ status: 'conflict', reason: 'request-digest-mismatch' });
+    }
+    expect((await outbox.claimReady(claimInput)).map(claim => claim.event)).toEqual([event]);
+  });
+
   it('uses migration history and gives disjoint batches on one kernel', { timeout: 15_000 }, async () => {
     const kernel = await openDb(dialect);
     const report = await migrate({ kernel, steps: migrations, ...migrationOptions });
