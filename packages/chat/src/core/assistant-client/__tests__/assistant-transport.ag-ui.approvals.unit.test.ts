@@ -52,7 +52,7 @@ describe("AG-UI parked approvals", () => {
     const concurrent = route(call);
     await Promise.resolve();
     refuse(Object.assign(new Error("refused"), { status: 400 }));
-    const refusal = { isError: true, content: [{ type: "text", text: "Answer not sent" }] };
+    const refusal = { isError: true, content: [{ type: "text", text: "Expired" }] };
     expect(await first).toEqual(refusal);
     expect(await concurrent).toEqual(refusal);
     expect(await route(call)).toEqual(refusal);
@@ -87,15 +87,20 @@ describe("AG-UI parked approvals", () => {
     const usage = (n: number) => ({ kind: "usage", inputTokens: n }) as never;
     const text = (value: string) => ({ kind: "text", text: value }) as never;
 
-    it("holds a parked segment's end, and a non-400 resume failure says 'Unsent' then settles one transcript with the last usage", async () => {
-      const { approvals, segment, handlers } = relay(async () => { throw new Error("HTTP 503", { cause: new Error("daemon detail") }); });
+    it("holds a parked segment's end, and an expired resume settles one transcript with the last usage", async () => {
+      const { approvals, segment, handlers } = relay(async () => { throw new Error("HTTP 400", { cause: new Error("daemon detail") }); });
       approvals.observe({ threadId: "thread", input: parentInput, event: interrupt() });
       segment.onDone([text("a"), usage(1)]);
       expect(handlers.onDone).not.toHaveBeenCalled();
       expect(await approvals.answer({ exchangeId: "exchange", allow: false })).toBe(false);
-      expect(handlers.onError).toHaveBeenCalledExactlyOnceWith(new Error("Unsent"));
+      expect(handlers.onError).toHaveBeenCalledExactlyOnceWith(new Error("Expired"));
       expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([text("a"), usage(1)]);
-      // Settled: the exchange is forgotten and later frames are dropped.
+      // Settled: no answer right remains. The expired card still belongs to AG-UI.
+      const fallback = vi.fn();
+      const route = routeApprovalToolCall({ approvals, fallback, copy: { sent: "Sent", notSent: "Answer not sent" } });
+      expect(await route({ name: "approval", arguments: { __exchangeId: "exchange", decision: "confirm" } }))
+        .toEqual({ isError: true, content: [{ type: "text", text: "Expired" }] });
+      expect(fallback).not.toHaveBeenCalled();
       expect(approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
       expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(false);
       segment.onEvent(text("late"));
@@ -161,8 +166,8 @@ describe("AG-UI parked approvals", () => {
       expect(handlers.onError).toHaveBeenCalledExactlyOnceWith(new Error("segment failed"));
     });
 
-    it("a refused resume settles the held turn once, so a later stop does not deliver a second transcript", async () => {
-      const { approvals, segment, handlers } = relay(async () => { throw new Error("HTTP 503"); });
+    it("an expired resume settles the held turn once, so a later stop does not deliver a second transcript", async () => {
+      const { approvals, segment, handlers } = relay(async () => { throw new Error("HTTP 400"); });
       approvals.observe({ threadId: "thread", input: parentInput, event: interrupt() });
       segment.onDone([text("held")]);
       expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(false);
@@ -185,13 +190,21 @@ describe("AG-UI parked approvals", () => {
       expect(handlers.onDone).toHaveBeenCalledTimes(1);
     });
 
-    it("a second refused exchange in the same turn shows no second refusal", async () => {
-      const { approvals, handlers } = relay(async () => { throw new Error("HTTP 503"); });
+    it("a superseded card cannot send on either route while the current card can retry", async () => {
+      const resume = vi.fn(async () => { throw new Error("HTTP 503"); });
+      const { approvals, handlers } = relay(resume);
       approvals.observe({ threadId: "thread", input: parentInput, event: interrupt("first") });
       approvals.observe({ threadId: "thread", input: parentInput, event: interrupt("second") });
-      expect(await approvals.answer({ exchangeId: "first", allow: true })).toBe(false);
+      const fallback = vi.fn();
+      const route = routeApprovalToolCall({ approvals, fallback, copy: { sent: "Sent", notSent: "Answer not sent" } });
+      expect(await route({ name: "approval", arguments: { __exchangeId: "first", decision: "confirm" } }))
+        .toEqual({ isError: true, content: [{ type: "text", text: "Unsent" }] });
+      expect(resume).not.toHaveBeenCalled();
+      expect(fallback).not.toHaveBeenCalled();
       expect(await approvals.answer({ exchangeId: "second", allow: false })).toBe(false);
-      expect(handlers.onError).toHaveBeenCalledExactlyOnceWith(new Error("Unsent"));
+      expect(await approvals.answer({ exchangeId: "second", allow: true })).toBe(false);
+      expect(resume).toHaveBeenCalledTimes(2);
+      expect(handlers.onError).not.toHaveBeenCalled();
       expect(handlers.onDone).not.toHaveBeenCalled();
     });
 
@@ -293,6 +306,34 @@ it("the cancel signal aborts an approval resume waiting for its first frame and 
   expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
   expect(handlers.onError).not.toHaveBeenCalled();
   expect(handlers.onEvent).not.toHaveBeenCalled();
+});
+
+it.each(["transport", "run error frame"] as const)("lets the card retry a %s failure with one new resume and no callback fallback", async (kind) => {
+  const { client, handlers, observers, inputs, input } = composed();
+  const started = client.startAgUiRun({ input, handlers });
+  observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-1" });
+  observers[0]!.next(wireInterrupt("ag-1"));
+  await started;
+
+  const fallback = vi.fn(async () => ({ content: [{ type: "text" as const, text: "fallback" }] }));
+  const route = routeApprovalToolCall({ approvals: client.approvals, fallback, copy: { sent: "Sent", notSent: "Answer not sent" } });
+  const call = { name: "approval", arguments: { __exchangeId: "exchange", decision: "confirm" } };
+  const first = route(call);
+  const simultaneous = route(call);
+  expect(inputs).toHaveLength(2);
+  if (kind === "transport") observers[1]!.error(new Error("HTTP 503", { cause: new Error("private server detail") }));
+  else observers[1]!.next({ type: "RUN_ERROR", message: "private server detail" });
+  const unsent = { isError: true, content: [{ type: "text", text: "Unsent" }] };
+  expect(await Promise.all([first, simultaneous])).toEqual([unsent, unsent]);
+  expect(handlers.onError).not.toHaveBeenCalled();
+  expect(handlers.onDone).not.toHaveBeenCalled();
+
+  const retry = route({ ...call, arguments: { ...call.arguments, decision: "cancel" } });
+  expect(inputs).toHaveLength(3);
+  expect(inputs[2]).toMatchObject({ runId: "ag-3", parentRunId: "ag-1", resume: [{ interruptId: "pause", payload: "deny" }] });
+  observers[2]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-3" });
+  expect(await retry).toEqual({ isError: false, content: [{ type: "text", text: "Sent" }] });
+  expect(fallback).not.toHaveBeenCalled();
 });
 
 it("failed or superseded turns cannot retain an answer right", async () => {
