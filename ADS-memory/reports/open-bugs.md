@@ -10,3 +10,9 @@
 - **O — Resolved. Canvas release note should identify the peer range.** State that only Canvas's `html2canvas-pro` peer range widens to `^1.6.1 || ^2.0.0`. Do not imply a change to the development dependency or another package.
 - **P — Member provisioning command and audit follow-up.** `ownerProvisioning` has no route or tool caller and writes no audit entry today. When a command or tool is added under `user.manage`, declare its risk level and record an audit entry. Tracking only.
 - **Q — Reply-length policy unavailable to standalone hosts.** ChatPane's transport does not set native runner reply length. The runner assembles the host's overlay without a reply-length input or default. The input and overlay files (`packages/daemon/src/agent-executor/contracts.ts` and `packages/daemon/src/agent-executor/launch.ts`) are on the 0.7.9 protected list. Leave the shared policy move and runner wiring open until those files can be changed.
+
+## Jini native media and approval follow-ups
+
+- **Q — Still blocked on recheck.** At 0.7.9 tip `4b79ffbd1`, the runner's input and overlay assembly files are still protected. No shared reply-length export or runner input has shipped.
+- **R — Native video discovery and output limits.** The video helpers require the external `nice` wrapper and reject Windows. Discover FFmpeg and FFprobe directly and lower priority after spawn on a best-effort basis. Support a streamed output mode for long jobs without changing the existing bounded capture default.
+- **S — AG-UI approval answer failures cannot be retried.** A failed resume consumes the relay's cached answer and claim. Release retryable failures, present a distinct reason for an expired approval, and keep concurrent clicks on one POST with no callback-route fallback for AG-UI exchanges.
