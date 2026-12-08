@@ -173,7 +173,7 @@ export interface AgentExecutorRunInput {
   readonly cwd: string;
   /** Trusted host instructions for this run. Omission uses the prompt augmenter; an empty string disables that fallback. */
   readonly systemPromptOverlay?: string;
-  /** Host-selected reply length. Claude and Codex default to Short when the host supplies an overlay. */
+  /** Reply length for a native Claude or Codex run with an explicit systemPromptOverlay. Defaults to Short. */
   readonly replyLength?: ReplyLength;
   /** Optional host-selected model id, forwarded to every runtime transport. */
   readonly model?: string;

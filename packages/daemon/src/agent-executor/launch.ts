@@ -252,6 +252,10 @@ async function enforceFilesystemPaths({ scope, input, imageDelivery }: { scope: 
   }
 }
 
+function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | undefined }): boolean {
+  return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
+}
+
 function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }, _options = {}) {
   // Phase 8, hoisted deliberately above EVERY step that writes or sends the prompt. Four
   // different channels carry a prompt in this driver, and they do not all run at the same point:
@@ -263,10 +267,9 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // The executor has no prior-turn counter; preserve the shared callback's existing zero.
   const hostOverlay = input.systemPromptOverlay ?? scope.options.promptAugmenter?.systemOverlay?.({ agentId: def.id, turnIndex: 0 });
   const instructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
-  // Default chat overlays to Short without adding system flags to bare kernel launches.
-  const nativeChatOverlay = Boolean(hostOverlay?.trim()) && (def.id === 'claude' || def.id === 'codex');
-  const useReplyLength = input.replyLength !== undefined || nativeChatOverlay;
-  const systemPromptOverlay = useReplyLength ? [instructions, replyLengthGuidance(input)].filter(Boolean).join('\n\n') : instructions;
+  // The host opts into chat guidance via its run overlay, not just by installing a prompt augmenter.
+  const systemPromptOverlay = isNativeChatOverlay({ id: def.id, overlay: input.systemPromptOverlay })
+    ? [instructions, replyLengthGuidance(input)].join('\n\n') : instructions;
   const deliverOverlay = (prompt: string) => resolveSystemPromptOverlayDelivery({
     systemPromptDelivery: def.systemPromptDelivery,
     overlay: systemPromptOverlay, prompt,

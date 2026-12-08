@@ -7041,10 +7041,19 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     expect(probe.stdin).not.toMatch(short);
   });
 
-  it.each(['claude', 'codex'])('does not add reply guidance to a bare native %s kernel launch', async (id) => {
-    const probe = await probeOverlayDelivery(registryDef(id), { overlay: null });
-    expect(probe.argv.join(' ')).not.toMatch(/Keep replies short|developer_instructions|--append-system-prompt/);
+  it.each(['claude', 'codex'])('does not add reply guidance to a bare native %s kernel launch even with a preference', async (id) => {
+    const probe = await probeOverlayDelivery(registryDef(id), { overlay: null, replyLength: 'detailed' });
+    expect(probe.argv.join(' ')).not.toMatch(/Give a detailed reply|developer_instructions|--append-system-prompt/);
     expect(probe.stdin).not.toContain('Keep replies short');
+    expect(probe.stdin).not.toContain('Give a detailed reply.');
+  });
+
+  it('does not add reply-length guidance to a non-native stdin overlay', async () => {
+    const probe = await probeOverlayDelivery(registryDef('amp'), { overlay: null, systemPromptOverlay: OVERLAY_TEXT, replyLength: 'detailed' });
+    expect(probe.stdin).toContain(OVERLAY_TEXT);
+    expect(probe.stdin).toContain(OVERLAY_USER_PROMPT);
+    expect(probe.stdin).not.toContain('Give a detailed reply.');
+    expect(totalOverlayDeliveries(probe)).toBe(1);
   });
 
   it('appends the host-selected reply length to the native runner overlay', async () => {
@@ -7143,11 +7152,11 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     expect(totalOverlayDeliveries(probe)).toBe(1);
   });
 
-  it('no double delivery (claude): the append-flag argv carries the overlay and the stdin prompt stays clean', async () => {
+  it('no double delivery (claude): the append flag carries the prompt augmenter alone without reply guidance', async () => {
     const probe = await probeOverlayDelivery(registryDef('claude'));
 
     expect(probe.argv).toContain('--append-system-prompt');
-    expect(probe.argv[probe.argv.indexOf('--append-system-prompt') + 1]).toBe(NATIVE_OVERLAY_TEXT);
+    expect(probe.argv[probe.argv.indexOf('--append-system-prompt') + 1]).toBe(OVERLAY_TEXT);
     expect(probe.stdin).not.toContain(OVERLAY_TEXT);
     expect(probe.stdin).toContain(OVERLAY_USER_PROMPT);
     expect(totalOverlayDeliveries(probe)).toBe(1);
@@ -7198,7 +7207,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
   });
 
   it.each([undefined, 'prior-thread'])('Codex native config keeps instructions out of user text (session %s)', async resumeSessionId => {
-    const probe = await probeOverlayDelivery(registryDef('codex'), { ...(resumeSessionId ? { resumeSessionId } : {}) });
+    const probe = await probeOverlayDelivery(registryDef('codex'), { systemPromptOverlay: OVERLAY_TEXT, ...(resumeSessionId ? { resumeSessionId } : {}) });
     const setting = `developer_instructions=${JSON.stringify(NATIVE_OVERLAY_TEXT)}`;
     const index = probe.argv.indexOf(setting);
     expect(index).toBeGreaterThan(0);
@@ -7214,7 +7223,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const probe = await probeOverlayDelivery(registryDef('claude'), {
-        capabilities: { appendSystemPrompt: false }, probeFailure, ...(resumeSessionId ? { resumeSessionId } : {}),
+        systemPromptOverlay: OVERLAY_TEXT, capabilities: { appendSystemPrompt: false }, probeFailure, ...(resumeSessionId ? { resumeSessionId } : {}),
       });
       expect(probe.argv).not.toContain('--append-system-prompt');
       const input = JSON.parse(probe.stdin.trim()) as { message: { content: Array<{ type: 'text'; text: string }> } };
