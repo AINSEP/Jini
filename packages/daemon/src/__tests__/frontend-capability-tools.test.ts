@@ -106,6 +106,29 @@ it('does not add a second page batch when the manifest advertises one', () => {
     .toEqual(['Existing batch.']);
 });
 
+it('rethrows a page batch cancellation instead of returning partial results', async () => {
+  const { registry } = recordingRegistry();
+  const batch = createFrontendCapabilityRegistrations({ registry, capabilities: [PAGE_CLICK] })
+    .find(({ descriptor }) => descriptor.id === 'page.batch')!;
+  const controller = new AbortController();
+  const cancellation = new Error('The user stopped the batch.');
+  const invokeTool = vi.fn().mockResolvedValueOnce({ clicked: 'open' }).mockImplementationOnce(async () => {
+    controller.abort(cancellation);
+    throw cancellation;
+  });
+  const input = { steps: Array.from({ length: 3 }, () => ({ toolId: 'page.click' })) };
+  await expect(batch.handler(executionContext({ input, signal: controller.signal }), { invokeTool })).rejects.toBe(cancellation);
+  expect(invokeTool).toHaveBeenCalledTimes(2);
+});
+
+it('explains that page batching is unavailable when the caller cannot run steps', async () => {
+  const { registry } = recordingRegistry();
+  const batch = createFrontendCapabilityRegistrations({ registry, capabilities: [PAGE_CLICK] })
+    .find(({ descriptor }) => descriptor.id === 'page.batch')!;
+  await expect(batch.handler(executionContext({ input: { steps: [{ toolId: 'page.click' }] } })))
+    .rejects.toThrow('Page batching is unavailable here. Run each page step separately.');
+});
+
 it.each(['chat.reset_conversation', 'page.batch', 'page.unregistered'])('refuses the %s step without invoking any handler', async (toolId) => {
   const { registry, invoke } = recordingRegistry();
   const toolRegistry = createToolRegistry({});

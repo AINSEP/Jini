@@ -149,7 +149,7 @@ function pageBatchRegistration({ ids, policy, maxOutputBytes }: {
         throw new ToolInputError({ message: `Expected 1 to ${MAX_PAGE_BATCH_STEPS} page steps.` });
       }
       const invoke = options?.invokeTool;
-      if (!invoke) throw new Error('Page batches require the gated ToolExecutor.');
+      if (!invoke) throw new Error('Page batching is unavailable here. Run each page step separately.');
       const results = [];
       for (const [index, value] of steps.entries()) {
         ctx.signal.throwIfAborted();
@@ -161,6 +161,7 @@ function pageBatchRegistration({ ids, policy, maxOutputBytes }: {
         const { toolId, input = {} } = step.value;
         try {
           const result = await invoke({ toolId, input });
+          ctx.signal.throwIfAborted();
           const output = { value: result };
           if (isNonArrayRecord(output) && (output.value.isError === true || output.value.ok === false
             || (toolId === 'page.wait_for' && output.value.status === 'timed_out'))) {
@@ -169,6 +170,7 @@ function pageBatchRegistration({ ids, policy, maxOutputBytes }: {
           }
           results.push({ index, toolId, ok: true, result });
         } catch (error) {
+          if (ctx.signal.aborted) throw error;
           results.push({ index, toolId, ok: false, error: error instanceof Error ? error.message : 'The page step failed.' });
           break;
         }
