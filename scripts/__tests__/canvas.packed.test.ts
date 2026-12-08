@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { discoverJiniPackages, publishOrder } from '../lib/pack-jini-packages.js';
@@ -172,6 +172,15 @@ describe('installed Canvas browser fixture', () => {
     expect(tarballs).toHaveLength(4);
   }, 120_000);
   afterAll(() => { if (packed) rmSync(packed, { recursive: true, force: true }); });
+
+  it('packs UI runtime styles but leaves test and build artifacts out', () => {
+    const ui = tarballs.find(file => basename(file).startsWith('jini-ai-ui-'));
+    expect(ui).toBeDefined();
+    const manifest = spawnSync('tar', ['-tzf', ui!], { encoding: 'utf8' });
+    expect(manifest.status, manifest.stderr).toBe(0);
+    expect(manifest.stdout.split('\n')).toContain('package/dist/styles/admin.css');
+    expect(manifest.stdout).not.toMatch(/\/(?:__tests__|test-support)\/|\.test\.(?:js|d\.ts)$|\.map$|\/\.npmignore$/mu);
+  });
 
   it.each(['18.3.1', '19.2.7'])('renders an inert preview before hydration with React %s', async react => {
     const directory = fixture('canvas-ssr-');
