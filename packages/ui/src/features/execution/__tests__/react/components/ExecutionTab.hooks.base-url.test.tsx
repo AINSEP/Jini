@@ -96,7 +96,10 @@ it.each([false, true])('approves a picked preset only at its own default endpoin
   };
   const commitBaseUrl = vi.fn();
   const onConfigChange = vi.fn();
-  const { result } = renderHook(() => useByokPane({ config, onConfigChange, presets: [preset], selectedPreset: null, commitBaseUrl }));
+  const { result } = renderHook(() => useByokPane({
+    config, onConfigChange, presets: [preset], selectedPreset: null, commitBaseUrl,
+    canDiscoverModels: true, isBaseUrlApproved: () => false,
+  }));
   act(() => result.current.selectPreset(preset));
   expect(onConfigChange).toHaveBeenCalledTimes(1);
   expect(onConfigChange).toHaveBeenCalledWith({ ...config, byok: {
