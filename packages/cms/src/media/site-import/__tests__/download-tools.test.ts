@@ -80,6 +80,18 @@ function withName(name: string): ToolExecutionContext {
   return { ...context, input: { ...(context.input as object), name } };
 }
 
+it.each([
+  ['a'.repeat(196), 'a'.repeat(192)],
+  ['a'.repeat(191) + '🙂bbb', 'a'.repeat(191)],
+])('keeps a long collision name within 200 characters without splitting Unicode', async (base, trimmed) => {
+  const { handler, publish } = fixture();
+  const original = `${base}.png`;
+  const suffixed = `${trimmed} (2).png`;
+  expect(original).toHaveLength(200);
+  await expect(handler(withName(original))).resolves.toMatchObject({ name: suffixed, relativePath: suffixed });
+  expect(publish.mock.calls.map(([value]) => value.relativePath)).toEqual([original, suffixed]);
+});
+
 it('requires SVG to be explicitly allowed even under an image wildcard', async () => {
   const blocked = fixture({ allowedMime: ['image/*'] });
   blocked.setMime('image/svg+xml');

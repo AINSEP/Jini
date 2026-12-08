@@ -71,8 +71,10 @@ function text(value: unknown, field: string, max = 8192): string {
   if (typeof value !== 'string' || !value.trim() || value.length > max) return invalid(`${field} must be text from 1 to ${max} characters.`);
   return value;
 }
+const MAX_PATH_SEGMENT_LENGTH = 200;
+
 function segment(value: string): string {
-  if (!value || value !== value.trim() || value.length > 200 || value.startsWith('.')
+  if (!value || value !== value.trim() || value.length > MAX_PATH_SEGMENT_LENGTH || value.startsWith('.')
     || /[\\/:*?"<>|\x00-\x1f]|[. ]$/u.test(value) || /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/iu.test(value)) {
     return invalid('Use a safe relative path and file name.');
   }
@@ -106,7 +108,11 @@ function urlInfo(url: string): SourceInfo {
 function suffixed(name: string, ordinal: number): string {
   if (ordinal === 1) return name;
   const dot = name.lastIndexOf('.');
-  return dot > 0 ? `${name.slice(0, dot)} (${ordinal})${name.slice(dot)}` : `${name} (${ordinal})`;
+  const baseEnd = dot > 0 ? dot : name.length;
+  const tail = ` (${ordinal})${name.slice(baseEnd)}`;
+  const base = name.slice(0, Math.min(baseEnd, MAX_PATH_SEGMENT_LENGTH - tail.length))
+    .replace(/[\uD800-\uDBFF]$/u, '').trimEnd();
+  return base + tail;
 }
 const DOWNLOAD_EXTENSIONS = new Map<string, readonly string[]>([
   ['image/jpeg', ['jpg', 'jpeg']], ['text/html', ['html', 'htm']], ['text/plain', ['txt']],
@@ -126,6 +132,10 @@ function validateStagedDownload({ staged, destination, name, mime }: StagedInput
   if (!destination.allowedMime.some(rule => allowedDownloadMime(rule, mime))) {
     return invalid('The download MIME type is not allowed at this destination.');
   }
+  validateDownloadExtension(name, mime);
+}
+
+function validateDownloadExtension(name: string, mime: string): void {
   const canonical = mediaFileExtension({ contentType: mime });
   const extensions = DOWNLOAD_EXTENSIONS.get(mime) ?? (canonical !== 'bin' || mime === 'application/octet-stream' ? [canonical] : []);
   const suffix = /\.([^.]+)$/u.exec(name)?.[1]?.toLowerCase();
@@ -174,27 +184,71 @@ const SAVE_DESCRIPTOR: ToolRegistration['descriptor'] = {
   } },
 };
 
-export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRegistration[] {
-  function owner({ principal }: ToolExecutionContext): Owner {
-    return { scope: principal.id, principalId: principal.id };
+function owner({ principal }: ToolExecutionContext): Owner {
+  return { scope: principal.id, principalId: principal.id };
+}
+
+async function requireDownloadDestination(ports: DownloadBindings, authorization: Owner, target: DownloadTarget): Promise<ResolvedTarget> {
+  const destination = await ports.resolveTarget({ ...authorization, target });
+  if (!destination || destination.id !== target.destinationId || destination.kind !== target.kind
+    || !Number.isSafeInteger(destination.maxBytes) || destination.maxBytes < 1) return invalid('Download destination is unavailable.');
+  return destination;
+}
+
+async function prepareDownload(ports: DownloadBindings, ctx: ToolExecutionContext) {
+  const authorization = owner(ctx);
+  const input = record(ctx.input, 'Download input');
+  const source = Object.freeze(decodeSource(input.source));
+  const target = Object.freeze(decodeTarget(input.target));
+  if (source.kind === 'url' && !ports.http) return invalid('This host does not allow URL downloads.');
+  const destination = await requireDownloadDestination(ports, authorization, target);
+  const info = source.kind === 'url' ? urlInfo(source.url) : await ports.inspectSource({ ...authorization, source });
+  if (!info) return invalid('Download source is unavailable.');
+  if (info.bytes !== undefined && info.bytes > destination.maxBytes) return invalid('Download exceeds the destination size limit.');
+  return { authorization, source, target, info: { ...info }, destination: {
+    id: destination.id, revision: destination.revision, label: destination.label, maxBytes: destination.maxBytes,
+  }, name: segment(text(input.name ?? info.name ?? 'download', 'name', MAX_PATH_SEGMENT_LENGTH)) };
+}
+
+type PreparedDownload = Awaited<ReturnType<typeof prepareDownload>>;
+
+async function reauthorizeDownload(ports: DownloadBindings, ctx: ToolExecutionContext, prepared: PreparedDownload): Promise<ResolvedTarget> {
+  const { authorization, target } = prepared;
+  const decision = await ports.policy.authorize({ input: ctx.input, principal: ctx.principal, run: ctx.run, tool: SAVE_DESCRIPTOR });
+  if (decision !== 'allow') return invalid('Permission to save this download changed.');
+  const destination = await ports.resolveTarget({ ...authorization, target });
+  if (!destination || destination.id !== prepared.destination.id || destination.kind !== target.kind
+    || destination.revision !== prepared.destination.revision || destination.maxBytes !== prepared.destination.maxBytes) {
+    return invalid('Download destination changed after approval.');
   }
+  return destination;
+}
+
+async function saveDownload(ports: DownloadBindings, ctx: ToolExecutionContext, prepared: PreparedDownload): Promise<DownloadReceipt> {
+  const { authorization, target, source, info, name } = prepared;
+  const destination = await reauthorizeDownload(ports, ctx, prepared);
+  const operationId = ctx.operationId ?? ctx.executionId;
+  const consume = (chunks: AsyncIterable<Uint8Array>, signal = ctx.signal) => ports.stage({
+    chunks, maxBytes: destination.maxBytes,
+    ...(ports.onProgress ? { onProgress: ({ bytes }: { bytes: number }) => ports.onProgress?.({ scope: authorization.scope, bytes, operationId }) } : {}),
+    consume: (staged) => persist({ source: { ...info, identity: info.label }, name, signal, staged, mime: staged.contentType, destination, target, operationId }),
+  }, { signal });
+  ctx.signal.throwIfAborted();
+  const receipt = source.kind === 'url'
+    ? await ports.http!.withBody({ request: { method: 'GET', url: source.url, headers: {}, timeoutMs: 10_000, totalDeadlineMs: 120_000,
+      maxResponseBytes: destination.maxBytes, signal: ctx.signal }, consume: ({ status, body, signal }) => {
+      if (status !== 200) return invalid('The download source did not return a complete file.');
+      return consume(body, signal ?? ctx.signal);
+    } })
+    : await ports.withSource({ ...authorization, source, identity: info.identity, signal: ctx.signal, consume });
+  try { await ports.onSaved?.({ scope: authorization.scope, receipt }); }
+  catch { ports.onRefreshError?.(); }
+  return receipt;
+}
+
+export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRegistration[] {
   const save = createApprovalHandler({
-    async prepare({ ctx }) {
-      const authorization = owner(ctx);
-      const input = record(ctx.input, 'Download input');
-      const source = Object.freeze(decodeSource(input.source));
-      const target = Object.freeze(decodeTarget(input.target));
-      if (source.kind === 'url' && !ports.http) return invalid('This host does not allow URL downloads.');
-      const destination = await ports.resolveTarget({ ...authorization, target });
-      if (!destination || destination.id !== target.destinationId || destination.kind !== target.kind
-        || !Number.isSafeInteger(destination.maxBytes) || destination.maxBytes < 1) return invalid('Download destination is unavailable.');
-      const info = source.kind === 'url' ? urlInfo(source.url) : await ports.inspectSource({ ...authorization, source });
-      if (!info) return invalid('Download source is unavailable.');
-      if (info.bytes !== undefined && info.bytes > destination.maxBytes) return invalid('Download exceeds the destination size limit.');
-      return { authorization, source, target, info: { ...info }, destination: {
-        id: destination.id, revision: destination.revision, label: destination.label, maxBytes: destination.maxBytes,
-      }, name: segment(text(input.name ?? info.name ?? 'download', 'name', 200)) };
-    },
+    prepare: ({ ctx }) => prepareDownload(ports, ctx),
     describe({ prepared }): { ask: true; description: HumanConfirmSpec } {
       const { info, destination, target, name } = prepared;
       const location = target.kind === 'folder' ? target.relativePath : target.folderId;
@@ -205,33 +259,7 @@ export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRe
     },
     askHuman: ({ ctx, description }, options) => ports.confirm({ ctx, spec: description }, options),
     notConfirmed: ({ reason }) => ({ saved: false, reason }),
-    async run({ ctx, prepared }) {
-      const { authorization, target, source, info, name } = prepared;
-      const decision = await ports.policy.authorize({ input: ctx.input, principal: ctx.principal, run: ctx.run, tool: SAVE_DESCRIPTOR });
-      if (decision !== 'allow') return invalid('Permission to save this download changed.');
-      const destination = await ports.resolveTarget({ ...authorization, target });
-      if (!destination || destination.id !== prepared.destination.id || destination.kind !== target.kind
-        || destination.revision !== prepared.destination.revision || destination.maxBytes !== prepared.destination.maxBytes) {
-        return invalid('Download destination changed after approval.');
-      }
-      const operationId = ctx.operationId ?? ctx.executionId;
-      const consume = (chunks: AsyncIterable<Uint8Array>, signal = ctx.signal) => ports.stage({
-        chunks, maxBytes: destination.maxBytes,
-        ...(ports.onProgress ? { onProgress: ({ bytes }: { bytes: number }) => ports.onProgress?.({ scope: authorization.scope, bytes, operationId }) } : {}),
-        consume: (staged) => persist({ source: { ...info, identity: info.label }, name, signal, staged, mime: staged.contentType, destination, target, operationId }),
-      }, { signal });
-      ctx.signal.throwIfAborted();
-      const receipt = source.kind === 'url'
-        ? await ports.http!.withBody({ request: { method: 'GET', url: source.url, headers: {}, timeoutMs: 10_000, totalDeadlineMs: 120_000,
-          maxResponseBytes: destination.maxBytes, signal: ctx.signal }, consume: ({ status, body, signal }) => {
-          if (status !== 200) return invalid('The download source did not return a complete file.');
-          return consume(body, signal ?? ctx.signal);
-        } })
-        : await ports.withSource({ ...authorization, source, identity: info.identity, signal: ctx.signal, consume });
-      try { await ports.onSaved?.({ scope: authorization.scope, receipt }); }
-      catch { ports.onRefreshError?.(); }
-      return receipt;
-    },
+    run: ({ ctx, prepared }) => saveDownload(ports, ctx, prepared),
   });
 
   return [
