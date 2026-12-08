@@ -218,12 +218,12 @@ describe('resolveSelectedPreset', () => {
 });
 
 describe('nextConfigForPresetSelect', () => {
-  it('adopts the preset endpoint and top preferred model when switching from custom (nothing to snapshot)', () => {
+  it('adopts the preset endpoint but leaves the model empty until live discovery or a pick', () => {
     const next = nextConfigForPresetSelect(
       { config: byok({ providerId: null, baseUrl: '', model: '' }),
       preset: preset({ id: 'b', baseUrl: 'https://b.example.com', preferredModels: ['m1', 'm2'] }) },
     );
-    expect(next).toMatchObject({ providerId: 'b', baseUrl: 'https://b.example.com', model: 'm1' });
+    expect(next).toMatchObject({ providerId: 'b', baseUrl: 'https://b.example.com', model: '' });
   });
 
   // Regression coverage for the per-provider credential bug: switching

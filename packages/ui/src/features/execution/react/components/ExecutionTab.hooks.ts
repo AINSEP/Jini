@@ -54,9 +54,19 @@ export function useExecutionTabView({ config, onConfigChange, port, presets, can
   config: ExecutionConfig; onConfigChange: (config: ExecutionConfig) => void; port: ExecutionPort;
   presets: readonly ProviderPreset[]; canDiscoverModels: boolean; describeProbeError: ((error: unknown) => string) | undefined;
 }, _optional = {}) {
+  const { isBaseUrlApproved, commitBaseUrl } = useEndpointApproval({ initial: config.byok });
+  const approvedBaseUrl = isBaseUrlApproved({ endpoint: config.byok }) ? config.byok.baseUrl.trim() : null;
   const tab = useExecutionTab({
     port,
     autoDetect: config.mode === 'local-cli',
+    onModelsDiscovered: ({ request, models }) => {
+      const model = models[0];
+      if (config.mode !== 'byok' || !canDiscoverModels || config.byok.model.trim() || !model?.trim()) return;
+      // A result for an older endpoint or key cannot pick a model for the current draft.
+      if (endpointPairKey(request) !== endpointPairKey(config.byok)
+          || request.baseUrl.trim() !== approvedBaseUrl || request.apiKey !== config.byok.apiKey) return;
+      onConfigChange({ ...config, byok: { ...config.byok, model } });
+    },
     ...(describeProbeError ? { describeProbeError } : {}),
   });
   const { loadModels, resetModelDiscovery } = tab;
@@ -96,8 +106,6 @@ export function useExecutionTabView({ config, onConfigChange, port, presets, can
   // Keyed on the APPROVED Base URL, never the typed one (B216): see `useEndpointApproval`. `null`
   // while the current pair and URL are unapproved; the trimmed URL (blank for the host default)
   // otherwise — and that trimmed value, not the raw input, is what the probe receives.
-  const { isBaseUrlApproved, commitBaseUrl } = useEndpointApproval({ initial: config.byok });
-  const approvedBaseUrl = isBaseUrlApproved({ endpoint: config.byok }) ? config.byok.baseUrl.trim() : null;
   useEffect(() => {
     if (config.mode !== 'byok' || typeof port.listModels !== 'function' || !canDiscoverModels) return;
     if (approvedBaseUrl === null) return;

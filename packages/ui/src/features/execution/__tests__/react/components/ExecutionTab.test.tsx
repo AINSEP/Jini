@@ -87,7 +87,8 @@ describe('ExecutionTab', () => {
       providerId: 'gw',
       protocol: 'openai',
       baseUrl: 'https://gw.example.com/v1',
-      model: 'gw-model',
+      // A preferred model is a suggestion until the owner picks or live discovery returns.
+      model: '',
     });
   });
 
