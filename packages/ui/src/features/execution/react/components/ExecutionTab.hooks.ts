@@ -54,9 +54,19 @@ export function useExecutionTabView({ config, onConfigChange, port, presets, can
   config: ExecutionConfig; onConfigChange: (config: ExecutionConfig) => void; port: ExecutionPort;
   presets: readonly ProviderPreset[]; canDiscoverModels: boolean; describeProbeError: ((error: unknown) => string) | undefined;
 }, _optional = {}) {
+  const { isBaseUrlApproved, commitBaseUrl } = useEndpointApproval({ initial: config.byok });
+  const approvedBaseUrl = isBaseUrlApproved({ endpoint: config.byok }) ? config.byok.baseUrl.trim() : null;
   const tab = useExecutionTab({
     port,
     autoDetect: config.mode === 'local-cli',
+    onModelsDiscovered: ({ request, models }) => {
+      const model = models[0];
+      if (config.mode !== 'byok' || !canDiscoverModels || config.byok.model.trim() || !model?.trim()) return;
+      // A result for an older endpoint or key cannot pick a model for the current draft.
+      if (endpointPairKey(request) !== endpointPairKey(config.byok)
+          || request.baseUrl.trim() !== approvedBaseUrl || request.apiKey !== config.byok.apiKey) return;
+      onConfigChange({ ...config, byok: { ...config.byok, model } });
+    },
     ...(describeProbeError ? { describeProbeError } : {}),
   });
   const { loadModels, resetModelDiscovery } = tab;
@@ -96,8 +106,6 @@ export function useExecutionTabView({ config, onConfigChange, port, presets, can
   // Keyed on the APPROVED Base URL, never the typed one (B216): see `useEndpointApproval`. `null`
   // while the current pair and URL are unapproved; the trimmed URL (blank for the host default)
   // otherwise — and that trimmed value, not the raw input, is what the probe receives.
-  const { isBaseUrlApproved, commitBaseUrl } = useEndpointApproval({ initial: config.byok });
-  const approvedBaseUrl = isBaseUrlApproved({ endpoint: config.byok }) ? config.byok.baseUrl.trim() : null;
   useEffect(() => {
     if (config.mode !== 'byok' || typeof port.listModels !== 'function' || !canDiscoverModels) return;
     if (approvedBaseUrl === null) return;
@@ -120,9 +128,11 @@ export function useExecutionTabView({ config, onConfigChange, port, presets, can
 }
 
 /** Derive BYOK chip state and apply the selected preset through the existing rules. */
-export function useByokPane({ config, onConfigChange, presets, selectedPreset, commitBaseUrl }: {
+export function useByokPane({
+  config, onConfigChange, presets, selectedPreset, commitBaseUrl, isBaseUrlApproved, canDiscoverModels,
+}: {
   config: ExecutionConfig; onConfigChange: (config: ExecutionConfig) => void; presets: readonly ProviderPreset[]; selectedPreset: ProviderPreset | null;
-  commitBaseUrl: CommitBaseUrl;
+  commitBaseUrl: CommitBaseUrl; isBaseUrlApproved: IsBaseUrlApproved; canDiscoverModels: boolean;
 }, _options = {}) {
   const { protocols, gateways } = groupPresets({ presets });
   const configuredPresetIds = new Set(
@@ -133,10 +143,14 @@ export function useByokPane({ config, onConfigChange, presets, selectedPreset, c
     // A deliberate pick of a preset's OWN default endpoint is the operator choosing that endpoint.
     // A carried Custom draft or a restored saved non-default URL is not; it stays unapproved unless
     // that exact pair and URL were already approved.
-    if (!preset.custom && next.baseUrl.trim() === (preset.baseUrl ?? '').trim()) {
-      commitBaseUrl({ endpoint: { providerId: next.providerId, protocol: next.protocol, baseUrl: next.baseUrl } });
-    }
-    onConfigChange({ ...config, byok: next });
+    const endpoint = { providerId: next.providerId, protocol: next.protocol, baseUrl: next.baseUrl };
+    const picksDefaultEndpoint = !preset.custom && next.baseUrl.trim() === (preset.baseUrl ?? '').trim();
+    if (picksDefaultEndpoint) commitBaseUrl({ endpoint });
+    // A valid preset default is usable as soon as this selection's approval takes effect.
+    const approved = isBaseUrlApproved({ endpoint }) || (picksDefaultEndpoint && approvableBaseUrl(endpoint) !== null);
+    const shouldUsePreferredModel = !preset.custom && !(canDiscoverModels && approved) && !next.model.trim();
+    const byok = shouldUsePreferredModel ? { ...next, model: preset.preferredModels[0] ?? next.model } : next;
+    onConfigChange({ ...config, byok });
   };
   const selectedPresetId = selectedPreset?.id ?? null;
   return { protocols, gateways, configuredPresetIds, selectPreset, selectedPresetId };

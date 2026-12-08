@@ -3,6 +3,8 @@ import type { AgentScanState, AgentTestState, ByokConfig, ConnectionTestState, E
 import { sortDetectedAgents } from '../../rules.js';
 import { useSettlementGeneration } from '../../../panel-kit/hooks/use-settlement-generation.hooks.js';
 
+type ModelDiscoveryListener = (result: { request: ByokConfig; models: readonly string[] }) => void;
+
 export interface UseExecutionTabOptions {
   port: ExecutionPort;
   /** Skips the mount-time detection call — useful when the host already has
@@ -20,6 +22,8 @@ export interface UseExecutionTabOptions {
    * `loadModels`: an identity that followed this function would re-probe on every render.
    */
   describeProbeError?: (error: unknown) => string;
+  /** Called only for the current successful discovery, with the config that was probed. */
+  onModelsDiscovered?: ModelDiscoveryListener;
 }
 
 export interface UseExecutionTabResult {
@@ -197,11 +201,14 @@ function useAgentTestAction(port: ExecutionPort, alive: AliveRef) {
 }
 
 /** Optional model discovery for the selected provider. */
-function useModelDiscovery({ port, alive, describeProbeErrorRef }: {
+function useModelDiscovery({ port, alive, describeProbeErrorRef, onModelsDiscovered }: {
   port: ExecutionPort;
   alive: AliveRef;
   describeProbeErrorRef: DescribeProbeErrorRef;
+  onModelsDiscovered: ModelDiscoveryListener | undefined;
 }) {
+  const discoveryListener = useRef(onModelsDiscovered);
+  discoveryListener.current = onModelsDiscovered;
   const [modelDiscovery, setModelDiscovery] = useState<ModelDiscoveryState>({ status: 'idle' });
   const modelDiscoverySettlement = useSettlementGeneration();
 
@@ -216,6 +223,7 @@ function useModelDiscovery({ port, alive, describeProbeErrorRef }: {
         (found) => {
           if (!isCurrent()) return;
           setModelDiscovery({ status: 'ok', models: found });
+          discoveryListener.current?.({ request: config, models: found });
         },
         (error: unknown) => {
           // Error-reporting contract §3.2: non-blocking ≠ silent. The Model
@@ -253,6 +261,7 @@ export function useExecutionTab({
   port,
   autoDetect = true,
   describeProbeError = describeErrorMessage,
+  onModelsDiscovered,
 }: UseExecutionTabOptions): UseExecutionTabResult {
   /*
    * One monotonic ticket per async edge.
@@ -276,7 +285,7 @@ export function useExecutionTab({
   const detection = useAgentDetection({ port, autoDetect, alive, detectionTimer: detectionTimerHolder });
   const { connectionTest, testConnection } = useConnectionTest({ port, alive, describeProbeErrorRef });
   const { agentTest, testAgent } = useAgentTestAction(port, alive);
-  const { modelDiscovery, loadModels, resetModelDiscovery } = useModelDiscovery({ port, alive, describeProbeErrorRef });
+  const { modelDiscovery, loadModels, resetModelDiscovery } = useModelDiscovery({ port, alive, describeProbeErrorRef, onModelsDiscovered });
 
   return {
     agents: detection.agents,

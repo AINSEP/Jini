@@ -16,7 +16,7 @@ vi.mock("node:fs/promises", async importOriginal => {
   return { ...original, readFile: vi.fn(original.readFile), rm: vi.fn(original.rm) };
 });
 
-const BINARIES = { nice: "/usr/bin/nice", ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" };
+const BINARIES = { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" };
 const MESSAGES = {
   unavailable: "Video conversion needs ffmpeg on this computer.",
   busy: "Another video is being converted right now. Try again when it finishes.",
@@ -154,7 +154,8 @@ test("an unavailable local binary returns a typed refusal without touching stora
 test("the ffmpeg transcoder runs ffmpeg at low priority on temp files and removes them afterwards", async () => {
   const root = await tempDir();
   const runs: Array<{ command: string; args: readonly string[]; timeoutMs: number }> = [];
-  const runProcess: VideoProcessRunner = async ({ command, args }, { timeoutMs }) => {
+  const runProcess: VideoProcessRunner = async ({ command, args }, { timeoutMs, onStdoutChunk }) => {
+    assert.equal(typeof onStdoutChunk, "function");
     runs.push({ command, args, timeoutMs });
     const input = args[args.indexOf("-i") + 1]!;
     assert.deepEqual([...await readFile(input)], [...mp4()]);
@@ -164,8 +165,8 @@ test("the ffmpeg transcoder runs ffmpeg at low priority on temp files and remove
   const transcoder = createFfmpegMediaTranscoder(deps({ runProcess }), { tempDir: root, timeoutMs: 1234 });
   assert.deepEqual(await transcoder.transcode(request), { ok: true, bytes: new Uint8Array(mp4()) });
   assert.equal(runs.length, 1);
-  assert.equal(runs[0]!.command, "/usr/bin/nice");
-  assert.deepEqual(runs[0]!.args.slice(0, 3), ["-n", "19", "/usr/bin/ffmpeg"]);
+  assert.equal(runs[0]!.command, "/usr/bin/ffmpeg");
+  assert.notDeepEqual(runs[0]!.args.slice(0, 3), ["-n", "19", "/usr/bin/ffmpeg"]);
   assert.equal(runs[0]!.timeoutMs, 1234);
   assert.deepEqual(await readdir(root), []);
 });
@@ -281,8 +282,8 @@ test("the ffmpeg transcoder refuses before taking the lock, and reports busy wit
   assert.deepEqual(await busy.transcode(request), { ok: false, reason: "busy", message: MESSAGES.busy });
 });
 
-// Real codec round trip; skipped on hosts without nice/ffmpeg/ffprobe.
-const hasFfmpeg = existsSync("/usr/bin/ffmpeg") && existsSync("/usr/bin/ffprobe") && existsSync("/usr/bin/nice");
+// Real codec round trip; skipped on hosts without ffmpeg/ffprobe.
+const hasFfmpeg = existsSync("/usr/bin/ffmpeg") && existsSync("/usr/bin/ffprobe");
 test.skipIf(!hasFfmpeg)("a real ffmpeg turns a QuickTime clip into a faststart MP4", async () => {
   const work = await tempDir();
   const source = join(work, "clip.mov");

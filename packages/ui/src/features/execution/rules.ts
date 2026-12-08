@@ -239,7 +239,7 @@ export function isBaseUrlInvalid(config: ByokConfig): boolean {
  * Selecting a preset first snapshots the OUTGOING provider's live credentials
  * into `savedByProviderId` (so they aren't lost), then loads the INCOMING
  * preset's own saved draft — or, if it has never been configured, blank
- * credentials seeded with its base URL and top preferred model.
+ * credentials seeded with its base URL. Static preferred models are suggestions, not picks.
  *
  * This deliberately does NOT carry the outgoing provider's API key/base URL
  * forward as a shared default the way the single-`ByokConfig` design used to:
@@ -270,12 +270,12 @@ export function nextConfigForPresetSelect({ config, preset }: { config: ByokConf
   };
 }
 
-/** A preset's saved draft, or blank credentials seeded with its base URL and top preferred model. */
+/** A preset's saved draft, or blank credentials with the preset's base URL. */
 function presetCredentials(saved: ByokProviderCredentials | undefined, preset: ProviderPreset): ByokProviderCredentials {
   return {
     apiKey: saved?.apiKey ?? '',
     baseUrl: saved?.baseUrl ?? preset.baseUrl,
-    model: saved?.model ?? preset.preferredModels[0] ?? '',
+    model: saved?.model ?? '',
     maxTokens: saved?.maxTokens,
   };
 }

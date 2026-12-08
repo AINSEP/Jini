@@ -199,7 +199,7 @@ function createPagesTreeWriter({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRe
   return createGitHubTreeFromFiles;
 }
 
-function createPagesRefOperations({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, readGitHubJson, githubError }) {
+function createPagesRefOperations({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, readGitHubJson, githubError, DeployError }) {
   /** Looks up the tip commit sha of `heads/{branch}`, or `undefined` if the branch does not exist yet (a brand-new Pages publish). */
   async function getGitHubRefSha(config, owner, repo, branch) {
       const resp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/git/ref/heads/${enc(branch)}`, redirectGuardInit({ headers: githubHeaders(config.token) }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
@@ -225,25 +225,19 @@ function createPagesRefOperations({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNo
           throw githubError(json, resp.status, 'GitHub Pages branch creation failed.');
   }
 
-  /**
-   * `force: true` even though `sha` is always a direct child of the branch's
-   * current tip (`createGitHubCommit`'s `parents` was seeded from this exact
-   * ref lookup, so this update is a genuine fast-forward): a concurrent
-   * publish racing between this file's own ref-lookup and this update could
-   * otherwise turn a legitimate fast-forward into a rejected non-fast-forward
-   * update (422). `force: true` trades that narrow race for the same
-   * "last publish wins" semantics every other target in this package already
-   * has (a second concurrent `publish()` call also just overwrites whatever
-   * the first one produced).
-   */
+  // Preserve last-publish-wins by default. An opted-in publish must leave a newer tip alone.
   async function updateGitHubRef(config, owner, repo, branch, sha) {
       const resp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/git/refs/heads/${enc(branch)}`, redirectGuardInit({
           method: 'PATCH',
           headers: githubHeaders(config.token, { 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ sha, force: true }),
+          body: JSON.stringify({ sha, force: config.fastForwardOnly !== true }),
       }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
       assertNotRedirected(resp, 'GitHub Pages branch update');
       const json = await readGitHubJson(resp);
+      if (config.fastForwardOnly === true && resp.status === 422
+          && /\b(?:not (?:a )?fast[- ]forward|non[- ]fast[- ]forward)\b/i.test(json?.message ?? '')) {
+          throw new DeployError(`${branch} moved since this publish started; nothing was overwritten`, 422);
+      }
       if (!resp.ok)
           throw githubError(json, resp.status, 'GitHub Pages branch update failed.');
   }
@@ -270,6 +264,9 @@ function createPagesCommitPusher({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNot
 
   async function pushGitHubPagesFiles({ config, owner, repo, branch, input }, _options = {}) {
       const parentSha = await getGitHubRefSha(config, owner, repo, branch);
+      if (!parentSha && config.requireExistingBranch === true) {
+          throw new DeployError(`The ${branch} branch does not exist.`, 404);
+      }
       const treeSha = await createGitHubTreeFromFiles(config, owner, repo, input.files);
       const label = typeof input.projectName === 'string' && input.projectName.trim() ? input.projectName.trim() : 'site';
       const commitSha = await createGitHubCommit(config, owner, repo, `Deploy ${label} via @jini-ai/deploy`, treeSha, parentSha ? [parentSha] : []);
@@ -454,7 +451,7 @@ function createGitHubPagesTarget({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNot
       }
       /**
        * Publishes `input.files` as a new commit on the configured Pages branch
-       * (creating the branch if it doesn't exist yet), ensures the repository's
+       * (creating it by default if it doesn't exist), ensures the repository's
        * Pages site is enabled against that branch, waits for GitHub's own build
        * of that exact commit to finish, then waits for the resulting URL to
        * become publicly reachable.
@@ -507,7 +504,7 @@ export function bindGitHubPages(kit, _optional = {}) {
   const { fetch: fetchWithTimeout, timeouts: FETCH_TIMEOUT_MS, sleep, DeployError, checkDeploymentUrl, normalizeDeploymentUrl, waitForReachableDeploymentUrl, assertNotRedirected, redirectGuardInit } = kit;
   const transport = { fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, ...createPagesResponseReaders(DeployError) };
   const createGitHubTreeFromFiles = createPagesTreeWriter({ ...transport, DeployError });
-  const refs = createPagesRefOperations(transport);
+  const refs = createPagesRefOperations({ ...transport, DeployError });
   const pushGitHubPagesFiles = createPagesCommitPusher({ ...transport, ...refs, DeployError, createGitHubTreeFromFiles });
   const pollGitHubPagesBuild = createPagesBuildPoller({ ...transport, sleep });
   const prepareGitHubPagesSite = createPagesSitePreparer({ ...transport, DeployError, pollGitHubPagesBuild });
@@ -545,9 +542,10 @@ function readGitHubLogin(body) {
 }
 
 /** The module contract a host's deploy-target registry loads (`DeployTargetModule`). Config fields:
- *  `owner`, `repo`, optional `branch` (the class defaults it to `gh-pages`). */
+ *  `owner`, `repo`, optional `branch` (defaults to `gh-pages`), optional
+ *  `requireExistingBranch` and `fastForwardOnly` (both default to false). */
 export default {
-  /** @param {{ credential: { token: string }, config: { owner?: string, repo?: string, branch?: string }, kit: any }} context */
+  /** @param {{ credential: { token: string }, config: { owner?: string, repo?: string, branch?: string, requireExistingBranch?: boolean, fastForwardOnly?: boolean }, kit: any }} context */
   create({ credential, config, kit }) {
     const { GitHubPagesDeployTarget } = bindGitHubPages(kit);
     class NoJekyllGitHubPagesDeployTarget extends GitHubPagesDeployTarget {
@@ -561,6 +559,8 @@ export default {
       owner: asText(config.owner),
       repo: asText(config.repo),
       ...(typeof config.branch === "string" ? { branch: config.branch } : {}),
+      requireExistingBranch: config.requireExistingBranch === true,
+      fastForwardOnly: config.fastForwardOnly === true,
     });
   },
   /**

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '../../../../../__tests__/ui-kit-render-support.js';
+import { act, fireEvent, render, screen, waitFor } from '../../../../../__tests__/ui-kit-render-support.js';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,33 @@ function portWithout(...keys: Array<keyof ExecutionPort>): ExecutionPort {
   for (const key of keys) delete port[key];
   return port as unknown as ExecutionPort;
 }
+
+describe('ExecutionTab BYOK live model prefill', () => {
+  it.each(['empty', 'picked', 'switched'] as const)('applies a late discovery result only to an empty field on its endpoint (%s)', async (state) => {
+    let settle!: (models: string[]) => void;
+    const listModels = vi.fn().mockImplementationOnce(() => new Promise<string[]>((resolve) => { settle = resolve; }));
+    listModels.mockImplementation(() => new Promise(() => {}));
+    const port = { ...createFakeExecutionPort(), listModels };
+    const onConfigChange = vi.fn();
+    const initial = config();
+    initial.byok.model = '';
+    const tab = (current: ExecutionConfig) => (
+      <ExecutionTab config={current} onConfigChange={onConfigChange} port={port} presets={PRESETS} />
+    );
+    const view = render(tab(initial));
+    await waitFor(() => expect(listModels).toHaveBeenCalledTimes(1));
+
+    if (state === 'picked') view.rerender(tab({ ...initial, byok: { ...initial.byok, model: 'owner-picked' } }));
+    if (state === 'switched') view.rerender(tab({ ...initial, byok: { ...initial.byok, baseUrl: 'https://unapproved.example.com' } }));
+    await act(async () => settle(['live-first', 'live-second']));
+
+    if (state === 'empty') {
+      expect(onConfigChange).toHaveBeenCalledExactlyOnceWith({ ...initial, byok: { ...initial.byok, model: 'live-first' } });
+    } else {
+      expect(onConfigChange).not.toHaveBeenCalled();
+    }
+  });
+});
 
 describe('ExecutionTab capability wiring', () => {
   it('offers neither Rescan nor Test when the port cannot do them', async () => {

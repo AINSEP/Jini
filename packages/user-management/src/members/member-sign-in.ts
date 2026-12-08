@@ -1,7 +1,10 @@
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { MemberSignInInput, MemberSignInResult, MembersWriteServiceDeps } from "./ports.js";
 import { MemberAuthError, MemberConflictError, MemberValidationError, type MagicLinkTokenRecord, type MemberRecord } from "./types.js";
-import { issueMemberSession } from "./member-credentials.js";
+import { issueMemberSession, memberPasswordHasher } from "./member-credentials.js";
+import { IdentityForbiddenError } from "../core/errors.js";
+import { authorize, type AuthorizeDeps } from "../server/authorize.js";
+import { validatePasswordPolicy } from "../server/password-policy.js";
 import { consumeMemberChallenge, INVALID_SIGN_IN_CREDENTIAL } from "./member-challenge.js";
 import { assertValidEmail } from "./member-validation.js";
 
@@ -50,33 +53,87 @@ async function resolveOrCreateSignInMember(required: {
   return { member, isNewMember: true };
 }
 
-/**
- * Creates an operator-requested pending member through the sign-up creation owner.
- * The principal remains kind member; no email verification, consent, token or session is granted.
- * @param required - Injected service ports and workspace-scoped email.
- * @param optional - Optional nonblank display name.
- * @returns The pending member, without a sign-in token or mail side effect.
- * @throws MemberValidationError for malformed input; MemberConflictError for an existing email.
- * @complexity O(1), two indexed email lookups and at most two saves.
- * @example createMember({ deps, input: { workspaceId: "ws", email: "ada@example.com" } }, { name: "Ada" })
- */
-export async function createMember(required: {
-  deps: MembersWriteServiceDeps;
-  input: { workspaceId: string; email: string };
-}, optional: { name?: string | undefined; deferCreatedNotification?: boolean | undefined } = {}): Promise<{ member: MemberRecord }> {
-  const { deps, input } = required;
-  const email = assertValidEmail({ email: input.email });
-  const name = optional.name?.trim();
-  if (name !== undefined && !name) throw new MemberValidationError("name must not be blank when provided");
-  const existing = await deps.members.findByEmail({ workspaceId: input.workspaceId, email });
+type MemberCreationInput = { workspaceId: string; email: string };
+type OwnerProvisioning = { callerPrincipalId: string; repos: AuthorizeDeps; password: string };
+type MemberCreationOptions = {
+  name?: string | undefined;
+  deferCreatedNotification?: boolean | undefined;
+  /** Server-only, with the authenticated caller and the host's authorization repos. */
+  ownerProvisioning?: OwnerProvisioning;
+};
+
+async function assertCanProvisionMember({ owner, workspaceId }: { owner: OwnerProvisioning; workspaceId: string }): Promise<void> {
+  // Match the admin create-user permission, not the general member management grant.
+  const permission = "user.manage";
+  const decision = await authorize({ deps: owner.repos, principalId: owner.callerPrincipalId, permission, context: { workspaceId } });
+  if (!decision.allowed) {
+    throw new IdentityForbiddenError({ message: "You need permission to manage users to create a member with a password.", permission, reason: decision.reason });
+  }
+}
+
+async function createPendingMember({ deps, input }: { deps: MembersWriteServiceDeps; input: MemberCreationInput },
+  options: Pick<MemberCreationOptions, "name" | "deferCreatedNotification">,
+): Promise<MemberRecord> {
+  const { workspaceId, email } = input;
+  const existing = await deps.members.findByEmail({ workspaceId, email });
   if (existing?.status === "trash") {
     throw new MemberConflictError(`member with email '${email}' is in Trash; restore it from the admin Trash screen`);
   }
   if (existing) {
     throw new MemberConflictError(`member with email '${email}' already exists`);
   }
-  const { member } = await resolveOrCreateSignInMember({ deps, workspaceId: input.workspaceId, email, nowIso: clockNowIso({ clock: deps.clock }) }, { name, deferCreatedNotification: optional.deferCreatedNotification });
-  if (!member) throw new MemberConflictError(`member with email '${email}' already exists`);
+  const { member, isNewMember } = await resolveOrCreateSignInMember(
+    { deps, workspaceId, email, nowIso: clockNowIso({ clock: deps.clock }) }, options,
+  );
+  if (!member || !isNewMember) throw new MemberConflictError(`member with email '${email}' already exists`);
+  return member;
+}
+
+async function provisionActiveMember({ deps, input, owner, options }: {
+  deps: MembersWriteServiceDeps; input: MemberCreationInput; owner: OwnerProvisioning; options: MemberCreationOptions;
+}): Promise<MemberRecord> {
+  const lifecycle = deps.credentialLifecycle;
+  if (!lifecycle) throw new MemberValidationError("Member credential transactions are unavailable.");
+  if (typeof owner.password !== "string") throw new MemberValidationError("Enter a password.");
+  const policyError = validatePasswordPolicy({ password: owner.password });
+  if (policyError) throw new MemberValidationError(policyError);
+  const passwordHash = await memberPasswordHasher({ deps }).hash({ password: owner.password });
+
+  const member = await lifecycle.transaction(async () => {
+    // Permission may have been revoked while the password was being hashed.
+    await assertCanProvisionMember({ owner, workspaceId: input.workspaceId });
+    const pending = await createPendingMember({ deps, input }, { name: options.name, deferCreatedNotification: true });
+    await deps.members.setPasswordHash({ workspaceId: input.workspaceId, memberId: pending.id, passwordHash });
+    // This path skips inbox proof. It does not claim that the email is verified.
+    const active: MemberRecord = { ...pending, status: "active", version: pending.version + 1 };
+    await deps.members.save(active);
+    return active;
+  });
+  if (!options.deferCreatedNotification) notifyMemberCreated({ deps, member, creationSource: "operator", initialState: "active" });
+  return member;
+}
+
+/**
+ * Create a pending member by default. Trusted server callers can supply ownerProvisioning
+ * to create an active member with an owner-set password under the admin user permission.
+ * Neither path sends mail or mints a session. The owner path does not verify the email.
+ * @complexity O(1) member writes and lookups, plus password hashing and authorization for owner provisioning.
+ */
+export async function createMember(required: {
+  deps: MembersWriteServiceDeps;
+  input: MemberCreationInput;
+}, optional: MemberCreationOptions = {}): Promise<{ member: MemberRecord }> {
+  const { deps, input } = required;
+  const owner = optional.ownerProvisioning;
+  if (owner) await assertCanProvisionMember({ owner, workspaceId: input.workspaceId });
+  const email = assertValidEmail({ email: input.email });
+  const name = optional.name?.trim();
+  if (name !== undefined && !name) throw new MemberValidationError("name must not be blank when provided");
+  const normalized = { workspaceId: input.workspaceId, email };
+  const options = { name, deferCreatedNotification: optional.deferCreatedNotification };
+  const member = owner
+    ? await provisionActiveMember({ deps, input: normalized, owner, options })
+    : await createPendingMember({ deps, input: normalized }, options);
   return { member };
 }
 

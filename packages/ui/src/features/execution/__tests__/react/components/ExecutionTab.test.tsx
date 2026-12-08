@@ -87,9 +87,40 @@ describe('ExecutionTab', () => {
       providerId: 'gw',
       protocol: 'openai',
       baseUrl: 'https://gw.example.com/v1',
-      model: 'gw-model',
+      // A preferred model is a suggestion until the owner picks or live discovery returns.
+      model: '',
     });
   });
+
+  it.each(['disabled', 'no port method', 'unapproved endpoint', 'saved model'] as const)(
+    'uses the preferred model only for an empty preset when live discovery is unavailable (%s)',
+    async (scenario) => {
+      const port = createFakeExecutionPort();
+      if (scenario === 'no port method') delete port.listModels;
+      const previous = config();
+      if (scenario === 'unapproved endpoint' || scenario === 'saved model') {
+        previous.byok.savedByProviderId = {
+          gw: {
+            apiKey: '',
+            baseUrl: 'https://restored.example.com/v1',
+            model: scenario === 'saved model' ? 'operator-picked' : '',
+          },
+        };
+      }
+      const onConfigChange = vi.fn();
+      render(
+        <ExecutionTab config={previous} onConfigChange={onConfigChange} port={port}
+          presets={PRESETS} canDiscoverModels={scenario !== 'disabled'} />,
+      );
+
+      await userEvent.click(screen.getByRole('tab', { name: /Example Gateway/ }));
+      expect(onConfigChange).toHaveBeenCalledTimes(1);
+      expect(onConfigChange.mock.calls[0]![0].byok).toMatchObject({
+        providerId: 'gw',
+        model: scenario === 'saved model' ? 'operator-picked' : 'gw-model',
+      });
+    },
+  );
 
   it('forwards apiKeyFooter/apiKeyStoredExternally/apiKeyPlaceholder to the internal ByokProviderForm', () => {
     render(
