@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/admin",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "description": "Composable admin surface for Jini-hosted products: framework-free contracts, panel registry, and route model in `/core`; React shell and panels in `/react`. Import only the layers you need.",
   "license": "Apache-2.0",
   "repository": {
@@ -5319,7 +5319,7 @@
     "@jini-ai/agentic": "workspace:^",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
-    "@jini-ai/core": "^0.7.8"
+    "@jini-ai/core": "^0.7.9"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",

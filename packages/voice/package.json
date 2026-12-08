@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/voice",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "description": "Voice capture contracts, push-to-talk controls, and isolated browser and desktop speech adapters.",
   "license": "Apache-2.0",
   "repository": {
