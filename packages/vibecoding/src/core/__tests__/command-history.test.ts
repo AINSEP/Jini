@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCommandHistory, type CommandHistoryPorts, type CommandHistoryState } from '../command-history.js';
-import { createHistoryToolRegistrations } from '../../tools.js';
+import { createHistoryToolRegistrations } from '../index.js';
+import * as serverCore from '../index.js';
+import * as editorTools from '../../tools.js';
 
 function fixture() {
   let current: CommandHistoryState = { revision: '0', past: [], future: [] };
@@ -32,6 +34,10 @@ const second = { id: 'op-2', actor: 'agent', label: 'Rename folder', undo: 'old-
 const checkpoint = { scope: 'library', checkpointId: 'turn-1' };
 
 describe('durable command history', () => {
+  it('exports history registrations from server core and not the editor tools module', () => {
+    expect(serverCore).toHaveProperty('createHistoryToolRegistrations', expect.any(Function));
+    expect(editorTools).not.toHaveProperty('createHistoryToolRegistrations');
+  });
   it('replays a persisted turn in reverse, then redoes it forward, with deduplicated steps and public attribution', async () => {
     const { ports, applied } = fixture();
     const history = createCommandHistory(ports);

@@ -1,5 +1,6 @@
 import type { CommandHistoryRecorder, CommandHistoryStep } from '@jini-ai/core';
-import { ToolInputError } from '@jini-ai/core';
+import { ToolInputError, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
+import { requireInputRecord, requireString } from '@jini-ai/core/registration-kit';
 import { DEFAULT_HISTORY_LIMIT } from './history.js';
 
 type Direction = 'undo' | 'redo';
@@ -126,3 +127,43 @@ export function createCommandHistory({ store, replay }: CommandHistoryPorts, { l
 }
 
 export type CommandHistory = ReturnType<typeof createCommandHistory>;
+
+/** Register scoped history through the host policy and executor. */
+export function createHistoryToolRegistrations({ history, policy }: {
+  history: CommandHistory;
+  policy: ToolPolicy;
+}): ToolRegistration[] {
+  const string = { type: 'string', minLength: 1 };
+  const direction = { enum: ['undo', 'redo'] };
+  const registration = (id: string, description: string, readOnly: boolean, properties: Record<string, unknown>,
+    required: string[], invoke: (input: Record<string, unknown>, scope: string) => Promise<unknown>): ToolRegistration => ({
+    descriptor: { id, description, readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
+      inputSchema: { type: 'object', properties, required, additionalProperties: false } },
+    policy,
+    handler: ({ input, principal, signal }) => {
+      signal.throwIfAborted();
+      const record = requireInputRecord({ input });
+      return invoke(record, principal.id);
+    },
+  });
+  const readDirection = ({ direction }: Record<string, unknown>) => {
+    if (direction === 'undo' || direction === 'redo') return direction;
+    throw new ToolInputError({ message: 'Choose undo or redo.' });
+  };
+  return [
+    registration('history.list', 'List committed checkpoints in a scope.', true,
+      { cursor: string, limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], (input, scope) => history.list({
+        scope, ...(typeof input.cursor === 'string' ? { cursor: input.cursor } : {}),
+        ...(typeof input.limit === 'number' ? { limit: input.limit } : {}),
+      })),
+    registration('history.preview', 'Preview an undo or redo and any blocking steps.', true,
+      { direction, checkpointId: string }, ['direction'], (input, scope) => history.preview({
+        scope, direction: readDirection(input), ...(typeof input.checkpointId === 'string' ? { checkpointId: input.checkpointId } : {}),
+      })),
+    registration('history.apply', 'Apply a reviewed checkpoint with its preview revision.', false,
+      { direction, checkpointId: string, expectedRevision: string }, ['direction', 'checkpointId', 'expectedRevision'], (input, scope) => history.apply({
+        scope, direction: readDirection(input), checkpointId: requireString({ input, key: 'checkpointId' }),
+        expectedRevision: requireString({ input, key: 'expectedRevision' }),
+      })),
+  ];
+}
