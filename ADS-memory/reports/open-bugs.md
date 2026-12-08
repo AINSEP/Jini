@@ -1,3 +1,21 @@
 # Open bugs
 
 - **Desktop L1: child exit observer argument mismatch.** `packages/sidecar/src/supervision/child-entries.ts` passed a bare callback to a host handle expecting `{ listener }`, losing crash observation and later calling an absent listener. Repaired in the round-2 working tree with object-shaped fixtures and synchronous replay; remains pending cloud red/green and consumer proof.
+
+## Jini 0.7.9 review of `26d59bb5c..4b79ffbd1`
+
+- **15. Nightly frozen install.** Run 48012819216 reported `ERR_PNPM_OUTDATED_LOCKFILE` after the UI Radix range change. Regenerate the lockfile and verify a frozen install before the remaining fixes.
+- **1. Fenced outbox digest.** SQL stores the caller's digest rather than deriving it from the event. Preserve the stored-event replay comparison.
+- **2. Host-bound scope.** History, charts, media folders, and downloads can use model-supplied scope. Bind every tool to the scope from its execution context.
+- **3. Download type and name checks.** Image wildcards admit SVG. Names can start with a dot or use an extension that disagrees with the sniffed MIME type.
+- **4. Exclusive copy fallback.** Atomic publication via hard link has no exclusive-create fallback on filesystems that refuse or cannot perform the link.
+- **5. Published email styles.** Verify that the email editor's already declared stylesheet is physically copied to `dist` for packaging.
+- **6. Page batch cancellation.** An aborted batch can swallow cancellation and return a partial result. The missing executor message also exposes implementation jargon.
+- **7. Argument errors.** Folder and download validation messages do not consistently identify the field or allowed values.
+- **8. Trimmed history IDs.** A trimmed receipt can be recorded again. Receipt ordering and the trimming limit need explicit regression coverage.
+- **9. History entry point.** The command history registrations live in a UI tools entry rather than a server-reachable entry.
+- **10. Sidebar nesting contract.** Grandchildren and children of unlisted parents are omitted. Document and test the one-level contract.
+- **11. Folder restore precondition.** Restoring a folder does not first establish that it is in Trash.
+- **12. Download allowlist regression.** Add explicit ZIP and JSON refusal coverage when the destination does not name either MIME type.
+- **13. ACP release note.** Hosts without `coldStartContext` now receive `load_session_unsupported` when an agent cannot load, where they formerly received a fresh session and a warning.
+- **14. Download collision names.** Adding a suffix to a long file name can cross the 200-character limit. Trim the base, retaining the suffix and extension.
