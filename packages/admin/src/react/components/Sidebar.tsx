@@ -104,6 +104,7 @@ export interface SidebarContextValue {
   open: boolean;
   /** Where the admin is mounted, applied to every item's route path. */
   base: string;
+  routeHref?: (routePath: string) => string;
   /** The active panel id, matched against `AdminNavItem.id`. */
   activeId: string;
   /** Tooltip handlers for a host-supplied control. No-ops while the rail is expanded. */
@@ -165,6 +166,8 @@ export interface SidebarProps {
   activeId: string;
   /** Where the admin is mounted. Defaults to `/core`'s `DEFAULT_ADMIN_BASE`. */
   base?: string;
+  /** Optional formatter for navigation adapters that do not use base + route path. */
+  routeHref?: (routePath: string) => string;
   /** Mobile drawer state, owned by the host (it also renders the backdrop). Inert at desktop
    *  widths, and deliberately distinct from the desktop rail collapse — see the file header. */
   open?: boolean;
@@ -233,6 +236,7 @@ function SidebarRoot({ useSidebarRailHook = useSidebarRail, ...props }: SidebarP
       toggleRail: rail.toggle,
       open,
       base,
+      ...(props.routeHref ? { routeHref: props.routeHref } : {}),
       activeId: props.activeId,
       railTooltipProps: (label: string) => ({
         onMouseEnter: (e) => show(e, label),
@@ -241,7 +245,7 @@ function SidebarRoot({ useSidebarRailHook = useSidebarRail, ...props }: SidebarP
         onBlur: hide,
       }),
     };
-  }, [rail.collapsed, rail.toggle, open, base, props.activeId]);
+  }, [rail.collapsed, rail.toggle, open, base, props.activeId, props.routeHref]);
 
   const className = [
     'cms-nav scroll',

@@ -43,6 +43,7 @@ export interface AdminShellSlotArgs extends AdminShellRenderArgs {
 export interface AdminShellSidebarProps {
   readonly activeId: string;
   readonly base: string;
+  readonly routeHref?: (routePath: string) => string;
   readonly open: boolean;
   readonly id: string;
   readonly label: string;

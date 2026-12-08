@@ -87,6 +87,7 @@ function renderShellSidebar({ props, view, drawer, id }: {
   const sidebarProps: AdminShellSidebarProps = {
     activeId: view.model.route.panelId, base: props.adminBase, open: drawer.open, id, label: props.labels.navigation,
     railStorageKey: props.railStorageKey, railDefaultCollapsed: props.railDefaultCollapsed ?? false,
+    ...(props.navigation.href ? { routeHref: (routePath: string) => props.navigation.href!({ base: props.adminBase, routePath }) } : {}),
   };
   if (!props.slots.sidebar) return <ShellSidebar props={props} view={view} sidebarProps={sidebarProps} />;
   return props.slots.sidebar({ ...view.slotArgs, nav: view.nav, sidebarProps, setDrawerOpen: drawer.setOpen });
@@ -164,7 +165,13 @@ function ShellLayout({ args }: { readonly args: ShellLayoutArgs }): ReactNode {
   const view: ShellView = { model, slotArgs, nav };
   const layout = (
     <div className={['jini-admin-layout', props.className].filter(Boolean).join(' ')}>
-      <a href={`#${ids.main}`} className="jini-admin-skip-link">{props.labels.skipToContent}</a>
+      <a href={`#${ids.main}`} className="jini-admin-skip-link" onClick={props.navigation.href ? (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const main = event.currentTarget.ownerDocument.getElementById(ids.main);
+        if (!main) return;
+        event.preventDefault();
+        main.focus();
+      } : undefined}>{props.labels.skipToContent}</a>
       {renderShellSidebar({ props, view, drawer, id: ids.sidebar })}
       {props.slots.beforeMain}
       {drawer.open && <button type="button" className="jini-admin-sidebar-backdrop" aria-label={props.labels.closeNavigation} onClick={() => drawer.setOpen(false)} />}

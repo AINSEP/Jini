@@ -15,6 +15,15 @@ import { DEFAULT_ADMIN_BASE, adminHref, currentRoutePath, stripTrailingSlash } f
 export const NAVIGATION_EVENT = 'jini:admin-navigate';
 export const BEFORE_LINK_NAVIGATION_EVENT = 'jini:admin-before-link-navigate';
 
+export function hashRouteHref({ routePath, base }: { readonly routePath: string; readonly base: string }): string {
+  const mount = stripTrailingSlash({ pathname: base });
+  return `${mount === '/' ? '' : mount}/#${adminHref({ routePath }, { base: '' })}`;
+}
+
+export function readHashRoute(hash: string): string | null {
+  return hash.startsWith('#/') ? hash.slice(1).split('#', 1)[0]! : null;
+}
+
 /** The current route path, read from the address bar. */
 export function readRoutePath(
   { window }: { readonly window: Pick<Window, 'location'> },
@@ -49,10 +58,10 @@ function askBeforeLinkNavigation({ window }: { readonly window: Pick<Window, 'di
  */
 export function navigate(
   { routePath, window }: { readonly routePath: string; readonly window: Pick<Window, 'location' | 'history' | 'dispatchEvent'> },
-  options: { readonly replace?: boolean; readonly base?: string; readonly fromInternalLink?: boolean } = {},
+  options: { readonly replace?: boolean; readonly base?: string; readonly fromInternalLink?: boolean; readonly hashRouting?: boolean } = {},
 ): void {
   const base = options.base ?? DEFAULT_ADMIN_BASE;
-  const url = adminHref({ routePath }, { base });
+  const url = options.hashRouting ? hashRouteHref({ routePath, base }) : adminHref({ routePath }, { base });
 
   /*
    * Navigating to where you already are is a no-op, not a history entry. Without this, clicking
@@ -73,7 +82,7 @@ export function navigate(
   const { samePath, sameSearch, isCurrent } = compareToCurrent({ url, window });
   if (isCurrent) return;
   // Ask before changing history; the router does not know what makes an editor dirty.
-  if (options.fromInternalLink && !(samePath && sameSearch) && !askBeforeLinkNavigation({ window })) return;
+  if (options.fromInternalLink && (options.hashRouting || !(samePath && sameSearch)) && !askBeforeLinkNavigation({ window })) return;
 
   if (options.replace) window.history.replaceState(null, '', url);
   else window.history.pushState(null, '', url);
@@ -91,7 +100,7 @@ function isPlainPrimaryClick({ event }: { readonly event: MouseEvent }): boolean
   return !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 }
 
-/** The clicked `<a>` when it asks for an ordinary in-place navigation to a non-fragment href, else `null`. */
+/** The clicked `<a>` when it asks for an ordinary in-place navigation, else `null`. */
 function findInPlaceAnchor({ event }: { readonly event: MouseEvent }): HTMLAnchorElement | null {
   const anchor = (event.target as Element | null)?.closest?.('a');
   if (!anchor || anchor.hasAttribute('download')) return null;
@@ -100,7 +109,7 @@ function findInPlaceAnchor({ event }: { readonly event: MouseEvent }): HTMLAncho
   if (target && target !== '_self') return null;
 
   const href = anchor.getAttribute('href');
-  if (!href || href.startsWith('#')) return null;
+  if (!href) return null;
   return anchor;
 }
 
@@ -131,17 +140,23 @@ function internalRoutePath({ anchor, window, base }: { readonly anchor: HTMLAnch
  */
 export function installInternalLinkInterceptor(
   { window, document }: { readonly window: Pick<Window, 'location' | 'history' | 'dispatchEvent'>; readonly document: Pick<Document, 'addEventListener' | 'removeEventListener'> },
-  { base = DEFAULT_ADMIN_BASE }: { readonly base?: string } = {},
+  { base = DEFAULT_ADMIN_BASE, hashRouting = false }: { readonly base?: string; readonly hashRouting?: boolean } = {},
 ): () => void {
   const onClick = (event: MouseEvent) => {
     if (!isPlainPrimaryClick({ event })) return;
     const anchor = findInPlaceAnchor({ event });
     if (!anchor) return;
-    const routePath = internalRoutePath({ anchor, window, base });
+    const href = anchor.getAttribute('href')!;
+    if (href.startsWith('#') && (!hashRouting || !href.startsWith('#/'))) return;
+    const target = new URL(anchor.href, window.location.href);
+    const routePath = hashRouting
+      ? target.origin === window.location.origin && stripTrailingSlash({ pathname: target.pathname }) === stripTrailingSlash({ pathname: base })
+        ? readHashRoute(target.hash) : null
+      : internalRoutePath({ anchor, window, base });
     if (routePath === null) return;
 
     event.preventDefault();
-    navigate({ window, routePath }, { base, fromInternalLink: true });
+    navigate({ window, routePath }, { base, fromInternalLink: true, hashRouting });
   };
 
   document.addEventListener('click', onClick);
@@ -150,12 +165,14 @@ export function installInternalLinkInterceptor(
 
 /** Subscribes to route changes from both `popstate` and programmatic `navigate()`. */
 export function subscribeToRoute(
-  { window, onChange }: { readonly window: Pick<Window, 'addEventListener' | 'removeEventListener'>; readonly onChange: () => void },
+  { window, onChange, hashRouting = false }: { readonly window: Pick<Window, 'addEventListener' | 'removeEventListener'>; readonly onChange: () => void; readonly hashRouting?: boolean },
 ): () => void {
   window.addEventListener('popstate', onChange);
   window.addEventListener(NAVIGATION_EVENT, onChange);
+  if (hashRouting) window.addEventListener('hashchange', onChange);
   return () => {
     window.removeEventListener('popstate', onChange);
     window.removeEventListener(NAVIGATION_EVENT, onChange);
+    if (hashRouting) window.removeEventListener('hashchange', onChange);
   };
 }

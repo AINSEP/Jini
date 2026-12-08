@@ -88,13 +88,14 @@ export function NavItemBranch({ item, nav, sidebar, canReorder }: {
   readonly item: AdminNavItem;
   readonly nav: SidebarNavProps;
   readonly sidebar: { readonly activeId: string; readonly base: string; readonly collapsed: boolean;
+    readonly routeHref?: (routePath: string) => string;
     readonly railTooltipProps: (label: string) => RailTooltipHandlers };
   readonly canReorder?: boolean;
 }): ReactNode {
-  const { activeId, base, collapsed, railTooltipProps } = sidebar;
+  const { activeId, base, collapsed, railTooltipProps, routeHref } = sidebar;
   const row = (entry: AdminNavItem, reorder = false) => (
     <NavItemRow item={entry} nav={nav} active={entry.id === activeId}
-      href={adminHref({ routePath: entry.href }, { base })} collapsed={collapsed}
+      href={routeHref?.(entry.href) ?? adminHref({ routePath: entry.href }, { base })} collapsed={collapsed}
       railTooltipProps={railTooltipProps} canReorder={reorder} />
   );
   return (
