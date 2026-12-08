@@ -24,12 +24,12 @@ function entrySurface(required: { name: string; entry: string }) {
   return buildPackageSurface({ pkgDir, exportsField: { [required.entry]: manifest.exports[required.entry] } })[required.entry]!;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   dir = fixture('jini-public-tarball-surface-');
   // Copy declared runtime dependencies, then replace every package under examination with tarball files.
   // Archive probes resolve runtime dependencies without checkout symlinks.
   copyRuntimeTree(dir, '@jini-ai/core', join(packages, 'core'));
-  for (const name of names) pack(dir, name);
+  for (const name of names) await pack(dir, name);
 }, 120_000);
 
 afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });

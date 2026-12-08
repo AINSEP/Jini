@@ -61,11 +61,11 @@ describe('packed Canvas consumers', () => {
     expect(order.indexOf('@jini-ai/core')).toBeLessThan(canvasIndex);
   });
 
-  it('loads a headless root before any optional peer and keeps SQL and capture opt-in', () => {
+  it('loads a headless root before any optional peer and keeps SQL and capture opt-in', async () => {
     const dir = fixture('canvas-headless-');
     try {
-      pack(dir, 'canvas');
-      pack(dir, 'core');
+      await pack(dir, 'canvas');
+      await pack(dir, 'core');
       const root = run(dir, `
         import assert from 'node:assert/strict';
         import * as canvas from '@jini-ai/canvas';
@@ -98,10 +98,10 @@ describe('packed Canvas consumers', () => {
     }
   }, 120_000);
 
-  it('ships only the completed entries, sample boards and adapter styles', () => {
+  it('ships only the completed entries, sample boards and adapter styles', async () => {
     const dir = fixture('canvas-');
     try {
-      pack(dir, 'canvas');
+      await pack(dir, 'canvas');
       const installed = join(dir, 'node_modules', '@jini-ai', 'canvas');
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
@@ -116,7 +116,7 @@ describe('packed Canvas consumers', () => {
         expect(existsSync(join(installed, 'examples', name)), name).toBe(true);
       }
       expectEditorStyles(installed, manifest);
-      pack(dir, 'ui');
+      await pack(dir, 'ui');
       const uiDir = join(dir, 'node_modules', '@jini-ai', 'ui');
       const ui = readManifest(uiDir);
       for (const key of ['./sketch-editor', './html-editor', './annotation-canvas']) {
@@ -128,11 +128,11 @@ describe('packed Canvas consumers', () => {
     }
   }, 120_000);
 
-  it('runs packed core and discovery without optional peers', () => {
+  it('runs packed core and discovery without optional peers', async () => {
     const dir = fixture('canvas-views-');
     try {
       copyRuntimeTree(dir, '@jini-ai/canvas', join(packages, 'canvas'));
-      for (const name of ['core', 'protocol', 'canvas']) pack(dir, name);
+      for (const name of ['core', 'protocol', 'canvas']) await pack(dir, name);
       const core = run(dir, `
         import assert from 'node:assert/strict';
         import { createLabCatalog } from '@jini-ai/protocol/a2ui';
@@ -146,7 +146,7 @@ describe('packed Canvas consumers', () => {
       `);
       expect(core.status, core.stderr || core.stdout).toBe(0);
 
-      pack(dir, 'ui');
+      await pack(dir, 'ui');
       const discovery = run(dir, `
         import assert from 'node:assert/strict';
         import { buildA2uiCatalogFromRegistry, nativeDataTableManifest } from '@jini-ai/ui/interactive-ui/manifests';

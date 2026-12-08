@@ -33,4 +33,4 @@
   5. Workspace layer checks flag the CMS download client's Platform import and the Admin typography token names.
   6. AdminShell no longer uses the expected heading font token.
   7. Two media library controller tests fail when newer reads supersede earlier ones.
-  8. The Canvas packed-workspace setup exceeds its 120-second deadline.
+  8. The Canvas packed-workspace setup exceeds its 120-second deadline. Synchronous offline packing also stalls Vitest worker updates during long archive runs.

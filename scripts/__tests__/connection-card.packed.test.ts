@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { copyRuntimeTree, fixture, pack, packages, run } from '../testing/packed-fixture.js';
 
 describe('packed connection-card consumer', () => {
-  it('renders different host copy and delivers a real exchange through published entries', () => {
+  it('renders different host copy and delivers a real exchange through published entries', async () => {
     const dir = fixture('connection-card-');
     try {
       const seen = new Set<string>();
@@ -15,7 +15,7 @@ describe('packed connection-card consumer', () => {
       // The HTTP barrel's declared host peer belongs to the consumer, not daemon's dependencies.
       const require = createRequire(join(packages, 'daemon', 'package.json'));
       copyRuntimeTree(dir, 'express', dirname(require.resolve('express/package.json')), seen);
-      for (const name of ['daemon', 'ui', 'integrations']) pack(dir, name);
+      for (const name of ['daemon', 'ui', 'integrations']) await pack(dir, name);
       const result = run(dir, `
         import assert from 'node:assert/strict';
         import { buildSignInCard, waitAtSignInCard } from '@jini-ai/ui/mcp-ui/sign-in-card';
