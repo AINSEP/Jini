@@ -3,11 +3,11 @@ import type { ToolExecutionContext } from '@jini-ai/core';
 import { createDownloadToolRegistrations, type DownloadBindings, type DownloadTarget } from '../download-tools.js';
 
 const ctx = (target: DownloadTarget = { kind: 'folder', destinationId: 'dest' }): ToolExecutionContext => ({
-  input: { scope: 'library', source: { kind: 'browser', downloadId: 'ready' }, target, name: 'cover.png' },
-  executionId: 'operation', principal: { kind: 'user', id: 'owner' }, run: { id: 'run' }, signal: new AbortController().signal,
+  input: { source: { kind: 'browser', downloadId: 'ready' }, target, name: 'cover.png' },
+  executionId: 'operation', principal: { id: 'owner' }, run: { id: 'run' }, signal: new AbortController().signal,
 });
 
-function fixture() {
+function fixture({ onlyScope }: { onlyScope?: string } = {}) {
   let revision = '1';
   let mime = 'image/png';
   const publish = vi.fn<NonNullable<Extract<Awaited<ReturnType<DownloadBindings['resolveTarget']>>, { kind: 'folder' }>>['publish']>()
@@ -19,8 +19,9 @@ function fixture() {
   const bindings: DownloadBindings = {
     policy: { authorize: () => 'allow' }, confirm,
     listDestinations: async () => [], getReceipt: async () => null,
-    resolveTarget: async () => ({ id: 'dest', revision, kind: 'folder', label: 'Folder', allowedMime: ['image/png'], maxBytes: 10,
-      publish, contentScan }),
+    resolveTarget: async ({ scope }) => !onlyScope || onlyScope === scope
+      ? { id: 'dest', revision, kind: 'folder', label: 'Folder', allowedMime: ['image/png'], maxBytes: 10, publish, contentScan }
+      : null,
     inspectSource: async () => ({ identity: 'ready', name: 'cover.png', label: 'Browser file', bytes: 3 }),
     withSource: async ({ consume }) => { transfer(); return consume((async function* () { yield Uint8Array.of(1, 2, 3); })()); },
     stage: async ({ consume }) => consume({ path: '/private/staged', root: '/private', byteLength: 3, sha256: 'hash', contentType: mime, async *openChunks() {} }),
@@ -29,6 +30,15 @@ function fixture() {
   const handler = createDownloadToolRegistrations(bindings).find(tool => tool.descriptor.id === 'download.save')!.handler;
   return { handler, confirm, publish, refresh, transfer, contentScan, setRevision: () => { revision = '2'; }, setMime: (value: string) => { mime = value; } };
 }
+
+it('does not save to a foreign scope supplied by the model', async () => {
+  const foreign = fixture({ onlyScope: 'library' });
+  const context = ctx();
+  await expect(foreign.handler({ ...context, input: { ...(context.input as object), scope: 'library' } }))
+    .rejects.toThrow('Download destination is unavailable.');
+  expect(foreign.transfer).not.toHaveBeenCalled();
+  expect(foreign.confirm).not.toHaveBeenCalled();
+});
 
 it('does not open the source on denial and rechecks the destination after approval', async () => {
   const denied = fixture();

@@ -328,12 +328,12 @@ export function createHistoryToolRegistrations({ history, policy }: {
   const registration = (id: string, description: string, readOnly: boolean, properties: Record<string, unknown>,
     required: string[], invoke: (input: Record<string, unknown>, scope: string) => Promise<unknown>): ToolRegistration => ({
     descriptor: { id, description, readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
-      inputSchema: { type: 'object', properties: { scope: string, ...properties }, required: ['scope', ...required], additionalProperties: false } },
+      inputSchema: { type: 'object', properties, required, additionalProperties: false } },
     policy,
-    handler: ({ input, signal }) => {
+    handler: ({ input, principal, signal }) => {
       signal.throwIfAborted();
       const record = requireInputRecord(input, id);
-      return invoke(record, requireString(record, 'scope', id));
+      return invoke(record, principal.id);
     },
   });
   const readDirection = ({ direction }: Record<string, unknown>) => {

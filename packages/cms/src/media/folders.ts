@@ -140,12 +140,12 @@ export function createMediaFolderToolRegistrations({ folders, policy }: {
   const make = (id: string, description: string, readOnly: boolean, properties: Record<string, unknown>, required: string[],
     call: (input: Record<string, unknown>, scope: string, actorId: string) => Promise<unknown>): ToolRegistration => ({
     policy, descriptor: { id, description, readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
-      inputSchema: { type: 'object', properties: { scope: str, ...properties }, required: ['scope', ...required], additionalProperties: false } },
+      inputSchema: { type: 'object', properties, required, additionalProperties: false } },
     handler: ({ input, principal, signal }) => {
       signal.throwIfAborted();
       if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid('Expected folder arguments.');
       const fields = input as Record<string, unknown>;
-      return call(fields, text(fields, 'scope'), principal.id);
+      return call(fields, principal.id, principal.id);
     },
   });
   return [

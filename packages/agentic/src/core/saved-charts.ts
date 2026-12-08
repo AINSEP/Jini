@@ -131,11 +131,11 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
   const make = (id: string, description: string, readOnly: boolean, properties: Record<string, unknown>, required: string[],
     call: (input: Record<string, unknown>, scope: string, mutation: ChartMutation) => Promise<unknown>): ToolRegistration => ({
     policy, descriptor: { id, description, readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
-      inputSchema: { type: 'object', properties: { scope: str, ...properties }, required: ['scope', ...required], additionalProperties: false } },
+      inputSchema: { type: 'object', properties, required, additionalProperties: false } },
     handler: ({ input, principal, executionId, run, signal }) => {
       signal.throwIfAborted();
       const args = fields(input);
-      return call(args, text(args.scope, 'scope'), { actorId: principal.id, executionId, runId: run.id });
+      return call(args, principal.id, { actorId: principal.id, executionId, runId: run.id });
     },
   });
   return [

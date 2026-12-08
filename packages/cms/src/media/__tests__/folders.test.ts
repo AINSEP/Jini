@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createMediaFolders, type FolderRepo, type MediaFolder } from '../folders.js';
+import { createMediaFolders, createMediaFolderToolRegistrations, type FolderRepo, type MediaFolder } from '../folders.js';
 import { listMediaPage } from '../list-page.js';
 import type { MediaRecord } from '../types.js';
 
@@ -20,6 +20,18 @@ function fixture() {
   };
   return { repo, byId, markTrash, moveItem, service: createMediaFolders({ repo, mintId: () => 'new', now: () => '2026-12-08' }) };
 }
+
+it('does not read media folders from a model-supplied foreign scope', async () => {
+  const { repo } = fixture();
+  const list = vi.fn(repo.list);
+  const folders = createMediaFolders({ repo: { ...repo, list }, mintId: () => 'new', now: () => 'now' });
+  const registration = createMediaFolderToolRegistrations({ folders, policy: { authorize: () => 'allow' } })
+    .find(({ descriptor }) => descriptor.id === 'media.folder.list')!;
+  await registration.handler({ principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'call',
+    signal: new AbortController().signal, input: { scope: 'foreign', parentId: null } });
+  expect(list).toHaveBeenCalledWith(expect.objectContaining({ scope: 'owner' }));
+  expect(list).not.toHaveBeenCalledWith(expect.objectContaining({ scope: 'foreign' }));
+});
 
 it('creates idempotently and refuses cycles, missing parents, and non-empty folder trash', async () => {
   const { service, byId, markTrash } = fixture();

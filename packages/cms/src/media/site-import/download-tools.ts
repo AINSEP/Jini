@@ -132,13 +132,12 @@ async function persist(input: StagedInput & { destination: ResolvedTarget; targe
   return invalid('No unused file name was found.');
 }
 const str = { type: 'string', minLength: 1 };
-const OWNER_SCHEMA = { scope: str };
 const SAVE_ID = 'download.save';
 const SAVE_DESCRIPTOR: ToolRegistration['descriptor'] = {
   id: SAVE_ID, readOnly: false, sideEffects: 'mutates-durable-state',
   description: 'Save a captured browser download, URL or host blob to an approved destination.',
-  inputSchema: { type: 'object', required: ['scope', 'source', 'target'], additionalProperties: false, properties: {
-    ...OWNER_SCHEMA, name: str, source: { type: 'object', required: ['kind'], additionalProperties: false, properties: {
+  inputSchema: { type: 'object', required: ['source', 'target'], additionalProperties: false, properties: {
+    name: str, source: { type: 'object', required: ['kind'], additionalProperties: false, properties: {
       kind: { enum: ['url', 'browser', 'blob'] }, url: str, downloadId: str, blobId: str,
     } }, target: { type: 'object', required: ['kind', 'destinationId'], additionalProperties: false, properties: {
       kind: { enum: ['folder', 'library'] }, destinationId: str, relativePath: str, folderId: { anyOf: [str, { type: 'null' }] },
@@ -147,8 +146,8 @@ const SAVE_DESCRIPTOR: ToolRegistration['descriptor'] = {
 };
 
 export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRegistration[] {
-  function owner(ctx: ToolExecutionContext): Owner {
-    return { scope: text(record(ctx.input).scope), principalId: ctx.principal.id };
+  function owner({ principal }: ToolExecutionContext): Owner {
+    return { scope: principal.id, principalId: principal.id };
   }
   const save = createApprovalHandler({
     async prepare({ ctx }) {
@@ -208,10 +207,10 @@ export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRe
 
   return [
     { policy: ports.policy, descriptor: { id: 'download.destinations', description: 'List allowed download destinations.', readOnly: true, sideEffects: 'none',
-      inputSchema: { type: 'object', properties: OWNER_SCHEMA, required: ['scope'], additionalProperties: false } },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     handler: ctx => ports.listDestinations(owner(ctx)) },
     { policy: ports.policy, descriptor: { id: 'download.get', description: 'Read one saved download receipt.', readOnly: true, sideEffects: 'none',
-      inputSchema: { type: 'object', properties: { ...OWNER_SCHEMA, id: str }, required: ['scope', 'id'], additionalProperties: false } },
+      inputSchema: { type: 'object', properties: { id: str }, required: ['id'], additionalProperties: false } },
     handler: ctx => ports.getReceipt({ ...owner(ctx), id: text(record(ctx.input).id) }) },
     { policy: ports.policy, descriptor: SAVE_DESCRIPTOR, handler: save },
   ];

@@ -69,6 +69,18 @@ it('registers paired chart writes and reads with host authorization', () => {
   expect(registrations.every(tool => tool.policy === policy)).toBe(true);
 });
 
+it('cannot open a chart in a model-supplied foreign scope', async () => {
+  const charts = fixture();
+  const chart = await charts.save({ scope: 'foreign', title: 'Private', snapshot: {
+    kind: 'table', columns: [{ key: 'n', label: 'Count' }], rows: [{ n: 2 }],
+  } });
+  const tools = createSavedChartToolRegistrations({ charts, policy: { authorize: () => 'allow' } });
+  await expect(tools.find(({ descriptor }) => descriptor.id === 'chart.open')!.handler({
+    principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'call', signal: new AbortController().signal,
+    input: { scope: 'foreign', id: chart.id },
+  })).resolves.toBeNull();
+});
+
 it('opens the stored data via existing component IDs and does not render a trashed chart', async () => {
   const charts = fixture();
   const scope = 'library';

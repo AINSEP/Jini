@@ -95,4 +95,15 @@ describe('durable command history', () => {
     ]);
     expect(registrations.every(item => item.policy === policy)).toBe(true);
   });
+
+  it('does not read history from a model-supplied foreign scope', async () => {
+    const { ports } = fixture();
+    const get = vi.fn(ports.store.get);
+    const history = createCommandHistory({ ...ports, store: { ...ports.store, get } });
+    const list = createHistoryToolRegistrations({ history, policy: { authorize: () => 'allow' } })[0]!;
+    await list.handler({ principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'call',
+      signal: new AbortController().signal, input: { scope: 'foreign' } });
+    expect(get).toHaveBeenCalledExactlyOnceWith({ scope: 'owner' });
+    expect(list.descriptor.inputSchema).not.toMatchObject({ properties: { scope: expect.anything() } });
+  });
 });
