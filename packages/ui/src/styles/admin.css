@@ -293,6 +293,6 @@
 .jini-coming-soon-notice h1 { margin: 0 0 .4rem; }
 .jini-coming-soon-notice p { color: var(--jini-text-muted); }
 
-.jini-admin-layout { background: var(--jini-bg); color: var(--jini-text); font-family: var(--jini-font-sans); font-weight: 400; }
-.jini-admin-layout :is(h1, h2, h3, h4, h5, h6) { font-family: var(--jini-font-display); font-weight: 500; }
+.jini-admin-layout { background: var(--jini-bg); color: var(--jini-text); font-family: var(--jini-font-ui); font-weight: 400; }
+.jini-admin-layout :is(h1, h2, h3, h4, h5, h6) { font-family: var(--jini-font-heading); font-weight: 500; }
 .jini-btn { font: inherit; }

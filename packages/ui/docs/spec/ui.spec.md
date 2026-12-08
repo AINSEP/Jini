@@ -48,7 +48,7 @@ The root feature inventory is in `api.spec.md`; family members use their exporte
 |---|---|
 | `--jini-theme-light-*`, `--jini-theme-dark-*` | Applied palette values; primaryInk becomes primary-ink |
 | `--jini-bg`, `--jini-surface`, `--jini-text`, `--jini-muted`, `--jini-border`, `--jini-primary`, `--jini-primary-ink`, `--jini-danger`, `--jini-success`, `--jini-warning` | Resolved active palette from variables stylesheet |
-| `--jini-font-sans`, `--jini-font-display`, `--jini-font-mono` | Body, heading and monospace stacks. Sans and display default to the theme's `--jini-font-body` and `--jini-font-heading`. |
+| `--jini-font-sans`, `--jini-font-display`, `--jini-font-mono` | Body, display and monospace stacks. Sans and display default to the theme's `--jini-font-body` and `--jini-font-heading`. Admin shell headings use `--jini-font-heading` directly. |
 | `--jini-radius`, `--jini-density` | Base corner radius and spacing multiplier; CSS derives radius/space scales |
 | `--jini-bg-panel/subtle/elevated`, border/text/accent/neutral/link/status aliases | Derived colors for component states |
 | shadow, radius, space, font-size/weight, line, duration/easing, z-index tokens | Shared scales declared in `src/styles/variables.css` |
