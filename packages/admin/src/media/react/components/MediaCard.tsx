@@ -38,7 +38,7 @@ export function MediaCard({ useMediaCardHook = useMediaCard, folderDrag, ...prop
     <div className="jini-media-card-body">
       <h3 className="jini-media-card-title" title={vm.item.title}>{vm.item.title}</h3>
       <div className="jini-media-card-meta">
-        <Badge className={vm.statusClassName} attrs={{ 'data-jini-part': 'media.status' }} tone={vm.statusTone}>{vm.statusLabel}</Badge>
+        {vm.item.status !== 'active' && <Badge className={vm.statusClassName} attrs={{ 'data-jini-part': 'media.status' }} tone={vm.statusTone}>{vm.statusLabel}</Badge>}
         {vm.menuItems.length > 0 && <Menu label={vm.menuLabel} attrs={vm.menuAttrs} items={vm.menuItems} disabled={vm.busy} />}
       </div>
       <p className="jini-media-card-size"><span>{vm.byteSize}</span>{vm.metadataSeparator}<time dateTime={vm.item.createdAt}>{vm.uploadDate}</time></p>

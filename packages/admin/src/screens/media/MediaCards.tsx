@@ -66,7 +66,7 @@ export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, t,
       <div className="media-card-body">
         <div className="media-card-meta">
           <MediaCardTitle kit={kit} mediaFileName={deps.mediaFileName} item={item} isPhone={menu.isPhone} onOpenDetails={menu.onOpenDetails} t={t} />
-          <span className={`status status-${item.status}`}><ServerLabel value={item.status} /></span>
+          {item.status !== "active" && <span className={`status status-${item.status}`}><ServerLabel value={item.status} /></span>}
           {/* Restore stays one visible click on the Trash tab; the irreversible delete stays in the menu. */}
           {item.status === "trashed" ? (
             <button
