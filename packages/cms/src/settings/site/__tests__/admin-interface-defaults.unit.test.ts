@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { InMemorySettingsRepo, SCOPE_BIT, type ensureSettingDefinitions } from "@jini-ai/core/settings";
+import { DEFAULT_REPLY_LENGTH, REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
 import { ADMIN_INTERFACE_NAMESPACE, ensureAdminInterfaceSettingDefinitions } from "../admin-interface.js";
 
 /** Capture the actual registration through its injected port; no database or global hook. */
@@ -25,10 +26,18 @@ it.each(["hideChatFabWhileOpen", "wrapTabs", "chatShowUsageLine", "chatShowThink
     schema: { type: "boolean" }, defaultValue: true, scopes: SCOPE_BIT.user | SCOPE_BIT.workspace });
 });
 
-it("keeps tool rows enabled and plugin discovery automatic without changing reply verbosity", async () => {
+it("keeps tool rows enabled and plugin discovery automatic", async () => {
   const definitions = await registeredDefaults({});
   const defaults = Object.fromEntries(definitions.map(definition => [definition.key, definition.defaultValue]));
-  expect(defaults).toMatchObject({ chatToolCalls: "collapsed", chatAgentPlugins: "auto", replyLength: "normal" });
+  expect(defaults).toMatchObject({ chatToolCalls: "collapsed", chatAgentPlugins: "auto" });
   expect(definitions.filter(definition => definition.schema.type === "boolean").map(definition => definition.key).sort())
     .toEqual(["hideChatFabWhileOpen", "wrapTabs", "chatShowUsageLine", "chatShowThinking", "preferSubagents", "useClaudeInChrome"].sort());
+});
+
+it("registers the shared reply-length choices and default", async () => {
+  const definitions = await registeredDefaults({});
+  expect(definitions.find(definition => definition.key === "replyLength")).toEqual({
+    key: "replyLength", schema: { type: "enum", values: REPLY_LENGTH_OPTIONS.map(option => option.value) },
+    defaultValue: DEFAULT_REPLY_LENGTH, scopes: SCOPE_BIT.user | SCOPE_BIT.workspace,
+  });
 });
