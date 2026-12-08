@@ -26,3 +26,4 @@ export { createTurnChangeReceipt, undoTurnChangeReceipt, TurnChangeConflictError
 export type { TurnChangeReceipt, TurnChangeUndoPort, TurnChangeUndoResult, TurnContentChange } from "./turn-change-receipts.js";
 export * from './project.js';
 export type { ProjectFilesystemPort } from './project-filesystem.js';
+export { createCommandHistory, type CommandHistory, type CommandHistoryPorts, type CommandHistoryState } from './command-history.js';

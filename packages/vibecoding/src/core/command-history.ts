@@ -1,0 +1,116 @@
+import type { CommandHistoryRecorder, CommandHistoryStep } from '@jini-ai/core';
+import { ToolInputError } from '@jini-ai/core';
+import { DEFAULT_HISTORY_LIMIT } from './history.js';
+
+type Direction = 'undo' | 'redo';
+type Reversible = Extract<CommandHistoryStep, { undo: unknown }>;
+interface Checkpoint { readonly id: string; readonly steps: readonly CommandHistoryStep[] }
+interface Stacks { readonly past: readonly Checkpoint[]; readonly future: readonly Checkpoint[] }
+export interface CommandHistoryState extends Stacks { readonly revision: string }
+interface Replay {
+  readonly scope: string;
+  readonly direction: Direction;
+  readonly steps: readonly Reversible[];
+}
+interface Blocker { readonly stepId: string; readonly reason: 'irreversible' | 'unverified' | 'stale' }
+type Outcome = { status: 'applied' | 'stale' | 'not-found' } | { status: 'blocked'; blockers: readonly Blocker[] };
+
+export interface CommandHistoryPorts {
+  readonly store: {
+    get(input: { scope: string }): Promise<CommandHistoryState>;
+    save(input: { scope: string; expectedRevision: string; history: Stacks }): Promise<boolean>;
+  };
+  readonly replay: {
+    verify(input: Replay): Promise<readonly string[]>;
+    /** Reauthorize and compare resource and history revisions in the same transaction as
+     * replay. Commit the ordered operations and update both stacks together, or write nothing. */
+    commit(input: Replay & { expectedRevision: string; history: Stacks }): Promise<
+      { status: 'applied' | 'stale' } | { status: 'blocked'; conflicts: readonly string[] }
+    >;
+  };
+}
+
+function describe(checkpoint: Checkpoint) {
+  return { id: checkpoint.id, steps: checkpoint.steps.map(({ id, actor, label, reason }) => ({
+    id, actor, label, reversible: reason === undefined,
+  })) };
+}
+
+function staleSteps(ids: readonly string[]): Blocker[] {
+  return ids.map(stepId => ({ stepId, reason: 'stale' }));
+}
+
+function prepare(checkpoint: Checkpoint, direction: Direction) {
+  const blockers: Blocker[] = [];
+  const steps: Reversible[] = [];
+  for (const step of checkpoint.steps) {
+    if (step.reason !== undefined) blockers.push({ stepId: step.id, reason: step.reason });
+    else steps.push(step);
+  }
+  return { blockers, steps: direction === 'undo' ? steps.reverse() : steps };
+}
+
+function stack(state: Stacks, direction: Direction): readonly Checkpoint[] {
+  return direction === 'undo' ? state.past : state.future;
+}
+
+function moveHead(state: Stacks, checkpoint: Checkpoint, direction: Direction): Stacks {
+  return direction === 'undo'
+    ? { past: state.past.slice(0, -1), future: [...state.future, checkpoint] }
+    : { past: [...state.past, checkpoint], future: state.future.slice(0, -1) };
+}
+
+/** The durable counterpart to the editor's in-memory edit history. Receipts contain data, never executable closures. */
+export function createCommandHistory({ store, replay }: CommandHistoryPorts, { limit = DEFAULT_HISTORY_LIMIT }: { limit?: number } = {}) {
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('History retention must be a positive integer.');
+  const record: CommandHistoryRecorder['record'] = async ({ scope, checkpointId, step }) => {
+    const { past, future, revision } = await store.get({ scope });
+    if ([...past, ...future].some(entry => entry.steps.some(prior => prior.id === step.id))) return { status: 'duplicate' };
+    const head = past.at(-1);
+    // Turns must close in commit order. Never let a late receipt rewrite an old checkpoint.
+    if (head?.id !== checkpointId && [...past, ...future].some(entry => entry.id === checkpointId)) return { status: 'stale' };
+    const nextPast = head?.id === checkpointId
+      ? [...past.slice(0, -1), { id: checkpointId, steps: [...head.steps, step] }]
+      : [...past, { id: checkpointId, steps: [step] }];
+    return { status: await store.save({ scope, expectedRevision: revision, history: { past: nextPast.slice(-limit), future: [] } })
+      ? 'recorded' : 'stale' };
+  };
+
+  return {
+    record,
+    async list({ scope, cursor, limit: pageSize = 20 }: { scope: string; cursor?: string; limit?: number }) {
+      if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) throw new ToolInputError({ message: 'History limit must be 1–100.' });
+      const { past } = await store.get({ scope });
+      const rows = [...past].reverse();
+      const start = cursor === undefined ? 0 : rows.findIndex(row => row.id === cursor) + 1;
+      if (cursor !== undefined && start === 0) throw new ToolInputError({ message: 'The history cursor is no longer available.' });
+      const page = rows.slice(start, start + pageSize);
+      return { items: page.map(describe), nextCursor: start + page.length < rows.length ? page.at(-1)?.id ?? null : null };
+    },
+    async preview({ scope, direction, checkpointId }: { scope: string; direction: Direction; checkpointId?: string }) {
+      const state = await store.get({ scope });
+      const checkpoint = stack(state, direction).at(-1);
+      if (!checkpoint || (checkpointId !== undefined && checkpoint.id !== checkpointId)) {
+        return { revision: state.revision, checkpoint: null, blockers: [] };
+      }
+      const { blockers, steps } = prepare(checkpoint, direction);
+      return { revision: state.revision, checkpoint: describe(checkpoint), blockers: [
+        ...blockers, ...staleSteps(await replay.verify({ scope, direction, steps })),
+      ] };
+    },
+    async apply({ scope, direction, checkpointId, expectedRevision }: {
+      scope: string; direction: Direction; checkpointId: string; expectedRevision: string;
+    }): Promise<Outcome> {
+      const state = await store.get({ scope });
+      if (state.revision !== expectedRevision) return { status: 'stale' };
+      const checkpoint = stack(state, direction).at(-1);
+      if (checkpoint?.id !== checkpointId) return { status: 'not-found' };
+      const { blockers, steps } = prepare(checkpoint, direction);
+      if (blockers.length) return { status: 'blocked', blockers };
+      const result = await replay.commit({ scope, direction, steps, expectedRevision, history: moveHead(state, checkpoint, direction) });
+      return result.status === 'blocked' ? { status: 'blocked', blockers: staleSteps(result.conflicts) } : result;
+    },
+  };
+}
+
+export type CommandHistory = ReturnType<typeof createCommandHistory>;

@@ -1,0 +1,98 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createCommandHistory, type CommandHistoryPorts, type CommandHistoryState } from '../command-history.js';
+import { createHistoryToolRegistrations } from '../../tools.js';
+
+function fixture() {
+  let current: CommandHistoryState = { revision: '0', past: [], future: [] };
+  const stale = new Set<string>();
+  const applied: string[][] = [];
+  const save: CommandHistoryPorts['store']['save'] = async ({ expectedRevision, history }) => {
+    if (current.revision !== expectedRevision) return false;
+    current = structuredClone({ ...history, revision: String(Number(expectedRevision) + 1) });
+    return true;
+  };
+  const ports: CommandHistoryPorts = {
+    store: { get: async () => structuredClone(current), save },
+    replay: {
+      verify: async ({ steps }) => steps.filter(step => stale.has(step.id)).map(step => step.id),
+      commit: async ({ expectedRevision, history, steps, direction }) => {
+        const conflicts = steps.filter(step => stale.has(step.id)).map(step => step.id);
+        if (conflicts.length) return { status: 'blocked', conflicts };
+        if (!(await save({ scope: 'library', expectedRevision, history }))) return { status: 'stale' };
+        applied.push(steps.map(step => String(step[direction])));
+        return { status: 'applied' };
+      },
+    },
+  };
+  return { ports, stale, applied };
+}
+
+const first = { id: 'op-1', actor: 'owner', label: 'Move image', undo: 'old-folder', redo: 'new-folder' } as const;
+const second = { id: 'op-2', actor: 'agent', label: 'Rename folder', undo: 'old-name', redo: 'new-name' } as const;
+const checkpoint = { scope: 'library', checkpointId: 'turn-1' };
+
+describe('durable command history', () => {
+  it('replays a persisted turn in reverse, then redoes it forward, with deduplicated steps and public attribution', async () => {
+    const { ports, applied } = fixture();
+    const history = createCommandHistory(ports);
+    await history.record({ ...checkpoint, step: first });
+    await history.record({ ...checkpoint, step: second });
+    await history.record({ ...checkpoint, step: second });
+
+    const reloaded = createCommandHistory(ports);
+    const preview = await reloaded.preview({ scope: checkpoint.scope, direction: 'undo' });
+    expect(preview.checkpoint?.steps).toEqual([
+      { id: 'op-1', actor: 'owner', label: 'Move image', reversible: true },
+      { id: 'op-2', actor: 'agent', label: 'Rename folder', reversible: true },
+    ]);
+    await expect(reloaded.apply({ ...checkpoint, direction: 'undo', expectedRevision: preview.revision })).resolves.toEqual({ status: 'applied' });
+    const redo = await reloaded.preview({ scope: checkpoint.scope, direction: 'redo' });
+    await expect(reloaded.apply({ ...checkpoint, direction: 'redo', expectedRevision: redo.revision })).resolves.toEqual({ status: 'applied' });
+    expect(applied).toEqual([['old-name', 'old-folder'], ['new-folder', 'new-name']]);
+  });
+
+  it.each(['irreversible', 'unverified'] as const)('blocks the entire mixed checkpoint when one step is %s', async reason => {
+    const { ports, applied } = fixture();
+    const history = createCommandHistory(ports);
+    await history.record({ ...checkpoint, step: first });
+    await history.record({ ...checkpoint, step: { id: 'blocked', actor: 'agent', label: 'Publish', reason } });
+    const preview = await history.preview({ scope: checkpoint.scope, direction: 'undo' });
+    expect(preview.blockers).toEqual([{ stepId: 'blocked', reason }]);
+    await expect(history.apply({ ...checkpoint, direction: 'undo', expectedRevision: preview.revision })).resolves.toEqual({ status: 'blocked', blockers: preview.blockers });
+    expect(applied).toEqual([]);
+  });
+
+  it('names a step changed after preview and makes no writes', async () => {
+    const { ports, stale, applied } = fixture();
+    const history = createCommandHistory(ports);
+    await history.record({ ...checkpoint, step: first });
+    const preview = await history.preview({ scope: checkpoint.scope, direction: 'undo' });
+    expect(preview.blockers).toEqual([]);
+    stale.add(first.id);
+    await expect(history.apply({ ...checkpoint, direction: 'undo', expectedRevision: preview.revision })).resolves.toEqual({
+      status: 'blocked', blockers: [{ stepId: first.id, reason: 'stale' }],
+    });
+    expect(applied).toEqual([]);
+  });
+
+  it('invalidates a stale preview and clears redo on a new write', async () => {
+    const { ports } = fixture();
+    const history = createCommandHistory(ports);
+    await history.record({ ...checkpoint, step: first });
+    const before = await history.preview({ scope: checkpoint.scope, direction: 'undo' });
+    await history.apply({ ...checkpoint, direction: 'undo', expectedRevision: before.revision });
+    await history.record({ ...checkpoint, checkpointId: 'turn-2', step: second });
+    expect((await history.preview({ scope: checkpoint.scope, direction: 'redo' })).checkpoint).toBeNull();
+    await expect(history.apply({ ...checkpoint, direction: 'undo', expectedRevision: before.revision })).resolves.toEqual({ status: 'stale' });
+  });
+
+  it('publishes matching read registrations and preserves the required write authorization', () => {
+    const { ports } = fixture();
+    const policy = { authorize: vi.fn(() => 'deny' as const) };
+    const registrations = createHistoryToolRegistrations({ history: createCommandHistory(ports), policy });
+    expect(registrations.map(({ descriptor }) => [descriptor.id, descriptor.readOnly])).toEqual([
+      ['history.list', true], ['history.preview', true], ['history.apply', false],
+    ]);
+    expect(registrations.every(item => item.policy === policy)).toBe(true);
+  });
+});
