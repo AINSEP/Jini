@@ -127,6 +127,34 @@ describe('durable command history', () => {
     await expect(history.record({ ...checkpoint, step: first })).resolves.toEqual({ status: 'duplicate' });
   });
 
+  it('caps retired step IDs even when one trimmed checkpoint contains more steps than the limit', async () => {
+    const { ports } = fixture();
+    const history = createCommandHistory(ports, { limit: 2 });
+    for (const id of ['a', 'b', 'c']) await history.record({ ...checkpoint, step: { ...first, id } });
+    for (const id of ['d', 'e']) await history.record({ ...checkpoint, checkpointId: id, step: { ...second, id } });
+    const saved = () => ports.store.get({ scope: checkpoint.scope });
+    expect((await saved()).retiredCheckpoints).toEqual([{ id: checkpoint.checkpointId, stepIds: ['b', 'c'] }]);
+    const reloaded = createCommandHistory(ports, { limit: 2 });
+    await expect(reloaded.record({ ...checkpoint, checkpointId: 'new', step: { ...first, id: 'c' } }))
+      .resolves.toEqual({ status: 'duplicate' });
+    await reloaded.record({ ...checkpoint, checkpointId: 'f', step: { ...second, id: 'f' } });
+    expect((await saved()).retiredCheckpoints).toEqual([{ id: checkpoint.checkpointId, stepIds: ['c'] }, { id: 'd', stepIds: ['d'] }]);
+    expect((await reloaded.list({ scope: checkpoint.scope })).items.map(({ id }) => id)).toEqual(['f', 'e']);
+  });
+
+  it('keeps the newest abandoned redo receipts within the same retired step limit', async () => {
+    const { ports } = fixture();
+    const history = createCommandHistory(ports, { limit: 2 });
+    for (const id of ['a', 'b', 'c']) await history.record({ ...checkpoint, checkpointId: id, step: { ...first, id } });
+    for (const id of ['c', 'b']) {
+      const preview = await history.preview({ scope: checkpoint.scope, direction: 'undo' });
+      await history.apply({ ...checkpoint, checkpointId: id, direction: 'undo', expectedRevision: preview.revision });
+    }
+    await history.record({ ...checkpoint, checkpointId: 'new', step: second });
+    expect((await ports.store.get({ scope: checkpoint.scope })).retiredCheckpoints)
+      .toEqual([{ id: 'b', stepIds: ['b'] }, { id: 'c', stepIds: ['c'] }]);
+  });
+
   it('publishes matching read registrations and preserves the required write authorization', () => {
     const { ports } = fixture();
     const policy = { authorize: vi.fn(() => 'deny' as const) };

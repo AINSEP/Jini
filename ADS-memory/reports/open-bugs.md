@@ -21,3 +21,4 @@
 - **14. Download collision names.** Adding a suffix to a long file name can cross the 200-character limit. Trim the base, retaining the suffix and extension.
 
 - **Q — Reply-length policy unavailable to standalone hosts.** ChatPane's transport does not set native runner reply length. The runner assembles the host's overlay without a reply-length input or default. The input and overlay files (`packages/daemon/src/agent-executor/contracts.ts` and `packages/daemon/src/agent-executor/launch.ts`) are on the 0.7.9 protected list. Leave the shared policy move and runner wiring open until those files can be changed.
+- **16. Bound retired history receipts.** Trimming checkpoints or discarding redo adds identities indefinitely. Keep only a history-limit-sized window of retired step IDs and document that the host store must persist it for restart deduplication.

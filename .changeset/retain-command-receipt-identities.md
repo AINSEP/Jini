@@ -2,4 +2,4 @@
 "@jini-ai/vibecoding": patch
 ---
 
-Keep discarded checkpoint and step IDs in persisted command history so a trimmed or abandoned receipt cannot be recorded again. History stores must round-trip the optional retiredCheckpoints field alongside the undo and redo stacks.
+Keep a window of retired step IDs in command history to deduplicate recent trimmed or abandoned receipts. The window holds at most as many step IDs as the configured history limit. Host stores must persist the optional `retiredCheckpoints` field with the undo and redo stacks, or deduplication of retired steps is lost after a restart.

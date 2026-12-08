@@ -6,11 +6,12 @@ import { DEFAULT_HISTORY_LIMIT } from './history.js';
 type Direction = 'undo' | 'redo';
 type Reversible = Extract<CommandHistoryStep, { undo: unknown }>;
 interface Checkpoint { readonly id: string; readonly steps: readonly CommandHistoryStep[] }
+interface RetiredCheckpoint { readonly id: string; readonly stepIds: readonly string[] }
 interface Stacks {
   readonly past: readonly Checkpoint[];
   readonly future: readonly Checkpoint[];
-  /** Persist discarded identities with the stacks. Retention limits replay data, not deduplication. */
-  readonly retiredCheckpoints?: readonly { readonly id: string; readonly stepIds: readonly string[] }[];
+  /** Persist this bounded window with the stacks or retired-step deduplication is lost on restart. */
+  readonly retiredCheckpoints?: readonly RetiredCheckpoint[];
 }
 export interface CommandHistoryState extends Stacks { readonly revision: string }
 interface Replay {
@@ -60,18 +61,48 @@ function stack(state: Stacks, direction: Direction): readonly Checkpoint[] {
   return direction === 'undo' ? state.past : state.future;
 }
 
-function moveHead(state: Stacks, checkpoint: Checkpoint, direction: Direction): Stacks {
-  const history = state.retiredCheckpoints ? { retiredCheckpoints: state.retiredCheckpoints } : {};
+/** Keep the newest `limit` retired step IDs, trimming a checkpoint's oldest steps if needed. */
+function recentRetired(entries: readonly RetiredCheckpoint[], limit: number): RetiredCheckpoint[] {
+  const latest: RetiredCheckpoint[] = [];
+  let remaining = limit;
+  for (let index = entries.length - 1; index >= 0 && remaining > 0; index--) {
+    const { id, stepIds } = entries[index]!;
+    if (stepIds.length === 0) continue;
+    const kept = stepIds.slice(-remaining);
+    latest.push({ id, stepIds: kept });
+    remaining -= kept.length;
+  }
+  return latest.reverse();
+}
+
+function moveHead(state: Stacks, checkpoint: Checkpoint, direction: Direction, limit: number): Stacks {
+  const retired = recentRetired(state.retiredCheckpoints ?? [], limit);
+  const history = retired.length ? { retiredCheckpoints: retired } : {};
   return direction === 'undo'
     ? { ...history, past: state.past.slice(0, -1), future: [...state.future, checkpoint] }
     : { ...history, past: [...state.past, checkpoint], future: state.future.slice(0, -1) };
+}
+
+function appendStep(state: Stacks, checkpointId: string, step: CommandHistoryStep, limit: number): Stacks {
+  const { past, future, retiredCheckpoints = [] } = state;
+  const head = past.at(-1);
+  const nextPast = head?.id === checkpointId
+    ? [...past.slice(0, -1), { id: checkpointId, steps: [...head.steps, step] }]
+    : [...past, { id: checkpointId, steps: [step] }];
+  // Redo is stacked in undo order, so reverse it before appending retired receipts oldest-first.
+  const dropped = [...nextPast.slice(0, -limit), ...[...future].reverse()];
+  const retired = recentRetired([...retiredCheckpoints, ...dropped
+    .map(entry => ({ id: entry.id, stepIds: entry.steps.slice(-limit).map(step => step.id) }))], limit);
+  return { past: nextPast.slice(-limit), future: [], ...(retired.length ? { retiredCheckpoints: retired } : {}) };
 }
 
 /** The durable counterpart to the editor's in-memory edit history. Receipts contain data, never executable closures. */
 export function createCommandHistory({ store, replay }: CommandHistoryPorts, { limit = DEFAULT_HISTORY_LIMIT }: { limit?: number } = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('History retention must be a positive integer.');
   const record: CommandHistoryRecorder['record'] = async ({ scope, checkpointId, step }) => {
-    const { past, future, revision, retiredCheckpoints = [] } = await store.get({ scope });
+    const state = await store.get({ scope });
+    const { past, future, revision } = state;
+    const retiredCheckpoints = recentRetired(state.retiredCheckpoints ?? [], limit);
     const active = [...past, ...future];
     if (retiredCheckpoints.some(entry => entry.stepIds.includes(step.id))
       || active.some(entry => entry.steps.some(prior => prior.id === step.id))) return { status: 'duplicate' };
@@ -79,12 +110,7 @@ export function createCommandHistory({ store, replay }: CommandHistoryPorts, { l
     // Turns must close in commit order. Never let a late receipt rewrite an old checkpoint.
     if (head?.id !== checkpointId && (active.some(entry => entry.id === checkpointId)
       || retiredCheckpoints.some(entry => entry.id === checkpointId))) return { status: 'stale' };
-    const nextPast = head?.id === checkpointId
-      ? [...past.slice(0, -1), { id: checkpointId, steps: [...head.steps, step] }]
-      : [...past, { id: checkpointId, steps: [step] }];
-    const retired = [...retiredCheckpoints, ...[...nextPast.slice(0, -limit), ...future]
-      .map(entry => ({ id: entry.id, stepIds: entry.steps.map(step => step.id) }))];
-    const history = { past: nextPast.slice(-limit), future: [], ...(retired.length ? { retiredCheckpoints: retired } : {}) };
+    const history = appendStep({ past, future, retiredCheckpoints }, checkpointId, step, limit);
     return { status: await store.save({ scope, expectedRevision: revision, history })
       ? 'recorded' : 'stale' };
   };
@@ -120,7 +146,7 @@ export function createCommandHistory({ store, replay }: CommandHistoryPorts, { l
       if (checkpoint?.id !== checkpointId) return { status: 'not-found' };
       const { blockers, steps } = prepare(checkpoint, direction);
       if (blockers.length) return { status: 'blocked', blockers };
-      const result = await replay.commit({ scope, direction, steps, expectedRevision, history: moveHead(state, checkpoint, direction) });
+      const result = await replay.commit({ scope, direction, steps, expectedRevision, history: moveHead(state, checkpoint, direction, limit) });
       return result.status === 'blocked' ? { status: 'blocked', blockers: staleSteps(result.conflicts) } : result;
     },
   };
