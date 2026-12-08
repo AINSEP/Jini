@@ -90,3 +90,4 @@ export { toAgUiTool, toAgUiTools, projectAgUiRegistration, createAgUiToolResult,
 export { createGenUiEncoder } from './gen-ui/index.js';
 export { defaultAgenticMessages } from './messages.js';
 export { runWatchedAction, type WatchBinding, type WatchedActionOutcome } from './watch-action.js';
+export { createSavedCharts, createSavedChartToolRegistrations, type ChartStore, type ChartChange, type SavedChart, type VisualizationSnapshot } from './saved-charts.js';
