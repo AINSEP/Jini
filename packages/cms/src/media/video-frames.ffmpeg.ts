@@ -1,55 +1,76 @@
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { constants as osConstants, setPriority, tmpdir } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { sniffContentType } from './content-type-sniffer.js';
 import { getVideoFrameEdge, parseVideoProbe, planVideoFrames, planVideoContactSheets, VIDEO_EXTRACTION_TIMEOUT_MS, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_INPUT_BYTES, VIDEO_MAX_OUTPUT_BYTES, type VideoFrameExtractor, type VideoFrameResult, type VideoMetadata } from './video-frames.js';
 import type { VideoCodec, VideoCodecProbePort } from '@jini-ai/core/contracts/site/cms-media';
 
-export interface VideoBinaries { readonly nice: string; readonly ffmpeg: string; readonly ffprobe: string }
+export interface VideoBinaries {
+  /** @deprecated The runner sets priority directly. This is accepted on legacy finder adapters only. */
+  readonly nice?: string;
+  readonly ffmpeg: string;
+  readonly ffprobe: string;
+}
 export type VideoBinaryFinder = (required: Record<string, never>, optional: { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform }) => Promise<VideoBinaries | undefined>;
-export type VideoProcessRunner = (required: { command: string; args: readonly string[] }, optional: { timeoutMs: number; maxOutputBytes: number; signal?: AbortSignal }) => Promise<Uint8Array>;
+interface VideoProcessOptions {
+  timeoutMs: number;
+  maxOutputBytes: number;
+  signal?: AbortSignal;
+  /** Handles each stdout chunk synchronously. When supplied, stdout is not captured or capped and the result is empty. */
+  onStdoutChunk?: (chunk: Uint8Array) => void;
+}
+export type VideoProcessRunner = (required: { command: string; args: readonly string[] }, optional: VideoProcessOptions) => Promise<Uint8Array>;
 class VideoProcessError extends Error {
   constructor(readonly reason: 'unavailable' | 'timeout' | 'canceled' | 'invalid', message: string) { super(message); }
 }
 
-async function executable(required: { name: string }, { configured, env }: { configured?: string | undefined; env: NodeJS.ProcessEnv }): Promise<string | undefined> {
+async function executable(
+  { name }: { name: string },
+  { configured, env, platform }: { configured?: string | undefined; env: NodeJS.ProcessEnv; platform: NodeJS.Platform },
+): Promise<string | undefined> {
+  const windows = platform === 'win32';
+  const basename = windows ? `${name}.exe` : name;
+  const searchPath = env['PATH'] ?? (windows ? env['Path'] : undefined) ?? '';
   const candidates = configured ? [configured] : [
-    ...(env['PATH'] ?? '').split(delimiter).filter(isAbsolute).map(directory => join(directory, required.name)),
-    join('/opt/homebrew/bin', required.name), join('/usr/local/bin', required.name), join('/usr/bin', required.name),
+    ...searchPath.split(windows ? ';' : delimiter).filter(isAbsolute).map(directory => join(directory, basename)),
+    ...(windows ? [] : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'].map(directory => join(directory, basename))),
   ];
   for (const candidate of candidates) {
     if (!isAbsolute(candidate)) continue;
-    try { await access(candidate, constants.X_OK); if ((await stat(candidate)).isFile()) return candidate; } catch { /* Try the next host executable. */ }
+    try { await access(candidate, windows ? constants.F_OK : constants.X_OK); if ((await stat(candidate)).isFile()) return candidate; }
+    catch { /* Try the next host executable. */ }
   }
   return undefined;
 }
 
-/** Discovery never executes a version/probe command. Configured paths are host configuration,
- * never tool arguments, and all subprocesses (including ffprobe) still go through nice. */
+/** Discovery checks host-supplied paths without executing either binary. */
 export const findVideoBinaries: VideoBinaryFinder = async (_required, { env = process.env, platform = process.platform } = {}) => {
-  if (platform === 'win32') return undefined; // Never silently omit the low-priority guarantee.
-  const nice = await executable({ name: 'nice' }, { env });
-  const ffmpeg = await executable({ name: 'ffmpeg' }, { configured: env['FFMPEG_PATH'], env });
-  const ffprobe = await executable({ name: 'ffprobe' }, { configured: env['FFPROBE_PATH'], env });
-  return nice && ffmpeg && ffprobe ? { nice, ffmpeg, ffprobe } : undefined;
+  const ffmpeg = await executable({ name: 'ffmpeg' }, { configured: env['FFMPEG_PATH'], env, platform });
+  const ffprobe = await executable({ name: 'ffprobe' }, { configured: env['FFPROBE_PATH'], env, platform });
+  return ffmpeg && ffprobe ? { ffmpeg, ffprobe } : undefined;
 };
 
-/** detached creates a group including nice and its eventual executable; killing the group prevents
- * a wrapper from leaving a decoder alive. Waiting for close keeps the extraction lock until exit. */
+/** Run the binary directly and lower its priority when the OS permits it. Group termination
+ * and waiting for close keep the extraction lock until the process has been cleaned up. */
 export const runLowPriorityVideoProcess = async (
-  { command, args, spawnProcess = spawn, killGroup = ({ pid }: { pid: number }) => { process.kill(-pid, 'SIGKILL'); } }: {
+  { command, args, spawnProcess = spawn, setProcessPriority = setPriority, killGroup = ({ pid }: { pid: number }) => { process.kill(-pid, 'SIGKILL'); } }: {
     command: string; args: readonly string[]; spawnProcess?: typeof spawn;
+    setProcessPriority?: (pid: number, priority: number) => void;
     killGroup?: (required: { pid: number }, optional: Record<string, never>) => void;
   },
-  { timeoutMs, maxOutputBytes, signal }: { timeoutMs: number; maxOutputBytes: number; signal?: AbortSignal },
+  { timeoutMs, maxOutputBytes, signal, onStdoutChunk }: VideoProcessOptions,
 ): Promise<Uint8Array> => {
   if (signal?.aborted) throw new VideoProcessError('canceled', 'Video preview canceled.');
   if (timeoutMs <= 0) throw new VideoProcessError('timeout', 'Video preview timed out.');
   return new Promise((resolve, reject) => {
     const child = spawnProcess(command, [...args], { detached: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    if (child.pid !== undefined) {
+      try { setProcessPriority(child.pid, osConstants.priority.PRIORITY_LOW); }
+      catch { /* Priority can be unsupported or the process can have already exited. */ }
+    }
     const chunks: Buffer[] = [];
     let bytes = 0;
     let stopped: VideoProcessError | undefined;
@@ -70,7 +91,12 @@ export const runLowPriorityVideoProcess = async (
       if (error) reject(error); else resolve(Buffer.concat(chunks));
     };
     child.stdout?.on('data', (chunk: Buffer) => {
-      if (stopped) return;
+      if (stopped || settled) return;
+      if (onStdoutChunk) {
+        try { onStdoutChunk(chunk); }
+        catch { stop(new VideoProcessError('invalid', 'Video output could not be delivered.')); }
+        return;
+      }
       bytes += chunk.length;
       if (bytes > maxOutputBytes) { stop(new VideoProcessError('invalid', 'Video preview exceeded its output limit.')); return; }
       chunks.push(chunk);
@@ -104,7 +130,7 @@ export function createVideoExtractionLock(_required: Record<string, never>, _opt
 // Shared across ALL adapter instances: a second catalog/tenant cannot run a second ffmpeg in this
 // process. Fail busy instead of holding arbitrary numbers of uploaded videos in a pending queue.
 const defaultExtractionLock = createVideoExtractionLock({});
-const UNAVAILABLE = 'video preview unavailable on this host (nice, ffmpeg and ffprobe are required).';
+const UNAVAILABLE = 'Video preview needs FFmpeg and FFprobe on this host.';
 // Eight amortizes process/seek overhead while bounding expensive source decoders to
 // one eighth of the 64-frame maximum. Thread caps alone do not bound decoder memory.
 // This is a decoder-count limit, not a measured host RSS guarantee.
@@ -137,7 +163,7 @@ interface ExtractionRun {
 }
 /** One deadline shared by the probe and every ffmpeg pass; each process gets only what is left. */
 function createExtractionRun(
-  { binaries, runProcess, nowMs, deadline }: { binaries: VideoBinaries; runProcess: VideoProcessRunner; nowMs: () => number; deadline: number },
+  { runProcess, nowMs, deadline }: { runProcess: VideoProcessRunner; nowMs: () => number; deadline: number },
   { signal }: { signal?: AbortSignal | undefined },
 ): ExtractionRun {
   const checkDeadline = () => {
@@ -148,7 +174,7 @@ function createExtractionRun(
     checkDeadline();
     const timeoutMs = deadline - nowMs();
     if (timeoutMs <= 0) throw new VideoProcessError('timeout', 'Video preview timed out.');
-    return runProcess({ command: binaries.nice, args: ['-n', '19', required.binary, ...required.args] },
+    return runProcess({ command: required.binary, args: required.args },
       { timeoutMs, maxOutputBytes: optional.maxOutputBytes, ...(signal ? { signal } : {}) });
   };
   return { checkDeadline, run };
@@ -320,7 +346,7 @@ async function extractLocked(
   const directory = workspace.directory = await mkdtemp(join(tmpdir(), 'video-preview-'));
   const input = join(directory, 'input');
   await writeFile(input, bytes, { mode: 0o600, flag: 'wx' });
-  const extraction = createExtractionRun({ binaries, runProcess, nowMs, deadline }, { signal: options.signal });
+  const extraction = createExtractionRun({ runProcess, nowMs, deadline }, { signal: options.signal });
   const metadata = await probeVideoMetadata({ input, sizeBytes: bytes.byteLength, ffprobe: binaries.ffprobe }, extraction);
   const times = planVideoFrames({ duration: metadata.duration }, options);
   const plan = options.layout === 'sheet' ? planSheetOutputs({ directory, times }) : planFrameOutputs({ directory, times });
@@ -379,7 +405,7 @@ async function probeCodecLocked(
   const input = join(directory, 'input');
   await writeFile(input, bytes, { mode: 0o600, flag: 'wx' });
   const deadline = deps.nowMs() + VIDEO_CODEC_PROBE_TIMEOUT_MS;
-  const extraction = createExtractionRun({ binaries, runProcess: deps.runProcess, nowMs: deps.nowMs, deadline }, { signal });
+  const extraction = createExtractionRun({ runProcess: deps.runProcess, nowMs: deps.nowMs, deadline }, { signal });
   const { codec } = await probeVideoMetadata({ input, sizeBytes: bytes.byteLength, ffprobe: binaries.ffprobe }, extraction);
   // Compatibility depends on the codec, not the filename or container.
   return codec === 'unknown' ? undefined : NAMED_CODECS.get(codec) ?? 'other';

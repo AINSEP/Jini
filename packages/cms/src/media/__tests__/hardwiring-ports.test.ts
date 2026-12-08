@@ -11,8 +11,8 @@ const bytes = new Uint8Array([0, 0, 0, 24, ...Buffer.from('ftypisom'), 0, 0, 2, 
 it('discovers only from the supplied environment and platform', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'hwb-video-'));
   try {
-    for (const name of ['nice', 'ffmpeg', 'ffprobe']) { await writeFile(join(dir, name), ''); await chmod(join(dir, name), 0o700); }
-    expect(await findVideoBinaries({}, { env: { PATH: dir }, platform: 'linux' })).toEqual({ nice: join(dir, 'nice'), ffmpeg: join(dir, 'ffmpeg'), ffprobe: join(dir, 'ffprobe') });
+    for (const name of ['ffmpeg', 'ffprobe']) { await writeFile(join(dir, name), ''); await chmod(join(dir, name), 0o700); }
+    expect(await findVideoBinaries({}, { env: { PATH: dir }, platform: 'linux' })).toEqual({ ffmpeg: join(dir, 'ffmpeg'), ffprobe: join(dir, 'ffprobe') });
     expect(await findVideoBinaries({}, { env: { PATH: dir }, platform: 'win32' })).toBeUndefined();
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
