@@ -72,6 +72,10 @@ export interface AdminShellSlots {
   readonly sidebar?: (args: AdminShellSidebarArgs) => ReactNode;
   readonly sidebarHeader?: ReactNode;
   readonly sidebarFooter?: (args: AdminShellSlotArgs) => ReactNode;
+  /** Leading controls after the mobile drawer button and before the title. */
+  readonly topbarStart?: ReactNode;
+  /** Trailing group in the main column. Replaces the legacy topbar slot when supplied. */
+  readonly topbarEnd?: ReactNode;
   readonly topbar?: ReactNode;
   readonly overlays?: (args: AdminShellSlotArgs) => ReactNode;
   /**

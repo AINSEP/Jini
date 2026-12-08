@@ -86,6 +86,23 @@ it('afterMain renders inside the main column, right after <main>', () => {
   expect(main.parentElement).toHaveClass('jini-admin-main-col');
 });
 
+it('places opt-in topbar start and end content in the main column with the dock open', () => {
+  const { container } = mount({ topbarStart: <button>Back</button>, topbarEnd: <button>Settings</button>,
+    assistant: { content: <p>Dock</p>, label: 'Assistant', open: true } });
+  const topbar = container.querySelector('.jini-admin-topbar')!;
+  expect([...topbar.children].map(child => child.className)).toEqual([
+    'jini-admin-topbar-toggle', 'jini-admin-topbar-start', 'jini-admin-topbar-title', 'jini-admin-topbar-end',
+  ]);
+  expect(screen.getByRole('button', { name: 'Settings' }).closest('.jini-admin-main-col')).toBe(topbar.parentElement);
+  expect(screen.getByLabelText('Assistant').parentElement).toBe(topbar.parentElement?.parentElement);
+});
+
+it('keeps legacy topbar content unwrapped when no new end slot is supplied', () => {
+  const { container } = mount({ topbar: <button>Legacy</button> });
+  expect(screen.getByRole('button', { name: 'Legacy' }).parentElement).toBe(container.querySelector('.jini-admin-topbar'));
+  expect(container.querySelector('.jini-admin-topbar-end')).toBeNull();
+});
+
 it('ids: one host-set value reaches the skip link, the topbar toggle, the nav and main', () => {
   mount({}, { ids: { sidebar: 'admin-sidebar', main: 'main-content' } });
   expect(screen.getByRole('navigation')).toHaveAttribute('id', 'admin-sidebar');

@@ -117,8 +117,9 @@ function ShellMainColumn({ props, view, drawer, ids }: {
           onClick={() => drawer.setOpen((open) => !open)}>
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path d="M2.5 5h13M2.5 9h13M2.5 13h13" strokeLinecap="round" /></svg>
         </button>
+        {props.slots.topbarStart != null && <div className="jini-admin-topbar-start">{props.slots.topbarStart}</div>}
         <span className="jini-admin-topbar-title">{props.title}</span>
-        {props.slots.topbar}
+        {props.slots.topbarEnd == null ? props.slots.topbar : <div className="jini-admin-topbar-end">{props.slots.topbarEnd}</div>}
       </div>
       <main ref={props.mainRef} id={ids.main} className="jini-admin-content" tabIndex={-1} data-agent-page={model.agentPageId ?? undefined}>
         {renderRoutedPanel({ model, slots: props.slots, slotArgs })}
