@@ -113,19 +113,19 @@ describe('createFrontendControl', () => {
       }
     });
 
-    it('produces one gated registration per capability, in manifest order', () => {
+    it('produces gated registrations in manifest order, followed by the daemon page batch tool', () => {
       const control = createFrontendControl({ capabilities: [PAGE_CLICK, PAGE_FILL], resolveBindToken: () => undefined });
 
-      expect(control.toolRegistrations.map((r) => r.descriptor.id)).toEqual(['page.click', 'page.fill']);
+      expect(control.toolRegistrations.map((r) => r.descriptor.id)).toEqual(['page.click', 'page.fill', 'page.batch']);
       // Deny-by-default survives the facade: a host grants access by supplying a policy.
       expect(control.toolRegistrations[0]?.policy.authorize({} as never)).toBe('deny');
     });
 
-    it('keeps the default timeout and passes the host\'s output bound to every descriptor', () => {
+    it('keeps the per-step timeout and passes the host\'s output bound to every descriptor', () => {
       const control = createFrontendControl({ capabilities: [PAGE_CLICK, PAGE_FILL], resolveBindToken: () => undefined }, { policy: ALLOW_ALL, maxOutputBytes: 4_096 });
 
       for (const registration of control.toolRegistrations) {
-        expect(registration.descriptor.timeoutMs).toBe(30_000);
+        expect(registration.descriptor.timeoutMs).toBe(registration.descriptor.id === 'page.batch' ? undefined : 30_000);
         expect(registration.descriptor.maxOutputBytes).toBe(4_096);
       }
     });

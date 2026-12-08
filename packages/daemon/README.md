@@ -268,6 +268,11 @@ See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/daemon/API.md) fo
   The host injects the same audited `execute` used for the frontend invocation and its own
   `navigationQuery` string (a `page.find_elements` query that matches no element, so the
   revision read stays cheap). Only `page.click` gets a context port.
+- **Page batching** — The frontend control registers `page.batch` when there
+  are page capabilities and no existing batch tool. Give it ordered steps
+  shaped as `{ toolId, input? }`. It returns the outcome of each attempted
+  step and stops at the first failure. The normal tool policy applies to the
+  batch and each step retains its original authorization and approval gates.
 - **Per-run active screen** (`@jini-ai/daemon/http`'s `createRunActiveContextStore`): the host
   records each run's validated page context at run start (`record({ runId, pageContext })`),
   forgets it at run end, and serves `store.read()` from its own token-guarded `GET /api/active`

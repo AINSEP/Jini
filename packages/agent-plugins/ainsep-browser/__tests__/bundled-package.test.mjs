@@ -30,7 +30,8 @@ test('the skill documents source setup, shared-tab actions and recovery', async 
   for (const instruction of [
     'https://github.com/AINSEP/ainsep-in-browsers', 'npm run build:dev', 'install <extension-id>',
     '--browser firefox', 'bridgeVersion', 'Settings → Companion', 'browser_request_tab',
-    'browser_snapshot', 'browser_handoff', 'browser_verify', 'browser_release_tab',
+    'browser_snapshot', 'browser_handoff', 'browser_verify', 'browser_release_tab', 'browser_batch',
+    'When steps are known up front, send them as one batch; break out only to look at a result before branching.',
   ]) assert.ok(skill.includes(instruction), instruction);
 });
 

@@ -12,6 +12,7 @@ Use after a design direction is approved and the user wants a frontend implement
 4. If producing static HTML/CSS, keep it semantic, responsive, accessible, and clearly labeled as a prototype.
 5. If producing framework guidance, specify components, props, state handling, CSS strategy, and verification steps.
 6. Verify the result against the approved direction using browser evidence when browser automation is available.
+   When steps are known up front, send them as one batch; break out only to look at a result before branching.
 
 ## Output
 

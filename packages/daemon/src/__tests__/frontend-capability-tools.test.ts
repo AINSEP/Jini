@@ -9,7 +9,8 @@ import {
   createFrontendSessionRegistry,
   type FrontendSessionRegistry,
 } from '../frontend-session-registry.js';
-import type { ToolExecutionContext } from '@jini-ai/core';
+import { createToolRegistry, type ToolExecutionContext } from '@jini-ai/core';
+import { createToolExecutor } from '../tool-executor.js';
 
 const PAGE_CLICK = {
   id: 'page.click',
@@ -46,6 +47,82 @@ function recordingRegistry(): {
   return { registry: { invoke } as unknown as FrontendSessionRegistry, invoke };
 }
 
+it('runs page batch steps in order through the normal approval gate and stops after a denial', async () => {
+  const { registry, invoke } = recordingRegistry();
+  invoke.mockResolvedValueOnce({ elements: [] }).mockResolvedValueOnce({ clicked: 'open' });
+  const toolRegistry = createToolRegistry({});
+  for (const registration of createFrontendCapabilityRegistrations({
+    registry, capabilities: [{ id: 'page.find_elements', description: 'Read the page.' }, { ...PAGE_CLICK, requiresConfirmation: true }],
+  }, { policy: { authorize: () => 'allow' } })) toolRegistry.register(registration);
+  const onConfirm = vi.fn(() => 'confirm' as 'confirm' | 'deny').mockReturnValueOnce('confirm').mockReturnValueOnce('deny');
+  const executor = createToolExecutor({ registry: toolRegistry }, { delegate: { onConfirm } });
+  const { principal, run } = executionContext();
+  const result = await executor.execute({ principal, run, toolId: 'page.batch', input: { steps: [
+    { toolId: 'page.find_elements' },
+    { toolId: 'page.click', input: { handle: 'open' } },
+    { toolId: 'page.click', input: { handle: 'apply' } },
+    { toolId: 'page.find_elements' },
+  ] } });
+
+  expect(result).toMatchObject({ status: 'completed', output: { complete: false, total: 4, results: [
+    { index: 0, toolId: 'page.find_elements', ok: true, result: { elements: [] } },
+    { index: 1, toolId: 'page.click', ok: true, result: { clicked: 'open' } },
+    { index: 2, toolId: 'page.click', ok: false, error: 'page.click: confirmation-denied' },
+  ] } });
+  expect(onConfirm.mock.calls).toEqual([
+    [expect.objectContaining({ principal, run, tool: expect.objectContaining({ id: 'page.click' }), input: { handle: 'open' } })],
+    [expect.objectContaining({ principal, run, tool: expect.objectContaining({ id: 'page.click' }), input: { handle: 'apply' } })],
+  ]);
+  expect(invoke.mock.calls.map(([{ capabilityId }]) => capabilityId)).toEqual(['page.find_elements', 'page.click']);
+});
+
+it.each([
+  { ok: false, reason: 'condition-not-met' },
+  { status: 'timed_out' },
+])('stops a page batch after a result reports failure and keeps its evidence (%j)', async (failure) => {
+  const { registry, invoke } = recordingRegistry();
+  invoke.mockResolvedValueOnce(failure);
+  const toolRegistry = createToolRegistry({});
+  for (const registration of createFrontendCapabilityRegistrations({
+    registry, capabilities: [PAGE_CLICK, { id: 'page.wait_for', description: 'Wait for a condition.' }],
+  }, { policy: { authorize: () => 'allow' } })) toolRegistry.register(registration);
+  const executor = createToolExecutor({ registry: toolRegistry });
+  const { principal, run } = executionContext();
+  const result = await executor.execute({ principal, run, toolId: 'page.batch', input: { steps: [
+    { toolId: 'page.wait_for' }, { toolId: 'page.click' },
+  ] } });
+  expect(result).toMatchObject({ status: 'completed', output: { complete: false, results: [
+    { index: 0, toolId: 'page.wait_for', ok: false, result: failure },
+  ] } });
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it('does not add a second page batch when the manifest advertises one', () => {
+  const { registry } = recordingRegistry();
+  const registrations = createFrontendCapabilityRegistrations({
+    registry, capabilities: [PAGE_CLICK, { id: 'page.batch', description: 'Existing batch.' }],
+  });
+  expect(registrations.filter(({ descriptor }) => descriptor.id === 'page.batch').map(({ descriptor }) => descriptor.description))
+    .toEqual(['Existing batch.']);
+});
+
+it.each(['chat.reset_conversation', 'page.batch', 'page.unregistered'])('refuses the %s step without invoking any handler', async (toolId) => {
+  const { registry, invoke } = recordingRegistry();
+  const toolRegistry = createToolRegistry({});
+  for (const registration of createFrontendCapabilityRegistrations({
+    registry, capabilities: [PAGE_CLICK, CHAT_RESET],
+  }, { policy: { authorize: () => 'allow' } })) toolRegistry.register(registration);
+  const executor = createToolExecutor({ registry: toolRegistry });
+  const { principal, run } = executionContext();
+  const result = await executor.execute({ principal, run, toolId: 'page.batch', input: { steps: [
+    { toolId }, { toolId: 'page.click', input: { handle: 'open' } },
+  ] } });
+  expect(result).toMatchObject({ status: 'completed', output: { complete: false, total: 2, results: [
+    { index: 0, ok: false, error: 'Step must name an available page tool.' },
+  ] } });
+  expect(invoke).not.toHaveBeenCalled();
+});
+
 describe('denyAllFrontendCapabilityPolicy', () => {
   it('denies every call, so registering a manifest never grants access on its own', () => {
     expect(denyAllFrontendCapabilityPolicy.authorize({} as never)).toBe('deny');
@@ -59,7 +136,7 @@ describe('createFrontendCapabilityRegistrations', () => {
 
       const registrations = createFrontendCapabilityRegistrations({ registry, capabilities: [PAGE_CLICK, CHAT_RESET] });
 
-      expect(registrations.map((r) => r.descriptor.id)).toEqual(['page.click', 'chat.reset_conversation']);
+      expect(registrations.map((r) => r.descriptor.id)).toEqual(['page.click', 'chat.reset_conversation', 'page.batch']);
       expect(registrations[0]?.descriptor.description).toBe('Activate one control.');
     });
 
@@ -260,8 +337,18 @@ it('requires the protected page approval channel before dispatching to an older 
   const deliver = vi.fn();
   const tab = registry.attach({ descriptor: { sessionId: 'old-tab', capabilities: ['page.click'] }, deliver });
   registry.bindRunByToken({ runId: 'run-1', bindToken: tab.bindToken });
-  const [registration] = createFrontendCapabilityRegistrations({ registry, capabilities: [{ id: 'page.click', description: 'click', requiresFrontendApproval: true }] }, { policy: { authorize: () => 'allow' } });
+  const registrations = createFrontendCapabilityRegistrations({ registry, capabilities: [{ id: 'page.click', description: 'click', requiresFrontendApproval: true }] }, { policy: { authorize: () => 'allow' } });
+  const [registration] = registrations;
   await expect(registration!.handler({ executionId: 'x', principal: { id: 'human' }, run: { id: 'run-1' }, input: { handle: 'delete' }, signal: new AbortController().signal }))
     .rejects.toThrow('page approval dialog');
+  const toolRegistry = createToolRegistry({});
+  for (const registration of registrations) toolRegistry.register(registration);
+  const executor = createToolExecutor({ registry: toolRegistry });
+  const { principal, run } = executionContext();
+  await expect(executor.execute({ principal, run, toolId: 'page.batch', input: { steps: [
+    { toolId: 'page.click', input: { handle: 'delete' } },
+  ] } })).resolves.toMatchObject({ status: 'completed', output: { complete: false, results: [
+    { index: 0, toolId: 'page.click', ok: false },
+  ] } });
   expect(deliver).not.toHaveBeenCalled();
 });

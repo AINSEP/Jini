@@ -107,7 +107,7 @@ export interface FrontendControl {
    * server (`mountRoutes` on a Node preset) with the host it built.
    */
   readonly routes: (required: { readonly host: DaemonRouteHost }, optional?: Record<string, never>) => DaemonRoute[];
-  /** One gated tool per capability. Pass in `toolRegistrations`. */
+  /** One gated tool per capability, plus a batch coordinator for page tools. Pass in `toolRegistrations`. */
   readonly toolRegistrations: readonly ToolRegistration[];
   /**
    * Binds each starting run to the surface that originated it, and releases the binding when the

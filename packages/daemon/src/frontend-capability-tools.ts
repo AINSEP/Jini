@@ -20,13 +20,15 @@
  * vocabulary and invert the one-way edge the engine's layering depends on; the same reasoning as
  * `@jini-ai/core`'s `RunRef`.
  *
- * **Every registration carries a timeout by default.** A surface that never answers — a
+ * **Every surface invocation carries a timeout by default.** A surface that never answers — a
  * backgrounded tab, a closed laptop, a tab killed between the call and the reply — is the normal
  * case here, not the exotic one, and `FrontendSessionRegistry.invoke` only rejects when its
  * caller's signal aborts. Without a `timeoutMs` on the descriptor that signal never fires and the
  * run waits forever, so the default is applied rather than left to each host to remember.
  */
-import type { ToolPolicy, ToolRegistration } from '@jini-ai/core';
+import { ToolInputError, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { requireInputRecord } from '@jini-ai/core/registration-kit';
 import type { FrontendSessionRegistry } from './frontend-session-registry.js';
 
 /**
@@ -114,9 +116,71 @@ function toCapabilityInput(capabilityId: string, input: unknown): Record<string,
   return input as Record<string, unknown>;
 }
 
+const PAGE_BATCH_ID = 'page.batch';
+const MAX_PAGE_BATCH_STEPS = 10;
+
+/** The batch never calls a surface itself. Each child uses its existing policy and approval path. */
+function pageBatchRegistration({ ids, policy, maxOutputBytes }: {
+  ids: readonly string[]; policy: ToolPolicy; maxOutputBytes?: number;
+}): ToolRegistration {
+  const allowed = new Set(ids);
+  return {
+    descriptor: {
+      id: PAGE_BATCH_ID,
+      description: 'Run known page steps in order, with the original approval for each step. Returns each attempted result and stops on the first failure. Read the current result separately when it determines the next step.',
+      readOnly: false,
+      // Each child owns its existing timeout. A second timer here would expire during its approval.
+      ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['steps'],
+        properties: { steps: {
+          type: 'array', minItems: 1, maxItems: MAX_PAGE_BATCH_STEPS,
+          items: {
+            type: 'object', additionalProperties: false, required: ['toolId'],
+            properties: { toolId: { type: 'string', enum: [...ids] }, input: { type: 'object' } },
+          },
+        } },
+      },
+    },
+    policy,
+    handler: async (ctx, options) => {
+      const { steps } = requireInputRecord({ input: ctx.input });
+      if (!Array.isArray(steps) || steps.length === 0 || steps.length > MAX_PAGE_BATCH_STEPS) {
+        throw new ToolInputError({ message: `Expected 1 to ${MAX_PAGE_BATCH_STEPS} page steps.` });
+      }
+      const invoke = options?.invokeTool;
+      if (!invoke) throw new Error('Page batches require the gated ToolExecutor.');
+      const results = [];
+      for (const [index, value] of steps.entries()) {
+        ctx.signal.throwIfAborted();
+        const step = { value: value as unknown };
+        if (!isNonArrayRecord(step) || typeof step.value.toolId !== 'string' || !allowed.has(step.value.toolId)) {
+          results.push({ index, ok: false, error: 'Step must name an available page tool.' });
+          break;
+        }
+        const { toolId, input = {} } = step.value;
+        try {
+          const result = await invoke({ toolId, input });
+          const output = { value: result };
+          if (isNonArrayRecord(output) && (output.value.isError === true || output.value.ok === false
+            || (toolId === 'page.wait_for' && output.value.status === 'timed_out'))) {
+            results.push({ index, toolId, ok: false, error: 'The page step reported a failure.', result });
+            break;
+          }
+          results.push({ index, toolId, ok: true, result });
+        } catch (error) {
+          results.push({ index, toolId, ok: false, error: error instanceof Error ? error.message : 'The page step failed.' });
+          break;
+        }
+      }
+      return { complete: results.length === steps.length && results.every(result => result.ok), total: steps.length, results };
+    },
+  };
+}
+
 /**
  * Builds one `ToolRegistration` per capability, each routing through `registry.invoke` on the
- * calling run's bound surface.
+ * calling run's bound surface. Adds one server-side batch coordinator when page tools are present.
  *
  * @param options - The registry to route through, the manifest to expose, and the gate to apply.
  * @returns Registrations in manifest order, ready to hand to a `ToolRegistry` (or to
@@ -137,7 +201,7 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
     timeoutMs = DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
   } = options;
 
-  return capabilities.map((capability) => ({
+  const registrations = capabilities.map<ToolRegistration>((capability) => ({
     descriptor: {
       id: capability.id,
       description: capability.description,
@@ -166,4 +230,9 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
       );
     },
   }));
+  const ids = capabilities.map(capability => capability.id).filter(id => id.startsWith('page.') && id !== PAGE_BATCH_ID && id !== 'page.approval');
+  if (ids.length && !capabilities.some(capability => capability.id === PAGE_BATCH_ID)) {
+    registrations.push(pageBatchRegistration({ ids, policy, ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }) }));
+  }
+  return registrations;
 }

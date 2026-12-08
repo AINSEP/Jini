@@ -179,6 +179,9 @@ Rendered checks:
 
 Use this only when the current host can render and inspect the target.
 
+When steps are known up front, send them as one batch; break out only to look at
+a result before branching. Use the browser's batch tool when available.
+
 1. Use the already-running target if supplied. Start a local target only when needed in a
    permitted checkout. Identify the visual target from the approved spec, reference, or user description.
 2. For a broad redesign, capture a baseline against the Canonical Review Checklist.
