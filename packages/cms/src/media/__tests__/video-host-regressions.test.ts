@@ -35,7 +35,7 @@ test.skipIf(process.platform !== 'win32').each(['canceled', 'timeout'] as const)
   const killGroup = vi.fn(({ pid }: { pid: number }) => process.kill(-pid, 'SIGKILL'));
   const spawnProcess = ((...args: Parameters<typeof spawn>) => running = spawn(...args)) as typeof spawn;
   const pending = runLowPriorityVideoProcess({
-    command: 'ffmpeg', spawnProcess, killGroup,
+    command: process.env['VIDEO_TEST_FFMPEG'] ?? 'ffmpeg', spawnProcess, killGroup,
     args: ['-hide_banner', '-loglevel', 'error', '-nostdin', '-re', '-f', 'lavfi', '-i', 'color=size=16x16:rate=10', '-progress', 'pipe:1', '-f', 'null', '-'],
   }, {
     timeoutMs: 4_000, maxOutputBytes: 1_024, signal: controller.signal,

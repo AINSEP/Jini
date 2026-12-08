@@ -50,6 +50,8 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - if: runner.os == 'Linux'
         run: pnpm --filter @jini-ai/cms... run build
+      - if: runner.os == 'Windows'
+        run: pnpm --filter @jini-ai/core run build
       - if: runner.os == 'Linux'
         run: >-
           pnpm exec vitest run
@@ -60,7 +62,11 @@ jobs:
         name: Verify runner FFmpeg
         run: |
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
-          ffmpeg -version
+          # A package-manager shim isn't the FFmpeg process we need to terminate.
+          $installed = Get-ChildItem "$env:ChocolateyInstall/lib/ffmpeg/tools" -Filter ffmpeg.exe -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          $ffmpeg = if ($installed) { $installed.FullName } else { (Get-Command ffmpeg -ErrorAction Stop).Source }
+          & $ffmpeg -version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "VIDEO_TEST_FFMPEG=$ffmpeg" >> $env:GITHUB_ENV
       - if: runner.os == 'Windows'
         run: pnpm exec vitest run packages/cms/src/media/__tests__/video-host-regressions.test.ts -t 'real Windows ffmpeg'
