@@ -25,3 +25,12 @@
 - **17. Write distinct reply-length guidance.** Short must answer in a few sentences, expand only when asked, and end with one clear next step. Normal is balanced, and Detailed gives a full explanation. Test the shared text for all three options.
 - **18. Agentic build imports UI source outside its root.** Nightly run 48033947477 at `a84807fa9` fails with TS6059 in `saved-charts.test.ts`, followed by TS2307 in consumers of `@jini-ai/agentic/dom`. Keep the cross-package test out of Agentic's production compilation and verify Agentic, Admin, and Chat builds and type checks.
 - **19. CMS provenance record omits folder membership.** Nightly run 48053407190 at `cd388ce17` fails with TS2741 in `packages/cms/src/media/site/publish-content.ts`. Resolve the provenance record's `folderId` contract without a cast, then run the full workspace build and TypeScript checks.
+- **20. Nightly test regressions.** Run 48066835002 at `f47d86e32` reports nine failures since `a58840ccf`. Reproduce and fix them without weakening checks.
+  1. The AINSEP Browser skill payload no longer matches its pinned catalog digest.
+  2. The kernel runtime's Codex launch adds reply-length guidance to host-only flags.
+  3. The Codex session-resume fixture now exits with code 1 instead of completing with its session reference.
+  4. The model-discovery policy import graph now reaches the reply-length module.
+  5. Workspace layer checks flag the CMS download client's Platform import and the Admin typography token names.
+  6. AdminShell no longer uses the expected heading font token.
+  7. Two media library controller tests fail when newer reads supersede earlier ones.
+  8. The Canvas packed-workspace setup exceeds its 120-second deadline.

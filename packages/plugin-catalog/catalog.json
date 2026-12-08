@@ -51,7 +51,7 @@
       "launch-mcp.mjs": "sha256-ace24d7fc530be3498f55ce50c7bf39f1482f861f7847aeafb4b1ed10734e9f4",
       "mcp.json": "sha256-94cfd7bf973b38d819e55af38a6e36b52b32141ca25faed65d89041bc332a579",
       "plugin.json": "sha256-b770392a0b83bf72644f4f01386859b22268851aae12906f0dcb8e6bb4fde209",
-      "skills/ainsep-browser/SKILL.md": "sha256-b2f8248f9ea92c4ed2891da09e15085406d239ff3ef42c256b19bd52b8fb61ef"
+      "skills/ainsep-browser/SKILL.md": "sha256-9c30f491106b64e1b0efd51a42e61f7995ffa7913e88a6196e1eb602eee292a5"
     }
   },
   {
@@ -1229,7 +1229,7 @@
       "skills/frontend-accessibility/SKILL.md": "sha256-be7aeb4fbe026808d79af95c38b73ef42d8ceac055bf0f2124c1af485ffcedd5",
       "skills/gstack-design/SKILL.md": "sha256-6bc1db76796eaa0041fa3537db937c4e771e92122f2bd67228f101e61d1512fa",
       "skills/gstack-design/references/consultation.md": "sha256-64448181afd6bdf3ed463097bf2ca787d249630004ce77c60a17ab98fee39421",
-      "skills/gstack-design/references/html.md": "sha256-b348d29b08f43e300413665670d4302395699e281f847368eb2a1f3ba0abb67b",
+      "skills/gstack-design/references/html.md": "sha256-b4cac59cb2a8687fb7978c3cbfe1f41864f392f20f3120b6ba1c665434ed7b7f",
       "skills/gstack-design/references/review.md": "sha256-d25a21137a5d112dc7c3df611f1de42c1a10f1ef7e9c5043399956fc704d3c75",
       "skills/gstack-design/references/shotgun.md": "sha256-f3192722110a64b877cdb3c846b44ef21c2f6018271958eb2d5083c6841345bd",
       "skills/gstack-design/references/upstream-notes.md": "sha256-7b664ece67ce515b907bad6051fa9849e8b33b90c59af406133d957da4d4381a",
@@ -1245,7 +1245,7 @@
       "skills/interface-design/references/system-template.md": "sha256-cfac7d15afee4ebe00b7b5cd8892a59964874c730774a475e6f0ae52c2d21067",
       "skills/ui-ux-design/SKILL.md": "sha256-b41e8cb2f161ae328ce4b27d34236f1ec41e9000622e77e9b26487c56db1d841",
       "skills/ui-ux-design/references/brand-and-voice.md": "sha256-1219c6e379190daf18752f97a876e1b4651c96c3e40f3543038f0c9866044ffc",
-      "skills/ui-ux-design/references/chrome-mobile-test-matrix.md": "sha256-3ccfb53903d6cf2a4b7db385cdcfcfad598493b62199e282d4449b704996976e",
+      "skills/ui-ux-design/references/chrome-mobile-test-matrix.md": "sha256-97001a7234d5ea46c7f02d6e662465fa9a2bab1fb9fb31fcabe390d7c04945f8",
       "skills/ui-ux-design/references/components-and-states.md": "sha256-f42e3ce748a8b451bfde8c319e35b6db10bad92b34f110c0ec66c5d7cb71a704",
       "skills/ui-ux-design/references/delight-and-motion.md": "sha256-2850cc26360fd9f6d60fb25be68009cd95d1bc697f8714ed26c23d716ed9eec6",
       "skills/ui-ux-design/references/foundations.md": "sha256-8b9a8a8ee46a51189f0f9458408a621a06acf4991b6fc590f823d0a6b857bd1b",
@@ -1258,7 +1258,7 @@
       "skills/ui-ux-design/references/sam-crawford-premium-websites.md": "sha256-4a002d558241b0b81cfa9db5eaf8dce249dcd839eef5c3c8fd648168faa6afef",
       "skills/ui-ux-design/references/self-made-web-designer-core-skills.md": "sha256-2e1c1eed23ee7028b41e81409ca7c23ca8ac6fa00610f83acf876cf2dec7d0c0",
       "skills/ui-ux-design/references/ui-animation.md": "sha256-54b22de0715a23afb6f698d0d1da7c06c1e27b040adec21f1cfad614ff3e9b45",
-      "skills/ui-ux-design/references/ui-loop.md": "sha256-49c80ec2d6e41abc8bc9e0e11e7149ff7731ea6c6c246190cd97efefd132799b",
+      "skills/ui-ux-design/references/ui-loop.md": "sha256-7043bc3b2393fb4d5beb84b8fa482af39a075b8069509f8e9f20a9d074d23973",
       "skills/ui-ux-design/references/visual-storytelling.md": "sha256-aa3c3ae9d7937d588a69e7464abcfb8f4e317bc94bb58d52ca7e4c06624d87c5",
       "skills/vercel-web-design-guidelines/SKILL.md": "sha256-8dafb22326c1058720e47c712401d1e2709c523600a72c127f731a18e715c975",
       "skills/web-compliance/SKILL.md": "sha256-4aedb4d12b013083e818d5fc430423cc51f9b51e936247de9b4020f82964e540",
