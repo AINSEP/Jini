@@ -29,7 +29,8 @@ function rejectVideoInput({ bytes, maxInputBytes, sniffContentType }: { bytes: U
   if (bytes.byteLength > maxInputBytes) return { ok: false, reason: 'too-large', message: `Video preview input exceeds ${maxInputBytes} bytes.` };
   // QuickTime/M4V (owner 2026-10-31) are the same ISO-BMFF family ffmpeg's `mov` demuxer already
   // reads under `localInputFlags`' format whitelist; before the sniffer named them they passed as MP4.
-  if (!PREVIEWABLE_VIDEO_TYPES.has(sniffContentType({ bytes }))) return { ok: false, reason: 'invalid', message: 'Video preview requires stored MP4, MOV, M4V or WebM bytes.' };
+  const contentType = sniffContentType({ bytes });
+  if (contentType === undefined || !PREVIEWABLE_VIDEO_TYPES.has(contentType)) return { ok: false, reason: 'invalid', message: 'Video preview requires stored MP4, MOV, M4V or WebM bytes.' };
   return undefined;
 }
 
