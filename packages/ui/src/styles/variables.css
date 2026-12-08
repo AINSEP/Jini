@@ -97,7 +97,8 @@
   --jini-success-solid-ink: var(--jini-bg);
   --jini-danger-bg: color-mix(in srgb, var(--jini-danger) 12%, var(--jini-bg));
   --jini-warning-bg: color-mix(in srgb, var(--jini-warning) 12%, var(--jini-bg));
-  --jini-font-ui: var(--jini-font-body);
+  --jini-font-sans: var(--jini-font-body, system-ui, sans-serif);
+  --jini-font-ui: var(--jini-font-sans);
   --jini-font-display: var(--jini-font-heading);
   --jini-shadow-xs: 0 1px 0 color-mix(in srgb, var(--jini-text) 4%, transparent);
   --jini-shadow-sm: 0 1px 3px color-mix(in srgb, var(--jini-text) 10%, transparent);

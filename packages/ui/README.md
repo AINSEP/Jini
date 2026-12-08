@@ -380,6 +380,12 @@ validation. Radius is a nonnegative px/rem/em length; density is a multiplier fr
 The validator reports `{ valid, theme }` or `{ valid, errors }`; applying an invalid theme throws
 before any DOM mutation. Neutral defaults hold no product brand.
 
+Set `--jini-font-sans` for body text, `--jini-font-display` for headings, and
+`--jini-font-mono` for monospace text on the theme scope (document root for portaled UI).
+Sans and display default to the theme's body and heading stacks, and the neutral theme uses
+system fonts. The admin shell defaults to weight 400 for body and 500 for headings.
+Buttons inherit the surrounding typography.
+
 ```tsx
 import '@jini-ai/ui/styles/admin.css';
 import { defaultAdminTheme } from '@jini-ai/ui/theme';
