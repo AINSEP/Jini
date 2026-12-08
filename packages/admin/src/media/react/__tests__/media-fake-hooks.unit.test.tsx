@@ -71,7 +71,7 @@ describe('media components render from their injected hooks', () => {
   });
 
   const cardVm = (patch: object = {}) => fake<typeof import('../hooks/MediaCard.hooks.js').useMediaCard>({
-    item: asset({ title: 'FAKE-CARD-TITLE', id: 'fake' }), image: false, video: false, src: undefined, alt: 'FAKE-ALT', canPreview: false, imagePreview: false,
+    item: asset({ title: 'FAKE-CARD-TITLE', id: 'fake', status: 'trashed' }), image: false, video: false, src: undefined, alt: 'FAKE-ALT', canPreview: false, imagePreview: false,
     busy: false, statusClassName: 'FAKE-STATUS', statusLabel: 'trashed', statusTone: 'success', menuItems: [], menuLabel: 'FAKE-MENU', menuAttrs: { 'data-agent-element': 'fake', 'data-agent-label': 'fake' },
     byteSize: 'FAKE-SIZE', metadataSeparator: '|', uploadDate: 'FAKE-DATE', ...patch,
   });
@@ -83,6 +83,13 @@ describe('media components render from their injected hooks', () => {
     expect(screen.getByText('FAKE-SIZE')).toBeTruthy();
     expect(screen.queryByText('REAL-TITLE')).toBeNull();
     expect(container.querySelector('[data-media-id="fake"]')).not.toBeNull();
+  });
+
+  it('MediaCard keeps an active asset visible without a status badge', () => {
+    const { container } = render(<MediaCard item={asset()} api={api}
+      useMediaCardHook={cardVm({ item: asset({ title: 'FAKE-CARD-TITLE' }), statusLabel: 'active' })} />);
+    expect(screen.getByRole('heading', { name: 'FAKE-CARD-TITLE' })).toBeTruthy();
+    expect(container.querySelector('[data-jini-part="media.status"]')).toBeNull();
   });
 
   it('MediaPreview renders the placeholder state the fake hook selects', () => {

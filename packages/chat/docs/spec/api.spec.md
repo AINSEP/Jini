@@ -257,9 +257,6 @@ subpaths are listed in package exports rather than folded into the root React/co
 
 `./transports/ag-ui` exposes `createAgUiApprovalRunClient` alongside the plain AG-UI run client. Its request-aware observation relays live interrupts before durable transcript filtering. The existing approval relay subpath also exposes `readAgUiConfirmationInterrupt`, `createAgUiResumeInput`, and `createAgUiAnswerOnce`.
 
-
-`./server/run-finalizer`: `createAssistantRunFinalizer({ledger,daemon,clock: Clock,scheduler,runIdClassifier,notices,onError}, {reconnectDelayMs = 2000,maxReconnects = 30,checkpointIntervalMs = 1000} = {})`. Methods are `watch({principalId,conversationId,message}): void`, `idle({}): Promise<void>`, `activeCount({}): number`. Ledger checkpoint(RunProgress)/settle(RunSettlement) must atomically refuse foreign runs/terminal rows; daemon openEvents/runStatus take `{runId,principalId}`; scheduler schedule({task,delayMs})/cancel({handle})/sleep({delayMs}) and classifier isDaemonRunId({runId}) are required. RunRef/RunProgress/RunSettlement and these ports/options/result interfaces are exported. [Source](../../src/server/run-finalizer/entry.ts).
-
 `./transports/fetch-sse`: `createFetchSseTransport(args: FetchSseTransportArgs, options: FetchSseTransportOptions = {}): ChatTransport`. Args require endpoint/agentId/native fetch/ids({})/decode({source})/requestBuilder/frameMapper/history message/count limits and no-user/missing-body/request-failed copy; options supply createAbortController/onLifecycle. `buildJsonChatRequest({message,history,...request})` creates POST JSON; `mapJsonChatSseFrame({frame,directiveEventName,streamError})` returns optional event/error/done. DecodedSseFrame, SseDecoderPort, HistoryTurn, FetchSseRequest and FetchSseFrameResult are exported. Returned methods preserve ChatTransport's existing positional ABI. [Source](../../src/embed-widget/transports/fetch-sse.ts).
 
 `./browser/session-store`: `createBrowserSessionStore({storage,transcriptKey,actionKey,maxMessages,maxBytes,validateMessage}): BrowserSessionStore`. Native storage uses getItem/setItem/removeItem. load({}) returns `{open,messages}`, save({state}), clear({}), enqueue({action}) and drain({}) manage a bounded transcript and single queued action. Keys must be nonempty/distinct; maxMessages is a nonnegative safe integer, maxBytes a safe integer at least 28. SessionStoragePort/PersistedEmbedState/BrowserSessionStoreArgs are exported. [Source](../../src/embed-widget/browser/session-store.ts).
@@ -296,7 +293,6 @@ These names are also reachable through the current export map. Parameter declara
 | `ArtifactExportKind`, `ArtifactKind`, `ArtifactRendererId`, `ArtifactStatus` | type; [types.ts](../../src/core/util/types.ts) |
 | `ArtifactFile`, `ArtifactRenderContext`, `ArtifactRenderMatch`, `ArtifactRenderer` | type; [artifact-types.ts](../../src/react/artifact-types.ts) |
 | `ArtifactStreamItem` | type; [useArtifactStream.ts](../../src/react/hooks/useArtifactStream.ts) |
-| `AssistantRunFinalizer`, `AssistantRunFinalizerArgs`, `AssistantRunFinalizerOptions` | interface; [entry.ts](../../src/server/run-finalizer/entry.ts) |
 | `AttachmentTrayProps` | type; [AttachmentTray.tsx](../../src/react/components/AttachmentTray.tsx) |
 | `CapabilityDef`, `CapabilityInputSchema`, `CapabilityRisk` | type; [index.ts](../../../agentic/src/index.ts) |
 | `ChatFabProps` | type; [ChatFab.tsx](../../src/react/components/ChatFab.tsx) |
@@ -320,7 +316,6 @@ These names are also reachable through the current export map. Parameter declara
 | `QuestionFormFileSubmission`, `QuestionFormHandle`, `QuestionFormProps` | type; [QuestionForm.tsx](../../src/react/components/QuestionForm.tsx) |
 | `QuestionsPanelProps` | type; [QuestionsPanel.tsx](../../src/react/components/QuestionsPanel.tsx) |
 | `ReattachRunOptions`, `RunContext` | type; [index.ts](../../src/core/index.ts) |
-| `RunDaemonClient`, `RunIdClassifier`, `RunLedger`, `Scheduler` | type; [ports.ts](../../src/server/run-finalizer/ports.ts) |
 | `RunStreamState`, `RunStreamStatus`, `StartRunOptions` | type; [useRunStream.ts](../../src/react/hooks/useRunStream.ts) |
 | `SendMessageOptions` | type; [useConversation.ts](../../src/react/hooks/useConversation.ts) |
 | `TodoCardProps` | type; [TodoCard.tsx](../../src/react/components/TodoCard.tsx) |
@@ -331,4 +326,4 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./core`, `./react`, `./react/chat-pane`, `./react/styles/reference.css`, `./store`, `./store/sqlite`, `./store/pglite`, `./store/postgres`, `./store/legacy`, `./store/legacy/sqlite`, `./core/run-events`, `./core/ag-ui`, `./core/ag-ui/reduction`, `./server/ag-ui`, `./server/ag-ui/resume`, `./server/ag-ui/run-input`, `./transports/ag-ui`, `./core/assistant-client/ag-ui-approval-relay`, `./server/run-finalizer`, `./react/embed`, `./transports/fetch-sse`, `./browser/session-store`, `./browser/page-actions`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./core`, `./react`, `./react/chat-pane`, `./react/styles/reference.css`, `./store`, `./store/sqlite`, `./store/pglite`, `./store/postgres`, `./store/legacy`, `./store/legacy/sqlite`, `./core/run-events`, `./core/ag-ui`, `./core/ag-ui/reduction`, `./server/ag-ui`, `./server/ag-ui/resume`, `./server/ag-ui/run-input`, `./transports/ag-ui`, `./core/assistant-client/ag-ui-approval-relay`, `./react/embed`, `./transports/fetch-sse`, `./browser/session-store`, `./browser/page-actions`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

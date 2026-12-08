@@ -115,7 +115,7 @@ function useFocusAfterWrites(
 function useLibraryController({ filter }: { filter: MediaContentTabId }, _optional: Record<string, never> = {}) {
   const { mediaApi, mediaEvents } = useMediaPorts();
   const shared = useSharedMediaLibrary();
-  const cached = useMediaLibraryQuery({ api: mediaApi }, { enabled: !shared });
+  const cached = useMediaLibraryQuery({ api: mediaApi }, { enabled: !shared && !mediaApi.folders });
   const invalidate = useInvalidate();
   const local = useMediaController(
     {
@@ -129,7 +129,10 @@ function useLibraryController({ filter }: { filter: MediaContentTabId }, _option
     },
   );
   const { controller, snapshot } = shared ?? local;
-  useEffect(() => !shared ? mediaEvents?.subscribe({ onRefresh: () => invalidate({ key: MEDIA_QUERY_KEYS.root }) }) : undefined, [mediaEvents, controller, shared, invalidate]);
+  useEffect(() => !shared ? mediaEvents?.subscribe({ onRefresh: () => {
+    if (mediaApi.folders) void controller?.load();
+    else invalidate({ key: MEDIA_QUERY_KEYS.root });
+  } }) : undefined, [mediaApi, mediaEvents, controller, shared, invalidate]);
   useEffect(() => { if (!shared) settleFromCache({ controller: local.controller, query: cached.query }); }, [shared, local.controller, cached.query.data, cached.query.error]);
   useEffect(() => {
     // A shared page controller survives tab unmounts. Re-entering after an error must

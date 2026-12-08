@@ -23,27 +23,41 @@ async function* openChunks({ filesystem, path }: { filesystem: StagedFileDepende
   } finally { await file.close(); }
 }
 
-async function withStagedFile<T>({ deps, chunks, byteLength, contentType, consume }: {
-  deps: StagedFileDependencies; chunks: AsyncIterable<Uint8Array>; byteLength: number; contentType: string;
+async function withStagedFile<T>({ deps, chunks, byteLength, contentType, maxBytes, onProgress, consume }: {
+  deps: StagedFileDependencies; chunks: AsyncIterable<Uint8Array>; byteLength?: number; contentType?: string;
+  maxBytes?: number; onProgress?: (progress: { bytes: number }) => void;
   consume: (staged: StagedMediaFile) => Promise<T>;
 }, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
+  const cap = maxBytes ?? byteLength;
+  if (cap === undefined || !Number.isSafeInteger(cap) || cap < 0) throw new RangeError('A finite staged byte limit is required.');
+  signal?.throwIfAborted();
   return deps.withTempRoot({ work: async ({ root }) => {
     const path = join(root, "input");
     const file = await deps.filesystem.open(path, "wx", 0o600);
     const hash = createHash("sha256");
     let length = 0;
+    const prefix = contentType === undefined ? Buffer.alloc(Math.min(cap, 64 * 1024)) : undefined;
+    let prefixLength = 0;
     try {
       for await (const chunk of chunks) {
         signal?.throwIfAborted();
         length += chunk.byteLength;
-        if (length > byteLength) throw new Error("staged source length mismatch");
+        if (byteLength !== undefined && length > byteLength) throw new Error("staged source length mismatch");
+        if (length > cap) throw Object.assign(new Error('staged source exceeds size limit'), { reason: 'too-large' });
+        if (prefix && prefixLength < prefix.length) {
+          const head = chunk.subarray(0, prefix.length - prefixLength);
+          prefix.set(head, prefixLength);
+          prefixLength += head.length;
+        }
         await file.writeFile(chunk);
         hash.update(chunk);
+        onProgress?.({ bytes: length });
       }
-      if (length !== byteLength) throw new Error("staged source length mismatch");
+      if (byteLength !== undefined && length !== byteLength) throw new Error("staged source length mismatch");
     } finally { await file.close(); }
     signal?.throwIfAborted();
-    return consume(Object.freeze({ path, root, byteLength, contentType, sha256: hash.digest("hex"),
+    const mime = contentType ?? (prefix && deps.sniffContentType({ bytes: prefix.subarray(0, prefixLength) })) ?? 'application/octet-stream';
+    return consume(Object.freeze({ path, root, byteLength: length, contentType: mime, sha256: hash.digest("hex"),
       openChunks: (_required: Record<string, never>, optional: { signal?: AbortSignal } = {}) => openChunks({ filesystem: deps.filesystem, path }, optional),
     }));
   } }, {});

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { getEffective, InMemorySettingsRepo, SCOPE_BIT, ensureSettingDefinitions } from "@jini-ai/core/settings";
+import { DEFAULT_REPLY_LENGTH, REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
 import { ADMIN_INTERFACE_NAMESPACE, REPLY_LENGTH_KEY, ensureAdminInterfaceSettingDefinitions } from "../admin-interface.js";
 
 /** Capture the actual registration through its injected port; no database or global hook. */
@@ -25,12 +26,20 @@ it.each(["hideChatFabWhileOpen", "wrapTabs", "chatShowUsageLine", "chatShowThink
     schema: { type: "boolean" }, defaultValue: true, scopes: SCOPE_BIT.user | SCOPE_BIT.workspace });
 });
 
-it("keeps tool rows enabled and plugin discovery automatic with short replies by default", async () => {
+it("keeps tool rows enabled and plugin discovery automatic", async () => {
   const definitions = await registeredDefaults({});
   const defaults = Object.fromEntries(definitions.map(definition => [definition.key, definition.defaultValue]));
-  expect(defaults).toMatchObject({ chatToolCalls: "collapsed", chatAgentPlugins: "auto", replyLength: "short" });
+  expect(defaults).toMatchObject({ chatToolCalls: "collapsed", chatAgentPlugins: "auto" });
   expect(definitions.filter(definition => definition.schema.type === "boolean").map(definition => definition.key).sort())
     .toEqual(["hideChatFabWhileOpen", "wrapTabs", "chatShowUsageLine", "chatShowThinking", "preferSubagents", "useClaudeInChrome"].sort());
+});
+
+it("registers the shared reply-length choices and default", async () => {
+  const definitions = await registeredDefaults({});
+  expect(definitions.find(definition => definition.key === REPLY_LENGTH_KEY)).toEqual({
+    key: REPLY_LENGTH_KEY, schema: { type: "enum", values: REPLY_LENGTH_OPTIONS.map(option => option.value) },
+    defaultValue: DEFAULT_REPLY_LENGTH, scopes: SCOPE_BIT.user | SCOPE_BIT.workspace,
+  });
 });
 
 it("updates the old inherited reply length without replacing workspace and personal choices", async () => {
@@ -45,7 +54,7 @@ it("updates the old inherited reply length without replacing workspace and perso
   const input = { systemPrincipalId: "system" };
   const namespace = ADMIN_INTERFACE_NAMESPACE;
   const key = REPLY_LENGTH_KEY;
-  const schema = { type: "enum" as const, values: ["short", "normal", "detailed"] };
+  const schema = { type: "enum" as const, values: REPLY_LENGTH_OPTIONS.map(option => option.value) };
   await ensureSettingDefinitions(deps, {
     ...input, namespace, definitions: [{ key, schema, defaultValue: "normal", scopes: SCOPE_BIT.user | SCOPE_BIT.workspace }],
   });
@@ -60,10 +69,10 @@ it("updates the old inherited reply length without replacing workspace and perso
   expect(await read("unset", "operator")).toMatchObject({ value: "normal", sourceLayer: "default" });
 
   await ensureAdminInterfaceSettingDefinitions(deps, input);
-  expect(await read("unset", "operator")).toMatchObject({ value: "short", sourceLayer: "default" });
+  expect(await read("unset", "operator")).toMatchObject({ value: DEFAULT_REPLY_LENGTH, sourceLayer: "default" });
   expect(await read("picked", "another")).toMatchObject({ value: "detailed", sourceLayer: "workspace" });
   expect(await read("picked", "operator")).toMatchObject({ value: "normal", sourceLayer: "user" });
   expect(await deps.settingsRepo.findActiveDefinition({ namespace, key, workspaceId: null })).toMatchObject({
-    settingId: old.settingId, schema, defaultValue: "short", version: old.version,
+    settingId: old.settingId, schema, defaultValue: DEFAULT_REPLY_LENGTH, version: old.version,
   });
 });

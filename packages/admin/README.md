@@ -286,6 +286,21 @@ The shell requires `apiBase`, `workspace`, `adminBase`, `defaultPanelId`,
 supplies every product value. Its session port exposes `read(context)`,
 `logout(context)` and `onUnauthenticated({ ...context, onUnauthenticated })`.
 
+The built-in topbar accepts optional `slots.topbarStart` and `slots.topbarEnd`
+without moving the main column or assistant pane. A panel's `nav.title` and
+`nav.linkAttributes` add link metadata while the shell owns the URL, events
+and active state. `nav.parentId` supports one level only. Grandchildren and
+children of unlisted parents keep their own routes but do not appear in the sidebar.
+
+Pass `mode: 'hash'` to `createAdminShellNavigation` to route URLs such as
+`/console/#/records?tab=history` without server rewrites for each panel. The
+default remains path-based. For custom sidebar composition, spread
+`sidebarProps` into `Sidebar` to keep built-in links in the chosen mode.
+
+The library renders folder controls only when `MediaApiPort.folders` is
+provided. Folder listings are paginated by the same controller used by the
+regular media grid. Without that binding, the existing library stays flat.
+
 Entity screens consume the existing entity port through `EntityRegistryPort` and
 require translation and navigation ports. `createEntityPanel({ adminBase,
 panelId, navigate, registry, translate }, options)` returns an `AdminShellPanel`.

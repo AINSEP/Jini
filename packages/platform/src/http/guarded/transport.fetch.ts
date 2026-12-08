@@ -3,14 +3,14 @@ import { request as httpsRequest, type RequestOptions } from "node:https";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
-import type { PinnedPeer, PinnedHttpTransport } from "@jini-ai/core/contracts/runtime";
+import type { PinnedPeer, PinnedHttpTransport, PinnedHttpBody } from "@jini-ai/core/contracts/runtime";
 
 /**
  * Dial only the policy-vetted IP, never re-resolve the URL hostname: otherwise DNS rebinding
  * could change the destination between validation and connection. Preserve the original Host
  * authority and hostname TLS SNI for virtual hosting and certificate validation.
  * This raw transport belongs behind the guarded client, which validates each redirect hop.
- * Responses are buffered; the default ceiling bounds memory when no caller byte limit is given.
+ * Buffered calls keep their existing ceiling. Streaming calls are bounded by the guarded client.
  */
 /** Decoded-byte bound when the caller has not supplied its own response policy. */
 const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
@@ -96,7 +96,9 @@ function collectPinnedResponse(
 
 export class FetchHttpTransportAdapter implements PinnedHttpTransport {
   constructor(_required: Record<string, never>, private readonly optional: NativeHttpTransportOptions = {}) {}
-  async requestPinned({ request: req, peer }: { request: HttpRequest; peer: PinnedPeer }): Promise<HttpResponse> {
+  private dial({ req, peer, onResponse, reject }: {
+    req: HttpRequest; peer: PinnedPeer; onResponse: (res: IncomingMessage) => void; reject: (error: unknown) => void;
+  }): ClientRequest {
     const url = new URL(req.url);
     const isHttps = url.protocol === "https:";
     const requestFn = isHttps ? httpsRequest : httpRequest;
@@ -104,19 +106,41 @@ export class FetchHttpTransportAdapter implements PinnedHttpTransport {
 
     const options = buildPinnedRequestOptions({ req, peer, url, isHttps, idleTimeoutMs });
 
+    const clientRequest = this.optional.request
+      ? this.optional.request({ secure: isHttps, options, onResponse }, {})
+      : requestFn(options, onResponse);
+
+    clientRequest.on("timeout", () => {
+      clientRequest.destroy(new Error(`request timed out after ${idleTimeoutMs}ms`));
+    });
+    clientRequest.on("error", reject);
+
+    if (req.body !== undefined) clientRequest.write(req.body);
+    clientRequest.end();
+    return clientRequest;
+  }
+
+  async requestPinned({ request: req, peer }: { request: HttpRequest; peer: PinnedPeer }): Promise<HttpResponse> {
     return new Promise<HttpResponse>((resolve, reject) => {
       const onResponse = (res: IncomingMessage) => collectPinnedResponse({ req, res, clientRequest: () => clientRequest, resolve, reject });
-      const clientRequest = this.optional.request
-        ? this.optional.request({ secure: isHttps, options, onResponse }, {})
-        : requestFn(options, onResponse);
+      const clientRequest = this.dial({ req, peer, onResponse, reject });
+    });
+  }
 
-      clientRequest.on("timeout", () => {
-        clientRequest.destroy(new Error(`request timed out after ${idleTimeoutMs}ms`));
-      });
-      clientRequest.on("error", reject);
-
-      if (req.body !== undefined) clientRequest.write(req.body);
-      clientRequest.end();
+  async openPinned({ request: req, peer }: { request: HttpRequest; peer: PinnedPeer }): Promise<PinnedHttpBody> {
+    return new Promise<PinnedHttpBody>((resolve, reject) => {
+      const clientRequest = this.dial({ req, peer, reject, onResponse: res => {
+        // Decode on demand, rather than collecting the response before a consumer is ready.
+        const decoded = decodeBody(res.headers['content-encoding'], res);
+        if (decoded !== res) res.on('error', error => decoded.destroy?.(error));
+        // Redirect and cancellation may close without iterating. Observe stream errors in that case too.
+        decoded.on('error', reject);
+        resolve({ status: res.statusCode ?? 0, headers: flattenHeaders(res.headers),
+          body: (async function* () {
+            for await (const chunk of decoded) yield typeof chunk === 'string' ? Buffer.from(chunk) : chunk as Uint8Array;
+          })(), close() { decoded.destroy?.(); res.destroy(); clientRequest.destroy(); },
+        });
+      } });
     });
   }
 }
@@ -124,7 +148,7 @@ export class FetchHttpTransportAdapter implements PinnedHttpTransport {
 function decodeBody(
   contentEncoding: string | undefined,
   stream: NodeJS.ReadableStream
-): NodeJS.ReadableStream & { destroy?: () => void } {
+): NodeJS.ReadableStream & { destroy?: (error?: Error) => void } {
   switch (contentEncoding) {
     case "gzip":
       return stream.pipe(createGunzip());

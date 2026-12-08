@@ -139,7 +139,7 @@
 .jini-ui-select-option.is-selected {
   background: color-mix(in oklab, var(--jini-accent) 14%, var(--jini-bg-elevated));
   color: var(--jini-accent);
-  font-weight: 600;
+  font-weight: 500;
 }
 .jini-ui-select-option.is-selected.is-highlighted {
   background: color-mix(in oklab, var(--jini-accent) 22%, var(--jini-bg-elevated));
@@ -256,7 +256,7 @@
 .jini-ui-tab-bar-item {
   display: inline-flex; align-items: center;
   background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0;
-  padding: 0.65rem 0.9rem; font-family: var(--jini-font-ui); font-size: var(--jini-font-size-sm); font-weight: 600;
+  padding: 0.65rem 0.9rem; font-family: var(--jini-font-ui); font-size: var(--jini-font-size-sm); font-weight: 500;
   color: var(--jini-text-muted); cursor: pointer; transition: color 0.14s, border-color 0.14s; flex-shrink: 0;
 }
 .jini-ui-tab-bar-item:hover { background: none; color: var(--jini-text); opacity: 1; }
@@ -265,7 +265,7 @@
 .jini-ui-tab-bar-item[aria-selected="true"] .jini-ui-tab-bar-count { color: var(--jini-accent); opacity: 0.75; }
 
 .jini-tab-bar-tag {
-  margin-left: 0.4rem; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  margin-left: 0.4rem; font-size: 9px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--jini-text-disabled); border: 1px solid var(--jini-border); padding: 1px 5px; border-radius: 5px;
 }
 .jini-ui-tab-bar-item[aria-selected="true"] .jini-tab-bar-tag { color: var(--jini-accent); opacity: 0.75; }
@@ -293,5 +293,6 @@
 .jini-coming-soon-notice h1 { margin: 0 0 .4rem; }
 .jini-coming-soon-notice p { color: var(--jini-text-muted); }
 
-.jini-admin-layout { background: var(--jini-bg); color: var(--jini-text); font-family: var(--jini-font-body); }
-.jini-admin-layout :is(h1, h2, h3) { font-family: var(--jini-font-heading); }
+.jini-admin-layout { background: var(--jini-bg); color: var(--jini-text); font-family: var(--jini-font-ui); font-weight: 400; }
+.jini-admin-layout :is(h1, h2, h3, h4, h5, h6) { font-family: var(--jini-font-heading); font-weight: 500; }
+.jini-btn { font: inherit; }

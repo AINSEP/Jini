@@ -168,6 +168,13 @@ it("opens the selected asset, resets a failed preview on Next, and closes the en
   expect(screen.queryByRole("dialog", { name: "Beach" })).toBeNull();
 });
 
+it.each(["active", "trashed"] as const)("renders a card status tag only for non-active assets (%s)", (status) => {
+  const { view } = setup({ media: [{ ...beach, status }] });
+  render(view({ tabId: status === "trashed" ? "trash" : "all" }));
+  const card = screen.getByRole("img", { name: "Beach" }).closest(".media-card")!;
+  expect(card.querySelector(".status")?.textContent).toBe(status === "trashed" ? "trashed" : undefined);
+});
+
 it("renders loaded shape, bytes and the viewer-local upload date, but no metadata row when all are missing", () => {
   const { view } = setup({ media: [archive, beach] });
   render(view({ viewerTimeZone: "America/Los_Angeles" }));

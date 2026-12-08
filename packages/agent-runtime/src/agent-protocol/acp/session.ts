@@ -137,7 +137,7 @@ function resolveAcpSessionOptionDefaults(options: AttachAcpSessionOptions): Reso
  * Sequence:
  * 1. Sends `initialize` to confirm the protocol version.
  * 2. Sends `session/new` (or advertised `session/resume`/`session/load` for a saved session).
- * 3. Optionally sends `session/set_model` when a non-default model is requested.
+ * 3. Optionally sets a model through `session/set_config_option` or an advertised legacy model list.
  * 4. Sends `session/prompt` with the user's prompt and any image attachments.
  * 5. Streams `session/update` events to the `send` callback, translating:
  *    - `agent_thought_chunk` → `thinking_start` / `thinking_delta`

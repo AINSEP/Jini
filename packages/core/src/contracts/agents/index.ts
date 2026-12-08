@@ -1,4 +1,4 @@
-/** @agent-note Types only, plus one data-only error class. The runtime parts come from the host, usually `@jini-ai/agent-runtime` (bound to a launcher with `createAgentRuntimeBindings`). */
+/** @agent-note Shared agent contracts and pure values. Runtime launch parts come from the host, usually `@jini-ai/agent-runtime`. */
 export type * from './definition.js';
 export type * from './model-catalog.js';
 export type * from './native-tool-policy.js';

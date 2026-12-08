@@ -51,6 +51,8 @@ import { ToolInputError } from "@jini-ai/core";
 import { createTurnChangeReceipt, TurnChangeConflictError, undoTurnChangeReceipt,
   type TurnChangeReceipt, type TurnChangeUndoPort } from "./turn-change-receipts.js";
 
+export const DEFAULT_HISTORY_LIMIT = 50;
+
 /** What one part looked like before and after a single transaction touched it. */
 export interface PartChange {
   readonly id: PartId;
@@ -366,7 +368,7 @@ export function createEditHistory(
   options: EditHistoryOptions = {}
 ): EditHistory {
   const { guardedReplay } = options;
-  const state: HistoryState = { target, limit: options.limit ?? 50, undoStack: [], redoStack: [], transactionOpen: false, guardedReplay };
+  const state: HistoryState = { target, limit: options.limit ?? DEFAULT_HISTORY_LIMIT, undoStack: [], redoStack: [], transactionOpen: false, guardedReplay };
   const { undoStack, redoStack } = state;
   // A conditional replay can suspend while the host compares. Do not pop a newer entry
   // if another history operation arrived during that wait. Unconfigured callers keep legacy behavior.

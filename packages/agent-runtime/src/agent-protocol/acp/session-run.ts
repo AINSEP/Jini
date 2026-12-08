@@ -86,7 +86,7 @@ export function createAcpRun({ options, resolved }: {
   }
   return {
     options, resolved, child, stdin: child.stdin,
-    state: createAcpSessionState(),
+    state: createAcpSessionState({ resumeSessionId }),
     runStartedAt: Date.now(),
     effectiveCwd: path.resolve(cwd || process.cwd()),
     emittedFirstTokenStatus: false,
@@ -156,7 +156,8 @@ function isModelUnavailableError(message: string): boolean {
  * @complexity O(1), excluding the host's event sink.
  */
 function sendFailure(run: AcpRun, payload: UnknownRecord): void {
-  const { resumeSessionId, send } = run.options;
+  const { send } = run.options;
+  const { resumeSessionId } = run.state;
   if (!resumeSessionId || run.state.sessionId) {
     send({ event: 'error', payload });
     return;
@@ -397,7 +398,7 @@ function sendPrompt(run: AcpRun): void {
     method: 'session/prompt',
     params: {
       sessionId: state.sessionId,
-      prompt: buildPromptBlocks({ prompt: run.options.prompt, imagePaths: run.resolved.imagePaths }),
+      prompt: buildPromptBlocks({ prompt: state.fallbackPrompt ?? run.options.prompt, imagePaths: run.resolved.imagePaths }),
     },
     timeoutLabel: 'session/prompt',
   });
@@ -480,7 +481,8 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
     model: options.model,
     effort: options.effort,
     onSessionInit: options.onSessionInit,
-    resumeSessionId: options.resumeSessionId,
+    coldStartContext: options.coldStartContext,
+    shouldWarnUnsupportedModel: options.shouldWarnUnsupportedModel,
     effectiveCwd: run.effectiveCwd,
     mcpServers: options.mcpServers,
     envFormat: resolved.envFormat,

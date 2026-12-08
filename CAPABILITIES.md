@@ -277,7 +277,6 @@ state · [README](packages/chat/README.md)
 | `@jini-ai/chat/server/ag-ui/run-input` | Parse and bound an inbound AG-UI run request: history, ids, forwarded agent and tab binding. | `resolveAgUiRunInput`, `resolveAgUiMessages` | universal | none yet |
 | `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` | universal | none yet |
 | `@jini-ai/chat/server/turn-dedupe` | Bound process-local admission by scope, user turn and provider attempt; release unspent failures and acknowledge repeated delivery. | `createTurnDedupe`, `TurnDedupePort`, `TurnAdmission` | universal | V2: pending adoption |
-| `@jini-ai/chat/server/run-finalizer` | Finalize assistant runs with injected ledger, clock and daemon ports. | `createAssistantRunFinalizer` | universal | none yet |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` | browser | none yet |
 | `@jini-ai/chat/browser/session-store` | Persist embed/session state through browser storage ports. | `createBrowserSessionStore` | browser | none yet |
 | `@jini-ai/chat/browser/frontend-session-bridge` | Framework-free, scoped page-control transport shared by React and vanilla hosts. | `createFrontendSessionBridge`, `openFetchFrontendStream` | browser | Tovu: site-chat |
@@ -577,6 +576,13 @@ user-management · [README](packages/user-management/README.md)
 | `@jini-ai/user-management/react` | Login/Users/Members screens and hooks with host session/workspace/API ports. | `Login`, `Users`, `Members`, `useUsers` | browser | Tovu: admin |
 | `@jini-ai/user-management/react/testing` | Fake login/users/roles/members ports for fixtures. | `createFakeLoginPort`, `createFakeUsersPort`, `createFakeRolesPort` | browser | none yet |
 | `@jini-ai/user-management/mail/status/host-bindings` | Bind mail tool contributors and provider credentials to injected host operations, category and stores. | `bindMailStatusTools`, `bindMailDeliveryTools`, `bindMailProviderCredentials` | universal | Tovu: website |
+
+## Optional host bindings
+
+- **Command history** — `@jini-ai/vibecoding/core` supplies bounded checkpoints, preview, undo and redo. Persist the history by scope and reauthorize/compare history and resource revisions in the same host transaction that applies replay. No operation in a checkpoint is replayed if any step is irreversible, unverified or stale.
+- **Media folders** — `@jini-ai/cms/media` supplies paged folder reads and tools over a host repository. The repository owns scope and permissions, and folder moves must validate the tree and write in one transaction. The Admin library enables its folder bar only with the optional binding.
+- **Saved visualizations** — `@jini-ai/agentic/core` stores chart and table snapshots via an injected `ChartStore` and renders the stored data when reopened. Scope and revision checks stay in the store. Optional `folderId` is an opaque host identifier, not a second folder system.
+- **Download saves** — `@jini-ai/cms/media` can save a guarded URL or an existing browser capture/blob after approval. Use the optional sink `contentScan` for additional checks. JSON and archives must be named in the destination MIME allowlist. Folder sinks must anchor paths to the approved directory, refuse symlink traversal, and publish atomically without clobbering an existing file.
 
 ## capability · `@jini-ai/vibecoding`
 

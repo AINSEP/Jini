@@ -1,0 +1,69 @@
+import { useEffect, useState } from 'react';
+import type { MediaAsset } from '../../models.js';
+import type { MediaFoldersPort } from '../../ports.js';
+
+export const MEDIA_FOLDER_DRAG_TYPE = 'application/x-jini-media-id';
+type Item = Pick<MediaAsset, 'id' | 'title' | 'version' | 'status'>;
+type FolderPage = Awaited<ReturnType<MediaFoldersPort['listFolders']>>;
+const ROOT = 'root:';
+
+export function FolderBar({ folderId, listFolders, items, onNavigate, onMove }: {
+  folderId: string | null;
+  listFolders: MediaFoldersPort['listFolders'];
+  items: readonly Item[];
+  onNavigate(input: { folderId: string | null }): void;
+  onMove?: (input: { item: Item; folderId: string | null }) => Promise<boolean>;
+}) {
+  const [page, setPage] = useState<FolderPage | null>(null);
+  const [error, setError] = useState(false);
+  const [cursor, setCursor] = useState<{ parent: string | null; value: string } | null>(null);
+  const [itemId, setItemId] = useState('');
+  const [destination, setDestination] = useState('');
+  const after = cursor?.parent === folderId ? cursor.value : undefined;
+  useEffect(() => {
+    const abort = new AbortController();
+    setError(false);
+    if (!after) { setPage(null); setDestination(''); }
+    void listFolders({ parentId: folderId, ...(after !== undefined ? { cursor: after } : {}) }, { signal: abort.signal })
+      .then(result => {
+        if (!abort.signal.aborted) setPage(previous => ({ ...result, items: after ? [...(previous?.items ?? []), ...result.items] : result.items }));
+      }, () => { if (!abort.signal.aborted) setError(true); });
+    return () => abort.abort();
+  }, [folderId, after, listFolders]);
+  const available = items.filter(item => item.status === 'active');
+  function move(id: string, target: string | null) {
+    const item = available.find(row => row.id === id);
+    if (item && target !== folderId) void onMove?.({ item, folderId: target });
+  }
+  function folderLink(link: { id: string | null; name: string }) {
+    return <button type="button" key={link.id ?? ROOT} onClick={() => onNavigate({ folderId: link.id })}
+      onDragOver={onMove ? event => { if (event.dataTransfer.types.includes(MEDIA_FOLDER_DRAG_TYPE)) event.preventDefault(); } : undefined}
+      onDrop={onMove ? event => { event.preventDefault(); move(event.dataTransfer.getData(MEDIA_FOLDER_DRAG_TYPE), link.id); } : undefined}>
+      {link.name}
+    </button>;
+  }
+  return <div className="jini-media-folder-bar">
+    <nav aria-label="Media folders">{folderLink({ id: null, name: 'Library' })}{page?.breadcrumb.map(folderLink)}</nav>
+    <details className="jini-media-folder-popover">
+      <summary>Folders</summary>
+      {page?.items.map(folderLink)}
+      {page?.nextCursor && <button type="button" onClick={() => setCursor({ parent: folderId, value: page.nextCursor! })}>More folders</button>}
+      {error && <p role="alert">Could not load folders.</p>}
+    </details>
+    {onMove && <form onSubmit={event => {
+      event.preventDefault();
+      if (destination) move(itemId, destination === ROOT ? null : destination.slice(3));
+    }}>
+      <label>Item to move <select value={itemId} onChange={event => setItemId(event.target.value)}>
+        <option value="">Choose item</option>
+        {available.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+      </select></label>
+      <label>Move to folder <select value={destination} onChange={event => setDestination(event.target.value)}>
+        <option value="">Choose folder</option>
+        {folderId !== null && <option value={ROOT}>Library</option>}
+        {page?.items.map(({ id, name }) => <option key={id} value={`id:${id}`}>{name}</option>)}
+      </select></label>
+      <button type="submit" disabled={!itemId || !destination}>Move</button>
+    </form>}
+  </div>;
+}

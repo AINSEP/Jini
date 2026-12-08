@@ -1,4 +1,5 @@
 export { createHttpClient } from "./client.js";
+export type { StreamingGuardedHttpClient, GuardedDownloadBody } from './client.js';
 export { classifyIpAddress as classifyAddress } from "../../net/address.js";
 export { EgressRefusedError } from "./errors.js";
 export { FetchHttpTransportAdapter } from "./transport.fetch.js";

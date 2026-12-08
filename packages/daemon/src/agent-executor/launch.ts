@@ -1,3 +1,4 @@
+import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import type { RunMessageRelay } from './message-relay.js';
@@ -140,6 +141,7 @@ export interface ExecutorScope {
   readonly filesystemTemps: Map<string, string[]>;
   readonly liveRunInputs: Map<string, StdinCloseHandle['sendUserMessage']>;
   readonly liveRunRelays: Map<string, RunMessageRelay>;
+  readonly shouldWarnAcpModelControl: (agentId: string, sessionId: string) => boolean;
   readonly processTree: ReturnType<typeof createProcessTreeDeps>;
   readonly createCommandInvocation: ReturnType<typeof createCommandPlanner>;
   readonly onCleanupFailure: ReturnType<typeof resolveMiscExecutorDeps>['onCleanupFailure'];
@@ -250,7 +252,11 @@ async function enforceFilesystemPaths({ scope, input, imageDelivery }: { scope: 
   }
 }
 
-function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }, _options = {}) {
+function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | undefined }): boolean {
+  return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
+}
+
+function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
   // Phase 8, hoisted deliberately above EVERY step that writes or sends the prompt. Four
   // different channels carry a prompt in this driver, and they do not all run at the same point:
   // the `promptViaFile` staging below writes its file BEFORE `buildArgs`, `buildArgs` itself runs
@@ -260,7 +266,10 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // argument, plus grok-build's staged file, silently received no overlay at all.
   // The executor has no prior-turn counter; preserve the shared callback's existing zero.
   const hostOverlay = input.systemPromptOverlay ?? scope.options.promptAugmenter?.systemOverlay?.({ agentId: def.id, turnIndex: 0 });
-  const systemPromptOverlay = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  const instructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  // The host opts into chat guidance via its run overlay, not just by installing a prompt augmenter.
+  const systemPromptOverlay = isNativeChatOverlay({ id: def.id, overlay: input.systemPromptOverlay })
+    ? [instructions, replyLengthGuidance(input)].join('\n\n') : instructions;
   const deliverOverlay = (prompt: string) => resolveSystemPromptOverlayDelivery({
     systemPromptDelivery: def.systemPromptDelivery,
     overlay: systemPromptOverlay, prompt,
@@ -315,7 +324,7 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
   // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
   // never rejects (a failed probe keeps the safe no-optional-flags baseline).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
-  const overlay = resolveRunOverlay({ scope, input, def, imageDelivery }, {});
+  const overlay = resolveRunOverlay({ scope, input, def, imageDelivery });
 
   return { input, def, streamFormat, imageDelivery, launch, spawnEnv, overlay, modelCatalog };
 }
@@ -471,7 +480,7 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<Executor
   };
 }
 
-/** Assembly holds only injected host services and bounded per-live-run state. */
+/** Assembly holds injected host services and bounded run/session state. */
 function createExecutorScope({ options }: { options: CreateAgentExecutorOptions }, _optional = {}): ExecutorScope {
   const { lifecycle, agentRuntime, runtime } = options;
   // The host supplies env and the runtime names the host-configured variables it reads.
@@ -493,9 +502,18 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
    */
   const liveRunInputs = new Map<string, StdinCloseHandle['sendUserMessage']>();
   const liveRunRelays = new Map<string, RunMessageRelay>();
+  // One warning per agent/session across spawned turns. Bound retention in long-lived daemons.
+  const warnedAcpSessions = new Set<string>();
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
     filesystemTemps, liveRunInputs, liveRunRelays,
+    shouldWarnAcpModelControl: (agentId, sessionId) => {
+      const key = JSON.stringify([agentId, sessionId]);
+      if (warnedAcpSessions.has(key)) return false;
+      if (warnedAcpSessions.size >= 2048) warnedAcpSessions.delete(warnedAcpSessions.values().next().value!);
+      warnedAcpSessions.add(key);
+      return true;
+    },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
     claudeConfigDirIsolationEnabled,

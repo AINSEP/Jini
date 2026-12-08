@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createAdminShellNavigation } from '../../../browser/shell-navigation.js';
 import { AdminShell } from '../AdminShell.js';
 import type { AdminShellHostProps, AdminShellPanel, AdminShellSessionController, AdminShellSlots } from '../types.js';
 import { authenticated, baseFields, controller, operator, ports, renderWithKit as render } from './shell-fixture.js';
@@ -20,6 +21,22 @@ function mount(slots: Partial<AdminShellSlots>, extra: Partial<AdminShellHostPro
 }
 
 const readerPanel: AdminShellPanel = { id: 'dashboard', description: 'Manage dashboard.', render: () => <Reader label="panel" />, nav: { label: 'Overview' } };
+
+it('renders real hash-route links and skips to content without leaving the current route', () => {
+  window.history.replaceState(null, '', '/console/#/records');
+  try {
+    const navigation = createAdminShellNavigation({ location: window.location, window, document, mode: 'hash' });
+    mount({}, { navigation });
+    const records = screen.getByRole('link', { name: 'Records' });
+    expect(records).toHaveAttribute('href', '/console/#/records');
+    expect(records).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }));
+    expect(screen.getByRole('main')).toHaveFocus();
+    expect(window.location.hash).toBe('#/records');
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
 
 it('frame: a context it provides is readable from the panel, the assistant content and the overlays', () => {
   const frame: AdminShellSlots['frame'] = ({ children }) => <Shared.Provider value="from-frame">{children}</Shared.Provider>;
@@ -84,6 +101,23 @@ it('afterMain renders inside the main column, right after <main>', () => {
   const main = screen.getByRole('main');
   expect(main.nextElementSibling).toBe(screen.getByTestId('after-main'));
   expect(main.parentElement).toHaveClass('jini-admin-main-col');
+});
+
+it('places opt-in topbar start and end content in the main column with the dock open', () => {
+  const { container } = mount({ topbarStart: <button>Back</button>, topbarEnd: <button>Settings</button>,
+    assistant: { content: <p>Dock</p>, label: 'Assistant', open: true } });
+  const topbar = container.querySelector('.jini-admin-topbar')!;
+  expect([...topbar.children].map(child => child.className)).toEqual([
+    'jini-admin-topbar-toggle', 'jini-admin-topbar-start', 'jini-admin-topbar-title', 'jini-admin-topbar-end',
+  ]);
+  expect(screen.getByRole('button', { name: 'Settings' }).closest('.jini-admin-main-col')).toBe(topbar.parentElement);
+  expect(screen.getByLabelText('Assistant').parentElement).toBe(topbar.parentElement?.parentElement);
+});
+
+it('keeps legacy topbar content unwrapped when no new end slot is supplied', () => {
+  const { container } = mount({ topbar: <button>Legacy</button> });
+  expect(screen.getByRole('button', { name: 'Legacy' }).parentElement).toBe(container.querySelector('.jini-admin-topbar'));
+  expect(container.querySelector('.jini-admin-topbar-end')).toBeNull();
 });
 
 it('ids: one host-set value reaches the skip link, the topbar toggle, the nav and main', () => {

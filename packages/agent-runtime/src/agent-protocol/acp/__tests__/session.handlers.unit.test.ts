@@ -7,7 +7,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { createAcpSessionState } from '../session-state.js';
-import { handleRpcError, handleInitializeAck, triggerSetModelIfNeeded, handleSessionNewAck, handlePromptResult, isModelSetAckExpected, handleModelSetAck, routeResultById } from '../session-results.js';
+import { handleRpcError, handleInitializeAck, triggerSetModelIfNeeded, handleSessionNewAck, handlePromptResult, handleModelSetAck, routeResultById } from '../session-results.js';
 import { tryPromoteAmrRetryStatus, handleSessionUpdate } from '../session.js';
 import { handleThoughtChunkUpdate, stripToolCallText, shouldPreserveIncrementalProse, isPlainIncrementalDelta, applyDsmlArtifactSuppression, handleMessageChunkUpdate } from '../session-text-updates.js';
 import { mirrorArtifactWriteToolEvent, updateDsmlSuppressorForToolCall, handleToolCallUpdate } from '../session-tool-updates.js';
@@ -34,7 +34,6 @@ function fakeEffects(overrides: Partial<AcpSessionEffects> = {}): AcpSessionEffe
     accountFailureClassifier: noopAccountFailureClassifier,
     model: undefined,
     onSessionInit: undefined,
-    resumeSessionId: undefined,
     effectiveCwd: '/tmp/project',
     mcpServers: undefined,
     envFormat: 'array',
@@ -53,6 +52,8 @@ describe('createAcpSessionState', () => {
     expect(state.nextId).toBe(2);
     expect(state.promptRequestId).toBeNull();
     expect(state.setModelRequestId).toBeNull();
+    expect(state.agentCapabilities).toBeNull();
+    expect(state.resumeSessionId).toBeNull();
     expect(state.sessionId).toBeNull();
     expect(state.durableSessionId).toBeNull();
     expect(state.activeModel).toBeNull();
@@ -576,10 +577,12 @@ describe('handleSessionUpdate', () => {
 });
 
 describe('handleInitializeAck', () => {
-  it('sends session/load with the resume session id when resuming', () => {
-    const state = createAcpSessionState();
-    const effects = fakeEffects({ resumeSessionId: 'sess-old', effectiveCwd: '/work' });
-    handleInitializeAck({ state, effects, result: { agentCapabilities: { loadSession: true } } });
+  it('retains the advertised capabilities and uses session/load with the saved ID', () => {
+    const state = createAcpSessionState({ resumeSessionId: 'sess-old' });
+    const effects = fakeEffects({ effectiveCwd: '/work' });
+    const agentCapabilities = { loadSession: true, promptCapabilities: { image: true } };
+    handleInitializeAck({ state, effects, result: { agentCapabilities } });
+    expect(state.agentCapabilities).toEqual(agentCapabilities);
     expect(effects.writeRpc).toHaveBeenCalledWith(2, 'session/load', { sessionId: 'sess-old', cwd: '/work', mcpServers: [] }, 'session/load');
     expect(state.expectedId).toBe(2);
     expect(state.nextId).toBe(3);
@@ -614,13 +617,15 @@ describe('triggerSetModelIfNeeded', () => {
     expect(triggerSetModelIfNeeded({ state, effects })).toBe(false);
   });
 
-  it('sends session/set_model when there is no model config id', () => {
+  it('notifies without sending a model request when no model config id is offered', () => {
     const state = createAcpSessionState();
     state.sessionId = 'sess-1';
     const effects = fakeEffects({ model: 'gpt-5' });
-    expect(triggerSetModelIfNeeded({ state, effects })).toBe(true);
-    expect(effects.writeRpc).toHaveBeenCalledWith(2, 'session/set_model', { sessionId: 'sess-1', modelId: 'gpt-5' }, 'session/set_model');
-    expect(state.setModelRequestId).toBe(2);
+    expect(triggerSetModelIfNeeded({ state, effects })).toBe(false);
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'warning',
+      detail: 'This agent does not support changing models. Using its default model.' } });
+    expect(effects.writeRpc).not.toHaveBeenCalled();
+    expect(state.setModelRequestId).toBeNull();
   });
 
   it('sends session/set_config_option when a model config id is present', () => {
@@ -666,11 +671,12 @@ describe('handleSessionNewAck', () => {
     expect(effects.sendPrompt).not.toHaveBeenCalled();
   });
 
-  it('triggers a model switch instead of sending the prompt when a non-default model was requested', () => {
+  it('triggers an advertised model switch instead of sending the prompt', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects({ model: 'gpt-5' });
-    handleSessionNewAck({ state, effects, result: { sessionId: 'sess-1' }, rawLine: '{}' });
-    expect(effects.writeRpc).toHaveBeenCalledWith(2, 'session/set_model', expect.anything(), 'session/set_model');
+    handleSessionNewAck({ state, effects, result: { sessionId: 'sess-1', configOptions: [{ id: 'model', category: 'model', options: [] }] }, rawLine: '{}' });
+    expect(effects.writeRpc).toHaveBeenCalledWith(2, 'session/set_config_option',
+      { sessionId: 'sess-1', configId: 'model', value: 'gpt-5' }, 'session/set_config_option');
     expect(effects.sendPrompt).not.toHaveBeenCalled();
   });
 });
@@ -716,35 +722,6 @@ describe('handlePromptResult', () => {
     const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' });
     handlePromptResult({ state, effects, result: {} });
     expect(effects.fail).toHaveBeenCalledWith(expect.any(String), { forceModelUnavailable: true });
-  });
-});
-
-describe('isModelSetAckExpected', () => {
-  it('is false without a sessionId', () => {
-    const state = createAcpSessionState();
-    const effects = fakeEffects({ model: 'gpt-5' });
-    expect(isModelSetAckExpected({ state, effects, obj: { id: state.expectedId } })).toBe(false);
-  });
-
-  it('is false when the model is "default"', () => {
-    const state = createAcpSessionState();
-    state.sessionId = 'sess-1';
-    const effects = fakeEffects({ model: 'default' });
-    expect(isModelSetAckExpected({ state, effects, obj: { id: state.expectedId } })).toBe(false);
-  });
-
-  it('is false when the id does not match expectedId', () => {
-    const state = createAcpSessionState();
-    state.sessionId = 'sess-1';
-    const effects = fakeEffects({ model: 'gpt-5' });
-    expect(isModelSetAckExpected({ state, effects, obj: { id: 999 } })).toBe(false);
-  });
-
-  it('is true when a session, a non-default model, and a matching id all line up', () => {
-    const state = createAcpSessionState();
-    state.sessionId = 'sess-1';
-    const effects = fakeEffects({ model: 'gpt-5' });
-    expect(isModelSetAckExpected({ state, effects, obj: { id: state.expectedId } })).toBe(true);
   });
 });
 
@@ -809,8 +786,19 @@ describe('routeResultById', () => {
     const state = createAcpSessionState();
     state.sessionId = 'sess-1';
     state.expectedId = 4;
+    state.setModelRequestId = 4;
     const effects = fakeEffects({ model: 'gpt-5' });
     routeResultById({ state, effects, obj: { id: 4 }, result: {}, rawLine: '' });
     expect(effects.sendPrompt).toHaveBeenCalledOnce();
+  });
+
+  it('does not treat a result as a model ack when no model request was sent', () => {
+    const state = createAcpSessionState();
+    state.sessionId = 'sess-1';
+    state.expectedId = 4;
+    const effects = fakeEffects({ model: 'gpt-5' });
+    routeResultById({ state, effects, obj: { id: 4 }, result: {}, rawLine: '' });
+    expect(effects.sendPrompt).not.toHaveBeenCalled();
+    expect(state.activeModel).toBeNull();
   });
 });

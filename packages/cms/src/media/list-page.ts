@@ -2,6 +2,7 @@ import { ToolInputError } from '@jini-ai/core/tool-input-errors';
 import { decodeKeysetCursor, encodeKeysetCursor, type KeysetPosition } from '@jini-ai/core/keyset-cursor';
 import type { MediaRepoPort } from './ports.js';
 import type { MediaRecord } from './types.js';
+import type { FolderRepo } from './folders.js';
 
 export interface MediaListTypeStore {
   getMany(required: { workspaceId: string; sha256s: readonly string[] }): Promise<ReadonlyMap<string, string>>;
@@ -57,8 +58,17 @@ function comparePosition(a: KeysetPosition, b: KeysetPosition): number {
  */
 export async function listMediaPage(required: {
   mediaRepo: MediaRepoPort; workspaceId: string; input: Record<string, unknown>; library: boolean;
-}, optional: { contentTypes?: MediaListTypeStore | undefined } = {}): Promise<{ media: MediaRecord[]; nextCursor: string | null }> {
+}, optional: { contentTypes?: MediaListTypeStore | undefined; folders?: Pick<FolderRepo, 'listAssets'> | undefined } = {}): Promise<{ media: MediaRecord[]; nextCursor: string | null }> {
   const options = listOptions({ input: required.input });
+  const { folderId } = required.input;
+  if (folderId !== undefined) {
+    if (folderId !== null && (typeof folderId !== 'string' || !folderId)) throw new ToolInputError({ message: 'Invalid folder ID.' });
+    if (!optional.folders) throw new ToolInputError({ message: 'This library does not support folders.' });
+    const matching = await optional.folders.listAssets({ scope: required.workspaceId, folderId, library: required.library,
+      ...options, limit: options.limit + 1 });
+    const media = matching.slice(0, options.limit);
+    return { media, nextCursor: continuation({ matching, media }) };
+  }
   const rows = await required.mediaRepo.list({ workspaceId: required.workspaceId });
   const types = optional.contentTypes && options.kind
     ? await optional.contentTypes.getMany({ workspaceId: required.workspaceId, sha256s: [...new Set(rows.map(row => row.source.sha256))] })
@@ -75,7 +85,7 @@ export async function listMediaPage(required: {
 }
 
 /** Never advertise a continuation for an exhausted or empty result set. */
-function continuation({ matching, media }: { matching: MediaRecord[]; media: MediaRecord[] }, _options = {}): string | null {
+function continuation({ matching, media }: { matching: readonly MediaRecord[]; media: readonly MediaRecord[] }, _options = {}): string | null {
   const last = media.at(-1);
   return matching.length > media.length && last ? encodeKeysetCursor(last) : null;
 }

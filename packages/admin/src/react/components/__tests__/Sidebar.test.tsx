@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sidebar, useSidebar, type SidebarContextValue } from '../Sidebar.js';
-import { buildNav } from '../../../core/manifest/rules.js';
+import { buildNav, resolvePanels } from '../../../core/manifest/rules.js';
 import type { AdminPanel } from '../../../core/manifest/types.js';
 
 const panels: AdminPanel<null>[] = [
@@ -111,6 +111,63 @@ describe('Sidebar composition', () => {
 });
 
 describe('Sidebar.Nav', () => {
+  it('nests only permitted direct children under their visible parent', () => {
+    const nested = [
+      { id: 'late', description: 'Late', render: null, nav: { label: 'Late', parentId: 'posts', order: 2 } },
+      { id: 'first', description: 'First', render: null, nav: { label: 'First', parentId: 'posts', order: 1 } },
+      { id: 'denied', description: 'Denied', render: null, permissions: ['admin'], nav: { label: 'Denied', parentId: 'posts' } },
+      { id: 'orphan', description: 'Orphan', render: null, nav: { label: 'Orphan', parentId: 'denied' } },
+      { id: 'grandchild', description: 'Grandchild', render: null, nav: { label: 'Grandchild', parentId: 'first' } },
+      ...panels,
+    ];
+    const groups = buildNav({ panels: resolvePanels({ panels: nested }, { capabilities: [] }) });
+    render(<Sidebar activeId="first"><Sidebar.Nav groups={groups} /></Sidebar>);
+    const posts = screen.getByRole('link', { name: 'Posts' });
+    const list = screen.getByRole('list', { name: 'Posts' });
+    expect(posts.nextElementSibling).toBe(list);
+    expect(within(list).getAllByRole('link').map((link) => link.textContent)).toEqual(['First', 'Late']);
+    expect(within(list).getByRole('link', { name: 'First' })).toHaveAttribute('aria-current', 'page');
+    expect(posts).not.toHaveAttribute('aria-current');
+    expect(screen.queryByText(/^(Denied|Orphan|Grandchild)$/)).toBeNull();
+  });
+
+  it('does not promote grandchildren or children of routable panels without a nav entry', () => {
+    const groups = buildNav({ panels: [
+      ...panels,
+      { id: 'child', description: 'Child', render: null, nav: { label: 'Child', parentId: 'posts' } },
+      { id: 'grandchild', description: 'Grandchild', render: null, nav: { label: 'Grandchild', parentId: 'child' } },
+      { id: 'unlisted', description: 'Unlisted parent', render: null },
+      { id: 'unlisted-child', description: 'Unlisted child', render: null,
+        nav: { label: 'Unlisted child', parentId: 'unlisted' } },
+    ] });
+    render(<Sidebar activeId="grandchild"><Sidebar.Nav groups={groups} /></Sidebar>);
+    expect(within(screen.getByRole('list', { name: 'Posts' })).getByRole('link', { name: 'Child' }))
+      .toHaveAttribute('href', '/admin/child');
+    expect(screen.queryByRole('link', { name: /^(Grandchild|Unlisted child)$/ })).toBeNull();
+  });
+
+  it('preserves safe host link attributes without overriding the route or current page', () => {
+    const onClick = vi.fn();
+    const linkAttributes = { id: 'posts-nav', className: 'host-nav', 'data-tour': 'posts',
+      'aria-describedby': 'help', 'aria-current': 'step', href: '/wrong', onClick };
+    const attributed = buildNav({ panels: [{
+      id: 'posts', description: 'Posts', render: null,
+      nav: { label: 'Posts', title: 'Manage posts', linkAttributes },
+    }] });
+    render(<Sidebar activeId="posts"><Sidebar.Nav groups={attributed} /></Sidebar>);
+    const link = screen.getByRole('link', { name: 'Posts' });
+    expect(link).toHaveAttribute('title', 'Manage posts');
+    expect(link).toHaveAttribute('id', 'posts-nav');
+    expect(link).toHaveClass('cms-item', 'active', 'host-nav');
+    expect(link).toHaveAttribute('data-tour', 'posts');
+    expect(link).toHaveAttribute('aria-describedby', 'help');
+    expect(link).toHaveAttribute('href', '/admin/posts');
+    expect(link).toHaveAttribute('aria-current', 'page');
+    link.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    fireEvent.click(link, { ctrlKey: true });
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('renders the groups buildNav produced, ungrouped row first', () => {
     renderSidebar();
     expect(screen.getAllByText('Content')).toHaveLength(1);

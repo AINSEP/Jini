@@ -62,13 +62,23 @@ export function buildNav<T>(
   // an explicit empty-string group would be a labelless heading, which is the same thing.
   const UNGROUPED = '';
 
-  panels.forEach((panel) => {
-    if (!panel.nav) return;
-    const key = panel.nav.group ?? UNGROUPED;
+  const items = panels.flatMap((panel) =>
+    panel.nav ? [{ ...panel.nav, id: panel.id, href: panelHref({ panelId: panel.id }, options) }] : []);
+  const children = new Map<string, AdminNavItem[]>();
+  for (const item of items) {
+    if (item.parentId === undefined) continue;
+    const siblings = children.get(item.parentId) ?? [];
+    siblings.push(item);
+    children.set(item.parentId, siblings);
+  }
+  for (const item of items) {
+    if (item.parentId !== undefined) continue;
+    const key = item.group ?? UNGROUPED;
     const group = groups.get(key) ?? [];
     groups.set(key, group);
-    group.push({ ...panel.nav, id: panel.id, href: panelHref({ panelId: panel.id }, options) });
-  });
+    const nested = children.get(item.id);
+    group.push(nested ? { ...item, children: stableSortByOrder(nested) } : item);
+  }
 
   // Ungrouped first regardless of when it was registered — it is the top row, not a peer group.
   const entries = [...groups.entries()];

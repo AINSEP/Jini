@@ -12,10 +12,10 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { AdminNavGroup, AdminNavItem } from '../../core/manifest/rules.js';
-import { DEFAULT_ADMIN_BASE, adminHref } from '../../core/routing/rules.js';
+import { DEFAULT_ADMIN_BASE } from '../../core/routing/rules.js';
 import { useNavSections } from '../hooks/use-nav-sections.js';
 import { useSidebarRail } from '../hooks/use-sidebar-rail.js';
-import { NavGroupHeading, NavItemRow } from './SidebarNavRows.js';
+import { NavGroupHeading, NavItemBranch } from './SidebarNavRows.js';
 import { identifySidebarGroups, type IdentifiedSidebarGroup, type SidebarGroupId, type SidebarNavGroup } from './sidebar-group-ids.js';
 
 export type { SidebarNavGroup } from './sidebar-group-ids.js';
@@ -104,6 +104,7 @@ export interface SidebarContextValue {
   open: boolean;
   /** Where the admin is mounted, applied to every item's route path. */
   base: string;
+  routeHref?: (routePath: string) => string;
   /** The active panel id, matched against `AdminNavItem.id`. */
   activeId: string;
   /** Tooltip handlers for a host-supplied control. No-ops while the rail is expanded. */
@@ -165,6 +166,8 @@ export interface SidebarProps {
   activeId: string;
   /** Where the admin is mounted. Defaults to `/core`'s `DEFAULT_ADMIN_BASE`. */
   base?: string;
+  /** Optional formatter for navigation adapters that do not use base + route path. */
+  routeHref?: (routePath: string) => string;
   /** Mobile drawer state, owned by the host (it also renders the backdrop). Inert at desktop
    *  widths, and deliberately distinct from the desktop rail collapse — see the file header. */
   open?: boolean;
@@ -233,6 +236,7 @@ function SidebarRoot({ useSidebarRailHook = useSidebarRail, ...props }: SidebarP
       toggleRail: rail.toggle,
       open,
       base,
+      ...(props.routeHref ? { routeHref: props.routeHref } : {}),
       activeId: props.activeId,
       railTooltipProps: (label: string) => ({
         onMouseEnter: (e) => show(e, label),
@@ -241,7 +245,7 @@ function SidebarRoot({ useSidebarRailHook = useSidebarRail, ...props }: SidebarP
         onBlur: hide,
       }),
     };
-  }, [rail.collapsed, rail.toggle, open, base, props.activeId]);
+  }, [rail.collapsed, rail.toggle, open, base, props.activeId, props.routeHref]);
 
   const className = [
     'cms-nav scroll',
@@ -332,7 +336,8 @@ export interface SidebarNavProps {
 }
 
 function SidebarNav({ useSidebarHook = useSidebar, useNavSectionsHook = useNavSections, ...props }: SidebarNavProps) {
-  const { activeId, base, collapsed, railTooltipProps } = useSidebarHook();
+  const sidebar = useSidebarHook();
+  const { collapsed } = sidebar;
   const sections = useNavSectionsHook({ storage: sidebarStorage, events: window });
 
   return (
@@ -362,8 +367,7 @@ function SidebarNav({ useSidebarHook = useSidebar, useNavSectionsHook = useNavSe
               element that actually exists, which is what makes the relationship announceable. */}
           <div className="cms-section-items" id={panelId} hidden={!open}>
           {group.items.map((item) => (
-            <NavItemRow key={item.id} item={item} nav={props} active={item.id === activeId}
-              href={adminHref({ routePath: item.href }, { base })} collapsed={collapsed} railTooltipProps={railTooltipProps} />
+            <NavItemBranch key={item.id} item={item} nav={props} sidebar={sidebar} />
           ))}
           </div>
         </div>

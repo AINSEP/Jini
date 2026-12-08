@@ -22,6 +22,8 @@ export interface AdminShellSessionPort {
 
 /** Route snapshots include the query string but exclude the fragment and admin base. */
 export interface AdminShellNavigationPort {
+  /** Formats a real link when the host uses URLs other than the default base + path. */
+  href?(args: { readonly base: string; readonly routePath: string }): string;
   readRoute(args: { readonly base: string }): string;
   subscribe(args: { readonly base: string; readonly onChange: () => void }): () => void;
   navigate(args: { readonly base: string; readonly routePath: string }, options?: { readonly replace?: boolean }): void;

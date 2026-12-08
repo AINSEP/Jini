@@ -43,6 +43,7 @@ export interface AdminShellSlotArgs extends AdminShellRenderArgs {
 export interface AdminShellSidebarProps {
   readonly activeId: string;
   readonly base: string;
+  readonly routeHref?: (routePath: string) => string;
   readonly open: boolean;
   readonly id: string;
   readonly label: string;
@@ -72,6 +73,10 @@ export interface AdminShellSlots {
   readonly sidebar?: (args: AdminShellSidebarArgs) => ReactNode;
   readonly sidebarHeader?: ReactNode;
   readonly sidebarFooter?: (args: AdminShellSlotArgs) => ReactNode;
+  /** Leading controls after the mobile drawer button and before the title. */
+  readonly topbarStart?: ReactNode;
+  /** Trailing group in the main column. Replaces the legacy topbar slot when supplied. */
+  readonly topbarEnd?: ReactNode;
   readonly topbar?: ReactNode;
   readonly overlays?: (args: AdminShellSlotArgs) => ReactNode;
   /**

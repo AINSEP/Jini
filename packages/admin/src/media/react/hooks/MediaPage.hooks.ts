@@ -27,14 +27,16 @@ export interface MediaPageProps extends TabbedPageProps { readonly headerActions
 export function useMediaPage(props: MediaPageProps, _optional: Record<string, never> = {}) {
   const [localTab, setLocalTab] = useState('all');
   const { mediaApi, mediaEvents, mediaProviders } = useMediaPorts();
-  const cached = useMediaLibraryQuery({ api: mediaApi }, { enabled: props.description.visible });
+  const cached = useMediaLibraryQuery({ api: mediaApi }, { enabled: props.description.visible && !mediaApi.folders });
   const providers = useMediaProvidersQuery({ port: mediaProviders }, { enabled: props.description.visible && props.description.grants.includes('media.providers') });
   const invalidate = useInvalidate();
   const tabId = props.requestedTab ?? localTab;
   const library = useMediaController({ create: () => createLibraryController({ api: cached.api }, { query: { filter: requestedFilter({ tabId }) } }), dependencies: [cached.api] },
     { start: ({ controller }) => { if (props.description.visible) void controller.load(); } });
-  useEffect(() => props.description.visible ? mediaEvents?.subscribe({ onRefresh: () => { invalidate({ key: MEDIA_QUERY_KEYS.root }); } }) : undefined,
-    [props.description.visible, mediaEvents, library.controller, invalidate]);
+  useEffect(() => props.description.visible ? mediaEvents?.subscribe({ onRefresh: () => {
+    if (mediaApi.folders) void library.controller?.load();
+    else invalidate({ key: MEDIA_QUERY_KEYS.root });
+  } }) : undefined, [props.description.visible, mediaApi, mediaEvents, library.controller, invalidate]);
   useEffect(() => { settleFromCache({ controller: library.controller, query: cached.query }); }, [library.controller, cached.query.data, cached.query.error]);
   /* An unavailable read is not evidence of a zero catalogue. */
   const providerCount = providers.query.data?.length ?? null;

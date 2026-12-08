@@ -47,10 +47,12 @@ it('reloads owner grants and withdraws disabled sources using frozen schemas wit
   expect(registry.list({}).find(tool => tool.id === 'mcp__media__write')?.inputSchema).toEqual({ type: 'object', properties: { original: { type: 'string' } } });
   expect(registry.list({}).find(tool => tool.id === 'mcp__media__write')?.description).toBe('Host approval adapter retained');
   connections = [];
-  await coordinator.reload({});
+  expect(await coordinator.reload({})).toEqual({
+    newlyAdmittedConnectionIds: [], reports: [], connectFailures: [], removedConnectionIds: ['media'],
+  });
   expect(registry.list({})).toEqual([]);
-  // Repeated refreshes while absent must keep the original snapshot available for restoration.
-  await coordinator.reload({});
+  // Repeated refreshes while absent must keep the snapshot without reporting another removal.
+  expect(await coordinator.reload({})).not.toHaveProperty('removedConnectionIds');
   expect(registry.list({})).toEqual([]);
   expect(readNames('original-endpoint')).toEqual(['read', 'write']);
   connections = [connection];
@@ -60,6 +62,8 @@ it('reloads owner grants and withdraws disabled sources using frozen schemas wit
   await coordinator.reload({});
   expect(registry.list({})).toEqual([]);
   expect(readNames('different-endpoint')).toBeNull();
+  connections = [];
+  expect(await coordinator.reload({})).toHaveProperty('removedConnectionIds', ['media']);
   expect({ connects, lists }).toEqual({ connects: 1, lists: 1 });
 });
 

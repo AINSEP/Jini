@@ -14,30 +14,34 @@ const ACP_FIXTURE = String.raw`
 let buffered = '';
 let receivedMcpServers = null;
 let promptRequestId = null;
+let promptText;
+const supportsLoad = process.argv.includes('load-session');
+let sessionId = 'fixture-session';
 function send(frame) { process.stdout.write(JSON.stringify(frame) + '\n'); }
 function handle(frame) {
   if (frame.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: frame.id, result: {} });
+    send({ jsonrpc: '2.0', id: frame.id, result: supportsLoad ? { agentCapabilities: { loadSession: true } } : {} });
     return;
   }
   if (frame.method === 'session/new') {
     receivedMcpServers = frame.params && frame.params.mcpServers;
-    send({ jsonrpc: '2.0', id: frame.id, result: { sessionId: 'fixture-session' } });
+    send({ jsonrpc: '2.0', id: frame.id, result: { sessionId } });
     return;
   }
-  // The executor pins a concrete starting model on every run; a conforming ACP agent answers.
-  if (frame.method === 'session/set_model') {
+  if (frame.method === 'session/load' && supportsLoad) {
+    sessionId = frame.params.sessionId;
     send({ jsonrpc: '2.0', id: frame.id, result: {} });
     return;
   }
   if (frame.method === 'session/prompt') {
     promptRequestId = frame.id;
+    promptText = frame.params.prompt[0].text;
     send({
       jsonrpc: '2.0',
       id: 91,
       method: 'session/request_permission',
       params: {
-        sessionId: 'fixture-session',
+        sessionId,
         toolCall: { toolCallId: 'fixture-call', title: 'write fixture output' },
         options: [
           { optionId: 'reject', kind: 'reject_once' },
@@ -51,7 +55,7 @@ function handle(frame) {
     send({
       jsonrpc: '2.0',
       method: 'session/update',
-      params: { update: { sessionUpdate: 'agent_message_chunk', text: 'ACP fixture completed.' } }
+      params: { update: { sessionUpdate: 'agent_message_chunk', text: process.argv[1] === 'echo-prompt' ? promptText : 'ACP fixture completed.' } }
     });
     // Echo back what session/new actually delivered, so a test can assert MCP-server delivery from
     // the real subprocess's own point of view rather than from a stubbed transport. Emitted only
@@ -63,7 +67,6 @@ function handle(frame) {
         params: { update: { sessionUpdate: 'agent_message_chunk', text: ' MCP:' + JSON.stringify(receivedMcpServers) } }
       });
     }
-    // Answer the prompt by its own id: a pinned model adds a set_model request before it.
     send({ jsonrpc: '2.0', id: promptRequestId, result: {} });
   }
 }
@@ -81,7 +84,7 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
+export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}, { echoPrompt = false, supportsLoad = false } = {}): RuntimeAgentDef {
   return {
     ...fixtureModelDiscovery,
     id: 'acp-fixture',
@@ -89,7 +92,7 @@ export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}): RuntimeAge
     bin: process.execPath,
     versionArgs: ['--version'],
     fallbackModels: [],
-    buildArgs: () => ['-e', ACP_FIXTURE],
+    buildArgs: () => ['-e', ACP_FIXTURE, ...(echoPrompt ? ['echo-prompt'] : []), ...(supportsLoad ? ['load-session'] : [])],
     streamFormat: 'acp-json-rpc',
     ...overrides,
   };

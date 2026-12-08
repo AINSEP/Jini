@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { AdminNavItem } from '../../core/manifest/rules.js';
+import { adminHref } from '../../core/routing/rules.js';
 import type { RailTooltipHandlers, SidebarNavProps } from './Sidebar.js';
 import { Icon } from './SidebarIcon.js';
 
@@ -43,7 +44,7 @@ function DisabledSoonItem({ item, soonLabel, canReorder }: {
   );
 }
 
-export function NavItemRow({ item, nav, active, href, collapsed, railTooltipProps, canReorder }: {
+function NavItemRow({ item, nav, active, href, collapsed, railTooltipProps, canReorder }: {
   readonly item: AdminNavItem; readonly nav: SidebarNavProps; readonly active: boolean; readonly href: string;
   readonly collapsed: boolean; readonly railTooltipProps: (label: string) => RailTooltipHandlers;
   readonly canReorder?: boolean;
@@ -51,12 +52,20 @@ export function NavItemRow({ item, nav, active, href, collapsed, railTooltipProp
   if (nav.renderItem) return <>{nav.renderItem(item, { active, href, collapsed })}</>;
   const soonLabel = nav.soonLabel ?? 'Soon';
   if (item.soon && !item.soonPreviewable) return <DisabledSoonItem item={item} soonLabel={soonLabel} canReorder={canReorder} />;
+  const attributes = item.linkAttributes;
+  const metadata = Object.fromEntries(Object.entries(attributes ?? {}).filter(([name, value]) =>
+    /^(?:aria|data)-[a-z0-9_.:-]+$/.test(name) && name !== 'aria-current' &&
+    (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number')));
+  const hostClass = typeof attributes?.className === 'string' ? ` ${attributes.className}` : '';
   // `soonPreviewable`: same real `<a>` as a shipped row (active state, aria-current,
   // rail tooltip, cmd-click/copy-link all work identically) with the `soon` badge kept
   // alongside the label — the announcement stays honest, but the row is no longer inert.
   return (
     <a
-      className={`cms-item${item.soon ? ' is-soon' : ''}${active ? ' active' : ''}`}
+      {...metadata}
+      className={`cms-item${item.soon ? ' is-soon' : ''}${active ? ' active' : ''}${hostClass}`}
+      id={typeof attributes?.id === 'string' ? attributes.id : undefined}
+      title={item.title}
       // `AdminNavItem.href` is a route path; the base is applied here so the panel
       // manifest never has to know it. A real URL, so cmd-click and "copy link address"
       // behave normally.
@@ -72,5 +81,31 @@ export function NavItemRow({ item, nav, active, href, collapsed, railTooltipProp
       <span>{item.label}</span>
       {item.soon ? <span className="soon">{soonLabel}</span> : null}
     </a>
+  );
+}
+
+export function NavItemBranch({ item, nav, sidebar, canReorder }: {
+  readonly item: AdminNavItem;
+  readonly nav: SidebarNavProps;
+  readonly sidebar: { readonly activeId: string; readonly base: string; readonly collapsed: boolean;
+    readonly routeHref?: (routePath: string) => string;
+    readonly railTooltipProps: (label: string) => RailTooltipHandlers };
+  readonly canReorder?: boolean;
+}): ReactNode {
+  const { activeId, base, collapsed, railTooltipProps, routeHref } = sidebar;
+  const row = (entry: AdminNavItem, reorder = false) => (
+    <NavItemRow item={entry} nav={nav} active={entry.id === activeId}
+      href={routeHref?.(entry.href) ?? adminHref({ routePath: entry.href }, { base })} collapsed={collapsed}
+      railTooltipProps={railTooltipProps} canReorder={reorder} />
+  );
+  return (
+    <>
+      {row(item, canReorder)}
+      {item.children?.length ? (
+        <ul className="cms-nav-children" aria-label={item.label}>
+          {item.children.map((child) => <li key={child.id}>{row(child)}</li>)}
+        </ul>
+      ) : null}
+    </>
   );
 }

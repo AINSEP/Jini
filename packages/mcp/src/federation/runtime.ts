@@ -62,7 +62,7 @@ export interface CreateFederationRuntimeOptions {
    * installed-extension id for the same slot. Defaults to an already-resolved promise.
    */
   readonly after?: Promise<void>;
-  /** Called once per reload pass that actually admitted something new — never for a no-op reload.
+  /** Called once per reload that changes live tool discovery, including a removal.
    *  A daemon rebinds its live tool catalog here; a BYOK loop rebuilds its search index. */
   readonly onAdmitted?: (result: FederationReloadResult) => void;
   /** Refresh installed guidance on the same operator-triggered path; true invalidates discovery. */
@@ -138,7 +138,7 @@ function buildRuntimeReloadCoordinator({ required }: Bound, { connections, merge
  * @complexity O(f + a) in prior failures and this pass's attempts.
  */
 export function mergeReloadConnectFailures({ previous, result }: { previous: RuntimeConnectFailures; result: FederationReloadResult }, _optional = {}): RuntimeConnectFailures {
-  const attemptedIds = new Set([...result.newlyAdmittedConnectionIds, ...result.connectFailures.map((entry) => entry.connectionId)]);
+  const attemptedIds = new Set([...result.newlyAdmittedConnectionIds, ...result.connectFailures.map((entry) => entry.connectionId), ...(result.removedConnectionIds ?? [])]);
   if (attemptedIds.size === 0) return previous;
   return [...previous.filter((entry) => !attemptedIds.has(entry.connectionId)), ...result.connectFailures];
 }
@@ -167,10 +167,11 @@ function createFederationAccounting(bound: Bound, getStartPromise: () => Promise
     // Does not touch `cachedPrefix`: `buildFederatedRefusalPrefix` is a pure function of
     // `mergedReports` alone, and a connect failure never produces a report entry to feed it.
     mergedConnectFailures = mergeReloadConnectFailures({ previous: mergedConnectFailures, result });
-    if (result.newlyAdmittedConnectionIds.length === 0 && !installedChanged) return result;
+    const removedConnectionIds = result.removedConnectionIds ?? [];
+    if (result.newlyAdmittedConnectionIds.length === 0 && removedConnectionIds.length === 0 && !installedChanged) return result;
 
-    const refreshedIds = new Set(result.reports.map(entry => entry.connectionId));
-    mergedReports = [...mergedReports.filter(entry => !refreshedIds.has(entry.connectionId)), ...result.reports];
+    const changedIds = new Set([...result.reports.map(entry => entry.connectionId), ...removedConnectionIds]);
+    mergedReports = [...mergedReports.filter(entry => !changedIds.has(entry.connectionId)), ...result.reports];
     recomputePrefix();
     bound.options.onAdmitted?.(result);
     return result;

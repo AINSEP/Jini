@@ -1,0 +1,102 @@
+import { expect, it, vi } from 'vitest';
+import { createSavedCharts, createSavedChartToolRegistrations, type ChartStore, type SavedChart } from '../src/core/saved-charts.js';
+import { chartSpecSchema } from '../../ui/src/features/charts/contract.js';
+
+function fixture() {
+  const rows = new Map<string, SavedChart>();
+  let next = 1;
+  const store: ChartStore = {
+    async insert({ scope, chart }) {
+      const saved = { ...chart, revision: '1' };
+      rows.set(scope + '/' + chart.id, saved);
+      return saved;
+    },
+    async get({ scope, id }) { return rows.get(scope + '/' + id) ?? null; },
+    async list({ scope, folderId }) { return { items: [...rows].filter(([key, chart]) =>
+      key.startsWith(scope + '/') && !chart.trashed && (folderId === undefined || folderId === chart.folderId)).map(([, row]) => row), nextCursor: null }; },
+    async change({ scope, id, expectedRevision, change, now, duplicateId }) {
+      const key = scope + '/' + id;
+      const row = rows.get(key);
+      if (!row || row.revision !== expectedRevision) return null;
+      const update: SavedChart = { ...row, updatedAt: now, revision: '2',
+        ...(change.kind === 'rename' ? { title: change.title } : {}),
+        ...(change.kind === 'pin' ? { pinned: change.pinned } : {}),
+        ...(change.kind === 'trash' ? { trashed: true } : {}),
+        ...(change.kind === 'restore' ? { trashed: false } : {}),
+        ...(change.kind === 'duplicate' && duplicateId ? { id: duplicateId, title: change.title ?? row.title } : {}),
+      };
+      rows.set(scope + '/' + update.id, update);
+      return update;
+    },
+  };
+  return createSavedCharts({ store, parseChart: raw => chartSpecSchema.parse(raw), mintId: () => String(next++), now: () => '2026-12-08' });
+}
+
+it('saves an exact detached snapshot and disallows cross-scope reads and stale writes', async () => {
+  const charts = fixture();
+  const scope = 'library';
+  const spec = { kind: 'bar', data: [{ name: 'A', n: 3 }], categoryKey: 'name', series: [{ key: 'n' }] };
+  const saved = await charts.save({ scope, title: 'Numbers', folderId: 'opaque', snapshot: { kind: 'chart', spec } });
+  spec.data[0]!.n = 4;
+  expect((await charts.get({ scope, id: saved.id }))?.snapshot).toEqual({ kind: 'chart', spec: { ...spec, data: [{ name: 'A', n: 3 }] } });
+  expect(await charts.get({ scope: 'unrelated', id: saved.id })).toBeNull();
+  expect(await charts.change({ scope, id: saved.id, expectedRevision: 'stale', change: { kind: 'rename', title: 'Other' } })).toBeNull();
+  expect((await charts.list({ scope, folderId: 'opaque' })).items.map(row => row.id)).toEqual([saved.id]);
+});
+
+it('saves table data but not surface actions, duplicates independently, and uses host Trash and restore', async () => {
+  const charts = fixture();
+  const scope = 'library';
+  const saved = await charts.save({ scope, title: 'Table', snapshot: { kind: 'table', columns: [{ key: 'n', label: 'Count' }],
+    rows: [{ n: 2 }], action: { event: 'unexpected' } } });
+  expect(saved.snapshot).toEqual({ kind: 'table', columns: [{ key: 'n', label: 'Count' }], rows: [{ n: 2 }] });
+  const copy = await charts.change({ scope, id: saved.id, expectedRevision: saved.revision, change: { kind: 'duplicate', title: 'Copy' } });
+  expect(copy?.id).not.toBe(saved.id);
+  expect((await charts.get({ scope, id: saved.id }))?.title).toBe('Table');
+  const trashed = await charts.change({ scope, id: saved.id, expectedRevision: saved.revision, change: { kind: 'trash' } });
+  expect((await charts.list({ scope })).items.map(row => row.title)).toEqual(['Copy']);
+  const restored = await charts.change({ scope, id: saved.id, expectedRevision: trashed!.revision, change: { kind: 'restore' } });
+  expect(restored?.trashed).toBe(false);
+  expect((await charts.list({ scope })).items.map(row => row.title)).toEqual(['Table', 'Copy']);
+});
+
+it('registers paired chart writes and reads with host authorization', () => {
+  const policy = { authorize: vi.fn(() => 'deny' as const) };
+  const registrations = createSavedChartToolRegistrations({ charts: fixture(), policy });
+  expect(registrations.map(({ descriptor }) => [descriptor.id, descriptor.readOnly])).toEqual([
+    ['chart.list', true], ['chart.get', true], ['chart.open', true], ['chart.save', false], ['chart.change', false],
+  ]);
+  expect(registrations.every(tool => tool.policy === policy)).toBe(true);
+});
+
+it('cannot open a chart in a model-supplied foreign scope', async () => {
+  const charts = fixture();
+  const chart = await charts.save({ scope: 'foreign', title: 'Private', snapshot: {
+    kind: 'table', columns: [{ key: 'n', label: 'Count' }], rows: [{ n: 2 }],
+  } });
+  const tools = createSavedChartToolRegistrations({ charts, policy: { authorize: () => 'allow' } });
+  await expect(tools.find(({ descriptor }) => descriptor.id === 'chart.open')!.handler({
+    principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'call', signal: new AbortController().signal,
+    input: { scope: 'foreign', id: chart.id },
+  })).resolves.toBeNull();
+});
+
+it('names the chart id field and its permitted length', () => {
+  const get = createSavedChartToolRegistrations({ charts: fixture(), policy: { authorize: () => 'allow' } })
+    .find(({ descriptor }) => descriptor.id === 'chart.get')!;
+  expect(() => get.handler({
+    principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'call', signal: new AbortController().signal,
+    input: { id: '' },
+  })).toThrow('id must be text from 1 to 256 characters.');
+});
+
+it('opens the stored data via existing component IDs and does not render a trashed chart', async () => {
+  const charts = fixture();
+  const scope = 'library';
+  const saved = await charts.save({ scope, title: 'Table', snapshot: { kind: 'table', columns: [{ key: 'n', label: 'Count' }], rows: [{ n: 2 }] } });
+  expect(await charts.open({ scope, id: saved.id })).toEqual({ id: saved.id, title: 'Table', component: 'native.data-table', props: {
+    columns: [{ key: 'n', label: 'Count' }], rows: [{ n: 2 }],
+  } });
+  await charts.change({ scope, id: saved.id, expectedRevision: saved.revision, change: { kind: 'trash' } });
+  expect(await charts.open({ scope, id: saved.id })).toBeNull();
+});

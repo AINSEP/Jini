@@ -26,7 +26,9 @@ const INSTRUCTIONS =
   'When the host provides site_guide, consult jini://site-guide or call site_guide with operation overview ' +
   'through execute_readonly_delegated_tool; follow with explain for the relevant topic ids. ' +
   'If the host does not provide site_guide, report that availability gap. ' +
-  'Use host tools first. For saved oversized tool results, call read_tool_result with the resultId and follow nextOffset. ' +
+  'Use host tools first. When using a browser or page with an advertised batch tool, use that tool (page.batch for frontend page controls). ' +
+  'When steps are known up front, send them as one batch; break out only to look at a result before branching. ' +
+  'For saved oversized tool results, call read_tool_result with the resultId and follow nextOffset. ' +
   'For attachments, use the host attachment/image tool first or a native Read/image tool on the supplied path. ' +
   'Never use Bash, shell commands or scripts to inspect attachments or saved tool results. ' +
   'Between background job polls, honor poll_after_seconds with wait_for({seconds: <interval up to 60>}); repeat for longer intervals. ' +

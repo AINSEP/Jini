@@ -57,6 +57,14 @@ For identified turns the same port applies forward writes conditionally. Stack U
 `TurnChangeConflictError` on a conflict, leaving the entry in place. Calls without a turn id keep
 legacy history behavior. If a host supplies its own `applyTurn`, it owns receipt recording.
 
+Server hosts can import `createCommandHistory` and `createHistoryToolRegistrations`
+from `@jini-ai/vibecoding/core`. The tool registrations use the authenticated
+principal's ID as the history scope. The history limit also caps the number of
+recent retired step IDs kept for deduplication. Host stores must persist the
+optional `retiredCheckpoints` field with the undo/redo stacks in both save and
+replay transactions, or retired-step deduplication is lost after a restart.
+Older retired IDs outside that window are no longer deduplicated.
+
 See `development/cut-log/w2-170.md` for the history of the standalone editor, session tools and
 React workbench. The receipt helpers own no on-disk format and do not migrate existing project
 files or private revision state. Historical specifications and decisions under `docs/` cover earlier interfaces
