@@ -3,9 +3,9 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect,it } from 'vitest';
 import { fixture,pack,packages,copyRuntimeTree,run } from '../../../../../scripts/testing/packed-fixture.js';
-it('neutral/adapter imports need no driver/db/Kysely/React and FTS runs with the injected host driver',()=>{
+it('neutral/adapter imports need no driver/db/Kysely/React and FTS runs with the injected host driver',async()=>{
  const dir=fixture('c2-registry-packed-');try {
-  pack(dir,'registry');
+  await pack(dir,'registry');
   let result=run(dir,`const a=await import('@jini-ai/registry/tool-catalog/sqlite');console.log(typeof a.searchToolCatalog);`);
   expect(result.status).toBe(0);expect(result.stderr).toBe('');expect(result.stdout.trim()).toBe('function');
   for(const peer of ['better-sqlite3','@jini-ai/db','kysely','react']) {

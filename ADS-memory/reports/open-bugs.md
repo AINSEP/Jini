@@ -34,3 +34,7 @@
   6. AdminShell no longer uses the expected heading font token.
   7. Two media library controller tests fail when newer reads supersede earlier ones.
   8. The Canvas packed-workspace setup exceeds its 120-second deadline. Synchronous offline packing also stalls Vitest worker updates during long archive runs.
+
+- **21 (H1). Await offline package fixtures.** Some package tests still treat `pack()` as synchronous after `2f4e520d7`, so consumers and cleanup can race archive creation.
+- **21 (M1). Limit reply-length guidance to native chat overlays.** Only Claude and Codex runs with an explicit host `systemPromptOverlay` should receive that guidance. Prompt augmenters, non-native runners, and bare launches should keep their existing instructions and flags.
+- **21 (M2). Use the shared reply-length settings.** CMS still duplicates the reply-length choices and default instead of deriving both from the shared Core contract.
