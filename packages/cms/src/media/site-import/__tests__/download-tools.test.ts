@@ -7,7 +7,9 @@ const ctx = (target: DownloadTarget = { kind: 'folder', destinationId: 'dest' })
   executionId: 'operation', principal: { id: 'owner' }, run: { id: 'run' }, signal: new AbortController().signal,
 });
 
-function fixture({ onlyScope, allowedMime = ['image/png'] }: { onlyScope?: string; allowedMime?: string[] } = {}) {
+function fixture({ onlyScope, allowedMime = ['image/png'], body = Uint8Array.of(1, 2, 3) }: {
+  onlyScope?: string; allowedMime?: string[]; body?: Uint8Array;
+} = {}) {
   let revision = '1';
   let mime = 'image/png';
   const publish = vi.fn<NonNullable<Extract<Awaited<ReturnType<DownloadBindings['resolveTarget']>>, { kind: 'folder' }>>['publish']>()
@@ -20,11 +22,15 @@ function fixture({ onlyScope, allowedMime = ['image/png'] }: { onlyScope?: strin
     policy: { authorize: () => 'allow' }, confirm,
     listDestinations: async () => [], getReceipt: async () => null,
     resolveTarget: async ({ scope }) => !onlyScope || onlyScope === scope
-      ? { id: 'dest', revision, kind: 'folder', label: 'Folder', allowedMime, maxBytes: 10, publish, contentScan }
+      ? { id: 'dest', revision, kind: 'folder', label: 'Folder', allowedMime, maxBytes: Math.max(10, body.length), publish, contentScan }
       : null,
-    inspectSource: async () => ({ identity: 'ready', name: 'cover.png', label: 'Browser file', bytes: 3 }),
-    withSource: async ({ consume }) => { transfer(); return consume((async function* () { yield Uint8Array.of(1, 2, 3); })()); },
-    stage: async ({ consume }) => consume({ path: '/private/staged', root: '/private', byteLength: 3, sha256: 'hash', contentType: mime, async *openChunks() {} }),
+    inspectSource: async () => ({ identity: 'ready', name: 'cover.png', label: 'Browser file', bytes: body.length }),
+    withSource: async ({ consume }) => { transfer(); return consume((async function* () { yield body; })()); },
+    stage: async ({ chunks, consume }) => {
+      let byteLength = 0;
+      for await (const chunk of chunks) byteLength += chunk.length;
+      return consume({ path: '/private/staged', root: '/private', byteLength, sha256: 'hash', contentType: mime, async *openChunks() {} });
+    },
     onSaved: refresh,
   };
   const handler = createDownloadToolRegistrations(bindings).find(tool => tool.descriptor.id === 'download.save')!.handler;
@@ -99,14 +105,26 @@ it('refuses a dotfile name before prompting or transferring', async () => {
   expect(transfer).not.toHaveBeenCalled();
 });
 
-it('rejects traversal, disallowed MIME, and a sink refusal without publishing or refreshing', async () => {
+it.each([
+  ['application/zip', 'archive.zip', Uint8Array.of(0x50, 0x4b, 5, 6, ...Array<number>(18).fill(0))],
+  ['application/json', 'data.json', new TextEncoder().encode('{"ok":true}')],
+] as const)('refuses a staged %s body unless the destination names it explicitly', async (mime, name, body) => {
+  const blocked = fixture({ allowedMime: ['image/*', 'application/*'], body });
+  blocked.setMime(mime);
+  await expect(blocked.handler(withName(name))).rejects.toThrow(/MIME type is not allowed at this destination/);
+  expect(blocked.transfer).toHaveBeenCalledOnce();
+  expect(blocked.contentScan).not.toHaveBeenCalled();
+  expect(blocked.publish).not.toHaveBeenCalled();
+  expect(blocked.refresh).not.toHaveBeenCalled();
+  const allowed = fixture({ allowedMime: [mime], body });
+  allowed.setMime(mime);
+  await expect(allowed.handler(withName(name))).resolves.toMatchObject({ mime, bytes: body.length });
+});
+
+it('rejects traversal and a sink refusal without publishing or refreshing', async () => {
   const unsafe = fixture();
   await expect(unsafe.handler(ctx({ kind: 'folder', destinationId: 'dest', relativePath: '../outside' }))).rejects.toThrow(/relative/i);
   expect(unsafe.confirm).not.toHaveBeenCalled();
-  const blocked = fixture();
-  blocked.setMime('application/zip');
-  await expect(blocked.handler(ctx())).rejects.toThrow(/MIME/);
-  expect(blocked.publish).not.toHaveBeenCalled();
   const refused = fixture();
   refused.contentScan.mockRejectedValueOnce(new Error('Not acceptable'));
   await expect(refused.handler(ctx())).rejects.toThrow('Not acceptable');
