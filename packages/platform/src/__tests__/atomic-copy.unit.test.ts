@@ -57,4 +57,16 @@ describe('atomic copy replacement', () => {
     expect(await readFile(destination, 'utf8')).toBe('old bytes');
     expect(rename).not.toHaveBeenCalled();
   });
+
+  it('publishes exactly one of two competing create-only copies', async () => {
+    const a = join(directory, 'a');
+    const b = join(directory, 'b');
+    const destination = join(directory, 'destination');
+    await Promise.all([writeFile(a, 'one'), writeFile(b, 'two')]);
+    const results = await Promise.allSettled([a, b].map(sourcePath => atomicCopyFile({ sourcePath, destinationPath: destination })));
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter(result => result.status === 'rejected')).toEqual([expect.objectContaining({ reason: expect.objectContaining({ code: 'EEXIST' }) })]);
+    expect(await readFile(destination, 'utf8')).toBe(results[0]?.status === 'fulfilled' ? 'one' : 'two');
+    expect((await readdir(directory)).sort()).toEqual(['a', 'b', 'destination']);
+  });
 });

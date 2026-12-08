@@ -8,7 +8,7 @@ import { isIP } from "node:net";
 
 import { EgressRefusedError } from "./errors.js";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { EgressPolicy, PinnedHttpTransport, DnsResolver, GuardedHttpRequired, PinnedPeer } from "@jini-ai/core/contracts/runtime";
+import type { EgressPolicy, PinnedHttpTransport, PinnedHttpBody, DnsResolver, GuardedHttpRequired, PinnedPeer } from "@jini-ai/core/contracts/runtime";
 import type { HttpRequest, HttpResponse, RequestRedirect } from "@jini-ai/core/primitives";
 
 const CROSS_ORIGIN_HEADERS: ReadonlySet<string> = new Set(["accept", "accept-language", "user-agent"]);
@@ -185,7 +185,7 @@ async function sendOneHop({ hop, request, url }: { hop: HopContext; request: Htt
 
 /** The next hop's request when this response is a redirect the policy follows, else undefined. */
 function followableRedirect(
-  { hop, request, url, response, redirectsFollowed }: { hop: HopContext; request: HttpRequest; url: URL; response: HttpResponse; redirectsFollowed: number },
+  { hop, request, url, response, redirectsFollowed }: { hop: HopContext; request: HttpRequest; url: URL; response: Pick<PinnedHttpBody, 'status' | 'headers'>; redirectsFollowed: number },
   _options: Record<string, never> = {},
 ): HttpRequest | undefined {
   // Follow GET only even when the policy allows redirects: 307/308 preserve method and body,
@@ -234,7 +234,48 @@ function composeRequestSignal(
  * Socket idle time is bounded on every hop. An optional totalDeadlineMs includes DNS,
  * redirect hops and decoded body reads; it is never inferred from the idle budget.
  */
-export function createHttpClient(required: GuardedHttpRequired): HttpClientPort {
+export type GuardedDownloadBody = Omit<PinnedHttpBody, 'close'> & { finalUrl: string; signal: AbortSignal | undefined };
+export interface StreamingGuardedHttpClient extends HttpClientPort {
+  withBody<T>(input: { request: HttpRequest; consume: (body: GuardedDownloadBody) => Promise<T> }, options?: { redirect?: RequestRedirect }): Promise<T>;
+}
+
+async function* boundedBody(body: AsyncIterable<Uint8Array>, cap: number, signal?: AbortSignal) {
+  let bytes = 0;
+  for await (const chunk of body) {
+    signal?.throwIfAborted();
+    bytes += chunk.byteLength;
+    if (bytes > cap) throw new Error('Response exceeded the size limit.');
+    yield chunk;
+  }
+  signal?.throwIfAborted();
+}
+
+async function withPinnedBody<T>({ hop, request, consume, redirectsFollowed }: {
+  hop: HopContext; request: HttpRequest; consume: (body: GuardedDownloadBody) => Promise<T>; redirectsFollowed: number;
+}): Promise<T> {
+  if (!hop.transport.openPinned) throw new Error('The guard has no streaming transport.');
+  const url = new URL(request.url);
+  const { signal } = request;
+  signal?.throwIfAborted();
+  const peer = await resolveBeforeDeadline(resolvePinnedPeer(url, hop.policy, hop.dns), signal);
+  signal?.throwIfAborted();
+  const bounded = boundRequest({ request, policy: hop.policy });
+  const response = await hop.transport.openPinned({ request: bounded, peer });
+  let next: HttpRequest | undefined;
+  try {
+    signal?.throwIfAborted();
+    if (hop.redirect === 'error' && REDIRECT_STATUSES.has(response.status)) {
+      const message = 'redirect response refused by the request\'s redirect policy';
+      throw new EgressRefusedError({ message }, { callerSafeMessage: message });
+    }
+    next = followableRedirect({ hop, request, url, response, redirectsFollowed });
+    if (!next) return await consume({ status: response.status, headers: response.headers, finalUrl: url.href, signal,
+      body: boundedBody(response.body, bounded.maxResponseBytes!, signal) });
+  } finally { response.close(); }
+  return withPinnedBody({ hop, request: next, consume, redirectsFollowed: redirectsFollowed + 1 });
+}
+
+export function createHttpClient(required: GuardedHttpRequired): StreamingGuardedHttpClient {
   const { transport, policy, dns, clock, userAgent } = required;
   if (!userAgent.trim()) throw new TypeError("userAgent is required");
   for (const value of [policy.connectTimeoutMs, policy.maxResponseBytes, policy.maxDecompressedBytes]) {
@@ -247,6 +288,19 @@ export function createHttpClient(required: GuardedHttpRequired): HttpClientPort 
     const signal = composeRequestSignal({ caller: request.signal, deadline });
     try {
       return await sendWithPolicy({ hop: { transport, policy, dns, redirect }, request: { ...request, ...(signal === undefined ? {} : { signal }), headers: withDefaultUserAgent(request.headers, userAgent) }, redirectsFollowed: 0 });
+    } catch (error) {
+      if (deadline?.aborted && !request.signal?.aborted) throw new FetchTimeoutError(request.url, request.totalDeadlineMs!);
+      throw error;
+    }
+  }, async withBody({ request, consume }, { redirect = 'follow' } = {}) {
+    assertRequestLimits({ request });
+    if (request.method !== 'GET' || request.body !== undefined) throw new TypeError('Streaming requires a bodyless GET.');
+    const deadline = request.totalDeadlineMs === undefined ? undefined : clock.timeoutSignal({ timeoutMs: request.totalDeadlineMs });
+    const signal = composeRequestSignal({ caller: request.signal, deadline });
+    try {
+      return await withPinnedBody({ hop: { transport, policy, dns, redirect }, request: {
+        ...request, ...(signal === undefined ? {} : { signal }), headers: withDefaultUserAgent(request.headers, userAgent),
+      }, redirectsFollowed: 0, consume });
     } catch (error) {
       if (deadline?.aborted && !request.signal?.aborted) throw new FetchTimeoutError(request.url, request.totalDeadlineMs!);
       throw error;

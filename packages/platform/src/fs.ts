@@ -9,7 +9,7 @@
  * runtime surface.
  */
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { copyFile, link, mkdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 /** @internal Extract a Node `error.code` as a string, or `null` when the value carries no code. */
@@ -66,7 +66,7 @@ function destinationExistsError(destinationPath: string): NodeJS.ErrnoException 
 
 /**
  * Copy a file atomically by writing to a unique temp file in the destination
- * directory and renaming it into place, creating parent directories as needed.
+ * directory and publishing it atomically, creating parent directories as needed.
  * Refuses to clobber an existing destination unless `overwrite` is set; a same-
  * path copy is a no-op that reports the existing size.
  *
@@ -104,10 +104,14 @@ export async function atomicCopyFile(
   );
   try {
     await copyFile(source, tempPath);
-    // Rename replaces the old file atomically. Removing it first opens a
-    // missing-file window and loses the previous contents if rename fails.
-    await rename(tempPath, destination);
-    const copied = await stat(destination);
+    const copied = await stat(tempPath);
+    if (options.overwrite === true) await rename(tempPath, destination);
+    else {
+      // The early stat is advisory. Publishing by link wins or fails atomically, even
+      // if another writer creates the destination while this copy is being staged.
+      await link(tempPath, destination);
+      await rm(tempPath, { force: true }).catch(() => undefined);
+    }
     return { bytesCopied: copied.size, replaced: existing != null };
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined);

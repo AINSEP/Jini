@@ -53,6 +53,24 @@ it("stages exactly the streamed bytes and digest for the lifetime of the consume
   await expect(fs.stat(path)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
+it('sniffs and hashes a bounded unknown-length stream across chunk boundaries', async () => {
+  const { adapter, root } = fixture();
+  const onProgress = vi.fn();
+  const result = await adapter.withStagedFile({ chunks: chunks('a', 'bc'), maxBytes: 3, onProgress,
+    consume: async staged => ({ contentType: staged.contentType, bytes: staged.byteLength, hash: staged.sha256 }) });
+  expect(result).toEqual({ contentType: 'video/mp4', bytes: 3, hash: sha256OfAbc });
+  expect(onProgress.mock.calls).toEqual([[{ bytes: 1 }], [{ bytes: 3 }]]);
+  await expect(fs.stat(root)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('cleans up an over-cap stream with no declared length and never calls the consumer', async () => {
+  const { adapter, root } = fixture();
+  const consume = vi.fn();
+  await expect(adapter.withStagedFile({ chunks: chunks('ab', 'cd'), maxBytes: 3, consume })).rejects.toMatchObject({ reason: 'too-large' });
+  expect(consume).not.toHaveBeenCalled();
+  await expect(fs.stat(root)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 it.each([2, 4])("rejects a stream of length 3 declared as %i without invoking the consumer", async byteLength => {
   const { adapter, path } = fixture();
   const consume = vi.fn(async () => "should not publish");
