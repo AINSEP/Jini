@@ -29,7 +29,7 @@ export interface AssistantRuntimePreferences {
 export const DEFAULT_ASSISTANT_RUNTIME_PREFERENCES: Readonly<AssistantRuntimePreferences> = Object.freeze({
   preferSubagents: true,
   useClaudeInChrome: true,
-  replyLength: 'normal',
+  replyLength: 'short',
 });
 
 const KEYS: Readonly<Record<keyof AssistantRuntimePreferences, string>> = {
@@ -44,7 +44,7 @@ export function readAssistantRuntimePreferences({ values }: { values: Map<string
   return {
     preferSubagents: readBoolean({ values, key: PREFER_SUBAGENTS_KEY, fallback: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.preferSubagents }),
     useClaudeInChrome: readBoolean({ values, key: USE_CLAUDE_IN_CHROME_KEY, fallback: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.useClaudeInChrome }),
-    replyLength: replyLength === 'short' || replyLength === 'detailed' ? replyLength : DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.replyLength,
+    replyLength: replyLength === 'short' || replyLength === 'normal' || replyLength === 'detailed' ? replyLength : DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.replyLength,
   };
 }
 
