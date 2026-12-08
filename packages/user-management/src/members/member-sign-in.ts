@@ -67,7 +67,7 @@ async function assertCanProvisionMember({ owner, workspaceId }: { owner: OwnerPr
   const permission = "user.manage";
   const decision = await authorize({ deps: owner.repos, principalId: owner.callerPrincipalId, permission, context: { workspaceId } });
   if (!decision.allowed) {
-    throw new IdentityForbiddenError({ message: "Only the owner can create a member with a password.", permission, reason: decision.reason });
+    throw new IdentityForbiddenError({ message: "You need permission to manage users to create a member with a password.", permission, reason: decision.reason });
   }
 }
 

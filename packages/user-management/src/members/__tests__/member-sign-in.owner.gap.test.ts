@@ -60,9 +60,14 @@ describe("owner member provisioning", () => {
       const caller = await authorizationRepos(permissions);
       const original = h.members.findByEmail;
       h.members.findByEmail = async () => { throw new Error("Do not look up a member before authorization."); };
-      await expect(createMember({ deps: h.deps, input: { workspaceId, email } }, {
+      const attempt = createMember({ deps: h.deps, input: { workspaceId, email } }, {
         ownerProvisioning: { ...caller, password },
-      })).rejects.toBeInstanceOf(IdentityForbiddenError);
+      });
+      await expect(attempt).rejects.toBeInstanceOf(IdentityForbiddenError);
+      await expect(attempt).rejects.toMatchObject({
+        message: "You need permission to manage users to create a member with a password.",
+        permission: "user.manage",
+      });
       h.members.findByEmail = original;
       expect(h.hasherCalls).toEqual([]);
       expect(h.principalSaves).toEqual([]);
