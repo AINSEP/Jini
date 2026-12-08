@@ -2,4 +2,4 @@
 "@jini-ai/canvas": patch
 ---
 
-The browser capture adapter accepts html2canvas-pro 2 as well as supported 1.x releases.
+Widen the Canvas browser capture adapter’s `html2canvas-pro` peer range to `^1.6.1 || ^2.0.0`.
