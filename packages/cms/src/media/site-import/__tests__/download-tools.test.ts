@@ -40,6 +40,14 @@ it('does not save to a foreign scope supplied by the model', async () => {
   expect(foreign.confirm).not.toHaveBeenCalled();
 });
 
+it('names the invalid download ID field and what to supply', async () => {
+  const { handler, transfer } = fixture();
+  const context = ctx();
+  await expect(handler({ ...context, input: { ...(context.input as object), source: { kind: 'browser', downloadId: '' } } }))
+    .rejects.toThrow('source.downloadId must be text from 1 to 8192 characters.');
+  expect(transfer).not.toHaveBeenCalled();
+});
+
 it('does not open the source on denial and rechecks the destination after approval', async () => {
   const denied = fixture();
   denied.confirm.mockResolvedValueOnce({ confirmed: false, reason: 'declined' });

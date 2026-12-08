@@ -117,20 +117,24 @@ const str = { type: 'string', minLength: 1 };
 const nullable = { anyOf: [str, { type: 'null' }] };
 function text(input: Record<string, unknown>, key: string): string {
   const value = input[key];
-  return typeof value === 'string' && value.length ? value : invalid(`Missing or invalid ${key}.`);
+  return typeof value === 'string' && value.trim() ? value : invalid(`${key} must be nonempty text.`);
 }
 function parent(input: Record<string, unknown>, key: string): string | null {
-  return input[key] === null ? null : text(input, key);
+  const value = input[key];
+  if (value === null) return null;
+  return typeof value === 'string' && value.trim() ? value : invalid(`${key} must be a folder ID or null for the root.`);
 }
+const FOLDER_CHANGE_HELP = 'Set change.kind to rename, move, trash, or restore.';
+
 function decodeChange(value: unknown): FolderChange {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('Invalid folder change.');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid(FOLDER_CHANGE_HELP);
   const change = value as Record<string, unknown>;
   switch (change.kind) {
     case 'rename': return { kind: 'rename', name: text(change, 'name') };
     case 'move': return { kind: 'move', parentId: parent(change, 'parentId') };
     case 'trash': return { kind: 'trash' };
     case 'restore': return { kind: 'restore' };
-    default: return invalid('Unknown folder change.');
+    default: return invalid(FOLDER_CHANGE_HELP);
   }
 }
 

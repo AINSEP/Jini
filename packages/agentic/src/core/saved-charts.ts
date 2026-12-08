@@ -40,7 +40,7 @@ function fields(raw: unknown): Record<string, unknown> {
   return raw as Record<string, unknown>;
 }
 function text(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !value.trim() || value.length > 256) return invalid(`Invalid ${field}.`);
+  if (typeof value !== 'string' || !value.trim() || value.length > 256) return invalid(`${field} must be text from 1 to 256 characters.`);
   return value.trim();
 }
 function folder(raw: unknown): { folderId?: string | null } {
@@ -158,7 +158,7 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
       { id: str, expectedRevision: str, change: { type: 'object', required: ['kind'], properties: {
         kind: { enum: ['rename', 'duplicate', 'pin', 'trash', 'restore'] }, title: str, pinned: { type: 'boolean' },
       }, additionalProperties: false } }, ['id', 'expectedRevision', 'change'], (args, scope, mutation) => charts.change({
-        scope, id: text(args.id, 'id'), expectedRevision: text(args.expectedRevision, 'revision'), change: parseChange(args.change),
+        scope, id: text(args.id, 'id'), expectedRevision: text(args.expectedRevision, 'expectedRevision'), change: parseChange(args.change),
       }, mutation)),
   ];
 }

@@ -63,12 +63,12 @@ export interface DownloadBindings {
 }
 
 function invalid(message: string): never { throw new ToolInputError({ message }); }
-function record(raw: unknown): Record<string, unknown> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return invalid('Expected download arguments.');
+function record(raw: unknown, field: string): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return invalid(`${field} must be an object.`);
   return raw as Record<string, unknown>;
 }
-function text(value: unknown): string {
-  if (typeof value !== 'string' || !value.trim() || value.length > 8192) return invalid('Expected a nonempty download argument.');
+function text(value: unknown, field: string, max = 8192): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) return invalid(`${field} must be text from 1 to ${max} characters.`);
   return value;
 }
 function segment(value: string): string {
@@ -79,25 +79,25 @@ function segment(value: string): string {
   return value;
 }
 function decodeTarget(value: unknown): DownloadTarget {
-  const target = record(value);
-  const destinationId = text(target.destinationId);
+  const target = record(value, 'target');
+  const destinationId = text(target.destinationId, 'target.destinationId');
   if (target.kind === 'library') return { kind: 'library', destinationId,
-    ...(target.folderId === undefined ? {} : { folderId: target.folderId === null ? null : text(target.folderId) }) };
+    ...(target.folderId === undefined ? {} : { folderId: target.folderId === null ? null : text(target.folderId, 'target.folderId') }) };
   if (target.kind === 'folder') return { kind: 'folder', destinationId,
-    ...(target.relativePath === undefined ? {} : { relativePath: text(target.relativePath).split('/').map(segment).join('/') }) };
-  return invalid('Unknown download destination kind.');
+    ...(target.relativePath === undefined ? {} : { relativePath: text(target.relativePath, 'target.relativePath').split('/').map(segment).join('/') }) };
+  return invalid('Set target.kind to folder or library.');
 }
 function decodeSource(value: unknown): DownloadSource {
-  const source = record(value);
-  if (source.kind === 'browser') return { kind: 'browser', downloadId: text(source.downloadId) };
-  if (source.kind === 'blob') return { kind: 'blob', blobId: text(source.blobId) };
+  const source = record(value, 'source');
+  if (source.kind === 'browser') return { kind: 'browser', downloadId: text(source.downloadId, 'source.downloadId') };
+  if (source.kind === 'blob') return { kind: 'blob', blobId: text(source.blobId, 'source.blobId') };
   if (source.kind === 'url') {
-    const url = URL.parse(text(source.url));
-    if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) return invalid('Use an HTTP(S) URL without embedded credentials.');
+    const url = URL.parse(text(source.url, 'source.url'));
+    if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) return invalid('Use an HTTP(S) URL without embedded credentials for source.url.');
     url.hash = '';
     return { kind: 'url', url: url.href };
   }
-  return invalid('Unknown download source kind.');
+  return invalid('Set source.kind to url, browser, or blob.');
 }
 function urlInfo(url: string): SourceInfo {
   const { origin, pathname } = new URL(url);
@@ -181,7 +181,7 @@ export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRe
   const save = createApprovalHandler({
     async prepare({ ctx }) {
       const authorization = owner(ctx);
-      const input = record(ctx.input);
+      const input = record(ctx.input, 'Download input');
       const source = Object.freeze(decodeSource(input.source));
       const target = Object.freeze(decodeTarget(input.target));
       if (source.kind === 'url' && !ports.http) return invalid('This host does not allow URL downloads.');
@@ -193,7 +193,7 @@ export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRe
       if (info.bytes !== undefined && info.bytes > destination.maxBytes) return invalid('Download exceeds the destination size limit.');
       return { authorization, source, target, info: { ...info }, destination: {
         id: destination.id, revision: destination.revision, label: destination.label, maxBytes: destination.maxBytes,
-      }, name: segment(text(input.name ?? info.name ?? 'download')) };
+      }, name: segment(text(input.name ?? info.name ?? 'download', 'name', 200)) };
     },
     describe({ prepared }): { ask: true; description: HumanConfirmSpec } {
       const { info, destination, target, name } = prepared;
@@ -240,7 +240,7 @@ export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRe
     handler: ctx => ports.listDestinations(owner(ctx)) },
     { policy: ports.policy, descriptor: { id: 'download.get', description: 'Read one saved download receipt.', readOnly: true, sideEffects: 'none',
       inputSchema: { type: 'object', properties: { id: str }, required: ['id'], additionalProperties: false } },
-    handler: ctx => ports.getReceipt({ ...owner(ctx), id: text(record(ctx.input).id) }) },
+    handler: ctx => ports.getReceipt({ ...owner(ctx), id: text(record(ctx.input, 'Download input').id, 'id') }) },
     { policy: ports.policy, descriptor: SAVE_DESCRIPTOR, handler: save },
   ];
 }

@@ -33,6 +33,15 @@ it('does not read media folders from a model-supplied foreign scope', async () =
   expect(list).not.toHaveBeenCalledWith(expect.objectContaining({ scope: 'foreign' }));
 });
 
+it.each([null, { kind: 'delete' }])('names the folder change field and the actions it accepts (%j)', change => {
+  const { service } = fixture();
+  const registration = createMediaFolderToolRegistrations({ folders: service, policy: { authorize: () => 'allow' } })
+    .find(({ descriptor }) => descriptor.id === 'media.folder.change')!;
+  expect(() => registration.handler({ principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'call',
+    signal: new AbortController().signal, input: { id: 'one', expectedRevision: '1', change } }))
+    .toThrow('Set change.kind to rename, move, trash, or restore.');
+});
+
 it('creates idempotently and refuses cycles, missing parents, and non-empty folder trash', async () => {
   const { service, byId, markTrash } = fixture();
   const scope = 'library';

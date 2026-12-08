@@ -81,6 +81,15 @@ it('cannot open a chart in a model-supplied foreign scope', async () => {
   })).resolves.toBeNull();
 });
 
+it('names the chart id field and its permitted length', () => {
+  const get = createSavedChartToolRegistrations({ charts: fixture(), policy: { authorize: () => 'allow' } })
+    .find(({ descriptor }) => descriptor.id === 'chart.get')!;
+  expect(() => get.handler({
+    principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'call', signal: new AbortController().signal,
+    input: { id: '' },
+  })).toThrow('id must be text from 1 to 256 characters.');
+});
+
 it('opens the stored data via existing component IDs and does not render a trashed chart', async () => {
   const charts = fixture();
   const scope = 'library';
