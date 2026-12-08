@@ -1,6 +1,7 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
 import { adaptLegacyAuthorize, requireToolPermission } from '../../core/index.js';
-import { isFiniteNumber, VIDEO_MAX_FRAMES, VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_INPUT_BYTES, VIDEO_MAX_OUTPUT_BYTES, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_SHEETS, type VideoFrameExtractor } from '../video-frames.js';
+import { isFiniteNumber, VIDEO_MAX_FRAMES, VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_INPUT_BYTES, VIDEO_MAX_OUTPUT_BYTES, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_SHEETS } from '../video-frames.js';
+import type { VideoFrameExtractor } from '@jini-ai/core/contracts/site/cms-media';
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolRegistration } from '@jini-ai/core';
 import type { ToolContributor } from '@jini-ai/core';
 import type { AuthorizeFn } from '@jini-ai/core/contracts/events';

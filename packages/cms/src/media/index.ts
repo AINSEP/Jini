@@ -186,10 +186,12 @@ export type { RenditionJournalPlan } from "./blob-gc-journal.js";
 // Video previews: policy/port. The bounded optional-host codec adapter lives in ./node.js.
 export {
   VIDEO_DEFAULT_FRAMES, VIDEO_MAX_FRAMES, VIDEO_MAX_EDGE_PX, VIDEO_MAX_INPUT_BYTES,
-  VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_OUTPUT_BYTES, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_SHEETS, VIDEO_EXTRACTION_TIMEOUT_MS, planVideoFrames, parseVideoProbe, getVideoFrameEdge, planVideoContactSheets,
-  type VideoMetadata, type VideoFrame, type VideoFrameOptions, type VideoFrameResult, type VideoFrameExtractor,
-  type VideoSheetTile, type VideoSheetLayout, type VideoContactSheet,
+  VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_OUTPUT_BYTES, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_SHEETS, VIDEO_EXTRACTION_TIMEOUT_MS, VIDEO_FRAME_LIMITS,
 } from './video-frames.js';
+export type {
+  VideoMetadata, VideoFrame, VideoFrameOptions, VideoFrameResult, VideoFrameExtractor,
+  VideoSheetTile, VideoSheetLayout, VideoContactSheet, VideoFrameLimits,
+} from '@jini-ai/core/contracts/site/cms-media';
 
 // Web-safe video conversion: port, import rule and use-case (no codec here), plus its agent tool.
 export {

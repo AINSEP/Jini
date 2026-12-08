@@ -367,3 +367,53 @@ export interface StagedMediaTranscoderPort {
     { readonly ok: true; readonly value: T } | Extract<VideoTranscodeResult, { ok: false }>
   >;
 }
+
+export interface VideoMetadata {
+  readonly duration: number;
+  readonly width: number;
+  readonly height: number;
+  readonly codec: string;
+  readonly container: string;
+  readonly sizeBytes: number;
+  readonly hasAudio: boolean;
+}
+export interface VideoFrame { readonly at: number; readonly mimeType: 'image/jpeg'; readonly bytes: Uint8Array }
+export interface VideoSheetTile { readonly index: number; readonly row: number; readonly column: number; readonly at: number }
+export interface VideoSheetLayout {
+  readonly columns: number;
+  readonly rows: number;
+  readonly tileEdgePx: number;
+  /** One-based row-major positions; timestamp order and repetitions are preserved. */
+  readonly tiles: readonly VideoSheetTile[];
+}
+export interface VideoContactSheet extends VideoSheetLayout { readonly mimeType: 'image/jpeg'; readonly bytes: Uint8Array }
+export interface VideoFrameOptions {
+  readonly layout?: 'frames' | 'sheet';
+  readonly frames?: number;
+  readonly at?: readonly number[];
+  readonly every?: number;
+  readonly start?: number;
+  readonly signal?: AbortSignal;
+}
+export type VideoFrameResult =
+  | { readonly ok: true; readonly metadata: VideoMetadata; readonly frames: readonly VideoFrame[]; readonly sheets?: readonly VideoContactSheet[] }
+  | { readonly ok: false; readonly reason: 'unavailable' | 'busy' | 'too-large' | 'timeout' | 'canceled' | 'invalid'; readonly message: string };
+/** The host supplies the sampling and output limits when it binds an extractor.
+ * Sheet mode returns frames: [] plus sheets; separate mode omits sheets. Overflow fails in full.
+ * Inputs are authorized bytes, never caller paths. No provider or CMS-owner concepts live here. */
+export interface VideoFrameExtractor {
+  extract(required: { bytes: Uint8Array }, optional: VideoFrameOptions): Promise<VideoFrameResult>;
+}
+
+/** Host-owned resource and sampling limits for frame extraction. */
+export interface VideoFrameLimits {
+  readonly maxFrames: number;
+  readonly defaultFrames: number;
+  readonly maxEdgePx: number;
+  readonly maxInputBytes: number;
+  readonly maxFrameBytes: number;
+  readonly maxOutputBytes: number;
+  readonly maxSheetBytes: number;
+  readonly maxSheets: number;
+  readonly timeoutMs: number;
+}

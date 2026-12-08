@@ -1,135 +1,12 @@
-import { spawn } from 'node:child_process';
-import { constants } from 'node:fs';
-import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { constants as osConstants, setPriority, tmpdir } from 'node:os';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { performance } from 'node:perf_hooks';
-import { delimiter, isAbsolute, join } from 'node:path';
-import { sniffContentType } from './content-type-sniffer.js';
-import { getVideoFrameEdge, parseVideoProbe, planVideoFrames, planVideoContactSheets, VIDEO_EXTRACTION_TIMEOUT_MS, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_INPUT_BYTES, VIDEO_MAX_OUTPUT_BYTES, type VideoFrameExtractor, type VideoFrameResult, type VideoMetadata } from './video-frames.js';
-import type { VideoCodec, VideoCodecProbePort } from '@jini-ai/core/contracts/site/cms-media';
+import { join } from 'node:path';
+import { requireVideoBinaries, VideoBinaryUnavailableError, type VideoBinaries, type VideoBinaryFinder, type VideoBinaryOptions } from './binaries.js';
+import { getVideoFrameEdge, parseVideoProbe, planVideoFrames, planVideoContactSheets } from './frame-planning.js';
+import { defaultExtractionLock, runLowPriorityVideoProcess, VideoProcessError, type VideoExtractionLock, type VideoProcessRunner } from './process.js';
+import type { VideoCodec, VideoCodecProbePort, VideoFrameExtractor, VideoFrameLimits, VideoFrameResult, VideoMetadata } from '../index.js';
 
-export interface VideoBinaries {
-  /** @deprecated The runner sets priority directly. This is accepted on legacy finder adapters only. */
-  readonly nice?: string;
-  readonly ffmpeg: string;
-  readonly ffprobe: string;
-}
-export type VideoBinaryFinder = (required: Record<string, never>, optional: { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform }) => Promise<VideoBinaries | undefined>;
-interface VideoProcessOptions {
-  timeoutMs: number;
-  maxOutputBytes: number;
-  signal?: AbortSignal;
-  /** Handles each stdout chunk synchronously. When supplied, stdout is not captured or capped and the result is empty. */
-  onStdoutChunk?: (chunk: Uint8Array) => void;
-}
-export type VideoProcessRunner = (required: { command: string; args: readonly string[] }, optional: VideoProcessOptions) => Promise<Uint8Array>;
-class VideoProcessError extends Error {
-  constructor(readonly reason: 'unavailable' | 'timeout' | 'canceled' | 'invalid', message: string) { super(message); }
-}
-
-async function executable(
-  { name }: { name: string },
-  { configured, env, platform }: { configured?: string | undefined; env: NodeJS.ProcessEnv; platform: NodeJS.Platform },
-): Promise<string | undefined> {
-  const windows = platform === 'win32';
-  const basename = windows ? `${name}.exe` : name;
-  const searchPath = env['PATH'] ?? (windows ? env['Path'] : undefined) ?? '';
-  const candidates = configured ? [configured] : [
-    ...searchPath.split(windows ? ';' : delimiter).filter(isAbsolute).map(directory => join(directory, basename)),
-    ...(windows ? [] : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'].map(directory => join(directory, basename))),
-  ];
-  for (const candidate of candidates) {
-    if (!isAbsolute(candidate)) continue;
-    try { await access(candidate, windows ? constants.F_OK : constants.X_OK); if ((await stat(candidate)).isFile()) return candidate; }
-    catch { /* Try the next host executable. */ }
-  }
-  return undefined;
-}
-
-/** Discovery checks host-supplied paths without executing either binary. */
-export const findVideoBinaries: VideoBinaryFinder = async (_required, { env = process.env, platform = process.platform } = {}) => {
-  const ffmpeg = await executable({ name: 'ffmpeg' }, { configured: env['FFMPEG_PATH'], env, platform });
-  const ffprobe = await executable({ name: 'ffprobe' }, { configured: env['FFPROBE_PATH'], env, platform });
-  return ffmpeg && ffprobe ? { ffmpeg, ffprobe } : undefined;
-};
-
-/** Run the binary directly and lower its priority when the OS permits it. Group termination
- * and waiting for close keep the extraction lock until the process has been cleaned up. */
-export const runLowPriorityVideoProcess = async (
-  { command, args, spawnProcess = spawn, setProcessPriority = setPriority, killGroup = ({ pid }: { pid: number }) => { process.kill(-pid, 'SIGKILL'); } }: {
-    command: string; args: readonly string[]; spawnProcess?: typeof spawn;
-    setProcessPriority?: (pid: number, priority: number) => void;
-    killGroup?: (required: { pid: number }, optional: Record<string, never>) => void;
-  },
-  { timeoutMs, maxOutputBytes, signal, onStdoutChunk }: VideoProcessOptions,
-): Promise<Uint8Array> => {
-  if (signal?.aborted) throw new VideoProcessError('canceled', 'Video preview canceled.');
-  if (timeoutMs <= 0) throw new VideoProcessError('timeout', 'Video preview timed out.');
-  return new Promise((resolve, reject) => {
-    const child = spawnProcess(command, [...args], { detached: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    if (child.pid !== undefined) {
-      try { setProcessPriority(child.pid, osConstants.priority.PRIORITY_LOW); }
-      catch { /* Priority can be unsupported or the process can have already exited. */ }
-    }
-    const chunks: Buffer[] = [];
-    let bytes = 0;
-    let stopped: VideoProcessError | undefined;
-    let settled = false;
-    const stop = (error: VideoProcessError) => {
-      if (stopped || settled) return;
-      stopped = error;
-      try { if (child.pid === undefined) child.kill('SIGKILL'); else killGroup({ pid: child.pid }, {}); }
-      catch { child.kill('SIGKILL'); }
-    };
-    const timer = setTimeout(() => stop(new VideoProcessError('timeout', 'Video preview timed out.')), timeoutMs);
-    const abort = () => stop(new VideoProcessError('canceled', 'Video preview canceled.'));
-    const finish = (error?: Error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', abort);
-      if (error) reject(error); else resolve(Buffer.concat(chunks));
-    };
-    child.stdout?.on('data', (chunk: Buffer) => {
-      if (stopped || settled) return;
-      if (onStdoutChunk) {
-        try { onStdoutChunk(chunk); }
-        catch { stop(new VideoProcessError('invalid', 'Video output could not be delivered.')); }
-        return;
-      }
-      bytes += chunk.length;
-      if (bytes > maxOutputBytes) { stop(new VideoProcessError('invalid', 'Video preview exceeded its output limit.')); return; }
-      chunks.push(chunk);
-    });
-    // Drain diagnostics but do not retain unbounded stderr or expose host paths to the model.
-    child.stderr?.resume();
-    child.once('error', (error: NodeJS.ErrnoException) => finish(new VideoProcessError(error.code === 'ENOENT' || error.code === 'EACCES' ? 'unavailable' : 'invalid', 'Video preview process could not start.')));
-    child.once('close', (code: number | null) => finish(stopped ?? (code === 0 ? undefined : new VideoProcessError('invalid', 'Video preview could not decode this clip.'))));
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) abort();
-  });
-};
-
-export interface VideoExtractionLock {
-  /** Synchronous acquisition prevents races before the first awaited probe. */
-  tryAcquire(required: Record<string, never>, optional: Record<string, never>): (() => void) | undefined;
-}
-/** A host may share this lock across its adapters to enforce a decoder budget.
- * Returns a synchronous try-acquire port; release follows decoder cleanup. @complexity O(1). */
-export function createVideoExtractionLock(_required: Record<string, never>, _optional: Record<string, never> = {}): VideoExtractionLock {
-  let extracting = false;
-  return {
-    tryAcquire() {
-      if (extracting) return undefined;
-      extracting = true;
-      let released = false;
-      return () => { if (!released) { released = true; extracting = false; } };
-    }
-  };
-}
-// Shared across ALL adapter instances: a second catalog/tenant cannot run a second ffmpeg in this
-// process. Fail busy instead of holding arbitrary numbers of uploaded videos in a pending queue.
-const defaultExtractionLock = createVideoExtractionLock({});
 const UNAVAILABLE = 'Video preview needs FFmpeg and FFprobe on this host.';
 // Eight amortizes process/seek overhead while bounding expensive source decoders to
 // one eighth of the 64-frame maximum. Thread caps alone do not bound decoder memory.
@@ -140,12 +17,16 @@ const localInputFlags = ['-threads', '1', '-protocol_whitelist', 'file', '-forma
 const PREVIEWABLE_VIDEO_TYPES: ReadonlySet<string> = new Set(['video/mp4', 'video/quicktime', 'video/x-m4v', 'video/webm']);
 type VideoFrameFailure = Extract<VideoFrameResult, { ok: false }>;
 type ContactSheetLayout = ReturnType<typeof planVideoContactSheets>[number];
-const TOTAL_OUTPUT_LIMIT = 'Video preview exceeded its total output limit (8 MiB).';
+const totalOutputLimit = ({ maxOutputBytes }: VideoFrameLimits) => {
+  const unit = 1024 * 1024;
+  const budget = maxOutputBytes % unit === 0 ? `${maxOutputBytes / unit} MiB` : `${maxOutputBytes} bytes`;
+  return `Video preview exceeded its total output limit (${budget}).`;
+};
 const DIAGNOSTIC_OUTPUT_BYTES = 64 * 1024;
 
 /** Size and container checks that need neither the lock nor a host binary. */
-function rejectVideoInput({ bytes }: { bytes: Uint8Array }): VideoFrameFailure | undefined {
-  if (bytes.byteLength > VIDEO_MAX_INPUT_BYTES) return { ok: false, reason: 'too-large', message: `Video preview input exceeds ${VIDEO_MAX_INPUT_BYTES} bytes.` };
+function rejectVideoInput({ bytes, maxInputBytes, sniffContentType }: { bytes: Uint8Array } & VideoInputPolicy): VideoFrameFailure | undefined {
+  if (bytes.byteLength > maxInputBytes) return { ok: false, reason: 'too-large', message: `Video preview input exceeds ${maxInputBytes} bytes.` };
   // QuickTime/M4V (owner 2026-10-31) are the same ISO-BMFF family ffmpeg's `mov` demuxer already
   // reads under `localInputFlags`' format whitelist; before the sniffer named them they passed as MP4.
   if (!PREVIEWABLE_VIDEO_TYPES.has(sniffContentType({ bytes }))) return { ok: false, reason: 'invalid', message: 'Video preview requires stored MP4, MOV, M4V or WebM bytes.' };
@@ -154,7 +35,8 @@ function rejectVideoInput({ bytes }: { bytes: Uint8Array }): VideoFrameFailure |
 
 function toVideoFailure(error: unknown): VideoFrameFailure {
   if (!(error instanceof VideoProcessError)) return { ok: false, reason: 'invalid', message: 'Video preview could not read or decode this clip.' };
-  return { ok: false, reason: error.reason, message: error.reason === 'unavailable' ? UNAVAILABLE : error.message };
+  const message = error.reason === 'unavailable' && !(error instanceof VideoBinaryUnavailableError) ? UNAVAILABLE : error.message;
+  return { ok: false, reason: error.reason, message };
 }
 
 interface ExtractionRun {
@@ -183,6 +65,7 @@ function createExtractionRun(
 interface OutputPlan {
   readonly sheetLayouts: readonly ContactSheetLayout[] | undefined;
   readonly edge: number;
+  readonly limits: VideoFrameLimits;
   readonly fileLimit: number;
   readonly paths: readonly string[];
   readonly tilePaths: readonly string[];
@@ -191,24 +74,24 @@ interface OutputPlan {
 const imagePaths = ({ directory, count, prefix }: { directory: string; count: number; prefix: string }) =>
   Array.from({ length: count }, (_, index) => join(directory, `${prefix}-${index}.jpg`));
 
-function planFrameOutputs({ directory, times }: { directory: string; times: readonly number[] }): OutputPlan {
+function planFrameOutputs({ directory, times, limits }: { directory: string; times: readonly number[]; limits: VideoFrameLimits }): OutputPlan {
   // Preallocate a fair share for each output, so all file limits together fit the total budget.
-  const fileLimit = Math.min(VIDEO_MAX_FRAME_BYTES, Math.floor(VIDEO_MAX_OUTPUT_BYTES / times.length));
+  const fileLimit = Math.min(limits.maxFrameBytes, Math.floor(limits.maxOutputBytes / times.length));
   const paths = imagePaths({ directory, count: times.length, prefix: 'image' });
-  return { sheetLayouts: undefined, edge: getVideoFrameEdge({ frameCount: times.length }, {}), fileLimit, paths, tilePaths: paths, tileLimit: fileLimit };
+  return { sheetLayouts: undefined, limits, edge: getVideoFrameEdge({ frameCount: times.length, limits }, {}), fileLimit, paths, tilePaths: paths, tileLimit: fileLimit };
 }
 
-function planSheetOutputs({ directory, times }: { directory: string; times: readonly number[] }): OutputPlan {
-  const sheetLayouts = planVideoContactSheets({ times }, {});
+function planSheetOutputs({ directory, times, limits }: { directory: string; times: readonly number[]; limits: VideoFrameLimits }): OutputPlan {
+  const sheetLayouts = planVideoContactSheets({ times, limits }, {});
   return {
-    sheetLayouts,
+    sheetLayouts, limits,
     // planVideoContactSheets throws on no timestamps, so there is always a first sheet.
     edge: sheetLayouts[0]!.tileEdgePx,
-    fileLimit: Math.min(VIDEO_MAX_SHEET_BYTES, Math.floor(VIDEO_MAX_OUTPUT_BYTES / sheetLayouts.length)),
+    fileLimit: Math.min(limits.maxSheetBytes, Math.floor(limits.maxOutputBytes / sheetLayouts.length)),
     paths: imagePaths({ directory, count: sheetLayouts.length, prefix: 'image' }),
     tilePaths: imagePaths({ directory, count: times.length, prefix: 'tile' }),
     // Intermediates have their own bounded allocation; never spend a sheet's 2 MiB per tile.
-    tileLimit: Math.min(VIDEO_MAX_FRAME_BYTES, Math.floor(VIDEO_MAX_OUTPUT_BYTES / times.length)),
+    tileLimit: Math.min(limits.maxFrameBytes, Math.floor(limits.maxOutputBytes / times.length)),
   };
 }
 
@@ -224,13 +107,13 @@ const isJpeg = (image: Uint8Array) => {
   return image[0] === 255 && image[1] === 216 && image[image.length - 2] === 255 && image[image.length - 1] === 217;
 };
 
-async function readImage({ path, perImageLimit, fileLimit }: { path: string; perImageLimit: number; fileLimit: number }, { checkDeadline }: Pick<ExtractionRun, 'checkDeadline'>): Promise<Uint8Array> {
+async function readImage({ path, perImageLimit, fileLimit, limits }: { path: string; perImageLimit: number; fileLimit: number; limits: VideoFrameLimits }, { checkDeadline }: Pick<ExtractionRun, 'checkDeadline'>): Promise<Uint8Array> {
   checkDeadline();
   // -fs is packet-granular: check size before allocating and refuse overshoot.
   const size = (await stat(path)).size;
   checkDeadline();
   if (size > perImageLimit) throw new VideoProcessError('invalid', 'Video preview exceeded its output limit.');
-  if (size > fileLimit) throw new VideoProcessError('invalid', TOTAL_OUTPUT_LIMIT);
+  if (size > fileLimit) throw new VideoProcessError('invalid', totalOutputLimit(limits));
   const image = await readFile(path);
   checkDeadline();
   if (!isJpeg(image)) throw new VideoProcessError('invalid', 'Video preview returned no JPEG frame.');
@@ -255,6 +138,7 @@ async function extractSourceTiles(
   { input, times, plan, ffmpeg }: { input: string; times: readonly number[]; plan: OutputPlan; ffmpeg: string },
   extraction: ExtractionRun,
 ): Promise<Uint8Array[]> {
+  const { limits } = plan;
   const images: Uint8Array[] = [];
   let tileBytes = 0;
   // Await exit and validate this batch before starting another: <=8 source contexts alive.
@@ -266,9 +150,9 @@ async function extractSourceTiles(
     await extraction.run({ binary: ffmpeg, args }, { maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES });
     extraction.checkDeadline();
     for (let index = 0; index < batch.length; index++) {
-      const image = await readImage({ path: plan.tilePaths[offset + index]!, perImageLimit: VIDEO_MAX_FRAME_BYTES, fileLimit: plan.tileLimit }, extraction);
+      const image = await readImage({ path: plan.tilePaths[offset + index]!, perImageLimit: limits.maxFrameBytes, fileLimit: plan.tileLimit, limits }, extraction);
       tileBytes += image.byteLength;
-      if (tileBytes > VIDEO_MAX_OUTPUT_BYTES) throw new VideoProcessError('invalid', TOTAL_OUTPUT_LIMIT);
+      if (tileBytes > limits.maxOutputBytes) throw new VideoProcessError('invalid', totalOutputLimit(limits));
       if (!plan.sheetLayouts) images.push(image); // Sheet tiles remain on disk, not retained in memory.
     }
   }
@@ -295,6 +179,7 @@ async function assembleSheets(
   { sheetLayouts, plan, ffmpeg }: { sheetLayouts: readonly ContactSheetLayout[]; plan: OutputPlan; ffmpeg: string },
   extraction: ExtractionRun,
 ): Promise<Uint8Array[]> {
+  const { limits } = plan;
   const images: Uint8Array[] = [];
   let offset = 0;
   let outputBytes = 0;
@@ -303,9 +188,9 @@ async function assembleSheets(
     const inputs = plan.tilePaths.slice(offset, offset + sheet.tiles.length);
     const path = plan.paths[index]!;
     await extraction.run({ binary: ffmpeg, args: sheetArgs({ inputs, sheet, edge: plan.edge, path, limit: plan.fileLimit }) }, { maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES });
-    const image = await readImage({ path, perImageLimit: VIDEO_MAX_SHEET_BYTES, fileLimit: plan.fileLimit }, extraction);
+    const image = await readImage({ path, perImageLimit: limits.maxSheetBytes, fileLimit: plan.fileLimit, limits }, extraction);
     outputBytes += image.byteLength;
-    if (outputBytes > VIDEO_MAX_OUTPUT_BYTES) throw new VideoProcessError('invalid', TOTAL_OUTPUT_LIMIT);
+    if (outputBytes > limits.maxOutputBytes) throw new VideoProcessError('invalid', totalOutputLimit(limits));
     images.push(image);
     // Retire tiles as soon as their sheet is verified; finally still cleans on any failure.
     for (const tilePath of inputs) { extraction.checkDeadline(); await rm(tilePath); }
@@ -324,32 +209,47 @@ async function probeVideoMetadata(
   return parseVideoProbe({ output: Buffer.from(probe).toString('utf8'), sizeBytes }, {});
 }
 
+interface VideoInputPolicy {
+  readonly maxInputBytes: number;
+  readonly sniffContentType: (required: { bytes: Uint8Array }) => string | undefined;
+}
+
+export interface VideoAdapterOptions extends VideoBinaryOptions {
+  readonly lock?: VideoExtractionLock;
+  readonly findBinaries?: VideoBinaryFinder;
+  readonly runProcess?: VideoProcessRunner;
+  readonly nowMs?: (required: Record<string, never>, optional: Record<string, never>) => number;
+}
+
 interface ExtractorDeps {
-  readonly findBinaries: VideoBinaryFinder;
+  readonly discover: () => Promise<VideoBinaries>;
   readonly runProcess: VideoProcessRunner;
   readonly nowMs: () => number;
-  readonly env: NodeJS.ProcessEnv | undefined;
-  readonly platform: NodeJS.Platform | undefined;
 }
-const discoverBinaries = ({ findBinaries, env, platform }: Pick<ExtractorDeps, 'findBinaries' | 'env' | 'platform'>) =>
-  findBinaries({}, { ...(env ? { env } : {}), ...(platform ? { platform } : {}) });
+
+function createExtractorDeps(
+  { findBinaries, runProcess = runLowPriorityVideoProcess, nowMs = () => performance.now(), ...options }: VideoAdapterOptions,
+): ExtractorDeps {
+  return { discover: () => requireVideoBinaries({ findBinaries, missingMessage: UNAVAILABLE }, options), runProcess, nowMs: () => nowMs({}, {}) };
+}
+
 /** The locked part of one extraction: discovery, private input, probe, frames and optional sheets.
  * Records the temporary directory in `workspace` as soon as it exists so the caller always removes it. */
 async function extractLocked(
-  { bytes, options, deadline, workspace }: { bytes: Uint8Array; options: Parameters<VideoFrameExtractor['extract']>[1]; deadline: number; workspace: { directory?: string } },
-  { findBinaries, runProcess, nowMs, env, platform }: ExtractorDeps,
+  { bytes, options, limits, deadline, workspace }: { bytes: Uint8Array; limits: VideoFrameLimits; options: Parameters<VideoFrameExtractor['extract']>[1]; deadline: number; workspace: { directory?: string } },
+  { discover, runProcess, nowMs }: ExtractorDeps,
 ): Promise<VideoFrameResult> {
   if (options.signal?.aborted) throw new VideoProcessError('canceled', 'Video preview canceled.');
   if (options.layout !== undefined && options.layout !== 'frames' && options.layout !== 'sheet') throw new VideoProcessError('invalid', 'Video layout must be frames or sheet.');
-  const binaries = await discoverBinaries({ findBinaries, env, platform });
-  if (!binaries) return { ok: false, reason: 'unavailable', message: UNAVAILABLE };
+  const binaries = await discover();
   const directory = workspace.directory = await mkdtemp(join(tmpdir(), 'video-preview-'));
   const input = join(directory, 'input');
   await writeFile(input, bytes, { mode: 0o600, flag: 'wx' });
   const extraction = createExtractionRun({ runProcess, nowMs, deadline }, { signal: options.signal });
   const metadata = await probeVideoMetadata({ input, sizeBytes: bytes.byteLength, ffprobe: binaries.ffprobe }, extraction);
-  const times = planVideoFrames({ duration: metadata.duration }, options);
-  const plan = options.layout === 'sheet' ? planSheetOutputs({ directory, times }) : planFrameOutputs({ directory, times });
+  const sampling = options.layout === 'sheet' ? { ...limits, maxFrames: Math.min(limits.maxFrames, limits.maxSheets * 16) } : limits;
+  const times = planVideoFrames({ duration: metadata.duration, limits: sampling }, options);
+  const plan = options.layout === 'sheet' ? planSheetOutputs({ directory, times, limits }) : planFrameOutputs({ directory, times, limits });
   const frames = await extractSourceTiles({ input, times, plan, ffmpeg: binaries.ffmpeg }, extraction);
   const { sheetLayouts } = plan;
   if (!sheetLayouts) {
@@ -368,19 +268,19 @@ async function removeWorkspace({ directory }: { directory?: string }): Promise<V
 }
 
 export function createFfmpegVideoFrameExtractor(
-  { findBinaries = findVideoBinaries, runProcess = runLowPriorityVideoProcess, nowMs = () => performance.now(), lock = defaultExtractionLock, env, platform }: { lock?: VideoExtractionLock; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; findBinaries?: VideoBinaryFinder; runProcess?: VideoProcessRunner; nowMs?: (required: Record<string, never>, optional: Record<string, never>) => number },
-  _optional: Record<string, never> = {},
+  { limits, sniffContentType }: { limits: VideoFrameLimits; sniffContentType: VideoInputPolicy['sniffContentType'] },
+  { lock = defaultExtractionLock, ...options }: VideoAdapterOptions = {},
 ): VideoFrameExtractor {
-  const deps: ExtractorDeps = { findBinaries, runProcess, nowMs: () => nowMs({}, {}), env, platform };
+  const deps = createExtractorDeps(options);
   return {
     extract: async ({ bytes }, options): Promise<VideoFrameResult> => {
-      const rejected = rejectVideoInput({ bytes });
+      const rejected = rejectVideoInput({ bytes, maxInputBytes: limits.maxInputBytes, sniffContentType });
       if (rejected) return rejected;
       const release = lock.tryAcquire({}, {});
       if (!release) return { ok: false, reason: 'busy', message: 'Video preview is busy. Try again after the current extraction finishes.' };
-      const deadline = deps.nowMs() + VIDEO_EXTRACTION_TIMEOUT_MS;
+      const deadline = deps.nowMs() + limits.timeoutMs;
       const workspace: { directory?: string } = {};
-      const result = await extractLocked({ bytes, options, deadline, workspace }, deps).catch(toVideoFailure);
+      const result = await extractLocked({ bytes, options, limits, deadline, workspace }, deps).catch(toVideoFailure);
       // Neither step throws, so the lock is always released, and only after cleanup.
       const cleanupFailure = await removeWorkspace(workspace);
       release();
@@ -399,8 +299,7 @@ async function probeCodecLocked(
   { bytes, signal, workspace }: { bytes: Uint8Array; signal: AbortSignal | undefined; workspace: { directory?: string } },
   deps: ExtractorDeps,
 ): Promise<VideoCodec | undefined> {
-  const binaries = await discoverBinaries(deps);
-  if (!binaries) return undefined;
+  const binaries = await deps.discover();
   const directory = workspace.directory = await mkdtemp(join(tmpdir(), 'video-codec-'));
   const input = join(directory, 'input');
   await writeFile(input, bytes, { mode: 0o600, flag: 'wx' });
@@ -417,13 +316,13 @@ async function probeCodecLocked(
  * timeout, abort) resolves `undefined`; the private input is removed before the lock is released.
  * @complexity O(1) subprocesses; O(bytes) to stage the private input. */
 export function createFfmpegVideoCodecProbe(
-  { findBinaries = findVideoBinaries, runProcess = runLowPriorityVideoProcess, nowMs = () => performance.now(), lock = defaultExtractionLock, env, platform }: { lock?: VideoExtractionLock; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; findBinaries?: VideoBinaryFinder; runProcess?: VideoProcessRunner; nowMs?: (required: Record<string, never>, optional: Record<string, never>) => number },
-  _optional: Record<string, never> = {},
+  { maxInputBytes, sniffContentType }: VideoInputPolicy,
+  { lock = defaultExtractionLock, ...options }: VideoAdapterOptions = {},
 ): VideoCodecProbePort {
-  const deps: ExtractorDeps = { findBinaries, runProcess, nowMs: () => nowMs({}, {}), env, platform };
+  const deps = createExtractorDeps(options);
   return {
     probe: async ({ bytes }, { signal } = {}) => {
-      if (signal?.aborted || rejectVideoInput({ bytes })) return undefined;
+      if (signal?.aborted || rejectVideoInput({ bytes, maxInputBytes, sniffContentType })) return undefined;
       const release = lock.tryAcquire({}, {});
       if (!release) return undefined;
       const workspace: { directory?: string } = {};

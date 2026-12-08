@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ffmpeg-transcode",
   "version": "0.1.0",
-  "description": "Converts videos to a web-safe MP4 on the host computer with a local ffmpeg program. Local ffmpeg is required and is not bundled or installed by this plugin; without it, conversion is refused in plain words.",
+  "description": "Converts videos to a web-safe MP4 when the host connects the video adapter and provides FFmpeg and FFprobe.",
   "license": "Apache-2.0",
   "extensions": {
     "jini": {

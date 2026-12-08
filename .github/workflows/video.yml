@@ -3,6 +3,9 @@ name: Video adapter checks
 on:
   push:
     branches: [codex/jini-video]
+    paths: ['.github/workflows/video.yml', 'packages/video/**', 'packages/cms/**', 'packages/core/**', 'packages/agent-plugins/**', 'packages/plugin-catalog/**', 'pnpm-lock.yaml', 'scripts/**']
+  pull_request:
+    paths: ['.github/workflows/video.yml', 'packages/video/**', 'packages/cms/src/media/**', 'packages/core/src/contracts/site/cms-media.ts', 'packages/agent-plugins/ffmpeg-transcode/**']
 
 permissions:
   contents: read
@@ -49,15 +52,37 @@ jobs:
       - if: runner.os == 'Windows'
         run: pnpm install --frozen-lockfile --ignore-scripts
       - if: runner.os == 'Linux'
-        run: pnpm --filter @jini-ai/cms... run build
-      - if: runner.os == 'Windows'
-        run: pnpm --filter @jini-ai/core run build
+        name: Build video, CMS and plugin test dependencies
+        run: pnpm --filter @jini-ai/video... --filter @jini-ai/cms... --filter @jini-ai/agent-plugins... --filter @jini-ai/provider-plugins... run build
       - if: runner.os == 'Linux'
+        name: Check package layers and entry isolation
+        run: |
+          node --import tsx --input-type=module <<'JS'
+          import { checkPackageLayers } from './scripts/check-package-layers.ts';
+          import { checkSubpathIsolation } from './scripts/check-subpath-isolation.ts';
+          const errors = [...checkPackageLayers(), ...checkSubpathIsolation()]
+            .filter(({ file, reason }) => file.replaceAll('\\', '/').includes('packages/video/') || reason.includes('@jini-ai/video'));
+          for (const error of errors) console.error(error);
+          if (errors.length) process.exitCode = 1;
+          JS
+      - if: runner.os == 'Linux'
+        name: Verify runner FFmpeg and FFprobe
+        run: |
+          if [ ! -x /usr/bin/ffmpeg ] || [ ! -x /usr/bin/ffprobe ]; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          /usr/bin/ffmpeg -version
+          /usr/bin/ffprobe -version
+      - if: runner.os == 'Linux'
+        name: Test video adapters, CMS ports and plugin metadata
         run: >-
           pnpm exec vitest run
-          packages/cms/src/media/__tests__/video-host-regressions.test.ts
-          packages/agent-plugins/src/ffmpeg-transcode/__tests__/adapter.test.ts
-          -t 'host paths|encoder discovery'
+          packages/video/src/node/__tests__
+          packages/cms/src/media/__tests__/hardwiring-ports.test.ts
+          packages/cms/src/media/__tests__/node-entry.test.ts
+          packages/cms/src/media/__tests__/video-codec.test.ts
+          packages/plugin-catalog/__tests__/catalog.test.ts
       - if: runner.os == 'Windows'
         name: Verify runner FFmpeg
         run: |
@@ -69,4 +94,4 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "VIDEO_TEST_FFMPEG=$ffmpeg" >> $env:GITHUB_ENV
       - if: runner.os == 'Windows'
-        run: pnpm exec vitest run packages/cms/src/media/__tests__/video-host-regressions.test.ts -t 'real Windows ffmpeg'
+        run: pnpm exec vitest run packages/video/src/node/__tests__/host-regressions.test.ts -t 'real Windows ffmpeg'

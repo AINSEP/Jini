@@ -345,9 +345,9 @@
     "publisherIdentity": "jini/ffmpeg-transcode",
     "packageName": "@jini-ai/agent-plugins",
     "version": "0.7.9",
-    "description": "Converts videos to a web-safe MP4 on the host computer with a local ffmpeg program. Local ffmpeg is required and is not bundled or installed by this plugin; without it, conversion is refused in plain words.",
+    "description": "Converts videos to a web-safe MP4 when the host connects the video adapter and provides FFmpeg and FFprobe.",
     "expectedDigests": {
-      "plugin.json": "sha256-861ad510ed620f159d1b0de649e2c7dde4625cc31818f6f79573da4e8373404a"
+      "plugin.json": "sha256-385d816e9bcebad195226396443196f17724d298575b57a153bf44c162f1edfb"
     }
   },
   {

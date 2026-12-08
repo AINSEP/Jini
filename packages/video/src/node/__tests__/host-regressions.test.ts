@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
-import { findVideoBinaries, runLowPriorityVideoProcess } from '../video-frames.ffmpeg.js';
+import { findVideoBinaries } from '../binaries.js';
+import { runLowPriorityVideoProcess } from '../process.js';
 
 test.skipIf(process.platform === 'win32')('uses host paths, then environment paths, then PATH, independently for both binaries', async () => {
   const root = await mkdtemp(join(tmpdir(), 'video-resolution-'));

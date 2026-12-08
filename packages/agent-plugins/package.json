@@ -37,7 +37,6 @@
       "./folder-zip": "universal",
       "./folder-zip/node": "node",
       "./ffmpeg-transcode": "universal",
-      "./ffmpeg-transcode/adapter": "node",
       "./ffmpeg-transcode/*": "universal",
       "./admin-surfaces": "universal",
       "./admin-surfaces/client": "universal",
@@ -325,11 +324,6 @@
       "default": "./dist/admin-surfaces/surface-client.js"
     },
     "./ffmpeg-transcode": "./ffmpeg-transcode/plugin.json",
-    "./ffmpeg-transcode/adapter": {
-      "types": "./dist/ffmpeg-transcode/adapter.d.ts",
-      "import": "./dist/ffmpeg-transcode/adapter.js",
-      "default": "./dist/ffmpeg-transcode/adapter.js"
-    },
     "./ffmpeg-transcode/*": "./ffmpeg-transcode/*",
     "./charts-recharts": "./charts-recharts/plugin.json",
     "./charts-recharts/*": "./charts-recharts/*",

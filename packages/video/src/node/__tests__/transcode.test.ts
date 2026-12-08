@@ -7,9 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test, vi } from "vitest";
 import { createStagedFileAdapter } from "@jini-ai/platform/fs";
-import { sniffContentType as sniffRealContentType, VIDEO_CONVERSION_MESSAGES, VIDEO_TRANSCODE_MAX_INPUT_BYTES } from "@jini-ai/cms/media";
-import { createVideoExtractionLock, findVideoBinaries, runLowPriorityVideoProcess } from "@jini-ai/cms/media/node";
-import { buildVideoTranscodeArgs, createFfmpegMediaTranscoder, type VideoBinaryFinder, type VideoProcessRunner } from "../adapter.js";
+import { sniffFixtureVideo } from "./fixtures.js";
+import { createVideoExtractionLock, findVideoBinaries, runLowPriorityVideoProcess } from "../index.js";
+import { buildVideoTranscodeArgs, createFfmpegMediaTranscoder } from "../transcode.js";
+import type { VideoBinaryFinder, VideoProcessRunner } from "../index.js";
 
 vi.mock("node:fs/promises", async importOriginal => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
@@ -40,14 +41,20 @@ const sniffContentType = ({ bytes }: { bytes: Uint8Array }): string | undefined 
 const noRun: VideoProcessRunner = async () => { throw new Error("must not run"); };
 const lockOf = (free = true) => ({ tryAcquire: () => (free ? () => undefined : undefined) });
 
-function deps(overrides: Partial<Parameters<typeof createFfmpegMediaTranscoder>[0]> = {}): Parameters<typeof createFfmpegMediaTranscoder>[0] {
+function deps(overrides: Partial<Parameters<typeof createFfmpegMediaTranscoder>[0]> = {}, { realEncoderDiscovery = false } = {}): Parameters<typeof createFfmpegMediaTranscoder>[0] {
   return {
-    findBinaries: async () => BINARIES, runProcess: noRun, lock: lockOf(), sniffContentType,
+    findBinaries: async () => BINARIES, lock: lockOf(), sniffContentType,
     maxInputBytes: 1024, messages: MESSAGES, env: { PATH: "/usr/bin" },
     sealStagedFile: createStagedFileAdapter({ filesystem, sniffContentType, withTempRoot: async () => { throw new Error("unused"); } }).sealStagedFile,
     ...overrides,
+    ...(!realEncoderDiscovery ? { runProcess: withSoftwareEncoder(overrides.runProcess ?? noRun) } : {}),
   };
 }
+const withSoftwareEncoder = (run: VideoProcessRunner): VideoProcessRunner =>
+  (command, options) => command.args.includes('-encoders')
+    ? Promise.resolve(Buffer.from(' V..... libx264 H.264'))
+    : run(command, options);
+
 const request = { input: mp4(), target: "mp4-h264-aac-faststart" } as const;
 
 test.each([
@@ -63,7 +70,7 @@ test.each([
     await writeFile(args.at(-1)!, mp4());
     return new Uint8Array();
   });
-  const transcoder = createFfmpegMediaTranscoder(deps({ runProcess }), { tempDir: await tempDir() });
+  const transcoder = createFfmpegMediaTranscoder(deps({ runProcess }, { realEncoderDiscovery: true }), { tempDir: await tempDir() });
   assert.equal((await transcoder.transcode(request)).ok, true);
   assert.equal((await transcoder.transcode(request)).ok, true);
   assert.equal(runProcess.mock.calls.filter(([{ args }]) => args.includes('-encoders')).length, 1);
@@ -74,7 +81,7 @@ test('encoder discovery reports missing H.264 support without starting a convers
     assert.ok(args.includes('-encoders'));
     return Buffer.from(' V..... libopenh264 H.264\n V..... mpeg4 MPEG-4');
   });
-  const transcoder = createFfmpegMediaTranscoder(deps({ runProcess }), { tempDir: await tempDir() });
+  const transcoder = createFfmpegMediaTranscoder(deps({ runProcess }, { realEncoderDiscovery: true }), { tempDir: await tempDir() });
   assert.deepEqual(await transcoder.transcode(request), {
     ok: false, reason: 'unavailable', message: 'This copy of FFmpeg has no supported H.264 encoder. Install FFmpeg with H.264 encoding to convert this video.',
   });
@@ -109,7 +116,7 @@ test("Staged conversion passes paths and never reads a whole video.", async () =
     let published = 0;
     try {
       const transcoder = createFfmpegMediaTranscoder({ ...deps({ lock, maxInputBytes: bytes.length }), sealStagedFile: staging.sealStagedFile,
-        runProcess: async ({ args }, { signal }) => {
+        runProcess: withSoftwareEncoder(async ({ args }, { signal }) => {
           assert.equal(args[args.indexOf("-i") + 1], input);
           assert.equal(args.at(-1), join(root, "output.mp4"));
           assert.equal(signal, controller.signal);
@@ -117,7 +124,7 @@ test("Staged conversion passes paths and never reads a whole video.", async () =
           await writeFile(args.at(-1)!, outcome === "non-MP4" ? Buffer.alloc(bytes.length) : bytes);
           if (outcome === "abort") controller.abort();
           return new Uint8Array();
-        },
+        }),
       });
       const result = await transcoder.transcodeStaged({ input: { path: input, root, byteLength: bytes.length, sha256: "input-hash", contentType: "video/quicktime",
         openChunks: () => { throw new Error("input hydrated"); },
@@ -159,7 +166,7 @@ test("buildVideoTranscodeArgs produces the exact web-safe H.264/AAC faststart ar
     "-i", "/w/input",
     "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", "8M", "-bufsize", "16M",
-    "-vf", "scale='min(1920,iw)':-2", "-pix_fmt", "yuv420p",
+    "-vf", "scale='min(1920,trunc(iw/2)*2)':-2", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "128k",
     "-movflags", "+faststart", "-fs", "1000", "-f", "mp4", "/w/output.mp4",
   ]);
@@ -197,7 +204,7 @@ test("the ffmpeg transcoder runs ffmpeg at low priority on temp files and remove
   assert.deepEqual(await transcoder.transcode(request), { ok: true, bytes: new Uint8Array(mp4()) });
   assert.equal(runs.length, 1);
   assert.equal(runs[0]!.command, "/usr/bin/ffmpeg");
-  assert.notDeepEqual(runs[0]!.args.slice(0, 3), ["-n", "19", "/usr/bin/ffmpeg"]);
+  assert.deepEqual(runs[0]!.args.slice(0, 3), ["-hide_banner", "-loglevel", "error"]);
   assert.equal(runs[0]!.timeoutMs, 1234);
   assert.deepEqual(await readdir(root), []);
 });
@@ -318,24 +325,38 @@ const hasFfmpeg = existsSync("/usr/bin/ffmpeg") && existsSync("/usr/bin/ffprobe"
 test.skipIf(!hasFfmpeg)("a real ffmpeg turns a QuickTime clip into a faststart MP4", async () => {
   const work = await tempDir();
   const source = join(work, "clip.mov");
-  execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=10",
+  execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=2048x128:rate=10",
     "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:v", "mpeg4", "-c:a", "pcm_s16le", "-f", "mov", source]);
-  const binaries = await findVideoBinaries({}, {});
+  const binaries = await findVideoBinaries({}, { env: process.env });
   assert.ok(binaries);
-  // The same real dependencies the host hands in; only the byte sniffer and messages come from the media package.
+  // Use the real runner and detected binary pair; the host supplies media policy.
   const transcoder = createFfmpegMediaTranscoder({
     findBinaries: findVideoBinaries, runProcess: runLowPriorityVideoProcess, lock: createVideoExtractionLock({}),
-    sniffContentType: sniffRealContentType, maxInputBytes: VIDEO_TRANSCODE_MAX_INPUT_BYTES,
-    messages: VIDEO_CONVERSION_MESSAGES, env: process.env,
+    sniffContentType: sniffFixtureVideo, maxInputBytes: 64 * 1024 * 1024,
+    messages: MESSAGES, env: process.env,
     sealStagedFile: createStagedFileAdapter({ filesystem, sniffContentType, withTempRoot: async () => { throw new Error("unused"); } }).sealStagedFile,
   }, { tempDir: await tempDir(), timeoutMs: 60_000 });
   const result = await transcoder.transcode({ input: await readFile(source), target: "mp4-h264-aac-faststart" });
   assert.ok(result.ok, !result.ok ? result.message : "");
-  assert.equal(sniffRealContentType({ bytes: result.bytes }), "video/mp4");
-  const text = Buffer.from(result.bytes).toString("latin1");
-  assert.ok(text.indexOf("moov") < text.indexOf("mdat"), "faststart puts the moov index before the media data");
-  assert.ok(text.includes("avc1"), "video track is H.264");
-  assert.ok(text.includes("mp4a"), "audio track is AAC");
+  assert.equal(sniffFixtureVideo({ bytes: result.bytes }), "video/mp4");
+  const verify = async (bytes: Uint8Array, width: number, name: string) => {
+    const output = join(work, name);
+    await writeFile(output, bytes);
+    const metadata = JSON.parse(execFileSync(binaries.ffprobe, ['-v', 'error', '-show_entries',
+      'stream=codec_name,codec_type,pix_fmt,width', '-of', 'json', output], { encoding: 'utf8' })) as {
+      streams: { codec_type: string; codec_name: string; width?: number; pix_fmt?: string }[];
+    };
+    assert.deepEqual(metadata.streams.find(stream => stream.codec_type === 'video'),
+      { codec_type: 'video', codec_name: 'h264', width, pix_fmt: 'yuv420p' });
+    assert.equal(metadata.streams.find(stream => stream.codec_type === 'audio')?.codec_name, 'aac');
+    const text = Buffer.from(bytes).toString('latin1');
+    const moov = text.indexOf('moov');
+    assert.ok(moov >= 0 && moov < text.indexOf('mdat'), 'faststart puts the moov index before media data');
+  };
+  await verify(result.bytes, 1920, 'web.mp4');
+  const proxy = await transcoder.transcode({ input: await readFile(source), profile: 'proxy', maxWidth: 320 });
+  assert.ok(proxy.ok, !proxy.ok ? proxy.message : '');
+  await verify(proxy.bytes, 320, 'proxy.mp4');
 }, 90_000);
 
 test("staged conversion stops when cancellation arrives during sealing and releases the shared lock", async () => {
