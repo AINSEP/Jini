@@ -80,8 +80,10 @@ async function load({ ctx, cursor }: { ctx: LibraryCtx; cursor?: string }) {
   store.set({ patch: { loading: true, error: null } });
   try {
     const { query } = store.getSnapshot();
-    const page = await ctx.api.folders?.listItems({ ...query, folderId: query.folderId ?? null,
-      ...(cursor === undefined ? {} : { cursor }) }, { signal: abort.signal });
+    const page = ctx.api.folders
+      ? await ctx.api.folders.listItems({ ...query, folderId: query.folderId ?? null,
+        ...(cursor === undefined ? {} : { cursor }) }, { signal: abort.signal })
+      : undefined;
     const all = page ? (cursor ? [...(ctx.library ?? []), ...page.items] : page.items) : await ctx.api.list({}, { signal: abort.signal });
     if (ticket === ctx.generation) {
       if (page) store.set({ patch: { nextCursor: page.nextCursor } });
