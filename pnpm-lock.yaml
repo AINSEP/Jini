@@ -608,7 +608,7 @@ importers:
         specifier: 0.23.4
         version: 0.23.4
       html2canvas-pro:
-        specifier: ^1.6.1
+        specifier: ^1.6.1 || ^2.0.0
         version: 1.6.7
       jsdom:
         specifier: ^26.1.0
