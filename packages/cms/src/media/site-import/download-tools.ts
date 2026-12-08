@@ -2,7 +2,7 @@ import { createApprovalHandler, ToolInputError, type ApprovalAnswer, type ToolEx
   type ToolExecutionOptions, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
 import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
 import type { StagedMediaFile } from '@jini-ai/core/contracts/site/cms-media';
-import type { StreamingGuardedHttpClient } from '@jini-ai/platform/http/guarded';
+import type { HttpRequest } from '@jini-ai/core/primitives';
 import { mediaFileExtension } from '../file-extension.js';
 
 export type DownloadSource = { kind: 'url'; url: string } | { kind: 'browser'; downloadId: string } | { kind: 'blob'; blobId: string };
@@ -54,7 +54,11 @@ export interface DownloadBindings {
   readonly withSource: <T>(input: ReadSource & { identity: string; signal: AbortSignal;
     consume: (chunks: AsyncIterable<Uint8Array>) => Promise<T> }) => Promise<T>;
   /** URL sources are absent when a host has no pinned, guarded outbound client. */
-  readonly http?: StreamingGuardedHttpClient;
+  readonly http?: {
+    withBody<T>(input: { request: HttpRequest; consume: (response: {
+      status: number; body: AsyncIterable<Uint8Array>; signal: AbortSignal | undefined;
+    }) => Promise<T> }): Promise<T>;
+  };
   readonly stage: <T>(input: { chunks: AsyncIterable<Uint8Array>; maxBytes: number; onProgress?: (progress: { bytes: number }) => void;
     consume: (staged: StagedMediaFile) => Promise<T> }, options?: { signal?: AbortSignal }) => Promise<T>;
   readonly onProgress?: (input: { scope: string; bytes: number; operationId: string }) => void;

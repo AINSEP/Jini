@@ -7,8 +7,8 @@ const ctx = (target: DownloadTarget = { kind: 'folder', destinationId: 'dest' })
   executionId: 'operation', principal: { id: 'owner' }, run: { id: 'run' }, signal: new AbortController().signal,
 });
 
-function fixture({ onlyScope, allowedMime = ['image/png'], body = Uint8Array.of(1, 2, 3) }: {
-  onlyScope?: string; allowedMime?: string[]; body?: Uint8Array;
+function fixture({ onlyScope, allowedMime = ['image/png'], body = Uint8Array.of(1, 2, 3), http }: {
+  onlyScope?: string; allowedMime?: string[]; body?: Uint8Array; http?: DownloadBindings['http'];
 } = {}) {
   let revision = '1';
   let mime = 'image/png';
@@ -31,11 +31,29 @@ function fixture({ onlyScope, allowedMime = ['image/png'], body = Uint8Array.of(
       for await (const chunk of chunks) byteLength += chunk.length;
       return consume({ path: '/private/staged', root: '/private', byteLength, sha256: 'hash', contentType: mime, async *openChunks() {} });
     },
-    onSaved: refresh,
+    ...(http ? { http } : {}), onSaved: refresh,
   };
   const handler = createDownloadToolRegistrations(bindings).find(tool => tool.descriptor.id === 'download.save')!.handler;
   return { handler, confirm, publish, refresh, transfer, contentScan, setRevision: () => { revision = '2'; }, setMime: (value: string) => { mime = value; } };
 }
+
+it('uses only the host-supplied stream to save a URL after confirmation', async () => {
+  const sent = vi.fn();
+  const { handler, transfer, confirm } = fixture({ http: {
+    async withBody({ request, consume }) {
+      sent(request);
+      return consume({ status: 200, body: (async function* () { yield Uint8Array.of(1, 2, 3); })(), signal: request.signal });
+    },
+  } });
+  const context = ctx();
+  const url = 'https://example.test/cover.png';
+  const request = { ...context, input: { ...context.input as object, source: { kind: 'url', url } } };
+  await expect(fixture().handler(request)).rejects.toThrow('This host does not allow URL downloads.');
+  await expect(handler(request)).resolves.toMatchObject({ id: 'item-1', bytes: 3 });
+  expect(sent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'GET', url, maxResponseBytes: 10, signal: context.signal }));
+  expect(confirm.mock.invocationCallOrder[0]).toBeLessThan(sent.mock.invocationCallOrder[0]!);
+  expect(transfer).not.toHaveBeenCalled();
+});
 
 it('does not save to a foreign scope supplied by the model', async () => {
   const foreign = fixture({ onlyScope: 'library' });
