@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ainsep-browser",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Use the installed AINSEP companion to inspect and act in browser tabs shared with a local agent.",
   "author": {
     "name": "AINSEP"

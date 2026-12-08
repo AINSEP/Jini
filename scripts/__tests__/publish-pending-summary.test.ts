@@ -13,7 +13,7 @@ vi.mock('../lib/pack-jini-packages.js', async importOriginal => ({
   ...await importOriginal<typeof import('../lib/pack-jini-packages.js')>(),
   discoverJiniPackages: release.registry,
 }));
-import { main } from '../publish-pending.js';
+import { formatPublishError, main } from '../publish-pending.js';
 
 let scratch: string; let summary: string;
 const argv = process.argv;
@@ -89,4 +89,12 @@ it.each(['publish', 'plan'])('refuses undocumented removals from stable latest b
   await expect(main()).rejects.toThrow('@jini-ai/fixture/moved');
   expect(release.registryView).toHaveBeenCalledTimes(1);
   expect(release.check).not.toHaveBeenCalled();
+});
+
+it('includes the error name, message and stack in the release log', () => {
+  const error = new TypeError('Catalog fixture mismatch');
+  const output = formatPublishError(error);
+  expect(output).toBe(error.stack);
+  expect(output.split('\n')[0]).toBe('TypeError: Catalog fixture mismatch');
+  expect(output).toMatch(/\n\s+at .*publish-pending-summary\.test\.ts/);
 });

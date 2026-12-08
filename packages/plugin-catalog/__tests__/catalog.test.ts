@@ -64,7 +64,7 @@ describe('standalone plugin catalog', () => {
 
   it('preserves each agent manifest version independently of the npm release', () => {
     expect(entries.find(entry => entry.id === 'ui-ux-design')).toMatchObject({
-      kind: 'agent', packageName: AGENT_PLUGINS_PACKAGE, version: agentPluginsPackage.version, pluginVersion: '0.7.1', path: 'ui-ux-design',
+      kind: 'agent', packageName: AGENT_PLUGINS_PACKAGE, version: agentPluginsPackage.version, pluginVersion: '0.7.2', path: 'ui-ux-design',
       contract: { id: 'agent-plugins', version: '1.0.0' },
     });
     expect(entries.find(entry => entry.id === 'slide-design')).toMatchObject({
@@ -86,7 +86,7 @@ describe('standalone plugin catalog', () => {
     const agent = entries.find(entry => entry.id === 'ainsep-browser' && entry.kind === 'agent');
     expect(agent).toMatchObject({
       packageName: AGENT_PLUGINS_PACKAGE, path: 'ainsep-browser', publisherIdentity: 'jini/ainsep-browser',
-      version: agentPluginsPackage.version, pluginVersion: '0.7.0',
+      version: agentPluginsPackage.version, pluginVersion: '0.7.1',
     });
     const payload = ['CHANGELOG.md', 'launch-mcp.mjs', 'mcp.json', 'plugin.json', 'skills/ainsep-browser/SKILL.md'];
     const pairs = await Promise.all(payload.map(async file => {

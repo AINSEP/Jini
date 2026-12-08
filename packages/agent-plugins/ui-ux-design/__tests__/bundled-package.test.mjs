@@ -84,7 +84,7 @@ test('the manifest keeps the card summary and the search keywords of both former
   assert.deepEqual(manifest.keywords, ['design', 'ui', 'ux', 'ui-design', 'theme', 'page', 'website', 'layout',
     'redesign', 'restyle', 'look and feel']);
   // Hosts seeded Tovu's 0.6.0; an equal or lower version over different bytes is refused or flagged.
-  assert.equal(manifest.version, '0.7.1', 'versions the portable browser and saving guidance');
+  assert.equal(manifest.version, '0.7.2', 'versions the updated browser testing and design guidance');
 });
 
 test('the design skill carries the shared tool-use wording, not one host\'s chat rules', async () => {

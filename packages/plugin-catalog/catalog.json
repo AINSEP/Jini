@@ -36,7 +36,7 @@
   {
     "kind": "agent",
     "path": "ainsep-browser",
-    "pluginVersion": "0.7.0",
+    "pluginVersion": "0.7.1",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -50,7 +50,7 @@
       "CHANGELOG.md": "sha256-1f6d10a770519bdc32ebcaf990e846ac26e84e9cce08f3ed475e9d83b1bb18ba",
       "launch-mcp.mjs": "sha256-ace24d7fc530be3498f55ce50c7bf39f1482f861f7847aeafb4b1ed10734e9f4",
       "mcp.json": "sha256-94cfd7bf973b38d819e55af38a6e36b52b32141ca25faed65d89041bc332a579",
-      "plugin.json": "sha256-b770392a0b83bf72644f4f01386859b22268851aae12906f0dcb8e6bb4fde209",
+      "plugin.json": "sha256-c943f69414378c071d5525be1d00ce9ed551dae9c6241c587896d0a5ca16be8d",
       "skills/ainsep-browser/SKILL.md": "sha256-9c30f491106b64e1b0efd51a42e61f7995ffa7913e88a6196e1eb602eee292a5"
     }
   },
@@ -449,7 +449,7 @@
   {
     "kind": "agent",
     "path": "github-pages",
-    "pluginVersion": "0.1.3",
+    "pluginVersion": "0.1.4",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -463,7 +463,7 @@
       "NOTES.md": "sha256-203ec670780b90eb7087ceaf09675e32d254a507a2f5c8ac390e08a3f18793ae",
       "jini-deploy-targets.json": "sha256-367b99e28be360140446f2b920ffe0f310cd5a7e25309949cba7e17a9a51ec98",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-71dc72d169b39ec71aa7f82a39be137830c6c13658a8c0b92263ef45e715e50e",
+      "plugin.json": "sha256-b959463709de02ec4c4c33d0bcac249e393b23e1b527f1201311ccdaca9d2aa9",
       "skills/github-pages/SKILL.md": "sha256-a315615f3f010eb70d1f1511eb6a6c833def905543b685fdc89e074ca459b7f7",
       "targets/github-pages.mjs": "sha256-2d4a6c6e221eb4d7830a9d45b8598794774291ce7088384c3db97bac0d2ae622"
     }
@@ -1208,7 +1208,7 @@
   {
     "kind": "agent",
     "path": "ui-ux-design",
-    "pluginVersion": "0.7.1",
+    "pluginVersion": "0.7.2",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1225,7 +1225,7 @@
       "README.md": "sha256-b69c8ea01362caeea75a9afadeed7f1b09ac30fa8702da46629edb2b920d11bc",
       "com.anthropic.claude-code/hooks/hooks.json": "sha256-370d1cfc65d33ac55e9cf35ac945d3d6127dbfe0ef827e010d0ff6ead62184f8",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-11225a820baa78878fdeb06011e0549f09b2ff8415b3f1150507cac6d15c904a",
+      "plugin.json": "sha256-15eaf86f9b5436991d8e83b6f69a56aa6415f2f96959869378c50e690ec53596",
       "skills/frontend-accessibility/SKILL.md": "sha256-be7aeb4fbe026808d79af95c38b73ef42d8ceac055bf0f2124c1af485ffcedd5",
       "skills/gstack-design/SKILL.md": "sha256-6bc1db76796eaa0041fa3537db937c4e771e92122f2bd67228f101e61d1512fa",
       "skills/gstack-design/references/consultation.md": "sha256-64448181afd6bdf3ed463097bf2ca787d249630004ce77c60a17ab98fee39421",

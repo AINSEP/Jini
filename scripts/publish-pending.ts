@@ -29,7 +29,7 @@ import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
 import { isMainModule } from './lib/is-main-module.js';
-import { assertDocumentedExportRemovals, ReleaseExportRemovalError } from './lib/release-export-removals.js';
+import { assertDocumentedExportRemovals } from './lib/release-export-removals.js';
 import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
 import type { CatalogEntry } from '../packages/plugin-catalog/scripts/generate.js';
 
@@ -209,9 +209,18 @@ export async function main(): Promise<void> {
   }
 }
 
+/** Release diagnostics go to the CI log, not the model-facing tool error channel. */
+export function formatPublishError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const heading = error.message ? `${error.name}: ${error.message}` : error.name;
+  const { stack } = error;
+  if (!stack) return heading;
+  return stack === heading || stack.startsWith(`${heading}\n`) ? stack : `${heading}\n${stack}`;
+}
+
 if (isMainModule({ moduleUrl: import.meta.url, entryPath: process.argv[1] })) {
   main().catch(err => {
-    console.error(err instanceof ReleaseExportRemovalError ? err.report : describeErrorForLog({ err }));
+    console.error(formatPublishError(err));
     process.exitCode = 1;
   });
 }
