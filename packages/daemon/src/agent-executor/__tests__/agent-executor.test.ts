@@ -7033,17 +7033,18 @@ function registryDef(id: string): RuntimeAgentDef {
 }
 
 describe('AgentExecutor — system-prompt overlay reaches the bytes each transport actually sends', () => {
-  it.each(['claude', 'codex'])('defaults a native %s runner to short replies without a host preference', async (id) => {
-    const def = registryDef(id);
+  it.each(['claude', 'codex'])('defaults a native %s chat overlay to short replies without a host preference', async (id) => {
     const short = /Keep replies short and direct\./;
-    for (const hostOverlay of [undefined, 'Preserve these host instructions.']) {
-      const probe = await probeOverlayDelivery(def, hostOverlay === undefined
-        ? { overlay: null }
-        : { overlay: null, systemPromptOverlay: hostOverlay });
-      expect(probe.argv.join(' ')).toMatch(short);
-      if (hostOverlay) expect(probe.argv.join(' ')).toContain(hostOverlay);
-      expect(probe.stdin).not.toMatch(short);
-    }
+    const probe = await probeOverlayDelivery(registryDef(id), { overlay: null, systemPromptOverlay: OVERLAY_TEXT });
+    expect(probe.argv.join(' ')).toContain(OVERLAY_TEXT);
+    expect(probe.argv.join(' ')).toMatch(short);
+    expect(probe.stdin).not.toMatch(short);
+  });
+
+  it.each(['claude', 'codex'])('does not add reply guidance to a bare native %s kernel launch', async (id) => {
+    const probe = await probeOverlayDelivery(registryDef(id), { overlay: null });
+    expect(probe.argv.join(' ')).not.toMatch(/Keep replies short|developer_instructions|--append-system-prompt/);
+    expect(probe.stdin).not.toContain('Keep replies short');
   });
 
   it('appends the host-selected reply length to the native runner overlay', async () => {

@@ -263,7 +263,9 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // The executor has no prior-turn counter; preserve the shared callback's existing zero.
   const hostOverlay = input.systemPromptOverlay ?? scope.options.promptAugmenter?.systemOverlay?.({ agentId: def.id, turnIndex: 0 });
   const instructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
-  const useReplyLength = input.replyLength !== undefined || def.id === 'claude' || def.id === 'codex';
+  // Default chat overlays to Short without adding system flags to bare kernel launches.
+  const nativeChatOverlay = Boolean(hostOverlay?.trim()) && (def.id === 'claude' || def.id === 'codex');
+  const useReplyLength = input.replyLength !== undefined || nativeChatOverlay;
   const systemPromptOverlay = useReplyLength ? [instructions, replyLengthGuidance(input)].filter(Boolean).join('\n\n') : instructions;
   const deliverOverlay = (prompt: string) => resolveSystemPromptOverlayDelivery({
     systemPromptDelivery: def.systemPromptDelivery,

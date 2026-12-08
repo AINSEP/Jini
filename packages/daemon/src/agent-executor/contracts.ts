@@ -172,7 +172,7 @@ export interface AgentExecutorRunInput {
   readonly cwd: string;
   /** Trusted host instructions for this run. Omission uses the prompt augmenter; an empty string disables that fallback. */
   readonly systemPromptOverlay?: string;
-  /** Host-selected reply length. The native Claude and Codex runners default to Short. */
+  /** Host-selected reply length. Claude and Codex default to Short when the host supplies an overlay. */
   readonly replyLength?: ReplyLength;
   /** Optional host-selected model id, forwarded to every runtime transport. */
   readonly model?: string;
@@ -662,7 +662,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * When present, `systemOverlay()` is called once per `run()` and its result (if non-null) is
    * threaded through to `buildArgs` as `RuntimeBuildOptions.systemPromptOverlay` — a def with no
    * append-system-prompt mechanism ignores it.
-   * @default undefined — no host overlay is requested. Native Claude and Codex still get reply-length guidance.
+   * @default undefined — no host overlay is requested.
    */
   readonly promptAugmenter?: PromptAugmenter;
 }
