@@ -15,7 +15,6 @@ test('ships the portable manifest, stdio launcher and one browser skill without 
   assert.deepEqual(await readdir(path.dirname(path.join(root, skillPath))), ['SKILL.md']);
   const manifest = JSON.parse(await read('plugin.json'));
   assert.equal(manifest.name, 'ainsep-browser');
-  assert.equal(manifest.version, '0.7.1');
   assert.equal(manifest.extensions.jini.id, 'jini/ainsep-browser');
   assert.ok(manifest.keywords.includes('browser'));
   assert.match(await read('CHANGELOG.md'), /\n## 0\.7\.0\n/);

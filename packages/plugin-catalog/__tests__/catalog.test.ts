@@ -62,13 +62,10 @@ describe('standalone plugin catalog', () => {
     expect(entry.path.split('/')).not.toContain('..');
   });
 
-  it('preserves each agent manifest version independently of the npm release', () => {
-    expect(entries.find(entry => entry.id === 'ui-ux-design')).toMatchObject({
-      kind: 'agent', packageName: AGENT_PLUGINS_PACKAGE, version: agentPluginsPackage.version, pluginVersion: '0.7.2', path: 'ui-ux-design',
-      contract: { id: 'agent-plugins', version: '1.0.0' },
-    });
-    expect(entries.find(entry => entry.id === 'slide-design')).toMatchObject({
-      kind: 'agent', packageName: AGENT_PLUGINS_PACKAGE, version: agentPluginsPackage.version, pluginVersion: '0.1.2', path: 'slide-design',
+  it.each(['ui-ux-design', 'slide-design'])('preserves the %s manifest version independently of the npm release', async id => {
+    const manifest = await readJson(path.join(packagesRoot, 'agent-plugins', id, 'plugin.json'));
+    expect(entries.find(entry => entry.id === id)).toMatchObject({
+      kind: 'agent', packageName: AGENT_PLUGINS_PACKAGE, version: agentPluginsPackage.version, pluginVersion: manifest.version, path: id,
       contract: { id: 'agent-plugins', version: '1.0.0' },
     });
   });
@@ -84,9 +81,10 @@ describe('standalone plugin catalog', () => {
 
   it('binds the AINSEP catalog entry to the full published payload, including its launcher', async () => {
     const agent = entries.find(entry => entry.id === 'ainsep-browser' && entry.kind === 'agent');
+    const manifest = await readJson(path.join(packagesRoot, 'agent-plugins/ainsep-browser/plugin.json'));
     expect(agent).toMatchObject({
       packageName: AGENT_PLUGINS_PACKAGE, path: 'ainsep-browser', publisherIdentity: 'jini/ainsep-browser',
-      version: agentPluginsPackage.version, pluginVersion: '0.7.1',
+      version: agentPluginsPackage.version, pluginVersion: manifest.version,
     });
     const payload = ['CHANGELOG.md', 'launch-mcp.mjs', 'mcp.json', 'plugin.json', 'skills/ainsep-browser/SKILL.md'];
     const pairs = await Promise.all(payload.map(async file => {

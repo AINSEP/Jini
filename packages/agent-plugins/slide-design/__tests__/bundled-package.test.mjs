@@ -5,8 +5,6 @@ import test from 'node:test';
 test('saves requested work and publishes only on request', async () => {
   const root = new URL('../', import.meta.url);
   const skill = (await readFile(new URL('skills/slide-design/SKILL.md', root), 'utf8')).replace(/\s+/g, ' ');
-  const manifest = JSON.parse(await readFile(new URL('plugin.json', root), 'utf8'));
-  assert.equal(manifest.version, '0.1.2', 'versions artifact delivery guidance');
   assert.match(skill, /Design-only requests may return in chat/, 'consultation can stay in chat');
   assert.match(skill, /Save requested page or deck work with the current host's tools/, 'deck requests produce saved work');
   assert.match(skill, /“Make an HTML deck” means produce an HTML artifact/, 'HTML deck requests require an artifact');

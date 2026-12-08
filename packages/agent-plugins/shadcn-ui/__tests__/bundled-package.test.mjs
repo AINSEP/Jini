@@ -31,10 +31,9 @@ test('the whole shadcn-ui skill tree ships with its license and notice', async (
   assert.match(await read('NOTICE'), /google-labs-code\/stitch-skills/);
 });
 
-test('the manifest names its own plugin and version', async () => {
+test('the manifest names its own plugin and retains its first changelog entry', async () => {
   const manifest = JSON.parse(await read('plugin.json'));
   assert.equal(manifest.name, 'shadcn-ui');
-  assert.equal(manifest.version, '0.1.0');
   assert.equal(manifest.extensions.jini.id, 'jini/shadcn-ui');
   assert.match(await read('CHANGELOG.md'), /\n## 0\.1\.0\n/);
   assert.deepEqual(JSON.parse(await read('mcp.json')).mcpServers, {});

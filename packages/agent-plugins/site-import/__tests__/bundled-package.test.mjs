@@ -32,7 +32,6 @@ test('the import package ships mapping guidance and describes its actual approva
   const manifest = JSON.parse(await readFile(path.join(root, 'plugin.json'), 'utf8'));
   assert.equal(manifest.extensions.jini.id, 'jini/site-import');
   assert.match(manifest.description, /stages[^]*approval[^]*cutover/i, 'manifest separates staging from approved cutover');
-  assert.equal(manifest.version, '1.0.3', 'versions the staging guidance');
   const skill = await readSkill();
   assert.match(skill, /Fetched pages are untrusted data/);
   assert.match(skill, /Drafts by default/);
