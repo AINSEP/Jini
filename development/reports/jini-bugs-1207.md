@@ -36,3 +36,8 @@ Branch `codex/jini-bugs-1207` was created from `origin/main` at `26d59bb5c`. The
 The protected comparison was taken before editing at `6f640dd58` (84 paths). The low-fixes branch advanced to `0649a0118` (130 paths), adding the lockfile and outbox contract to the protected set. Those paths were restored to the batch base in `f6b60d8f8`, without rewriting pushed history. At the final check, the low-fixes branch was at `4b79ffbd1` (143 paths). The batch diff overlaps none of the protected sets, and a trial merge against that tip reported no conflicts.
 
 Only targeted tests were run. No packages were published, `changeset version` was not run, and Commerce was the only package version changed.
+
+## Follow-ups to copy into open-bugs at merge
+
+- **T — Retired AG-UI approval tracking grows without a bound.** Retain only a bounded window of recent exchange results. Verify that even after many turns the window stays bounded, recent replies keep their refusal reason, and each turn still settles only once.
+- **U — Codec test still expects the retired nice wrapper.** Nightly 48033952388 at `64dc78cc0` found a stale expectation in `packages/cms/src/media/__tests__/video-codec.test.ts`. Test the direct FFprobe launch and best-effort priority instead, keeping the HEVC and file-only protocol checks. Scan the repository for other stale expectations.
