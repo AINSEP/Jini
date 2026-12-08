@@ -289,9 +289,8 @@ supplies every product value. Its session port exposes `read(context)`,
 The built-in topbar accepts optional `slots.topbarStart` and `slots.topbarEnd`
 without moving the main column or assistant pane. A panel's `nav.title` and
 `nav.linkAttributes` add link metadata while the shell owns the URL, events
-and active state. Set `nav.parentId` to another listed panel's ID for one level
-of child links. The child keeps its own route and only appears under a visible
-top-level parent.
+and active state. `nav.parentId` supports one level only. Grandchildren and
+children of unlisted parents keep their own routes but do not appear in the sidebar.
 
 Pass `mode: 'hash'` to `createAdminShellNavigation` to route URLs such as
 `/console/#/records?tab=history` without server rewrites for each panel. The

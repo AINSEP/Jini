@@ -131,6 +131,21 @@ describe('Sidebar.Nav', () => {
     expect(screen.queryByText(/^(Denied|Orphan|Grandchild)$/)).toBeNull();
   });
 
+  it('does not promote grandchildren or children of routable panels without a nav entry', () => {
+    const groups = buildNav({ panels: [
+      ...panels,
+      { id: 'child', description: 'Child', render: null, nav: { label: 'Child', parentId: 'posts' } },
+      { id: 'grandchild', description: 'Grandchild', render: null, nav: { label: 'Grandchild', parentId: 'child' } },
+      { id: 'unlisted', description: 'Unlisted parent', render: null },
+      { id: 'unlisted-child', description: 'Unlisted child', render: null,
+        nav: { label: 'Unlisted child', parentId: 'unlisted' } },
+    ] });
+    render(<Sidebar activeId="grandchild"><Sidebar.Nav groups={groups} /></Sidebar>);
+    expect(within(screen.getByRole('list', { name: 'Posts' })).getByRole('link', { name: 'Child' }))
+      .toHaveAttribute('href', '/admin/child');
+    expect(screen.queryByRole('link', { name: /^(Grandchild|Unlisted child)$/ })).toBeNull();
+  });
+
   it('preserves safe host link attributes without overriding the route or current page', () => {
     const onClick = vi.fn();
     const linkAttributes = { id: 'posts-nav', className: 'host-nav', 'data-tour': 'posts',
