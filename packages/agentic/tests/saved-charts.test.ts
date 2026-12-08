@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { createSavedCharts, createSavedChartToolRegistrations, type ChartStore, type SavedChart } from '../saved-charts.js';
-import { chartSpecSchema } from '../../../../ui/src/features/charts/contract.js';
+import { createSavedCharts, createSavedChartToolRegistrations, type ChartStore, type SavedChart } from '../src/core/saved-charts.js';
+import { chartSpecSchema } from '../../ui/src/features/charts/contract.js';
 
 function fixture() {
   const rows = new Map<string, SavedChart>();
