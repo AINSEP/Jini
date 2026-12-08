@@ -50,6 +50,37 @@ function deps(overrides: Partial<Parameters<typeof createFfmpegMediaTranscoder>[
 }
 const request = { input: mp4(), target: "mp4-h264-aac-faststart" } as const;
 
+test.each([
+  [['h264_mf', 'h264_videotoolbox', 'libx264'], 'libx264', ['-crf', '23']],
+  [['h264_mf', 'h264_videotoolbox'], 'h264_videotoolbox', ['-allow_sw', '1']],
+  [['h264_mf'], 'h264_mf', ['-b:v', '4M']],
+] as const)('encoder discovery selects %j by preference, and is cached for the resolved binary', async (available, selected, flag) => {
+  const runProcess = vi.fn<VideoProcessRunner>(async ({ args, command }) => {
+    assert.equal(command, BINARIES.ffmpeg);
+    if (args.includes('-encoders')) return Buffer.from(available.map(name => ` V..... ${name} H.264`).join('\n'));
+    assert.equal(args[args.indexOf('-c:v') + 1], selected);
+    assert.deepEqual(args.slice(args.indexOf(flag[0]), args.indexOf(flag[0]) + 2), flag);
+    await writeFile(args.at(-1)!, mp4());
+    return new Uint8Array();
+  });
+  const transcoder = createFfmpegMediaTranscoder(deps({ runProcess }), { tempDir: await tempDir() });
+  assert.equal((await transcoder.transcode(request)).ok, true);
+  assert.equal((await transcoder.transcode(request)).ok, true);
+  assert.equal(runProcess.mock.calls.filter(([{ args }]) => args.includes('-encoders')).length, 1);
+});
+
+test('encoder discovery reports missing H.264 support without starting a conversion', async () => {
+  const runProcess = vi.fn<VideoProcessRunner>(async ({ args }) => {
+    assert.ok(args.includes('-encoders'));
+    return Buffer.from(' V..... libopenh264 H.264\n V..... mpeg4 MPEG-4');
+  });
+  const transcoder = createFfmpegMediaTranscoder(deps({ runProcess }), { tempDir: await tempDir() });
+  assert.deepEqual(await transcoder.transcode(request), {
+    ok: false, reason: 'unavailable', message: 'This copy of FFmpeg has no supported H.264 encoder. Install FFmpeg with H.264 encoding to convert this video.',
+  });
+  assert.equal(runProcess.mock.calls.length, 1);
+});
+
 test("Staged conversion passes paths and never reads a whole video.", async () => {
   for (const outcome of ["success", "oversize", "non-MP4", "abort"] as const) {
     const root = await tempDir();
