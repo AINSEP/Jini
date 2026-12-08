@@ -166,13 +166,7 @@ interface FencedOutboxControls<E> {
   listUncertain(input: ListUncertainInput, options?: Empty): Promise<readonly UncertainRow<E>[]>;
   /** Record evidence atomically on an uncertain row. Pending means due now, or cancelled if suppressed. */
   resolveUncertain(input: ResolveUncertainInput, options?: Empty): Promise<boolean>;
-  /**
-   * Cancel atomically by ID and scope. Pending becomes cancelled. Leased and dispatching
-   * rows become uncertain and suppressed, and their claim tokens are invalidated. An
-   * already-uncertain row can also be suppressed. If evidence later confirms no effect,
-   * resolveUncertain with resolution pending seals a suppressed row as cancelled instead
-   * of requeueing it. Return false when no eligible row changed.
-   */
+  /** Cancel pending work. In-flight work becomes uncertain and cannot be requeued by read-back. */
   cancel(input: { id: string; scope: string }, options?: Empty): Promise<boolean>;
   /** Apply the same cancellation to each matching item in scope and return the number changed. */
   cancelWhere(input: CancelWhereInput<E>, options?: Empty): Promise<number>;
@@ -205,8 +199,7 @@ export interface FencedOutboxPort<E> extends Partial<FencedOutboxControls<E>> {
    * false, including attempts to release uncertain/terminal rows. Pending requires a confirmed
    * no-effect outcome by default after dispatch (or an explicitly idempotent destination). Before
    * dispatch it may defer a lease that never sent. A failure here must never be interpreted as a
-   * transport failure/retry. A cancelled completion is not a valid transition here.
-   * Use cancel or cancelWhere on the control port instead.
+   * transport failure/retry. Cancellation is done by the separate control port.
    * Leased-to-pending refunds the unsent attempt. Dispatching-to-pending with `retainUncertainty`
    * persists the earliest unresolved send until delivery or an evidence-backed resolution.
    */

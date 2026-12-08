@@ -240,7 +240,7 @@
     "@jini-ai/core": "workspace:^",
     "js-tokens": "^9.0.1",
     "jszip": "^3.10.1",
-    "parse5": "^7.3.0 || ^8.0.0"
+    "parse5": "7.3.0"
   },
   "peerDependencies": {
     "kysely": "^0.29.6"

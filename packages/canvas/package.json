@@ -239,7 +239,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@jini-ai/db": "workspace:^",
-    "html2canvas-pro": "^1.6.1 || ^2.0.0",
+    "html2canvas-pro": "^1.6.1",
     "@electric-sql/pglite": "0.5.8",
     "better-sqlite3": "13.0.3",
     "@types/better-sqlite3": "7.6.13",
