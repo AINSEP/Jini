@@ -1,7 +1,7 @@
 /** Personal assistant runtime preferences in `core.interface`; mirrors the website's
  *  `@jini-ai/cms/settings/site/admin-interface` keys and defaults. Non-UI: a later toggle only renders. */
 import { readBoolean } from '../../../core/ledger-slice.js';
-import { DEFAULT_REPLY_LENGTH, REPLY_LENGTH_OPTIONS, type ReplyLength } from '@jini-ai/core/contracts/agents';
+import { DEFAULT_REPLY_LENGTH, REPLY_LENGTH_OPTIONS, type ReplyLength } from '@jini-ai/core/contracts/agents/reply-length';
 import type { ChatDisplayLedgerPort } from './chat-display-preferences.js';
 import { CHAT_DISPLAY_NAMESPACE } from './chat-display-preferences.js';
 

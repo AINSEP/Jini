@@ -1,3 +1,4 @@
+import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import type { RunMessageRelay } from './message-relay.js';
@@ -5,7 +6,6 @@ import type { MessageAttachmentImage } from '../attachment-content.js';
 import { createCommandPlanner, createProcessTreeDeps } from './runtime-bindings.js';
 import type { AgentRuntimePort, PreparedRunHome } from '../ports/agent-runtime.js';
 import {
-  replyLengthGuidance,
   type ModelCatalogSnapshot,
   type PreparedAgentLogFile, type PreparedPromptFile,
   type RuntimeAgentDef,

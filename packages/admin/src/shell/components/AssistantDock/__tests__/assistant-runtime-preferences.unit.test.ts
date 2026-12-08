@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { REPLY_LENGTH_OPTIONS } from '@jini-ai/core/contracts/agents';
+import { REPLY_LENGTH_OPTIONS } from '@jini-ai/core/contracts/agents/reply-length';
 import {
   DEFAULT_ASSISTANT_RUNTIME_PREFERENCES, PREFER_SUBAGENTS_KEY, REPLY_LENGTH_KEY, USE_CLAUDE_IN_CHROME_KEY, visibleAssistantRuntimePreferences,
   loadAssistantRuntimePreferences, readAssistantRuntimePreferences, saveAssistantRuntimePreferences,

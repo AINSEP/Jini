@@ -259,6 +259,7 @@
       "./net/public-dns-vocabulary": "universal",
       "./contracts/site/export-run": "universal",
       "./contracts/agents/inventory": "universal",
+      "./contracts/agents/reply-length": "universal",
       "./contracts/agents/proxy-provider": "universal",
       "./contracts/agents/proxy-provider-kit": "universal",
       "./tool-metadata/deploy-ops": "universal",
@@ -1600,6 +1601,11 @@
       "types": "./dist/contracts/agents/inventory.d.ts",
       "import": "./dist/contracts/agents/inventory.js",
       "default": "./dist/contracts/agents/inventory.js"
+    },
+    "./contracts/agents/reply-length": {
+      "types": "./dist/contracts/agents/reply-length.d.ts",
+      "import": "./dist/contracts/agents/reply-length.js",
+      "default": "./dist/contracts/agents/reply-length.js"
     },
     "./contracts/agents/proxy-provider": {
       "types": "./dist/contracts/agents/proxy-provider.d.ts",

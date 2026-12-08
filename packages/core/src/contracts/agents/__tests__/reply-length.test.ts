@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { REPLY_LENGTH_OPTIONS, replyLengthGuidance } from '../index.js';
+import { REPLY_LENGTH_OPTIONS, replyLengthGuidance } from '../reply-length.js';
 
 it('gives Short, Normal, and Detailed distinct nonempty instructions', () => {
   const guidance = REPLY_LENGTH_OPTIONS.map(({ value }) => replyLengthGuidance({ replyLength: value }));

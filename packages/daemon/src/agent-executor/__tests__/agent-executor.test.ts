@@ -1,6 +1,6 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { RuntimeLock, RuntimeLockAcquireContext, RuntimeLockHandoffContext } from '@jini-ai/core/contracts/agents';
-import { replyLengthGuidance } from '@jini-ai/core/contracts/agents';
+import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { delegatedResultMarker } from '@jini-ai/protocol';
 import { createDelegatedResultCorrelation, type DelegatedResultCorrelation } from '../../delegated-result-correlation.js';
 import { createNodeCredentialCrypto } from '../../run-credentials.js';

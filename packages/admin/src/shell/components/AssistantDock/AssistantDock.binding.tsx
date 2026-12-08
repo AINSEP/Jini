@@ -27,7 +27,7 @@ import { FolderPathButton } from "./FolderPathButton.js";
 import { dockSettingsMenuSections } from "./dock-header-rules.js";
 import { CHAT_TOOL_CALL_OPTIONS, chatPaneDisplayProps } from "./chat-display-preferences.js";
 import { visibleAssistantRuntimePreferences } from "./assistant-runtime-preferences.js";
-import { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents";
+import { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
 import { SkillInstallConfirmation } from "../../../screens/skills/SkillInstallConfirmation.js";
 import { useAssistantPromptRequests } from "../../lib/assistant-prompt-bus.js";
 

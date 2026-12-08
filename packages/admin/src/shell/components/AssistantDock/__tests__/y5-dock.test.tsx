@@ -15,7 +15,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { subscribeStoredKeyRefresh } from "../hooks/execution-config-refresh.js";
 import { useAssistantTransportSeam } from "../hooks/assistant-transport.hooks.js";
 import { visibleAssistantRuntimePreferences } from "../assistant-runtime-preferences.js";
-import { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents";
+import { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
 import { resolveSkillsAvailable } from "../hooks/composer-files.hooks.js";
 import { FailureSurfaceContext } from "../AgentFailureCard.hooks.js";
 import { DockLeadingAccessory } from "../DockLeadingAccessory.js";

@@ -24,7 +24,8 @@ import type {
 } from '@jini-ai/protocol';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { AcpMcpServerInput, AcpPermissionHandler } from '../ports/agent-runtime-sessions.js';
-import type { PromptAugmenter, ReplyLength } from '@jini-ai/core/contracts/agents';
+import type { PromptAugmenter } from '@jini-ai/core/contracts/agents';
+import type { ReplyLength } from '@jini-ai/core/contracts/agents/reply-length';
 import type { ProcessSnapshot, StartupSpanSink, StopProcessesResult } from '@jini-ai/core/contracts/runtime';
 import type {
    RunByteJournal,
