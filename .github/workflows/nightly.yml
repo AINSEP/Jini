@@ -32,6 +32,10 @@ jobs:
       - run: pnpm -r --no-bail run build
         id: build
 
+      - name: Prepare the standalone plugin catalog
+        if: ${{ steps.build.outcome == 'success' }}
+        run: pnpm --filter @jini-ai/plugin-catalog run generate
+
       - name: typecheck
         run: |
           status=0

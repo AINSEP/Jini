@@ -28,6 +28,24 @@ describe('standalone plugin catalog', () => {
       ...agentPluginPackages.map(row => ({ kind: 'agent', id: row.name }))]));
   });
 
+  it('keeps the provider index and every versioned manifest export on the package version', async () => {
+    const providerRoot = path.join(packagesRoot, 'provider-plugins');
+    const pkg = await readJson(path.join(providerRoot, 'package.json'));
+    const index = await readJson(path.join(providerRoot, 'catalog.json'));
+    const providers = entries.filter(entry => entry.kind === 'provider');
+    expect(index).toEqual(providers.map(({ id }) => ({
+      id, version: pkg.version, path: `plugins/${id}/${pkg.version}`,
+    })));
+    const aliases = Object.entries(pkg.exports as Record<string, unknown>)
+      .filter(([, value]) => typeof value === 'string' && value.endsWith('/jini.plugin.json'));
+    expect(aliases.length).toBeGreaterThan(0);
+    for (const [key, target] of aliases) {
+      const id = key.slice(2);
+      expect(providers.some(provider => provider.id === id)).toBe(true);
+      expect(target, key).toBe(`./plugins/${id}/${pkg.version}/jini.plugin.json`);
+    }
+  });
+
   it.each(entries)('$kind $id matches its real package, publisher, path and contract', async entry => {
     const row = entry.kind === 'agent' ? agentPluginPackages.find(item => item.name === entry.id)! : undefined;
     const packageDir = row ? 'agent-plugins' : 'provider-plugins';
