@@ -7,9 +7,21 @@
  * declarations, `buildNav` and its exports until the paired cutover.
  */
 
+type NavAttributeValue = string | number | boolean;
+
+/** Host metadata for the built-in link. Navigation and event handlers stay shell-owned. */
+export interface AdminNavLinkAttributes {
+  readonly id?: string;
+  readonly className?: string;
+  readonly [name: `data-${string}`]: NavAttributeValue | undefined;
+  readonly [name: `aria-${string}`]: NavAttributeValue | undefined;
+}
+
 /** Sidebar presence. Optional on a panel — absence means routable but not listed. */
 export interface AdminNavEntry {
   readonly label: string;
+  readonly title?: string;
+  readonly linkAttributes?: AdminNavLinkAttributes;
   /** Inner SVG markup for an 18x18 stroked icon (`viewBox="0 0 18 18"`, `stroke="currentColor"`),
    *  matching the convention already used across the reference implementation's `nav.ts`. Optional so a panel can be
    *  listed before anyone has drawn it an icon. */

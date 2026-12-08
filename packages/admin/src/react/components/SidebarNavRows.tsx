@@ -51,12 +51,20 @@ export function NavItemRow({ item, nav, active, href, collapsed, railTooltipProp
   if (nav.renderItem) return <>{nav.renderItem(item, { active, href, collapsed })}</>;
   const soonLabel = nav.soonLabel ?? 'Soon';
   if (item.soon && !item.soonPreviewable) return <DisabledSoonItem item={item} soonLabel={soonLabel} canReorder={canReorder} />;
+  const attributes = item.linkAttributes;
+  const metadata = Object.fromEntries(Object.entries(attributes ?? {}).filter(([name, value]) =>
+    /^(?:aria|data)-[a-z0-9_.:-]+$/.test(name) && name !== 'aria-current' &&
+    (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number')));
+  const hostClass = typeof attributes?.className === 'string' ? ` ${attributes.className}` : '';
   // `soonPreviewable`: same real `<a>` as a shipped row (active state, aria-current,
   // rail tooltip, cmd-click/copy-link all work identically) with the `soon` badge kept
   // alongside the label — the announcement stays honest, but the row is no longer inert.
   return (
     <a
-      className={`cms-item${item.soon ? ' is-soon' : ''}${active ? ' active' : ''}`}
+      {...metadata}
+      className={`cms-item${item.soon ? ' is-soon' : ''}${active ? ' active' : ''}${hostClass}`}
+      id={typeof attributes?.id === 'string' ? attributes.id : undefined}
+      title={item.title}
       // `AdminNavItem.href` is a route path; the base is applied here so the panel
       // manifest never has to know it. A real URL, so cmd-click and "copy link address"
       // behave normally.

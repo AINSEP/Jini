@@ -111,6 +111,28 @@ describe('Sidebar composition', () => {
 });
 
 describe('Sidebar.Nav', () => {
+  it('preserves safe host link attributes without overriding the route or current page', () => {
+    const onClick = vi.fn();
+    const linkAttributes = { id: 'posts-nav', className: 'host-nav', 'data-tour': 'posts',
+      'aria-describedby': 'help', 'aria-current': 'step', href: '/wrong', onClick };
+    const attributed = buildNav({ panels: [{
+      id: 'posts', description: 'Posts', render: null,
+      nav: { label: 'Posts', title: 'Manage posts', linkAttributes },
+    }] });
+    render(<Sidebar activeId="posts"><Sidebar.Nav groups={attributed} /></Sidebar>);
+    const link = screen.getByRole('link', { name: 'Posts' });
+    expect(link).toHaveAttribute('title', 'Manage posts');
+    expect(link).toHaveAttribute('id', 'posts-nav');
+    expect(link).toHaveClass('cms-item', 'active', 'host-nav');
+    expect(link).toHaveAttribute('data-tour', 'posts');
+    expect(link).toHaveAttribute('aria-describedby', 'help');
+    expect(link).toHaveAttribute('href', '/admin/posts');
+    expect(link).toHaveAttribute('aria-current', 'page');
+    link.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    fireEvent.click(link, { ctrlKey: true });
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('renders the groups buildNav produced, ungrouped row first', () => {
     renderSidebar();
     expect(screen.getAllByText('Content')).toHaveLength(1);
