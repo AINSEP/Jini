@@ -91,6 +91,7 @@ export function createMediaFolders({ repo, mintId, now }: { repo: FolderRepo; mi
         const folder = await tx.get({ scope, id });
         if (!folder || folder.revision !== expectedRevision) return invalid('The folder is unavailable or has changed.');
         if (change.kind === 'restore') {
+          if (folder.trashedAt === null) return invalid('Only folders in Trash can be restored.');
           await assertParent({ tx, scope, parentId: folder.parentId });
           return tx.markTrash({ scope, id, actorId, expectedRevision, restore: true });
         }

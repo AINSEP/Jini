@@ -5,7 +5,12 @@ import type { MediaRecord } from '../types.js';
 
 function fixture() {
   const byId = new Map<string, MediaFolder>();
-  const markTrash = vi.fn(async () => { throw new Error('unexpected trash'); });
+  const markTrash = vi.fn(async ({ id, restore }: { id: string; restore: boolean }) => {
+    const folder = byId.get(id)!;
+    const updated = { ...folder, trashedAt: restore ? null : '2026-12-08', revision: folder.revision + '1' };
+    byId.set(id, updated);
+    return updated;
+  });
   const moveItem = vi.fn(async () => ({ id: 'asset', version: 2, folderId: 'one' }) as MediaRecord);
   const repo: FolderRepo = {
     list: async () => ({ items: [], breadcrumb: [], nextCursor: null }),
@@ -53,6 +58,20 @@ it('creates idempotently and refuses cycles, missing parents, and non-empty fold
   await expect(service.change({ scope, id: 'one', expectedRevision: one.revision, actorId: 'actor', change: { kind: 'trash' } })).rejects.toThrow(/empty/i);
   expect(byId.get('one')).toEqual(one);
   expect(markTrash).not.toHaveBeenCalled();
+});
+
+it('restores only a folder that is in Trash', async () => {
+  const { service, markTrash } = fixture();
+  const scope = 'library';
+  const active = await service.create({ scope, id: 'empty', parentId: null, name: 'Empty' });
+  const change = { scope, id: active.id, actorId: 'owner' };
+  await expect(service.change({ ...change, expectedRevision: active.revision, change: { kind: 'restore' } }))
+    .rejects.toThrow('Only folders in Trash can be restored.');
+  expect(markTrash).not.toHaveBeenCalled();
+  const trashed = await service.change({ ...change, expectedRevision: active.revision, change: { kind: 'trash' } });
+  await expect(service.change({ ...change, expectedRevision: trashed.revision, change: { kind: 'restore' } }))
+    .resolves.toMatchObject({ id: active.id, trashedAt: null });
+  expect(markTrash).toHaveBeenLastCalledWith({ ...change, expectedRevision: trashed.revision, restore: true });
 });
 
 it('moves the existing item with its revision and validates the target within the transaction', async () => {
