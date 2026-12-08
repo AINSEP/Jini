@@ -1,0 +1,62 @@
+import { expect, it, vi } from 'vitest';
+import { createMediaFolders, type FolderRepo, type MediaFolder } from '../folders.js';
+import { listMediaPage } from '../list-page.js';
+import type { MediaRecord } from '../types.js';
+
+function fixture() {
+  const byId = new Map<string, MediaFolder>();
+  const markTrash = vi.fn(async () => { throw new Error('unexpected trash'); });
+  const moveItem = vi.fn(async () => ({ id: 'asset', version: 2, folderId: 'one' }) as MediaRecord);
+  const repo: FolderRepo = {
+    list: async () => ({ items: [], breadcrumb: [], nextCursor: null }),
+    listAssets: async () => [],
+    getItem: async ({ scope, id }) => scope === 'library' && id === 'asset'
+      ? { id, folderId: 'one', version: 2, url: '/media/asset' } : null,
+    async get({ id }) { return byId.get(id) ?? null; },
+    async transaction({ work }) { return work({
+      get: repo.get, save: async ({ folder }) => { byId.set(folder.id, folder); return folder; },
+      countChildren: async ({ id }) => id === 'one' ? 1 : 0, markTrash, moveItem,
+    }); },
+  };
+  return { repo, byId, markTrash, moveItem, service: createMediaFolders({ repo, mintId: () => 'new', now: () => '2026-12-08' }) };
+}
+
+it('creates idempotently and refuses cycles, missing parents, and non-empty folder trash', async () => {
+  const { service, byId, markTrash } = fixture();
+  const scope = 'library';
+  const one = await service.create({ scope, id: 'one', parentId: null, name: 'Parent' });
+  expect(await service.create({ scope, id: 'one', parentId: null, name: 'Parent' })).toEqual(one);
+  await service.create({ scope, id: 'two', parentId: 'one', name: 'Child' });
+  await expect(service.change({ scope, id: 'one', expectedRevision: one.revision, actorId: 'actor', change: { kind: 'move', parentId: 'two' } })).rejects.toThrow(/cycle/i);
+  await expect(service.create({ scope, parentId: 'outside', name: 'Invalid' })).rejects.toThrow(/parent/i);
+  await expect(service.change({ scope, id: 'one', expectedRevision: one.revision, actorId: 'actor', change: { kind: 'trash' } })).rejects.toThrow(/empty/i);
+  expect(byId.get('one')).toEqual(one);
+  expect(markTrash).not.toHaveBeenCalled();
+});
+
+it('moves the existing item with its revision and validates the target within the transaction', async () => {
+  const { service, moveItem } = fixture();
+  const scope = 'library';
+  await service.create({ scope, id: 'one', parentId: null, name: 'Parent' });
+  await expect(service.moveItem({ scope, id: 'asset', folderId: 'missing', expectedRevision: '1' })).rejects.toThrow(/parent/i);
+  await expect(service.moveItem({ scope, id: 'asset', folderId: 'one', expectedRevision: '1' })).resolves.toMatchObject({ id: 'asset', folderId: 'one' });
+  expect(moveItem).toHaveBeenCalledExactlyOnceWith({ scope, id: 'asset', folderId: 'one', expectedRevision: '1' });
+  expect(await service.getItem({ scope, id: 'asset' })).toEqual({ id: 'asset', folderId: 'one', version: 2, url: '/media/asset' });
+});
+
+it('delegates bounded folder pages to the host instead of reading the entire library', async () => {
+  const rows = Array.from({ length: 501 }, (_, id) => ({ id: String(id).padStart(3, '0'), createdAt: '2026-12-08' }) as MediaRecord);
+  const list = vi.fn(async () => { throw new Error('unbounded list'); });
+  const listAssets = vi.fn<FolderRepo['listAssets']>(async ({ after, limit }) => rows.filter(row => !after || row.id > after.id).slice(0, limit));
+  let cursor: string | null = null;
+  const seen: string[] = [];
+  do {
+    const page = await listMediaPage({ mediaRepo: { list } as never, workspaceId: 'library', library: false,
+      input: { folderId: 'one', limit: 100, ...(cursor ? { cursor } : {}) } }, { folders: { listAssets } });
+    seen.push(...page.media.map(row => row.id));
+    cursor = page.nextCursor;
+  } while (cursor && seen.length < 600);
+  expect(seen).toEqual(rows.map(row => row.id));
+  expect(list).not.toHaveBeenCalled();
+  expect(listAssets.mock.calls.every(([arg]) => arg.folderId === 'one' && arg.limit === 101)).toBe(true);
+});

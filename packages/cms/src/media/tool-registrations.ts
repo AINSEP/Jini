@@ -47,6 +47,7 @@ import { MediaValidationError, rollbackUploadedMedia, trashMedia, updateMediaMet
 import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort } from "./ports.js";
 import { MediaNotFoundError, MediaVersionConflictError, type MediaRecord } from "./types.js";
 import { parseOptionalMediaVersion } from "./metadata-fields.js";
+import type { FolderRepo } from './folders.js';
 
 const CATALOG_BY_ID = indexCatalogById({ catalog: mediaAgentToolCatalog });
 
@@ -126,6 +127,7 @@ export interface MediaToolDeps {
   maxVideoUploadBytes?: number | undefined;
   /** Optional video transcoder; when present, `media_convert_video` is registered (see convert-video-tool.ts). */
   videoConversion?: VideoConversionToolOptions | undefined;
+  folders?: Pick<FolderRepo, 'get' | 'listAssets'> | undefined;
 }
 
 /**
@@ -154,6 +156,7 @@ function isMediaShapeRejection({ error }: { error: unknown }): boolean {
 
 /** Asset details plus the presentation overrides only ordinary asset tools expose. */
 interface MediaToolView extends MediaToolSummary {
+  folderId?: string | null;
   status: MediaRecord["status"];
   cssClass: string | null;
   htmlAttributes: string | null;
@@ -164,6 +167,7 @@ function toMediaToolView({ record }: { record: MediaRecord }, _optional: Record<
   return {
     ...(record.source.provenance ? { source: record.source.provenance } : {}),
     ...toMediaToolSummary({ record }),
+    ...(record.folderId !== undefined ? { folderId: record.folderId } : {}),
     cssClass: record.cssClass,
     htmlAttributes: record.htmlAttributes,
   };
@@ -194,7 +198,7 @@ function libraryListHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHa
   return async (ctx) => {
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media" });
     const { media, nextCursor } = await listMediaPage({ mediaRepo: routeDeps.mediaRepo, workspaceId: routeDeps.workspaceId,
-      input: requireInputRecord({ input: ctx.input ?? {} }), library: true }, { contentTypes: routeDeps.listContentTypes });
+      input: requireInputRecord({ input: ctx.input ?? {} }), library: true }, { contentTypes: routeDeps.listContentTypes, folders: routeDeps.folders });
     const documents = [];
     for (const row of media) {
       const blob = await routeDeps.assetBlobRepo.findByHash({ workspaceId: routeDeps.workspaceId, sha256: row.source.sha256 });
@@ -202,6 +206,7 @@ function libraryListHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHa
         contentType: documentContentType({ filename: row.originalFilename ?? "" }),
         byteSize: blob ? await routeDeps.blobStore.sizeOf?.({ storageKey: blob.storageKey }) ?? null : null,
         createdAt: row.createdAt, createdBy: row.createdBy ?? null, publicUrl: null,
+        ...(row.folderId !== undefined ? { folderId: row.folderId } : {}),
         ...(row.source.provenance ? { source: row.source.provenance } : {}) });
     }
     return { documents, nextCursor };
@@ -235,7 +240,7 @@ function mediaListHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHand
   return async (ctx) => {
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media" });
     const { media, nextCursor } = await listMediaPage({ mediaRepo: routeDeps.mediaRepo, workspaceId: routeDeps.workspaceId,
-      input: requireInputRecord({ input: ctx.input ?? {} }), library: false }, { contentTypes: routeDeps.listContentTypes });
+      input: requireInputRecord({ input: ctx.input ?? {} }), library: false }, { contentTypes: routeDeps.listContentTypes, folders: routeDeps.folders });
     return { media: await toMediaToolViewsWithPublicUrls(routeDeps, media), nextCursor };
   };
 }
@@ -261,6 +266,15 @@ function mediaUploadHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHa
     const input = requireInputRecord({ input: ctx.input });
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.upload" }, { entityType: "media" });
     return withSchemaOnRejection({ toolId: "media_upload_asset", catalog: CATALOG_BY_ID, isShapeRejection: isMediaShapeRejection, fn: async () => {
+      const { folderId } = input;
+      if (folderId !== undefined) {
+        if (!routeDeps.folders) throw new ToolInputError({ message: 'This library does not support folders.' });
+        if (folderId !== null) {
+          if (typeof folderId !== 'string' || !folderId) throw new ToolInputError({ message: 'Invalid folder ID.' });
+          const folder = await routeDeps.folders.get({ scope: routeDeps.workspaceId, id: folderId });
+          if (!folder || folder.trashedAt !== null) throw new ToolInputError({ message: 'The folder is unavailable.' });
+        }
+      }
       // Node's base64 decoder never throws for a string: it skips characters outside the alphabet
       // and stops at padding, so an invalid payload decodes to fewer bytes, which the upload
       // validator below then judges (empty/unsniffable bytes are refused there).
@@ -277,7 +291,7 @@ function mediaUploadHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHa
       };
       const { media, descriptionCapture } = await uploadMedia({
         deps: mediaWriteDeps,
-        input: mediaUploadInput({ routeDeps, input, bytes, ctx }),
+        input: { ...mediaUploadInput({ routeDeps, input, bytes, ctx }), ...(folderId !== undefined ? { folderId } : {}) },
       }, { maxUploadBytes: routeDeps.maxUploadBytes, maxVideoUploadBytes: routeDeps.maxVideoUploadBytes, signal: ctx.signal });
       if (routeDeps.recordUploadContentType) {
         try {
@@ -351,7 +365,9 @@ function mediaTrashHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHan
   };
 }
 
-export function buildMediaRegistrations(required: Omit<MediaToolDeps, "resolvePublicUrls" | "recordUploadContentType" | "maxUploadBytes" | "maxVideoUploadBytes" | "listContentTypes" | "videoConversion">, optional: Pick<MediaToolDeps, "resolvePublicUrls" | "recordUploadContentType" | "maxUploadBytes" | "maxVideoUploadBytes" | "listContentTypes" | "videoConversion"> = {}): ToolRegistration[] {
+type OptionalMediaBindings = 'resolvePublicUrls' | 'recordUploadContentType' | 'maxUploadBytes' | 'maxVideoUploadBytes' | 'listContentTypes' | 'videoConversion' | 'folders';
+
+export function buildMediaRegistrations(required: Omit<MediaToolDeps, OptionalMediaBindings>, optional: Pick<MediaToolDeps, OptionalMediaBindings> = {}): ToolRegistration[] {
   const routeDeps: MediaToolDeps = {
     createHash: required.createHash,
     authorize: required.authorize,

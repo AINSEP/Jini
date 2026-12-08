@@ -76,6 +76,7 @@ const MEDIA_ID_SCHEMA = {
  * an existing asset (there is no dedicated get-by-id admin route to wrap instead).
  */
 const listProperties = {
+  folderId: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'null' }], description: 'Optional folder ID. Null means root.' },
   query: { type: 'string', maxLength: 1000, description: 'Case-insensitive substring of name, title, alt or description.' },
   kind: { type: 'string', enum: ['media', 'image', 'video', 'audio', 'document', 'other'], description: 'Asset family. Library always stays private documents only.' },
   limit: { type: 'integer', minimum: 1, maximum: 100, default: 50, description: 'Page size; default 50, maximum 100.' },
@@ -127,6 +128,7 @@ export const mediaAgentToolCatalog: AgentToolDefinition[] = [
       required: ["filename", "contentType", "dataBase64"],
       properties: {
         filename: { type: "string", minLength: 1, description: "Original filename. Its extension-stripped stem becomes the asset's initial title." },
+        folderId: listProperties.folderId,
         contentType: {
           type: "string",
           enum: [...DEFAULT_ALLOWED_MIME_TYPES],

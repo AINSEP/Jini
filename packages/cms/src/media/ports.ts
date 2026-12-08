@@ -35,6 +35,7 @@ export interface MediaRepoPort {
    *  rationale. Mirrors `AssetBlobRepoPort.findByHash`'s shape: one indexed field, one row or `null`. */
   findBySlug(required: { workspaceId: UUID; slug: string }): Promise<MediaRecord | null>;
   list(required: { workspaceId: UUID }): Promise<MediaRecord[]>;
+  /** Folder-enabled hosts must reject unavailable or cross-scope folder IDs atomically with save. */
   save(record: MediaRecord): Promise<void>;
   /** Hard delete — called by `purgeMedia` after the trash guard passes, and by
    *  `rollbackUploadedMedia` as an unconditional compensating rollback for a failed upload. */
