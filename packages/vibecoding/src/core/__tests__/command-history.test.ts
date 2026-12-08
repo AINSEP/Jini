@@ -86,6 +86,41 @@ describe('durable command history', () => {
     await expect(history.apply({ ...checkpoint, direction: 'undo', expectedRevision: before.revision })).resolves.toEqual({ status: 'stale' });
   });
 
+  it('returns stale for a late receipt from a checkpoint before the current head', async () => {
+    const { ports } = fixture();
+    const history = createCommandHistory(ports);
+    await history.record({ ...checkpoint, step: first });
+    await history.record({ ...checkpoint, checkpointId: 'turn-2', step: second });
+    await expect(history.record({ ...checkpoint, step: { ...first, id: 'late' } })).resolves.toEqual({ status: 'stale' });
+    expect((await history.list({ scope: checkpoint.scope })).items.map(({ id }) => id)).toEqual(['turn-2', 'turn-1']);
+  });
+
+  it('keeps step identity and record ordering after trimming and reloading history', async () => {
+    const { ports } = fixture();
+    const history = createCommandHistory(ports, { limit: 1 });
+    await history.record({ ...checkpoint, step: first });
+    await history.record({ ...checkpoint, checkpointId: 'turn-2', step: second });
+    const undo = await history.preview({ scope: checkpoint.scope, direction: 'undo' });
+    await history.apply({ ...checkpoint, checkpointId: 'turn-2', direction: 'undo', expectedRevision: undo.revision });
+    const redo = await history.preview({ scope: checkpoint.scope, direction: 'redo' });
+    await history.apply({ ...checkpoint, checkpointId: 'turn-2', direction: 'redo', expectedRevision: redo.revision });
+    const reloaded = createCommandHistory(ports, { limit: 1 });
+    expect((await reloaded.list({ scope: checkpoint.scope })).items.map(({ id }) => id)).toEqual(['turn-2']);
+    await expect(reloaded.record({ ...checkpoint, checkpointId: 'different-turn', step: first })).resolves.toEqual({ status: 'duplicate' });
+    await expect(reloaded.record({ ...checkpoint, step: { ...first, id: 'late' } })).resolves.toEqual({ status: 'stale' });
+    expect((await reloaded.list({ scope: checkpoint.scope })).items.map(({ id }) => id)).toEqual(['turn-2']);
+  });
+
+  it('does not reaccept a discarded redo step on a new branch', async () => {
+    const { ports } = fixture();
+    const history = createCommandHistory(ports);
+    await history.record({ ...checkpoint, step: first });
+    const preview = await history.preview({ scope: checkpoint.scope, direction: 'undo' });
+    await history.apply({ ...checkpoint, direction: 'undo', expectedRevision: preview.revision });
+    await history.record({ ...checkpoint, checkpointId: 'turn-2', step: second });
+    await expect(history.record({ ...checkpoint, step: first })).resolves.toEqual({ status: 'duplicate' });
+  });
+
   it('publishes matching read registrations and preserves the required write authorization', () => {
     const { ports } = fixture();
     const policy = { authorize: vi.fn(() => 'deny' as const) };

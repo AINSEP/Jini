@@ -5,7 +5,12 @@ import { DEFAULT_HISTORY_LIMIT } from './history.js';
 type Direction = 'undo' | 'redo';
 type Reversible = Extract<CommandHistoryStep, { undo: unknown }>;
 interface Checkpoint { readonly id: string; readonly steps: readonly CommandHistoryStep[] }
-interface Stacks { readonly past: readonly Checkpoint[]; readonly future: readonly Checkpoint[] }
+interface Stacks {
+  readonly past: readonly Checkpoint[];
+  readonly future: readonly Checkpoint[];
+  /** Persist discarded identities with the stacks. Retention limits replay data, not deduplication. */
+  readonly retiredCheckpoints?: readonly { readonly id: string; readonly stepIds: readonly string[] }[];
+}
 export interface CommandHistoryState extends Stacks { readonly revision: string }
 interface Replay {
   readonly scope: string;
@@ -55,24 +60,31 @@ function stack(state: Stacks, direction: Direction): readonly Checkpoint[] {
 }
 
 function moveHead(state: Stacks, checkpoint: Checkpoint, direction: Direction): Stacks {
+  const history = state.retiredCheckpoints ? { retiredCheckpoints: state.retiredCheckpoints } : {};
   return direction === 'undo'
-    ? { past: state.past.slice(0, -1), future: [...state.future, checkpoint] }
-    : { past: [...state.past, checkpoint], future: state.future.slice(0, -1) };
+    ? { ...history, past: state.past.slice(0, -1), future: [...state.future, checkpoint] }
+    : { ...history, past: [...state.past, checkpoint], future: state.future.slice(0, -1) };
 }
 
 /** The durable counterpart to the editor's in-memory edit history. Receipts contain data, never executable closures. */
 export function createCommandHistory({ store, replay }: CommandHistoryPorts, { limit = DEFAULT_HISTORY_LIMIT }: { limit?: number } = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('History retention must be a positive integer.');
   const record: CommandHistoryRecorder['record'] = async ({ scope, checkpointId, step }) => {
-    const { past, future, revision } = await store.get({ scope });
-    if ([...past, ...future].some(entry => entry.steps.some(prior => prior.id === step.id))) return { status: 'duplicate' };
+    const { past, future, revision, retiredCheckpoints = [] } = await store.get({ scope });
+    const active = [...past, ...future];
+    if (retiredCheckpoints.some(entry => entry.stepIds.includes(step.id))
+      || active.some(entry => entry.steps.some(prior => prior.id === step.id))) return { status: 'duplicate' };
     const head = past.at(-1);
     // Turns must close in commit order. Never let a late receipt rewrite an old checkpoint.
-    if (head?.id !== checkpointId && [...past, ...future].some(entry => entry.id === checkpointId)) return { status: 'stale' };
+    if (head?.id !== checkpointId && (active.some(entry => entry.id === checkpointId)
+      || retiredCheckpoints.some(entry => entry.id === checkpointId))) return { status: 'stale' };
     const nextPast = head?.id === checkpointId
       ? [...past.slice(0, -1), { id: checkpointId, steps: [...head.steps, step] }]
       : [...past, { id: checkpointId, steps: [step] }];
-    return { status: await store.save({ scope, expectedRevision: revision, history: { past: nextPast.slice(-limit), future: [] } })
+    const retired = [...retiredCheckpoints, ...[...nextPast.slice(0, -limit), ...future]
+      .map(entry => ({ id: entry.id, stepIds: entry.steps.map(step => step.id) }))];
+    const history = { past: nextPast.slice(-limit), future: [], ...(retired.length ? { retiredCheckpoints: retired } : {}) };
+    return { status: await store.save({ scope, expectedRevision: revision, history })
       ? 'recorded' : 'stale' };
   };
 
