@@ -244,6 +244,46 @@ describe("AG-UI parked approvals", () => {
 const wireInterrupt = (runId: string, exchangeId = "exchange") => ({ type: "RUN_FINISHED", threadId: "thread", runId,
   outcome: { type: "interrupt", interrupts: [{ id: "pause", reason: "confirmation", metadata: { exchangeId } }] } });
 
+it("keeps only a bounded window of retired exchanges and settles each turn once", async () => {
+  const resume = vi.fn(async () => { throw Object.assign(new Error("request expired"), { status: 400 }); });
+  const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
+  const approvals = createAgUiApprovalRelay({ ports: { resume, isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  const count = 320;
+  const retained = 256;
+  for (let index = 0; index < count; index++) {
+    const runId = `run-${index}`;
+    const exchangeId = `exchange-${index}`;
+    const input = { threadId: "thread", runId } as RunAgentInput;
+    const segment = approvals.beginTurn({
+      threadId: input.threadId, segmentRunId: runId, signal: new AbortController().signal, handlers,
+    });
+    approvals.confirmStart({ segmentRunId: runId, runId });
+    approvals.observe({ threadId: input.threadId, input, event: wireInterrupt(runId, exchangeId) });
+    segment.onDone([]);
+
+    if (index % 2 === 0) expect(await approvals.answer({ exchangeId, allow: true })).toBe(false);
+    approvals.release({ runId });
+    segment.onDone([]);
+  }
+  expect(handlers.onDone).toHaveBeenCalledTimes(count);
+  expect(handlers.onError).toHaveBeenCalledTimes(count / 2);
+
+  const fallback = vi.fn(async () => ({ content: [{ type: "text" as const, text: "fallback" }] }));
+  const route = routeApprovalToolCall({ approvals, fallback, copy: { sent: "Sent", notSent: "Not sent" } });
+  for (let index = count - retained; index < count; index++) {
+    const call = { name: "approval", arguments: { __exchangeId: `exchange-${index}`, decision: "confirm" } };
+    expect(await route(call)).toEqual({ isError: true, content: [{ type: "text", text: index % 2 === 0 ? "Expired" : "Unsent" }] });
+  }
+  expect(fallback).not.toHaveBeenCalled();
+  // Probe every older ID through the public routing behavior, without exposing the map.
+  for (let index = 0; index < count - retained; index++) {
+    await route({ name: "approval", arguments: { __exchangeId: `exchange-${index}`, decision: "confirm" } });
+  }
+  expect(fallback).toHaveBeenCalledTimes(count - retained);
+  expect(resume).toHaveBeenCalledTimes(count / 2);
+  expect(handlers.onDone).toHaveBeenCalledTimes(count);
+});
+
 function composed(durableLocalCli?: AgUiDurableLocalCliBinding) {
   const inputs: RunAgentInput[] = [];
   const observers: Parameters<ReturnType<AgUiClient["run"]>["subscribe"]>[0][] = [];

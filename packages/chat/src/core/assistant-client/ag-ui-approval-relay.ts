@@ -9,6 +9,7 @@ import { hasApprovalCardMarker, type ApprovalCardAnswer } from "../ag-ui/approva
 
 type Empty = Record<string, never>;
 const EXCHANGE_ID_PARAM = "__exchangeId";
+const MAX_RETIRED_EXCHANGES = 256;
 
 export interface AgUiApprovalPoster {
   answersExchange(required: { exchangeId: string }, optional?: Empty): boolean;
@@ -172,14 +173,24 @@ function durable(state: RelayState, turn: LogicalTurn): boolean {
   return turn.canonicalRunId !== undefined && state.ports.isAccepted({ runId: turn.canonicalRunId }, {});
 }
 
+/** Keep a recent refusal window without retaining all the exchanges a relay has ever seen. */
+function retireExchange(state: RelayState, exchangeId: string, reason: string): void {
+  state.exchanges.delete(exchangeId);
+  const recent = state.retiredExchanges;
+  recent.set(exchangeId, reason);
+  if (recent.size > MAX_RETIRED_EXCHANGES) {
+    const oldest = recent.keys().next().value;
+    if (oldest !== undefined) recent.delete(oldest);
+  }
+}
+
 function forgetTurn(state: RelayState, turn: LogicalTurn): void {
   turn.cleanup();
   if (state.turns.get(turn.threadId) === turn) state.turns.delete(turn.threadId);
   for (const id of turn.runIds) if (state.runs.get(id) === turn) state.runs.delete(id);
   for (const id of turn.exchangeIds) {
     if (state.exchanges.get(id)?.turn !== turn) continue;
-    state.exchanges.delete(id);
-    state.retiredExchanges.set(id, state.ports.copy.unsent);
+    retireExchange(state, id, state.ports.copy.unsent);
   }
   turn.runIds.clear();
   turn.exchangeIds.clear();
@@ -225,8 +236,7 @@ const DURABLE_RESUME_SINK: RunHandlers = { onEvent: () => {}, onError: () => {},
 
 function expireResume(state: RelayState, turn: LogicalTurn, parked: ParkedInterrupt): void {
   turn.pending = undefined;
-  state.exchanges.delete(parked.exchangeId);
-  state.retiredExchanges.set(parked.exchangeId, state.ports.copy.expired);
+  retireExchange(state, parked.exchangeId, state.ports.copy.expired);
   turn.handlers.onError(new Error(state.ports.copy.expired));
   if (turn.heldDone) settleTurn(state, turn, []);
 }
