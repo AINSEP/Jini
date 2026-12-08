@@ -64,7 +64,18 @@ it('registers paired chart writes and reads with host authorization', () => {
   const policy = { authorize: vi.fn(() => 'deny' as const) };
   const registrations = createSavedChartToolRegistrations({ charts: fixture(), policy });
   expect(registrations.map(({ descriptor }) => [descriptor.id, descriptor.readOnly])).toEqual([
-    ['chart.list', true], ['chart.get', true], ['chart.save', false], ['chart.change', false],
+    ['chart.list', true], ['chart.get', true], ['chart.open', true], ['chart.save', false], ['chart.change', false],
   ]);
   expect(registrations.every(tool => tool.policy === policy)).toBe(true);
+});
+
+it('opens the stored data via existing component IDs and does not render a trashed chart', async () => {
+  const charts = fixture();
+  const scope = 'library';
+  const saved = await charts.save({ scope, title: 'Table', snapshot: { kind: 'table', columns: [{ key: 'n', label: 'Count' }], rows: [{ n: 2 }] } });
+  expect(await charts.open({ scope, id: saved.id })).toEqual({ id: saved.id, title: 'Table', component: 'native.data-table', props: {
+    columns: [{ key: 'n', label: 'Count' }], rows: [{ n: 2 }],
+  } });
+  await charts.change({ scope, id: saved.id, expectedRevision: saved.revision, change: { kind: 'trash' } });
+  expect(await charts.open({ scope, id: saved.id })).toBeNull();
 });

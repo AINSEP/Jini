@@ -99,6 +99,14 @@ export function createSavedCharts({ store, parseChart, mintId, now }: {
       return store.list({ ...input, limit });
     },
     get(input: ChartKey) { return store.get(input); },
+    async open(input: ChartKey) {
+      const chart = await store.get(input);
+      if (!chart || chart.trashed) return null;
+      const { id, title, snapshot } = chart;
+      return snapshot.kind === 'chart'
+        ? { id, title, component: 'chart.spec' as const, props: { spec: snapshot.spec } }
+        : { id, title, component: 'native.data-table' as const, props: { columns: snapshot.columns, rows: snapshot.rows } };
+    },
     change(input: ChartKey & { expectedRevision: string; change: ChartChange }, mutation?: ChartMutation) {
       const { change } = input;
       const clean = change.kind === 'rename' ? { ...change, title: text(change.title, 'chart title') }
@@ -136,8 +144,10 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
         scope, ...folder(args.folderId), ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
         ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
       })),
-    make('chart.get', 'Open a chart or table by reading its saved visualization snapshot.', true,
+    make('chart.get', 'Read the saved chart or table record.', true,
       { id: str }, ['id'], (args, scope) => charts.get({ scope, id: text(args.id, 'id') })),
+    make('chart.open', 'Open saved data in the existing chart or table renderer.', true,
+      { id: str }, ['id'], (args, scope) => charts.open({ scope, id: text(args.id, 'id') })),
     make('chart.save', 'Save a chart spec with data or a data-only table.', false,
       { title: str, folderId: nullable, snapshot: { type: 'object', properties: {
         kind: { enum: ['chart', 'table'] }, spec: { type: 'object' }, columns: { type: 'array' }, rows: { type: 'array' },
