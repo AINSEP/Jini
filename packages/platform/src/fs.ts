@@ -9,6 +9,7 @@
  * runtime surface.
  */
 import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import { copyFile, link, mkdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -64,9 +65,21 @@ function destinationExistsError(destinationPath: string): NodeJS.ErrnoException 
   return error;
 }
 
+async function publishNewFile(tempPath: string, destination: string): Promise<void> {
+  try {
+    await link(tempPath, destination);
+  } catch (error) {
+    const code = errorCode(error);
+    if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EXDEV") throw error;
+    // Exclusive creation still protects a competing writer, but readers may see a partial copy.
+    await copyFile(tempPath, destination, constants.COPYFILE_EXCL);
+  }
+}
+
 /**
- * Copy a file atomically by writing to a unique temp file in the destination
- * directory and publishing it atomically, creating parent directories as needed.
+ * Stage a file beside the destination and publish via rename or hard link, creating
+ * parent directories as needed. When linking is unavailable, a create-only copy
+ * remains exclusive but may be visible while bytes are being copied.
  * Refuses to clobber an existing destination unless `overwrite` is set; a same-
  * path copy is a no-op that reports the existing size.
  *
@@ -109,7 +122,7 @@ export async function atomicCopyFile(
     else {
       // The early stat is advisory. Publishing by link wins or fails atomically, even
       // if another writer creates the destination while this copy is being staged.
-      await link(tempPath, destination);
+      await publishNewFile(tempPath, destination);
       await rm(tempPath, { force: true }).catch(() => undefined);
     }
     return { bytesCopied: copied.size, replaced: existing != null };
