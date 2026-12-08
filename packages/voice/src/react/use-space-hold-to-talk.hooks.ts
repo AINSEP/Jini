@@ -4,7 +4,9 @@
  * slot exposes no direct ref to the textarea. Hosts with different markup can supply a resolver.
  *
  * Reading textarea.value rather than a mirrored draft is deliberate: the emptiness gate then
- * agrees with what the operator is looking at.
+ * agrees with what the operator is looking at. A draft that already contains only whitespace
+ * is still a draft and cannot arm a hold. The first Space on an empty draft is allowed to type
+ * normally while its hold is armed.
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "../core/space-hold-config.js";
