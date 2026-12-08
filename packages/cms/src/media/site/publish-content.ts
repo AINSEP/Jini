@@ -101,14 +101,15 @@ export class MediaApplyConflictError extends PublishContentApplyRowError {
   }
 }
 
-/** Every field travels, because `importMediaEntity` spreads the packed state into the destination row.
- *  The dispositions document intent only: the hash is `legacyHashState`'s. */
+/** Classify every field explicitly. Host-local metadata is not packed.
+ *  The content hash is computed separately by `legacyHashState`. */
 const MEDIA_FIELDS: Record<keyof MediaRecord, FieldDisposition> = {
   id: "provenance",
   kind: "local",
   originalFilename: "local",
   createdBy: "provenance",
   workspaceId: "provenance",
+  folderId: "local",
   title: "transferred",
   slug: "transferred",
   alt: "transferred",
@@ -203,6 +204,8 @@ const writePublishedMedia: Parameters<typeof createRepoPublishHandler<MediaRecor
       await assertPublishableMedia({ ports, workspaceId, state, existing });
       const { repo: mediaRepo, assetBlobRepo, blobStore, contentTypeStore } = ports;
       const record = state as unknown as MediaRecord; // this handler's own pack() produced it
+      const { folderId: _incomingFolder, ...publishedRecord } = record;
+      const destinationFolderId = existing?.folderId;
       // Same shape check as `validate`, again here: apply must not trust that precheck ran.
       const sha256 = record.source?.sha256;
       if (sha256 && !ports.sha256.isValidSha256Hex({ value: sha256 })) throw new MediaApplyBlockedError({ code: "blocked:precondition", message: `media '${id}' cannot be applied — malformed source sha256 '${sha256}'` });
@@ -212,7 +215,7 @@ const writePublishedMedia: Parameters<typeof createRepoPublishHandler<MediaRecor
           sha256: ports.sha256, outwardErrorMessage: ({ error }) => error.message, ...ports.uploadCaps },
         input: {
           workspaceId,
-          record,
+          record: destinationFolderId === undefined ? publishedRecord : { ...publishedRecord, folderId: destinationFolderId },
           bytes,
           // Only a brand-new blob row takes the importing operator; an existing one is never re-stamped.
           blobCreatedByPrincipal: principalId,
@@ -262,7 +265,7 @@ export const contributeMediaPublish = (required: { createRepoPublishHandler: typ
     // Packed exactly as the row holds it: an absent field stays absent rather than becoming `null`.
     omitWhenAbsent: Object.keys(MEDIA_FIELDS),
     legacyHashState: ({ row }, _optional = {}) => {
-      const { createdBy: _creator, kind: _kind, originalFilename: _filename, ...legacyState } = row;
+      const { createdBy: _creator, kind: _kind, originalFilename: _filename, folderId: _folder, ...legacyState } = row;
       return legacyState;
     },
     requiredBlobs: ({ row }, _optional = {}) => [row.source.sha256],
