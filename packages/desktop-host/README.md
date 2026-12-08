@@ -165,6 +165,9 @@ Window navigation, guest admission and remembered bounds have one implementation
 except `./shell/find-menu`, which only adapts Electron's positional window shape to `./electron/usability`'s Find menu.
 `./shell/guest-navigation` builds on the same navigation-policy API.
 
+Third-party pages and sign-ins open in the system default browser via `openExternal`, never in
+an embedded app window or webview.
+
 - **Needs injected:** `openExternal`, the app origin or renderer file URL, an `isSupervisedGuestUrl` /
   `isAllowedSource` predicate, the guest `preloadPath`, and for bounds a `BoundsStorePort`
   (`read`/`write` keyed by path), the bounds file name and a `joinPath`.

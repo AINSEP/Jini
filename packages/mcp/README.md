@@ -55,6 +55,9 @@ the stock daemon behavior, including any publication the daemon host has already
 
 ### Run-scoped browser bridge tools
 
+On desktop, open third-party pages and sign-ins in the system default browser, never in an
+embedded app window. The host owns this handoff.
+
 Call `bindBrowserBridgeTools` with an already-connected `McpSessionPort`, the host's
 `createToolExecutor`, and the normal federation configuration and permissions. Pass existing
 native ids for collision checks. Return `binding.prepareRun({}, { signal })` from the owning

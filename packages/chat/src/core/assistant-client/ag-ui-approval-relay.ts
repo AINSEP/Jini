@@ -9,6 +9,7 @@ import { hasApprovalCardMarker, type ApprovalCardAnswer } from "../ag-ui/approva
 
 type Empty = Record<string, never>;
 const EXCHANGE_ID_PARAM = "__exchangeId";
+const MAX_RETIRED_EXCHANGES = 256;
 
 export interface AgUiApprovalPoster {
   answersExchange(required: { exchangeId: string }, optional?: Empty): boolean;
@@ -118,10 +119,16 @@ export function createAgUiAnswerOnce<Choice, Result>(
   } };
 }
 
+type ApprovalOutcome = { sent: true } | { sent: false; reason: string; retryable?: true };
+type AnswerWithOutcome = (required: { exchangeId: string; allow: boolean }) => Promise<ApprovalOutcome> | undefined;
+// Keep card-specific outcomes private while preserving the host-facing boolean poster contract.
+const detailedAnswers = new WeakMap<AgUiApprovalPoster, AnswerWithOutcome>();
+
 interface ParkedInterrupt {
+  readonly exchangeId: string;
   readonly interruptId: string;
   readonly parentRunId: string;
-  readonly answer: AnswerOnce<boolean, boolean>;
+  answer: AnswerOnce<boolean, ApprovalOutcome>;
   claimed: boolean;
 }
 
@@ -141,7 +148,6 @@ interface LogicalTurn {
   resumeRunId?: string;
   settled: boolean;
   stopped: boolean;
-  refused: boolean;
 }
 
 interface RelayState {
@@ -149,27 +155,43 @@ interface RelayState {
   turns: Map<string, LogicalTurn>;
   runs: Map<string, LogicalTurn>;
   exchanges: Map<string, { turn: LogicalTurn; parked: ParkedInterrupt }>;
+  /** Remember only the ID and public copy, never a turn or claim, after an answer right is gone. */
+  retiredExchanges: Map<string, string>;
 }
 
-function plainResumeFailure(error: unknown, copy: AgUiApprovalRelayPorts["copy"]): Error {
+function isExpiredResume(error: unknown): boolean {
   const visited = new Set<Error>();
   for (let current = error; current instanceof Error && !visited.has(current); current = current.cause) {
     visited.add(current);
     const status = (current as { status?: unknown }).status;
-    if (status === 400 || /\bHTTP 400\b/.test(current.message)) return new Error(copy.expired);
+    if (status === 400 || /\bHTTP 400\b/.test(current.message)) return true;
   }
-  return new Error(copy.unsent);
+  return false;
 }
 
 function durable(state: RelayState, turn: LogicalTurn): boolean {
   return turn.canonicalRunId !== undefined && state.ports.isAccepted({ runId: turn.canonicalRunId }, {});
 }
 
+/** Keep a recent refusal window without retaining all the exchanges a relay has ever seen. */
+function retireExchange(state: RelayState, exchangeId: string, reason: string): void {
+  state.exchanges.delete(exchangeId);
+  const recent = state.retiredExchanges;
+  recent.set(exchangeId, reason);
+  if (recent.size > MAX_RETIRED_EXCHANGES) {
+    const oldest = recent.keys().next().value;
+    if (oldest !== undefined) recent.delete(oldest);
+  }
+}
+
 function forgetTurn(state: RelayState, turn: LogicalTurn): void {
   turn.cleanup();
   if (state.turns.get(turn.threadId) === turn) state.turns.delete(turn.threadId);
   for (const id of turn.runIds) if (state.runs.get(id) === turn) state.runs.delete(id);
-  for (const id of turn.exchangeIds) if (state.exchanges.get(id)?.turn === turn) state.exchanges.delete(id);
+  for (const id of turn.exchangeIds) {
+    if (state.exchanges.get(id)?.turn !== turn) continue;
+    retireExchange(state, id, state.ports.copy.unsent);
+  }
   turn.runIds.clear();
   turn.exchangeIds.clear();
   turn.pending = undefined;
@@ -212,16 +234,29 @@ function segmentHandlers(state: RelayState, turn: LogicalTurn): RunHandlers {
 
 const DURABLE_RESUME_SINK: RunHandlers = { onEvent: () => {}, onError: () => {}, onDone: () => {} };
 
-function refuseResume(state: RelayState, turn: LogicalTurn, parked: ParkedInterrupt, error: unknown): void {
-  if (turn.stopped || turn.settled || turn.refused) return;
-  if (turn.pending === parked) turn.pending = undefined;
-  turn.refused = true;
-  turn.handlers.onError(plainResumeFailure(error, state.ports.copy));
+function expireResume(state: RelayState, turn: LogicalTurn, parked: ParkedInterrupt): void {
+  turn.pending = undefined;
+  retireExchange(state, parked.exchangeId, state.ports.copy.expired);
+  turn.handlers.onError(new Error(state.ports.copy.expired));
   if (turn.heldDone) settleTurn(state, turn, []);
 }
 
-async function resumeParked(state: RelayState, turn: LogicalTurn, parked: ParkedInterrupt, allow: boolean): Promise<boolean> {
-  if (turn.stopped || turn.settled) return false;
+function restoreParkedSegment(
+  state: RelayState, turn: LogicalTurn, prior: { segmentRunId: string; resumeRunId: string | undefined },
+): void {
+  if (turn.segmentRunId !== prior.segmentRunId) {
+    if (state.runs.get(turn.segmentRunId) === turn) state.runs.delete(turn.segmentRunId);
+    turn.runIds.delete(turn.segmentRunId);
+    turn.segmentRunId = prior.segmentRunId;
+  }
+  if (prior.resumeRunId === undefined) delete turn.resumeRunId;
+  else turn.resumeRunId = prior.resumeRunId;
+}
+
+async function resumeParked(state: RelayState, turn: LogicalTurn, parked: ParkedInterrupt, allow: boolean): Promise<ApprovalOutcome> {
+  const unsent = { sent: false, reason: state.ports.copy.unsent } as const;
+  if (turn.stopped || turn.settled || turn.pending !== parked) return unsent;
+  const prior = { segmentRunId: turn.segmentRunId, resumeRunId: turn.resumeRunId };
   parked.claimed = true;
   try {
     const started = await state.ports.resume({
@@ -229,13 +264,29 @@ async function resumeParked(state: RelayState, turn: LogicalTurn, parked: Parked
       handlers: durable(state, turn) ? DURABLE_RESUME_SINK : segmentHandlers(state, turn),
       threadId: turn.threadId, parentRunId: parked.parentRunId, resume: [resumeEntry(parked.interruptId, allow ? "allow" : "deny")],
     }, {});
-    if (turn.stopped) return false;
+    if (turn.stopped) return unsent;
     if (!turn.settled && turn.pending === parked) turn.resumeRunId = started.runId;
-    return true;
+    return { sent: true };
   } catch (error) {
-    refuseResume(state, turn, parked, error);
-    return false;
+    parked.claimed = false;
+    if (turn.stopped || turn.settled || turn.pending !== parked) return unsent;
+    restoreParkedSegment(state, turn, prior);
+    if (isExpiredResume(error)) {
+      expireResume(state, turn, parked);
+      return { sent: false, reason: state.ports.copy.expired };
+    }
+    // The card owns this failure. The logical turn and its answer right remain open for retry.
+    return { ...unsent, retryable: true };
   }
+}
+
+function parkedAnswer(state: RelayState, turn: LogicalTurn, readParked: () => ParkedInterrupt): AnswerOnce<boolean, ApprovalOutcome> {
+  return createAgUiAnswerOnce({ submit: async ({ choice }) => {
+    const parked = readParked();
+    const outcome = await resumeParked(state, turn, parked, choice);
+    if (!outcome.sent && outcome.retryable) parked.answer = parkedAnswer(state, turn, readParked);
+    return outcome;
+  } });
 }
 
 function rememberRun(state: RelayState, turn: LogicalTurn, runId: string): void {
@@ -254,7 +305,9 @@ function observedInterrupt(turn: LogicalTurn, event: unknown, input: RunAgentInp
 function observeTurn(state: RelayState, turn: LogicalTurn, event: unknown, input: RunAgentInput): void {
   if (turn.segmentRunId !== input.runId || !turn.canonicalRunId) return;
   const pending = turn.pending;
-  if (pending?.claimed && input.parentRunId === pending.parentRunId) turn.pending = undefined;
+  // A pre-start RUN_ERROR does not take ownership of the paused turn.
+  if (pending?.claimed && input.parentRunId === pending.parentRunId
+      && (event as { type?: unknown } | null)?.type !== EventType.RUN_ERROR) turn.pending = undefined;
   const interrupt = observedInterrupt(turn, event, input);
   if (interrupt) parkInterrupt(state, turn, interrupt);
 }
@@ -262,9 +315,10 @@ function observeTurn(state: RelayState, turn: LogicalTurn, event: unknown, input
 function parkInterrupt(
   state: RelayState, turn: LogicalTurn, interrupt: AgUiConfirmationInterrupt & { exchangeId: string },
 ): void {
-  if (state.exchanges.has(interrupt.exchangeId)) return;
-  const parked: ParkedInterrupt = { interruptId: interrupt.interruptId, parentRunId: interrupt.parentRunId, claimed: false,
-    answer: createAgUiAnswerOnce<boolean, boolean>({ submit: ({ choice }) => resumeParked(state, turn, parked, choice) }) };
+  if (state.exchanges.has(interrupt.exchangeId) || state.retiredExchanges.has(interrupt.exchangeId)) return;
+  const answer = parkedAnswer(state, turn, () => parked);
+  const parked: ParkedInterrupt = { exchangeId: interrupt.exchangeId, interruptId: interrupt.interruptId,
+    parentRunId: interrupt.parentRunId, claimed: false, answer };
   turn.pending = parked;
   turn.exchangeIds.add(interrupt.exchangeId);
   state.exchanges.set(interrupt.exchangeId, { turn, parked });
@@ -286,7 +340,7 @@ function beginTurn(
     cancelSignal?.removeEventListener("abort", cancel);
   };
   const turn: LogicalTurn = { threadId, signal, handlers, segmentRunId, onStop, carried: [], runIds: new Set(), exchangeIds: new Set(),
-    cleanup, settled: false, stopped: false, heldDone: false, refused: false };
+    cleanup, settled: false, stopped: false, heldDone: false };
   state.turns.set(threadId, turn);
   rememberRun(state, turn, segmentRunId);
   signal.addEventListener("abort", detach, { once: true });
@@ -300,12 +354,25 @@ function beginTurn(
 export function createAgUiApprovalRelay(
   { ports }: { ports: AgUiApprovalRelayPorts }, _optional: Empty = {},
 ): ApprovalRelayLifecycle {
-  const state: RelayState = { ports, turns: new Map(), runs: new Map(), exchanges: new Map() };
-  return {
+  const state: RelayState = { ports, turns: new Map(), runs: new Map(), exchanges: new Map(), retiredExchanges: new Map() };
+  const answerWithOutcome: AnswerWithOutcome = ({ exchangeId, allow }) => {
+    const live = state.exchanges.get(exchangeId);
+    if (live) return live.parked.answer.answer({ choice: allow });
+    const reason = state.retiredExchanges.get(exchangeId);
+    return reason === undefined ? undefined : Promise.resolve({ sent: false, reason });
+  };
+  const booleanAnswers = new WeakMap<Promise<ApprovalOutcome>, Promise<boolean>>();
+  const relay: ApprovalRelayLifecycle = {
     beginTurn(required, optional = {}): RunHandlers { return beginTurn({ state, ...required }, optional); },
     answersExchange({ exchangeId }, _optional = {}): boolean { return state.exchanges.has(exchangeId); },
-    answer({ exchangeId, allow }, _optional = {}): Promise<boolean> {
-      return state.exchanges.get(exchangeId)?.parked.answer.answer({ choice: allow }) ?? Promise.resolve(false);
+    answer(required, _optional = {}): Promise<boolean> {
+      const outcome = answerWithOutcome(required);
+      if (!outcome) return Promise.resolve(false);
+      const cached = booleanAnswers.get(outcome);
+      if (cached) return cached;
+      const answer = outcome.then(result => result.sent);
+      booleanAnswers.set(outcome, answer);
+      return answer;
     },
     observe({ threadId, event, input }, _optional = {}): void {
       const turn = state.turns.get(threadId);
@@ -336,17 +403,26 @@ export function createAgUiApprovalRelay(
       return turn ? stopTurn(state, turn) : undefined;
     },
   };
+  detailedAnswers.set(relay, answerWithOutcome);
+  return relay;
 }
 
-/** Keep ordinary MCP-UI calls on their original route. Only a live exchange can resume AG-UI. */
+/** Keep ordinary MCP-UI calls on their original route. An AG-UI exchange never uses that fallback. */
 export function routeApprovalToolCall(
   { approvals, fallback, copy }: { approvals: AgUiApprovalPoster; fallback: McpUiToolCallHandler; copy: { sent: string; notSent: string } },
   _optional: Empty = {},
 ): McpUiToolCallHandler {
   return async (call) => {
     const exchangeId = call.arguments[EXCHANGE_ID_PARAM];
-    if (typeof exchangeId !== "string" || !approvals.answersExchange({ exchangeId }, {})) return fallback(call);
-    const sent = await approvals.answer({ exchangeId, allow: call.arguments.decision === "confirm" }, {});
+    if (typeof exchangeId !== "string") return fallback(call);
+    const required = { exchangeId, allow: call.arguments.decision === "confirm" };
+    const detailed = detailedAnswers.get(approvals)?.(required);
+    if (detailed) {
+      const outcome = await detailed;
+      return { isError: !outcome.sent, content: [{ type: "text", text: outcome.sent ? copy.sent : outcome.reason }] };
+    }
+    if (!approvals.answersExchange({ exchangeId }, {})) return fallback(call);
+    const sent = await approvals.answer(required, {});
     return { isError: !sent, content: [{ type: "text", text: sent ? copy.sent : copy.notSent }] };
   };
 }
