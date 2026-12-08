@@ -22,6 +22,8 @@ export interface AdminNavEntry {
   readonly label: string;
   readonly title?: string;
   readonly linkAttributes?: AdminNavLinkAttributes;
+  /** Optional direct parent panel ID. A child is listed only if its parent is also listed. */
+  readonly parentId?: string;
   /** Inner SVG markup for an 18x18 stroked icon (`viewBox="0 0 18 18"`, `stroke="currentColor"`),
    *  matching the convention already used across the reference implementation's `nav.ts`. Optional so a panel can be
    *  listed before anyone has drawn it an icon. */
@@ -57,4 +59,5 @@ export interface AdminNavGroup {
 export interface AdminNavItem extends AdminNavEntry {
   readonly id: string;
   readonly href: string;
+  readonly children?: readonly AdminNavItem[];
 }

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sidebar, useSidebar, type SidebarContextValue } from '../Sidebar.js';
-import { buildNav } from '../../../core/manifest/rules.js';
+import { buildNav, resolvePanels } from '../../../core/manifest/rules.js';
 import type { AdminPanel } from '../../../core/manifest/types.js';
 
 const panels: AdminPanel<null>[] = [
@@ -111,6 +111,26 @@ describe('Sidebar composition', () => {
 });
 
 describe('Sidebar.Nav', () => {
+  it('nests only permitted direct children under their visible parent', () => {
+    const nested = [
+      { id: 'late', description: 'Late', render: null, nav: { label: 'Late', parentId: 'posts', order: 2 } },
+      { id: 'first', description: 'First', render: null, nav: { label: 'First', parentId: 'posts', order: 1 } },
+      { id: 'denied', description: 'Denied', render: null, permissions: ['admin'], nav: { label: 'Denied', parentId: 'posts' } },
+      { id: 'orphan', description: 'Orphan', render: null, nav: { label: 'Orphan', parentId: 'denied' } },
+      { id: 'grandchild', description: 'Grandchild', render: null, nav: { label: 'Grandchild', parentId: 'first' } },
+      ...panels,
+    ];
+    const groups = buildNav({ panels: resolvePanels({ panels: nested }, { capabilities: [] }) });
+    render(<Sidebar activeId="first"><Sidebar.Nav groups={groups} /></Sidebar>);
+    const posts = screen.getByRole('link', { name: 'Posts' });
+    const list = screen.getByRole('list', { name: 'Posts' });
+    expect(posts.nextElementSibling).toBe(list);
+    expect(within(list).getAllByRole('link').map((link) => link.textContent)).toEqual(['First', 'Late']);
+    expect(within(list).getByRole('link', { name: 'First' })).toHaveAttribute('aria-current', 'page');
+    expect(posts).not.toHaveAttribute('aria-current');
+    expect(screen.queryByText(/^(Denied|Orphan|Grandchild)$/)).toBeNull();
+  });
+
   it('preserves safe host link attributes without overriding the route or current page', () => {
     const onClick = vi.fn();
     const linkAttributes = { id: 'posts-nav', className: 'host-nav', 'data-tour': 'posts',

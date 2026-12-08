@@ -1,10 +1,9 @@
 import { observed } from '@jini-ai/core/errors/idioms';
 import { useId, type ReactNode } from 'react';
 import type { AdminNavItem } from '../../core/manifest/rules.js';
-import { adminHref } from '../../core/routing/rules.js';
 import type { NavSections } from '../hooks/use-nav-sections.js';
 import type { SidebarCustomizationContentProps } from './Sidebar.js';
-import { NavGroupHeading, NavItemRow } from './SidebarNavRows.js';
+import { NavGroupHeading, NavItemBranch } from './SidebarNavRows.js';
 import type { SidebarCustomizationKit, SortableTranslate } from './sidebar-customization-kit.js';
 import type { IdentifiedSidebarGroup } from './sidebar-group-ids.js';
 import type { SidebarCustomizationState } from './use-sidebar-customization.js';
@@ -26,9 +25,7 @@ interface GroupRender {
 function sortableItem(item: AdminNavItem, { props: { nav, sidebar, kit: { SortableItem } }, enabled }: GroupRender): ReactNode {
   return (
     <SortableItem key={item.id} id={item.id} label={item.label}>
-      <NavItemRow item={item} nav={nav} active={item.id === sidebar.activeId}
-        href={adminHref({ routePath: item.href }, { base: sidebar.base })} collapsed={sidebar.collapsed}
-        railTooltipProps={sidebar.railTooltipProps} canReorder={enabled} />
+      <NavItemBranch item={item} nav={nav} sidebar={sidebar} canReorder={enabled} />
     </SortableItem>
   );
 }

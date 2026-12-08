@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { AdminNavItem } from '../../core/manifest/rules.js';
+import { adminHref } from '../../core/routing/rules.js';
 import type { RailTooltipHandlers, SidebarNavProps } from './Sidebar.js';
 import { Icon } from './SidebarIcon.js';
 
@@ -43,7 +44,7 @@ function DisabledSoonItem({ item, soonLabel, canReorder }: {
   );
 }
 
-export function NavItemRow({ item, nav, active, href, collapsed, railTooltipProps, canReorder }: {
+function NavItemRow({ item, nav, active, href, collapsed, railTooltipProps, canReorder }: {
   readonly item: AdminNavItem; readonly nav: SidebarNavProps; readonly active: boolean; readonly href: string;
   readonly collapsed: boolean; readonly railTooltipProps: (label: string) => RailTooltipHandlers;
   readonly canReorder?: boolean;
@@ -80,5 +81,30 @@ export function NavItemRow({ item, nav, active, href, collapsed, railTooltipProp
       <span>{item.label}</span>
       {item.soon ? <span className="soon">{soonLabel}</span> : null}
     </a>
+  );
+}
+
+export function NavItemBranch({ item, nav, sidebar, canReorder }: {
+  readonly item: AdminNavItem;
+  readonly nav: SidebarNavProps;
+  readonly sidebar: { readonly activeId: string; readonly base: string; readonly collapsed: boolean;
+    readonly railTooltipProps: (label: string) => RailTooltipHandlers };
+  readonly canReorder?: boolean;
+}): ReactNode {
+  const { activeId, base, collapsed, railTooltipProps } = sidebar;
+  const row = (entry: AdminNavItem, reorder = false) => (
+    <NavItemRow item={entry} nav={nav} active={entry.id === activeId}
+      href={adminHref({ routePath: entry.href }, { base })} collapsed={collapsed}
+      railTooltipProps={railTooltipProps} canReorder={reorder} />
+  );
+  return (
+    <>
+      {row(item, canReorder)}
+      {item.children?.length ? (
+        <ul className="cms-nav-children" aria-label={item.label}>
+          {item.children.map((child) => <li key={child.id}>{row(child)}</li>)}
+        </ul>
+      ) : null}
+    </>
   );
 }

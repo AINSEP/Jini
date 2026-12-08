@@ -12,10 +12,10 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { AdminNavGroup, AdminNavItem } from '../../core/manifest/rules.js';
-import { DEFAULT_ADMIN_BASE, adminHref } from '../../core/routing/rules.js';
+import { DEFAULT_ADMIN_BASE } from '../../core/routing/rules.js';
 import { useNavSections } from '../hooks/use-nav-sections.js';
 import { useSidebarRail } from '../hooks/use-sidebar-rail.js';
-import { NavGroupHeading, NavItemRow } from './SidebarNavRows.js';
+import { NavGroupHeading, NavItemBranch } from './SidebarNavRows.js';
 import { identifySidebarGroups, type IdentifiedSidebarGroup, type SidebarGroupId, type SidebarNavGroup } from './sidebar-group-ids.js';
 
 export type { SidebarNavGroup } from './sidebar-group-ids.js';
@@ -332,7 +332,8 @@ export interface SidebarNavProps {
 }
 
 function SidebarNav({ useSidebarHook = useSidebar, useNavSectionsHook = useNavSections, ...props }: SidebarNavProps) {
-  const { activeId, base, collapsed, railTooltipProps } = useSidebarHook();
+  const sidebar = useSidebarHook();
+  const { collapsed } = sidebar;
   const sections = useNavSectionsHook({ storage: sidebarStorage, events: window });
 
   return (
@@ -362,8 +363,7 @@ function SidebarNav({ useSidebarHook = useSidebar, useNavSectionsHook = useNavSe
               element that actually exists, which is what makes the relationship announceable. */}
           <div className="cms-section-items" id={panelId} hidden={!open}>
           {group.items.map((item) => (
-            <NavItemRow key={item.id} item={item} nav={props} active={item.id === activeId}
-              href={adminHref({ routePath: item.href }, { base })} collapsed={collapsed} railTooltipProps={railTooltipProps} />
+            <NavItemBranch key={item.id} item={item} nav={props} sidebar={sidebar} />
           ))}
           </div>
         </div>
