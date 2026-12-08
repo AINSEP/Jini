@@ -13,6 +13,26 @@ async function seeded(): Promise<{ api: MediaApiPort; item: MediaAsset }> {
   return { api, item };
 }
 describe('library controller load', () => {
+  it('pages the selected folder without a full-library read and moves by current version', async () => {
+    const { api, item } = await seeded();
+    const list = vi.fn(api.list);
+    const listItems = vi.fn(async ({ cursor }: { cursor?: string }) => cursor
+      ? { items: [{ ...item, id: 'second' }], nextCursor: null }
+      : { items: [item], nextCursor: 'page-2' });
+    const moveItem = vi.fn(async () => undefined);
+    const controller = createLibraryController({ api: { ...api, list, folders: {
+      listItems, moveItem, listFolders: async () => ({ items: [], breadcrumb: [], nextCursor: null }),
+    } } });
+    await controller.load();
+    await controller.loadMore();
+    expect(controller.getSnapshot().items?.map(row => row.id)).toEqual([item.id, 'second']);
+    await controller.setQuery({ query: { folderId: 'photos' } });
+    expect(listItems).toHaveBeenLastCalledWith(expect.objectContaining({ folderId: 'photos' }), expect.anything());
+    await controller.moveItem({ item, folderId: null });
+    expect(moveItem).toHaveBeenCalledWith({ id: item.id, folderId: null, expectedRevision: String(item.version) }, expect.anything());
+    expect(list).not.toHaveBeenCalled();
+    controller.dispose();
+  });
   it('publishes frozen filtered items, tab counts and the untyped flag after a read', async () => {
     const { api, item } = await seeded();
     const untyped: MediaAsset = { ...item, id: 'untyped', contentType: null };

@@ -3,6 +3,7 @@ import { queryMedia, countMediaTabs, canRestoreMedia, isRetryableMediaError } fr
 import type { MediaApiPort } from '../ports.js';
 import type { MediaAsset, MediaQuery, UploadInput } from '../models.js';
 export interface LibraryState {
+  readonly nextCursor?: string | null;
   readonly items: readonly MediaAsset[] | null;
   readonly query: MediaQuery;
   readonly loading: boolean;
@@ -35,6 +36,7 @@ function cancelRetry({ ctx }: { ctx: LibraryCtx }) {
 /** Store patch for an accepted full library: filtered rows plus whole-library tab counts.
  * @complexity O(n) in the library size. */
 function libraryView({ ctx, media }: { ctx: LibraryCtx; media: readonly MediaAsset[] }) {
+  if (ctx.api.folders) return { items: media, counts: null };
   return { items: queryMedia({ media, query: ctx.store.getSnapshot().query }), counts: countMediaTabs({ media }) };
 }
 /** Commits a read that is still the latest one; items are frozen so consumers cannot mutate rows. */
@@ -66,7 +68,7 @@ function failRead({ ctx, error }: { ctx: LibraryCtx; error: unknown }) {
     ctx.retryTimer = setTimeout(() => { ctx.retryTimer = null; void load({ ctx }); }, delay);
   }
 }
-async function load({ ctx }: { ctx: LibraryCtx }) {
+async function load({ ctx, cursor }: { ctx: LibraryCtx; cursor?: string }) {
   const { store } = ctx;
   if (store.signal.aborted) return;
   cancelRetry({ ctx });
@@ -77,8 +79,14 @@ async function load({ ctx }: { ctx: LibraryCtx }) {
   const ticket = ctx.generation;
   store.set({ patch: { loading: true, error: null } });
   try {
-    const all = await ctx.api.list({}, { signal: abort.signal });
-    if (ticket === ctx.generation) acceptRead({ ctx, all });
+    const { query } = store.getSnapshot();
+    const page = await ctx.api.folders?.listItems({ ...query, folderId: query.folderId ?? null,
+      ...(cursor === undefined ? {} : { cursor }) }, { signal: abort.signal });
+    const all = page ? (cursor ? [...(ctx.library ?? []), ...page.items] : page.items) : await ctx.api.list({}, { signal: abort.signal });
+    if (ticket === ctx.generation) {
+      if (page) store.set({ patch: { nextCursor: page.nextCursor } });
+      acceptRead({ ctx, all });
+    }
   } catch (error) {
     // A later background failure must not blank an already-rendered screen.
     if (!abort.signal.aborted && ticket === ctx.generation) failRead({ ctx, error });
@@ -89,7 +97,7 @@ async function load({ ctx }: { ctx: LibraryCtx }) {
 // A reactive cache observer may refresh this library without calling load again. Keep
 // filtering/counts in the headless domain; accepting cache data must spend no extra read.
 function settleLibrary({ ctx, all, error }: { ctx: LibraryCtx; all?: readonly MediaAsset[]; error?: Error | null }) {
-  if (ctx.store.signal.aborted) return;
+  if (ctx.store.signal.aborted || ctx.api.folders) return;
   if (all) {
     ctx.library = all;
     ctx.store.set({ patch: { ...libraryView({ ctx, media: all }), hasUntyped: all.some(item => item.contentType === null), error: null } });
@@ -157,6 +165,11 @@ async function confirmPurge({ ctx, confirmed }: { ctx: LibraryCtx; confirmed: bo
   return saved;
 }
 async function setQuery({ ctx, query }: { ctx: LibraryCtx; query: MediaQuery }) {
+  if (ctx.api.folders) {
+    ctx.library = null;
+    ctx.store.set({ patch: { query, items: null, nextCursor: null } });
+    return load({ ctx });
+  }
   // Already-fetched full library owns display order/filtering. Tab/search/order changes
   // never spend another request or flash a loading zero badge.
   const { library } = ctx;
@@ -197,10 +210,19 @@ export function createLibraryController(
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
     load: (_required: Record<string, never> = {}, _optional: Record<string, never> = {}) => load({ ctx }),
+    async loadMore() {
+      const { nextCursor, loading } = store.getSnapshot();
+      if (nextCursor && !loading) await load({ ctx, cursor: nextCursor });
+    },
+    moveItem({ item, folderId }: { item: Pick<MediaAsset, 'id' | 'version'>; folderId: string | null }) {
+      const folders = api.folders;
+      if (!folders) return Promise.resolve(false);
+      return write({ ctx, id: item.id, run: () => folders.moveItem({ id: item.id, folderId, expectedRevision: String(item.version) }, { signal: store.signal }) });
+    },
     settleLibrary: (args: { all?: readonly MediaAsset[]; error?: Error | null }, _optional: Record<string, never> = {}) => settleLibrary({ ctx, ...args }),
     setQuery: (args: { query: MediaQuery }, _optional: Record<string, never> = {}) => setQuery({ ctx, ...args }),
     upload: ({ input, alt = '' }: { input: UploadInput; alt?: string }, _optional: Record<string, never> = {}) =>
-      write({ ctx, run: () => api.upload(input, { alt, signal: store.signal }) }),
+      write({ ctx, run: () => api.upload(api.folders ? { ...input, folderId: store.getSnapshot().query.folderId ?? null } : input, { alt, signal: store.signal }) }),
     // Trashing (the reversible first rung of the ladder) has no confirm step — only
     // the irreversible purge step gates on the dialog, matching the original asymmetry.
     trash: ({ id }: { id: string }, _optional: Record<string, never> = {}) =>

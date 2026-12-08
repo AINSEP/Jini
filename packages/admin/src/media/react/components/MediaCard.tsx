@@ -2,6 +2,7 @@ import { Badge, Button, Menu } from '../../../react/kit.js';
 import { useMediaCard } from '../hooks/MediaCard.hooks.js';
 import type { MediaCardProps } from '../hooks/MediaCard.hooks.js';
 import { EyeIcon, ExpandIcon, DocumentIcon } from './MediaIcons.js';
+import { MEDIA_FOLDER_DRAG_TYPE } from './FolderBar.js';
 /** Image (expandable when a preview exists), then video, then a download placeholder. */
 function previewMedia(vm: ReturnType<typeof useMediaCard>) {
   if (vm.image) {
@@ -25,9 +26,14 @@ export function MediaPreview({ useMediaCardHook = useMediaCard, ...props }: Medi
   const vm = useMediaCardHook(props);
   return <PreviewMarkup {...vm} />;
 }
-export function MediaCard({ useMediaCardHook = useMediaCard, ...props }: MediaCardProps & { useMediaCardHook?: typeof useMediaCard }) {
+export function MediaCard({ useMediaCardHook = useMediaCard, folderDrag, ...props }: MediaCardProps & { useMediaCardHook?: typeof useMediaCard; folderDrag?: boolean }) {
   const vm = useMediaCardHook(props);
-  return <article className="jini-media-card" data-jini-part="media.card" data-media-id={vm.item.id} tabIndex={-1}>
+  return <article className="jini-media-card" data-jini-part="media.card" data-media-id={vm.item.id} tabIndex={-1}
+    draggable={folderDrag && vm.item.status === 'active' ? true : undefined}
+    onDragStart={folderDrag && vm.item.status === 'active' ? event => {
+      event.dataTransfer.setData(MEDIA_FOLDER_DRAG_TYPE, vm.item.id);
+      event.dataTransfer.effectAllowed = 'move';
+    } : undefined}>
     <div className="jini-media-card-preview" data-jini-part="media.preview.frame"><PreviewMarkup {...vm} /></div>
     <div className="jini-media-card-body">
       <h3 className="jini-media-card-title" title={vm.item.title}>{vm.item.title}</h3>

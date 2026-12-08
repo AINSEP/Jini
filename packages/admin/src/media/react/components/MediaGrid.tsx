@@ -12,6 +12,7 @@ export function MediaGrid({ useMediaGridHook = useMediaGrid, ...props }: MediaGr
             key={action.item.id}
             {...action}
             api={vm.api}
+            {...(vm.folderDrag ? { folderDrag: true } : {})}
             {...(vm.busy === undefined ? {} : { busy: vm.busy })}
           />
         ))

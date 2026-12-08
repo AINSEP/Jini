@@ -16,6 +16,7 @@ import type {
  * Every synchronous URL builder goes through its consumer's port uniformly, so a test can
  * prove a URL came from the injected port rather than the consumer calling the client itself. */
 export interface MediaApiPort {
+  readonly folders?: MediaFoldersPort;
   readonly replaceSupported?: boolean;
   readonly restoreSupported?: boolean;
   list(required: MediaQuery, optional?: MediaRequestOptions): Promise<readonly MediaAsset[]>;
@@ -38,6 +39,16 @@ export interface MediaApiPort {
   /** Genuine irreversible purge; requires a previously trashed asset. No undo affordance. */
   delete(required: { id: string }, optional?: MediaRequestOptions): Promise<{ purged: boolean }>;
   originalUrl(required: { id: string; version?: number }, optional?: Record<string, never>): string;
+}
+export interface MediaFolderLink { readonly id: string; readonly name: string }
+export interface MediaFoldersPort {
+  listFolders(input: { parentId: string | null; cursor?: string }, options?: MediaRequestOptions): Promise<{
+    items: readonly MediaFolderLink[]; breadcrumb: readonly MediaFolderLink[]; nextCursor: string | null;
+  }>;
+  listItems(input: MediaQuery & { folderId: string | null; cursor?: string }, options?: MediaRequestOptions): Promise<{
+    items: readonly MediaAsset[]; nextCursor: string | null;
+  }>;
+  moveItem(input: { id: string; folderId: string | null; expectedRevision: string }, options?: MediaRequestOptions): Promise<unknown>;
 }
 export interface MediaProvidersPort {
   /** Host-owned vendor metadata, available even when the credential service is unreachable. */
