@@ -8,7 +8,23 @@ permissions:
   contents: read
 
 jobs:
+  windows-source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Historical report filenames contain colons, which Windows Git rejects even in sparse checkout.
+      - run: >-
+          git archive -o "$RUNNER_TEMP/video-workspace.tar" HEAD --
+          package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json vitest.config.ts
+          packages examples scripts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-workspace
+          path: ${{ runner.temp }}/video-workspace.tar
+          retention-days: 1
+
   video:
+    needs: windows-source
     strategy:
       fail-fast: false
       matrix:
@@ -17,14 +33,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         if: runner.os == 'Linux'
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         if: runner.os == 'Windows'
         with:
-          # Keep the workspace packages, but skip historical documents with non-Windows filenames.
-          sparse-checkout: |
-            packages
-            examples
-            scripts
+          name: video-workspace
+      - if: runner.os == 'Windows'
+        run: tar -xf video-workspace.tar
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
