@@ -16,6 +16,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        if: runner.os == 'Linux'
+      - uses: actions/checkout@v4
+        if: runner.os == 'Windows'
+        with:
+          # Keep the workspace packages, but skip historical documents with non-Windows filenames.
+          sparse-checkout: |
+            packages
+            examples
+            scripts
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
