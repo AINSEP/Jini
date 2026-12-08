@@ -3,6 +3,7 @@ import { createApprovalHandler, ToolInputError, type ApprovalAnswer, type ToolEx
 import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
 import type { StagedMediaFile } from '@jini-ai/core/contracts/site/cms-media';
 import type { StreamingGuardedHttpClient } from '@jini-ai/platform/http/guarded';
+import { mediaFileExtension } from '../file-extension.js';
 
 export type DownloadSource = { kind: 'url'; url: string } | { kind: 'browser'; downloadId: string } | { kind: 'blob'; blobId: string };
 type LocalSource = Exclude<DownloadSource, { kind: 'url' }>;
@@ -71,7 +72,7 @@ function text(value: unknown): string {
   return value;
 }
 function segment(value: string): string {
-  if (!value || value !== value.trim() || value.length > 200 || value === '.' || value === '..'
+  if (!value || value !== value.trim() || value.length > 200 || value.startsWith('.')
     || /[\\/:*?"<>|\x00-\x1f]|[. ]$/u.test(value) || /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/iu.test(value)) {
     return invalid('Use a safe relative path and file name.');
   }
@@ -107,13 +108,48 @@ function suffixed(name: string, ordinal: number): string {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? `${name.slice(0, dot)} (${ordinal})${name.slice(dot)}` : `${name} (${ordinal})`;
 }
+const DOWNLOAD_EXTENSIONS = new Map<string, readonly string[]>([
+  ['image/jpeg', ['jpg', 'jpeg']], ['text/html', ['html', 'htm']], ['text/plain', ['txt']],
+  ['application/json', ['json']], ['application/zip', ['zip']], ['application/gzip', ['gz']],
+  ['application/x-tar', ['tar']], ['application/x-7z-compressed', ['7z']], ['application/vnd.rar', ['rar']],
+  ['font/woff', ['woff']], ['font/woff2', ['woff2']], ['font/ttf', ['ttf']], ['font/otf', ['otf']],
+]);
+
+function allowedDownloadMime(rule: string, mime: string): boolean {
+  if (rule === mime) return true;
+  if (mime === 'image/svg+xml') return false;
+  return /^(?:image|video|audio|font)\/\*$/u.test(rule) && mime.startsWith(rule.slice(0, -1));
+}
+
+function validateStagedDownload({ staged, destination, name, mime }: StagedInput & { destination: ResolvedTarget }): void {
+  if (!staged.byteLength || staged.byteLength > destination.maxBytes) return invalid('Download exceeds its size limit or is empty.');
+  if (!destination.allowedMime.some(rule => allowedDownloadMime(rule, mime))) {
+    return invalid('The download MIME type is not allowed at this destination.');
+  }
+  const canonical = mediaFileExtension({ contentType: mime });
+  const extensions = DOWNLOAD_EXTENSIONS.get(mime) ?? (canonical !== 'bin' || mime === 'application/octet-stream' ? [canonical] : []);
+  const suffix = /\.([^.]+)$/u.exec(name)?.[1]?.toLowerCase();
+  if (!extensions.length) return invalid(`No file extension is supported for the detected type ${mime}.`);
+  if (!suffix || !extensions.includes(suffix)) return invalid(`The file name extension must be ${extensions.map(ext => '.' + ext).join(' or ')} for ${mime}.`);
+}
+
+async function publishFolder(input: StagedInput & { destination: FolderSink; target: Extract<DownloadTarget, { kind: 'folder' }>;
+  operationId: string }): Promise<Pick<DownloadReceipt, 'id' | 'name' | 'relativePath'>> {
+  const { name, signal, destination, target } = input;
+  for (let ordinal = 1; ordinal <= 100; ordinal++) {
+    signal.throwIfAborted();
+    const chosen = segment(suffixed(name, ordinal));
+    const relativePath = target.relativePath ? `${target.relativePath}/${chosen}` : chosen;
+    const result = await destination.publish({ ...input, name: chosen, relativePath });
+    if (result.status === 'saved') return { id: result.id, name: chosen, relativePath };
+  }
+  return invalid('No unused file name was found.');
+}
+
 async function persist(input: StagedInput & { destination: ResolvedTarget; target: DownloadTarget; operationId: string }): Promise<DownloadReceipt> {
   const { staged, destination, target, name, mime, signal } = input;
   signal.throwIfAborted();
-  if (!staged.byteLength || staged.byteLength > destination.maxBytes) return invalid('Download exceeds its size limit or is empty.');
-  if (!destination.allowedMime.some(type => type === mime || (/^(?:image|video|audio|font)\/\*$/u.test(type) && mime.startsWith(type.slice(0, -1))))) {
-    return invalid('The download MIME type is not allowed at this destination.');
-  }
+  validateStagedDownload(input);
   await destination.contentScan?.(input);
   signal.throwIfAborted();
   const base = { name, mime, bytes: staged.byteLength, sha256: staged.sha256, destinationId: destination.id };
@@ -122,14 +158,7 @@ async function persist(input: StagedInput & { destination: ResolvedTarget; targe
     return { ...base, id: saved.itemId, itemId: saved.itemId, name: saved.name ?? name };
   }
   if (target.kind !== 'folder' || destination.kind !== 'folder') return invalid('Download destination changed.');
-  for (let ordinal = 1; ordinal <= 100; ordinal++) {
-    signal.throwIfAborted();
-    const chosen = segment(suffixed(name, ordinal));
-    const relativePath = target.relativePath ? `${target.relativePath}/${chosen}` : chosen;
-    const result = await destination.publish({ ...input, name: chosen, relativePath });
-    if (result.status === 'saved') return { ...base, id: result.id, name: chosen, relativePath };
-  }
-  return invalid('No unused file name was found.');
+  return { ...base, ...await publishFolder({ ...input, target, destination }) };
 }
 const str = { type: 'string', minLength: 1 };
 const SAVE_ID = 'download.save';

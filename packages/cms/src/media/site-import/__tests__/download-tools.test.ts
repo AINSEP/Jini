@@ -7,7 +7,7 @@ const ctx = (target: DownloadTarget = { kind: 'folder', destinationId: 'dest' })
   executionId: 'operation', principal: { id: 'owner' }, run: { id: 'run' }, signal: new AbortController().signal,
 });
 
-function fixture({ onlyScope }: { onlyScope?: string } = {}) {
+function fixture({ onlyScope, allowedMime = ['image/png'] }: { onlyScope?: string; allowedMime?: string[] } = {}) {
   let revision = '1';
   let mime = 'image/png';
   const publish = vi.fn<NonNullable<Extract<Awaited<ReturnType<DownloadBindings['resolveTarget']>>, { kind: 'folder' }>>['publish']>()
@@ -20,7 +20,7 @@ function fixture({ onlyScope }: { onlyScope?: string } = {}) {
     policy: { authorize: () => 'allow' }, confirm,
     listDestinations: async () => [], getReceipt: async () => null,
     resolveTarget: async ({ scope }) => !onlyScope || onlyScope === scope
-      ? { id: 'dest', revision, kind: 'folder', label: 'Folder', allowedMime: ['image/png'], maxBytes: 10, publish, contentScan }
+      ? { id: 'dest', revision, kind: 'folder', label: 'Folder', allowedMime, maxBytes: 10, publish, contentScan }
       : null,
     inspectSource: async () => ({ identity: 'ready', name: 'cover.png', label: 'Browser file', bytes: 3 }),
     withSource: async ({ consume }) => { transfer(); return consume((async function* () { yield Uint8Array.of(1, 2, 3); })()); },
@@ -59,6 +59,36 @@ it('publishes a collision-safe name only after scan and emits one post-commit re
   expect(contentScan.mock.invocationCallOrder[0]).toBeLessThan(publish.mock.invocationCallOrder[0]!);
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(refresh.mock.invocationCallOrder[0]).toBeGreaterThan(publish.mock.invocationCallOrder[1]!);
+});
+
+function withName(name: string): ToolExecutionContext {
+  const context = ctx();
+  return { ...context, input: { ...(context.input as object), name } };
+}
+
+it('requires SVG to be explicitly allowed even under an image wildcard', async () => {
+  const blocked = fixture({ allowedMime: ['image/*'] });
+  blocked.setMime('image/svg+xml');
+  await expect(blocked.handler(withName('graphic.svg'))).rejects.toThrow(/MIME type is not allowed/);
+  expect(blocked.contentScan).not.toHaveBeenCalled();
+  expect(blocked.publish).not.toHaveBeenCalled();
+  const allowed = fixture({ allowedMime: ['image/*', 'image/svg+xml'] });
+  allowed.setMime('image/svg+xml');
+  await expect(allowed.handler(withName('graphic.svg'))).resolves.toMatchObject({ name: 'graphic (2).svg' });
+});
+
+it.each(['x.html', 'x'])('refuses a file name without the sniffed MIME extension (%s)', async (name) => {
+  const { handler, publish, contentScan } = fixture();
+  await expect(handler(withName(name))).rejects.toThrow(/extension.*\.png/i);
+  expect(contentScan).not.toHaveBeenCalled();
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it('refuses a dotfile name before prompting or transferring', async () => {
+  const { handler, confirm, transfer } = fixture();
+  await expect(handler(withName('.cover.png'))).rejects.toThrow(/safe relative path/);
+  expect(confirm).not.toHaveBeenCalled();
+  expect(transfer).not.toHaveBeenCalled();
 });
 
 it('rejects traversal, disallowed MIME, and a sink refusal without publishing or refreshing', async () => {
