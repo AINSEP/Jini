@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectDiscoverableCommands } from "../../__tests__/command-conformance.js";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
@@ -104,8 +105,13 @@ async function fixture(options: FixtureOptions = {}) {
   // One cast at the fixture edge: the host-owned surface store and token ports are opaque to these gates.
   const tools = buildGatedIdentityRegistrations(deps as unknown as IdentityToolDeps, { surfaceExchanges } as unknown as Parameters<typeof buildGatedIdentityRegistrations>[1]);
   const tool = (id: string) => { const found = tools.find((t) => t.descriptor.id === id); if (!found) throw new Error(`missing ${id}`); return found; };
-  return { repos, ownerPrincipalId, tool, confirmations, forms, outcomes, cardOptions, cardSurfaces, surfaceExchanges };
+  return { repos, ownerPrincipalId, tool, confirmations, forms, outcomes, cardOptions, cardSurfaces, surfaceExchanges, tools };
 }
+
+it("publishes usable command examples for the installed identity tools", async () => {
+  const { tools } = await fixture();
+  expectDiscoverableCommands(tools);
+});
 const ctx = (principalId: string, input: unknown): ToolExecutionContext => ({ executionId: "exec", principal: { id: principalId }, run: { id: "run" }, input, signal: new AbortController().signal });
 const role = { id: "role-1", workspaceId: "ws", name: "Temp", isBuiltin: false, version: 1 };
 const policy = { id: "pol-1", workspaceId: "ws", name: "Extra", isBuiltin: false, isFrozen: false, version: 1 };

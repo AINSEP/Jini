@@ -9,6 +9,7 @@ export const mailProviderAgentToolCatalog = [{
   inputSchema: { type: "object", additionalProperties: false, properties: {} },
 }, {
   name: "mail_configure_provider",
+  inputExample: { providerId: "smtp" },
   description: "Prepares an installed mail provider's key WITHOUT making it the active provider. Reuses a saved key: when one exists, returns a note and no credentialSetup; do not open a replacement card unless the person explicitly asked to replace it. For a missing key, returns {activated: false, provider, credential: {action (create|rotate), label, category, baseUrl}, credentialSetup, followUps}; when credentialSetup is present, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites (the picker includes Enter a new key). Only if credential_copy_from_project is unavailable, call credential_save with credentialSetup's prefill, so the person types the key into the secure masked form. Never tell the person to create a token before showing the picker (never ask for a key in chat and never put one in any tool argument), then run each followUps entry (for example a non-secret username the form does not collect). A saved or rotated key is used from the next email on. Switching to the provider is a separate step: mail_set_provider. Refuses providers that need no key. Requires custom-credentials.write.",
   sideEffects: "none" as const,
   authorization: { permission: "custom-credentials.write" },

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { buildRegistrations, contributeIdentityPolicyListPermissionsTools } from "../permission-list-tool.js";
+import { expectDiscoverableCommands } from "../../__tests__/command-conformance.js";
 
 it("denial occurs before any lookup", async () => {
   const findById = vi.fn(async () => null);
@@ -55,4 +56,5 @@ it("the contributor builds the same single read-only tool under its own domain, 
   await expect(built[0]!.handler({ executionId: "exec", principal: { id: "actor" }, run: { id: "run" }, input: { policyId: "ghost" }, signal: new AbortController().signal }))
     .rejects.toThrow("policy 'ghost' was not found");
   expect(JSON.stringify(asked)).toContain("host.manage");
+  expectDiscoverableCommands(built);
 });

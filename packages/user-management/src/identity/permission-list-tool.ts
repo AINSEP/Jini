@@ -25,6 +25,7 @@ export function buildRegistrations({ deps, policy: hostPolicy }: { deps: Deps; p
 /** Catalog for the admin service exposed through this standalone contributor. */
 const catalog: AgentToolDefinition[] = [{
   name: "identity_policy_list_permissions",
+  inputExample: { policyId: "example-editor-policy" },
   description: `Reads the permissions and resource constraints granted by one policy. Call to explain what a role can do after finding its policy id with ${hostPolicy.policyReadToolId}. Returns {policyPermissions}, an empty array when nothing is granted. Read-only: no grants or revocations. Unknown policies are refused with lookup guidance.`,
   sideEffects: "none",
   authorization: { permission: hostPolicy.permission },

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectDiscoverableCommands } from "../../../__tests__/command-conformance.js";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { buildMailDeliveryRegistrations, contributeMailDeliveryTools, mailDeliveryDerivedRisk, type CaptureClearPlan,
@@ -54,8 +55,15 @@ function harness(options: { allowed?: boolean; found?: unknown; plans?: CaptureC
   const regs = buildMailDeliveryRegistrations({ deps, surfaces, collaborators });
   const call = (id: string, input: unknown = {}) => regs.find(r => r.descriptor.id === id)!.handler(ctx(input), {});
   const domainDeps = { workspaceId: "ws", authorize: deps.authorize, permissions: MAIL_PERMISSION_IDS, ownerPrincipalId: "owner" };
-  return { deps, call, calls, cards, asks, flags, authorized, domainDeps, collaborators };
+  return { deps, call, calls, cards, asks, flags, authorized, domainDeps, collaborators, regs };
 }
+
+it("publishes usable command examples for the installed mail delivery tools", () => {
+  const { regs } = harness();
+  const removal = regs.find(({ descriptor }) => descriptor.id === "mail_remove_suppression");
+  expect(removal?.descriptor.inputExample).toBeDefined();
+  expectDiscoverableCommands(regs);
+});
 
 describe("delivery read tools", () => {
   it("readiness and feedback setup check the status permission, then read through the injected readers", async () => {

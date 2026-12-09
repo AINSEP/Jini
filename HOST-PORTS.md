@@ -376,7 +376,7 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `SkillInstallDeps` | deps | interface | `packages/agentic/src/skills/install/ports.ts:55` |
 | `SkillZipSdkPort` | port | interface | `packages/agentic/src/skills/install/yauzl-archive-reader.ts:4` |
 | `SkillsInstallToolDeps` | deps | interface | `packages/agentic/src/skills/site/install-tool.ts:30` |
-| `contributeSkillsInstallTools` | registry | function | `packages/agentic/src/skills/site/install-tool.ts:108` |
+| `contributeSkillsInstallTools` | registry | function | `packages/agentic/src/skills/site/install-tool.ts:111` |
 | `registerInstalledSkillTools` | registry | function | `packages/agentic/src/skills/site/tool-registrations.ts:129` |
 
 ## @jini-ai/analytics
@@ -1209,7 +1209,7 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `resolveToolsDeps` | deps | function | `packages/commerce/src/payments/tools/deps.ts:73` |
 | `contributePaymentsTools` | registry | function | `packages/commerce/src/payments/tools/index.ts:50` |
 | `Deps` | deps | interface | `packages/commerce/src/tools.ts:11` |
-| `contributeCommerceGetStatusTools` | registry | function | `packages/commerce/src/tools.ts:51` |
+| `contributeCommerceGetStatusTools` | registry | function | `packages/commerce/src/tools.ts:52` |
 
 ## @jini-ai/cookie-consent
 
@@ -1613,7 +1613,7 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `PluginDeployHostKit` | kit | interface | `packages/devops/src/deploy/target-contracts.ts:25` |
 | `AuthoritativeDnsPort` | port | interface | `packages/devops/src/dns/contract.ts:205` |
 | `settlePort` | port | function | `packages/devops/src/dns/delegation.ts:26` |
-| `contributeDomainDnsAndChangeTools` | registry | function | `packages/devops/src/dns/site/dns-tools.ts:214` |
+| `contributeDomainDnsAndChangeTools` | registry | function | `packages/devops/src/dns/site/dns-tools.ts:218` |
 | `MailRequirementsPort` | port | type | `packages/devops/src/dns/site/mail-requirements.ts:29` |
 | `DnsChangeToolDeps` | deps | interface | `packages/devops/src/dns/site/tool-deps.ts:8` |
 | `DomainDnsChecksPort` | port | interface | `packages/devops/src/dns/site/tools.ts:12` |
@@ -1798,7 +1798,7 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `McpIdleTimerPort` | port | interface | `packages/mcp/src/client/client.ts:4` |
 | `McpConfigFilesPort` | port | interface | `packages/mcp/src/core/config.ts:60` |
 | `ExternalMcpOperationsDeps` | deps | interface | `packages/mcp/src/external/operations-tools.ts:14` |
-| `contributeExternalMcpOperationsTools` | registry | function | `packages/mcp/src/external/operations-tools.ts:120` |
+| `contributeExternalMcpOperationsTools` | registry | function | `packages/mcp/src/external/operations-tools.ts:122` |
 | `ExternalMcpToolDeps` | deps | interface | `packages/mcp/src/external/tool-registrations.ts:19` |
 | `contributeExternalMcpTools` | registry | function | `packages/mcp/src/external/tool-registrations.ts:353` |
 | `FederatedHumanConfirmPort` | port | interface | `packages/mcp/src/federation/approvals/ports.ts:33` |
@@ -2132,7 +2132,7 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `DeleteUserDeps` | deps | interface | `packages/user-management/src/identity/delete-user-service.ts:60` |
 | `TrashUserToolDeps` | deps | type | `packages/user-management/src/identity/delete-user-service.ts:82` |
 | `Deps` | deps | interface | `packages/user-management/src/identity/permission-list-tool.ts:10` |
-| `contributeIdentityPolicyListPermissionsTools` | registry | function | `packages/user-management/src/identity/permission-list-tool.ts:49` |
+| `contributeIdentityPolicyListPermissionsTools` | registry | function | `packages/user-management/src/identity/permission-list-tool.ts:50` |
 | `registerRoleManagePermissionGrants` | registry | function | `packages/user-management/src/identity/role-manage-permission.ts:34` |
 | `registerSiteKeyPermissionGrants` | registry | function | `packages/user-management/src/identity/site-key-permission.ts:71` |
 | `UserTrashAdapterDeps` | deps | type | `packages/user-management/src/identity/sql/kernel-user-trash-adapter.ts:4` |
@@ -2175,7 +2175,7 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `ConfirmationDeps` | deps | interface | `packages/user-management/src/newsletter/confirmation.ts:25` |
 | `BoundNewsletterDeliveryToolDeps` | deps | type | `packages/user-management/src/newsletter/delivery/tool-bindings.ts:14` |
 | `NewsletterDeliveryToolDeps` | deps | interface | `packages/user-management/src/newsletter/delivery/tool-registrations.ts:31` |
-| `contributeNewsletterDeliveryTools` | registry | function | `packages/user-management/src/newsletter/delivery/tool-registrations.ts:238` |
+| `contributeNewsletterDeliveryTools` | registry | function | `packages/user-management/src/newsletter/delivery/tool-registrations.ts:244` |
 | `LaunchGateDeps` | deps | interface | `packages/user-management/src/newsletter/launch-gate.ts:47` |
 | `ListsDeps` | deps | interface | `packages/user-management/src/newsletter/lists.ts:17` |
 | `SubscriberDirectoryPort` | port | interface | `packages/user-management/src/newsletter/ports.ts:62` |

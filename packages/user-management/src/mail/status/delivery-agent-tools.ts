@@ -21,6 +21,8 @@ export const mailDeliveryAgentToolCatalog = [{
   } },
 }, {
   name: "mail_get_activity",
+  // Activity IDs are base64url-encoded pairs. This one contains a fictional send and address.
+  inputExample: { activityId: "WyJleGFtcGxlLXNlbmQiLCJyZWFkZXJAZXhhbXBsZS50ZXN0Il0" },
   description: "Shows one email send from mail_list_activity with its provider feedback timeline: {activity: {id, recipient, use, outcome, lane, providerId, providerMessageId, errorCode, createdAt, updatedAt}, feedback: [{kind (delivered|bounced|complained), hardBounce, providerId, occurredAt, receivedAt}]}. An empty feedback list means none received yet, not that it was delivered. Never returns the message body or links. Requires mail.activity.read.",
   sideEffects: "none" as const,
   authorization: { permission: "mail.activity.read" },
@@ -39,6 +41,7 @@ export const mailDeliveryAgentToolCatalog = [{
   } },
 }, {
   name: "mail_remove_suppression",
+  inputExample: { address: "reader@example.test", scope: "bulk", reason: "The recipient asked to receive newsletters again." },
   description: "Removes one address from the do-not-send list for one scope (all or bulk, as mail_list_suppressions shows it) so this site may email it again. Needs a written reason, which is recorded with who removed it and when. Shows the person a confirmation card every time (approval cannot be remembered), including why the address was blocked. Removal only lifts the block: it does not subscribe anyone or restore newsletter consent, and a complained or hard-bounced address can be blocked again by the provider's next report. Returns {removed, removal: {id, address, scope, suppressionReason, suppressedAt, removalReason, removedBy, removedAt}}. Requires mail.suppressions.manage (owner only by default).",
   sideEffects: "mutates-durable-state" as const,
   authorization: { permission: "mail.suppressions.manage" },

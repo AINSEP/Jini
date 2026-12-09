@@ -23,6 +23,9 @@ export type AgentToolSideEffect = "none" | typeof MUTATES_DURABLE_STATE | "mints
  */
 export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
 
+const EXAMPLE_CAMPAIGN_ID = "example-campaign";
+const EXAMPLE_LIST_ID = "example-list";
+
 const CAMPAIGN_ID_SCHEMA = {
   type: "string",
   minLength: 1,
@@ -79,6 +82,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_get_campaign",
+    inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID },
     description: "Fetches a single campaign's full details by id, including its current status and delivery counters. Read-only.",
     sideEffects: "none",
     authorization: { permission: "admin.newsletter.read" },
@@ -103,6 +107,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_list_subscriptions",
+    inputExample: { listId: EXAMPLE_LIST_ID },
     description: "Lists the subscriptions on one list. Read-only.",
     sideEffects: "none",
     authorization: { permission: "admin.newsletter.subscriber.read" },
@@ -117,6 +122,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_list_send_log",
+    inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID },
     description: "Lists the per-recipient delivery log for one campaign (id, recipient email, delivery status, attempts). Read-only; PII-adjacent (recipient email addresses). Returns at most 100 rows per page; supply the previous nextCursor and stop on null.",
     sideEffects: "none",
     authorization: { permission: "admin.newsletter.subscriber.read" },
@@ -133,6 +139,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   // --- Write tools: draft campaign composition (never touches status) ---
   {
     name: "newsletter_create_campaign",
+    inputExample: { subject: "The monthly garden update", fromName: "Garden Club", fromEmail: "news@example.test", replyTo: "editors@example.test", listId: EXAMPLE_LIST_ID },
     description:
       "Creates a new newsletter campaign in 'draft' status. Returns {campaign}. Use newsletter_update_campaign to edit it, newsletter_send_test for an owner-only test, or newsletter_send_campaign/newsletter_schedule_campaign for a human-confirmed subscriber send. Refuses an unknown list or invalid editorial fields.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -146,6 +153,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_update_campaign",
+    inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID, subject: "The spring garden update" },
     description:
       "Edits an existing campaign's editorial fields (subject/preheader/fromName/fromEmail/replyTo/listId). Only works while the campaign is 'draft' — refused once it is scheduled or beyond. A partial patch: omitted fields keep their current value. Never changes status.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -159,6 +167,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_cancel_campaign",
+    inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID },
     description:
       "Cancels a 'draft' or 'scheduled' campaign, terminally taking it out of the send pipeline before it ever sends. This is a safety/rollback action — it never causes mail to go out, only prevents it. Cannot cancel a campaign that is already 'sending' or 'sent'.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -172,6 +181,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_pause_campaign",
+    inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID },
     description:
       "Pauses a campaign that is actively 'sending', halting remaining recipients without a confirmation card. An in-flight recipient may finish. Returns {campaign}. Use newsletter_resume_campaign to resume with human confirmation. Refuses campaigns that are not sending.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -187,6 +197,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   // --- Write tools: lists ---
   {
     name: "newsletter_create_list",
+    inputExample: { name: "Garden Club Updates", slug: "garden-club" },
     description: "Creates a new subscriber list with a unique name and slug. Always created active, never the default list.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.list.manage" },
@@ -202,6 +213,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_archive_list",
+    inputExample: { listId: EXAMPLE_LIST_ID },
     description: "Archives a subscriber list. The workspace's default 'all subscribers' list can never be archived and is refused.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.list.manage" },
@@ -216,6 +228,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   // --- Write tools: individual subscriptions (never bulk import — see file header) ---
   {
     name: "newsletter_create_subscription",
+    inputExample: { listId: EXAMPLE_LIST_ID, subscriberId: "example-member" },
     description:
       "Adds a single existing Members subscriber to a list, creating a 'pending' subscription and emailing them ONE double-opt-in confirmation link (they must still click it to become 'subscribed'). subscriberId must resolve to an existing Members principal. Never sends marketing content — only the confirmation link.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -233,6 +246,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_remove_subscription",
+    inputExample: { listId: EXAMPLE_LIST_ID, subscriptionId: "example-subscription" },
     description:
       "Unsubscribes one existing subscription (admin-triggered removal, by id — not a caller-supplied email). Idempotent: removing an already-unsubscribed subscription is a no-op success. This only ever narrows a subscriber's access to future sends, never grants or re-adds it.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -249,6 +263,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_resend_confirmation",
+    inputExample: { subscriptionId: "example-subscription" },
     description:
       "Resends a double-opt-in link directly. Invalidates prior links for a pending subscription. Returns {delivered:true,mailDeliveryAvailable:true} as a privacy-preserving acknowledgement, without revealing whether the subscription/contact exists or guaranteeing delivery, or {delivered:false,mailDeliveryAvailable:false,note} when mail is off and nothing was sent. Requires subscriber-management permission.",
     sideEffects: MUTATES_DURABLE_STATE,
