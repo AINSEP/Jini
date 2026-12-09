@@ -17,6 +17,7 @@ import { getDaemonJson, postDaemonJson, safeDiagnostic } from '../daemon-client.
 import { isNonArrayRecord, ToolInputError, type ToolDescriptor, type ToolMetadata } from '@jini-ai/core';
 import { discoveryInputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
+import { META_TOOLS } from '../command-meta.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
 /** Project the daemon descriptor after the handler has checked its shape and identity.
@@ -45,7 +46,7 @@ export function gatewayOnlyDescriptor({ descriptor }: { descriptor: ToolDescript
 function allowsMcpPublication({ id, data }: { id: string; data: Record<string, unknown> }): boolean {
   const metadata = { value: data.metadata };
   if (!isNonArrayRecord(metadata)) return true;
-  if (metadata.value.callerScope === 'authenticated-frontend') {
+  if (metadata.value.callerScope === 'authenticated-frontend' || metadata.value.callerScope === 'host-only') {
     throw new ToolInputError({ message: `Tool '${id}' is unavailable for this caller` });
   }
   return metadata.value.mcpGatewayOnly !== true;
@@ -100,10 +101,13 @@ interface ToolCatalogSearchResponse {
 
 type ToolCatalogHit = ToolCatalogSearchResponse['hits'][number];
 type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
+export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'unavailableReason'> & {
+  readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
+};
 
 export interface ToolCatalogBinding {
   readonly search: (required: { query: string }, options?: { limit?: number }) => CatalogRead<readonly ToolCatalogHit[]>;
-  readonly describe: (required: { id: string }) => CatalogRead<Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'sideEffects' | 'unavailableReason'>>;
+  readonly describe: (required: { id: string }) => CatalogRead<ToolCatalogDescriptor>;
 }
 
 export interface ToolCatalogOptions {
@@ -143,7 +147,7 @@ function searchDescription(instruction: string): string {
 
 /** `search_tools` -> `GET /api/tools/search` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogSearchRoute`). */
 const daemonSearchTool: McpToolDef = {
-  name: 'search_tools',
+  name: META_TOOLS.search,
   description: searchDescription('before calling execute_delegated_tool'),
   inputSchema: {
     type: 'object',
@@ -245,7 +249,7 @@ export function unavailableCommandDescription({ id, reason, ctx }: { id: string;
 
 /** `describe_tool` -> `GET /api/tools/:id` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogDescribeRoute`). */
 const daemonDescribeTool: McpToolDef = {
-  name: 'describe_tool',
+  name: META_TOOLS.describe,
   description: describeDescription(' Legacy fallback: use execute_readonly_delegated_tool only when readOnly is true.'),
   inputSchema: {
     type: 'object',
@@ -279,7 +283,9 @@ const daemonDescribeTool: McpToolDef = {
   },
 };
 
-function createBoundSearch({ binding, options }: { binding: ToolCatalogBinding; options: ToolCatalogOptions }): McpToolDef {
+type BindingFor = (ctx: McpToolContext) => ToolCatalogBinding;
+
+function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; options: ToolCatalogOptions }): McpToolDef {
   const { hints } = options;
   const guidance = [
     hints?.sources?.length ? `Sources include ${hints.sources.join(', ')}.` : '',
@@ -288,7 +294,8 @@ function createBoundSearch({ binding, options }: { binding: ToolCatalogBinding; 
   return {
     ...daemonSearchTool,
     description: [searchDescription('before following its execution instruction'), guidance].filter(Boolean).join(' '),
-    async handler({ args }) {
+    async handler({ args, ctx }) {
+      const binding = bindingFor(ctx);
       const query = requireString({ value: args.query, name: 'query' });
       const hits = await binding.search({ query }, typeof args.limit === 'number' ? { limit: args.limit } : {});
       if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'The caller has no available tool catalog.' });
@@ -317,17 +324,19 @@ function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSch
   };
 }
 
-function createBoundDescribe({ binding, options }: { binding: ToolCatalogBinding; options: ToolCatalogOptions }): McpToolDef {
+function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; options: ToolCatalogOptions }): McpToolDef {
   return {
     ...daemonDescribeTool,
     description: describeDescription(),
     async handler({ args, ctx }) {
       const id = requireString({ value: args.id, name: 'id' });
-      const data = await binding.describe({ id });
+      const data = await bindingFor(ctx).describe({ id });
       if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' is unavailable for this caller` });
       if (data.unavailableReason !== undefined) return unavailableCommandDescription({ id, reason: data.unavailableReason, ctx });
       if (data.inputSchema == null) return { ...data, callAs: 'none' };
-      return { ...data, callAs: 'gateway', call: options.executeInstruction({ descriptor: data }) };
+      const { sideEffects, ...descriptor } = data;
+      const effect = sideEffects === undefined || sideEffects === 'unknown' ? {} : { sideEffects };
+      return { ...data, callAs: 'gateway', call: options.executeInstruction({ descriptor: { ...descriptor, ...effect } }) };
     },
   };
 }
@@ -337,7 +346,11 @@ export function createToolCatalogTools(): readonly [McpToolDef, McpToolDef];
 export function createToolCatalogTools(binding: ToolCatalogBinding, options: ToolCatalogOptions): readonly [McpToolDef, McpToolDef];
 export function createToolCatalogTools(binding?: ToolCatalogBinding, options?: ToolCatalogOptions): readonly [McpToolDef, McpToolDef] {
   if (!binding || !options) return [{ ...daemonSearchTool }, { ...daemonDescribeTool }];
-  return [createBoundSearch({ binding, options }), createBoundDescribe({ binding, options })];
+  return createScopedToolCatalogTools(() => binding, options);
+}
+
+export function createScopedToolCatalogTools(bindingFor: BindingFor, options: ToolCatalogOptions): readonly [McpToolDef, McpToolDef] {
+  return [createBoundSearch({ bindingFor, options }), createBoundDescribe({ bindingFor, options })];
 }
 
 export const [searchToolsTool, describeToolTool] = createToolCatalogTools();

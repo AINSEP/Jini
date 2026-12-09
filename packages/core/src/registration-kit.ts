@@ -615,6 +615,7 @@ export function projectToolRegistration(
   const { descriptor } = registration;
   const { id, inputSchema } = descriptor;
   const allowed = (): boolean => {
+    if (descriptor.metadata?.callerScope === 'host-only') return false;
     const liveScope = authenticatedFrontend
       ? !authenticatedFrontend.aborted
       : descriptor.metadata?.callerScope !== 'authenticated-frontend';

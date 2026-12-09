@@ -75,7 +75,7 @@ export interface BuiltInFeatureOptions {
   };
   readonly hostTools?: { readonly resolveWorkspaceRoot?: WorkspaceRootResolver };
   readonly terminal?: TerminalFeatureOptions;
-  readonly daemonDb?: { readonly principal?: Principal };
+  readonly daemonDb?: { readonly principal?: Principal; readonly exposeToModel?: true };
   readonly delegatedToolCalls?: {
     readonly resolvePrincipal?: (request: DelegatedToolExecuteRequest) => Principal | Promise<Principal>;
   };
@@ -218,8 +218,8 @@ function describeLocalToolCatalogEntry({ context, db, id }: {
   const entry = getToolCatalogEntry({ db, id });
   const descriptor = context.kernel.registry.list({}).find(tool => tool.id === id);
   if (!entry || !descriptor) return entry;
-  const { inputExample, usageNotes } = descriptor;
-  return { ...entry, ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }) };
+  const { inputExample, usageNotes, unavailableReason } = descriptor;
+  return { ...entry, ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }), ...(unavailableReason === undefined ? {} : { unavailableReason }) };
 }
 
 /**
@@ -400,7 +400,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           // without this feature never registers `jini.terminal.create` at all, so a delegated call
           // naming it is an unregistered-tool error — not a shell.
           tools: ({ services }): readonly ToolRegistration[] => [
-            createTerminalToolRegistrations({ manager: services.manager }).create,
+            createTerminalToolRegistrations({ manager: services.manager }, options.terminal).create,
           ],
           http: ({ app, services }) =>
             mountBuiltinRoutes({ app, context: services.context, routes: terminalRoutes({ deps: {
@@ -423,7 +423,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
       // Borrowed, never owned: `kernel.close()` closes this connection. See kernel-base.ts.
       const registrations = createDaemonDbToolRegistrations({
         operations: buildDaemonDbOperations({ db: sqlite.connection, file: sqlite.eventsDbPath }),
-      });
+      }, options.daemonDb?.exposeToModel === true ? { exposeToModel: true } : {});
       return {
         pack: definePack({
           name: 'jini.daemonDb',
@@ -468,12 +468,12 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         // that is still being filled, and the catalog would be silently partial.
         afterTools: () => {
           ensureToolCatalogTables({ db: sqlite.connection });
-          reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).map((descriptor) => ({
+          reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).flatMap(descriptor => descriptor.metadata?.callerScope === 'host-only' ? [] : [{
               id: descriptor.id,
               description: descriptor.description ?? descriptor.id,
               source: 'first-party',
               ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
-            })) });
+            }]) });
         },
       };
     },

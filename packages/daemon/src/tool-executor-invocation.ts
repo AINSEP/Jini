@@ -4,8 +4,8 @@ import type { createExecutionFailureResult, createExecutionTerminal } from './to
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { type createExecutionAuthorize, type createExecutionAuthorizationFailure, type createExecutionAdmitAuthorized, assertKnownTool } from './tool-executor-authorization.js';
 import type { createExecutionRunHandler } from './tool-executor-handler.js';
-import type { AdmittedCall, AllowedInvocation, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
-import { rejectedCommandInput } from './tool-command-validation.js';
+import type { AdmittedCall, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
+import { commandFailure } from './tool-command-validation.js';
 
 
 async function confirmAndRun(
@@ -29,29 +29,6 @@ async function confirmAndRun(
   const result = await runHandler(call, { emitSurface });
   cleanupCancellation();
   return result;
-}
-
-function unavailableCommand({ executionId, reason, appendEvent }: {
-  executionId: string; reason: string; appendEvent: ReturnType<typeof createExecutionAppendEvent>;
-}): ToolExecutionResult {
-  appendEvent(executionId, 'failed', reason);
-  return { executionId, status: 'failed', errorKind: 'validation', error: reason };
-}
-
-function commandFailure({ executionId, admitted, appendEvent, validateCommandInput }: {
-  executionId: string; admitted: AllowedInvocation; appendEvent: ReturnType<typeof createExecutionAppendEvent>; validateCommandInput: true | undefined;
-}): ToolExecutionResult | undefined {
-  const { commandContract, input } = admitted;
-  if (commandContract === undefined) return validateCommandInput ? unavailableCommand({ executionId, appendEvent,
-    reason: `Command "${admitted.descriptor.id}" is unavailable because its input contract was not registered.` }) : undefined;
-  if ('reason' in commandContract) {
-    return unavailableCommand({ executionId, appendEvent, reason: commandContract.reason });
-  }
-  const inputRecovery = rejectedCommandInput({ command: commandContract.command, input });
-  if (inputRecovery === undefined) return undefined;
-  const error = 'Invalid command arguments. Resend the corrected input shown in the command contract.';
-  appendEvent(executionId, 'failed', error);
-  return { executionId, status: 'failed', error, errorKind: 'validation', failureStage: inputRecovery.stage, inputRecovery };
 }
 
 export function createExecutionExecute({ registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
@@ -118,7 +95,9 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
     const admitted = gate.allowed;
     let failed: ToolExecutionResult | undefined;
     try {
-      failed = commandFailure({ executionId, admitted, appendEvent, validateCommandInput });
+      failed = commandFailure({ executionId: () => executionId, commandContract: admitted.commandContract, input: admitted.input,
+        toolId: admitted.descriptor.id, validateCommandInput });
+      if (failed) appendEvent(executionId, 'failed', failed.error);
     } catch (err) {
       cleanupCancellation();
       return failureResult({ executionId, err, timedOut: false, aborted: false });

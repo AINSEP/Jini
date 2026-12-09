@@ -159,6 +159,7 @@ function missingEntry({ id }: { id: string }, _optional: Record<string, never> =
 }
 
 function describedEntry({ entry, reporter }: { entry: ToolCatalogEntry; reporter: Pick<ErrorReporter, 'record'> | undefined }): ToolCatalogEntry {
+  // An informational catalog row has no input schema and can never be delegated as a command.
   if (entry.inputSchema == null && entry.unavailableReason === undefined) return entry;
   const inspection = inspectCommand(entry);
   if ('reason' in inspection) reporter?.record({ error: new Error(inspection.reason), step: 'Describe command contract', operation: 'tool.catalog.describe' });

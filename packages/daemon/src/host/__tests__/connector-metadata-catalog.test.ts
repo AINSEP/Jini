@@ -1,6 +1,19 @@
 import { expect, it } from 'vitest';
 import { createRunToolCatalog } from '../run-tool-catalog.js';
 
+it('does not expose host-only tools through ranked hits, capture fallback or guidance', () => {
+  const visible = { id: 'operation.visible', description: 'Run an operation', source: 'host', score: 1 };
+  const privateHit = { ...visible, id: 'operation.private' };
+  const privateTool = { ...privateHit, metadata: { callerScope: 'host-only' as const } };
+  const catalog = createRunToolCatalog({ registry: { list: () => [visible, privateTool] }, catalog: {
+    describe: ({ id }) => id === privateHit.id ? privateHit : null,
+    search: () => [privateHit],
+  } });
+  expect(catalog.describe({ id: privateTool.id })).toBeNull();
+  expect(catalog.has({ id: privateTool.id })).toBe(false);
+  expect(catalog.search({ query: 'operation' }).map(({ id }) => id)).toEqual([visible.id]);
+});
+
 it('preserves host connector freshness in ranked and fallback discovery without accepting adapter metadata', () => {
   const connector = { id: 'fixture', status: 'stale' as const, verifiedAt: '2026-12-01T00:00:00Z' };
   const tool = { id: 'read', readOnly: true, description: 'Read fixture', metadata: { connector } };

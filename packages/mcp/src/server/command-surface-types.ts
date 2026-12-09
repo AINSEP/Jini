@@ -1,0 +1,65 @@
+import type { ToolDescriptor } from '@jini-ai/core';
+import type { CallToolResult } from './adapters/sdk-wire.js';
+import type { BoundCommandCall } from './tools/delegated-tool.js';
+import type { ToolCatalogBinding } from './tools/tool-catalog-tools.js';
+
+export interface CommandDefinition<Input = unknown> {
+  readonly id: string;
+  readonly description: string;
+  readonly input: Input;
+  readonly example?: NonNullable<ToolDescriptor['inputExample']>;
+  readonly readOnly?: boolean;
+  readonly keywords?: readonly string[];
+  readonly usageNotes?: string;
+  readonly [extra: string]: unknown;
+}
+
+/** Optional inference aid; the original object remains the host's command. */
+export function defineCommand<const Command extends CommandDefinition>(command: Command): Command { return command; }
+
+export type SurfaceCommand = CommandDefinition | ToolDescriptor;
+type Revision = string | number;
+type CommandSnapshot = { readonly revision: Revision; readonly commands: readonly SurfaceCommand[] };
+export type LiveCommands = (() => CommandSnapshot) | {
+  readonly revision?: Revision | (() => Revision);
+  readonly list: (required: Record<string, never>) => readonly SurfaceCommand[];
+};
+
+export interface CommandAdmission<Ctx> {
+  readonly toolId: string;
+  readonly command: SurfaceCommand;
+  readonly context: Ctx;
+  readonly signal?: AbortSignal;
+}
+
+/** Model input here has already passed the published schema. Context and commands come from the host. */
+export type CommandDispatch<Ctx> = Omit<BoundCommandCall, 'input'> & CommandAdmission<Ctx> & {
+  readonly input: Record<string, unknown>;
+};
+
+export interface CommandSurfaceRequest {
+  readonly name: string;
+  readonly input?: unknown;
+  readonly signal?: AbortSignal;
+}
+
+export type CommandObservation<Ctx> = {
+  readonly call: CommandSurfaceRequest & { readonly context: Ctx };
+  readonly result: CallToolResult;
+  readonly ok: boolean;
+  readonly durationMs: number;
+};
+
+export interface CommandSurfaceHost<Ctx = undefined> {
+  /** The scoped view is the registry snapshot for this caller. App bindings validate examples before advertising tools. */
+  readonly commands: readonly SurfaceCommand[] | LiveCommands;
+  /** Search and describe must be scoped to the same caller as dispatch.
+   * An optional ranked index never grants discovery or execution permission. */
+  readonly catalog?: ToolCatalogBinding;
+  /** The same authorization/approval/audit/undo/idempotency path the host already uses.
+   * The host also owns input-dependent authorization. */
+  readonly dispatch: (call: CommandDispatch<Ctx>) => unknown | Promise<unknown>;
+  /** Per-caller command visibility and execution admission. This predicate is effect-free. */
+  readonly admit?: (call: CommandAdmission<Ctx>) => boolean | Promise<boolean>;
+  readonly observe?: (event: CommandObservation<Ctx>) => void | Promise<void>;
+}

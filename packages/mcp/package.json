@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/mcp",
-  "version": "0.7.10",
+  "version": "0.7.11",
   "description": "Model Context Protocol adapters: server config schema and IO, an MCP client, and agent-side MCP server installation.",
   "license": "Apache-2.0",
   "repository": {
@@ -15,6 +15,8 @@
     "entries": {
       "./react/external-mcp/hooks/external-mcp-source-actions": "browser",
       ".": "node",
+      "./zod": "node",
+      "./testing": "node",
       "./bin": "node",
       "./tools/ask-choice": "universal",
       "./federation": "node",
@@ -38,10 +40,12 @@
       "./react/external-mcp/hooks/use-external-mcp.hooks": "browser"
     },
     "optionalPeerEntries": {
+      "zod": ["./zod"],
       "kysely": ["./federation/hosted/external-mcp-repo"],
       "react": ["./react/external-mcp/*", "./react/external-mcp/ExternalMcpSettingsPanel"]
     },
     "optionalPeers": {
+      "zod": "opt-in: Zod command input conversion; import @jini-ai/mcp/zod — Install Zod 4 to use this command surface entry.",
       "kysely": "opt-in: hosted MCP SQL; import @jini-ai/mcp/federation/hosted/external-mcp-repo — Install kysely to use the hosted MCP SQL repository.",
       "react": "opt-in: react browser bindings; import @jini-ai/mcp/react/external-mcp/*, import @jini-ai/mcp/react/external-mcp/ExternalMcpSettingsPanel — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
@@ -60,6 +64,16 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./zod": {
+      "types": "./dist/zod.d.ts",
+      "import": "./dist/zod.js",
+      "default": "./dist/zod.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js",
+      "default": "./dist/testing.js"
     },
     "./tools/ask-choice": {
       "types": "./dist/tools/ask-choice/index.d.ts",
@@ -199,6 +213,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2"
   },
   "devDependencies": {
+    "zod": "^4.6.6",
     "@electric-sql/pglite": "0.5.8",
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
@@ -216,10 +231,14 @@
     "@jini-ai/admin": "workspace:^"
   },
   "peerDependencies": {
+    "zod": "^4.6.6",
     "kysely": "^0.29.6",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
+    "zod": {
+      "optional": true
+    },
     "kysely": {
       "optional": true
     },

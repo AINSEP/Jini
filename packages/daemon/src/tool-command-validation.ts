@@ -1,23 +1,27 @@
-import type { ToolDescriptor } from '@jini-ai/core';
-import { buildCommandRecovery, createCommandValidation, type CommandValidator } from '@jini-ai/core/tool-command-validation';
+import { buildCommandRecovery, createCommandValidation, type CommandInspection } from '@jini-ai/core/tool-command-validation';
 import { Validator, type Schema } from '@cfworker/json-schema';
+import type { ToolExecutionResult } from './tool-executor-types.js';
 
 export const { inspectCommand } = createCommandValidation(schema => new Validator(schema as Schema, '2020-12', false));
 
-type ExampleFields = Pick<ToolDescriptor, 'id' | 'inputSchema' | 'usageNotes'> & { inputExample?: ToolDescriptor['inputExample'] };
-
-/** An informational catalog row has no input schema and can never be delegated as a command. */
-export function checkedCommandExample({ inputExample: authored, ...descriptor }: ExampleFields): Pick<ToolDescriptor, 'inputExample' | 'usageNotes' | 'unavailableReason'> {
-  if (descriptor.inputSchema == null) return descriptor.usageNotes === undefined ? {} : { usageNotes: descriptor.usageNotes };
-  const inspected = inspectCommand({ ...descriptor, ...(authored === undefined ? {} : { inputExample: authored }) });
-  const { inputExample, usageNotes } = inspected.descriptor;
-  return { ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }),
-    ...('reason' in inspected ? { unavailableReason: inspected.reason } : {}) };
+function validationFailure(executionId: string, error: string) {
+  return { executionId, error, errorKind: 'validation', status: 'failed' } as const;
 }
 
 /** Existing registrations may use an execution-only schema or their own validator. The public
  * JSON Schema path checks the normalized gateway arguments, not domain or dynamic permissions. */
-export function rejectedCommandInput({ command, input }: { command: CommandValidator; input: unknown }) {
+export function commandFailure({ executionId, commandContract, input, toolId, validateCommandInput }: {
+  executionId: () => string; commandContract: CommandInspection | undefined; input: unknown; toolId: string; validateCommandInput: true | undefined;
+}): ToolExecutionResult | undefined {
+  if (commandContract === undefined) return validateCommandInput
+    ? validationFailure(executionId(), `Command "${toolId}" is unavailable because its input contract was not registered.`) : undefined;
+  if ('reason' in commandContract) return validationFailure(executionId(), commandContract.reason);
+  const { command } = commandContract;
   const issues = command.validate(input);
-  return issues.length ? buildCommandRecovery({ command, issues }) : undefined;
+  if (issues.length === 0) return undefined;
+  const inputRecovery = buildCommandRecovery({ command, issues });
+  return {
+    ...validationFailure(executionId(), 'Invalid command arguments. Resend the corrected input shown in the command contract.'),
+    failureStage: inputRecovery.stage, inputRecovery,
+  };
 }

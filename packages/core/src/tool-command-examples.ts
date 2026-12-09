@@ -58,11 +58,60 @@ function exampleNumber({ minimum, maximum, exclusiveMinimum, exclusiveMaximum }:
   return typeof exclusiveMaximum === 'number' ? exclusiveMaximum - 1 : 0;
 }
 
-function valueForType(schema: Record<string, unknown>, next: (child: unknown) => unknown): unknown {
-  const { type, properties, required, minItems, items } = schema;
-  switch (type ?? (properties === undefined ? undefined : 'object')) {
-    case 'object': return Object.fromEntries(requiredNames(required).map(key => [key, next(commandValueAt({ value: properties, path: [key] }))]));
-    case 'array': return Array.from({ length: exampleArrayLength(minItems) }, () => next(items));
+export type CommandExampleGenerationPolicy = 'legacy' | 'safe';
+
+const CONSEQUENTIAL_HINTS = Object.freeze([
+  'amount', 'amounts', 'balance', 'budget', 'cash', 'cent', 'cents', 'charge', 'cost', 'currency', 'currencies', 'discount', 'fee', 'fees',
+  'monetary', 'money', 'payment', 'price', 'pricing', 'refund', 'subtotal', 'tax', 'usd', 'eur', 'gbp',
+  'callback', 'endpoint', 'hostname', 'href', 'ipv4', 'ipv6', 'iri', 'link', 'redirect', 'uri', 'url', 'urls', 'webhook', 'website',
+  'email', 'guid', 'handle', 'id', 'ids', 'identifier', 'identifiers', 'idempotency', 'key', 'ref', 'refs', 'reference', 'sku', 'slug', 'uuid',
+]);
+
+function hasConsequentialHint(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  return value.replace(/IDs\b/gu, 'Ids').replace(/([A-Z])([A-Z][a-z])/gu, '$1 $2').replace(/([a-z0-9])([A-Z])/gu, '$1 $2')
+    .toLowerCase().split(/[^a-z0-9]+/u).some(token => CONSEQUENTIAL_HINTS.includes(token));
+}
+
+function hasConsequentialPattern(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  return /\b(?:https?\??|ftp|file|mailto|urn|attachment):/iu.test(value.replace(/\\/gu, ''))
+    || (value.includes('{8}') && value.includes('{12}'));
+}
+
+function isConsequential({ schema, field }: { schema: Record<string, unknown>; field: string | undefined }): boolean {
+  return field?.toLowerCase() === 'total' || typeof schema.obtainFrom === 'string' || hasConsequentialPattern(schema.pattern)
+    || [field, schema.format, schema.title, schema.description].some(hasConsequentialHint);
+}
+
+interface CandidateContext {
+  readonly root: unknown;
+  readonly depth: number;
+  readonly policy: CommandExampleGenerationPolicy;
+  readonly field: string | undefined;
+  readonly consequential: boolean;
+}
+type ChildCandidate = (schema: unknown, field?: string) => unknown;
+
+function objectCandidate({ schema, next, policy }: {
+  schema: Record<string, unknown>; next: ChildCandidate; policy: CommandExampleGenerationPolicy;
+}): unknown {
+  const { properties, required } = schema;
+  const entries = requiredNames(required).map(key => [key, next(commandValueAt({ value: properties, path: [key] }), key)] as const);
+  // Keep unresolved required slots from becoming silent omissions after JSON serialization.
+  if (policy === 'safe' && entries.some(([, value]) => value === undefined)) return undefined;
+  return Object.fromEntries(entries);
+}
+
+function arrayCandidate({ schema, next, policy }: {
+  schema: Record<string, unknown>; next: ChildCandidate; policy: CommandExampleGenerationPolicy;
+}): unknown {
+  const items = Array.from({ length: exampleArrayLength(schema.minItems) }, () => next(schema.items));
+  return policy === 'safe' && items.includes(undefined) ? undefined : items;
+}
+
+function scalarCandidate(schema: Record<string, unknown>): unknown {
+  switch (schema.type) {
     case 'string': return exampleString(schema);
     case 'boolean': return false;
     case 'number':
@@ -72,20 +121,33 @@ function valueForType(schema: Record<string, unknown>, next: (child: unknown) =>
   }
 }
 
+function valueForType({ schema, next, context }: { schema: Record<string, unknown>; next: ChildCandidate; context: CandidateContext }): unknown {
+  const type = schema.type ?? (schema.properties === undefined ? undefined : 'object');
+  if (type === 'object') return objectCandidate({ schema, next, policy: context.policy });
+  if (type === 'array') return arrayCandidate({ schema, next, policy: context.policy });
+  return context.consequential ? undefined : scalarCandidate(schema);
+}
+
 const requiredNames = (value: unknown): string[] => Array.isArray(value) ? value.map(String) : [];
 const exampleArrayLength = (minItems: unknown): number => typeof minItems === 'number' ? Math.min(minItems, 8) : 0;
 
 /** Legacy descriptors can provide an example with the usual JSON Schema annotation. For simple
  * schemas without one, build a shape-only candidate. The owning validator must still accept it. */
-function exampleCandidate(value: unknown, root: unknown, depth = 0): unknown {
-  if (depth > 12) return undefined;
+function exampleCandidate(value: unknown, context: CandidateContext): unknown {
+  if (context.depth > 12) return undefined;
   const schema = record(value);
+  // An explicitly approved value illustrates the contract without inventing a transaction or target.
   const declared = declaredCandidate(schema);
   if (declared !== undefined) return declared;
+  const consequential = context.policy === 'safe' && (context.consequential || isConsequential({ schema, field: context.field }));
+  return nestedCandidate({ schema, context: { ...context, consequential } });
+}
+
+function nestedCandidate({ schema, context }: { schema: Record<string, unknown>; context: CandidateContext }): unknown {
   const { type, $ref: reference, anyOf, oneOf, allOf } = schema;
-  const next = (child: unknown) => exampleCandidate(child, root, depth + 1);
+  const next = (child: unknown, field = context.field) => exampleCandidate(child, { ...context, field, depth: context.depth + 1 });
   if (typeof reference === 'string' && reference.startsWith('#/')) {
-    return next(commandValueAt({ value: root, path: reference.slice(2).split('/').map(key => key.replace(/~1/gu, '/').replace(/~0/gu, '~')) }));
+    return next(commandValueAt({ value: context.root, path: reference.slice(2).split('/').map(key => key.replace(/~1/gu, '/').replace(/~0/gu, '~')) }));
   }
   const variants = Array.isArray(anyOf) ? anyOf : oneOf;
   if (Array.isArray(variants)) {
@@ -95,8 +157,12 @@ function exampleCandidate(value: unknown, root: unknown, depth = 0): unknown {
       required: [...requiredNames(schema.required), ...requiredNames(arm.required)],
     });
   }
-  if (Array.isArray(allOf)) return Object.assign(Object.create(null), ...allOf.map(next));
-  return valueForType(Array.isArray(type) ? { ...schema, type: type[0] } : schema, next);
+  if (Array.isArray(allOf)) {
+    const parts = allOf.map(arm => next(arm));
+    if (context.policy === 'safe' && parts.includes(undefined)) return undefined;
+    return Object.assign(Object.create(null), ...parts);
+  }
+  return valueForType({ schema: Array.isArray(type) ? { ...schema, type: type[0] } : schema, next, context });
 }
 
 type ExampleValidator = { validate(value: unknown): { valid: boolean } };
@@ -110,9 +176,16 @@ function checkedWireCandidate({ value, validator }: { value: unknown; validator:
   }, fallback: undefined, step: 'validate example candidate' });
 }
 
-/** A candidate is public only if the value as serialized satisfies the caller's schema. */
-export function validatedExampleCandidate({ schema, validator, preferred }: {
-  schema: unknown; validator: ExampleValidator; preferred?: unknown;
+/** Builds only a candidate, so command inspection can distinguish synthesis from validation faults. */
+export function generateExampleCandidate({ schema, generationPolicy }: { schema: unknown; generationPolicy: CommandExampleGenerationPolicy }): unknown {
+  return exampleCandidate(schema, { root: schema, depth: 0, field: undefined, policy: generationPolicy, consequential: false });
+}
+
+/** A candidate is public only if the value as serialized satisfies the caller's schema. Safe generation fills
+ * ordinary required fields only, never inventing money, URLs or IDs. Explicit schema values are allowed.
+ * The default legacy mode preserves the older behavior for existing adapters. */
+export function validatedExampleCandidate({ schema, validator, preferred, generationPolicy = 'legacy' }: {
+  schema: unknown; validator: ExampleValidator; preferred?: unknown; generationPolicy?: CommandExampleGenerationPolicy;
 }): JsonValue | undefined {
   const { examples } = record(schema);
   const authored = Array.isArray(examples) ? examples : [];
@@ -120,5 +193,5 @@ export function validatedExampleCandidate({ schema, validator, preferred }: {
     const checked = checkedWireCandidate({ value, validator });
     if (checked !== undefined) return checked;
   }
-  return checkedWireCandidate({ value: exampleCandidate(schema, schema), validator });
+  return checkedWireCandidate({ value: generateExampleCandidate({ schema, generationPolicy }), validator });
 }

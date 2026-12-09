@@ -538,7 +538,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
 
   it('does not publish failed, mismatched or malformed describes, or promote search results', async () => {
     let response = Response.json({ error: { message: 'denied' } }, { status: 403 });
-    const ids = ['ERR-0164-0000-0000-0000', 'ERR-0165-0000-0000-0000', 'ERR-0166-0000-0000-0000'];
+    const ids = ['ERR-0164-0000-0000-0000', 'ERR-0165-0000-0000-0000'];
     const { reporter, reports } = createRecordingReporter({ ids, iso: '2026-12-01T00:00:00Z' });
     const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS,
       fetchImpl: async () => response.clone(), delegatedTools: { runId: 'run' }, reporter });
@@ -550,15 +550,13 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect((await call()).isError).toBe(true);
     expect(reports.map(report => report.context.incidentId)).toEqual(ids.slice(0, 1));
     // `inputSchema: null` is a schema-less family (74791593): returned as info, never published — not malformed.
-    for (const [index, inputSchema] of ['invalid', { type: 'string' }].entries()) {
-      const errorId = ids[index + 1];
+    const reason = 'Command content.read is unavailable because its input schema is invalid.';
+    for (const inputSchema of ['invalid', { type: 'string' }]) {
       response = Response.json(operation({ inputSchema }));
       const malformed = await call();
       expect(malformed.isError).toBe(true);
-      expect(malformed.content).toEqual([{
-        type: 'text', text: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
-      }]);
-      expect(reports[index + 1]?.error).toHaveProperty('message', expect.stringContaining('content.read.inputSchema'));
+      expect(malformed.content).toEqual([{ type: 'text', text: reason }]);
+      expect(reports[1]?.error).toHaveProperty('message', reason);
     }
     response = Response.json({ hits: [{ id: 'content.read', score: 1 }] });
     expect((await client.callTool({ name: 'search_tools', arguments: { query: 'read content' } })).isError).toBeUndefined();

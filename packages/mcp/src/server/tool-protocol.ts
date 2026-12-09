@@ -52,6 +52,7 @@ import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
 import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
 import { compileToolSchema, inspectCommand } from './command-validation.js';
+import { CommandRefusal } from './command-refusal.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
@@ -146,6 +147,10 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
   readonly unavailableReason?: string;
   /** Domain refusals whose words have been reviewed for model-facing output. */
   readonly modelFacingErrors?: readonly ModelFacingErrorRule[];
+  /** Local diagnostics only. The SDK never publishes this callback. */
+  readonly observeCall?: (event: {
+    ctx: McpToolContext; input: unknown; result: CallToolResult; durationMs: number;
+  }) => void | Promise<void>;
 
   readonly name: string;
   readonly description: string;
@@ -356,6 +361,16 @@ export async function handleToolCall(
   if (tool === undefined) {
     return errorResult({ message: unknownToolSentence({ toolId: name, candidates: [...tools.keys()] }) });
   }
+  if (!tool.observeCall) return callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds });
+  const started = performance.now();
+  const result = await callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds });
+  await tool.observeCall({ ctx, input: rawArgs, result, durationMs: performance.now() - started });
+  return result;
+}
+
+async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
+  tool: McpToolDef; ctx: McpToolContext; rawArgs: Record<string, unknown> | undefined; diagnosticToolIds: readonly string[];
+}): Promise<CallToolResult> {
   if (tool.unavailableReason !== undefined) return errorResult({ message: tool.unavailableReason });
   // Normalization and schema validation share an error boundary; handlers run only afterward.
   // See docs/decisions/DR-005-proxy-argument-shapes.md.
@@ -393,16 +408,28 @@ export function mcpFailureReference(
   return report?.errorId ?? UNAVAILABLE_ERROR_ID;
 }
 
+function isDaemonRefusal(error: unknown): error is DaemonHttpError {
+  return error instanceof DaemonHttpError && error.status >= 400 && error.status < 500 && error.code !== 'TOOL_EXECUTION_FAILED';
+}
+
 function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {
+  if (error instanceof CommandRefusal) return commandRefusalResult({ refusal: error, ctx });
   if (error instanceof DaemonHttpError && error.commandRecovery) return commandRecoveryResult({ recovery: error.commandRecovery });
-  const daemonRefusal = error instanceof DaemonHttpError && error.status >= 400 && error.status < 500
-    && error.code !== 'TOOL_EXECUTION_FAILED';
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
     return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
   }
-  if (error instanceof ToolInputError || daemonRefusal) {
+  if (error instanceof ToolInputError || isDaemonRefusal(error)) {
     return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
   }
   const errorId = mcpFailureReference({ error, step: 'Run MCP tool', operation: 'mcp.tool.call', ctx });
   return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
+}
+
+function commandRefusalResult({ refusal, ctx }: { refusal: CommandRefusal; ctx: McpToolContext }): CallToolResult {
+  const options = daemonCallOptions({ ctx });
+  const safe = (text: string) => safeDiagnostic({ text }, options);
+  const { code, message, userAction } = refusal;
+  const details = { code: safe(code), message: safe(message), ...(userAction === undefined ? {} : { userAction: safe(userAction) }) };
+  const text = details.userAction === undefined ? details.message : `${details.message}\n${details.userAction}`;
+  return { ...errorResult({ message: text }), structuredContent: details };
 }

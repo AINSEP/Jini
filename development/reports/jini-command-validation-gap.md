@@ -44,3 +44,16 @@ wording comes first.
   half still applies. The public gateway now gives those registrations a closed zero-argument contract.
 - Check examples lazily against the final scoped schema, not the wider registry schema. The final
   scoped schema still owns its example. That check now happens once when the catalog is captured.
+
+### 0.7.11 admission changes
+
+The prior app adapter described `admit` as an optional preflight veto if discoverability and
+permission to invoke differ. No effects. Admission remains effect-free, but 0.7.11 applies the same
+decision to discovery and execution to prevent schema disclosure.
+
+The original terminal test explained its two outcomes this way: 403 TOOL_OPERATION_DENIED is the
+deny-by-default ToolPolicy answering — a different, and correct, outcome from the disabled case
+above (400 BAD_REQUEST for an unregistered tool). The distinction is the whole design: capability *existence*
+is a composition decision, capability *use* is a policy decision. The new host-only
+default hides registration from models, while an explicit model opt-in still leaves the policy in
+force and trusted HTTP routes unchanged.

@@ -122,7 +122,7 @@ export interface CreateExecuteDelegatedToolToolRequiredArgs {
 /** Optional correlation-id source and deadline override. */
 export interface CreateExecuteDelegatedToolToolOptions {
   /** Caller-scoped, host-owned dispatch used by the shared app surface. */
-  readonly dispatch?: (call: BoundCommandCall) => Promise<unknown> | unknown;
+  readonly dispatch?: (call: BoundCommandCall, ctx: McpToolContext) => Promise<unknown> | unknown;
   /** Generates each call's `toolUseId`. @default node:crypto randomUUID */
   readonly generateToolUseId?: (required: Record<string, never>) => string;
   /** Return the host's stable operation ID for this call, or undefined to use the legacy path. */
@@ -241,7 +241,7 @@ function delegatedGatewayHandler(
     const boundId = options.getOperationId?.({ runId, toolId: target, input });
     const operationId = boundId ?? requestedId;
     const call = commandCall({ toolId: target, input, operationId, readOnly });
-    if (options.dispatch) return options.dispatch({ ...call, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) });
+    if (options.dispatch) return options.dispatch({ ...call, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) }, ctx);
     // A host operation must reach the authenticated dispatcher, never an MCP-local shortcut.
     const local = operationId === undefined ? await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly }) : undefined;
     if (local !== undefined) return local;

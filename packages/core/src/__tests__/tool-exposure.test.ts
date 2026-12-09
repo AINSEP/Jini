@@ -57,6 +57,19 @@ describe('wire-name projection', () => {
 });
 
 describe('run-scoped exposure', () => {
+  it('skips unavailable commands without consuming an exposure slot or publishing a name', () => {
+    const registry = registryWith([
+      { id: 'unavailable', unavailableReason: 'Command unavailable needs an input example.' },
+      { id: 'usable' },
+    ]);
+    const exposure = createToolExposure({ registry }, { maxTools: 1 });
+    const delta = exposure.promote({ toolIds: ['unavailable', 'usable'] });
+    expect(delta.added).toEqual(['usable']);
+    expect(delta.skipped).toEqual([{ toolId: 'unavailable', reason: 'not-found' }]);
+    expect(delta.snapshot.tools.map(tool => tool.descriptor.id)).toEqual(['usable']);
+    expect(exposure.resolveToolId({ wireName: 'unavailable' })).toBeUndefined();
+  });
+
   it('retains detached, frozen single-call requirements when publishing a batch descriptor', () => {
     const descriptor = batchDescriptorFor({ descriptor: { id: 'files.read', inputSchema: {
       type: 'object', required: ['root', 'path'], properties: { root: { type: 'string' }, path: { type: 'string' } },
