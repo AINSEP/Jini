@@ -23,8 +23,8 @@
  * 30s recognition budgets, and never replace the loop with a blocking main-thread semaphore.
  *
  * The compiled helper binary is never committed — the recognizer lazily runs `swiftc` against the
- * source the first time it is needed and caches the binary at the host's `binaryPath`. A machine
- * with no `swiftc` simply reports `unavailable` instead of failing to install.
+ * source the first time it is needed and caches the binary by source hash under the host's cache.
+ * A machine with no `swiftc` simply reports `unavailable` instead of failing to install.
  *
  * Wiring: the host injects `binaryPath` (computed in the host exactly where its cache has always
  * lived; moving this module must not move that cache), `messages` and `tempFilePrefix`.
@@ -39,11 +39,13 @@ import {
   type MacTranscriberDeps, type MacTranscriberMessages,
 } from "./mac-on-device-transcriber.js";
 import type { TranscriptionPort } from "../contracts/wav-transcription.js";
+import { unavailablePort } from "./transcription-port.js";
 // ESM has no synchronous import; createRequire preserves lazy loading of the native Node adapters.
 const require = createRequire(import.meta.url);
 
 export interface NativeMacTranscriberConfig {
-  /** Where the compiled helper is cached; a separate cache per helper protocol version. */
+  /** Where the compiled helper is cached; a separate cache per helper protocol version.
+   * Set a nominal path in a writable cache; Jini inserts a Swift source hash directory. */
   binaryPath: string;
   messages: MacTranscriberMessages;
   /** Basename prefix of each temporary WAV under `os.tmpdir()`, before a random UUID. */
@@ -62,31 +64,35 @@ export function speechHelperSourcePath(): string {
 
 type StageSwiftSource = (required: { sourcePath: string; destination: string }) => Promise<void>;
 
-function bindHelperProcess({ sourcePath, binaryPath, exec, stage }: {
+function bindHelperProcess({ sourcePath, exec, stage }: {
   sourcePath: string;
-  binaryPath: string;
   exec: MacTranscriberDeps["execFileAsync"];
   stage: StageSwiftSource;
 }): MacTranscriberDeps["execFileAsync"] {
   const archived = sourcePath.split(path.sep).some(segment => segment.endsWith(".asar"));
   if (!archived) return exec;
   return async ({ file, args }) => {
-    if (args[0] !== "-O" || args[1] !== sourcePath) return exec({ file, args });
+    const [opt, source, outputFlag, output] = args;
+    if (opt !== "-O" || source !== sourcePath || outputFlag !== "-o" || output === undefined) {
+      return exec({ file, args });
+    }
     // Electron can read the virtual path, but swiftc is a separate process. Stage the source
     // within the same versioned, writable cache that holds the binary, before compiling it.
-    const destination = `${binaryPath}.swift`;
+    // Use the compiler's actual output so the staging path also follows host overrides.
+    const destination = `${output}.swift`;
     await stage({ sourcePath, destination });
-    return exec({ file, args: [args[0], destination, ...args.slice(2)] });
+    return exec({ file, args: [opt, destination, ...args.slice(2)] });
   };
 }
 
 /** Bind Node's native signatures without running recognition. @complexity O(1). */
-function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: NativeMacTranscriberConfig & { sourcePath: string }): MacTranscriberDeps {
+function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: NativeMacTranscriberConfig & { sourcePath: string },
+  fs: typeof import("node:fs"),
+): MacTranscriberDeps {
   // Requiring inside the factory keeps non-macOS hosts from loading the process/promisify
   // adapters at module import; resolveTranscriptionPort selects platform eligibility first.
   const { execFile }: typeof import("node:child_process") = require("node:child_process");
   const { promisify }: typeof import("node:util") = require("node:util");
-  const fs: typeof import("node:fs") = require("node:fs");
   const execFileAsync = promisify(execFile);
   return {
     fs: {
@@ -98,7 +104,7 @@ function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: 
     // No `spawnSync` adapter: the helper is compiled through `execFileAsync`, and the deps'
     // `spawnSync` is deprecated and never called.
     execFileAsync: bindHelperProcess({
-      sourcePath, binaryPath,
+      sourcePath,
       exec: ({ file, args }) => execFileAsync(file, args),
       stage: async ({ sourcePath, destination }) => {
         try {
@@ -125,5 +131,27 @@ function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: 
  */
 export function createNativeMacTranscriptionPort(config: NativeMacTranscriberConfig, overrides: Partial<MacTranscriberDeps> = {}): TranscriptionPort {
   const sourcePath = overrides.sourcePath ?? speechHelperSourcePath();
-  return createMacPort({ ...realDependencies({ ...config, sourcePath }), ...overrides });
+  const binaryPath = overrides.binaryPath ?? config.binaryPath;
+  const fs: typeof import("node:fs") = require("node:fs");
+  const deps = { ...realDependencies({ ...config, sourcePath, binaryPath }, fs), ...overrides };
+
+  async function cachedPort(): Promise<TranscriptionPort> {
+    let source: Buffer;
+    try {
+      source = await fs.promises.readFile(sourcePath);
+    } catch {
+      const reason = deps.messages.compilerFailed({ stderr: "Could not read the bundled Swift speech helper." });
+      return unavailablePort({ reason, message: (input) => deps.messages.cannotTranscribe(input) });
+    }
+    // A host upgrade can change the bundled Swift bytes without changing either configured path.
+    const hash = crypto.createHash("sha256").update(source).digest("hex");
+    return createMacPort({
+      ...deps, sourcePath, binaryPath: path.join(path.dirname(binaryPath), hash, path.basename(binaryPath)),
+    });
+  }
+
+  return {
+    isAvailable: async () => (await cachedPort()).isAvailable(),
+    transcribe: async (input) => (await cachedPort()).transcribe(input),
+  };
 }
