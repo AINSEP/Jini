@@ -47,7 +47,7 @@
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
 import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
+import { clampDeclaredBounds, formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
 import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
@@ -191,7 +191,7 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
  * convention `@jini-ai/daemon`'s `tool-result-media.ts`/`tool-result-surfaces.ts` already apply to
  * this identical envelope shape one layer up, kept consistent here rather than reinvented.
  */
-function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown } {
+function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown; _meta?: unknown } {
   const checked = { value: payload };
   if (!isNonArrayRecord(checked)) return false;
   const content = checked.value['content'];
@@ -221,9 +221,9 @@ function isErrorPayload({ payload }: { payload: unknown }, _optional = {}): bool
 export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
   if (isMcpContentEnvelope(payload)) {
-    return { content: payload.content as CallToolResult['content'],
+    return appendNormalizationNotes({ content: payload.content as CallToolResult['content'],
       ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
-      ...(isError ? { isError: true } : {}) };
+      ...(isError ? { isError: true } : {}) }, normalizationNotesFor(payload._meta));
   }
   // Compact on the wire: indentation made nested results ~2.5x larger for the model to read. A view
   // that shows a result to a person re-indents it at render time (`@jini-ai/chat`'s
@@ -232,28 +232,32 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   return { content: text === undefined ? [] : [{ type: 'text', text }], ...(isError ? { isError: true } : {}) };
 }
 
-type ResultTextBlock = Extract<CallToolResult['content'][number], { type: 'text' }>;
+// The former block tag followed this rule:
 // Tag only blocks created here. Host text can legitimately start with "normalized:".
-const repairNotes = Symbol('tool input repair notes');
+// Result metadata keeps that distinction even when a block is cloned.
+const NORMALIZATION_NOTES = 'jini/normalizationNotes';
 
-export function normalizationNotesFor(block: ResultTextBlock): readonly string[] | undefined {
-  return (block as ResultTextBlock & { [repairNotes]?: readonly string[] })[repairNotes];
+export function readNormalizationNotes(value: unknown): readonly string[] {
+  return Array.isArray(value) && value.every(note => typeof note === 'string') ? value : [];
 }
 
-function tagRepairNotes(block: ResultTextBlock, notes: readonly string[]): ResultTextBlock {
-  return Object.defineProperty(block, repairNotes, { value: notes });
-}
-
-export function replaceResultText(block: ResultTextBlock, text: string): ResultTextBlock {
-  const updated = { ...block, text };
-  const notes = normalizationNotesFor(block);
-  return notes === undefined ? updated : tagRepairNotes(updated, notes);
+export function normalizationNotesFor(meta: unknown): readonly string[] {
+  const checked = { value: meta };
+  return isNonArrayRecord(checked) ? readNormalizationNotes(checked.value[NORMALIZATION_NOTES]) : [];
 }
 
 /** Argument repairs are MCP metadata, never part of the host's payload. */
-export function appendNormalizationNotes(result: CallToolResult, notes: readonly string[]): CallToolResult {
+export function appendNormalizationNotes<Result extends Record<string, unknown>>(result: Result, notes: readonly string[]): Result {
   if (!notes.length) return result;
-  return { ...result, content: [...result.content, tagRepairNotes({ type: 'text', text: `normalized: ${notes.join('; ')}` }, notes)] };
+  const checked = { value: result._meta };
+  const meta = isNonArrayRecord(checked) ? checked.value : {};
+  return { ...result, _meta: { ...meta, [NORMALIZATION_NOTES]: [...readNormalizationNotes(meta[NORMALIZATION_NOTES]), ...notes] } };
+}
+
+/** Render once, at the MCP edge. Provider callers keep the raw content and read the metadata. */
+export function renderNormalizationNotes(result: CallToolResult): CallToolResult {
+  const text = formatNormalizationNotes(normalizationNotesFor(result._meta));
+  return text === undefined ? result : { ...result, content: [...result.content, { type: 'text', text }] };
 }
 
 /** Wraps a tool failure as an MCP `isError` result. */
@@ -377,10 +381,13 @@ function validationErrorResult({ tool, errors, diagnosticToolIds }: {
  * rather than rejecting, matching MCP's convention that tool failures are protocol-level results,
  * not JSON-RPC errors. Schema validation runs before every handler. Declared refusals retain
  * bounded guidance. Unexpected handler errors carry fixed copy and an incident reference.
+ * Set `renderNotes: false` when the result still has to pass through another tool or a renderer.
  */
 export async function handleToolCall(
   { name, tools, ctx }: { name: string; tools: ReadonlyMap<string, McpToolDef>; ctx: McpToolContext },
-  { rawArgs, observeUnknownCall }: { rawArgs?: Record<string, unknown> | undefined; observeUnknownCall?: McpToolDef['observeCall'] } = {},
+  { rawArgs, observeUnknownCall, renderNotes = true }: {
+    rawArgs?: Record<string, unknown> | undefined; observeUnknownCall?: McpToolDef['observeCall']; renderNotes?: boolean;
+  } = {},
 ): Promise<CallToolResult> {
   const diagnosticToolIds = [...tools.keys(), ...(ctx.diagnosticToolIds ?? [])];
   ctx = { ...ctx, diagnosticToolIds };
@@ -393,7 +400,7 @@ export async function handleToolCall(
     void bestEffort({ work: () => observer({ name: tool?.name ?? name, ctx, input: rawArgs, result, durationMs: performance.now() - started }),
       step: 'Observe command call', logger: observerLogger });
   }
-  return result;
+  return renderNotes ? renderNormalizationNotes(result) : result;
 }
 
 async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {

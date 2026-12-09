@@ -39,7 +39,7 @@ import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { inspectCommand } from '../command-validation.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
-import { daemonCallOptions, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+import { appendNormalizationNotes, daemonCallOptions, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 import { resolveMcpToolName } from '../tool-arguments.js';
 
 /** Response shape `POST /api/delegated-tool-calls` (`packages/daemon/src/http/delegated-tools.ts`) returns. */
@@ -59,6 +59,7 @@ const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result
  * `output` at all) is returned byte-identical to `result` — this is an additive unwrap, not a new
  * general response shape, so the existing "surfaces the result envelope unchanged" contract for an
  * ordinary tool call is untouched.
+ * Carry daemon repairs on the unwrapped envelope so the MCP edge can render them once.
  *
  * Why unwrap at all: `../tool-protocol.js`'s `okResult()` only recognizes an already-well-formed
  * content envelope AT THE TOP LEVEL of what a handler returns. Left wrapped inside
@@ -74,12 +75,15 @@ function unwrapMcpContentEnvelope(result: unknown): unknown {
   if (!isNonArrayRecord(checked)) return result;
   const record = checked.value;
   const output = record['output'];
+  const notes = readNormalizationNotes(record['normalizationNotes']);
   const failure = projectFailedBatch({ output });
-  if (failure) return failure.imageContent ? { ...failure.fields, batch: true, content: failure.imageContent } : { ...record, ...failure.fields };
+  if (failure) return failure.imageContent
+    ? appendNormalizationNotes({ ...failure.fields, batch: true, content: failure.imageContent }, notes)
+    : { ...record, ...failure.fields };
   if (record['status'] !== 'completed') return result;
   const content = { value: output };
   if (!isNonArrayRecord(content) || !Array.isArray(content.value['content'])) return result;
-  return output;
+  return appendNormalizationNotes(content.value, notes);
 }
 
 /**

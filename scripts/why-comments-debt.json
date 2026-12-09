@@ -2063,7 +2063,7 @@
     },
     {
       "id": "48ff69ed6dc3",
-      "reason": "0.7.12 page-store redesign: limits are no longer per run (per-scope buckets plus one total cap). The replacement comment above reserve() states the current eviction rule."
+      "reason": "0.7.12 page-store redesign: limits are no longer per run (per-scope buckets plus one total cap). The comments above createPageStore and save describe the current eviction rules."
     },
     {
       "id": "e8585d923d33",

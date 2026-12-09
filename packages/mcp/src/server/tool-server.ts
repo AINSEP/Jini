@@ -22,7 +22,7 @@ import { parseMcpToolInputSchema } from './adapters/sdk-wire.js';
 import { createMcpIdleExitController } from '../client/client.js';
 import { startCallProgress, type CallProgressExtra, type CallProgressScheduler } from './call-progress.js';
 import { buildResourceIndex, handleResourceRead, resourcesToList, type McpResourceDef } from './resource-protocol.js';
-import { buildToolIndex, daemonCallOptions, handleToolCall, mcpFailureReference, toolsToList, type McpToolContext, type McpToolDef, type ToolPublication } from './tool-protocol.js';
+import { buildToolIndex, daemonCallOptions, handleToolCall, mcpFailureReference, renderNormalizationNotes, toolsToList, type McpToolContext, type McpToolDef, type ToolPublication } from './tool-protocol.js';
 import { createTypedDelegatedToolTool, type CreateExecuteDelegatedToolToolOptions } from './tools/delegated-tool.js';
 import { unavailableCommandDescription } from './tools/tool-catalog-tools.js';
 import { inspectCommand } from './command-validation.js';
@@ -382,14 +382,14 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
       }
       checkedMessages = tool.name === 'check_messages';
       // Keep nesting bounded: a local gateway's own handler receives the base context.
-      return handleToolCall({ name, tools: toolIndex, ctx: callContext }, { rawArgs: input });
+      return handleToolCall({ name, tools: toolIndex, ctx: callContext }, { rawArgs: input, renderNotes: false });
     };
     // One keepalive per CLI call: the nested `callLocalTool` await above is deliberately not wrapped.
     const progress = startCallProgress({ extra }, { scheduler: options.progressScheduler, logger: options.logger });
     const result = await handleToolCall({ name: request.params.name, tools: toolIndex,
-      ctx: { ...callContext, callLocalTool } }, { rawArgs: request.params.arguments, observeUnknownCall }).finally(progress.stop);
+      ctx: { ...callContext, callLocalTool } }, { rawArgs: request.params.arguments, observeUnknownCall, renderNotes: false }).finally(progress.stop);
     // A delegated check must keep its trusted nonce and claim only once, just like a direct check.
-    const readableResult = checkedMessages ? result : (resultPages?.project({ result }) ?? result);
+    const readableResult = renderNormalizationNotes(checkedMessages ? result : (resultPages?.project({ result }) ?? result));
     if (!options.messageRelay || checkedMessages) return readableResult;
     return prependRunUserMessages({ result: readableResult, relay: options.messageRelay, ctx: callContext });
   };

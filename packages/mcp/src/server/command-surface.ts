@@ -4,7 +4,7 @@ import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
-import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, type McpToolContext, type McpToolDef } from './tool-protocol.js';
+import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, renderNormalizationNotes, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 import { safeDiagnostic } from './daemon-client.js';
 import { createScopedToolCatalogTools } from './tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, type BoundCommandCall } from './tools/delegated-tool.js';
@@ -94,7 +94,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   const options = { dispatch: async (call: BoundCommandCall, ctx: HostContext) => {
     const canPage = host.resultScope !== undefined || ctx[boundScopeKey] !== undefined;
     if (canPage && call.toolId === pages.tool.name) {
-      return handleToolCall({ name: pages.tool.name, tools: pageTools, ctx }, { rawArgs: call.input as Record<string, unknown> });
+      return handleToolCall({ name: pages.tool.name, tools: pageTools, ctx }, { rawArgs: call.input as Record<string, unknown>, renderNotes: false });
     }
     const result = await dispatchCommand({ call, scope: scopeOf(ctx), host, legacy, parseInput });
     return pages.project({ result, ctx });
@@ -107,13 +107,14 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     commandGateway(createExecuteReadonlyDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: true }),
   ].map(tool => observer === undefined ? tool : { ...tool, observeCall: observer });
   const index = buildToolIndex({ tools });
-  const call = (request: CommandSurfaceRequest, ...[chosen]: ContextArgs<Ctx>): Promise<CallToolResult> => {
+  const callResult = (request: CommandSurfaceRequest, ...[chosen]: ContextArgs<Ctx>): Promise<CallToolResult> => {
     const { name, input, signal } = request;
     const ctx = { baseUrl: '', fetchImpl: fetch, [contextKey]: chosen?.context, ...(signal === undefined ? {} : { signal }) };
-    return handleToolCall({ name, tools: index, ctx }, { rawArgs: input as Record<string, unknown>, observeUnknownCall: observer });
+    return handleToolCall({ name, tools: index, ctx }, { rawArgs: input as Record<string, unknown>, observeUnknownCall: observer, renderNotes: false });
   };
+  const call = async (request: CommandSurfaceRequest, ...context: ContextArgs<Ctx>) => renderNormalizationNotes(await callResult(request, ...context));
   const providerTools = tools.map(({ name, description, inputSchema }) => ({ id: name, description, inputSchema }));
-  const executeTool = async (request: CommandSurfaceRequest, ...context: ContextArgs<Ctx>) => providerResult(await call(request, ...context));
+  const executeTool = async (request: CommandSurfaceRequest, ...context: ContextArgs<Ctx>) => providerResult(await callResult(request, ...context));
   const bindCaller = ({ context }: ContextOptions<Ctx>, scope?: object) =>
     (ctx: McpToolContext): HostContext => ({ ...ctx, [contextKey]: context, [boundScopeKey]: scope });
   const toolsFor = (caller: ContextOptions<Ctx>) => tools.map(tool => bindContext(tool, bindCaller(caller)));
@@ -163,24 +164,13 @@ function boundCommandResult(output: unknown): unknown {
   return { ...failed.fields, content: failed.imageContent ?? [{ type: 'text', text: JSON.stringify(failed.output) }] };
 }
 
-function providerResult({ content, isError, structuredContent }: CallToolResult): {
+function providerResult({ content, isError, structuredContent, _meta }: CallToolResult): {
   content: string | ToolResultContentBlock[]; isError?: boolean; structuredContent?: Record<string, unknown>; notes?: readonly string[];
 } {
-  const { blocks, notes } = providerBlocks(content);
+  const notes = normalizationNotesFor(_meta);
+  const blocks = content.filter(block => block.type === 'text' || block.type === 'image');
   return { content: providerContent(blocks), ...(notes.length ? { notes } : {}),
     ...(isError === undefined ? {} : { isError }), ...(structuredContent === undefined ? {} : { structuredContent }) };
-}
-
-function providerBlocks(content: CallToolResult['content']) {
-  const blocks: ToolResultContentBlock[] = [];
-  const notes: string[] = [];
-  for (const block of content) {
-    if (block.type !== 'text' && block.type !== 'image') continue;
-    const repairs = block.type === 'text' ? normalizationNotesFor(block) : undefined;
-    if (repairs === undefined) blocks.push(block);
-    else repairs.forEach(note => notes.push(note));
-  }
-  return { blocks, notes };
 }
 
 function providerContent(blocks: ToolResultContentBlock[]): string | ToolResultContentBlock[] {

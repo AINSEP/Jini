@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import * as mcp from '../../index.js';
-import { buildToolIndex, handleToolCall } from '../tool-protocol.js';
+import { appendNormalizationNotes, buildToolIndex, handleToolCall } from '../tool-protocol.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 type Context = { readonly principal: 'member' | 'owner' };
@@ -304,7 +304,7 @@ it('normalizes a host legacy argument before validation and returns its repair n
   const result = await surface.call(mcp.scriptedCall(open.id, { legacySubject: 'A story' }), member);
   expect(result).toEqual({ content: [
     { type: 'text', text: '{"title":"A story"}' }, { type: 'text', text: `normalized: ${note}` },
-  ] });
+  ], _meta: { 'jini/normalizationNotes': [note] } });
   expect(normalizeInput).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     toolId: open.id, context: member.context, input: { legacySubject: 'A story' },
   }));
@@ -321,7 +321,7 @@ it.each([
   const result = await surface.call(mcp.scriptedCall(open.id, { legacySubject: 'A story' }));
   expect(result).toEqual({ content: [
     ...(text === undefined ? [] : [{ type: 'text', text }]), { type: 'text', text: 'normalized: repaired input' },
-  ] });
+  ], _meta: { 'jini/normalizationNotes': ['repaired input'] } });
 });
 
 it('returns provider repair notes separately without changing parseable JSON payload text', async () => {
@@ -334,6 +334,20 @@ it('returns provider repair notes separately without changing parseable JSON pay
   expect(JSON.parse(result.content as string)).toEqual(payload);
 });
 
+it('preserves provider repair notes through a result spread and block clones', async () => {
+  const text = '{"title":"A story"}';
+  const notes = ['Renamed legacySubject to title'];
+  const result = appendNormalizationNotes({ content: [{ type: 'text', text }] }, notes);
+  const cloned = { ...result, content: result.content.map(block => ({ ...block })) };
+  const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => cloned });
+  const request = mcp.scriptedCall(open.id, { title: 'A story' });
+  expect(await surface.executeTool(request)).toEqual({ content: text, notes });
+  expect(await surface.call(request)).toEqual({
+    content: [{ type: 'text', text }, { type: 'text', text: 'normalized: Renamed legacySubject to title' }],
+    _meta: { 'jini/normalizationNotes': notes },
+  });
+});
+
 it('does not mistake host text beginning with normalized for generated repair notes', async () => {
   const content = [{ type: 'text' as const, text: 'normalized: the host output' },
     { type: 'image' as const, mimeType: 'image/png', data: 'aGVsbG8=' }];
@@ -342,17 +356,23 @@ it('does not mistake host text beginning with normalized for generated repair no
     normalizeInput: () => ({ input: { title: 'A story' }, notes }) });
   const request = mcp.scriptedCall(open.id, { legacySubject: 'A story' });
   expect(await surface.executeTool(request)).toEqual({ content, notes });
-  expect(await surface.call(request)).toEqual({ content: [...content, { type: 'text', text: `normalized: ${notes[0]}` }] });
+  expect(await surface.call(request)).toEqual({
+    content: [...content, { type: 'text', text: `normalized: ${notes[0]}` }],
+    _meta: { 'jini/normalizationNotes': notes },
+  });
 });
 
-it('keeps provider notes separate even when the wire note block is paged', async () => {
+it('keeps long repair notes out of payload paging and separate from provider text', async () => {
   const payload = { title: 'A story' };
   const notes = ['r'.repeat(13_000)];
   const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => payload,
     resultScope: () => 'caller', normalizeInput: () => ({ input: payload, notes }) });
   const request = mcp.scriptedCall(open.id, { legacySubject: payload.title });
   const wire = await surface.call(request);
-  expect(wire.content[1]).toMatchObject({ type: 'text', text: expect.stringContaining('Read it with') });
+  expect(wire).toEqual({
+    content: [{ type: 'text', text: JSON.stringify(payload) }, { type: 'text', text: `normalized: ${notes[0]}` }],
+    _meta: { 'jini/normalizationNotes': notes },
+  });
   expect(await surface.executeTool(request)).toEqual({ content: JSON.stringify(payload), notes });
 });
 

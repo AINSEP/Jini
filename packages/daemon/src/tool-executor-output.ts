@@ -1,4 +1,5 @@
 import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
+import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
 import type { CreateToolExecutorOptions } from './tool-executor-types.js';
@@ -112,7 +113,8 @@ function legacyFailureResult(
 ): { result: ToolExecutionResult; auditDetail: string } {
   const detail = err instanceof Error ? err.message : String(err);
   const text = redact ? redactSecrets({ input: detail }) : detail;
-  const auditDetail = normalizationNotes.length ? `${text}\nnormalized: ${normalizationNotes.join('; ')}` : text;
+  const notes = formatNormalizationNotes(normalizationNotes);
+  const auditDetail = notes === undefined ? text : `${text}\n${notes}`;
   const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
   return { auditDetail, result: { executionId, status: 'failed', error, errorKind, ...(normalizationNotes.length ? { normalizationNotes } : {}) } };
 }

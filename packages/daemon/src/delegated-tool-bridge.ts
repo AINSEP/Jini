@@ -9,6 +9,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
  */
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
+import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { readDelegatedOperationReceipt, type RunAgentPayload } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
 import { projectToolResultEvent } from './tool-result-media.js';
@@ -237,8 +238,11 @@ async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResult
     },
   } });
   // Record only after the canonical result is saved; failed emission cannot hide an echo.
-  if (result.status === 'completed' && isContentEnvelope(result.output)) {
-    delegatedResultCorrelation?.record({ runId, toolUseId, content: result.output.content, isError: projection.isError === true });
+  if (delegatedResultCorrelation && result.status === 'completed' && isContentEnvelope(result.output)) {
+    // Fingerprint the appended MCP note too, or a repaired call's image will be shown again on echo.
+    const text = formatNormalizationNotes(result.normalizationNotes);
+    const content = text === undefined ? result.output.content : [...result.output.content, { type: 'text', text }];
+    delegatedResultCorrelation.record({ runId, toolUseId, content, isError: projection.isError === true });
   }
   return result;
 }

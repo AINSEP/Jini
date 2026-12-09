@@ -1,7 +1,7 @@
 import { readCommandInputRecovery, ToolInputError } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import type { CallToolResult } from './adapters/sdk-wire.js';
-import { replaceResultText, type McpToolContext, type McpToolDef } from './tool-protocol.js';
+import type { McpToolContext, McpToolDef } from './tool-protocol.js';
 
 const INLINE_CHARS = 12000;
 const MAX_STORED_CHARS = 8_000_000;
@@ -150,5 +150,5 @@ function pageResultBlock(block: CallToolResult['content'][number], { ids, delega
     ? `execute_readonly_delegated_tool(${JSON.stringify({ toolId: 'read_tool_result', input })})`
     : `read_tool_result(${JSON.stringify(input)})`;
   const label = structured ? 'structured tool result (JSON)' : 'tool result';
-  return replaceResultText(block, `Saved ${label} (${block.text.length} characters). Read it with ${command}; follow nextOffset until null. Never use Bash or shell commands to read saved tool results.`);
+  return { ...block, text: `Saved ${label} (${block.text.length} characters). Read it with ${command}; follow nextOffset until null. Never use Bash or shell commands to read saved tool results.` };
 }

@@ -6,15 +6,16 @@ import { createMcpToolServer } from '../tool-server.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 /** Real MCP dispatch and validation; only the authenticated daemon HTTP hop is replaced. */
-function harness({ id, inputSchema, inputExample, readOnly = false }: {
+function harness({ id, inputSchema, inputExample, readOnly = false, daemonResult = { status: 'completed', output: { changed: true } } }: {
   id: string; inputSchema: McpToolDef['inputSchema']; inputExample?: NonNullable<ToolDescriptor['inputExample']>; readOnly?: boolean;
+  daemonResult?: unknown;
 }, _options = {}) {
   const calls: Record<string, unknown>[] = [];
   const ctx: McpToolContext = {
     baseUrl: 'http://daemon.example',
     fetchImpl: async (_url, init) => {
       calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return Response.json({ result: { status: 'completed', output: { changed: true } } });
+      return Response.json({ result: daemonResult });
     },
   };
   const tools = buildToolIndex({ tools: [
@@ -79,6 +80,34 @@ describe('first-call tool argument recovery for every MCP CLI', () => {
     expect(h.calls[0]?.input).toEqual({ limit: 8000 });
     expect(JSON.stringify(result)).toContain('normalized: limit was lowered to its maximum, 8000');
     expect(JSON.stringify(result)).not.toContain('8300');
+  });
+
+  it('shows the daemon repair note once beside the unwrapped MCP image envelope', async () => {
+    const image = { type: 'image', mimeType: 'image/png', data: 'AAAA' };
+    const notes = ['limit was lowered to its maximum, 8000'];
+    const h = harness({ id: 'example_image', inputSchema: { type: 'object' }, daemonResult: {
+      executionId: 'e1', status: 'completed', output: { content: [image] }, normalizationNotes: notes,
+    } });
+    expect(await h.call('execute_delegated_tool', { toolId: 'example_image', input: { limit: 20000 } })).toEqual({
+      content: [image, { type: 'text', text: 'normalized: limit was lowered to its maximum, 8000' }],
+      _meta: { 'jini/normalizationNotes': notes },
+    });
+  });
+
+  it('keeps repair notes beside image and item evidence in a partially failed delegated batch', async () => {
+    const image = { type: 'image', mimeType: 'image/png', data: 'AAAA' };
+    const notes = ['Renamed the shared limit'];
+    const results = [{ ok: true, result: { rendered: true } }, { ok: false, error: 'Could not render' }];
+    const h = harness({ id: 'example_image', inputSchema: { type: 'object' }, daemonResult: {
+      status: 'completed', output: { batch: true, results, content: [image] }, normalizationNotes: notes,
+    } });
+    const result = await h.call('execute_delegated_tool', { toolId: 'remote_render' });
+    expect(result).toEqual({
+      isError: true, _meta: { 'jini/normalizationNotes': notes }, content: [
+        image, { type: 'text', text: JSON.stringify({ batch: true, results, status: 'partial_failure', outcome: 'partial_failure', isError: true }) },
+        { type: 'text', text: 'normalized: Renamed the shared limit' },
+      ],
+    });
   });
 
   it('turning on a plugin accepts an agreeing extra id before strict MCP validation', async () => {
