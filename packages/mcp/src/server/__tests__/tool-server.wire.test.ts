@@ -348,7 +348,8 @@ const concreteSchema = {
 } as const;
 
 function operation(overrides: Partial<ToolDescriptor> = {}): ToolDescriptor {
-  return { id: 'content.read', description: 'Read one item', inputSchema: concreteSchema, readOnly: true, ...overrides };
+  return { id: 'content.read', description: 'Read one item', inputSchema: concreteSchema, readOnly: true,
+    ...(overrides.inputSchema === undefined ? { inputExample: { id: 'published-id' } } : {}), ...overrides };
 }
 
 function deferred<T>() {
@@ -417,13 +418,35 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(handler.mock.calls[0]?.[0].operationId).toBe(operationId);
   });
 
-  it('sends a shape-valid example even for a legacy descriptor without an authored example', async () => {
-    const fixture = await daemonFixture([{ descriptor: operation(), policy: { authorize: () => 'allow' }, handler: async () => 'ok' }]);
+  it('synthesizes an ordinary bounded value for a legacy descriptor without an authored example', async () => {
+    const schema = { type: 'object', properties: { limit: { type: 'integer', minimum: 1 } }, required: ['limit'], additionalProperties: false };
+    const handler = vi.fn<ToolRegistration['handler']>(async () => 'ok');
+    const fixture = await daemonFixture([{ descriptor: operation({ inputSchema: schema }), policy: { authorize: () => 'allow' }, handler }]);
     const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl });
     const result = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: {} } });
-    expect(result.structuredContent).toMatchObject({ command: { inputExample: { id: expect.any(String) } } });
-    const retry = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: { id: 'published-id' } } });
+    expect(result.structuredContent).toMatchObject({ command: { inputExample: { limit: 1 } } });
+    expect(handler).not.toHaveBeenCalled();
+    const retry = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: { limit: 1 } } });
     expect(retry.isError).toBeUndefined();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0].input).toEqual({ limit: 1 });
+  });
+
+  it('reports an identifier-bearing legacy command as unavailable rather than inventing an ID', async () => {
+    const descriptor = operation({ inputSchema: concreteSchema });
+    const handler = vi.fn<ToolRegistration['handler']>(async () => 'never');
+    const fixture = await daemonFixture([{ descriptor, policy: { authorize: () => 'allow' }, handler }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, delegatedTools: { runId: fixture.run.id } });
+    const described = await client.callTool({ name: 'describe_tool', arguments: { id: descriptor.id } });
+    const reason = 'Command "content.read" is unavailable because it needs a valid input example for field "/id".';
+    expect(described.isError).toBeUndefined();
+    expect(JSON.parse((described.content as { text: string }[])[0]!.text)).toEqual({ id: descriptor.id, callAs: 'none', unavailableReason: reason });
+    expect((await client.listTools()).tools.some(tool => tool.annotations?.title === descriptor.id)).toBe(false);
+    const denied = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: descriptor.id, input: { id: 'published-id' } } });
+    expect(denied.isError).toBe(true);
+    expect(JSON.stringify(denied.content)).toContain('/id');
+    expect(denied.structuredContent).toBeUndefined();
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it.each(['execute_delegated_tool', 'execute_readonly_delegated_tool'])('repairs a first %s call in the same result before confirmation or dispatch', async name => {
@@ -514,7 +537,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     release.resolve();
     expect((await Promise.all(pending)).every(result => result.isError === undefined)).toBe(true);
     expect(notifications).toBe(2);
-    descriptors = [operation({ inputSchema: { type: 'object', properties: { changed: { type: 'number' } } } })];
+    descriptors = [operation({ inputSchema: { type: 'object', properties: { changed: { type: 'number' } } }, inputExample: { changed: 1 } })];
     const typed = await describeOperation(client);
     expect(typed.inputSchema).toEqual(concreteSchema);
     expect(notifications).toBe(2);
@@ -620,7 +643,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
 
   it('keeps schema extensions and treats missing read-only classification conservatively', async () => {
     const schema = { ...concreteSchema, $defs: { label: { type: 'string' } }, 'x-contract': 'kept' };
-    const descriptor: ToolDescriptor = { id: 'unclassified', inputSchema: schema };
+    const descriptor: ToolDescriptor = { id: 'unclassified', inputSchema: schema, inputExample: { id: 'published-id' } };
     const fixture = await daemonFixture([{ descriptor, policy: { authorize: () => 'allow' }, handler: async ctx => ctx.input }]);
     const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, delegatedTools: { runId: fixture.run.id } });
     const typed = await describeOperation(client, descriptor.id);
@@ -693,7 +716,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     let invokeNested!: ToolRegistration['handler'];
     const outer: ToolRegistration = { descriptor: operation(), policy: { authorize: () => 'allow' },
       handler: ctx => invokeNested(ctx) };
-    const fixture = await daemonFixture([outer, { descriptor: operation({ id: 'content.write', readOnly: false, inputSchema: { type: 'object' } }), policy: { authorize: () => 'allow' }, handler: write }]);
+    const fixture = await daemonFixture([outer, { descriptor: operation({ id: 'content.write', readOnly: false, inputSchema: { type: 'object' }, inputExample: {} }), policy: { authorize: () => 'allow' }, handler: write }]);
     // A host's nested/recovery dispatch uses its existing constrained executor, retaining principal.
     invokeNested = ctx => fixture.toolExecutor.execute({ principal: ctx.principal, run: ctx.run, toolId: 'content.write', input: {} });
     const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, delegatedTools: { runId: fixture.run.id } });
