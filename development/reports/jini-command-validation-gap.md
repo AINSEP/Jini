@@ -62,17 +62,17 @@ force and trusted HTTP routes unchanged.
 
 The first release candidate documented this split in example generation:
 
-> A candidate is public only if the value as serialized satisfies the caller's schema. Safe generation fills
-> ordinary required fields only, never inventing money, URLs or IDs. Explicit schema values are allowed.
-> The default legacy mode preserves the older behavior for existing adapters.
+A candidate is public only if the value as serialized satisfies the caller's schema. Safe generation fills
+ordinary required fields only, never inventing money, URLs or IDs. Explicit schema values are allowed.
+The default legacy mode preserves the older behavior for existing adapters.
 
 The safe generator is now the only generator. Stock registries use authored examples in the cases
 where generation would need to invent a consequential value.
 
 The initial scoped catalog also recorded this search rationale:
 
-> Rank before projecting. Ask for the whole candidate set so denied high-ranked rows cannot
-> consume the visible limit. Search text, vendor metadata and injected descriptions stay private.
+Rank before projecting. Ask for the whole candidate set so denied high-ranked rows cannot
+consume the visible limit. Search text, vendor metadata and injected descriptions stay private.
 
 The projection keeps that ranking and privacy behavior, but grows the ranked window only if the
 admitted results so far do not fill the limit.
