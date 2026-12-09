@@ -223,6 +223,11 @@ function assertRequestLimits({ request }: { request: HttpRequest }, _options: Re
   if (request.maxResponseBytes !== undefined) assertPositiveLimit({ value: request.maxResponseBytes, name: "maxResponseBytes" });
 }
 
+function assertStreamingRequest({ request }: { request: HttpRequest }): void {
+  assertRequestLimits({ request });
+  if (request.method !== 'GET' || request.body !== undefined) throw new TypeError('Streaming requires a bodyless GET.');
+}
+
 function composeRequestSignal(
   { caller, deadline }: { caller: AbortSignal | undefined; deadline: AbortSignal | undefined },
   _options: Record<string, never> = {},
@@ -293,8 +298,7 @@ export function createHttpClient(required: GuardedHttpRequired): StreamingGuarde
       throw error;
     }
   }, async withBody({ request, consume }, { redirect = 'follow' } = {}) {
-    assertRequestLimits({ request });
-    if (request.method !== 'GET' || request.body !== undefined) throw new TypeError('Streaming requires a bodyless GET.');
+    assertStreamingRequest({ request });
     const deadline = request.totalDeadlineMs === undefined ? undefined : clock.timeoutSignal({ timeoutMs: request.totalDeadlineMs });
     const signal = composeRequestSignal({ caller: request.signal, deadline });
     try {

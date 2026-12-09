@@ -212,6 +212,16 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
   };
 }
 
+function describeLocalToolCatalogEntry({ context, db, id }: {
+  context: FeatureBuildContext; db: ReturnType<typeof requireSqlite>['connection']; id: string;
+}) {
+  const entry = getToolCatalogEntry({ db, id });
+  const descriptor = context.kernel.registry.list({}).find(tool => tool.id === id);
+  if (!entry || !descriptor) return entry;
+  const { inputExample, usageNotes } = descriptor;
+  return { ...entry, ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }) };
+}
+
 /**
  * Builds the full built-in feature catalog with `options` closed over.
  *
@@ -449,13 +459,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
                 unscoped: true,
                 catalog: {
                   search: ({ query }, optionalArgs) => searchToolCatalog({ db: sqlite.connection, query }, optionalArgs),
-                  describe: ({ id }: { id: string }) => {
-                    const entry = getToolCatalogEntry({ db: sqlite.connection, id });
-                    const descriptor = services.context.kernel.registry.list({}).find(tool => tool.id === id);
-                    if (!entry || !descriptor) return entry;
-                    const { inputExample, usageNotes } = descriptor;
-                    return { ...entry, ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }) };
-                  },
+                  describe: ({ id }: { id: string }) => describeLocalToolCatalogEntry({ context: services.context, db: sqlite.connection, id }),
                 },
               }, host: services.context.routeHost }) }),
         }),

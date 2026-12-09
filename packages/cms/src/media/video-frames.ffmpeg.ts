@@ -27,17 +27,23 @@ class VideoProcessError extends Error {
   constructor(readonly reason: 'unavailable' | 'timeout' | 'canceled' | 'invalid', message: string) { super(message); }
 }
 
+function executableCandidates({ name, configured, env, windows }: {
+  name: string; configured: string | undefined; env: NodeJS.ProcessEnv; windows: boolean;
+}): string[] {
+  const basename = windows ? `${name}.exe` : name;
+  const searchPath = env['PATH'] ?? (windows ? env['Path'] : undefined) ?? '';
+  return configured ? [configured] : [
+    ...searchPath.split(windows ? ';' : delimiter).filter(isAbsolute).map(directory => join(directory, basename)),
+    ...(windows ? [] : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'].map(directory => join(directory, basename))),
+  ];
+}
+
 async function executable(
   { name }: { name: string },
   { configured, env, platform }: { configured?: string | undefined; env: NodeJS.ProcessEnv; platform: NodeJS.Platform },
 ): Promise<string | undefined> {
   const windows = platform === 'win32';
-  const basename = windows ? `${name}.exe` : name;
-  const searchPath = env['PATH'] ?? (windows ? env['Path'] : undefined) ?? '';
-  const candidates = configured ? [configured] : [
-    ...searchPath.split(windows ? ';' : delimiter).filter(isAbsolute).map(directory => join(directory, basename)),
-    ...(windows ? [] : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'].map(directory => join(directory, basename))),
-  ];
+  const candidates = executableCandidates({ name, configured, env, windows });
   for (const candidate of candidates) {
     if (!isAbsolute(candidate)) continue;
     try { await access(candidate, windows ? constants.F_OK : constants.X_OK); if ((await stat(candidate)).isFile()) return candidate; }

@@ -200,6 +200,11 @@ function importedOrThrow(
   return outcome;
 }
 
+function assertPublishedSourceHash({ ports, id, record }: { ports: MediaPorts; id: string; record: MediaRecord }): void {
+  const sha256 = record.source?.sha256;
+  if (sha256 && !ports.sha256.isValidSha256Hex({ value: sha256 })) throw new MediaApplyBlockedError({ code: "blocked:precondition", message: `media '${id}' cannot be applied — malformed source sha256 '${sha256}'` });
+}
+
 const writePublishedMedia: Parameters<typeof createRepoPublishHandler<MediaRecord, MediaBag["media"], MediaBag>>[0]['write'] = async ({ ports, deps, workspaceId, id, state, existing, expectedVersion, principalId, sourceReplacement }) => {
       await assertPublishableMedia({ ports, workspaceId, state, existing });
       const { repo: mediaRepo, assetBlobRepo, blobStore, contentTypeStore } = ports;
@@ -207,8 +212,7 @@ const writePublishedMedia: Parameters<typeof createRepoPublishHandler<MediaRecor
       const { folderId: _incomingFolder, ...publishedRecord } = record;
       const destinationFolderId = existing?.folderId;
       // Same shape check as `validate`, again here: apply must not trust that precheck ran.
-      const sha256 = record.source?.sha256;
-      if (sha256 && !ports.sha256.isValidSha256Hex({ value: sha256 })) throw new MediaApplyBlockedError({ code: "blocked:precondition", message: `media '${id}' cannot be applied — malformed source sha256 '${sha256}'` });
+      assertPublishedSourceHash({ ports, id, record });
       const bytes = await stagedBytes({ blobStore, workspaceId, record });
       const outcome = importedOrThrow({ id, outcome: await importMediaEntity({
         deps: { createHash: ports.createHash, mediaRepo, assetBlobRepo, blobStore, ...ports.createBlobWriteBindings({ blobStore, bytesMatchSha256: ports.sha256.bytesMatchSha256 }), clock: { nowIso: () => clockNowIso({ clock: deps.clock }) }, idGen: deps.idGen,

@@ -253,9 +253,21 @@ function restoreParkedSegment(
   else turn.resumeRunId = prior.resumeRunId;
 }
 
+function ownsParkedAnswer(turn: LogicalTurn, parked: ParkedInterrupt): boolean {
+  return !turn.stopped && !turn.settled && turn.pending === parked;
+}
+
+function acceptResumedSegment({ turn, parked, started, unsent }: {
+  turn: LogicalTurn; parked: ParkedInterrupt; started: { runId: string }; unsent: { sent: false; reason: string };
+}): ApprovalOutcome {
+  if (turn.stopped) return unsent;
+  if (!turn.settled && turn.pending === parked) turn.resumeRunId = started.runId;
+  return { sent: true };
+}
+
 async function resumeParked(state: RelayState, turn: LogicalTurn, parked: ParkedInterrupt, allow: boolean): Promise<ApprovalOutcome> {
   const unsent = { sent: false, reason: state.ports.copy.unsent } as const;
-  if (turn.stopped || turn.settled || turn.pending !== parked) return unsent;
+  if (!ownsParkedAnswer(turn, parked)) return unsent;
   const prior = { segmentRunId: turn.segmentRunId, resumeRunId: turn.resumeRunId };
   parked.claimed = true;
   try {
@@ -264,12 +276,10 @@ async function resumeParked(state: RelayState, turn: LogicalTurn, parked: Parked
       handlers: durable(state, turn) ? DURABLE_RESUME_SINK : segmentHandlers(state, turn),
       threadId: turn.threadId, parentRunId: parked.parentRunId, resume: [resumeEntry(parked.interruptId, allow ? "allow" : "deny")],
     }, {});
-    if (turn.stopped) return unsent;
-    if (!turn.settled && turn.pending === parked) turn.resumeRunId = started.runId;
-    return { sent: true };
+    return acceptResumedSegment({ turn, parked, started, unsent });
   } catch (error) {
     parked.claimed = false;
-    if (turn.stopped || turn.settled || turn.pending !== parked) return unsent;
+    if (!ownsParkedAnswer(turn, parked)) return unsent;
     restoreParkedSegment(state, turn, prior);
     if (isExpiredResume(error)) {
       expireResume(state, turn, parked);

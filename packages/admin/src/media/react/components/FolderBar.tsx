@@ -1,11 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { MediaAsset } from '../../models.js';
 import type { MediaFoldersPort } from '../../ports.js';
 
 export const MEDIA_FOLDER_DRAG_TYPE = 'application/x-jini-media-id';
 type Item = Pick<MediaAsset, 'id' | 'title' | 'version' | 'status'>;
 type FolderPage = Awaited<ReturnType<MediaFoldersPort['listFolders']>>;
+type FolderLink = { id: string | null; name: string };
 const ROOT = 'root:';
+
+function FolderPopover({ page, error, folderLink, onNext }: {
+  page: FolderPage | null; error: boolean; folderLink: (link: FolderLink) => ReactNode; onNext(value: string): void;
+}) {
+  return <details className="jini-media-folder-popover">
+    <summary>Folders</summary>
+    {page?.items.map(folderLink)}
+    {page?.nextCursor && <button type="button" onClick={() => onNext(page.nextCursor!)}>More folders</button>}
+    {error && <p role="alert">Could not load folders.</p>}
+  </details>;
+}
 
 export function FolderBar({ folderId, listFolders, items, onNavigate, onMove }: {
   folderId: string | null;
@@ -35,7 +47,7 @@ export function FolderBar({ folderId, listFolders, items, onNavigate, onMove }: 
     const item = available.find(row => row.id === id);
     if (item && target !== folderId) void onMove?.({ item, folderId: target });
   }
-  function folderLink(link: { id: string | null; name: string }) {
+  function folderLink(link: FolderLink) {
     return <button type="button" key={link.id ?? ROOT} onClick={() => onNavigate({ folderId: link.id })}
       onDragOver={onMove ? event => { if (event.dataTransfer.types.includes(MEDIA_FOLDER_DRAG_TYPE)) event.preventDefault(); } : undefined}
       onDrop={onMove ? event => { event.preventDefault(); move(event.dataTransfer.getData(MEDIA_FOLDER_DRAG_TYPE), link.id); } : undefined}>
@@ -44,12 +56,7 @@ export function FolderBar({ folderId, listFolders, items, onNavigate, onMove }: 
   }
   return <div className="jini-media-folder-bar">
     <nav aria-label="Media folders">{folderLink({ id: null, name: 'Library' })}{page?.breadcrumb.map(folderLink)}</nav>
-    <details className="jini-media-folder-popover">
-      <summary>Folders</summary>
-      {page?.items.map(folderLink)}
-      {page?.nextCursor && <button type="button" onClick={() => setCursor({ parent: folderId, value: page.nextCursor! })}>More folders</button>}
-      {error && <p role="alert">Could not load folders.</p>}
-    </details>
+    <FolderPopover page={page} error={error} folderLink={folderLink} onNext={value => setCursor({ parent: folderId, value })} />
     {onMove && <form onSubmit={event => {
       event.preventDefault();
       if (destination) move(itemId, destination === ROOT ? null : destination.slice(3));

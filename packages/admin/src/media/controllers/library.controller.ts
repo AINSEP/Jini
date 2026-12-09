@@ -1,6 +1,6 @@
 import { createControllerStore, describeApiError } from '@jini-ai/core/admin-runtime';
 import { queryMedia, countMediaTabs, canRestoreMedia, isRetryableMediaError } from '../rules.js';
-import type { MediaApiPort } from '../ports.js';
+import type { MediaApiPort, MediaFoldersPort } from '../ports.js';
 import type { MediaAsset, MediaQuery, UploadInput } from '../models.js';
 export interface LibraryState {
   readonly nextCursor?: string | null;
@@ -15,6 +15,7 @@ export interface LibraryState {
   readonly counts: ReturnType<typeof countMediaTabs> | null;
 }
 type LibraryStore = ReturnType<typeof createControllerStore<LibraryState>>;
+type LibraryPage = Awaited<ReturnType<MediaFoldersPort['listItems']>>;
 
 /** Mutable closure state shared by the library actions; one instance per controller. */
 interface LibraryCtx {
@@ -68,6 +69,21 @@ function failRead({ ctx, error }: { ctx: LibraryCtx; error: unknown }) {
     ctx.retryTimer = setTimeout(() => { ctx.retryTimer = null; void load({ ctx }); }, delay);
   }
 }
+
+function folderPageQuery({ query, cursor }: { query: MediaQuery; cursor: string | undefined }) {
+  return { ...query, folderId: query.folderId ?? null, ...(cursor === undefined ? {} : { cursor }) };
+}
+function itemsFromFolderPage({ ctx, page, cursor }: { ctx: LibraryCtx; page: LibraryPage; cursor: string | undefined }) {
+  return cursor ? [...(ctx.library ?? []), ...page.items] : page.items;
+}
+function acceptLatestRead({ ctx, ticket, page, all }: {
+  ctx: LibraryCtx; ticket: number; page: LibraryPage | undefined; all: readonly MediaAsset[];
+}) {
+  if (ticket !== ctx.generation) return;
+  if (page) ctx.store.set({ patch: { nextCursor: page.nextCursor } });
+  acceptRead({ ctx, all });
+}
+
 async function load({ ctx, cursor }: { ctx: LibraryCtx; cursor?: string }) {
   const { store } = ctx;
   if (store.signal.aborted) return;
@@ -81,14 +97,10 @@ async function load({ ctx, cursor }: { ctx: LibraryCtx; cursor?: string }) {
   try {
     const { query } = store.getSnapshot();
     const page = ctx.api.folders
-      ? await ctx.api.folders.listItems({ ...query, folderId: query.folderId ?? null,
-        ...(cursor === undefined ? {} : { cursor }) }, { signal: abort.signal })
+      ? await ctx.api.folders.listItems(folderPageQuery({ query, cursor }), { signal: abort.signal })
       : undefined;
-    const all = page ? (cursor ? [...(ctx.library ?? []), ...page.items] : page.items) : await ctx.api.list({}, { signal: abort.signal });
-    if (ticket === ctx.generation) {
-      if (page) store.set({ patch: { nextCursor: page.nextCursor } });
-      acceptRead({ ctx, all });
-    }
+    const all = page ? itemsFromFolderPage({ ctx, page, cursor }) : await ctx.api.list({}, { signal: abort.signal });
+    acceptLatestRead({ ctx, ticket, page, all });
   } catch (error) {
     // A later background failure must not blank an already-rendered screen.
     if (!abort.signal.aborted && ticket === ctx.generation) failRead({ ctx, error });

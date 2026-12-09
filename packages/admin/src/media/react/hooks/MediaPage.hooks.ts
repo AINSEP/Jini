@@ -24,6 +24,13 @@ export function settleFromCache(
   controller?.settleLibrary({ ...(query.data ? { all: query.data } : {}), error: query.error });
 }
 export interface MediaPageProps extends TabbedPageProps { readonly headerActions?: ReactNode }
+
+function activeTabView({ props, id, active }: {
+  props: Pick<MediaPageProps, 'tabs'>; id: string | undefined; active: ReturnType<typeof visibleTabs>['active'];
+}) {
+  return { ActiveTab: id ? props.tabs[id] : undefined, params: active?.params ?? {} };
+}
+
 export function useMediaPage(props: MediaPageProps, _optional: Record<string, never> = {}) {
   const [localTab, setLocalTab] = useState('all');
   const { mediaApi, mediaEvents, mediaProviders } = useMediaPorts();
@@ -67,8 +74,7 @@ export function useMediaPage(props: MediaPageProps, _optional: Record<string, ne
     headerActions: props.headerActions,
     activeId: id,
     tabs,
-    ActiveTab: id ? props.tabs[id] : undefined,
-    params: active?.params ?? {},
+    ...activeTabView({ props, id, active }),
     permissions: props.description.grants,
     denied: !props.description.visible,
   };

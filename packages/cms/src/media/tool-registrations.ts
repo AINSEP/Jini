@@ -194,6 +194,13 @@ async function toMediaToolViewsWithPublicUrls(routeDeps: MediaToolDeps, records:
   return records.map((record) => ({ ...toMediaToolView({ record }), publicUrl: urls.get(record.id) ?? null }));
 }
 
+function libraryPlacementAndSource(row: MediaRecord) {
+  return {
+    ...(row.folderId !== undefined ? { folderId: row.folderId } : {}),
+    ...(row.source.provenance ? { source: row.source.provenance } : {}),
+  };
+}
+
 function libraryListHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
   return async (ctx) => {
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media" });
@@ -206,8 +213,7 @@ function libraryListHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHa
         contentType: documentContentType({ filename: row.originalFilename ?? "" }),
         byteSize: blob ? await routeDeps.blobStore.sizeOf?.({ storageKey: blob.storageKey }) ?? null : null,
         createdAt: row.createdAt, createdBy: row.createdBy ?? null, publicUrl: null,
-        ...(row.folderId !== undefined ? { folderId: row.folderId } : {}),
-        ...(row.source.provenance ? { source: row.source.provenance } : {}) });
+        ...libraryPlacementAndSource(row) });
     }
     return { documents, nextCursor };
   };
@@ -261,19 +267,23 @@ function mediaUploadInput({ routeDeps, input, bytes, ctx }: {
   };
 }
 
+function requireUploadFolderTarget({ routeDeps, folderId }: { routeDeps: MediaToolDeps; folderId: unknown }) {
+  const { folders } = routeDeps;
+  if (!folders) throw new ToolInputError({ message: 'This library does not support folders.' });
+  if (folderId !== null && (typeof folderId !== 'string' || !folderId)) throw new ToolInputError({ message: 'Invalid folder ID.' });
+  return { folders, folderId };
+}
+
 function mediaUploadHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
   return async (ctx) => {
     const input = requireInputRecord({ input: ctx.input });
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.upload" }, { entityType: "media" });
     return withSchemaOnRejection({ toolId: "media_upload_asset", catalog: CATALOG_BY_ID, isShapeRejection: isMediaShapeRejection, fn: async () => {
       const { folderId } = input;
-      if (folderId !== undefined) {
-        if (!routeDeps.folders) throw new ToolInputError({ message: 'This library does not support folders.' });
-        if (folderId !== null) {
-          if (typeof folderId !== 'string' || !folderId) throw new ToolInputError({ message: 'Invalid folder ID.' });
-          const folder = await routeDeps.folders.get({ scope: routeDeps.workspaceId, id: folderId });
-          if (!folder || folder.trashedAt !== null) throw new ToolInputError({ message: 'The folder is unavailable.' });
-        }
+      const target = folderId === undefined ? undefined : requireUploadFolderTarget({ routeDeps, folderId });
+      if (target && target.folderId !== null) {
+        const folder = await target.folders.get({ scope: routeDeps.workspaceId, id: target.folderId });
+        if (!folder || folder.trashedAt !== null) throw new ToolInputError({ message: 'The folder is unavailable.' });
       }
       // Node's base64 decoder never throws for a string: it skips characters outside the alphabet
       // and stops at padding, so an invalid payload decodes to fewer bytes, which the upload
@@ -291,7 +301,7 @@ function mediaUploadHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHa
       };
       const { media, descriptionCapture } = await uploadMedia({
         deps: mediaWriteDeps,
-        input: { ...mediaUploadInput({ routeDeps, input, bytes, ctx }), ...(folderId !== undefined ? { folderId } : {}) },
+        input: { ...mediaUploadInput({ routeDeps, input, bytes, ctx }), ...(target === undefined ? {} : { folderId: target.folderId }) },
       }, { maxUploadBytes: routeDeps.maxUploadBytes, maxVideoUploadBytes: routeDeps.maxVideoUploadBytes, signal: ctx.signal });
       if (routeDeps.recordUploadContentType) {
         try {

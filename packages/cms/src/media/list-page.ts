@@ -51,6 +51,10 @@ function comparePosition(a: KeysetPosition, b: KeysetPosition): number {
   return a.id < b.id ? -1 : 1;
 }
 
+function requireFolderId(folderId: unknown): asserts folderId is string | null {
+  if (folderId !== null && (typeof folderId !== 'string' || !folderId)) throw new ToolInputError({ message: 'Invalid folder ID.' });
+}
+
 /** Shared Media/Library page owner. Library remains private documents only and active only.
  * @returns A bounded page and nextCursor, null when exhausted. Storage failures propagate.
  * @complexity O(n log n) time/O(n) memory for n workspace rows: the existing repository exposes
@@ -62,7 +66,7 @@ export async function listMediaPage(required: {
   const options = listOptions({ input: required.input });
   const { folderId } = required.input;
   if (folderId !== undefined) {
-    if (folderId !== null && (typeof folderId !== 'string' || !folderId)) throw new ToolInputError({ message: 'Invalid folder ID.' });
+    requireFolderId(folderId);
     if (!optional.folders) throw new ToolInputError({ message: 'This library does not support folders.' });
     const matching = await optional.folders.listAssets({ scope: required.workspaceId, folderId, library: required.library,
       ...options, limit: options.limit + 1 });

@@ -115,6 +115,23 @@ function sessionRestoreMethod({ capabilities }: { capabilities: UnknownRecord | 
   return capabilities?.loadSession === true ? 'session/load' : null;
 }
 
+function prepareSessionRestore({ state, effects, restoreMethod }: {
+  state: AcpSessionState; effects: AcpSessionEffects; restoreMethod: ReturnType<typeof sessionRestoreMethod>;
+}): boolean {
+  if (!state.resumeSessionId || restoreMethod) return true;
+  if (!effects.coldStartContext?.trim()) {
+    effects.fail('This agent cannot reopen the saved session. Earlier conversation history is needed to start a new session.', {
+      details: { reason: 'load_session_unsupported' },
+    });
+    return false;
+  }
+  state.fallbackPrompt = effects.coldStartContext;
+  state.resumeSessionId = null;
+  effects.send({ event: 'agent', payload: { type: 'status', label: 'warning',
+    detail: 'This agent cannot reopen the saved session. Starting a new session.' } });
+  return true;
+}
+
 /** Handles the `initialize` ack: restores an advertised session or creates a fresh one. */
 export function handleInitializeAck({ state, effects, result }: { state: AcpSessionState; effects: AcpSessionEffects; result: UnknownRecord }, _optional: Record<string, never> = {}): void {
   const message = unsupportedAcpProtocolVersionMessage({ protocolVersion: result.protocolVersion });
@@ -124,18 +141,7 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
   }
   state.agentCapabilities = asObject({ value: result.agentCapabilities });
   const restoreMethod = sessionRestoreMethod({ capabilities: state.agentCapabilities });
-  if (state.resumeSessionId && !restoreMethod) {
-    if (!effects.coldStartContext?.trim()) {
-      effects.fail('This agent cannot reopen the saved session. Earlier conversation history is needed to start a new session.', {
-        details: { reason: 'load_session_unsupported' },
-      });
-      return;
-    }
-    state.fallbackPrompt = effects.coldStartContext;
-    state.resumeSessionId = null;
-    effects.send({ event: 'agent', payload: { type: 'status', label: 'warning',
-      detail: 'This agent cannot reopen the saved session. Starting a new session.' } });
-  }
+  if (!prepareSessionRestore({ state, effects, restoreMethod })) return;
   state.expectedId = state.nextId;
   if (state.resumeSessionId && restoreMethod) {
     // Resume the prior upstream session instead of creating a fresh one.

@@ -16,6 +16,7 @@
 import type { Validator } from '@cfworker/json-schema';
 import { requireInputRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { isNonArrayRecord } from '@jini-ai/core/records';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { compileToolSchema } from '@jini-ai/core/tool-command-validation';
 import { openCapabilitySession, openCredentialScan, REVOKED_MESSAGE, runInCapabilitySession, type AgentPluginCredentialScan, type AgentPluginToolCapabilitiesPort,
   type IssuedTokenMemories, type IssuedTokenMemory } from './capabilities.js';
@@ -95,11 +96,11 @@ const INERT_SDK = Object.freeze({
 function checkFirstInputExample({ examples, validator }: { examples: unknown; validator: Validator }): AdmittedToolInput['inputExample'] | string {
   if (!Array.isArray(examples)) return 'its input schema examples must be an array';
   if (examples.length === 0) return undefined;
-  const error = 'its first input example does not match its input schema';
-  try {
+  const refusal = 'its first input example does not match its input schema';
+  return orFallbackSync({ work: () => {
     const candidate = { value: JSON.parse(JSON.stringify(examples[0])) as unknown };
-    return isNonArrayRecord(candidate) && validator.validate(candidate.value).valid ? candidate.value as NonNullable<ToolDescriptor['inputExample']> : error;
-  } catch { return error; }
+    return isNonArrayRecord(candidate) && validator.validate(candidate.value).valid ? candidate.value as NonNullable<ToolDescriptor['inputExample']> : refusal;
+  }, fallback: refusal, step: 'validate agent plugin input example' });
 }
 
 /** Compiles the declared schema, or says why it cannot be used. @complexity O(s) schema size. */

@@ -30,6 +30,7 @@ import { ToolInputError, type ToolExecutionOptions, type ToolHandler, type ToolP
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { requireInputRecord } from '@jini-ai/core/registration-kit';
 import type { JsonValue } from '@jini-ai/protocol';
+import { nestedToolFailureEvidence } from './tool-executor-handler.js';
 import type { FrontendSessionRegistry } from './frontend-session-registry.js';
 
 /**
@@ -160,7 +161,7 @@ function pageBatchStepResult({ index, toolId, result }: { index: number; toolId:
 
 function pageBatchStepError({ index, toolId, error, signal }: { index: number; toolId: string; error: unknown; signal: AbortSignal }): PageBatchStepResult {
   if (signal.aborted) throw error;
-  return { index, toolId, ok: false, error: error instanceof Error ? error.message : 'The page step failed.' };
+  return { index, toolId, ok: false, error: nestedToolFailureEvidence({ err: error }) ?? 'The page step failed.' };
 }
 
 /** Await each child in order so its own approval, timeout and result settle before the next step. */

@@ -50,6 +50,15 @@ function askBeforeLinkNavigation({ window }: { readonly window: Pick<Window, 'di
   return window.dispatchEvent(new Event(BEFORE_LINK_NAVIGATION_EVENT, { cancelable: true }));
 }
 
+function needsLinkNavigationApproval({ options, samePath, sameSearch }: {
+  readonly options: { readonly fromInternalLink?: boolean; readonly hashRouting?: boolean };
+  readonly samePath: boolean;
+  readonly sameSearch: boolean;
+}): boolean {
+  if (!options.fromInternalLink) return false;
+  return options.hashRouting || !(samePath && sameSearch);
+}
+
 /**
  * Navigates without a page load.
  *
@@ -82,7 +91,7 @@ export function navigate(
   const { samePath, sameSearch, isCurrent } = compareToCurrent({ url, window });
   if (isCurrent) return;
   // Ask before changing history; the router does not know what makes an editor dirty.
-  if (options.fromInternalLink && (options.hashRouting || !(samePath && sameSearch)) && !askBeforeLinkNavigation({ window })) return;
+  if (needsLinkNavigationApproval({ options, samePath, sameSearch }) && !askBeforeLinkNavigation({ window })) return;
 
   if (options.replace) window.history.replaceState(null, '', url);
   else window.history.pushState(null, '', url);

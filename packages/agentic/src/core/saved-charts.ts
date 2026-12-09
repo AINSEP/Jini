@@ -47,11 +47,16 @@ function folder(raw: unknown): { folderId?: string | null } {
   return raw === undefined ? {} : { folderId: raw === null ? null : text(raw, 'folderId') };
 }
 
+function isSnapshotScalar(value: unknown): value is null | boolean | string | number {
+  if (typeof value === 'number') return Number.isFinite(value);
+  return value === null || typeof value === 'boolean' || typeof value === 'string';
+}
+
 /** Copy only bounded plain wire data. This also rejects Dates, cycles, prototype objects and non-finite numbers. */
 function snapshotJson(value: unknown, budget: { remaining: number }, depth = 0): JsonValue {
   budget.remaining -= typeof value === 'string' ? value.length + 1 : 1;
   if (budget.remaining < 0 || depth > 24) return invalid('The visualization snapshot is too large or deeply nested.');
-  if (value === null || typeof value === 'boolean' || typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) return value;
+  if (isSnapshotScalar(value)) return value;
   if (Array.isArray(value)) return value.map(item => snapshotJson(item, budget, depth + 1));
   if (typeof value !== 'object' || value === null || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
     return invalid('Visualization data must be plain JSON.');

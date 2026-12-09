@@ -121,6 +121,18 @@ it('rethrows a page batch cancellation instead of returning partial results', as
   expect(invokeTool).toHaveBeenCalledTimes(2);
 });
 
+it('does not put an unexpected invoke error message in page batch evidence', async () => {
+  const { registry } = recordingRegistry();
+  const batch = createFrontendCapabilityRegistrations({ registry, capabilities: [PAGE_CLICK] })
+    .find(({ descriptor }) => descriptor.id === 'page.batch')!;
+  const invokeTool = vi.fn().mockRejectedValueOnce(new Error('Unexpected private driver detail'));
+  const input = { steps: [{ toolId: 'page.click' }, { toolId: 'page.click' }] };
+  await expect(batch.handler(executionContext({ input }), { invokeTool })).resolves.toEqual({
+    complete: false, total: 2, results: [{ index: 0, toolId: 'page.click', ok: false, error: 'The page step failed.' }],
+  });
+  expect(invokeTool).toHaveBeenCalledTimes(1);
+});
+
 it('explains that page batching is unavailable when the caller cannot run steps', async () => {
   const { registry } = recordingRegistry();
   const batch = createFrontendCapabilityRegistrations({ registry, capabilities: [PAGE_CLICK] })

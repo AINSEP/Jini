@@ -100,6 +100,18 @@ export function createExecutionNestedFailureMessage({ options }: { options: Crea
 
 type NestedFailureMessage = ReturnType<typeof createExecutionNestedFailureMessage>;
 
+// Only executor-generated messages have passed the nested failure disclosure policy.
+const nestedFailureEvidence = new WeakMap<Error, string>();
+
+export function nestedToolFailureEvidence({ err }: { err: unknown }): string | undefined {
+  return err instanceof Error ? nestedFailureEvidence.get(err) : undefined;
+}
+
+function withNestedFailureEvidence(err: Error): Error {
+  nestedFailureEvidence.set(err, err.message);
+  return err;
+}
+
 function nestedCallError(
   { failure, messageFor }: { failure: Parameters<NestedFailureMessage>[0]; messageFor: NestedFailureMessage },
 ): Error {
@@ -107,10 +119,10 @@ function nestedCallError(
   const errorId = recordedToolIncident({ result });
   // A propagated incident is the same occurrence even though the parent has its own audit.
   if (errorId !== undefined) {
-    return new ReportedToolError({ errorId }, result.error === undefined ? {} : { message: result.error });
+    return withNestedFailureEvidence(new ReportedToolError({ errorId }, result.error === undefined ? {} : { message: result.error }));
   }
   const message = messageFor(failure);
-  return result.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message);
+  return withNestedFailureEvidence(result.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message));
 }
 
 export function createExecutionNestedInvoker(

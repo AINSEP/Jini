@@ -23,6 +23,35 @@ async function* openChunks({ filesystem, path }: { filesystem: StagedFileDepende
   } finally { await file.close(); }
 }
 
+function extendSniffPrefix({ prefix, length, chunk }: { prefix: Buffer | undefined; length: number; chunk: Uint8Array }): number {
+  if (!prefix || length >= prefix.length) return length;
+  const head = chunk.subarray(0, prefix.length - length);
+  prefix.set(head, length);
+  return length + head.length;
+}
+
+/** Copies only bounded input and retains just enough prefix bytes for the final type sniff. */
+async function copyStagedInput({ file, chunks, byteLength, cap, prefix, hash, onProgress, signal }: {
+  file: nodeFs.FileHandle; chunks: AsyncIterable<Uint8Array>; byteLength: number | undefined; cap: number;
+  prefix: Buffer | undefined; hash: ReturnType<typeof createHash>;
+  onProgress: ((progress: { bytes: number }) => void) | undefined; signal: AbortSignal | undefined;
+}): Promise<{ length: number; prefixLength: number }> {
+  let length = 0;
+  let prefixLength = 0;
+  for await (const chunk of chunks) {
+    signal?.throwIfAborted();
+    length += chunk.byteLength;
+    if (byteLength !== undefined && length > byteLength) throw new Error("staged source length mismatch");
+    if (length > cap) throw Object.assign(new Error('staged source exceeds size limit'), { reason: 'too-large' });
+    prefixLength = extendSniffPrefix({ prefix, length: prefixLength, chunk });
+    await file.writeFile(chunk);
+    hash.update(chunk);
+    onProgress?.({ bytes: length });
+  }
+  if (byteLength !== undefined && length !== byteLength) throw new Error("staged source length mismatch");
+  return { length, prefixLength };
+}
+
 async function withStagedFile<T>({ deps, chunks, byteLength, contentType, maxBytes, onProgress, consume }: {
   deps: StagedFileDependencies; chunks: AsyncIterable<Uint8Array>; byteLength?: number; contentType?: string;
   maxBytes?: number; onProgress?: (progress: { bytes: number }) => void;
@@ -35,27 +64,13 @@ async function withStagedFile<T>({ deps, chunks, byteLength, contentType, maxByt
     const path = join(root, "input");
     const file = await deps.filesystem.open(path, "wx", 0o600);
     const hash = createHash("sha256");
-    let length = 0;
     const prefix = contentType === undefined ? Buffer.alloc(Math.min(cap, 64 * 1024)) : undefined;
-    let prefixLength = 0;
+    let copied: Awaited<ReturnType<typeof copyStagedInput>>;
     try {
-      for await (const chunk of chunks) {
-        signal?.throwIfAborted();
-        length += chunk.byteLength;
-        if (byteLength !== undefined && length > byteLength) throw new Error("staged source length mismatch");
-        if (length > cap) throw Object.assign(new Error('staged source exceeds size limit'), { reason: 'too-large' });
-        if (prefix && prefixLength < prefix.length) {
-          const head = chunk.subarray(0, prefix.length - prefixLength);
-          prefix.set(head, prefixLength);
-          prefixLength += head.length;
-        }
-        await file.writeFile(chunk);
-        hash.update(chunk);
-        onProgress?.({ bytes: length });
-      }
-      if (byteLength !== undefined && length !== byteLength) throw new Error("staged source length mismatch");
+      copied = await copyStagedInput({ file, chunks, byteLength, cap, prefix, hash, onProgress, signal });
     } finally { await file.close(); }
     signal?.throwIfAborted();
+    const { length, prefixLength } = copied;
     const mime = contentType ?? (prefix && deps.sniffContentType({ bytes: prefix.subarray(0, prefixLength) })) ?? 'application/octet-stream';
     return consume(Object.freeze({ path, root, byteLength: length, contentType: mime, sha256: hash.digest("hex"),
       openChunks: (_required: Record<string, never>, optional: { signal?: AbortSignal } = {}) => openChunks({ filesystem: deps.filesystem, path }, optional),
