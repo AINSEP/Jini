@@ -47,3 +47,47 @@ it('keeps schema constraints narrowed by the authoritative catalog', () => {
   ]);
   expect(view.describe({ id: tool.id })?.inputSchema).toEqual(scoped.inputSchema);
 });
+
+const narrowedExampleFixture = (scopedExample?: { page: string }) => {
+  const id = 'navigation.open';
+  const description = 'Open a page';
+  const schema = (variants: string[]) => ({ type: 'object', required: ['page'], properties: { page: { enum: variants } } });
+  const tool = { id, description, inputSchema: schema(['home', 'dashboard', 'private']),
+    inputExample: { page: 'private' }, usageNotes: 'Private page guidance.' };
+  const inputSchema = schema(['home', 'dashboard']);
+  const scoped = { id, description, source: 'host', inputSchema,
+    ...(scopedExample === undefined ? {} : { inputExample: scopedExample, usageNotes: 'Use an available page.' }) };
+  const search = () => [{ id, description, source: 'host', score: 1 }];
+  const describe = () => scoped;
+  const registry = { list: () => [tool] };
+  return { id, inputSchema, view: createRunToolCatalog({ registry, catalog: { describe, search } }, { authoritative: true }) };
+};
+
+it('uses the authoritative example and notes for narrowed input, never the wider descriptor values', () => {
+  const { id, inputSchema, view } = narrowedExampleFixture({ page: 'dashboard' });
+  const description = view.describe({ id });
+  expect(description).toMatchObject({ inputSchema, inputExample: { page: 'dashboard' }, usageNotes: 'Use an available page.' });
+  expect(view.search({ query: 'open' })[0]).not.toHaveProperty('inputExample');
+});
+
+it('generates a valid narrowed example when the authoritative catalog supplies none', () => {
+  const { id, inputSchema, view } = narrowedExampleFixture();
+  expect(view.describe({ id })).toMatchObject({ inputSchema, inputExample: { page: 'home' },
+    usageNotes: 'Example values illustrate the input shape. Replace placeholders with values from the current app.' });
+});
+
+it('refuses an invalid authoritative example at describe time without validating during search', () => {
+  const { id, view } = narrowedExampleFixture({ page: 'private' });
+  expect(view.search({ query: 'open' })[0]).toMatchObject({ id, inputSignature: 'page: "home"|"dashboard"' });
+  expect(() => view.describe({ id })).toThrow(`Command ${id} must have a valid input example.`);
+});
+
+it('keeps a scoped informational row without adding an example or losing its public notes', () => {
+  const id = 'read';
+  const tool = { id, inputSchema: { type: 'object' }, inputExample: {}, usageNotes: 'Wider usage notes.' };
+  const scoped = { id, description: 'Read only', source: 'host', inputSchema: null, usageNotes: 'Information only.' };
+  const view = createRunToolCatalog({ registry: { list: () => [tool] },
+    catalog: { describe: () => scoped, search: () => [] } }, { authoritative: true });
+
+  expect(view.describe({ id })).toEqual(scoped);
+});

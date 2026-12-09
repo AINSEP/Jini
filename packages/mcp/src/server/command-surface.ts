@@ -1,4 +1,4 @@
-import { buildCommandRecovery, compileCommandValidator, type CommandValidator } from './command-validation.js';
+import { buildCommandRecovery, compileCommandValidator, type CommandValidator } from '@jini-ai/core/tool-command-validation';
 import { isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import { buildToolIndex, commandRecoveryResult, handleToolCall } from './tool-protocol.js';
@@ -21,12 +21,9 @@ export interface CommandSurfaceHost {
 function commandValidators(commands: readonly ToolDescriptor[]): Map<string, CommandValidator> {
   const validators = new Map<string, CommandValidator>();
   for (const descriptor of commands) {
-    if (descriptor.inputSchema === undefined) continue;
+    if (descriptor.inputSchema == null) continue;
     if (validators.has(descriptor.id)) throw new Error(`Duplicate command ${descriptor.id}.`);
-    const command = compileCommandValidator(descriptor);
-    if (descriptor.inputExample === undefined || command.validate(descriptor.inputExample).length) {
-      throw new Error(`Command ${descriptor.id} must have a valid input example.`);
-    }
+    const command = compileCommandValidator(descriptor, { generateExample: false });
     validators.set(descriptor.id, command);
   }
   return validators;
@@ -39,7 +36,7 @@ export function createCommandSurface(host: CommandSurfaceHost) {
     const entry = await host.catalog.describe({ id });
     if (entry?.id !== id) return null;
     const contract = validators.get(id)?.descriptor;
-    if (!contract) return entry;
+    if (!contract) return entry.inputSchema == null ? entry : null;
     return { ...entry, ...contract, ...(entry.readOnly === false ? { readOnly: false } : {}) };
   };
   const dispatch = async (call: BoundCommandCall) => {

@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createToolRegistry, type ToolDescriptor } from '@jini-ai/core';
+import { createToolExecutor } from '../tool-executor.js';
+import { checkedCommandExample } from '../tool-command-validation.js';
+
+const schema = {
+  type: 'object', additionalProperties: false,
+  properties: { at: { type: 'number' }, every: { type: 'number' } },
+  not: { required: ['at', 'every'] },
+};
+
+function command(options: Partial<Omit<ToolDescriptor, 'inputExample'>> & { inputExample?: ToolDescriptor['inputExample'] } = {}, invocationSchema?: unknown) {
+  const registry = createToolRegistry({});
+  const { inputExample, ...definition } = { id: 'preview', requiresConfirmation: true, inputSchema: schema, inputExample: { at: 1 }, ...options };
+  const descriptor = { ...definition, ...(inputExample === undefined ? {} : { inputExample }) };
+  const handler = vi.fn(async () => 'preview');
+  const onConfirm = vi.fn(() => 'confirm' as const);
+  registry.register({ descriptor, handler, policy: { authorize: () => 'allow' }, ...(invocationSchema === undefined ? {} : { invocationSchema }) });
+  const executor = createToolExecutor({ registry }, { delegate: { onConfirm } });
+  const invoke = (input: unknown) => executor.execute({ principal: { id: 'actor' }, run: { id: 'run' }, toolId: descriptor.id, input }, { validateCommandInput: true });
+  return { descriptor, handler, invoke, onConfirm };
+}
+
+describe('published registry command conformance', () => {
+  it('validates the published JSON Schema without skipping unsupported Zod keywords', async () => {
+    const { descriptor, handler, invoke, onConfirm } = command();
+    expect(checkedCommandExample(descriptor)).toMatchObject({ inputExample: { at: 1 } });
+    const invalid = await invoke({ at: 1, every: 2 });
+    expect(invalid).toMatchObject({ status: 'failed', errorKind: 'validation', inputRecovery: {
+      stage: 'invalid_command_arguments', command: { inputSchema: schema, inputExample: { at: 1 } },
+      issues: [{ path: '', kind: 'invalid', schema }],
+    } });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+    expect(await invoke({ at: 1 })).toMatchObject({ status: 'completed', output: 'preview' });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it('never executes an invalid registry entry, even for an input that would otherwise validate', async () => {
+    const { handler, invoke, onConfirm } = command({ inputExample: { at: 'not a number' } });
+    expect(await invoke({ at: 1 })).toMatchObject({ status: 'failed', errorKind: 'internal' });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('does not dispatch without a valid generated or authored example, even when the caller has valid input', async () => {
+    const inputSchema = { type: 'object', properties: { key: { type: 'string', pattern: '^host-key$' } }, required: ['key'] };
+    const { handler, invoke, onConfirm } = command({ inputSchema, inputExample: undefined });
+    expect(await invoke({ key: 'host-key' })).toMatchObject({ status: 'failed', errorKind: 'internal' });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('keeps a schema-less operation on its dedicated trusted path, not either model gateway', async () => {
+    const registry = createToolRegistry({});
+    const handler = vi.fn(async () => 'internal');
+    registry.register({ descriptor: { id: 'internal' }, handler, policy: { authorize: () => 'allow' } });
+    const executor = createToolExecutor({ registry });
+    const args = { principal: { id: 'actor' }, run: { id: 'run' }, toolId: 'internal', input: {} };
+    expect(await executor.execute(args, { validateCommandInput: true })).toMatchObject({ status: 'denied' });
+    expect(handler).not.toHaveBeenCalled();
+    expect(await executor.execute(args)).toMatchObject({ status: 'completed' });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it('never exposes or uses a private callback schema to validate a public command', async () => {
+    const privateSchema = { type: 'object', properties: { receipt: { type: 'string' } }, required: ['receipt'], additionalProperties: false };
+    const { handler, invoke } = command({}, privateSchema);
+    const rejected = await invoke({ receipt: 'do not disclose' });
+    expect(rejected).toMatchObject({ status: 'failed', inputRecovery: { command: { inputSchema: schema }, issues: [
+      { path: '/receipt', kind: 'unknown', schema: { additionalProperties: false } },
+    ] } });
+    expect(JSON.stringify(rejected)).not.toContain('do not disclose');
+    expect(handler).not.toHaveBeenCalled();
+    expect(await invoke({ at: 1 })).toMatchObject({ status: 'completed' });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+});

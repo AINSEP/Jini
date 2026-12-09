@@ -61,6 +61,8 @@ export function buildLibrarySaveAttachmentTool(required: {
     descriptor: {
       id: 'library_save_attachment', metadata: toolMetadata.library_save_attachment,
       description: required.description,
+      inputExample: { name: 'notes.txt', content: 'Example project notes.' },
+      usageNotes: 'Use a plain .md or .txt filename for generated content, or pass only an attachment ref from the current message.',
       inputSchema: { type: 'object', additionalProperties: false, oneOf: [
         { required: ['attachmentRef'], not: { anyOf: [{ required: ['name'] }, { required: ['content'] }] } },
         { required: ['name', 'content'], not: { required: ['attachmentRef'] } },

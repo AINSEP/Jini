@@ -24,6 +24,7 @@
       "./model-facing-tool-errors": "universal",
       "./tool-access-change": "universal",
       "./tool-call-text": "universal",
+      "./tool-command-validation": "universal",
       "./tool-input-repairs": "universal",
       "./contribution-registry": "universal",
       "./provider-registry": "universal",
@@ -446,6 +447,11 @@
       "types": "./dist/tool-call-text.d.ts",
       "import": "./dist/tool-call-text.js",
       "default": "./dist/tool-call-text.js"
+    },
+    "./tool-command-validation": {
+      "types": "./dist/tool-command-validation.d.ts",
+      "import": "./dist/tool-command-validation.js",
+      "default": "./dist/tool-command-validation.js"
     },
     "./tool-input-repairs": {
       "types": "./dist/tool-input-repairs.d.ts",
@@ -1882,6 +1888,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "^4.1.1"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.6",

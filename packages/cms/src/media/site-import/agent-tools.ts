@@ -119,6 +119,8 @@ export function buildMediaImportAgentToolCatalog(
       description: "Replace the file bytes of an existing media item in place from an https URL or a local file. Keeps its id, slug, metadata and all page references; increments its version and refreshes its /m/ renditions, just like Replace file in Admin Media. Use this when the owner wants a different image under the same media entry, rather than creating another entry. Pass mediaId and either url or root plus path (the same roots as fs_list_files). Returns {media:{id,slug,version,sha256,publicUrl}}. Requires media.update. Refuses trashed items, concurrent edits, unavailable replacement storage, unsafe URLs or paths, and oversized or unsupported bytes. No deletion confirmation is needed.",
       sideEffects: "mutates-durable-state",
       authorization: { permission: "media.update" },
+      inputExample: { mediaId: "example-media", url: "https://cdn.example.com/replacement.png" },
+      usageNotes: "Use an existing media ID and the actual source URL, or use root and path instead of url for a local file.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["mediaId"],
         properties: {

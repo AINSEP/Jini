@@ -110,7 +110,7 @@ it('uses the default run services incident for a delegated failure without recor
   const { run } = await lifecycle.start({ contextRef: 'delegated-default' });
   const { registry, toolExecutor } = createDaemonRunServices({ lifecycle }, { toolFailureReporter: rec.reporter });
   const handler = vi.fn(async () => { throw new Error('private delegated tool state'); });
-  registry.register({ descriptor: { id: 'broken' }, policy: { authorize: () => 'allow' }, handler });
+  registry.register({ descriptor: { id: 'broken', inputSchema: { type: 'object' } }, policy: { authorize: () => 'allow' }, handler });
   const result = await delegatedToolExecuteRoute.handle({
     input: { runId: run.id, toolUseId: 'delegated-1', toolId: 'broken', input: {} },
     deps: { lifecycle, toolExecutor, resolvePrincipal: () => PRINCIPAL, reportInternalError: createReporterRouteInternalError({ reporter: rec.reporter }) },

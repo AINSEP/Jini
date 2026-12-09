@@ -13,8 +13,10 @@
  * - refusal of ambiguous ids (two plugins whose namespaced ids collide) and of write/destructive
  *   tools that cannot disclose what they change.
  */
-import { Validator, type Schema } from '@cfworker/json-schema';
-import { requireInputRecord, ToolInputError } from '@jini-ai/core';
+import type { Validator } from '@cfworker/json-schema';
+import { requireInputRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { compileToolSchema } from '@jini-ai/core/tool-command-validation';
 import { openCapabilitySession, openCredentialScan, REVOKED_MESSAGE, runInCapabilitySession, type AgentPluginCredentialScan, type AgentPluginToolCapabilitiesPort,
   type IssuedTokenMemories, type IssuedTokenMemory } from './capabilities.js';
 import type { LoadedAgentPluginTool } from './definition.js';
@@ -32,6 +34,8 @@ export interface AgentPluginContractTool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;
+  /** Checked at projection and exposed as command metadata, outside the published schema. */
+  readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
   /** Always set here; optional so the host's own snapshot type (where it is optional) fits the port. */
   readonly effect?: AgentPluginToolEffect;
   handler(required: AgentPluginToolInvocation, optional?: Record<string, never>): unknown;
@@ -65,7 +69,12 @@ export interface AgentPluginToolProjectionPorts {
   readonly issuedTokens: IssuedTokenMemories;
 }
 
-interface AdmittedTool { readonly toolId: string; readonly loaded: LoadedAgentPluginTool; readonly validator: Validator }
+interface AdmittedToolInput {
+  readonly inputSchema: AgentPluginContractTool['inputSchema'];
+  readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
+  readonly validator: Validator;
+}
+interface AdmittedTool extends AdmittedToolInput { readonly toolId: string; readonly loaded: LoadedAgentPluginTool }
 interface ProjectedPlugin { readonly snapshot: AgentPluginToolSnapshot; readonly tools: readonly AdmittedTool[]; readonly additional: readonly AgentPluginAdditionalTool[] }
 
 /** What the host shows before confirming a call. `connections` is every connection the call may use
@@ -82,13 +91,29 @@ const INERT_SDK = Object.freeze({
   routes: Object.freeze({ add: refuse }), tools: Object.freeze({ add: refuse }), widgets: Object.freeze({ add: refuse }),
 });
 
-/** Compiles the declared schema, or says why it cannot be used. @complexity O(s) schema size. */
-function compileSchema(schema: Readonly<Record<string, unknown>>): Validator | string {
+/** Check the one example a caller may see against the schema actually published, never echoing a bad example. */
+function checkFirstInputExample({ examples, validator }: { examples: unknown; validator: Validator }): AdmittedToolInput['inputExample'] | string {
+  if (!Array.isArray(examples)) return 'its input schema examples must be an array';
+  if (examples.length === 0) return undefined;
+  const error = 'its first input example does not match its input schema';
   try {
-    const validator = new Validator(schema as Schema, '2020-12', true);
+    const candidate = { value: JSON.parse(JSON.stringify(examples[0])) as unknown };
+    return isNonArrayRecord(candidate) && validator.validate(candidate.value).valid ? candidate.value as NonNullable<ToolDescriptor['inputExample']> : error;
+  } catch { return error; }
+}
+
+/** Compile exactly what the host publishes. Top-level examples belong to command discovery, not startup tool schemas. */
+function compileSchema(schema: Readonly<Record<string, unknown>>): AdmittedToolInput | string {
+  try {
+    const declared = Object.hasOwn(schema, 'examples');
+    const { examples, ...withoutExamples } = declared ? schema : {};
+    const inputSchema = declared ? withoutExamples : schema;
+    const validator = compileToolSchema({ schema: inputSchema, shortCircuit: true });
     // cfworker resolves references lazily; one probe surfaces a root-level unresolved $ref at load.
     validator.validate({});
-    return validator;
+    const inputExample = declared ? checkFirstInputExample({ examples, validator }) : undefined;
+    if (typeof inputExample === 'string') return inputExample;
+    return { inputSchema, validator, ...(inputExample === undefined ? {} : { inputExample }) };
   } catch (error) { return `its input schema is invalid (${error instanceof Error ? error.message : String(error)})`; }
 }
 
@@ -98,9 +123,9 @@ function admitOne(loaded: LoadedAgentPluginTool, toolIdFor: AgentPluginToolProje
   if (descriptor.effect !== 'read' && typeof module.describeAffectedResources !== 'function') {
     return `a ${descriptor.effect} tool must export describeAffectedResources()`;
   }
-  const validator = compileSchema(descriptor.inputSchema);
-  if (typeof validator === 'string') return validator;
-  return { toolId: toolIdFor({ pluginId: loaded.pluginId, name: descriptor.name }), loaded, validator };
+  const input = compileSchema(descriptor.inputSchema);
+  if (typeof input === 'string') return input;
+  return { toolId: toolIdFor({ pluginId: loaded.pluginId, name: descriptor.name }), loaded, ...input };
 }
 
 /** Admits each tool, then drops every id more than one plugin claims ("refusing to guess").
@@ -227,7 +252,8 @@ function contractTool({ required, tool, generationOf }: {
   const { isLive, issued } = generationOf;
   const { descriptor, module } = tool.loaded;
   const contribution: AgentPluginContractTool = {
-    name: descriptor.name, description: descriptor.description, inputSchema: descriptor.inputSchema, effect: descriptor.effect,
+    name: descriptor.name, description: descriptor.description, inputSchema: tool.inputSchema, effect: descriptor.effect,
+    ...(tool.inputExample === undefined ? {} : { inputExample: tool.inputExample }),
     async handler({ pluginId, auth, input, signal }) {
       // Defense in depth: the registry rechecks enablement, but a retained handler must not run either.
       if (!isLive()) throw new Error(REVOKED_MESSAGE);

@@ -40,7 +40,7 @@ async function collectEvents(lifecycle: ReturnType<typeof createRunLifecycle>, r
 async function runDeleteLikeTool(output: unknown) {
   const registry = createToolRegistry({});
   registry.register({
-    descriptor: { id: 'content_post_delete' },
+    descriptor: { id: 'content_post_delete', inputSchema: { type: 'object', properties: { id: { type: 'string' }, kind: { const: 'post' } }, required: ['id', 'kind'], additionalProperties: false } },
     handler: async () => output,
     policy: { authorize: () => 'allow' },
   });
@@ -123,7 +123,7 @@ describe('emitSurface', () => {
     const registry = createToolRegistry({});
     let captured: SurfaceEmitter | undefined;
     registry.register({
-      descriptor: { id: 'assistant_demo_choices' },
+      descriptor: { id: 'assistant_demo_choices', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
       handler: async (_ctx, { emitSurface } = {}) => {
         captured = emitSurface;
         if (emitSurface === undefined) throw new Error("Expected a surface emitter");

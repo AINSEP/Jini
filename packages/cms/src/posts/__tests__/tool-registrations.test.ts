@@ -82,6 +82,14 @@ function fixture(rows: PostRecord[] = [row]) {
   return { deps, postRepo, authorize, postSearch, changeSets, processOutbox, removePost, forgetRemovedPost, trash, readPostTemplateOptions, call };
 }
 
+test.each(["content_post_create", "content_post_update"])("%s publishes an example its owning handler accepts", async (id) => {
+  const f = fixture();
+  const example = contributePostTools().build(f.deps, surfaces).find(({ descriptor }) => descriptor.id === id)?.descriptor.inputExample;
+  expect(example, `missing example for ${id}`).toBeDefined();
+  const input = id === "content_post_update" ? { ...example, id: row.id, expectedVersion: row.version } : example;
+  expect(await f.call(id, input)).toMatchObject({ post: { title: "Example article", status: "draft" } });
+});
+
 test("registered search authorizes the workspace and returns only ranked summaries", async () => {
   const f = fixture();
   const hit = { id: "a", kind: "page" as const, title: "Café", slug: "coffee", status: "published" as const, updatedAt: now, snippet: "Opening hours.", score: 0.9 };

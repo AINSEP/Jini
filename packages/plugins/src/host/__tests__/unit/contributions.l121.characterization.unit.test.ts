@@ -14,6 +14,13 @@ const sdk: PluginSdk = {
 const tool: PluginToolContribution = { name: 'hello', description: 'Hello', inputSchema: { type: 'object' }, handler: () => 'hello' };
 
 describe('tool contribution capture before L121', () => {
+  it('does not let the plugin SDK claim a host-validated input example', () => {
+    const capture = createPluginContributionCapture({ manifest });
+    const unchecked = { ...tool, inputExample: { injected: true } };
+    capture.tools.add(unchecked);
+    expect(capture.seal({ sdk }).tools[0]).toEqual(tool);
+  });
+
   it('detaches nested JSON schema state, freezes the tool and retains handler identity', () => {
     const capture = createPluginContributionCapture({ manifest });
     const schema = { type: 'object', properties: { value: { type: 'string' } } };

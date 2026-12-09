@@ -49,16 +49,15 @@ import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, norm
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
-import { Validator, type Schema, type OutputUnit } from '@cfworker/json-schema';
+import type { Validator, OutputUnit } from '@cfworker/json-schema';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
-import { buildCommandRecovery, compileCommandValidator } from './command-validation.js';
+import { buildCommandRecovery, compileCommandValidator, compileToolSchema, scopeNestedSchemaRefs } from '@jini-ai/core/tool-command-validation';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { reclassifyToolError, type ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
-import { scopeNestedSchemaRefs } from './schema-ref-scope.js';
 
 export const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -160,11 +159,13 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
   const { descriptor } = required.registration;
   const { id, description } = descriptor;
   const inputSchema = parseMcpToolInputSchema({ toolId: id, inputSchema: projected.inputSchema });
+  const commandDescriptor = compileCommandValidator({ ...descriptor, inputSchema: projected.inputSchema }).descriptor;
   return {
     name: id,
     description: description ?? id,
     // Keep the registered schema intact after validating its MCP shape.
     inputSchema: projected.inputSchema as typeof inputSchema,
+    commandDescriptor,
     argumentNormalization: { schemaInput: true },
     annotations: { readOnlyHint: isReadOnlyTool({ descriptor }) },
     handler: ({ args }) => projected.execute(args),
@@ -290,7 +291,7 @@ function validatorForTool(tool: McpToolDef): Validator {
   if (cached) return cached;
   // The validator adds internal URI fields while compiling. F0's published schemas are frozen;
   // compile a detached copy so validation cannot mutate the immutable wire contract.
-  const validator = new Validator(structuredClone(wireInputSchema(tool)) as Schema, '2020-12', true);
+  const validator = compileToolSchema({ schema: wireInputSchema(tool), shortCircuit: true });
   compiledValidators.set(tool, validator);
   return validator;
 }

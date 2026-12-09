@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
+import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { ToolInputError } from "@jini-ai/core";
 import { buildPromoteChatAttachmentTool } from "../promote-chat-attachment.js";
@@ -14,6 +15,16 @@ function deps(): MediaToolDeps & { refuseUnexpectedKeys(input: Record<string, un
     mediaRepo: new InMemoryMediaRepo({}), assetBlobRepo: new InMemoryAssetBlobRepo({}), assetRenditionRepo: new InMemoryAssetRenditionRepo({}), blobStore: new InMemoryBlobStore(),
     refuseUnexpectedKeys: (input, allowed) => { if (Object.keys(input).some(k => !allowed.includes(k))) throw new ToolInputError({ message: "unexpected key" }); } };
 }
+it("publishes a private Library example accepted by the exclusive schema and save handler", async () => {
+  const tool = buildLibrarySaveAttachmentTool({ deps: deps(), getStore: () => undefined, getMessageAttachmentRefs: () => [],
+    readFile: async () => { throw new Error("unexpected attachment read"); }, isAttachmentRejected: () => false,
+    archiveReader: { entries: async function* () { throw new Error("not an archive"); } },
+    byteLengthUtf8: ({ text }) => Buffer.byteLength(text), encodeUtf8: ({ text }) => Buffer.from(text), description: "Save privately" });
+  const { inputExample } = tool.descriptor;
+  expect(inputExample).toEqual({ name: "notes.txt", content: "Example project notes." });
+  expect(compileCommandValidator(tool.descriptor, { generateExample: false }).validate(inputExample)).toEqual([]);
+  expect(await tool.handler(ctx(inputExample))).toMatchObject({ document: { filename: "notes.txt", publicUrl: null } });
+});
 it("promotion delegates to upload with the original run and sniffed type", async () => {
   const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   const resolveForRun = vi.fn(async () => ({ path: "/private/file", name: "original.png", kind: "image" as const }));

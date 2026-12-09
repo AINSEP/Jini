@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
 import type { ImageCodecPort, MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { createHash } from "node:crypto";
@@ -221,6 +222,17 @@ it("refuses mutually exclusive replacement sources before reading either", async
   expect(deps.source.fetchRemote).not.toHaveBeenCalled();
   expect(deps.source.readLocal).not.toHaveBeenCalled();
   expect(deps.replacement.replace).not.toHaveBeenCalled();
+});
+
+it("publishes a replacement example accepted by the exclusive schema and replacement handler", async () => {
+  const { deps, ctx } = fixture();
+  const registration = buildMediaImportRegistrations({ deps, catalog }).find(({ descriptor }) => descriptor.id === "media_replace_file")!;
+  const { inputExample } = registration.descriptor;
+  expect(inputExample).toEqual({ mediaId: "example-media", url: "https://cdn.example.com/replacement.png" });
+  expect(compileCommandValidator(registration.descriptor, { generateExample: false }).validate(inputExample)).toEqual([]);
+  expect(await registration.handler(ctx(inputExample))).toMatchObject({ media: { id: media.id } });
+  expect(deps.replacement.findById).toHaveBeenCalledExactlyOnceWith({ id: "example-media" }, {});
+  expect(deps.source.readLocal).not.toHaveBeenCalled();
 });
 
 

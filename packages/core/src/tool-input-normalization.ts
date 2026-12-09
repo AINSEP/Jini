@@ -256,7 +256,7 @@ async function normalizeWithinGate(
 ): Promise<NormalizedToolInput> {
   const schema = registration.invocationSchema ?? registration.descriptor.inputSchema;
   input = unwrapToolInputEnvelope({ input, schema });
-  if (isObjectTool(schema) && !object(input)) throw new ToolInputError({ message: `${registration.descriptor.id}: send one input object containing the tool's fields.` });
+  if (!deferUnknownFields && isObjectTool(schema) && !object(input)) throw new ToolInputError({ message: `${registration.descriptor.id}: send one input object containing the tool's fields.` });
   const notes: string[] = [];
   let normalized = walkRoot({ input, schema, notes, validateClosed: false, keysOnly: false });
   if (registration.normalizeInput && object(normalized)) {
@@ -264,7 +264,7 @@ async function normalizeWithinGate(
     normalized = result.input;
     notes.push(...result.notes);
   }
-  if (isObjectTool(schema) && !object(normalized)) throw new ToolInputError({ message: `${registration.descriptor.id}: normalization must produce one input object.` });
+  if (!deferUnknownFields && isObjectTool(schema) && !object(normalized)) throw new ToolInputError({ message: `${registration.descriptor.id}: normalization must produce one input object.` });
   const final = walkRoot({ input: normalized, schema, notes, validateClosed: !deferUnknownFields, keysOnly: false });
   // After number coercion, so a string "8300" gets the coercion note and then the clamp's note.
   const clamped = clampDeclaredBounds({ input: final, inputSchema: schema });

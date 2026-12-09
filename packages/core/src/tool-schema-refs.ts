@@ -1,4 +1,4 @@
-import { isNonArrayRecord } from '@jini-ai/core';
+import { isNonArrayRecord } from './records.js';
 /**
  * @file Lexical `$defs` scoping for tool input schemas. A schema embedded as one property (a
  * TipTap document under `bodyJson`) carries its own `$defs` and refers to them as `#/$defs/<name>`,

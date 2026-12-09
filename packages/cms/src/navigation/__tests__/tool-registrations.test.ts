@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { normalizeToolInput, requireInputRecord, ToolInputError, ToolInputNormalizationError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
+import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
 
 import { menusAgentToolCatalog } from "../agent-tools.js";
 import { MenuVersionConflictError } from "../menu-service.js";
@@ -84,6 +85,19 @@ async function seededMenu({ deps }: { deps: MenusToolDeps }): Promise<string> {
   const output = await create.handler(executionContext({ title: "Main", slug: "main" })) as { menu: { id: string } };
   return output.menu.id;
 }
+
+test.each(["menus_create_menu", "menus_update_menu_tree"])("%s publishes a recursive item example accepted by the menu service", async (toolId) => {
+  const deps = fakeDeps();
+  const { descriptor, handler } = registrationFor({ deps, toolId });
+  const example = descriptor.inputExample;
+  assert.ok(example, `missing example for ${toolId}`);
+  assert.deepEqual(compileCommandValidator(descriptor, { generateExample: false }).validate(example), []);
+  const seedId = toolId === "menus_update_menu_tree" ? await seededMenu({ deps }) : undefined;
+  const input = seedId ? { ...example, id: seedId } : example;
+  const { menu } = await handler(executionContext(input)) as { menu: { items: NavItemNode[] } };
+  assert.equal(menu.items[0]?.id, "example-home");
+  assert.equal(menu.items[0]?.children?.[0]?.id, "example-contact");
+});
 
 /** Exercise the same domain hook/schema normalization the executor uses, then the real handler. */
 async function normalizedUpdate({ deps, input }: { deps: MenusToolDeps; input: unknown }): Promise<unknown> {

@@ -60,6 +60,14 @@ describe('schema compilation', () => {
     expect(projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] }).refusals)
       .toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its input schema is invalid (not an error)"]);
   });
+
+  test('does not publish an authored example that fails the command schema', () => {
+    const { registry, held } = fakeRegistry();
+    const inputSchema = { type: 'object', properties: { n: { type: 'integer' } }, examples: [{ n: 'wrong' }] };
+    const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
+    expect(result.refusals).toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its first input example does not match its input schema"]);
+    expect(held.get('acme-office')).toBeUndefined();
+  });
 });
 
 describe('generations', () => {

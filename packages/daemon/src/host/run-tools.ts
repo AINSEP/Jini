@@ -1,4 +1,6 @@
-import { ToolInputError, isReadOnlyTool, type Principal, type ToolRegistry } from '@jini-ai/core';
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { ToolInputError, isReadOnlyTool, normalizeToolInput, type Principal, type ToolDescriptor, type ToolRegistry } from '@jini-ai/core';
 import { principalIsReadOnlyConstrained } from '../core/read-only-tools.js';
 import { createRoutingToolExecutor } from '../routing-tool-executor.js';
 import type { ToolExecutor } from '../tool-executor-types.js';
@@ -8,6 +10,7 @@ import { createRunToolCatalog, type RunToolCatalogFor } from './run-tool-catalog
 import { assertFederatedApprovalReviewed, prepareFederatedApproval, type ReviewFederatedToolApproval } from './run-tool-approval.js';
 import { auditRunCatalog, auditRunExecutor, type RunToolAttemptAudit } from './tool-attempt-audit.js';
 import type { Pad } from './ports.js';
+import { rejectedCommandInput } from '../tool-command-validation.js';
 
 type RunViewInput<Scope> = { runId: string; scope: Scope | null; principal: Principal };
 
@@ -45,15 +48,34 @@ type Required<Scope> = {
   reviewFederatedApproval?: ReviewFederatedToolApproval<Scope>;
 };
 
+async function scopedCommandRefusal({ catalog, descriptor, input }: {
+  catalog: ToolCatalogQuery | undefined; descriptor: ToolDescriptor | undefined; input: unknown;
+}) {
+  if (!catalog || !descriptor) return undefined;
+  const published = catalog.describe({ id: descriptor.id });
+  if (!published || isDeepStrictEqual(published.inputSchema, descriptor.inputSchema)) return undefined;
+  const { id, description, inputSchema, inputExample, usageNotes } = published;
+  const command = { id, description, inputSchema, ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }) };
+  const normalized = await normalizeToolInput({ input: input === undefined ? {} : input, registration: { descriptor: command } }, { deferUnknownFields: true });
+  const inputRecovery = rejectedCommandInput({ descriptor: command, input: normalized.input });
+  if (!inputRecovery) return undefined;
+  return { executionId: randomUUID(), status: 'failed' as const, errorKind: 'validation' as const,
+    error: 'Invalid command arguments. Resend the corrected input shown in the command contract.', failureStage: inputRecovery.stage, inputRecovery };
+}
+
+function matchesRun({ entry, args, registry }: { entry: Entry; args: Parameters<ToolExecutor['execute']>[0]; registry: RunToolView['registry'] }): boolean {
+  return !entry.controller.signal.aborted && args.run.id === entry.runId && args.principal.id === entry.principalId && registry.has({ toolId: args.toolId });
+}
+
 function scopedExecutor(
-  { entry, routed, registry, unclassified }: { entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string> }, _optional: Pad = {},
+  { entry, routed, registry, unclassified, catalog }: { entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>; catalog: ToolCatalogQuery | undefined }, _optional: Pad = {},
 ): ToolExecutor {
   return {
     resumeConfirmation: args => routed.resumeConfirmation(args),
     cancel: args => routed.cancel(args),
     getAuditRecord: args => routed.getAuditRecord(args),
     execute: async (args, options = {}) => {
-      if (entry.controller.signal.aborted || args.run.id !== entry.runId || args.principal.id !== entry.principalId || !registry.has({ toolId: args.toolId })) {
+      if (!matchesRun({ entry, args, registry })) {
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available for this run` });
       }
       const descriptor = registry.list({}).find(tool => tool.id === args.toolId);
@@ -61,6 +83,10 @@ function scopedExecutor(
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
       }
       assertFederatedApprovalReviewed({ toolId: args.toolId, unclassified });
+      if (options.validateCommandInput) {
+        const blocked = await scopedCommandRefusal({ catalog, descriptor, input: args.input });
+        if (blocked) return blocked;
+      }
       const signals = [entry.controller.signal, ...(options.signal ? [options.signal] : [])];
       return routed.execute(args, { ...options, signal: AbortSignal.any(signals) });
     },
@@ -103,7 +129,7 @@ async function makeView<Scope>(
   const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
   const registry = catalogFor ? descriptorRegistry({ descriptors: Object.freeze(descriptors.filter(tool => runCatalog!.describe({ id: tool.id }) !== null)) }) : fullRegistry;
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
-  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified }), audit: deps.attemptAudit });
+  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog }), audit: deps.attemptAudit });
   const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
   return Object.freeze({ registry, executor,
     ...(catalog ? { catalog } : {}),

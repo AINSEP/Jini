@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { createPluginInstallSourceSchema } from "@jini-ai/core/contracts/headless/plugin-install-source";
+import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
 
 import { createPluginAgentToolCatalog, PLUGINS_SET_ENABLED_TOOL_ID } from "../agent-tools.js";
 import { createCapabilityCard } from "../capability-card.js";
@@ -41,6 +43,14 @@ test("the source and install catalogs name the host's local-install switch and t
   assert.match(install!.description, /SITE plugin \(\.acme-plugin, .*on the machine Acme runs on/);
   assert.match(install!.description, /without ACME_LOCAL_INSTALL=1;/);
   assert.equal((install!.inputSchema as { properties: { source: unknown } }).properties.source, installSourceSchema);
+});
+
+test("site plugin install publishes an example satisfying the shared ZIP-source contract", () => {
+  const schema = createPluginInstallSourceSchema({ pathDescription: "A path approved by the host." });
+  const [install] = createInstallToolCatalog({ copy, installSourceSchema: schema });
+  const example = { source: { kind: "zip", attachmentRef: "attachment:example-plugin" } };
+  assert.deepEqual(install!.inputExample, example);
+  assert.deepEqual(compileCommandValidator({ id: install!.name, inputSchema: install!.inputSchema, inputExample: example }, { generateExample: false }).validate(example), []);
 });
 
 test("messages carry the host's product name and keep their old call shapes", () => {

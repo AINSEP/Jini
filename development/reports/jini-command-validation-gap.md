@@ -1,0 +1,33 @@
+# Jini command validation gap
+
+Baseline `b6de5c2e1` skipped daemon pre-dispatch validation when Zod could not convert a published
+JSON Schema. The inventory checked executable in-tree manifests, exported catalogs, and bound
+catalog factories. The two rich-post entries reproduce the failure when a host supplies the
+in-tree TipTap node schema under `bodyJson`. Application-owned schemas outside this repository
+are not enumerable from Jini.
+
+| Executable command ID | Schema owner | Old Zod failure |
+| --- | --- | --- |
+| `media_replace_file` | `packages/cms/src/media/site-import/agent-tools.ts` | Nonempty `not` in the URL vs local-file alternatives |
+| `media_view_video` | `packages/cms/src/media/site/view-video-tool.ts` | Nonempty `not` disallows combining `at` and `every` |
+| `library_save_attachment` | `packages/cms/src/media/site/library-save-attachment.ts` | Nonempty `not` constrains attachment-source alternatives |
+| `plugins_install` | `packages/plugins/src/runtime/install-tool-catalog.ts` | Nonempty `not` in the shared installer source schema |
+| `agent_plugins_install` | `packages/agent-plugins/src/site/tool-catalog.ts` | Nonempty `not` in the exclusive install sources |
+| `agent_plugins_update` | `packages/agent-plugins/src/site/tool-catalog.ts` | Nonempty `not` in the shared update source schema |
+| `menus_create_menu` | `packages/cms/src/navigation/agent-tools.ts` | Nested `#/$defs/navItem` reference not found |
+| `menus_update_menu_tree` | `packages/cms/src/navigation/agent-tools.ts` | Nested `#/$defs/navItem` reference not found |
+| `content_post_create` | `packages/cms/src/posts/agent-tools.ts` | Nested `#/$defs/blockNode` reference not found in the supplied TipTap schema |
+| `content_post_update` | `packages/cms/src/posts/agent-tools.ts` | Nested `#/$defs/blockNode` reference not found in the supplied TipTap schema |
+| `p_google_workspace__sheets_values_by_data_filter` | `packages/agent-plugins/google-workspace/jini-agent-tools.json` | Nonempty `not` in filter alternatives |
+| `p_google_workspace__sheets_tab_modify` | `packages/agent-plugins/google-workspace/jini-agent-tools.json` | Unsupported `if`/`then` conditional |
+| `p_google_workspace__sheets_basic_filter` | `packages/agent-plugins/google-workspace/jini-agent-tools.json` | Unsupported `if`/`then` conditional |
+| `p_google_workspace__sheets_filter_views` | `packages/agent-plugins/google-workspace/jini-agent-tools.json` | Unsupported `if`/`then` conditional |
+| `p_google_workspace__sheets_named_ranges` | `packages/agent-plugins/google-workspace/jini-agent-tools.json` | Unsupported `if`/`then` conditional |
+| `p_google_workspace__sheets_developer_metadata` | `packages/agent-plugins/google-workspace/jini-agent-tools.json` | Unsupported `if`/`then` conditional |
+| `p_google_workspace__sheets_format` | `packages/agent-plugins/google-workspace/jini-agent-tools.json` | Unsupported `dependentRequired` |
+
+The existing MCP JSON Schema validator now checks command examples and input in MCP, the stock
+daemon, and app-bound command surfaces. A command cannot dispatch without a valid contract.
+`assistant_ask_choice` also gets a validated public example and pre-dispatch checks. It was not
+one of the converter exceptions. The prior gate skipped it because it also has a private callback
+schema. Private callbacks and schema-less dedicated HTTP operations keep their trusted paths.

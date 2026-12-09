@@ -380,13 +380,23 @@ function isSchemaFreeRegistration({ descriptor, registration }: { descriptor: To
   return descriptor.inputSchema === undefined && registration.invocationSchema === undefined && registration.normalizeInput === undefined;
 }
 
-async function normalizeInvocation({ registration, input, shouldValidateCommandInput }: {
-  registration: ToolRegistration; input: unknown; shouldValidateCommandInput: ((descriptor: ToolDescriptor) => boolean) | undefined;
+function normalizeInvocation({ registration, input, validateCommandInput }: {
+  registration: ToolRegistration; input: unknown; validateCommandInput: true | undefined;
 }) {
-  const { descriptor } = registration;
-  const validatePublished = registration.invocationSchema === undefined && shouldValidateCommandInput?.(descriptor) === true;
-  const normalized = await normalizeToolInput({ input, registration }, { deferUnknownFields: validatePublished });
-  return { normalized, validatePublished };
+  const { descriptor, normalizeInput } = registration;
+  if (validateCommandInput) {
+    return normalizeToolInput({ input: input === undefined ? {} : input,
+      registration: { descriptor, ...(normalizeInput === undefined ? {} : { normalizeInput }) } }, { deferUnknownFields: true });
+  }
+  return normalizeToolInput({ input, registration });
+}
+
+function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, validateCommandInput }: {
+  decision: AuthorizationDecision; descriptor: ToolDescriptor; handler: ToolHandler; input: unknown;
+  normalizationNotes: readonly string[]; validateCommandInput: true | undefined;
+}): ToolInvocationAuthorization {
+  return decision === 'allow' ? { descriptor, decision, handler, input, normalizationNotes,
+    ...(validateCommandInput ? { validateCommandInput } : {}) } : { descriptor, decision: 'deny' };
 }
 
 /**
@@ -414,22 +424,22 @@ export async function authorizeToolInvocation(
   { registry, toolId, principal, run, input }: {
     registry: ToolRegistry; toolId: string; principal: Principal; run: RunRef; input: unknown;
   },
-  { delegate, shouldValidateCommandInput }: { delegate?: ToolAuthorizationDelegate; shouldValidateCommandInput?: ((descriptor: ToolDescriptor) => boolean) | undefined } = {},
+  { delegate, validateCommandInput }: { delegate?: ToolAuthorizationDelegate; validateCommandInput?: true | undefined } = {},
 ): Promise<ToolInvocationAuthorization | undefined> {
   const registration = registryState.get(registry)?.registrations.get(toolId);
   if (!registration) {
     return undefined;
   }
   const { descriptor, handler, policy } = registration;
+  // A registration with no published input schema is not a model command. Trusted internal
+  // callers can still use its existing policy, invocation schema and handler contract.
+  if (validateCommandInput && descriptor.inputSchema == null) return { descriptor, decision: 'deny' };
   // Schema-free tools have nothing to normalize; preserve their authorization/confirmation timing.
-  const { normalized, validatePublished } = isSchemaFreeRegistration({ descriptor, registration })
-    ? { normalized: { input, notes: [] }, validatePublished: false }
-    : await normalizeInvocation({ registration, input, shouldValidateCommandInput });
+  const normalized = isSchemaFreeRegistration({ descriptor, registration }) ? { input, notes: [] }
+    : await normalizeInvocation({ registration, input, validateCommandInput });
   input = normalized.input;
-  let decision = await policy.authorize({ principal, run, tool: descriptor, input });
-  if (decision === 'allow' && delegate?.onAuthorize) {
-    decision = await delegate.onAuthorize({ principal, run, tool: descriptor, input });
-  }
-  return decision === 'allow' ? { descriptor, decision, handler, input, normalizationNotes: normalized.notes,
-    ...(validatePublished ? { validateCommandInput: true } : {}) } : { descriptor, decision: 'deny' };
+  const context = { principal, run, tool: descriptor, input };
+  let decision = await policy.authorize(context);
+  if (decision === 'allow' && delegate?.onAuthorize) decision = await delegate.onAuthorize(context);
+  return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes, validateCommandInput });
 }

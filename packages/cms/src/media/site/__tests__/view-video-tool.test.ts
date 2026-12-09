@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
+import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
 import { buildMediaViewVideoRegistrations, contributeMediaViewVideoTools, createMediaViewVideoCatalog, type MediaViewVideoToolDeps } from "../view-video-tool.js";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo } from "../../repo.memory.js";
@@ -16,6 +17,16 @@ function setup() {
     extractor, readAttachment: async () => ({ ok: true, bytes }), prepareImages };
   return { deps, prepareImages, catalog: createMediaViewVideoCatalog({ mediaAssetReadToolId: "assets_read" }) };
 }
+it("publishes an example accepted by the sampling schema and video handler", async () => {
+  const s = setup();
+  const [tool] = buildMediaViewVideoRegistrations({ deps: s.deps, catalog: s.catalog });
+  const { inputExample } = tool!.descriptor;
+  expect(inputExample).toEqual({ attachmentRef: "attachment:example-video", at: [0, 1.5] });
+  expect(compileCommandValidator(tool!.descriptor, { generateExample: false }).validate(inputExample)).toEqual([]);
+  const input = ctx(inputExample);
+  await tool!.handler(input);
+  expect(s.deps.extractor.extract).toHaveBeenCalledExactlyOnceWith({ bytes }, expect.objectContaining({ at: [0, 1.5], signal: input.signal }));
+});
 it("shared blob does not make another creator’s video readable", async () => {
   const s = setup();
   let id = 0;

@@ -20,6 +20,7 @@
       "module": "tools/sheets/get.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id"}],
         "required": ["connectionRef", "spreadsheetId"],
         "additionalProperties": false,
         "properties": {
@@ -63,6 +64,7 @@
       "module": "tools/sheets/get-by-data-filter.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "dataFilters": [{"a1Range": "Leads!A2:A10"}]}],
         "required": ["connectionRef", "spreadsheetId", "dataFilters"],
         "additionalProperties": false,
         "properties": {
@@ -145,6 +147,7 @@
       "module": "tools/sheets/create.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "title": "Example Leads"}],
         "required": ["connectionRef", "title"],
         "additionalProperties": false,
         "properties": {
@@ -173,6 +176,7 @@
       "module": "tools/sheets/copy.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "title": "Example Leads Copy"}],
         "required": ["connectionRef", "spreadsheetId", "title"],
         "additionalProperties": false,
         "properties": {
@@ -199,6 +203,7 @@
       "module": "tools/sheets/copy-tab.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "sheetId": 0, "destinationSpreadsheetId": "example-destination-id"}],
         "required": ["connectionRef", "spreadsheetId", "sheetId", "destinationSpreadsheetId"],
         "additionalProperties": false,
         "properties": {
@@ -234,6 +239,7 @@
       "module": "tools/sheets/values-get.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "range": "Leads!A2:A10"}],
         "required": ["connectionRef", "spreadsheetId", "range"],
         "additionalProperties": false,
         "properties": {
@@ -266,6 +272,7 @@
       "module": "tools/sheets/values-batch-get.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "ranges": ["Leads!A2:A10", "Leads!C2:C10"]}],
         "required": ["connectionRef", "spreadsheetId", "ranges"],
         "additionalProperties": false,
         "properties": {
@@ -303,6 +310,7 @@
       "module": "tools/sheets/values-append.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "range": "Leads!A:A", "values": [["Example lead"]]}],
         "required": ["connectionRef", "spreadsheetId", "range", "values"],
         "additionalProperties": false,
         "properties": {
@@ -349,6 +357,7 @@
       "module": "tools/sheets/values-update.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "range": "Leads!A2", "values": [["Example lead"]]}],
         "required": ["connectionRef", "spreadsheetId", "range", "values"],
         "additionalProperties": false,
         "properties": {
@@ -394,6 +403,7 @@
       "module": "tools/sheets/values-batch-update.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "data": [{"range": "Leads!A2", "values": [["Example lead"]]}]}],
         "required": ["connectionRef", "spreadsheetId", "data"],
         "additionalProperties": false,
         "properties": {
@@ -451,6 +461,7 @@
       "module": "tools/sheets/values-clear.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "range": "Leads!A2"}],
         "required": ["connectionRef", "spreadsheetId", "range"],
         "additionalProperties": false,
         "properties": {
@@ -481,6 +492,7 @@
       "module": "tools/sheets/values-batch-clear.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "ranges": ["Leads!A2", "Leads!C2"]}],
         "required": ["connectionRef", "spreadsheetId", "ranges"],
         "additionalProperties": false,
         "properties": {
@@ -516,6 +528,7 @@
       "module": "tools/sheets/values-by-data-filter.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "action": "get", "dataFilters": [{"a1Range": "Leads!A2:A10"}]}],
         "required": ["connectionRef", "spreadsheetId", "action"],
         "additionalProperties": false,
         "properties": {
@@ -677,6 +690,7 @@
       "module": "tools/sheets/find.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "ranges": ["Leads!A2:A10"], "text": "Example lead"}],
         "required": ["connectionRef", "spreadsheetId", "ranges", "text"],
         "additionalProperties": false,
         "properties": {
@@ -716,6 +730,15 @@
       "module": "tools/sheets/find-replace.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [
+          {
+            "connectionRef": "example-connection",
+            "spreadsheetId": "example-spreadsheet-id",
+            "find": "Example lead",
+            "replacement": "Sample lead",
+            "sheetId": 0
+          }
+        ],
         "required": ["connectionRef", "spreadsheetId", "find", "replacement"],
         "additionalProperties": false,
         "properties": {
@@ -754,6 +777,7 @@
       "module": "tools/sheets-admin/tab-modify.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "action": "add", "title": "Example Leads"}],
         "required": ["connectionRef", "spreadsheetId", "action"],
         "additionalProperties": false,
         "properties": {
@@ -795,6 +819,14 @@
       "module": "tools/sheets-admin/sort.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [
+          {
+            "connectionRef": "example-connection",
+            "spreadsheetId": "example-spreadsheet-id",
+            "range": {"sheetId": 0, "startRowIndex": 0, "endRowIndex": 10, "startColumnIndex": 0, "endColumnIndex": 1},
+            "sortSpecs": [{"dimensionIndex": 0, "sortOrder": "ASCENDING"}]
+          }
+        ],
         "required": ["connectionRef", "spreadsheetId", "range", "sortSpecs"],
         "additionalProperties": false,
         "properties": {
@@ -836,6 +868,14 @@
       "module": "tools/sheets-admin/basic-filter.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [
+          {
+            "connectionRef": "example-connection",
+            "spreadsheetId": "example-spreadsheet-id",
+            "action": "set",
+            "range": {"sheetId": 0, "startRowIndex": 0, "endRowIndex": 10, "startColumnIndex": 0, "endColumnIndex": 1}
+          }
+        ],
         "required": ["connectionRef", "spreadsheetId", "action"],
         "additionalProperties": false,
         "properties": {
@@ -876,6 +916,7 @@
       "module": "tools/sheets-admin/filter-views.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "action": "list", "sheetId": 0}],
         "required": ["connectionRef", "spreadsheetId", "action"],
         "additionalProperties": false,
         "properties": {
@@ -954,6 +995,15 @@
       "module": "tools/sheets-admin/format.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [
+          {
+            "connectionRef": "example-connection",
+            "spreadsheetId": "example-spreadsheet-id",
+            "range": {"sheetId": 0, "startRowIndex": 0, "endRowIndex": 10, "startColumnIndex": 0, "endColumnIndex": 1},
+            "cellFormat": {"textFormat": {"bold": true}},
+            "fields": ["textFormat.bold"]
+          }
+        ],
         "required": ["connectionRef", "spreadsheetId", "range"],
         "additionalProperties": false,
         "properties": {
@@ -1035,6 +1085,7 @@
       "module": "tools/sheets-admin/named-ranges.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "action": "list"}],
         "required": ["connectionRef", "spreadsheetId", "action"],
         "additionalProperties": false,
         "properties": {
@@ -1083,6 +1134,7 @@
       "module": "tools/sheets-admin/protected-ranges-get.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "sheetId": 0}],
         "required": ["connectionRef", "spreadsheetId"],
         "additionalProperties": false,
         "properties": {
@@ -1099,6 +1151,7 @@
       "module": "tools/sheets-admin/developer-metadata.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "action": "get", "metadataId": 7}],
         "required": ["connectionRef", "spreadsheetId", "action"],
         "additionalProperties": false,
         "properties": {
@@ -1127,6 +1180,13 @@
       "module": "tools/sheets-admin/batch-update.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [
+          {
+            "connectionRef": "example-connection",
+            "spreadsheetId": "example-spreadsheet-id",
+            "requests": [{"updateSheetProperties": {"properties": {"sheetId": 0, "title": "Example Leads"}, "fields": "title"}}]
+          }
+        ],
         "required": ["connectionRef", "spreadsheetId", "requests"],
         "additionalProperties": false,
         "properties": {
@@ -1148,6 +1208,7 @@
       "module": "tools/sheets-admin/export-csv.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection", "spreadsheetId": "example-spreadsheet-id", "sheetId": 0}],
         "required": ["connectionRef", "spreadsheetId", "sheetId"],
         "additionalProperties": false,
         "properties": {
@@ -1166,6 +1227,7 @@
       "module": "tools/sheets-admin/open-existing.mjs",
       "inputSchema": {
         "type": "object",
+        "examples": [{"connectionRef": "example-connection"}],
         "required": ["connectionRef"],
         "additionalProperties": false,
         "properties": {

@@ -9,6 +9,8 @@ import express, { type Express } from 'express';
 import { getRouteRegistrationInventory, installRouteRegistrationGuard } from '@jini-ai/http-kit';
 import { createLocalSameOriginPolicy, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import { createTestRouteHost } from '@jini-ai/core/contracts/server/testing';
+import { compileCommandValidator } from '@jini-ai/core/tool-command-validation';
+import type { ToolDescriptor } from '@jini-ai/core';
 
 import { composeJiniKernel, type JiniKernel } from '../compose-jini-kernel.js';
 import { projectDetectedAgent, createBuiltInFeatures } from '../builtin-features.js';
@@ -204,13 +206,15 @@ describe('agents', () => {
 
 describe('toolCatalog', () => {
   it('serves search and describe over the seeded snapshot of the complete registry', async () => {
-    const { url } = await boot({ security: { mode: 'host' },
+    const { url, kernel } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
       profile: 'local-daemon-v1',
       featureOptions: shutdownOption,
       toolRegistrations: [
         {
-          descriptor: { id: 'product.publish', description: 'Publish a product entry' },
+          descriptor: { id: 'product.publish', description: 'Publish a product entry',
+            inputSchema: { type: 'object', properties: { recordId: { type: 'string' } }, required: ['recordId'], additionalProperties: false },
+            inputExample: { recordId: 'sample-record' } },
           handler: async () => 'done',
           policy: { authorize: () => 'allow' },
         },
@@ -222,6 +226,16 @@ describe('toolCatalog', () => {
       description: string;
     };
     expect(described).toMatchObject({ id: 'product.publish', description: 'Publish a product entry' });
+
+    const executable = kernel.base.registry.list({}).filter(descriptor => descriptor.inputSchema !== undefined);
+    expect(executable.map(({ id }) => id)).toContain('product.publish');
+    for (const descriptor of executable) {
+      const response = await fetch(`${url}/api/tools/${encodeURIComponent(descriptor.id)}`);
+      expect(response.status, descriptor.id).toBe(200);
+      const advertised = await response.json() as ToolDescriptor;
+      const command = compileCommandValidator(advertised, { generateExample: false });
+      expect(command.validate(advertised.inputExample), descriptor.id).toEqual([]);
+    }
 
     const searched = (await (await fetch(`${url}/api/tools/search?q=publish`)).json()) as { hits: { id: string }[] };
     expect(searched.hits.map((h) => h.id)).toContain('product.publish');

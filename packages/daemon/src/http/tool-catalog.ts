@@ -147,13 +147,17 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
     if (!context) return missingCatalogView();
     const entry = context.describe({ id: input.id });
     if (!entry) return missingEntry({ id: input.id });
-    const { inputExample, usageNotes, ...description } = entry;
-    return ok({ value: { ...description, ...checkedCommandExample({ inputSchema: entry.inputSchema, ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }) }) } });
+    return ok({ value: describedEntry(entry) });
   },
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 
 function missingEntry({ id }: { id: string }, _optional: Record<string, never> = {}): Result<never> {
   return err({ error: createApiError({ code: 'NOT_FOUND', message: `no catalog entry for tool id "${id}"` }) });
+}
+
+function describedEntry(entry: ToolCatalogEntry): ToolCatalogEntry {
+  const { inputExample, ...description } = entry;
+  return { ...description, ...checkedCommandExample({ ...description, ...(inputExample === undefined ? {} : { inputExample }) }) };
 }
 
 function describeBatch({ input, context }: { input: { ids: readonly string[] }; context?: ToolCatalogQuery | undefined },
@@ -164,7 +168,7 @@ function describeBatch({ input, context }: { input: { ids: readonly string[] }; 
   for (const id of input.ids) {
     const entry = context.describe({ id });
     if (!entry) return missingEntry({ id });
-    descriptors.push(entry);
+    descriptors.push(describedEntry(entry));
   }
   return ok({ value: { descriptors } });
 }

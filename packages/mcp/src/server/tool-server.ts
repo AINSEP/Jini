@@ -11,6 +11,7 @@ import { ToolInputError } from '@jini-ai/core';
  */
 import type { Readable, Writable } from 'node:stream';
 import { createToolExposure, type ToolDescriptor, type ToolExposurePromotion } from '@jini-ai/core';
+import { compileCommandValidator } from '@jini-ai/core/tool-command-validation';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { McpTransportLike } from './ports.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
@@ -228,7 +229,10 @@ function createToolPublisher({ index, server, options }: {
     ...(options.maxSchemaBytes === undefined ? {} : { maxSchemaBytes: options.maxSchemaBytes }),
   });
   // Validate before promotion: malformed descriptors must not consume a pinned name or budget.
-  const validate = ({ id, inputSchema }: ToolDescriptor) => parseMcpToolInputSchema({ inputSchema, toolId: id });
+  const validate = (descriptor: ToolDescriptor) => {
+    parseMcpToolInputSchema({ inputSchema: descriptor.inputSchema, toolId: descriptor.id });
+    compileCommandValidator(descriptor);
+  };
   for (const descriptor of descriptors) validate(descriptor);
   const initial = exposure.promote({ toolIds: descriptors.map(descriptor => descriptor.id) });
   for (const tool of initial.snapshot.tools) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));

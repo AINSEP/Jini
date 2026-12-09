@@ -17,6 +17,7 @@ import { createNodeCredentialCrypto } from '../run-credentials.js';
  * and that an image block does not ALSO leak out as a stray `mcp-ui` event.
  */
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const NO_INPUT_SCHEMA = { type: 'object', properties: {}, additionalProperties: false } as const;
 
 async function collectEvents(lifecycle: ReturnType<typeof createRunLifecycle>, runId: string): Promise<RunProtocolEvent[]> {
   const events: RunProtocolEvent[] = [];
@@ -27,7 +28,7 @@ async function collectEvents(lifecycle: ReturnType<typeof createRunLifecycle>, r
 async function runImageTool(output: unknown) {
   const registry = createToolRegistry({});
   registry.register({
-    descriptor: { id: 'demo_image' },
+    descriptor: { id: 'demo_image', inputSchema: NO_INPUT_SCHEMA },
     handler: async () => output,
     policy: { authorize: () => 'allow' },
   });
@@ -53,7 +54,7 @@ describe('DelegatedToolBridge — typed media', () => {
   it('keeps the required read-only executor when broader route deps are passed as options', async () => {
     const registry = createToolRegistry({});
     const executed: string[] = [];
-    registry.register({ descriptor: { id: 'write' }, policy: { authorize: () => 'allow' }, handler: async () => { executed.push('write'); return 'written'; } });
+    registry.register({ descriptor: { id: 'write', inputSchema: NO_INPUT_SCHEMA }, policy: { authorize: () => 'allow' }, handler: async () => { executed.push('write'); return 'written'; } });
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const toolExecutor = createToolExecutor({ registry });
     const deps = { lifecycle, toolExecutor, delegatedResultCorrelation: createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) }) };

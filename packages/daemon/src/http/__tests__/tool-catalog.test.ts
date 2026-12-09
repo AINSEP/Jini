@@ -67,7 +67,8 @@ it('describes an ordered batch through one authenticated view and returns no par
     method: 'POST', headers: { authorization: 'Bearer run-token', 'content-type': 'application/json' }, body: JSON.stringify({ ids }),
   }));
   const response = await request(['z', 'a', 'z']);
-  expect([response.status, await response.json()]).toEqual([200, { descriptors: [{ ...ENTRY, id: 'z' }, { ...ENTRY, id: 'a' }] }]);
+  const checked = { ...ENTRY, inputExample: {}, usageNotes: 'Example values illustrate the input shape. Replace placeholders with values from the current app.' };
+  expect([response.status, await response.json()]).toEqual([200, { descriptors: [{ ...checked, id: 'z' }, { ...checked, id: 'a' }] }]);
   expect(catalogFor).toHaveBeenCalledTimes(1);
   expect(describe.mock.calls).toEqual([[{ id: 'z' }], [{ id: 'a' }]]);
   const missing = await request(['z', 'missing']);

@@ -5,7 +5,6 @@ import { authorizeToolInvocation, type ToolInvocationAuthorization } from '@jini
 import type { createExecutionFailureResult, createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionApprovalRefusal } from './tool-executor-approval.js';
-import { supportsCommandValidation } from './tool-command-validation.js';
 
 
 /** Match the existing transport message contract without relying on a local error subclass. */
@@ -32,7 +31,7 @@ export function createExecutionAuthorize({ delegate }: { delegate: ExecutionDele
     // to `createToolExecutor`) so a delegate that gains `onAuthorize` after construction still
     // gets consulted, matching the pre-`authorizeToolInvocation` behaviour.
     const onAuthorize = delegate.onAuthorize?.bind(delegate);
-    return authorizeToolInvocation({ registry: registry, toolId: toolId, principal: principal, run: run, input: input }, { shouldValidateCommandInput: validateCommandInput ? supportsCommandValidation : undefined, ...(onAuthorize === undefined ? {} : { delegate: { onAuthorize } }) }
+    return authorizeToolInvocation({ registry: registry, toolId: toolId, principal: principal, run: run, input: input }, { validateCommandInput, ...(onAuthorize === undefined ? {} : { delegate: { onAuthorize } }) }
     );
   }
   return authorize;

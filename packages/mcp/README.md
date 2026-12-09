@@ -64,11 +64,11 @@ model-visible `invalid_command_arguments` result with JSON Pointer paths, schema
 schema, a validated example, and notes. A bad outer wrapper is `invalid_envelope` instead. Errors
 are not retried automatically. The two gateway names and the read-only check are unchanged.
 
-The stock daemon also checks published JSON-shaped command arguments before dispatch when its
-existing Zod converter supports the schema. Legacy registrations can get a shape-only example
-when Jini can generate and validate one. Schemas the converter cannot compile stay on their
-owning handler's validation path until adopted into the standard binding. Execution-only
-callback schemas are never published as command descriptions.
+The stock daemon and MCP use the same JSON Schema validator before dispatch, including recursive
+references and conditional schemas. A legacy registration can use a generated shape-only example
+only if it passes that validator. A command with no valid example cannot be published or executed.
+Schema-less entries are informational, and execution-only callback schemas stay on their trusted
+path and are never published as command descriptions.
 
 #### Migration by app
 

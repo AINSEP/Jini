@@ -28,12 +28,12 @@ function makeLifecycle(): RunLifecycle {
 function makeToolExecutor(): ToolExecutor {
   const registry = createToolRegistry({});
   registry.register({
-    descriptor: { id: 'echo' },
+    descriptor: { id: 'echo', inputSchema: { type: 'object' } },
     policy: { authorize: () => 'allow' },
     handler: async (ctx) => ({ echoed: ctx.input }),
   });
   registry.register({
-    descriptor: { id: 'forbidden' },
+    descriptor: { id: 'forbidden', inputSchema: { type: 'object' } },
     policy: { authorize: () => 'deny' },
     handler: async () => 'never runs',
   });
@@ -134,7 +134,7 @@ describe('delegatedToolExecuteRoute.handle', () => {
     const seenPrincipals: Principal[] = [];
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'echo' },
+      descriptor: { id: 'echo', inputSchema: { type: 'object' } },
       policy: {
         authorize: (ctx) => {
           seenPrincipals.push(ctx.principal);
@@ -173,7 +173,7 @@ describe('delegatedToolExecuteRoute.handle', () => {
   it('maps a confirmation-denied ToolExecutionResult to a 403 TOOL_OPERATION_DENIED error', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'confirm-me', requiresConfirmation: true },
+      descriptor: { id: 'confirm-me', inputSchema: { type: 'object' }, requiresConfirmation: true },
       policy: { authorize: () => 'allow' },
       handler: async () => 'should not run',
     });
@@ -190,7 +190,7 @@ describe('delegatedToolExecuteRoute.handle', () => {
   it('maps a failed ToolExecutionResult to a SEC-005-redacted INTERNAL_ERROR and reports it via onInternalError', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'flaky' },
+      descriptor: { id: 'flaky', inputSchema: { type: 'object' } },
       policy: { authorize: () => 'allow' },
       handler: async () => {
         throw new Error('boom: secret detail');
@@ -214,7 +214,7 @@ describe('delegatedToolExecuteRoute.handle', () => {
   it('maps a failed ToolExecutionResult with errorKind "validation" to a real 400 BAD_REQUEST, not the SEC-005-redacted 500 — this is the theme_list_files "malformed param name" bug fix', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'picky' },
+      descriptor: { id: 'picky', inputSchema: { type: 'object' } },
       policy: { authorize: () => 'allow' },
       handler: async () => {
         throw new ToolInputError({ message: "'themeId' (non-empty string) is required" });
@@ -236,7 +236,7 @@ describe('delegatedToolExecuteRoute.handle', () => {
   it('maps a failed ToolExecutionResult with no errorKind (an internal failure) to the SEC-005-redacted INTERNAL_ERROR, same as a plain Error', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'flaky-internal' },
+      descriptor: { id: 'flaky-internal', inputSchema: { type: 'object' } },
       policy: { authorize: () => 'allow' },
       handler: async () => {
         throw new Error('boom: secret detail');
@@ -258,7 +258,7 @@ describe('delegatedToolExecuteRoute.handle', () => {
   it('maps a timed-out ToolExecutionResult to a SEC-005-redacted INTERNAL_ERROR', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'slow', timeoutMs: 10 },
+      descriptor: { id: 'slow', inputSchema: { type: 'object' }, timeoutMs: 10 },
       policy: { authorize: () => 'allow' },
       handler: async (ctx) => {
         await new Promise((resolve, reject) => {
@@ -312,7 +312,7 @@ describe('delegatedToolExecuteRoute.handle', () => {
     // human-in-the-loop wait a transport disconnect needs to be able to interrupt.
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'needs-confirm', requiresConfirmation: true },
+      descriptor: { id: 'needs-confirm', inputSchema: { type: 'object' }, requiresConfirmation: true },
       policy: { authorize: () => 'allow' },
       handler: async () => 'should not run',
     });
@@ -376,10 +376,10 @@ describe('delegatedToolRoutes', () => {
   it('executes an allowed tool end to end through the real JSON route pipeline', async () => {
     const deps = makeDeps();
     const { run } = await deps.lifecycle.start({ contextRef: 'ctx-1' });
-    const response = await serve({ deps })(call({ runId: run.id, toolUseId: 'tu-1', toolId: 'echo', input: 'hi' }));
+    const response = await serve({ deps })(call({ runId: run.id, toolUseId: 'tu-1', toolId: 'echo', input: { greeting: 'hi' } }));
     const body = await response.json() as { result: unknown };
     expect(response.status).toBe(200);
-    expect(body.result).toMatchObject({ status: 'completed', output: { echoed: 'hi' } });
+    expect(body.result).toMatchObject({ status: 'completed', output: { echoed: { greeting: 'hi' } } });
   });
 
   it('answers an unknown tool id with HTTP 400', async () => {
@@ -392,7 +392,7 @@ describe('delegatedToolRoutes', () => {
   it('a client disconnect (the request signal aborting) reaches ToolExecutor and cancels a pending confirmation', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'needs-confirm', requiresConfirmation: true },
+      descriptor: { id: 'needs-confirm', inputSchema: { type: 'object' }, requiresConfirmation: true },
       policy: { authorize: () => 'allow' },
       handler: async () => 'should not run',
     });
@@ -439,7 +439,7 @@ describe('delegatedToolExecuteRoute read-only constraint (requireReadOnly)', () 
     const ran: string[] = [];
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'reader', readOnly: true },
+      descriptor: { id: 'reader', inputSchema: { type: 'object' }, readOnly: true },
       policy: { authorize: () => 'allow' },
       handler: async (ctx) => {
         ran.push('reader');
@@ -447,7 +447,7 @@ describe('delegatedToolExecuteRoute read-only constraint (requireReadOnly)', () 
       },
     });
     registry.register({
-      descriptor: { id: 'writer' },
+      descriptor: { id: 'writer', inputSchema: { type: 'object' } },
       policy: { authorize: () => 'allow' },
       handler: async () => {
         ran.push('writer');
@@ -632,7 +632,7 @@ describe('delegatedToolExecuteRoute read-only constraint (requireReadOnly)', () 
 
   function registerVerifyAndRemedyWrite(registry: ToolRegistry, ran: string[]): void {
     registry.register({
-      descriptor: { id: 'verify', readOnly: true },
+      descriptor: { id: 'verify', inputSchema: { type: 'object' }, readOnly: true },
       policy: { authorize: () => 'allow' },
       handler: async () => {
         ran.push('verify ran');
@@ -640,7 +640,7 @@ describe('delegatedToolExecuteRoute read-only constraint (requireReadOnly)', () 
       },
     });
     registry.register({
-      descriptor: { id: 'remedy-write' },
+      descriptor: { id: 'remedy-write', inputSchema: { type: 'object' } },
       policy: { authorize: () => 'allow' },
       handler: async () => {
         ran.push('remedy-write ran');
@@ -660,7 +660,7 @@ describe('delegatedToolExecuteRoute read-only constraint (requireReadOnly)', () 
     const deps = makeDeps({ toolExecutor, toolRegistry: registry });
     const { run } = await deps.lifecycle.start({ contextRef: 'ctx-1' });
 
-    await delegatedToolExecuteRoute.handle({ input: { runId: run.id, toolUseId: 'tu-1', toolId: 'verify', requireReadOnly: true }, deps });
+    await delegatedToolExecuteRoute.handle({ input: { runId: run.id, toolUseId: 'tu-1', toolId: 'verify', input: {}, requireReadOnly: true }, deps });
 
     // `handle`'s own outer wrap only ever re-checks the OUTER toolId ('verify', already read-only),
     // so it cannot see this nested dispatch — the write handler still runs. This is a known,
@@ -686,7 +686,7 @@ describe('delegatedToolExecuteRoute read-only constraint (requireReadOnly)', () 
     const deps = makeDeps({ toolExecutor, toolRegistry: registry });
     const { run } = await deps.lifecycle.start({ contextRef: 'ctx-1' });
 
-    await delegatedToolExecuteRoute.handle({ input: { runId: run.id, toolUseId: 'tu-1', toolId: 'verify', requireReadOnly: true }, deps });
+    await delegatedToolExecuteRoute.handle({ input: { runId: run.id, toolUseId: 'tu-1', toolId: 'verify', input: {}, requireReadOnly: true }, deps });
 
     expect(ran).toEqual(['verify ran']);
   });

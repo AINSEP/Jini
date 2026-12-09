@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
+import { checkedCommandExample } from '../tool-command-validation.js';
 import type { Pad } from './ports.js';
 
 /** Resolved once per run from trusted host identity and the captured scope, before agent dispatch. */
@@ -37,6 +39,20 @@ function descriptorEntry(
     ...descriptorEffectHints({ original, readOnly, sideEffects }),
     description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run',
   });
+}
+
+type ScopedExample = { previousSchema: unknown; inputExample: ToolCatalogEntry['inputExample']; usageNotes: ToolCatalogEntry['usageNotes'] };
+
+/** Check examples lazily against the final scoped schema, not the wider registry schema. */
+function describeScopedEntry({ entry, scoped }: { entry: ToolCatalogEntry; scoped: ScopedExample }): ToolCatalogEntry {
+  if (isDeepStrictEqual(entry.inputSchema, scoped.previousSchema)) return entry;
+  const description = { ...entry };
+  delete description.inputExample;
+  delete description.usageNotes;
+  const narrowed = { ...description, ...(scoped.usageNotes === undefined ? {} : { usageNotes: scoped.usageNotes }) };
+  if (narrowed.inputSchema == null) return Object.freeze(narrowed);
+  const candidate = { ...narrowed, ...(scoped.inputExample === undefined ? {} : { inputExample: scoped.inputExample }) };
+  return Object.freeze({ ...candidate, ...checkedCommandExample(candidate) });
 }
 
 /** Only captured host metadata survives a ranked adapter's result. */
@@ -86,6 +102,7 @@ export function createRunToolCatalog(
   { authoritative = false }: { authoritative?: boolean } = {},
 ): ToolCatalogQuery {
   const entries = new Map<string, ToolCatalogEntry>();
+  const pendingScopedExamples = new Map<string, ScopedExample>();
   const tools = registry.list({});
   const registeredIds = new Set(tools.map(tool => tool.id));
   for (const tool of tools) {
@@ -93,6 +110,9 @@ export function createRunToolCatalog(
     // Scoped omissions are policy decisions. Never synthesize a hidden local or remote tool.
     if (authoritative && !original) continue;
     entries.set(tool.id, descriptorEntry({ tool, original, authoritative }));
+    if (authoritative && original?.inputSchema !== undefined && original.inputSchema !== tool.inputSchema) {
+      pendingScopedExamples.set(tool.id, { previousSchema: tool.inputSchema, inputExample: original.inputExample, usageNotes: original.usageNotes });
+    }
   }
   const guidance = ({ id }: { id: string }): ToolCatalogEntry | null => {
     if (registeredIds.has(id)) return null;
@@ -102,7 +122,16 @@ export function createRunToolCatalog(
     return entry;
   };
   return {
-    describe: ({ id }) => entries.get(id) ?? guidance({ id }),
+    describe: ({ id }) => {
+      const entry = entries.get(id);
+      if (!entry) return guidance({ id });
+      const scoped = pendingScopedExamples.get(id);
+      if (!scoped) return entry;
+      const description = describeScopedEntry({ entry, scoped });
+      entries.set(id, description);
+      pendingScopedExamples.delete(id);
+      return description;
+    },
     search: ({ query }, { limit = 8 } = {}) => {
       const found = new Map<string, ToolCatalogSearchHit>();
       for (const hit of catalog.search({ query }, { limit })) {

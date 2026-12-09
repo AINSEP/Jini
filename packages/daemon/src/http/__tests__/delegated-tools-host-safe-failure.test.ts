@@ -25,7 +25,7 @@ const hostRedacted = ({ result }: { result: ToolExecutionResult }): boolean => '
 function makeExecutor(message: string, errorId?: string): ToolExecutor {
   const registry = createToolRegistry({});
   registry.register({
-    descriptor: { id: 'fails' },
+    descriptor: { id: 'fails', inputSchema: { type: 'object' } },
     policy: { authorize: () => 'allow' },
     handler: async () => {
       throw new Error(message);

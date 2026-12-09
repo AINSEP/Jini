@@ -26,11 +26,14 @@ export interface MediaViewVideoToolDeps extends MediaVideoToolPorts {
   assetBlobRepo: AssetBlobRepoPort;
   blobStore: BlobStorePort;
 }
+const VIDEO_INPUT_EXAMPLE = { attachmentRef: 'attachment:example-video', at: [0, 1.5] };
 export function createMediaViewVideoCatalog({ mediaAssetReadToolId }: { mediaAssetReadToolId: string }, _optional = {}) {
   return [{
   name: MEDIA_VIEW_VIDEO_TOOL_ID,
   description: 'LOOK AT / SEE / VIEW A VIDEO from your media library or chat attachment. Use before describing a clip, answering what is in it, or finding which video shows something. Pass mediaId or slug for a library asset, OR attachmentRef (attachment:<uuid>); never a filesystem path. If mediaId and slug are both supplied they must resolve to the same asset. Default 16 evenly spaced still frames; up to 64 samples. Separate JPEG frames stay at max 768px long edge up to 16 samples and shrink automatically beyond 16 (64 samples: 384px), keeping estimated image tokens bounded. Use layout: sheet to skim long clips cheaply in up to four grids of sixteen tiles; a text map gives each one-based row/column and timestamp in seconds, with no drawn labels. Then use start/every and layout: frames to zoom in on a section. Same frames/every/start/at sampling args work in both layouts. Separate images max 512KiB each, sheets max 2 MiB each, 8 MiB total JPEG bytes. Returns actual JPEG images plus duration, source width/height, codec/container, sizeBytes, hasAudio and timestamps. Use every: 0.5 to see motion, with start in seconds (default 0) and optional frames to control count; omit frames with every to take only fitting samples, up to 64. Requested times clamp to the last seekable time, so an explicit count can repeat end frames. at chooses up to 64 explicit nonnegative finite seconds and overrides frames/start; every with at is refused. Events between samples and audio content are not analyzed. Read-only and owner-scoped. If host codec tools are missing it returns video preview unavailable on this host.',
   sideEffects: 'none' as AgentToolSideEffect,
+  inputExample: VIDEO_INPUT_EXAMPLE,
+  usageNotes: 'Replace the sample attachment ref with one from the current message, or use a media-library ID instead. Do not combine at and every.',
   authorization: { permission: 'media.read' }, inputSchema: {
   type: 'object', additionalProperties: false,
   // MOVE: the published batch wrapper retains root oneOf, which would reject items-only calls.

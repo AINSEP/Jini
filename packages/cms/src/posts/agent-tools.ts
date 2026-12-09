@@ -165,6 +165,8 @@ export function createPostAgentToolCatalog(required: {
   editGuidance: string;
   featuredImageSchema: Readonly<Record<string, unknown>> & { readonly description: string };
   postIdSchema: Readonly<Record<string, unknown>>;
+  /** A schema-valid sample ID, for hosts whose post ID schema restricts its format. */
+  postIdExample?: string;
   tiptapDocSchema: Readonly<Record<string, unknown>> & { readonly description: string };
   copy: { contentPostRead: string; navigate: string; menuRead: string; updateMenuTree: string; fetchPublishedPage: string; postPreview: string; trashRestoreItem: string };
 }, _optional = {}): AgentToolDefinition[] {
@@ -329,6 +331,7 @@ function postCreateDefinition(required: Parameters<typeof createPostAgentToolCat
       "shows the site menu, so link the page with " + copy.updateMenuTree + ". Read the rendered menu’s record with " + copy.menuRead + ".",
     sideEffects: "mutates-durable-state",
     authorization: { permission: "content.write" },
+    inputExample: { title: "Example article", status: "draft" },
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -354,7 +357,7 @@ function postCreateDefinition(required: Parameters<typeof createPostAgentToolCat
 }
 
 function postUpdateDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
-  const { editGuidance, featuredImageSchema, postIdSchema, tiptapDocSchema, copy } = required;
+  const { editGuidance, featuredImageSchema, postIdSchema, postIdExample = "example-post", tiptapDocSchema, copy } = required;
   return {
     name: "content_post_update",
     description:
@@ -380,6 +383,8 @@ function postUpdateDefinition(required: Parameters<typeof createPostAgentToolCat
       editGuidance,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "content.write" },
+    inputExample: { id: postIdExample, expectedVersion: 1, title: "Example article" },
+    usageNotes: `Use the ID and version from ${copy.contentPostRead}. When changing the body, send the entire document matching bodyJson rather than a patch.`,
     inputSchema: postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSchema, copy }),
   };
 }
