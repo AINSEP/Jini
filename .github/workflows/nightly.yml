@@ -11,7 +11,8 @@ permissions:
 jobs:
   full-suites:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The full suites took 56 min on 12-08 and passed 60 on 12-09 after the command-conformance tests grew; 90 leaves headroom.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
