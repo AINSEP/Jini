@@ -193,8 +193,8 @@ it('keeps the last good revision after duplicates, preparation throws, and a mis
       expect(textOf(await call())).toContain('last good');
     }
     expect(warn).toHaveBeenCalledTimes(3);
-    expect(warn.mock.calls[0]?.[0]).toContain(open.id);
-    expect(warn.mock.calls[1]?.[0]).toContain('broken.keywords');
+    expect(warn.mock.calls[0]?.[0]).toContain(`Duplicate command ${open.id}.`);
+    expect(warn.mock.calls[1]?.[0]).toContain('Could not prepare command broken.keywords.');
     expect(warn.mock.calls[1]?.[0]).not.toContain('internal data');
     expect(warn.mock.calls[2]?.[0]).toMatch(/revision/i);
     revision = 'recovered';

@@ -47,14 +47,14 @@ function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSch
   const enricher = createSearchEnricher({ marker: '\n[search vocabulary]\n', keywords: {}, questions: {} });
   const rows = commands.flatMap(original => {
     const { id } = original;
-    if (byId.has(id)) throw new SnapshotCommandError(id, `Duplicate command ${id}.`);
+    if (byId.has(id)) throw new SnapshotCommandError(id, 'duplicate');
     try {
       if (!isPublicCommand(original)) return [];
       const availability = prepareCommand(original, schema);
       byId.set(id, { original, availability });
       return [indexedRow({ original, descriptor: availability.descriptor }, enricher)];
     } catch (cause) {
-      throw new SnapshotCommandError(id, `Could not prepare command ${id}.`, { cause });
+      throw new SnapshotCommandError(id, 'prepare', { cause });
     }
   });
   const index = createMemoryCatalog(rows);
@@ -62,8 +62,16 @@ function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSch
   return { byId, index };
 }
 
+type CommandPreparationFault = 'duplicate' | 'prepare';
+
+function commandPreparationMessage(id: string, fault: CommandPreparationFault): string {
+  return fault === 'duplicate' ? `Duplicate command ${id}.` : `Could not prepare command ${id}.`;
+}
+
 class SnapshotCommandError extends Error {
-  constructor(readonly commandId: string, message: string, options?: ErrorOptions) { super(message, options); }
+  constructor(readonly commandId: string, readonly fault: CommandPreparationFault, options?: ErrorOptions) {
+    super(commandPreparationMessage(commandId, fault), options);
+  }
 }
 
 function isPublicCommand(command: SurfaceCommand): boolean {
@@ -116,7 +124,8 @@ function liveSnapshots({ source, prepare, report }: {
 
 function reportRejectedSnapshot(error: unknown, report: (id: string, reason: string) => void): void {
   if (error instanceof SnapshotCommandError) {
-    report(error.commandId, `${error.message} Keeping the last good commands.`);
+    const { commandId, fault } = error;
+    report(commandId, `${commandPreparationMessage(commandId, fault)} Keeping the last good commands.`);
   } else {
     report('registry', 'Could not prepare the command registry revision. Keeping the last good commands.');
   }
