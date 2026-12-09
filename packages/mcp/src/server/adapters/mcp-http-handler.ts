@@ -38,6 +38,7 @@ const failures = {
   context: { step: 'Resolve MCP HTTP caller', operation: 'mcp.http.context', message: 'The tool server could not check who is making this request. Try again.' },
   command: { step: 'Run MCP HTTP command', operation: 'mcp.http.call', message: 'The tool could not run this command. Try again.' },
   transport: { step: 'Handle MCP HTTP connection', operation: 'mcp.http.transport', message: 'The tool server could not handle this connection. Try again.' },
+  node: { step: 'Handle MCP Node HTTP connection', operation: 'mcp.http.node', message: 'The tool server could not handle this connection.' },
   close: { step: 'Close MCP HTTP transport', operation: 'mcp.http.close' },
 } as const;
 
@@ -124,12 +125,17 @@ export function createMcpHttpHandler<Ctx>(surface: McpHttpCommandSurface<Ctx>, {
   };
 }
 
-function nodeRequest(req: IncomingMessage, signal: AbortSignal): Request {
+function nodeHeaders(req: IncomingMessage): Headers {
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
     for (const item of typeof value === 'string' ? [value] : value ?? []) headers.append(name, item);
   }
-  const protocol = req.socket instanceof TLSSocket && req.socket.encrypted ? 'https' : 'http';
+  return headers;
+}
+
+function nodeRequest(req: IncomingMessage, signal: AbortSignal): Request {
+  const headers = nodeHeaders(req);
+  const protocol = req.socket instanceof TLSSocket ? 'https' : 'http';
   const origin = new URL(`${protocol}://${headers.get('host') ?? 'localhost'}`).origin;
   const method = req.method ?? 'GET';
   const path = req.url ?? '/';
@@ -156,12 +162,13 @@ export function createNodeMcpHttpHandler(handler: (request: Request) => Response
       if (cookies.length > 0) res.setHeader('set-cookie', cookies);
       if (response.body === null) res.end();
       else await pipeline(Readable.fromWeb(response.body as NodeReadableStream), res);
-    } catch {
+    } catch (error) {
+      const reference = incidentReference({ error, failure: failures.node, reporter: undefined });
       if (res.destroyed) return;
       if (res.headersSent) res.destroy();
       else {
         res.writeHead(500, { 'Cache-Control': 'no-store' });
-        res.end('The tool server could not handle this connection.');
+        res.end(formatIncidentCopy({ message: failures.node.message, reference }));
       }
     } finally {
       res.off('close', close);

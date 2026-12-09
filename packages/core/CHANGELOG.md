@@ -1,7 +1,7 @@
 ## Unreleased
 
-- Generate command examples using properties shared by JSON Schema composition arms.
-- Redact string values in structured JSON without changing its keys or non-string values.
+- Generate command examples using shared property types and constraints across JSON Schema composition arms.
+- Redact string values and exact secrets in JSON keys, and mask whole values under credential labels.
 
 - Add optional post-render selection acknowledgement and host operation identity to shared page and tool contracts.
 

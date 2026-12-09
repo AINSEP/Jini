@@ -63,6 +63,23 @@ it('many saved results evict the oldest with an explicit reread instruction', as
   expect((await read('saved-33')).isError).not.toBe(true);
 });
 
+it.each([15_000, 250_001])('evicts only within the caller scope for %i-character pages', async size => {
+  let id = 0;
+  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, scopeOf: ctx => ctx.baseUrl });
+  const alice = { baseUrl: 'alice', fetchImpl: fetch };
+  const bob = { baseUrl: 'bob', fetchImpl: fetch };
+  const result = { content: [{ type: 'text' as const, text: 'x'.repeat(size) }] };
+  pages.project({ result, ctx: alice });
+  for (let n = 0; n < 33; n++) pages.project({ result, ctx: bob });
+  const read = (ctx: typeof alice, resultId: string) => handleToolCall({
+    name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx,
+  }, { rawArgs: { resultId, limit: 4 } });
+  expect(text(await read(alice, 'saved-1'))).toBe(`${JSON.stringify({ resultId: 'saved-1', offset: 0, nextOffset: 4, totalChars: size })}\nxxxx`);
+  expect((await read(bob, 'saved-1')).isError).toBe(true);
+  expect((await read(bob, 'saved-2')).isError).toBe(true);
+  expect((await read(bob, 'saved-34')).isError).toBeUndefined();
+});
+
 it('a result larger than the cache budget fails explicitly without publishing unreadable IDs', () => {
   const pages = createToolResultPages({});
   const result = pages.project({ result: { content: Array.from({ length: 33 }, () => ({ type: 'text' as const, text: 'x'.repeat(15000) })) } });

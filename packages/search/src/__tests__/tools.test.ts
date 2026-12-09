@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ToolInputError, type ApprovalAnswer, type RememberedApprovalPort, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { createProviderRegistry } from '@jini-ai/core/provider-registry';
+import { expectAuthoredExamples } from '../../../../scripts/testing/authored-examples.mjs';
 import { SEARCH_CONTRACT } from '../contract.js';
 import type { SearchProvider } from '@jini-ai/core/contracts/site/search';
 import type { SearchService, SearchStatus } from '../api.js';
@@ -287,6 +288,6 @@ describe('search tool catalog contract (F3)', () => {
   });
 });
 
-it('publishes the built-in search-provider choice as an authored example', () => {
-  expect(catalog.find(tool => tool.name === 'search_set_provider')).toMatchObject({ inputExample: { providerId: 'builtin' } });
+it('publishes a schema-valid example for choosing a search provider', () => {
+  expectAuthoredExamples(catalog, ['search_set_provider']);
 });

@@ -1,8 +1,8 @@
 ## Unreleased
 
-- Keep unavailable commands out of search and run host input normalization before command validation.
-- Add a native Node HTTP adapter for the Fetch command handler.
-- Page oversized delegated results through the read-only gateway without adding an advertised tool.
+- Keep unavailable commands out of search, run host input normalization before command validation, and include repair notes in replies.
+- Add a native Node HTTP adapter for the Fetch command handler with safe incident reporting.
+- Page oversized delegated results for a bound caller or an explicit result scope, with separate limits per scope. Unscoped replies stay inline.
 - Tell models to use real tool names and widen a search before concluding a command is missing.
 
 - Bind run-scoped browser bridge tools to the existing catalog, federation admission and delegated execution gateways.

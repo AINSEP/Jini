@@ -206,6 +206,28 @@ it('mounts the Fetch handler on a native Node server and forwards request and re
   }
 });
 
+it('reports a native Node listener failure and returns a safe 500 with the same reference', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const server = createServer(createNodeMcpHttpHandler(() => { throw new Error('private Node handler diagnostics'); }));
+  server.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    if (address === null || typeof address === 'string') throw new Error('Expected a TCP listener');
+    const response = await fetch(`http://127.0.0.1:${address.port}/mcp`);
+    const message = await response.text();
+    const reference = message.match(/ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}/u)?.[0];
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(reference).toEqual(expect.any(String));
+    expect(message).toBe(`The tool server could not handle this connection. (error ${reference})`);
+    expect(warn.mock.calls).toEqual([[`[mcp] Handle MCP Node HTTP connection (error ${reference})`]]);
+  } finally {
+    warn.mockRestore();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
 it('pages a large reply through the same four tools, only in its authenticated scope', async () => {
   const payload = 'x'.repeat(64 * 1024);
   const dispatch = vi.fn(() => payload);

@@ -1,5 +1,5 @@
 import { buildCommandRecovery } from '@jini-ai/core/tool-command-validation';
-import { commandInputIssue, commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError } from '@jini-ai/core';
+import { commandInputIssue, commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError, withNormalizationNotes } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
@@ -46,7 +46,7 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   const registration = { descriptor, ...(normalize === undefined ? {} : {
     normalizeInput: ({ input }: { input: Readonly<Record<string, unknown>> }) => normalize({ ...admission, input }),
   }) };
-  const { input } = await normalizeToolInput({ input: call.input, registration }, { deferUnknownFields: true });
+  const { input, notes } = await normalizeToolInput({ input: call.input, registration }, { deferUnknownFields: true });
   const checked = { value: input };
   if (!isNonArrayRecord(checked)) return commandRecoveryResult({ recovery: commandInputRecovery({
     descriptor, inputExample: descriptor.inputExample,
@@ -63,9 +63,9 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   // Old descriptor arrays bound to a catalog retain their operation-ID contract while migrating.
   if (legacy && admission.context === undefined) {
     const legacyDispatch = host.dispatch as (call: CommandDispatch<Ctx>) => unknown;
-    return boundCommandResult(await legacyDispatch.call(host, dispatch as CommandDispatch<Ctx>));
+    return withNormalizationNotes({ output: boundCommandResult(await legacyDispatch.call(host, dispatch as CommandDispatch<Ctx>)), notes });
   }
-  return boundCommandResult(await host.dispatch({ ...dispatch, ...admission }, admission.context));
+  return withNormalizationNotes({ output: boundCommandResult(await host.dispatch({ ...dispatch, ...admission }, admission.context)), notes });
 }
 
 type ContextOptions<Ctx> = { readonly context: Ctx };
@@ -82,21 +82,23 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   const snapshot = commandSnapshots(host.commands, schema, reportUnavailableCommand);
   // A private symbol carries middleware context through the MCP handler without adding a model field.
   const contextKey: unique symbol = Symbol('command surface context');
-  type HostContext = McpToolContext & { [contextKey]?: Ctx };
+  const boundScopeKey: unique symbol = Symbol('command surface bound paging scope');
+  type HostContext = McpToolContext & { [contextKey]?: Ctx; [boundScopeKey]?: symbol };
   const contextOf = (ctx: HostContext) => ctx[contextKey] as Ctx;
   const observer = commandObserver(host.observe, contextOf);
   const scopeOf = (ctx: McpToolContext) => createCommandScope({ snapshot: snapshot(), host, context: contextOf(ctx), signal: ctx.signal, legacy });
   const pages = createToolResultPages({}, {
-    scopeOf: ctx => host.resultScope ? host.resultScope(contextOf(ctx)) : contextOf(ctx),
+    scopeOf: (ctx: HostContext) => host.resultScope ? host.resultScope(contextOf(ctx)) : ctx[boundScopeKey],
     delegated: true,
   });
   const pageTools = buildToolIndex({ tools: [pages.tool] });
-  const options = { dispatch: async (call: BoundCommandCall, ctx: McpToolContext) => {
-    if (call.toolId === pages.tool.name) {
+  const options = { dispatch: async (call: BoundCommandCall, ctx: HostContext) => {
+    const canPage = host.resultScope !== undefined || ctx[boundScopeKey] !== undefined;
+    if (canPage && call.toolId === pages.tool.name) {
       return handleToolCall({ name: pages.tool.name, tools: pageTools, ctx }, { rawArgs: call.input as Record<string, unknown> });
     }
     const payload = await dispatchCommand({ call, scope: scopeOf(ctx), host, legacy, parseInput });
-    return payload === undefined ? payload : pages.project({ result: okResult({ payload }), ctx });
+    return canPage && payload !== undefined ? pages.project({ result: okResult({ payload }), ctx }) : payload;
   } };
   const tools = [
     ...createScopedToolCatalogTools(scopeOf, { unavailableReason: UNAVAILABLE_COMMAND,
@@ -113,8 +115,14 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   };
   const providerTools = tools.map(({ name, description, inputSchema }) => ({ id: name, description, inputSchema }));
   const executeTool = async (request: CommandSurfaceRequest, ...context: ContextArgs<Ctx>) => providerResult(await call(request, ...context));
-  const bindCaller = ({ context }: ContextOptions<Ctx>) => (ctx: McpToolContext): HostContext => ({ ...ctx, [contextKey]: context });
-  const toolsFor = (caller: ContextOptions<Ctx>) => tools.map(tool => bindContext(tool, bindCaller(caller)));
+  const bindCaller = ({ context }: ContextOptions<Ctx>) => {
+    const scope = Symbol('bound MCP caller');
+    return (ctx: McpToolContext): HostContext => ({ ...ctx, [contextKey]: context, [boundScopeKey]: scope });
+  };
+  const toolsFor = (caller: ContextOptions<Ctx>) => {
+    const bind = bindCaller(caller);
+    return tools.map(tool => bindContext(tool, bind));
+  };
   const stdioFor = (caller: ContextOptions<Ctx>) => ({ tools: toolsFor(caller),
     ...(observer === undefined ? {} : { observeUnknownCall: bindObserver(observer, bindCaller(caller)) }),
   });

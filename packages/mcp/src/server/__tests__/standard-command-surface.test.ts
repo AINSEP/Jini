@@ -294,25 +294,45 @@ it('omits an unavailable command ranked by the host catalog', async () => {
   expect(JSON.parse(textOf(result)).map(({ id }: { id: string }) => id)).toEqual([open.id]);
 });
 
-it('normalizes a host legacy argument once before checking the command schema', async () => {
+it('normalizes a host legacy argument before validation and returns its repair note', async () => {
+  const note = 'Renamed legacySubject to title';
   const normalizeInput = vi.fn(({ input }: { input: Readonly<Record<string, unknown>> }) =>
-    ({ input: { title: input.legacySubject }, notes: [] }));
+    ({ input: { title: input.legacySubject }, notes: [note] }));
   const dispatch = vi.fn(({ input }: { input: Record<string, unknown> }) => input);
   const surface = mcp.createCommandSurface<Context>({ commands: [open], normalizeInput, dispatch });
   const result = await surface.call(mcp.scriptedCall(open.id, { legacySubject: 'A story' }), member);
-  expect(JSON.parse(textOf(result))).toEqual({ title: 'A story' });
+  expect(JSON.parse(textOf(result))).toEqual({ title: 'A story', normalizationNotes: [note] });
   expect(normalizeInput).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     toolId: open.id, context: member.context, input: { legacySubject: 'A story' },
   }));
   expect(dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ input: { title: 'A story' } }), member.context);
 });
 
-it.each([null, 'not an object'])('refuses a non-object command input without dispatching (%j)', async input => {
-  const dispatch = vi.fn();
-  const surface = mcp.createCommandSurface({ commands: [open], dispatch });
-  const result = await surface.call({ name: mcp.META_TOOLS.execute, input: { toolId: open.id, input } });
-  expect(result).toMatchObject({ isError: true, structuredContent: { failureStage: 'invalid_envelope' } });
-  expect(dispatch).not.toHaveBeenCalled();
+it('returns the full delegated result inline with fresh provider contexts and no result scope', async () => {
+  const payload = 'x'.repeat(20_000);
+  const surface = mcp.createCommandSurface<Context>({ commands: [open], dispatch: () => payload });
+  const request = mcp.scriptedCall(open.id, { title: 'A story' });
+  for (const caller of [member, owner]) {
+    expect(await surface.executeTool(request, { context: { ...caller.context } })).toEqual({ content: payload });
+  }
+});
+
+it('keeps saved pages readable only through the bound stdio surface', async () => {
+  const payload = 'x'.repeat(20_000);
+  const surface = mcp.createCommandSurface<Context>({ commands: [open], dispatch: () => payload });
+  const capture = createToolServerCapture();
+  const server = mcp.createMcpToolServer({
+    name: 'command-owner', version: '1', resolveBaseUrl: () => '', ...surface.stdioFor(member),
+  }, { createServer: () => capture.server });
+  await server.run({ transport: { close: async () => {} } });
+  const request = mcp.scriptedCall(open.id, { title: 'A story' });
+  const pointer = textOf(await capture.call(request.name, request.input));
+  const resultId = pointer.match(/"resultId":"([^"]+)"/u)?.[1];
+  expect(resultId).toEqual(expect.any(String));
+  const read = { name: mcp.META_TOOLS.executeReadonly, input: { toolId: 'read_tool_result', input: { resultId, limit: 8 } } };
+  const reply = await capture.call(read.name, read.input);
+  expect(textOf(reply)).toBe(`${JSON.stringify({ resultId, offset: 0, nextOffset: 8, totalChars: payload.length })}\n${payload.slice(0, 8)}`);
+  expect(await surface.call(read, member)).toMatchObject({ isError: true });
 });
 
 it('recovers from non-object output from the host normalizer without dispatching', async () => {

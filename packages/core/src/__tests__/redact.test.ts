@@ -442,3 +442,20 @@ it('keeps recognized credential field names while masking their string values', 
   });
   expect(redactJsonSecrets({ input }, { policy: 'exact-only' })).toEqual(input);
 });
+
+it('masks entire credential values including nested objects, numbers, and booleans', () => {
+  const input = { token: { value: 'abc' }, password: 1234, bearer: true, retries: 2 };
+  const mask = '[REDACTED:labeled_secret]';
+  expect(redactJsonSecrets({ input })).toEqual({ token: mask, password: mask, bearer: mask, retries: 2 });
+});
+
+it('redacts exact secrets in JSON object keys under either policy', () => {
+  const secret = 'known-private-value';
+  const input = { nested: { [secret]: true, unrelated: false } };
+  expect(redactJsonSecrets({ input }, { exactSecrets: [secret] })).toEqual({
+    nested: { '[REDACTED:exact_secret]': true, unrelated: false },
+  });
+  expect(redactJsonSecrets({ input }, { policy: 'exact-only', marker: '<hidden>', exactSecrets: [secret] })).toEqual({
+    nested: { '<hidden>': true, unrelated: false },
+  });
+});

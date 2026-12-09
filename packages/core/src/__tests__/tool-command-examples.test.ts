@@ -87,3 +87,10 @@ it('keeps required properties defined by sibling allOf arms', () => {
   ] };
   expect(safe({ schema })).toEqual({ title: 'example' });
 });
+
+it('preserves the parent property type and uses the sibling allOf constraint', () => {
+  const schema = { type: 'object', properties: { title: { type: 'string' } }, allOf: [
+    { required: ['title'] }, { properties: { title: { maxLength: 4 } } },
+  ] };
+  expect(safe({ schema })).toEqual({ title: 'exam' });
+});

@@ -19,6 +19,7 @@ import {
 import type { ProviderRegistry } from '@jini-ai/core/provider-registry';
 import type { SearchProvider, SearchQuery } from '@jini-ai/core/contracts/site/search';
 import type { SearchIndexer, SearchService } from './api.js';
+import { BUILTIN_SEARCH_PROVIDER_ID } from './contract.js';
 
 export const SEARCH_TOOL_DOMAIN = 'search';
 /** Reads: the setting and index health are site settings; results are public content only. */
@@ -90,7 +91,7 @@ export const catalog: AgentToolDefinition[] = [
   },
   {
     name: 'search_set_provider',
-    inputExample: { providerId: 'builtin' },
+    inputExample: { providerId: BUILTIN_SEARCH_PROVIDER_ID },
     description: "Switches this site's search backend to a registered provider id and starts filling it in the background; the current provider keeps serving until the new index is complete. Always asks the human. Returns {started:true, providerId, generation} or {started:false, reason}. An unknown provider id is an input error listing the registered ids.",
     sideEffects: 'mutates-durable-state',
     authorization: { permission: SEARCH_MANAGE_PERMISSION },

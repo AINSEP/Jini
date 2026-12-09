@@ -54,17 +54,23 @@ export function redactSecrets({ input }: { input: string }, options: SecretRedac
   return redactSecretsWithCounts({ input }, options).redacted;
 }
 
-/** Mask string values within JSON without changing its keys or non-string values. */
+/** Scrub JSON strings, mask whole values under credential labels, and scrub exact secrets from keys. */
 export function redactJsonSecrets({ input }: { input: JsonValue }, options: SecretRedactionOptions = {}): JsonValue {
   if (typeof input === 'string') return redactSecrets({ input }, options);
   if (Array.isArray(input)) return input.map(value => redactJsonSecrets({ input: value }, options));
   if (input === null || typeof input !== 'object') return input;
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [
-    key,
-    typeof value === 'string' && value !== '' && options.policy !== 'exact-only' && STRUCTURED_SECRET_FIELD_RE.test(key)
+    redactJsonKey(key, options),
+    options.policy !== 'exact-only' && STRUCTURED_SECRET_FIELD_RE.test(key)
       ? `[REDACTED:${CATEGORY.labeledSecret}]`
       : redactJsonSecrets({ input: value }, options),
   ]));
+}
+
+function redactJsonKey(key: string, options: SecretRedactionOptions): string {
+  if (!options.exactSecrets?.length) return key;
+  const exactOptions = options.policy === 'exact-only' ? options : { policy: 'exact-only' as const, exactSecrets: options.exactSecrets };
+  return redactSecrets({ input: key }, exactOptions);
 }
 
 /**

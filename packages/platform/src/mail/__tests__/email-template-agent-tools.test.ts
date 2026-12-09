@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { expectAuthoredExamples } from '../../../../../scripts/testing/authored-examples.mjs';
 import { createEmailTemplatesAgentToolCatalog } from '../email-template-agent-tools.js';
 
 const catalog = createEmailTemplatesAgentToolCatalog({ copy: { editHtmlPermission: 'host.edit_html' } });
@@ -71,10 +72,6 @@ describe('createEmailTemplatesAgentToolCatalog pin', () => {
   });
 });
 
-it('publishes authored examples for create, get, and versioned edit', () => {
-  expect(byName.get('email_template_create')).toMatchObject({ inputExample: { name: 'New member welcome', subject: 'Welcome to the studio' } });
-  expect(byName.get('email_template_get')).toMatchObject({ inputExample: { id: 'welcome-email' } });
-  expect(byName.get('email_template_edit')).toMatchObject({
-    inputExample: { id: 'welcome-email', expectedVersion: 3, html: expect.stringContaining('<html>') },
-  });
+it('publishes schema-valid examples for create, get, and versioned edit', () => {
+  expectAuthoredExamples(catalog, ['email_template_create', 'email_template_get', 'email_template_edit']);
 });

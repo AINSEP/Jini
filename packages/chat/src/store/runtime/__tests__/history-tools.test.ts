@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolExecutionContext } from '@jini-ai/core';
+import { expectAuthoredExamples } from '../../../../../../scripts/testing/authored-examples.mjs';
 import type { ChatHistoryStore, ChatHistoryReader } from '../../ports.js';
 import { assistantHistoryDerivedRisk, buildAssistantHistoryRegistrations, HISTORY_TOTAL_CHAR_CAP, HISTORY_MESSAGE_CHAR_CAP } from '../history-tools.js';
 
@@ -319,8 +320,7 @@ it('refuses an overfull host page when trimming cannot decrease the requested li
   expect(requests).toEqual([[{}, { limit: 1 }]]);
 });
 
-it('registers the chat-history read example on the descriptor', () => {
+it('publishes a schema-valid chat-history read example', () => {
   const { tools } = harness({});
-  expect(tools.find(tool => tool.descriptor.id === 'assistant_chat_read')?.descriptor.inputExample)
-    .toEqual({ chatId: 'chat-january-content-planning' });
+  expectAuthoredExamples(tools.map(({ descriptor }) => descriptor), ['assistant_chat_read']);
 });
