@@ -137,7 +137,7 @@ function projectToolResult(result: CallToolResult, save: (texts: string[], chars
 
 function fitsSavedScope(retained: string[], retainedChars: number, totalChars: number): boolean {
   // Keep small metadata blocks inline; page medium blocks too when their combined size spills.
-  // Admit every page in the reply at once so none of its pointers can evict another.
+  // Admit one response atomically so its later blocks cannot evict its earlier block IDs.
   return retained.length <= MAX_RESULTS && retainedChars <= MAX_SCOPE_CHARS && totalChars - retainedChars <= 4000;
 }
 
