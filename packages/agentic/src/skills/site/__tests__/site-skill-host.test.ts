@@ -90,6 +90,7 @@ test("skills_install runs the host permission check before rejecting malformed i
   const authorize = async () => true;
   const [registration] = buildRegistrations({ workspaceId: WORKSPACE_ID, skillLayout, siteBinding: { dir: "/srv/site" }, authorize } as never);
   assert.equal(registration!.descriptor.id, SKILLS_INSTALL_TOOL_ID);
+  assert.deepEqual(registration!.descriptor.inputExample, { githubUrl: "https://github.com/owner/repo/tree/main/skills/my-skill" });
   const ctx = { executionId: "e1", principal: { id: "principal-1" }, run: { id: "r1" }, input: { githubUrl: " " }, signal: new AbortController().signal };
   await assert.rejects(() => Promise.resolve(registration!.handler(ctx as never)), (error: unknown) => error instanceof ToolInputError
     && error.message === "githubUrl (an https://github.com/... URL) is the only, required argument.");

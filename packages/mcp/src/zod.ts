@@ -60,7 +60,8 @@ const parseInput: CommandInputParser = async ({ command, input, inputSchema }) =
   return { ok: false, issues: result.error.issues.flatMap(issue => fieldIssues(issue, input, inputSchema)) };
 };
 
-/** Bind Zod input schemas for discovery, then parse the admitted input before host dispatch. */
+/** Bind Zod command inputs once per registry revision. The package's main entry never imports Zod.
+ * Before dispatch, parse with the original schema so the host gets its typed output. */
 export function createCommandSurface<Ctx = undefined, const C extends SurfaceCommand = SurfaceCommand>(host: CommandSurfaceHost<Ctx, C>) {
   return createCommandSurfaceWithSchema<Ctx>({
     ...host,

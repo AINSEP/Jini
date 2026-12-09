@@ -210,8 +210,10 @@ it('says that live commands need a revision when the initial function returns no
 });
 
 it('observes unknown names and never waits on an observer, even if it later rejects', async () => {
-  const gate = Promise.withResolvers<void>();
-  const observe = vi.fn((_event: mcp.CommandObservation<Context>) => gate.promise);
+  let release!: () => void;
+  let fail!: (reason: Error) => void;
+  const pendingObservation = new Promise<void>((resolve, reject) => { release = resolve; fail = reject; });
+  const observe = vi.fn((_event: mcp.CommandObservation<Context>) => pendingObservation);
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     const surface = mcp.createCommandSurface<Context>({ commands: [open], dispatch: () => 'visible', observe });
@@ -224,11 +226,11 @@ it('observes unknown names and never waits on an observer, even if it later reje
     }
     expect(observe.mock.calls.map(([event]) => event.call.name)).toEqual([known.name, 'not-a-tool']);
     expect(observe.mock.calls[1]?.[0]).toMatchObject({ call: { context: member.context }, ok: false });
-    gate.reject(new Error('private observer data'));
+    fail(new Error('private observer data'));
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
     expect(warn.mock.calls.flat().join(' ')).not.toContain('private observer data');
   } finally {
-    gate.resolve();
+    release();
     warn.mockRestore();
   }
 });

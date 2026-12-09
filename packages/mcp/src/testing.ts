@@ -269,10 +269,13 @@ async function checkDefaultFixture(factory?: MountCommandSurfaceFixture) {
 }
 
 /**
- * Assert that an application surface or mount lists only the canonical meta tools.
- * With a fixture, also check the full command behavior and exact dispatch counts.
- * With no arguments, use an isolated in-process fixture. A factory receives an isolated
- * fixture unless the caller supplies one, and must mount the given host.
+ * Assert the standard command behavior against an in-process surface or a mounted transport.
+ * Configure a pre-mounted surface with `createCommandSurfaceFixture().host`. Pass the same
+ * fixture in `options` to also check exact dispatch counts. A mount factory is given an isolated
+ * fixture and must wire its host, so dispatch counts are checked automatically.
+ *
+ * With no arguments, use an isolated in-process fixture. An application surface or mount without
+ * a fixture still gets the same exact canonical tool list check.
  */
 export function assertCommandSurface(): Promise<void>;
 export function assertCommandSurface(subject: MountCommandSurfaceFixture): Promise<void>;

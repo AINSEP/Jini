@@ -878,6 +878,9 @@ importers:
         specifier: workspace:^
         version: link:../core
     devDependencies:
+      '@cfworker/json-schema':
+        specifier: ^4.1.1
+        version: 4.1.1
       '@jini-ai/cms':
         specifier: workspace:*
         version: link:../cms
@@ -2012,6 +2015,9 @@ importers:
         specifier: 13.6.0
         version: 13.6.0
     devDependencies:
+      '@cfworker/json-schema':
+        specifier: ^4.1.1
+        version: 4.1.1
       '@jini-ai/admin':
         specifier: workspace:*
         version: link:../admin

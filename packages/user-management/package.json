@@ -1051,6 +1051,7 @@
     "@jini-ai/ui-kit": "^0.7.11"
   },
   "devDependencies": {
+    "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/admin": "workspace:*",
     "@jini-ai/cms": "workspace:*",
     "@jini-ai/core": "workspace:^",
