@@ -1,7 +1,41 @@
 import { toolDiscoveryMetadata, toolRegistryRevision } from '@jini-ai/core';
 import { nowIso } from '@jini-ai/core/primitives';
-import type { CatalogBuilderArgs, ToolCatalogEntry, ToolCatalogQuery } from './ports.js';
+import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery } from './ports.js';
 import { discoveryInputSignature, inputSignature } from '@jini-ai/core/tool-call-text';
+
+type SearchNameIndex = Map<string, ToolCatalogEntry[]>;
+type StoreHits = ReturnType<ReturnType<CatalogStoreFactory['create']>['search']>;
+
+function indexSearchNames({ index, names = [], entry }: {
+  index: SearchNameIndex; names: readonly string[] | undefined; entry: ToolCatalogEntry;
+}): void {
+  for (const name of names) {
+    const key = name.trim().toLowerCase();
+    if (!key) continue;
+    const matches = index.get(key) ?? [];
+    matches.push(entry);
+    index.set(key, matches);
+  }
+}
+
+/** Whole names are lookup keys, not prose. Recognize hyphenated names inside phrases without
+ * letting a fragment like "list" match a named skill like "flash-list". */
+function includeNamedHits({ query, limit, ranked, index }: {
+  query: string; limit: number; ranked: StoreHits; index: SearchNameIndex;
+}): StoreHits {
+  if (index.size === 0) return ranked;
+  const normalized = query.trim().toLowerCase();
+  const mentions = (normalized.match(/[\p{L}\p{N}_-]+/gu) ?? []).filter(word => word.includes('-'));
+  const named = new Map<string, StoreHits[number]>([normalized, ...mentions].flatMap(name =>
+    (index.get(name) ?? []).map(entry => [entry.id, { ...entry, score: 1 }] as const)));
+  if (named.size === 0) return ranked;
+  const remaining = ranked.filter(hit => {
+    if (!named.has(hit.id)) return true;
+    named.set(hit.id, { ...hit, score: Math.max(1, hit.score) });
+    return false;
+  });
+  return [...named.values(), ...remaining].slice(0, limit);
+}
 
 /** Live overview, preserving registration order; vocabulary and source policy are host-owned. */
 export function listToolCatalogEntries(
@@ -33,6 +67,7 @@ export function buildToolCatalogQuery(
     throw new Error('catalog tool IDs must be unique');
   }
   const authored = new Map<string, string>();
+  const names: SearchNameIndex = new Map();
   // Hits carry a compact signature, never the schema (PROP §6.1): every hit's first call needs the
   // required names and types, while full schemas on every hit doubled each search's output.
   const signatures = new Map(descriptors.map(descriptor => [descriptor.id, inputSignature({ inputSchema: descriptor.inputSchema })]));
@@ -40,7 +75,7 @@ export function buildToolCatalogQuery(
   const entries = descriptors.map(descriptor => {
     const description = descriptor.description ?? '';
     authored.set(descriptor.id, required.enricher.authoredDescription({ description }));
-    return {
+    const entry = {
       id: descriptor.id,
       source: required.classifier.classify({ id: descriptor.id }),
       description: (optional.includeSearchKeywords ?? true)
@@ -51,6 +86,8 @@ export function buildToolCatalogQuery(
         }) : description,
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };
+    indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry });
+    return entry;
   });
   const store = required.storeFactory.create({ entries, builtAtIso: nowIso({ clock: required.clock }) });
   const descriptionFor = (entry: ToolCatalogEntry): string => authored.get(entry.id)
@@ -58,7 +95,8 @@ export function buildToolCatalogQuery(
   return {
     search({ query }, { limit = 10 } = {}) {
       if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');
-      return store.search({ query }, { limit }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, ...hit }) => {
+      const ranked = store.search({ query }, { limit });
+      return includeNamedHits({ query, limit, ranked, index: names }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, ...hit }) => {
         const signature = signatures.get(hit.id);
         return { ...hit, ...effects.get(hit.id), inputSignature: signature ?? discoveryInputSignature({ inputSchema: undefined }),
           ...(signature === undefined ? {} : { signature }), description: descriptionFor(hit) };

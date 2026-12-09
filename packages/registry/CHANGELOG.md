@@ -1,3 +1,7 @@
+## Unreleased
+
+- Find tools by declared capability names even when keyword enrichment is disabled. Partial name fragments do not count as name matches.
+
 ## 0.7.6
 
 ### Changes

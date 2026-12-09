@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Give `search_tools` short description previews so long tool descriptions do not crowd out a default results page. `describe_tool` still returns the full description.
+
 - Carry trusted repair notes in process on a private symbol. As in 0.7.11, drop host result-level `_meta` from MCP envelopes. Host metadata in failed-batch evidence remains ordinary data and cannot supply repair notes.
 - Page oversized results through the standard four-tool HTTP mount, with `read_tool_result` behind the read-only gateway and pages scoped to the authenticated caller and run. Always reserve that command ID and name it in rejected live revisions.
 - Keep unavailable commands out of search and run host input normalization before command validation.

@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Allow tool registrations to declare literal capability names for catalog lookup.
+
 - Export `redactValue({ value }, options)` as the single structural redactor for tool results. It honors `toJSON`, converts BigInt to strings, and replaces circular references without dropping repeated non-circular values.
 - Generate command examples using shared property types and constraints across JSON Schema composition arms.
 - Redact string values and exact secrets in JSON keys. Under credential labels, preserve structure and mask non-empty strings and numbers, except in recognized authorization and cookie settings.

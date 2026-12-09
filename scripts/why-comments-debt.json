@@ -2080,6 +2080,22 @@
     {
       "id": "3c054e979e01",
       "reason": "Stale since 0.7.12: the source-hash directory replaces host-side per-protocol-version caches (Opus review of 4030f40a5, note 5)."
+    },
+    {
+      "id": "c9ad76b4b45d",
+      "reason": "Skill summaries no longer fold into an aggregate description. The same parser supplies summaries to the guidance response."
+    },
+    {
+      "id": "81f7713e7da4",
+      "reason": "Index skill names through search metadata instead of repeating every skill summary. Keep the live-test rationale for leading with an imperative and document where discovery vocabulary now lives."
+    },
+    {
+      "id": "96933c9fd62f",
+      "reason": "The default-skill fallback reason is included in the descriptor, not in every default-path handler response. The revised doc states the actual contract."
+    },
+    {
+      "id": "ee03e6d410e4",
+      "reason": "The catalog no longer indexes the prose of all skill summaries. Full guidance remains callable by skill name and the availability list still shows short summaries."
     }
   ]
 }
