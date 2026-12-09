@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import * as mcp from '../../index.js';
+import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 type Context = { readonly principal: 'member' | 'owner' };
 const member = { context: { principal: 'member' } } as const;
@@ -162,16 +163,53 @@ it('publishes metadata without unbound handlers and binds required context to st
   const observe = vi.fn();
   const surface = mcp.createCommandSurface<Context>({ commands: [open], admit, dispatch, observe });
   expect(surface.tools.every(tool => !('handler' in tool))).toBe(true);
-  const tools = mcp.buildToolIndex({ tools: surface.toolsFor(member) });
+  const capture = createToolServerCapture();
+  const server = mcp.createMcpToolServer({
+    name: 'command-owner', version: '1', resolveBaseUrl: () => '', ...surface.stdioFor(member),
+  }, { createServer: () => capture.server });
+  await server.run({ transport: { close: async () => {} } });
   const request = mcp.scriptedCall(open.id, { title: 'Read' });
-  const ctx = { baseUrl: '', fetchImpl: fetch };
-  expect(await mcp.handleToolCall({ name: request.name, tools, ctx }, { rawArgs: request.input })).not.toHaveProperty('isError');
+  expect(await capture.call(request.name, request.input)).not.toHaveProperty('isError');
   expect(admit).toHaveBeenCalledWith(expect.objectContaining({ context: member.context }));
   expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ context: member.context }), member.context);
-  await mcp.handleToolCall({ name: 'stdio-unknown', tools, ctx });
+  await capture.call('stdio-unknown');
   expect(observe).toHaveBeenLastCalledWith(expect.objectContaining({ call: {
-    name: 'stdio-unknown', input: undefined, context: member.context,
+    name: 'stdio-unknown', input: {}, context: member.context,
   }, ok: false }));
+});
+
+it('sends an unknown stdio call to the server owner and logs its observer failure once', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const foreign = vi.fn();
+  const owner = vi.fn(() => { throw new Error('private observer failure'); });
+  const capture = createToolServerCapture();
+  const server = mcp.createMcpToolServer({
+    name: 'command-owner', version: '1', resolveBaseUrl: () => '', observeUnknownCall: owner,
+    tools: [{ name: 'foreign', description: 'A command from a different surface',
+      inputSchema: { type: 'object' }, handler: () => ({}), observeCall: foreign }],
+  }, { createServer: () => capture.server });
+  try {
+    await server.run({ transport: { close: async () => {} } });
+    expect(await capture.call('foreign')).not.toHaveProperty('isError');
+    expect(foreign).toHaveBeenCalledTimes(1);
+    expect(owner).not.toHaveBeenCalled();
+    foreign.mockClear();
+    const result = await capture.call('not-registered');
+    expect(result).toMatchObject({ isError: true });
+    expect(owner).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'not-registered', result }));
+    expect(foreign).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(warn.mock.calls).toHaveLength(1));
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('private observer failure');
+  } finally { warn.mockRestore(); }
+});
+
+it('does not attribute an unknown unowned call to the first registered tool', async () => {
+  const observeCall = vi.fn();
+  const tools = mcp.buildToolIndex({ tools: [{ name: 'foreign', description: 'An existing tool',
+    inputSchema: { type: 'object' }, handler: () => ({}), observeCall }] });
+  expect(await mcp.handleToolCall({ name: 'not-registered', tools, ctx: { baseUrl: '', fetchImpl: fetch } }))
+    .toMatchObject({ isError: true });
+  expect(observeCall).not.toHaveBeenCalled();
 });
 
 it('keeps the last good revision after duplicates, preparation throws, and a missing revision', async () => {

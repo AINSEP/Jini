@@ -56,7 +56,7 @@ import { isCommandRefusal, type CommandRefusal } from './command-refusal.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
-import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { bestEffort, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { reclassifyToolError, type ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
@@ -356,26 +356,20 @@ function validationErrorResult({ tool, errors, diagnosticToolIds }: {
  */
 export async function handleToolCall(
   { name, tools, ctx }: { name: string; tools: ReadonlyMap<string, McpToolDef>; ctx: McpToolContext },
-  { rawArgs }: { rawArgs?: Record<string, unknown> | undefined } = {},
+  { rawArgs, observeUnknownCall }: { rawArgs?: Record<string, unknown> | undefined; observeUnknownCall?: McpToolDef['observeCall'] } = {},
 ): Promise<CallToolResult> {
   const diagnosticToolIds = [...tools.keys(), ...(ctx.diagnosticToolIds ?? [])];
   ctx = { ...ctx, diagnosticToolIds };
   const tool = tools.get(resolveMcpToolName({ name }, { isRegistered: candidate => tools.has(candidate) }));
-  const observer = tool ? tool.observeCall : firstToolObserver(tools);
+  const observer = tool ? tool.observeCall : observeUnknownCall;
   const started = performance.now();
   const result = tool ? await callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds })
     : errorResult({ message: unknownToolSentence({ toolId: name, candidates: [...tools.keys()] }) });
   if (observer) {
-    void orFallback({ work: () => observer({ name: tool?.name ?? name, ctx, input: rawArgs, result, durationMs: performance.now() - started }),
-      fallback: undefined, step: 'Observe command call' },
-    { observe: () => observerLogger.warn({ message: 'Command observation failed.' }) });
+    void bestEffort({ work: () => observer({ name: tool?.name ?? name, ctx, input: rawArgs, result, durationMs: performance.now() - started }),
+      step: 'Observe command call', logger: observerLogger });
   }
   return result;
-}
-
-function firstToolObserver(tools: ReadonlyMap<string, McpToolDef>): McpToolDef['observeCall'] {
-  for (const tool of tools.values()) if (tool.observeCall) return tool.observeCall;
-  return undefined;
 }
 
 async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {

@@ -201,9 +201,10 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/bin/serve.js",
+    "build": "node scripts/generate-version.mjs && tsc -p tsconfig.json && chmod +x dist/bin/serve.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && vitest run --config vitest.zod-peer.config.ts",
+    "test:zod-peer": "vitest run --config vitest.zod-peer.config.ts",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
@@ -214,6 +215,7 @@
   },
   "devDependencies": {
     "zod": "^4.6.6",
+    "zod-325": "npm:zod@3.25.76",
     "@electric-sql/pglite": "0.5.8",
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",

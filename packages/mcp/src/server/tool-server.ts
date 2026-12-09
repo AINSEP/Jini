@@ -42,6 +42,8 @@ export interface McpToolServerRequiredArgs {
   readonly version: string;
   /** Duplicate tool names throw at construction. */
   readonly tools: readonly McpToolDef[];
+  /** The owning surface may observe unknown names without assigning them to an arbitrary tool. */
+  readonly observeUnknownCall?: McpToolDef['observeCall'];
   /** Resolves once when the returned handle runs. */
   readonly resolveBaseUrl: () => Promise<string> | string;
 }
@@ -368,6 +370,7 @@ type ToolCallScope = {
 
 function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }: ToolCallScope) {
   const { options } = cfg;
+  const { observeUnknownCall } = cfg.requiredArgs;
   return async ({ request }: { request: { params: { name: string; arguments?: Record<string, unknown> } } }, { extra }: { extra?: CallProgressExtra } = {}) => {
     const callContext = extra?.signal !== undefined ? { ...ctx, signal: extra.signal } : ctx;
     let checkedMessages = resolveMcpToolName({ name: request.params.name }, { isRegistered: candidate => toolIndex.has(candidate) }) === 'check_messages';
@@ -384,7 +387,7 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
     // One keepalive per CLI call: the nested `callLocalTool` await above is deliberately not wrapped.
     const progress = startCallProgress({ extra }, { scheduler: options.progressScheduler, logger: options.logger });
     const result = await handleToolCall({ name: request.params.name, tools: toolIndex,
-      ctx: { ...callContext, callLocalTool } }, { rawArgs: request.params.arguments }).finally(progress.stop);
+      ctx: { ...callContext, callLocalTool } }, { rawArgs: request.params.arguments, observeUnknownCall }).finally(progress.stop);
     // A delegated check must keep its trusted nonce and claim only once, just like a direct check.
     const readableResult = checkedMessages ? result : (resultPages?.project({ result }) ?? result);
     if (!options.messageRelay || checkedMessages) return readableResult;

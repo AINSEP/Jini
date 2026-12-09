@@ -91,8 +91,10 @@ the native Zod 3 API. Zod 3.25.0 lacks the built `zod/v4` entry in its npm tarba
 `defineCommand` is an optional identity helper, not a required wrapper.
 Extra command fields remain on the original `command` object passed to `admit` and `dispatch`.
 
-`surface.tools` is metadata only. For stdio, pass `surface.toolsFor({ context })` to `createMcpToolServer` with the authenticated
-process context. For BYOK or a provider loop, pass `surface.providerTools` to the model and call
+`surface.tools` is metadata only. For stdio, spread `surface.stdioFor({ context })` into
+`createMcpToolServer`'s first argument. It binds the authenticated context to the tools and registers
+the surface as the owner of unknown-call observations. Use `surface.toolsFor({ context })` when you
+need only the bound tool definitions. For BYOK or a provider loop, pass `surface.providerTools` to the model and call
 `surface.executeTool({ name, input }, { context })` with the caller from your app. The Fetch mount
 handles stateless Streamable HTTP per POST and does not authenticate users. Its `resolveContext`
 may return an app-generated `Response` to deny or challenge the request before MCP runs.

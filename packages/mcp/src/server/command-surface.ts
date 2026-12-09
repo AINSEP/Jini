@@ -76,6 +76,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   const contextKey: unique symbol = Symbol('command surface context');
   type HostContext = McpToolContext & { [contextKey]?: Ctx };
   const contextOf = (ctx: HostContext) => ctx[contextKey] as Ctx;
+  const observer = commandObserver(host.observe, contextOf);
   const scopeOf = (ctx: McpToolContext) => createCommandScope({ snapshot: snapshot(), host, context: contextOf(ctx), signal: ctx.signal, legacy });
   const options = { dispatch: (call: BoundCommandCall, ctx: McpToolContext) => dispatchCommand({ call, scope: scopeOf(ctx), host, legacy, parseInput }) };
   const tools = [
@@ -84,17 +85,21 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     }),
     commandGateway(createExecuteDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: false }),
     commandGateway(createExecuteReadonlyDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: true }),
-  ].map(tool => observeTool({ tool, observe: host.observe, contextOf }));
+  ].map(tool => observer === undefined ? tool : { ...tool, observeCall: observer });
   const index = buildToolIndex({ tools });
   const call = (request: CommandSurfaceRequest, ...[chosen]: ContextArgs<Ctx>): Promise<CallToolResult> => {
     const { name, input, signal } = request;
     const ctx = { baseUrl: '', fetchImpl: fetch, [contextKey]: chosen?.context, ...(signal === undefined ? {} : { signal }) };
-    return handleToolCall({ name, tools: index, ctx }, { rawArgs: input as Record<string, unknown> });
+    return handleToolCall({ name, tools: index, ctx }, { rawArgs: input as Record<string, unknown>, observeUnknownCall: observer });
   };
   const providerTools = tools.map(({ name, description, inputSchema }) => ({ id: name, description, inputSchema }));
   const executeTool = async (request: CommandSurfaceRequest, ...context: ContextArgs<Ctx>) => providerResult(await call(request, ...context));
-  const toolsFor = ({ context }: ContextOptions<Ctx>) => tools.map(tool => bindContext(tool, ctx => ({ ...ctx, [contextKey]: context })));
-  return { tools: tools.map(toolMetadata), toolsFor, call, providerTools, executeTool };
+  const bindCaller = ({ context }: ContextOptions<Ctx>) => (ctx: McpToolContext): HostContext => ({ ...ctx, [contextKey]: context });
+  const toolsFor = (caller: ContextOptions<Ctx>) => tools.map(tool => bindContext(tool, bindCaller(caller)));
+  const stdioFor = (caller: ContextOptions<Ctx>) => ({ tools: toolsFor(caller),
+    ...(observer === undefined ? {} : { observeUnknownCall: bindObserver(observer, bindCaller(caller)) }),
+  });
+  return { tools: tools.map(toolMetadata), toolsFor, stdioFor, call, providerTools, executeTool };
 }
 
 export type CommandSurface<Ctx = undefined> = ReturnType<typeof createCommandSurface<Ctx>>;
@@ -106,17 +111,19 @@ function toolMetadata({ name, description, annotations, inputSchema }: McpToolDe
 function bindContext(tool: McpToolDef, bind: (ctx: McpToolContext) => McpToolContext): McpToolDef {
   const { observeCall } = tool;
   return { ...tool, handler: request => tool.handler({ ...request, ctx: bind(request.ctx) }),
-    ...(observeCall === undefined ? {} : { observeCall: event => observeCall({ ...event, ctx: bind(event.ctx) }) }) };
+    ...(observeCall === undefined ? {} : { observeCall: bindObserver(observeCall, bind) }) };
 }
 
-function observeTool<Ctx>({ tool, observe, contextOf }: {
-  tool: McpToolDef; observe: CommandSurfaceHost<Ctx>['observe']; contextOf: (ctx: McpToolContext) => Ctx;
-}): McpToolDef {
-  if (!observe) return tool;
-  return { ...tool, observeCall: ({ name, ctx, input, result, durationMs }) => observe({
+function bindObserver(observer: NonNullable<McpToolDef['observeCall']>, bind: (ctx: McpToolContext) => McpToolContext): NonNullable<McpToolDef['observeCall']> {
+  return event => observer({ ...event, ctx: bind(event.ctx) });
+}
+
+function commandObserver<Ctx>(observe: CommandSurfaceHost<Ctx>['observe'], contextOf: (ctx: McpToolContext) => Ctx): McpToolDef['observeCall'] {
+  if (!observe) return undefined;
+  return ({ name, ctx, input, result, durationMs }) => observe({
     call: { name, input, context: contextOf(ctx), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) },
     result, ok: result.isError !== true, durationMs,
-  }) };
+  });
 }
 
 function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolean; readOnly: boolean }): McpToolDef {
