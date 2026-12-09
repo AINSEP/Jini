@@ -232,9 +232,9 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   return { content: text === undefined ? [] : [{ type: 'text', text }], ...(isError ? { isError: true } : {}) };
 }
 
-// The former block tag followed this rule:
-// Tag only blocks created here. Host text can legitimately start with "normalized:".
-// Result metadata keeps that distinction even when a block is cloned.
+// Notes ride in result metadata, not a content block: host text can legitimately start with
+// "normalized:", and block clones cannot erase metadata. Host code is trusted, so a host that
+// writes this key is treated as reporting its own repairs.
 const NORMALIZATION_NOTES = 'jini/normalizationNotes';
 
 export function readNormalizationNotes(value: unknown): readonly string[] {

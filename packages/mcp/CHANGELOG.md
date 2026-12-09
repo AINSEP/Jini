@@ -4,7 +4,7 @@
 - Add a native Node HTTP adapter for the Fetch command handler. Pass its optional `reporter` to record failures without exposing private diagnostics.
 - Bound saved pages to 32 scopes, 32 pages and 2 million characters per scope, and 8 million characters in total. If a page is unavailable, use a narrower read-only command without repeating a write.
 - **Behavior change.** `toolsFor` pages oversized replies only with an explicit `resultScope`. Without one, replies stay inline. Bound `stdioFor` sessions still page.
-- **Behavior change.** MCP sends input repair notes as a separate `normalized:` text block. `executeTool` returns them in `notes`, leaving the provider payload in `content` unchanged.
+- **Behavior change.** MCP sends input repair notes as a separate `normalized:` text block. `executeTool` returns them in `notes`, leaving the provider payload in `content` unchanged. The notes also travel in `_meta['jini/normalizationNotes']`; `handleToolCall(..., { renderNotes: false })` leaves them unrendered for a later edge.
 - Tell models to use real tool names and widen a search before concluding a command is missing.
 
 - Bind run-scoped browser bridge tools to the existing catalog, federation admission and delegated execution gateways.
