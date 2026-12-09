@@ -34,6 +34,8 @@ const publishedSchemas = new WeakMap<object, Readonly<Record<string, unknown>>>(
 // Each entry retains its key's descriptor type, recovered by the typed lookup below.
 const prepared = new WeakMap<object, unknown>();
 const authoredOnly = new WeakMap<object, unknown>();
+// Shallow views may copy a descriptor. The example itself distinguishes an authored {} from ours.
+const generatedEmptyNotes = new WeakMap<Example, { readonly authored: string | undefined; readonly generated: string | undefined }>();
 
 export interface CommandValidationOptions {
   readonly generateExample?: boolean;
@@ -154,6 +156,23 @@ function generatedNotes(notes: string | undefined): string {
   return notes.includes(GENERATED_EXAMPLE_NOTE) ? notes : `${notes}\n\n${GENERATED_EXAMPLE_NOTE}`;
 }
 
+function derivedExample<D extends SchemaDescriptor>({ descriptor, inputSchema, inputExample, notes }: {
+  descriptor: D; inputSchema: unknown; inputExample: Example; notes: string | undefined;
+}): CheckedDescriptor<D> {
+  if (Object.keys(inputExample).length === 0) generatedEmptyNotes.set(inputExample, { authored: descriptor.usageNotes, generated: notes });
+  return { ...descriptor, inputSchema, inputExample, ...(notes === undefined ? {} : { usageNotes: notes }) };
+}
+
+/** Omit only a synthesized empty example from a discovery view. Recovery and authored metadata stay intact. */
+export function compactCommandDescription<D extends SchemaDescriptor>({ descriptor }: { descriptor: D }):
+  Omit<D, 'inputExample' | 'usageNotes'> & Pick<SchemaDescriptor, 'inputExample' | 'usageNotes'> {
+  const { inputExample, usageNotes, ...rest } = descriptor;
+  const origin = inputExample === undefined ? undefined : generatedEmptyNotes.get(inputExample);
+  if (origin === undefined) return descriptor;
+  const notes = usageNotes === origin.generated ? origin.authored : usageNotes;
+  return { ...rest, ...(notes === undefined ? {} : { usageNotes: notes }) };
+}
+
 function checkedExample<D extends SchemaDescriptor>(descriptor: D, validator: ToolSchemaValidator, options: Required<CommandValidationOptions>): CheckedDescriptor<D> | string {
   const { inputSchema, usageNotes } = descriptor;
   const authored = authoredExample(descriptor, validator);
@@ -162,10 +181,10 @@ function checkedExample<D extends SchemaDescriptor>(descriptor: D, validator: To
   if (options.generateExample && inputSchema !== EMPTY_COMMAND_INPUT_SCHEMA) {
     const generated = generatedExample(inputSchema, validator);
     if (typeof generated === 'string') return generated;
-    if (generated !== undefined) return { ...descriptor, inputSchema, inputExample: generated, usageNotes: generatedNotes(usageNotes) };
+    if (generated !== undefined) return derivedExample({ descriptor, inputSchema, inputExample: generated, notes: generatedNotes(usageNotes) });
   }
   const empty = checkEmptyInput(inputSchema, validator);
-  return typeof empty === 'string' ? empty : { ...descriptor, inputSchema, inputExample: empty };
+  return typeof empty === 'string' ? empty : derivedExample({ descriptor, inputSchema, inputExample: empty, notes: usageNotes });
 }
 
 function unavailable<D extends SchemaDescriptor>(descriptor: D, issue: string, { completeReason = false } = {}): CommandInspection<D> {

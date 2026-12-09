@@ -149,14 +149,22 @@ async function invocation(def: RuntimeAgentDef) {
     notConfirmed: ({ reason }) => ({ applied: false, reason }),
   });
   const registry = createToolRegistry({});
-  registry.register({ descriptor: { id: toolId }, policy: { authorize: () => 'allow' }, handler });
+  const modelInput = { confirmed: true, decision: 'confirm' };
+  // Deliberately allow approval-looking model data. A valid tool payload still cannot replace the bound human answer.
+  registry.register({ descriptor: { id: toolId, inputExample: modelInput, inputSchema: {
+    type: 'object', additionalProperties: false, required: ['confirmed', 'decision'],
+    properties: { confirmed: { type: 'boolean' }, decision: { type: 'string' } },
+  } }, policy: { authorize: () => 'allow' }, handler });
   // The composed daemon stack adds this lease so every card ends with its executing call.
   const executor = withSurfaceExchangeLifetime({ inner: createToolExecutor({ registry }) });
   const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: executor });
   const controller = new AbortController();
   const pending = bridge.execute({ runId: caller.runId, toolUseId: 'access-call', toolId,
-    principal: { id: caller.principalId }, input: { confirmed: true, decision: 'confirm' } }, { signal: controller.signal });
-  await opened;
+    principal: { id: caller.principalId }, input: modelInput }, { signal: controller.signal });
+  expect(await Promise.race([
+    opened.then(() => ({ phase: 'opened' })),
+    pending.then(result => ({ phase: 'settled-before-card', result })),
+  ])).toEqual({ phase: 'opened' });
   expect(effects).toBe(0);
   expect(cards).toBe(1);
   expect(store.size()).toBe(1);

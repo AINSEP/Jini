@@ -155,7 +155,7 @@ describe('toolCatalogDescribeRoute', () => {
   it('handle returns the full entry, including inputSchema, for a known id', async () => {
     const deps = makeDeps();
     const result = await toolCatalogDescribeRoute.handle({ input: { id: 'page.navigate' }, deps, context: deps.catalog });
-    expect(result).toEqual({ ok: true, value: { ...ENTRY, inputExample: {}, usageNotes: 'Example values illustrate the input shape. Replace placeholders with values from the current app.' } });
+    expect(result).toEqual({ ok: true, value: ENTRY });
   });
 
   // Pins the 2026-07-29 behavior correction: an unknown tool id is NOT_FOUND (404), not the
@@ -183,7 +183,7 @@ describe('toolCatalogRoutes — answers a client sees', () => {
 
   it('serves GET /api/tools/:id, including inputSchema', async () => {
     const response = await get(makeDeps(), '/api/tools/page.navigate');
-    expect([response.status, await response.json()]).toEqual([200, { ...ENTRY, inputExample: {}, usageNotes: 'Example values illustrate the input shape. Replace placeholders with values from the current app.' }]);
+    expect([response.status, await response.json()]).toEqual([200, ENTRY]);
   });
 
   // The status code an HTTP caller (and `@jini-ai/mcp`'s `describe_tool`, which proxies this exact route) observes.

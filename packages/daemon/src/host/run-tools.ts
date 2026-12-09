@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ToolInputError, isReadOnlyTool, normalizeToolInput, type Principal, type ToolDescriptor, type ToolRegistry } from '@jini-ai/core';
+import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
 import { principalIsReadOnlyConstrained } from '../core/read-only-tools.js';
 import { createRoutingToolExecutor } from '../routing-tool-executor.js';
 import type { ToolExecutor } from '../tool-executor-types.js';
@@ -174,7 +175,8 @@ async function prepareView<Scope>(
     args: RunViewInput<Scope>; entry: Entry; deps: Required<Scope>; prepareRun?: PrepareRunTools<Scope> | undefined;
   }, _optional: Pad = {},
 ): Promise<void> {
-  const local = snapshotToolDescriptors({ descriptors: deps.localRegistry.list({}) });
+  // The run's discovery snapshot is detached. Compact here while the original example still has provenance.
+  const local = snapshotToolDescriptors({ descriptors: deps.localRegistry.list({}).map(descriptor => compactCommandDescription({ descriptor })) });
   const prepared = await prepareRun?.(args, { signal: entry.controller.signal });
   if (entry.controller.signal.aborted) {
     await prepared?.release?.({});

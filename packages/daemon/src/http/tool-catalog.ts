@@ -20,6 +20,7 @@
  */
 import type { AgentToolSideEffect, ToolDescriptor, ToolMetadata } from '@jini-ai/core';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
 import { inspectCommand } from '../tool-command-validation.js';
 import { createApiError } from '@jini-ai/protocol';
 import { defineJsonRoute, err, ok, type JsonRoutePorts, type Result } from '@jini-ai/core/contracts/server';
@@ -150,7 +151,7 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
     if (!context) return missingCatalogView();
     const entry = context.describe({ id: input.id });
     if (!entry) return missingEntry({ id: input.id });
-    return ok({ value: describedEntry({ entry, reporter }) });
+    return ok({ value: compactCommandDescription({ descriptor: describedEntry({ entry, reporter }) }) });
   },
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 
