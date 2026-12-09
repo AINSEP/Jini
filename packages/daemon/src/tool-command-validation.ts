@@ -10,6 +10,8 @@ export function checkedCommandExample({ inputExample: authored, ...descriptor }:
   return { inputExample, ...(usageNotes === undefined ? {} : { usageNotes }) };
 }
 
+/** Existing registrations may use an execution-only schema or their own validator. The public
+ * JSON Schema path checks the normalized gateway arguments, not domain or dynamic permissions. */
 export function rejectedCommandInput({ descriptor, input }: { descriptor: ToolDescriptor; input: unknown }) {
   const command = compileCommandValidator(descriptor);
   const issues = command.validate(input);

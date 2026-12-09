@@ -96,6 +96,14 @@ function appendStep(state: Stacks, checkpointId: string, step: CommandHistorySte
   return { past: nextPast.slice(-limit), future: [], ...(retired.length ? { retiredCheckpoints: retired } : {}) };
 }
 
+function describeHistoryPage({ past, cursor, pageSize }: { past: readonly Checkpoint[]; cursor: string | undefined; pageSize: number }) {
+  const rows = [...past].reverse();
+  const start = cursor === undefined ? 0 : rows.findIndex(row => row.id === cursor) + 1;
+  if (cursor !== undefined && start === 0) throw new ToolInputError({ message: 'The history cursor is no longer available.' });
+  const page = rows.slice(start, start + pageSize);
+  return { items: page.map(describe), nextCursor: start + page.length < rows.length ? page.at(-1)?.id ?? null : null };
+}
+
 /** The durable counterpart to the editor's in-memory edit history. Receipts contain data, never executable closures. */
 export function createCommandHistory({ store, replay }: CommandHistoryPorts, { limit = DEFAULT_HISTORY_LIMIT }: { limit?: number } = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('History retention must be a positive integer.');
@@ -120,11 +128,7 @@ export function createCommandHistory({ store, replay }: CommandHistoryPorts, { l
     async list({ scope, cursor, limit: pageSize = 20 }: { scope: string; cursor?: string; limit?: number }) {
       if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) throw new ToolInputError({ message: 'History limit must be 1–100.' });
       const { past } = await store.get({ scope });
-      const rows = [...past].reverse();
-      const start = cursor === undefined ? 0 : rows.findIndex(row => row.id === cursor) + 1;
-      if (cursor !== undefined && start === 0) throw new ToolInputError({ message: 'The history cursor is no longer available.' });
-      const page = rows.slice(start, start + pageSize);
-      return { items: page.map(describe), nextCursor: start + page.length < rows.length ? page.at(-1)?.id ?? null : null };
+      return describeHistoryPage({ past, cursor, pageSize });
     },
     async preview({ scope, direction, checkpointId }: { scope: string; direction: Direction; checkpointId?: string }) {
       const state = await store.get({ scope });

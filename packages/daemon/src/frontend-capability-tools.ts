@@ -26,7 +26,7 @@
  * caller's signal aborts. Without a `timeoutMs` on the descriptor that signal never fires and the
  * run waits forever, so the default is applied rather than left to each host to remember.
  */
-import { ToolInputError, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
+import { ToolInputError, type ToolExecutionOptions, type ToolHandler, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { requireInputRecord } from '@jini-ai/core/registration-kit';
 import type { JsonValue } from '@jini-ai/protocol';
@@ -123,6 +123,73 @@ function toCapabilityInput(capabilityId: string, input: unknown): Record<string,
 const PAGE_BATCH_ID = 'page.batch';
 const MAX_PAGE_BATCH_STEPS = 10;
 
+type PageBatchStepResult =
+  | { index: number; toolId: string; ok: true; result: unknown }
+  | { index: number; toolId?: string; ok: false; error: string; result?: unknown };
+
+/** Check the batch before resolving the nested executor, even for trusted callers. */
+function preparePageBatch({ input, options }: { input: unknown; options: ToolExecutionOptions | undefined }) {
+  const { steps } = requireInputRecord({ input });
+  if (!Array.isArray(steps) || steps.length === 0 || steps.length > MAX_PAGE_BATCH_STEPS) {
+    throw new ToolInputError({ message: `Expected 1 to ${MAX_PAGE_BATCH_STEPS} page steps.` });
+  }
+  const invoke = options?.invokeTool;
+  if (!invoke) throw new Error('Page batching is unavailable here. Run each page step separately.');
+  return { steps: steps as unknown[], invoke };
+}
+
+/** No step may dispatch outside the set of page tools admitted by this manifest. */
+function readPageBatchStep({ value, allowed }: { value: unknown; allowed: ReadonlySet<string> }) {
+  const step = { value };
+  if (!isNonArrayRecord(step) || typeof step.value.toolId !== 'string' || !allowed.has(step.value.toolId)) return undefined;
+  const { toolId, input = {} } = step.value;
+  return { toolId, input };
+}
+
+/** A reported failure stops the batch but retains the original child result as evidence. */
+function pageBatchStepResult({ index, toolId, result }: { index: number; toolId: string; result: unknown }): PageBatchStepResult {
+  const output = { value: result };
+  if (isNonArrayRecord(output)) {
+    const reported = output.value.isError === true || output.value.ok === false;
+    if (reported || (toolId === 'page.wait_for' && output.value.status === 'timed_out')) {
+      return { index, toolId, ok: false, error: 'The page step reported a failure.', result };
+    }
+  }
+  return { index, toolId, ok: true, result };
+}
+
+function pageBatchStepError({ index, toolId, error, signal }: { index: number; toolId: string; error: unknown; signal: AbortSignal }): PageBatchStepResult {
+  if (signal.aborted) throw error;
+  return { index, toolId, ok: false, error: error instanceof Error ? error.message : 'The page step failed.' };
+}
+
+/** Await each child in order so its own approval, timeout and result settle before the next step. */
+function createPageBatchHandler(allowed: ReadonlySet<string>): ToolHandler {
+  return async (ctx, options) => {
+    const { steps, invoke } = preparePageBatch({ input: ctx.input, options });
+    const results: PageBatchStepResult[] = [];
+    for (const [index, value] of steps.entries()) {
+      ctx.signal.throwIfAborted();
+      const step = readPageBatchStep({ value, allowed });
+      let evidence: PageBatchStepResult;
+      if (step === undefined) {
+        evidence = { index, ok: false, error: 'Step must name an available page tool.' };
+      } else {
+        try {
+          const result = await invoke(step);
+          ctx.signal.throwIfAborted();
+          evidence = pageBatchStepResult({ index, toolId: step.toolId, result });
+        } catch (error) {
+          evidence = pageBatchStepError({ index, toolId: step.toolId, error, signal: ctx.signal });
+        }
+      }
+      results.push(evidence);
+      if (!evidence.ok) break;
+    }
+    return { complete: results.length === steps.length && results.every(result => result.ok), total: steps.length, results };
+  };
+}
+
 /** The batch never calls a surface itself. Each child uses its existing policy and approval path. */
 function pageBatchRegistration({ capabilities, policy, maxOutputBytes }: {
   capabilities: readonly FrontendCapabilitySpec[]; policy: ToolPolicy; maxOutputBytes?: number;
@@ -153,40 +220,7 @@ function pageBatchRegistration({ capabilities, policy, maxOutputBytes }: {
       },
     },
     policy,
-    handler: async (ctx, options) => {
-      const { steps } = requireInputRecord({ input: ctx.input });
-      if (!Array.isArray(steps) || steps.length === 0 || steps.length > MAX_PAGE_BATCH_STEPS) {
-        throw new ToolInputError({ message: `Expected 1 to ${MAX_PAGE_BATCH_STEPS} page steps.` });
-      }
-      const invoke = options?.invokeTool;
-      if (!invoke) throw new Error('Page batching is unavailable here. Run each page step separately.');
-      const results = [];
-      for (const [index, value] of steps.entries()) {
-        ctx.signal.throwIfAborted();
-        const step = { value: value as unknown };
-        if (!isNonArrayRecord(step) || typeof step.value.toolId !== 'string' || !allowed.has(step.value.toolId)) {
-          results.push({ index, ok: false, error: 'Step must name an available page tool.' });
-          break;
-        }
-        const { toolId, input = {} } = step.value;
-        try {
-          const result = await invoke({ toolId, input });
-          ctx.signal.throwIfAborted();
-          const output = { value: result };
-          if (isNonArrayRecord(output) && (output.value.isError === true || output.value.ok === false
-            || (toolId === 'page.wait_for' && output.value.status === 'timed_out'))) {
-            results.push({ index, toolId, ok: false, error: 'The page step reported a failure.', result });
-            break;
-          }
-          results.push({ index, toolId, ok: true, result });
-        } catch (error) {
-          if (ctx.signal.aborted) throw error;
-          results.push({ index, toolId, ok: false, error: error instanceof Error ? error.message : 'The page step failed.' });
-          break;
-        }
-      }
-      return { complete: results.length === steps.length && results.every(result => result.ok), total: steps.length, results };
-    },
+    handler: createPageBatchHandler(allowed),
   };
 }
 

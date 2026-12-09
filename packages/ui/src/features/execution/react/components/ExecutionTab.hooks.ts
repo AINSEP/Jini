@@ -127,6 +127,28 @@ export function useExecutionTabView({ config, onConfigChange, port, presets, can
   return { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved };
 }
 
+/** Selecting a preset approves its own default, never a carried or restored non-default URL. */
+function approveSelectedPresetEndpoint({ byok, preset, commitBaseUrl, isBaseUrlApproved }: {
+  byok: ByokConfig; preset: ProviderPreset; commitBaseUrl: CommitBaseUrl; isBaseUrlApproved: IsBaseUrlApproved;
+}): boolean {
+  // A deliberate pick of a preset's OWN default endpoint is the operator choosing that endpoint.
+  // A carried Custom draft or a restored saved non-default URL is not; it stays unapproved unless
+  // that exact pair and URL were already approved.
+  const endpoint = { providerId: byok.providerId, protocol: byok.protocol, baseUrl: byok.baseUrl };
+  const picksDefaultEndpoint = !preset.custom && byok.baseUrl.trim() === (preset.baseUrl ?? '').trim();
+  if (picksDefaultEndpoint) commitBaseUrl({ endpoint });
+  // A valid preset default is usable as soon as this selection's approval takes effect.
+  return isBaseUrlApproved({ endpoint }) || (picksDefaultEndpoint && approvableBaseUrl(endpoint) !== null);
+}
+
+/** Keep an existing choice, or let discovery choose when it can run for the selected endpoint. */
+function applyPresetPreferredModel({ byok, preset, discoveryAvailable }: {
+  byok: ByokConfig; preset: ProviderPreset; discoveryAvailable: boolean;
+}): ByokConfig {
+  if (preset.custom || discoveryAvailable || byok.model.trim()) return byok;
+  return { ...byok, model: preset.preferredModels[0] ?? byok.model };
+}
+
 /** Derive BYOK chip state and apply the selected preset through the existing rules. */
 export function useByokPane({
   config, onConfigChange, presets, selectedPreset, commitBaseUrl, isBaseUrlApproved, canDiscoverModels,
@@ -140,16 +162,8 @@ export function useByokPane({
   );
   const selectPreset = (preset: ProviderPreset) => {
     const next = nextConfigForPresetSelect({ config: config.byok, preset });
-    // A deliberate pick of a preset's OWN default endpoint is the operator choosing that endpoint.
-    // A carried Custom draft or a restored saved non-default URL is not; it stays unapproved unless
-    // that exact pair and URL were already approved.
-    const endpoint = { providerId: next.providerId, protocol: next.protocol, baseUrl: next.baseUrl };
-    const picksDefaultEndpoint = !preset.custom && next.baseUrl.trim() === (preset.baseUrl ?? '').trim();
-    if (picksDefaultEndpoint) commitBaseUrl({ endpoint });
-    // A valid preset default is usable as soon as this selection's approval takes effect.
-    const approved = isBaseUrlApproved({ endpoint }) || (picksDefaultEndpoint && approvableBaseUrl(endpoint) !== null);
-    const shouldUsePreferredModel = !preset.custom && !(canDiscoverModels && approved) && !next.model.trim();
-    const byok = shouldUsePreferredModel ? { ...next, model: preset.preferredModels[0] ?? next.model } : next;
+    const approved = approveSelectedPresetEndpoint({ byok: next, preset, commitBaseUrl, isBaseUrlApproved });
+    const byok = applyPresetPreferredModel({ byok: next, preset, discoveryAvailable: canDiscoverModels && approved });
     onConfigChange({ ...config, byok });
   };
   const selectedPresetId = selectedPreset?.id ?? null;

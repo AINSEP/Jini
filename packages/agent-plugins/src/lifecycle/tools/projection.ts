@@ -102,9 +102,10 @@ function checkFirstInputExample({ examples, validator }: { examples: unknown; va
   } catch { return error; }
 }
 
-/** Compile exactly what the host publishes. Top-level examples belong to command discovery, not startup tool schemas. */
+/** Compiles the declared schema, or says why it cannot be used. @complexity O(s) schema size. */
 function compileSchema(schema: Readonly<Record<string, unknown>>): AdmittedToolInput | string {
   try {
+    // Top-level examples belong to command discovery, not startup tool schemas.
     const declared = Object.hasOwn(schema, 'examples');
     const { examples, ...withoutExamples } = declared ? schema : {};
     const inputSchema = declared ? withoutExamples : schema;

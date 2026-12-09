@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/canvas",
-  "version": "0.7.9",
+  "version": "0.7.10",
   "description": "Headless design commands and A2UI page documents, with opt-in boards, editors, capture, page rendering and SQL storage.",
   "license": "Apache-2.0",
   "repository": {
