@@ -60,8 +60,8 @@ export function redactJsonSecrets({ input }: { input: JsonValue }, options: Secr
 }
 
 const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;
-const AUTHORIZATION_SETTINGS = new Set(['permission']);
-const COOKIE_SETTINGS = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
+const AUTHORIZATION_SETTINGS: ReadonlySet<string> = new Set(['permission']);
+const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
 
 function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean): JsonValue {
   if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : redactSecrets({ input }, options);
