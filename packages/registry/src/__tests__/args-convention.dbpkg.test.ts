@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { createSqliteCatalogStoreFactory } from '../tool-catalog-builder/sqlite.js';
 import { buildToolCatalogQuery } from '../tool-catalog-builder/query.js';
-import { createSearchEnricher } from '../tool-catalog-builder/search-enricher.js';
+import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
 
 describe('tool catalog object arguments and unchanged behavior', () => {
   it('rejects an invalid build timestamp before creating any tables', () => {

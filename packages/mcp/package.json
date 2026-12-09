@@ -45,7 +45,7 @@
       "react": ["./react/external-mcp/*", "./react/external-mcp/ExternalMcpSettingsPanel"]
     },
     "optionalPeers": {
-      "zod": "opt-in: Zod command input conversion; import @jini-ai/mcp/zod — Install Zod 4 to use this command surface entry.",
+      "zod": "opt-in: Zod command input conversion; import @jini-ai/mcp/zod — Install Zod 4 or Zod 3.25.1+ and import schemas from zod/v4.",
       "kysely": "opt-in: hosted MCP SQL; import @jini-ai/mcp/federation/hosted/external-mcp-repo — Install kysely to use the hosted MCP SQL repository.",
       "react": "opt-in: react browser bindings; import @jini-ai/mcp/react/external-mcp/*, import @jini-ai/mcp/react/external-mcp/ExternalMcpSettingsPanel — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
@@ -231,7 +231,7 @@
     "@jini-ai/admin": "workspace:^"
   },
   "peerDependencies": {
-    "zod": "^4.6.6",
+    "zod": "^3.25.1 || ^4.0.0",
     "kysely": "^0.29.6",
     "react": "^18.3.0 || ^19.0.0"
   },

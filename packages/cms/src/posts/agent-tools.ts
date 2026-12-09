@@ -1,6 +1,6 @@
 import type { AgentToolDefinition } from "@jini-ai/core";
 import { Validator, type Schema } from "@cfworker/json-schema";
-import { createCommandValidation } from "@jini-ai/core/tool-command-validation";
+import { createCommandValidation, validatedExampleCandidate } from "@jini-ai/core/tool-command-validation";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { DEFAULT_POST_LIST_LIMIT, MAX_POST_LIST_LIMIT } from "./post-read.js";
 import { MAX_SLUG_LENGTH } from "./slug.js";
@@ -369,9 +369,11 @@ function validatedPostId({ postIdSchema, postIdExample }: Pick<Parameters<typeof
   // A host's ID schema can reference its full input schema. Let the command validator try that contract.
   return orFallbackSync({ work: () => {
     const validator = compileToolSchema({ schema: postIdSchema });
-    const examples: readonly unknown[] = Array.isArray(postIdSchema.examples) ? postIdSchema.examples : [];
-    return [postIdExample, ...examples, "example-post", "00000000-0000-4000-8000-000000000000"]
-      .find((value): value is string => typeof value === "string" && value.trim() !== "" && validator.validate(value).valid);
+    const candidate = validatedExampleCandidate({
+      schema: { ...postIdSchema, obtainFrom: "the host's post catalog" }, preferred: postIdExample,
+      validator: { validate: value => ({ valid: typeof value === "string" && value.trim() !== "" && validator.validate(value).valid }) },
+    });
+    return typeof candidate === "string" ? candidate : undefined;
   }, fallback: undefined, step: "check example post ID" });
 }
 

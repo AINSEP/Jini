@@ -1,6 +1,6 @@
 import { buildCommandRecovery } from '@jini-ai/core/tool-command-validation';
-import { isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError } from '@jini-ai/core';
-import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError } from '@jini-ai/core';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
@@ -11,7 +11,7 @@ import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool,
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import { commandSnapshots, isStaticSource, isStructuralCommand, type CommandSchema } from './command-surface-snapshot.js';
 import { createCommandScope, UNAVAILABLE_COMMAND } from './command-scope.js';
-import type { CommandDispatch, CommandSurfaceHost, CommandSurfaceRequest } from './command-surface-types.js';
+import type { CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest } from './command-surface-types.js';
 
 export type { CommandSurfaceHost } from './command-surface-types.js';
 
@@ -22,8 +22,8 @@ function reportUnavailableCommand(id: string, reason: string): void {
   orFallbackSync({ work: () => ownerLogger.warn({ message }), fallback: undefined, step: 'Report unavailable MCP command' });
 }
 
-async function dispatchCommand<Ctx>({ call, scope, host, legacy }: {
-  call: BoundCommandCall; scope: ReturnType<typeof createCommandScope<Ctx>>; host: CommandSurfaceHost<Ctx>; legacy: boolean;
+async function commandForCall<Ctx>({ call, scope }: {
+  call: BoundCommandCall; scope: ReturnType<typeof createCommandScope<Ctx>>;
 }) {
   const entry = await scope.allowed(call.toolId);
   const descriptor = await scope.describe({ id: call.toolId });
@@ -32,16 +32,32 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy }: {
   }
   const { availability } = entry;
   if ('reason' in availability) throw new ToolInputError({ message: availability.reason });
+  return { entry, descriptor, command: availability.command };
+}
+
+async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
+  call: BoundCommandCall; scope: ReturnType<typeof createCommandScope<Ctx>>; host: CommandSurfaceHost<Ctx>;
+  legacy: boolean; parseInput: CommandInputParser | undefined;
+}) {
+  const { entry, descriptor, command } = await commandForCall({ call, scope });
   const { input } = await normalizeToolInput({ input: call.input, registration: { descriptor } }, { deferUnknownFields: true });
-  const issues = availability.command.validate(input);
-  if (issues.length) return commandRecoveryResult({ recovery: buildCommandRecovery({ command: availability.command, issues }) });
+  const issues = command.validate(input);
+  if (issues.length) return commandRecoveryResult({ recovery: buildCommandRecovery({ command, issues }) });
   const checked = { value: input };
   if (!isNonArrayRecord(checked)) throw new ToolInputError({ message: 'Command input must be a JSON object.' });
-  const dispatch = { ...call, input: checked.value };
+  const parsed = await parseInput?.({ command: entry.original, input: checked.value, inputSchema: descriptor.inputSchema });
+  if (parsed?.ok === false) return commandRecoveryResult({ recovery: commandInputRecovery({
+    descriptor, inputExample: descriptor.inputExample, issues: [...parsed.issues],
+  }) });
+  // Only the optional schema adapter can return non-record output. Its own dispatch type follows that output.
+  const dispatch = { ...call, input: parsed ? parsed.input as Record<string, unknown> : checked.value };
   // Old descriptor arrays bound to a catalog retain their operation-ID contract while migrating.
   const admission = scope.admission(entry);
-  const bound = legacy && admission.context === undefined ? dispatch as CommandDispatch<Ctx> : { ...dispatch, ...admission };
-  return boundCommandResult(await host.dispatch(bound));
+  if (legacy && admission.context === undefined) {
+    const legacyDispatch = host.dispatch as (call: CommandDispatch<Ctx>) => unknown;
+    return boundCommandResult(await legacyDispatch.call(host, dispatch as CommandDispatch<Ctx>));
+  }
+  return boundCommandResult(await host.dispatch({ ...dispatch, ...admission }, admission.context));
 }
 
 type ContextOptions<Ctx> = { readonly context: Ctx };
@@ -53,7 +69,7 @@ export function createCommandSurface<Ctx = undefined>(host: CommandSurfaceHost<C
 }
 
 /** Internal schema port used by the optional Zod entry. */
-export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx>, schema: CommandSchema) {
+export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx>, schema: CommandSchema, parseInput?: CommandInputParser) {
   const legacy = host.catalog !== undefined && isStaticSource(host.commands) && host.commands.length > 0 && !host.commands.some(isStructuralCommand);
   const snapshot = commandSnapshots(host.commands, schema, reportUnavailableCommand);
   // A private symbol carries middleware context through the MCP handler without adding a model field.
@@ -61,7 +77,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   type HostContext = McpToolContext & { [contextKey]?: Ctx };
   const contextOf = (ctx: HostContext) => ctx[contextKey] as Ctx;
   const scopeOf = (ctx: McpToolContext) => createCommandScope({ snapshot: snapshot(), host, context: contextOf(ctx), signal: ctx.signal, legacy });
-  const options = { dispatch: (call: BoundCommandCall, ctx: McpToolContext) => dispatchCommand({ call, scope: scopeOf(ctx), host, legacy }) };
+  const options = { dispatch: (call: BoundCommandCall, ctx: McpToolContext) => dispatchCommand({ call, scope: scopeOf(ctx), host, legacy, parseInput }) };
   const tools = [
     ...createScopedToolCatalogTools(scopeOf, { unavailableReason: UNAVAILABLE_COMMAND,
       executeInstruction: ({ descriptor }) => toolCallText({ toolId: descriptor.id }, { readOnly: isReadOnlyTool({ descriptor }) }),
@@ -78,10 +94,14 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   const providerTools = tools.map(({ name, description, inputSchema }) => ({ id: name, description, inputSchema }));
   const executeTool = async (request: CommandSurfaceRequest, ...context: ContextArgs<Ctx>) => providerResult(await call(request, ...context));
   const toolsFor = ({ context }: ContextOptions<Ctx>) => tools.map(tool => bindContext(tool, ctx => ({ ...ctx, [contextKey]: context })));
-  return { tools, toolsFor, call, providerTools, executeTool };
+  return { tools: tools.map(toolMetadata), toolsFor, call, providerTools, executeTool };
 }
 
 export type CommandSurface<Ctx = undefined> = ReturnType<typeof createCommandSurface<Ctx>>;
+
+function toolMetadata({ name, description, annotations, inputSchema }: McpToolDef) {
+  return { name, description, inputSchema, ...(annotations === undefined ? {} : { annotations }) };
+}
 
 function bindContext(tool: McpToolDef, bind: (ctx: McpToolContext) => McpToolContext): McpToolDef {
   const { observeCall } = tool;
@@ -93,10 +113,9 @@ function observeTool<Ctx>({ tool, observe, contextOf }: {
   tool: McpToolDef; observe: CommandSurfaceHost<Ctx>['observe']; contextOf: (ctx: McpToolContext) => Ctx;
 }): McpToolDef {
   if (!observe) return tool;
-  return { ...tool, observeCall: ({ ctx, input, result, durationMs }) => orFallback({
-    work: () => observe({ call: { name: tool.name, input, context: contextOf(ctx), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) },
-      result, ok: result.isError !== true, durationMs }),
-    fallback: undefined, step: 'Observe command call',
+  return { ...tool, observeCall: ({ name, ctx, input, result, durationMs }) => observe({
+    call: { name, input, context: contextOf(ctx), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) },
+    result, ok: result.isError !== true, durationMs,
   }) };
 }
 

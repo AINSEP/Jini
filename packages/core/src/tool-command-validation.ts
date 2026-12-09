@@ -1,7 +1,7 @@
-import { commandInputIssue, commandInputRecovery, commandValueAt, type CommandInputIssue } from './tool-command-contract.js';
+import { commandInputIssue, commandInputPath, commandInputRecovery, commandValueAt, type CommandInputIssue } from './tool-command-contract.js';
 import type { ToolDescriptor } from './tool-registry.js';
 import { scopeNestedSchemaRefs } from './tool-schema-refs.js';
-import { generateExampleCandidate, type CommandExampleGenerationPolicy } from './tool-command-examples.js';
+import { generateExampleCandidate } from './tool-command-examples.js';
 import { isNonArrayRecord } from './records.js';
 import { orFallbackSync } from './errors/idioms.js';
 
@@ -33,17 +33,10 @@ const validators = new WeakMap<object, CompiledSchema>();
 const publishedSchemas = new WeakMap<object, Readonly<Record<string, unknown>>>();
 // Each entry retains its key's descriptor type, recovered by the typed lookup below.
 const prepared = new WeakMap<object, unknown>();
-const preparedSafe = new WeakMap<object, unknown>();
 const authoredOnly = new WeakMap<object, unknown>();
 
 export interface CommandValidationOptions {
   readonly generateExample?: boolean;
-  readonly generationPolicy?: CommandExampleGenerationPolicy;
-}
-
-function exampleCache({ generateExample, generationPolicy }: Required<CommandValidationOptions>): WeakMap<object, unknown> {
-  if (!generateExample) return authoredOnly;
-  return generationPolicy === 'safe' ? preparedSafe : prepared;
 }
 
 export interface CommandValidator<D extends SchemaDescriptor = SchemaDescriptor> {
@@ -119,9 +112,19 @@ function authoredExample({ inputSchema, inputExample }: Pick<SchemaDescriptor, '
   });
 }
 
-function generatedExample(schema: unknown, validator: ToolSchemaValidator, policy: CommandExampleGenerationPolicy): ExampleCheck {
+function missingExample(path: string): string {
+  return path.length === 0 ? 'it needs a valid input example' : `it needs a valid input example for field ${JSON.stringify(path)}`;
+}
+
+function generatedWireExample(schema: unknown): ExampleCheck {
+  const { candidate, blockedField } = generateExampleCandidate({ schema });
+  if (blockedField === undefined) return wireExample(candidate);
+  return missingExample(commandInputPath(blockedField));
+}
+
+function generatedExample(schema: unknown, validator: ToolSchemaValidator): ExampleCheck {
   const candidate = orFallbackSync<ExampleCheck>({
-    work: () => wireExample(generateExampleCandidate({ schema, generationPolicy: policy })),
+    work: () => generatedWireExample(schema),
     fallback: 'its input example could not be generated',
     step: 'generate command example',
   });
@@ -139,17 +142,16 @@ function checkEmptyInput(schema: unknown, validator: ToolSchemaValidator): Examp
       const result = validator.validate({});
       if (schema === EMPTY_COMMAND_INPUT_SCHEMA && result.valid) return {};
       const field = commandIssues(result.errors, schema).find(issue => issue.path !== '');
-      return field ? `it needs a valid input example for field ${JSON.stringify(field.path)}` : 'it needs a valid input example';
+      return missingExample(field?.path ?? '');
     },
     fallback: 'its input validator failed while checking empty input',
     step: 'probe empty command input',
   });
 }
 
-function generatedNotes(notes: string | undefined, policy: CommandExampleGenerationPolicy): string {
-  if (notes === undefined) return GENERATED_EXAMPLE_NOTE;
-  if (policy === 'legacy' || notes.includes(GENERATED_EXAMPLE_NOTE)) return notes;
-  return notes.length === 0 ? GENERATED_EXAMPLE_NOTE : `${notes}\n\n${GENERATED_EXAMPLE_NOTE}`;
+function generatedNotes(notes: string | undefined): string {
+  if (!notes) return GENERATED_EXAMPLE_NOTE;
+  return notes.includes(GENERATED_EXAMPLE_NOTE) ? notes : `${notes}\n\n${GENERATED_EXAMPLE_NOTE}`;
 }
 
 function checkedExample<D extends SchemaDescriptor>(descriptor: D, validator: ToolSchemaValidator, options: Required<CommandValidationOptions>): CheckedDescriptor<D> | string {
@@ -158,9 +160,9 @@ function checkedExample<D extends SchemaDescriptor>(descriptor: D, validator: To
   if (typeof authored === 'string') return authored;
   if (authored !== undefined) return { ...descriptor, inputSchema, inputExample: authored };
   if (options.generateExample && inputSchema !== EMPTY_COMMAND_INPUT_SCHEMA) {
-    const generated = generatedExample(inputSchema, validator, options.generationPolicy);
+    const generated = generatedExample(inputSchema, validator);
     if (typeof generated === 'string') return generated;
-    if (generated !== undefined) return { ...descriptor, inputSchema, inputExample: generated, usageNotes: generatedNotes(usageNotes, options.generationPolicy) };
+    if (generated !== undefined) return { ...descriptor, inputSchema, inputExample: generated, usageNotes: generatedNotes(usageNotes) };
   }
   const empty = checkEmptyInput(inputSchema, validator);
   return typeof empty === 'string' ? empty : { ...descriptor, inputSchema, inputExample: empty };
@@ -221,9 +223,9 @@ function inspectAuthoredInput(schema: Readonly<Record<string, unknown>>, compile
 
 /** All embeddings provide a compiler, but the same schema identity shares one compiled validator. */
 export function createCommandValidation(compile: ToolSchemaCompiler) {
-  function inspectCommand<D extends SchemaDescriptor>(descriptor: D, { generateExample = true, generationPolicy = 'legacy' }: CommandValidationOptions = {}): CommandInspection<D> {
-    const options = { generateExample, generationPolicy };
-    const cache = exampleCache(options);
+  function inspectCommand<D extends SchemaDescriptor>(descriptor: D, { generateExample = true }: CommandValidationOptions = {}): CommandInspection<D> {
+    const options = { generateExample };
+    const cache = generateExample ? prepared : authoredOnly;
     const cached = cache.get(descriptor) as CommandInspection<D> | undefined;
     if (cached !== undefined) return cached;
     const inspection = orFallbackSync<CommandInspection<D> | undefined>({

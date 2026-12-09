@@ -1,4 +1,4 @@
-import type { ToolDescriptor } from '@jini-ai/core';
+import type { CommandInputIssue, ToolDescriptor } from '@jini-ai/core';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { BoundCommandCall } from './tools/delegated-tool.js';
 import type { ToolCatalogBinding } from './tools/tool-catalog-tools.js';
@@ -37,6 +37,12 @@ export type CommandDispatch<Ctx> = Omit<BoundCommandCall, 'input'> & CommandAdmi
   readonly input: Record<string, unknown>;
 };
 
+type CommandParseResult = { ok: true; input: unknown } | { ok: false; issues: readonly CommandInputIssue[] };
+
+export type CommandInputParser = (required: {
+  command: SurfaceCommand; input: Record<string, unknown>; inputSchema: unknown;
+}) => CommandParseResult | Promise<CommandParseResult>;
+
 export interface CommandSurfaceRequest {
   readonly name: string;
   readonly input?: unknown;
@@ -58,7 +64,7 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   readonly catalog?: ToolCatalogBinding;
   /** The same authorization/approval/audit/undo/idempotency path the host already uses.
    * The host also owns input-dependent authorization. */
-  readonly dispatch: (call: CommandDispatch<Ctx>) => unknown | Promise<unknown>;
+  readonly dispatch: (call: CommandDispatch<Ctx>, context: Ctx) => unknown | Promise<unknown>;
   /** Per-caller command visibility and execution admission. This predicate is effect-free. */
   readonly admit?: (call: CommandAdmission<Ctx>) => boolean | Promise<boolean>;
   readonly observe?: (event: CommandObservation<Ctx>) => void | Promise<void>;

@@ -1,5 +1,10 @@
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { orFallback } from '@jini-ai/core/errors/idioms';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { formatIncidentCopy, isIncidentId, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { bindSdkToolHandlers, defaultCreateServer, mcpInternalError } from './sdk-server.js';
 import { adaptSdkTransport } from './sdk-transport.js';
 import { parseMcpToolInputSchema, type CallToolResult, type Tool } from './sdk-wire.js';
@@ -14,29 +19,78 @@ export interface McpHttpCommandSurface<Ctx> {
 export interface McpHttpHandlerOptions<Ctx> {
   /** Resolve trusted app state before MCP handles a POST. Return a Response to deny or challenge it. */
   readonly resolveContext: (request: Request) => Ctx | Response | Promise<Ctx | Response>;
+  /** Name advertised in MCP initialize. Defaults to jini-mcp. */
+  readonly serverName?: string;
+  /** Version advertised in MCP initialize. Defaults to the installed MCP package version. */
+  readonly serverVersion?: string;
+  /** Receives operator-side diagnostics. Callers get fixed words and the recorded reference only. */
+  readonly reporter?: HttpReporter;
 }
 
-const INTERNAL_FAILURE = 'The tool server could not complete this request. Try again.';
+type HttpReporter = Pick<ErrorReporter, 'record'>;
+type HttpFailure = { step: string; operation: string; message: string };
+const failures = {
+  context: { step: 'Resolve MCP HTTP caller', operation: 'mcp.http.context', message: 'The tool server could not check who is making this request. Try again.' },
+  command: { step: 'Run MCP HTTP command', operation: 'mcp.http.call', message: 'The tool could not run this command. Try again.' },
+  transport: { step: 'Handle MCP HTTP connection', operation: 'mcp.http.transport', message: 'The tool server could not handle this connection. Try again.' },
+  close: { step: 'Close MCP HTTP transport', operation: 'mcp.http.close' },
+} as const;
 
-async function callSurface<Ctx>({ surface, context, required }: {
+function packageVersion(): string {
+  const manifest = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string };
+  return manifest.version;
+}
+
+function incidentReference({ error, failure, reporter }: { error: unknown; failure: Pick<HttpFailure, 'step' | 'operation'>; reporter: HttpReporter | undefined }): string {
+  const { step, operation } = failure;
+  const recorded = tryRecordFailureReference({ error, step, operation }, { reporter });
+  if (isIncidentId(recorded)) return recorded;
+  const reference = orFallbackSync({ work: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }),
+    fallback: UNAVAILABLE_ERROR_ID, step: 'Mint MCP HTTP error reference' });
+  // A host without a reporter can still look up the reference, but the fallback log never contains request data.
+  orFallbackSync({ work: () => createConsoleLogger({ prefix: '[mcp]' }).warn({ message: formatIncidentCopy({ message: step, reference }) }),
+    fallback: undefined, step: 'Log MCP HTTP error reference' });
+  return reference;
+}
+
+function incidentResponse({ error, failure, reporter }: { error: unknown; failure: HttpFailure; reporter: HttpReporter | undefined }): Response {
+  const reference = incidentReference({ error, failure, reporter });
+  return new Response(formatIncidentCopy({ message: failure.message, reference }), { status: 500, headers: { 'Cache-Control': 'no-store' } });
+}
+
+async function resolveCaller<Ctx>({ request, resolveContext, reporter }: Pick<McpHttpHandlerOptions<Ctx>, 'resolveContext'> & {
+  request: Request; reporter: HttpReporter | undefined;
+}): Promise<Ctx | Response> {
+  try { return await resolveContext(request); }
+  catch (error) { return incidentResponse({ error, failure: failures.context, reporter }); }
+}
+
+async function callSurface<Ctx>({ surface, context, required, reporter }: {
   surface: McpHttpCommandSurface<Ctx>; context: Ctx; required: Parameters<McpHttpCommandSurface<Ctx>['call']>[0];
+  reporter: HttpReporter | undefined;
 }): Promise<CallToolResult> {
-  const result = await orFallback({ work: () => surface.call(required, { context }), fallback: undefined, step: 'Call HTTP command surface' });
-  if (result === undefined) throw mcpInternalError({ message: INTERNAL_FAILURE });
-  return result;
+  try {
+    const result = await surface.call(required, { context });
+    if (result === undefined) throw new Error('Command surface returned no result.');
+    return result;
+  } catch (error) {
+    const errorId = incidentReference({ error, failure: failures.command, reporter });
+    throw mcpInternalError({ message: formatIncidentCopy({ message: failures.command.message, reference: errorId }) }, { errorId });
+  }
 }
 
-async function servePost<Ctx>({ request, surface, context, tools }: {
+async function servePost<Ctx>({ request, surface, context, tools, info, reporter }: {
   request: Request; surface: McpHttpCommandSurface<Ctx>; context: Ctx; tools: Tool[];
+  info: { name: string; version: string }; reporter: HttpReporter | undefined;
 }): Promise<Response> {
   // The Node listener uses the same SDK transport under its Node HTTP wrapper. A fresh transport
   // per POST with no session ID generator is the SDK's stateless mode.
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true, maxRequestBodySize: 1_000_000 });
-  const server = defaultCreateServer({ info: { name: 'jini-mcp', version: '0.0.0' }, options: { capabilities: { tools: {} } } });
+  const server = defaultCreateServer({ info, options: { capabilities: { tools: {} } } });
   bindSdkToolHandlers({ server, listTools: async () => ({ tools }), callTool: () => ({ request: sdkRequest }, { extra } = {}) => {
     const { name, arguments: input } = sdkRequest.params;
     const signal = extra?.signal === undefined ? request.signal : AbortSignal.any([request.signal, extra.signal]);
-    return callSurface({ surface, context, required: { name, input, signal } });
+    return callSurface({ surface, context, required: { name, input, signal }, reporter });
   } });
   try {
     await server.connect({ transport: adaptSdkTransport({ transport }) });
@@ -44,12 +98,17 @@ async function servePost<Ctx>({ request, surface, context, tools }: {
     response.headers.set('Cache-Control', 'no-store');
     return response;
   } finally {
-    await transport.close();
+    // Cleanup must not replace the original response or the incident already being handled.
+    await orFallback({ work: () => transport.close(), fallback: undefined, step: failures.close.step },
+      { observe: ({ error }) => { incidentReference({ error, failure: failures.close, reporter }); } });
   }
 }
 
 /** Adapt a command surface to stateless Streamable HTTP without opening a listener. */
-export function createMcpHttpHandler<Ctx>(surface: McpHttpCommandSurface<Ctx>, { resolveContext }: McpHttpHandlerOptions<Ctx>): (request: Request) => Promise<Response> {
+export function createMcpHttpHandler<Ctx>(surface: McpHttpCommandSurface<Ctx>, {
+  resolveContext, reporter, serverName = 'jini-mcp', serverVersion = packageVersion(),
+}: McpHttpHandlerOptions<Ctx>): (request: Request) => Promise<Response> {
+  const info = { name: serverName, version: serverVersion };
   const annotationsByName = new Map(surface.tools?.map(({ name, annotations }) => [name, annotations]));
   const tools = surface.providerTools.map(({ id, description, inputSchema }) => {
     const annotations = annotationsByName.get(id);
@@ -58,10 +117,9 @@ export function createMcpHttpHandler<Ctx>(surface: McpHttpCommandSurface<Ctx>, {
   });
   return async request => {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST', 'Cache-Control': 'no-store' } });
-    return orFallback({ work: async () => {
-      const context = await resolveContext(request);
-      if (context instanceof Response) return context;
-      return await servePost({ request, surface, context, tools });
-    }, fallback: new Response(INTERNAL_FAILURE, { status: 500, headers: { 'Cache-Control': 'no-store' } }), step: 'Serve MCP HTTP command POST' });
+    const context = await resolveCaller({ request, resolveContext, reporter });
+    if (context instanceof Response) return context;
+    try { return await servePost({ request, surface, context, tools, info, reporter }); }
+    catch (error) { return incidentResponse({ error, failure: failures.transport, reporter }); }
   };
 }

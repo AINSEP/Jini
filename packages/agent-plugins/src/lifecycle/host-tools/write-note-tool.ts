@@ -9,6 +9,8 @@ export function pluginNoteToolCatalog(required: { readonly permission: string },
   return [{ name: WRITE_PLUGIN_NOTE,
   description: "Save the user's explicitly requested project note for an installed Agent Plugin. Writes the note directly; never call to store plugin-discovered facts (use that plugin's learned memory tool).",
   sideEffects: "mutates-durable-state", authorization: { permission: required.permission },
+  inputExample: { pluginId: "example-plugin", entryPath: "notes/project.md", text: "Prefer metric units." },
+  usageNotes: "Use the user's requested note, its package-relative path, and the ID of the installed Agent Plugin.",
   inputSchema: { type: "object", additionalProperties: false, required: ["pluginId", "entryPath", "text"],
     properties: { pluginId: { type: "string" }, entryPath: { type: "string" }, text: { type: "string", maxLength: 16384 } } },
   }];

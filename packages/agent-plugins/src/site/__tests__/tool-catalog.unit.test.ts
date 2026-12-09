@@ -69,6 +69,8 @@ it("guidance accepts only an id and optional skill/file, using the host's permis
   const [tool] = createAgentPluginGuidanceCatalog({ permission: "second.assistant", description: "Read second host guidance" });
   expect(tool).toMatchObject({ name: "load_agent_plugin", description: "Read second host guidance", authorization: { permission: "second.assistant" }, sideEffects: "none" });
   const schema = new Validator(tool!.inputSchema as Schema);
+  expect(tool!.inputExample).toEqual({ pluginId: "example-plugin" });
+  expect(compileCommandValidator({ id: tool!.name, inputSchema: tool!.inputSchema, inputExample: tool!.inputExample! }, { generateExample: false }).validate(tool!.inputExample)).toEqual([]);
   expect(schema.validate({ pluginId: "second-plugin", skill: "guide", file: "details.md" }).valid).toBe(true);
   expect(schema.validate({ pluginId: "" }).valid).toBe(false);
   expect(schema.validate({ skill: "guide" }).valid).toBe(false);

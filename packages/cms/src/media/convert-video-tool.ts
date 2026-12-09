@@ -28,6 +28,8 @@ export const convertVideoToolDefinition: AgentToolDefinition = {
     "Converting can take several minutes, and the owner must approve each conversion.",
   sideEffects: "mutates-durable-state",
   authorization: { permission: "media.upload" },
+  inputExample: { mediaId: "example-video" },
+  usageNotes: "Use a video asset ID from media_list_assets.",
   metadata: { title, actionVerb, summary, approval },
   inputSchema: {
     type: "object",

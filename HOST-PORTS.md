@@ -838,7 +838,7 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `RunBlobGcUnlinkPassDeps` | deps | interface | `packages/cms/src/media/blob-gc.ts:297` |
 | `RunBlobGcCycleDeps` | deps | interface | `packages/cms/src/media/blob-gc.ts:362` |
 | `LocalFsBlobStoreDeps` | deps | interface | `packages/cms/src/media/blob-store.fs.ts:20` |
-| `ConvertVideoToolDeps` | deps | interface | `packages/cms/src/media/convert-video-tool.ts:52` |
+| `ConvertVideoToolDeps` | deps | interface | `packages/cms/src/media/convert-video-tool.ts:54` |
 | `DocumentArchiveReaderPort` | port | interface | `packages/cms/src/media/document-ingress.ts:12` |
 | `DocumentTextExtractorPort` | port | interface | `packages/cms/src/media/document-text.ts:16` |
 | `ImageCodecPort` | port | interface | `packages/cms/src/media/image-codec.ts:9` |
@@ -1120,7 +1120,7 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `TrashPackageToolDeps` | deps | interface | `packages/cms/src/trash/tool-registrations.ts:58` |
 | `TrashItemToolDeps` | deps | interface | `packages/cms/src/trash/trash-item-tool.ts:67` |
 | `TrashUserPort` | port | type | `packages/cms/src/trash/trash-item-tool.ts:117` |
-| `TrashItemHostDeps` | deps | interface | `packages/cms/src/trash/trash-item-tool.ts:365` |
+| `TrashItemHostDeps` | deps | interface | `packages/cms/src/trash/trash-item-tool.ts:366` |
 | `TrashServiceDeps` | deps | interface | `packages/cms/src/trash/write-service.ts:42` |
 | `SiteTimeZonePort` | port | interface | `packages/cms/src/widgets/date-label.ts:21` |
 | `EmbedServiceDeps` | deps | interface | `packages/cms/src/widgets/embed-service.ts:58` |

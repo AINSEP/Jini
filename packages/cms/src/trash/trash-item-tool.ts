@@ -146,6 +146,7 @@ export function buildTrashItemAgentToolCatalog(
     sideEffects: "deletes-durable-state",
     // The floor only; the handler checks the selected delegate's own permission.
     authorization: { permission: presentation.floorPermission },
+    ...(kinds[0] === undefined ? {} : { inputExample: { entityType: kinds[0], entityId: "example-item" } }),
     inputSchema: {
       type: "object",
       additionalProperties: false,

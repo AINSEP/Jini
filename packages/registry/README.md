@@ -26,4 +26,5 @@ The unused content-marketplace backends were retired in w2-137; see
   `mergeKeywordMaps({ maps })`): the host injects its trusted manifest enumeration (e.g. bundled,
   never installed, packages), a `readDeclaration({ source })` that reads one manifest's keyword
   declaration, and `isKnownTool({ id })` over its native tools; a failing list or read contributes
-  nothing. It merges the result with its own keyword map and hands it to `createSearchEnricher`.
+  nothing. It merges the result with its own keyword map and hands it to `createSearchEnricher`
+  from `@jini-ai/core/tool-catalog-memory`.

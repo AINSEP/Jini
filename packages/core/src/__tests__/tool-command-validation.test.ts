@@ -2,25 +2,36 @@ import { describe, expect, it, vi } from 'vitest';
 import { createCommandValidation } from '../tool-command-validation.js';
 
 describe('host-injected command validation', () => {
-  it('isolates legacy and safe generation caches for the same descriptor', () => {
-    const inputSchema = { type: 'object', required: ['accountId'], properties: { accountId: { type: 'string' } } };
+  it('isolates authored-only and safe generation caches for the same descriptor', () => {
+    const inputSchema = { type: 'object', required: ['query'], properties: { query: { type: 'string' } } };
     const validation = createCommandValidation(() => ({ validate: () => ({ valid: true, errors: [] }) }));
-    const descriptor = { id: 'find_account', inputSchema };
-    expect(validation.inspectCommand(descriptor).descriptor.inputExample).toEqual({ accountId: 'example' });
-    expect(validation.inspectCommand(descriptor, { generationPolicy: 'safe' })).toHaveProperty('reason');
-    expect(validation.inspectCommand(descriptor).descriptor.inputExample).toEqual({ accountId: 'example' });
+    const descriptor = { id: 'search', inputSchema };
+    expect(validation.inspectCommand(descriptor).descriptor.inputExample).toEqual({ query: 'example' });
+    expect(validation.inspectCommand(descriptor, { generateExample: false })).toHaveProperty('reason');
+    expect(validation.inspectCommand(descriptor).descriptor.inputExample).toEqual({ query: 'example' });
+  });
+
+  it('names the consequential nested field rather than the first missing field in an empty input', () => {
+    const inputSchema = { type: 'object', required: ['label', 'destination'], properties: {
+      label: { type: 'string' }, destination: { type: 'object', required: ['recipient'], properties: { recipient: { type: 'string' } } },
+    } };
+    const validation = createCommandValidation(() => ({ validate: () => ({ valid: false, errors: [
+      { keyword: 'required', instanceLocation: '#', keywordLocation: '#/required', error: 'Required property "label" not found.' },
+    ] }) }));
+    expect(validation.inspectCommand({ id: 'deliver', inputSchema })).toMatchObject({
+      reason: expect.stringContaining('it needs a valid input example for field "/destination/recipient"'),
+    });
   });
 
   it('labels safe synthesized values without replacing the host notes or labeling an authored example', () => {
     const inputSchema = { type: 'object', required: ['label'], properties: { label: { type: 'string' } } };
     const validation = createCommandValidation(() => ({ validate: () => ({ valid: true, errors: [] }) }));
     const descriptor = { id: 'label_row', inputSchema, usageNotes: 'Labels the current row.' };
-    expect(validation.inspectCommand(descriptor, { generationPolicy: 'safe' }).descriptor).toMatchObject({
+    expect(validation.inspectCommand(descriptor).descriptor).toMatchObject({
       inputExample: { label: 'example' },
       usageNotes: 'Labels the current row.\n\nExample values illustrate the input shape. Replace placeholders with values from the current app.',
     });
-    expect(validation.inspectCommand(descriptor).descriptor.usageNotes).toBe(descriptor.usageNotes);
-    expect(validation.inspectCommand({ ...descriptor, inputExample: { label: 'Reviewed' } }, { generationPolicy: 'safe' }).descriptor.usageNotes)
+    expect(validation.inspectCommand({ ...descriptor, inputExample: { label: 'Reviewed' } }).descriptor.usageNotes)
       .toBe(descriptor.usageNotes);
   });
 

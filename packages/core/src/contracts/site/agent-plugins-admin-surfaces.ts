@@ -4,6 +4,7 @@
  * stay in Agent Plugins. Connection host ports also consume these same declarations.
  */
 import type { VaultContext, VaultIdentity, VaultMeta, VaultSummary } from "../vault.js";
+import type { JsonValue } from "../../primitives/json.js";
 
 /**
  * A deliberately small, closed subset of JSON Schema for admin-surface action inputs and results:
@@ -54,6 +55,8 @@ export interface AdminSurfaceAction {
   /** Assistant confirmation class; omitted declarations are writes. */
   readonly effect?: AgentPluginToolEffect;
   readonly input: AdminSurfaceActionSchema;
+  /** Authored payload shown to the assistant, separately from the startup input schema. */
+  readonly inputExample?: JsonValue;
   /** When declared, the dispatcher refuses a handler result that does not conform. */
   readonly result?: AdminSurfaceActionSchema;
 }

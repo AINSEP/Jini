@@ -88,6 +88,8 @@ export function createPostPreviewAgentToolCatalog({ fetchPublishedPageToolId, fe
   name: "content_post_preview",
   description: `Renders a post or page by id (or slug; postId is a legacy alias) — including a draft, or edits you haven't saved — through its theme template. Preview a draft by entry ID. Use available browser widths for actual visual checks and report those widths. A public-route screenshot checks only the page served at that address. Use before publishing to check a draft, or to try a different template. Changes nothing. For a published page as visitors get it, use ${fetchPublishedPageToolId} (local) or ${fetchLiveUrlToolId} (live). Returns postId, title, status, templateChoice, availableTemplates, bodyBytes, truncated and body, or matches with offsets/snippets and matchCount when find is supplied. Set a saved template with content_post_update's template field using one of availableTemplates. Pass textOnly for text without markup. Refuses an unknown id/slug, invalid options, or a template preview when no theme is active.`,
   sideEffects: "none" as const, authorization: { permission: "content.read" },
+  inputExample: { id: "example-draft", textOnly: true },
+  usageNotes: "Use the actual draft or page ID listed by the host's content read tool.",
   inputSchema: { type: "object", additionalProperties: false, anyOf: [{ required: ["id"] }, { required: ["postId"] }], properties: {
     id: { type: "string", minLength: 1, description: "Post/page id or slug, any status except Trash. Takes precedence over postId." },
     postId: { type: "string", minLength: 1, description: "Legacy alias for id. Prefer id." },

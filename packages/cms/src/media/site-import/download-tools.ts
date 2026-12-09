@@ -183,6 +183,8 @@ const SAVE_ID = 'download.save';
 const SAVE_DESCRIPTOR: ToolRegistration['descriptor'] = {
   id: SAVE_ID, readOnly: false, sideEffects: 'mutates-durable-state',
   description: 'Save a captured browser download, URL or host blob to an approved destination.',
+  inputExample: { source: { kind: 'browser', downloadId: 'example-capture' }, target: { kind: 'library', destinationId: 'example-library' } },
+  usageNotes: 'Use a browser capture ID from the current session and a destination ID from download.destinations.',
   inputSchema: { type: 'object', required: ['source', 'target'], additionalProperties: false, properties: {
     name: str, source: { type: 'object', required: ['kind'], additionalProperties: false, properties: {
       kind: { enum: ['url', 'browser', 'blob'] }, url: str, downloadId: str, blobId: str,
@@ -273,9 +275,11 @@ export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRe
 
   return [
     { policy: ports.policy, descriptor: { id: 'download.destinations', description: 'List allowed download destinations.', readOnly: true, sideEffects: 'none',
+      inputExample: {},
       inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     handler: ctx => ports.listDestinations(owner(ctx)) },
     { policy: ports.policy, descriptor: { id: 'download.get', description: 'Read one saved download receipt.', readOnly: true, sideEffects: 'none',
+      inputExample: { id: 'example-receipt' }, usageNotes: 'Use the receipt ID returned by download.save.',
       inputSchema: { type: 'object', properties: { id: str }, required: ['id'], additionalProperties: false } },
     handler: ctx => ports.getReceipt({ ...owner(ctx), id: text(record(ctx.input, 'Download input').id, 'id') }) },
     { policy: ports.policy, descriptor: SAVE_DESCRIPTOR, handler: save },

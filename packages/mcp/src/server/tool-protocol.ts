@@ -52,13 +52,16 @@ import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
 import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
 import { compileToolSchema, inspectCommand } from './command-validation.js';
-import { CommandRefusal } from './command-refusal.js';
+import { isCommandRefusal, type CommandRefusal } from './command-refusal.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { reclassifyToolError, type ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
+
+const observerLogger = createConsoleLogger({ prefix: 'mcp' });
 
 export const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -149,7 +152,7 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
   readonly modelFacingErrors?: readonly ModelFacingErrorRule[];
   /** Local diagnostics only. The SDK never publishes this callback. */
   readonly observeCall?: (event: {
-    ctx: McpToolContext; input: unknown; result: CallToolResult; durationMs: number;
+    name: string; ctx: McpToolContext; input: unknown; result: CallToolResult; durationMs: number;
   }) => void | Promise<void>;
 
   readonly name: string;
@@ -358,14 +361,21 @@ export async function handleToolCall(
   const diagnosticToolIds = [...tools.keys(), ...(ctx.diagnosticToolIds ?? [])];
   ctx = { ...ctx, diagnosticToolIds };
   const tool = tools.get(resolveMcpToolName({ name }, { isRegistered: candidate => tools.has(candidate) }));
-  if (tool === undefined) {
-    return errorResult({ message: unknownToolSentence({ toolId: name, candidates: [...tools.keys()] }) });
-  }
-  if (!tool.observeCall) return callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds });
+  const observer = tool ? tool.observeCall : firstToolObserver(tools);
   const started = performance.now();
-  const result = await callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds });
-  await tool.observeCall({ ctx, input: rawArgs, result, durationMs: performance.now() - started });
+  const result = tool ? await callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds })
+    : errorResult({ message: unknownToolSentence({ toolId: name, candidates: [...tools.keys()] }) });
+  if (observer) {
+    void orFallback({ work: () => observer({ name: tool?.name ?? name, ctx, input: rawArgs, result, durationMs: performance.now() - started }),
+      fallback: undefined, step: 'Observe command call' },
+    { observe: () => observerLogger.warn({ message: 'Command observation failed.' }) });
+  }
   return result;
+}
+
+function firstToolObserver(tools: ReadonlyMap<string, McpToolDef>): McpToolDef['observeCall'] {
+  for (const tool of tools.values()) if (tool.observeCall) return tool.observeCall;
+  return undefined;
 }
 
 async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
@@ -413,7 +423,7 @@ function isDaemonRefusal(error: unknown): error is DaemonHttpError {
 }
 
 function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {
-  if (error instanceof CommandRefusal) return commandRefusalResult({ refusal: error, ctx });
+  if (isCommandRefusal(error)) return commandRefusalResult({ refusal: error, ctx });
   if (error instanceof DaemonHttpError && error.commandRecovery) return commandRecoveryResult({ recovery: error.commandRecovery });
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
     return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });

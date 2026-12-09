@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { ToolExecutionContext } from '@jini-ai/core';
+import { expectCommandConformance } from '../../../__tests__/command-conformance.js';
 import { createDownloadToolRegistrations, type DownloadBindings, type DownloadTarget } from '../download-tools.js';
 
 const ctx = (target: DownloadTarget = { kind: 'folder', destinationId: 'dest' }): ToolExecutionContext => ({
@@ -33,9 +34,16 @@ function fixture({ onlyScope, allowedMime = ['image/png'], body = Uint8Array.of(
     },
     ...(http ? { http } : {}), onSaved: refresh,
   };
-  const handler = createDownloadToolRegistrations(bindings).find(tool => tool.descriptor.id === 'download.save')!.handler;
-  return { handler, confirm, publish, refresh, transfer, contentScan, setRevision: () => { revision = '2'; }, setMime: (value: string) => { mime = value; } };
+  const registrations = createDownloadToolRegistrations(bindings);
+  const handler = registrations.find(tool => tool.descriptor.id === 'download.save')!.handler;
+  return { registrations, handler, confirm, publish, refresh, transfer, contentScan, setRevision: () => { revision = '2'; }, setMime: (value: string) => { mime = value; } };
 }
+
+it('publishes a validated authored example for every download command', () => {
+  const { registrations } = fixture();
+  expect(registrations.map(({ descriptor }) => descriptor.id)).toEqual(['download.destinations', 'download.get', 'download.save']);
+  expectCommandConformance(registrations);
+});
 
 it('uses only the host-supplied stream to save a URL after confirmation', async () => {
   const sent = vi.fn();

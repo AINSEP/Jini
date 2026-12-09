@@ -9,6 +9,41 @@ function mount({ host }: CommandSurfaceFixture) {
 }
 
 describe('assertCommandSurface', () => {
+  it('runs the generated in-process fixture when no subject is supplied', async () => {
+    await expect(assertCommandSurface()).resolves.toBeUndefined();
+  });
+
+  it('checks the canonical startup list of an actual app surface without requiring fixture commands', async () => {
+    const surface = createCommandSurface({ commands: [
+      { id: 'inventory.count', description: 'Count visible inventory', input: { type: 'object' }, example: {} },
+    ], dispatch: () => assertNeverDispatched() });
+    const mounted = { tools: surface.tools, listTools() { return { tools: this.tools }; }, call: surface.call };
+    await expect(assertCommandSurface(surface)).resolves.toBeUndefined();
+    await expect(assertCommandSurface(mounted)).resolves.toBeUndefined();
+  });
+
+  it('exercises the fixture with the app context rather than a built-in principal shape', async () => {
+    const context = { org: { id: 'org-1' }, flags: new Set(['allow-read']) };
+    const fixture = createCommandSurfaceFixture({ context });
+    expect(fixture.context).toBe(context);
+    await expect(assertCommandSurface(({ host }) => {
+      const surface = createCommandSurface(host);
+      return { listTools: () => surface.tools, call: surface.call };
+    }, { fixture })).resolves.toBeUndefined();
+    expect(fixture.dispatches.map(call => call.context)).toEqual([context, context, context, context]);
+    expect(fixture.dispatches.every(call => call.context === context)).toBe(true);
+  });
+
+  it('refuses an extra startup tool even when every canonical name is present', async () => {
+    await expect(assertCommandSurface(fixture => {
+      const mounted = mount(fixture);
+      return { ...mounted, listTools: () => {
+        const { tools } = mounted.listTools();
+        return [...tools, { name: 'invoke' }];
+      } };
+    })).rejects.toThrow(/canonical|unexpected/i);
+  });
+
   it('checks an in-process surface with observable dispatches', async () => {
     const fixture = createCommandSurfaceFixture();
     await expect(assertCommandSurface(createCommandSurface(fixture.host), { fixture })).resolves.toBeUndefined();
@@ -17,7 +52,7 @@ describe('assertCommandSurface', () => {
     ]);
   });
 
-  it('checks pre-mounted surfaces without observing their dispatches', async () => {
+  it('checks the startup contract of a pre-mounted surface without observing dispatches', async () => {
     const fixture = createCommandSurfaceFixture();
     await expect(assertCommandSurface(createCommandSurface(fixture.host))).resolves.toBeUndefined();
   });
@@ -112,3 +147,7 @@ describe('assertCommandSurface', () => {
     })).rejects.toThrow(/partial batch/i);
   });
 });
+
+function assertNeverDispatched(): never {
+  throw new Error('Canonical-only assertions must not dispatch an application command.');
+}

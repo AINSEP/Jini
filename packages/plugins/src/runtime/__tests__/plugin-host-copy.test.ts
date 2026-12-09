@@ -55,6 +55,15 @@ test("site plugin install publishes an example satisfying the shared ZIP-source 
   assert.deepEqual(compileCommandValidator({ id: install!.name, inputSchema: install!.inputSchema, inputExample: example }, { generateExample: false }).validate(example), []);
 });
 
+test("plugin-management commands publish examples without synthesizing plugin IDs", () => {
+  const catalog = createPluginAgentToolCatalog({ copy });
+  assert.deepEqual(catalog.map(tool => tool.name), ['plugins_list', 'plugins_set_enabled', 'plugins_uninstall']);
+  for (const { name: id, inputSchema, inputExample } of catalog) {
+    const command = compileCommandValidator({ id, inputSchema, ...(inputExample === undefined ? {} : { inputExample }) }, { generateExample: false });
+    assert.deepEqual(command.validate(command.descriptor.inputExample), [], id);
+  }
+});
+
 test("messages carry the host's product name and keep their old call shapes", () => {
   const messages = createPluginToolMessages({ copy });
   assert.match(messages.familyRequired, /\(a \.acme-plugin site plugin, .* Acme has two /);

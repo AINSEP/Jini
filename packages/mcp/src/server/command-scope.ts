@@ -45,31 +45,42 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
     return { ...publicDescriptor(bound), ...descriptor, ...(bound.readOnly === false ? { readOnly: false } : {}) };
   }
   async function search({ query }: { query: string }, { limit = 10 } = {}): Promise<Hits> {
-    // Rank before projecting. Ask for the whole candidate set so denied high-ranked rows cannot
-    // consume the visible limit. Search text, vendor metadata and injected descriptions stay private.
-    const options = { limit: snapshot.byId.size };
-    const candidates = await (host.catalog ?? snapshot.index).search({ query }, options);
-    const hits = await Promise.all((candidates ?? []).map(async ({ id, score, source }) => {
+    // Rank before projecting so denied high-ranked rows cannot consume the visible limit.
+    // Search text, vendor metadata and injected descriptions stay private.
+    return collectRankedHits({ catalog: host.catalog ?? snapshot.index, query, limit, project: async ({ id, score, source }) => {
       const entry = await allowed(id);
       const indexed = snapshot.index.describe({ id });
       if (!entry || !indexed) return undefined;
       const { description = id, readOnly } = entry.availability.descriptor;
       return { id, description, score, source, inputSignature: indexed.inputSignature,
         ...(readOnly === undefined ? {} : { readOnly }) };
-    }));
-    return uniqueHits(hits, limit);
+    } });
   }
   return { allowed, admission, describe, search };
 }
 
-function uniqueHits(hits: readonly (Hits[number] | undefined)[], limit: number): Hits {
+async function collectRankedHits({ catalog, query, limit, project }: {
+  catalog: ToolCatalogBinding; query: string; limit: number; project: (hit: Hits[number]) => Promise<Hits[number] | undefined>;
+}): Promise<Hits> {
   const seen = new Set<string>();
-  const result = [];
-  for (const hit of hits) {
-    if (!hit || seen.has(hit.id)) continue;
-    seen.add(hit.id);
-    result.push(hit);
-    if (result.length >= limit) break;
+  const result: Hits[number][] = [];
+  // Catalogs accept a ranked limit, not a cursor. Grow the prefix only when admission leaves space.
+  for (let width = limit; ; width *= 2) {
+    const page = await catalog.search({ query }, { limit: width }) ?? [];
+    if (await appendVisibleHits({ page, seen, result, limit, project }) || page.length < width) return result;
   }
-  return result;
+}
+
+async function appendVisibleHits({ page, seen, result, limit, project }: {
+  page: Hits; seen: Set<string>; result: Hits[number][]; limit: number;
+  project: (hit: Hits[number]) => Promise<Hits[number] | undefined>;
+}): Promise<boolean> {
+  for (const candidate of page) {
+    if (seen.has(candidate.id)) continue;
+    seen.add(candidate.id);
+    const hit = await project(candidate);
+    if (hit) result.push(hit);
+    if (result.length >= limit) return true;
+  }
+  return false;
 }

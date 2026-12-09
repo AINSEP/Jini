@@ -2,13 +2,9 @@ import assert from 'node:assert/strict';
 import { readCommandInputRecovery } from '@jini-ai/core';
 import { META_TOOLS, scriptedCall } from './server/command-meta.js';
 import { CommandRefusal } from './server/command-refusal.js';
-import type { CommandSurfaceHost } from './server/command-surface.js';
+import { createCommandSurface, type CommandSurfaceHost } from './server/command-surface.js';
 
 type Awaitable<T> = T | Promise<T>;
-
-export interface CommandSurfaceFixtureContext {
-  readonly principalId: string;
-}
 
 export interface CommandSurfaceFixtureRequest {
   readonly name: string;
@@ -22,27 +18,27 @@ export interface CommandSurfaceFixtureResult {
 }
 
 type FixtureTool = { readonly name: string };
-type FixtureCall = (
-  request: CommandSurfaceFixtureRequest, options: { readonly context: CommandSurfaceFixtureContext },
+type FixtureCall<Ctx> = (
+  request: CommandSurfaceFixtureRequest, options: { readonly context: Ctx },
 ) => Awaitable<CommandSurfaceFixtureResult>;
 
-export interface CommandSurfaceUnderTest {
+export interface CommandSurfaceUnderTest<Ctx = undefined> {
   readonly tools: readonly FixtureTool[];
-  readonly call: FixtureCall;
+  readonly call: FixtureCall<Ctx>;
 }
 
-export interface CommandSurfaceFixtureMount {
+export interface CommandSurfaceFixtureMount<Ctx = undefined> {
   readonly listTools: () => Awaitable<readonly FixtureTool[] | { readonly tools: readonly FixtureTool[] }>;
-  readonly call: FixtureCall;
+  readonly call: FixtureCall<Ctx>;
 }
 
-export type MountCommandSurfaceFixture = (fixture: CommandSurfaceFixture) => Awaitable<CommandSurfaceFixtureMount>;
-type Dispatch = Parameters<CommandSurfaceHost<CommandSurfaceFixtureContext>['dispatch']>[0];
+export type MountCommandSurfaceFixture<Ctx = undefined> = (fixture: CommandSurfaceFixture<Ctx>) => Awaitable<CommandSurfaceFixtureMount<Ctx>>;
+type Dispatch<Ctx> = Parameters<CommandSurfaceHost<Ctx>['dispatch']>[0];
 
-export interface CommandSurfaceFixture {
-  readonly host: CommandSurfaceHost<CommandSurfaceFixtureContext>;
-  readonly context: CommandSurfaceFixtureContext;
-  readonly dispatches: readonly Dispatch[];
+export interface CommandSurfaceFixture<Ctx = undefined> {
+  readonly host: CommandSurfaceHost<Ctx>;
+  readonly context: Ctx;
+  readonly dispatches: readonly Dispatch<Ctx>[];
 }
 
 const READ = 'fixture.read';
@@ -82,13 +78,18 @@ function batchResults() {
 }
 
 /** Create isolated fixture commands, an adapter, and its per-fixture dispatch log. */
-export function createCommandSurfaceFixture(): CommandSurfaceFixture {
-  const dispatches: Dispatch[] = [];
+export function createCommandSurfaceFixture(): CommandSurfaceFixture;
+export function createCommandSurfaceFixture<Ctx>(required: { readonly context: Ctx }): CommandSurfaceFixture<Ctx>;
+export function createCommandSurfaceFixture<Ctx>(required?: { readonly context: Ctx }): CommandSurfaceFixture | CommandSurfaceFixture<Ctx> {
+  return required === undefined ? createFixture(undefined) : createFixture(required.context);
+}
+
+function createFixture<Ctx>(context: Ctx): CommandSurfaceFixture<Ctx> {
+  const dispatches: Dispatch<Ctx>[] = [];
   const commands = fixtureCommands();
-  const context = { principalId: 'fixture-caller' };
   return { context, dispatches, host: {
     commands,
-    admit: ({ toolId, context: caller }) => ![DENIED, HIDDEN].includes(toolId) && caller.principalId === context.principalId,
+    admit: ({ toolId, context: supplied }) => ![DENIED, HIDDEN].includes(toolId) && Object.is(supplied, context),
     dispatch(call) {
       dispatches.push(call);
       if (call.toolId === REFUSAL) throw new CommandRefusal({
@@ -182,8 +183,9 @@ function assertRecovery(result: CommandSurfaceFixtureResult) {
   return command.inputExample;
 }
 
-function assertDispatches(fixture: CommandSurfaceFixture | undefined, start: number, expected: string[]) {
-  if (fixture === undefined) return;
+type DispatchLog = { readonly dispatches: readonly { readonly toolId: string }[] };
+
+function assertDispatches(fixture: DispatchLog, start: number, expected: string[]) {
   assert.deepEqual(fixture.dispatches.slice(start).map(({ toolId }) => toolId), expected,
     'Fixture host dispatches must match admitted, valid calls only.');
 }
@@ -192,7 +194,7 @@ function readonlyCall(toolId: string, input: Record<string, unknown>) {
   return { ...scriptedCall(toolId, input), name: META_TOOLS.executeReadonly };
 }
 
-async function assertRead(call: Invoke, observed: CommandSurfaceFixture | undefined, start: number) {
+async function assertRead(call: Invoke, observed: DispatchLog, start: number) {
   const invalid = await call(scriptedCall(READ, { limit: 'wrong', unexpected: true }));
   const example = assertRecovery(invalid);
   assertDispatches(observed, start, []);
@@ -232,39 +234,62 @@ async function assertExecution(call: Invoke) {
   assert.deepEqual(evidence.results, batchResults(), 'Fixture partial batch must preserve per-item evidence.');
 }
 
-async function checkFixture(
-  mount: CommandSurfaceFixtureMount, fixture: CommandSurfaceFixture, observed?: CommandSurfaceFixture,
-) {
-  const { context } = fixture;
+async function assertCanonicalTools(mount: Pick<CommandSurfaceFixtureMount, 'listTools'>) {
   const listed = await mount.listTools();
   const names = ('tools' in listed ? listed.tools : listed).map(({ name }) => name);
-  for (const name of Object.values(META_TOOLS)) assert.ok(names.includes(name), `Command surface must list ${name}.`);
-  assert.ok(!names.includes(READ), 'Fixture command schemas must not be in the startup tool list.');
+  assert.deepEqual(names.sort(), Object.values(META_TOOLS).sort(), 'The startup list must contain only the canonical meta tools.');
+}
+
+async function checkFixture<Ctx>(mount: CommandSurfaceFixtureMount<Ctx>, fixture: CommandSurfaceFixture<Ctx>) {
+  await assertCanonicalTools(mount);
+  const { context } = fixture;
   const call: Invoke = request => mount.call(request, { context });
-  const start = observed?.dispatches.length ?? 0;
+  const start = fixture.dispatches.length;
   await assertSearch(call);
-  await assertRead(call, observed, start);
+  await assertRead(call, fixture, start);
   // Keep describe after the first execute to catch mounts that require a discovery round trip.
   await assertDescribe(call);
   await assertExecution(call);
-  assertDispatches(observed, start, [READ, WRITE, REFUSAL, BATCH]);
+  assertDispatches(fixture, start, [READ, WRITE, REFUSAL, BATCH]);
+}
+
+type AppSurface<Ctx> = CommandSurfaceUnderTest<Ctx> | CommandSurfaceFixtureMount<Ctx>;
+type FixtureOptions<Ctx> = { readonly fixture: CommandSurfaceFixture<Ctx> };
+
+function asMount<Ctx>(surface: AppSurface<Ctx>): CommandSurfaceFixtureMount<Ctx> {
+  return 'listTools' in surface ? surface : {
+    listTools: () => surface.tools, call: (request, ctx) => surface.call(request, ctx),
+  };
+}
+
+async function checkDefaultFixture(factory?: MountCommandSurfaceFixture) {
+  const fixture = createCommandSurfaceFixture();
+  const mount = factory === undefined ? asMount(createCommandSurface(fixture.host)) : await factory(fixture);
+  await checkFixture(mount, fixture);
 }
 
 /**
- * Assert the standard command behavior against an in-process surface or a mounted transport.
- * Configure a pre-mounted surface with `createCommandSurfaceFixture().host`. Pass the same
- * fixture in `options` to also check exact dispatch counts. A mount factory is given an isolated
- * fixture and must wire its host, so dispatch counts are checked automatically.
+ * Assert that an application surface or mount lists only the canonical meta tools.
+ * With a fixture, also check the full command behavior and exact dispatch counts.
+ * With no arguments, use an isolated in-process fixture. A factory receives an isolated
+ * fixture unless the caller supplies one, and must mount the given host.
  */
-export async function assertCommandSurface(
-  surfaceOrMount: CommandSurfaceUnderTest | MountCommandSurfaceFixture,
-  options: { readonly fixture?: CommandSurfaceFixture } = {},
+export function assertCommandSurface(): Promise<void>;
+export function assertCommandSurface(subject: MountCommandSurfaceFixture): Promise<void>;
+export function assertCommandSurface<Ctx>(subject: AppSurface<Ctx>): Promise<void>;
+export function assertCommandSurface<Ctx>(subject: MountCommandSurfaceFixture<NoInfer<Ctx>>, options: FixtureOptions<Ctx>): Promise<void>;
+export function assertCommandSurface<Ctx>(subject: AppSurface<NoInfer<Ctx>>, options: FixtureOptions<Ctx>): Promise<void>;
+export async function assertCommandSurface<Ctx>(
+  ...args: [] | [AppSurface<Ctx> | MountCommandSurfaceFixture] |
+    [AppSurface<Ctx> | MountCommandSurfaceFixture<Ctx>, FixtureOptions<Ctx>]
 ): Promise<void> {
-  const fixture = options.fixture ?? createCommandSurfaceFixture();
-  if (typeof surfaceOrMount === 'function') {
-    await checkFixture(await surfaceOrMount(fixture), fixture, fixture);
-  } else {
-    await checkFixture({ listTools: () => surfaceOrMount.tools, call: (request, ctx) => surfaceOrMount.call(request, ctx) },
-      fixture, options.fixture);
+  if (args.length === 0) return checkDefaultFixture();
+  if (args.length === 1) {
+    const [subject] = args;
+    if (typeof subject === 'function') return checkDefaultFixture(subject);
+    return assertCanonicalTools(asMount(subject));
   }
+  const [subject, { fixture }] = args;
+  const mount = typeof subject === 'function' ? await subject(fixture) : asMount(subject);
+  return checkFixture(mount, fixture);
 }

@@ -25,16 +25,21 @@ it("catalog preserves ordered IDs and uses the supplied authoring vocabulary and
 });
 
 it.each([
-  { postIdExample: undefined, postIdSchema: { type: "string", format: "uuid" }, expected: "00000000-0000-4000-8000-000000000000" },
-  { postIdExample: "invalid-id", postIdSchema: { type: "string", format: "uuid" }, expected: "00000000-0000-4000-8000-000000000000" },
+  { postIdExample: undefined, postIdSchema: { type: "string" }, expected: undefined },
+  { postIdExample: undefined, postIdSchema: { type: "string", format: "uuid" }, expected: undefined },
+  { postIdExample: "invalid-id", postIdSchema: { type: "string", format: "uuid" }, expected: undefined },
   { postIdExample: "invalid-id", postIdSchema: { type: "string", pattern: "^host-", examples: [123, "invalid-id", "host-schema"] }, expected: "host-schema" },
   { postIdExample: "host-hint", postIdSchema: { type: "string", pattern: "^host-", examples: ["host-schema"] }, expected: "host-hint" },
   { postIdExample: undefined, postIdSchema: { type: "string", examples: ["host-schema"] }, expected: "host-schema" },
-])("picks $expected from the hint, schema examples, or fallback", ({ postIdExample, postIdSchema, expected }) => {
+])("publishes only the host-approved $expected for schema $postIdSchema", ({ postIdExample, postIdSchema, expected }) => {
   const catalog = createPostAgentToolCatalog({ editGuidance: "Edit by ID", featuredImageSchema: { description: "Asset" },
     postIdSchema, ...(postIdExample === undefined ? {} : { postIdExample }), tiptapDocSchema: { description: "Document" },
     copy: { contentPostRead: "articles.inspect", navigate: "browser.go", menuRead: "nav.read", updateMenuTree: "nav.write", fetchPublishedPage: "page.fetch", postPreview: "article.preview", trashRestoreItem: "trash.restore" } });
   const update = catalog.find(tool => tool.name === "content_post_update")!;
+  if (expected === undefined) {
+    expect(update.inputExample).toBeUndefined();
+    return;
+  }
   expect(update.inputExample).toMatchObject({ id: expected, expectedVersion: 1 });
   expect(compileCommandValidator({ id: update.name, inputSchema: update.inputSchema, inputExample: update.inputExample! }, { generateExample: false }).validate(update.inputExample)).toEqual([]);
 });

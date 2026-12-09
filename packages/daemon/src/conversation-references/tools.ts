@@ -57,10 +57,13 @@ export function buildConversationReferenceTools(ports: ConversationReferenceTool
   return [
     { descriptor: { id: 'chat_references_list', readOnly: true, sideEffects: 'none',
       description: 'List sources the user selected for this conversation. Carry grantId and reference together when citing a source in a review card.',
+      inputExample: {},
       inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     policy, handler: (call, _optional = {}) => invoke({ ports, call, resolve: false }) },
     { descriptor: { id: 'chat_reference_resolve', readOnly: true, sideEffects: 'none',
       description: 'Read one selected Library file, source note or generated draft in this conversation. Unavailable means the user must select or share the source again.',
+      inputExample: { grantId: 'example-grant', reference: { kind: 'library-file', id: 'example-file', revision: 'example-revision' } },
+      usageNotes: 'Copy the grantId and the entire reference from the same entry returned by chat_references_list.',
       inputSchema: { type: 'object', required: ['grantId', 'reference'], additionalProperties: false,
         properties: { grantId: { type: 'string', minLength: 1 }, reference: referenceSchema } } },
     policy, handler: (call, _optional = {}) => invoke({ ports, call, resolve: true }) },

@@ -11,7 +11,8 @@
  * surface can reach. Containment on disk (symlinks) is the lifecycle's job (`readTrustedPluginFile`);
  * this file only guarantees the declared strings cannot name anything outside the package root.
  */
-import { checkAdminSurfaceActionSchema, type AdminSurfaceActionSchema } from './action-schema.js';
+import type { JsonValue } from '@jini-ai/core/primitives';
+import { checkAdminSurfaceActionSchema, validateAdminSurfaceActionValue, type AdminSurfaceActionSchema } from './action-schema.js';
 import { parseAdminSurfaceCapabilityDeclarations, type AdminSurfaceCapabilityDeclarations } from './capability-declarations.js';
 
 /** The CSP directives a descriptor may extend. Everything else stays at the strict default. */
@@ -196,12 +197,23 @@ function parseAction(action: unknown, at: string): Parsed<AdminSurfaceAction> {
   if (!isId(action.name)) return `${at}.name must be a lowercase hyphenated id`;
   const effect = action.effect === undefined ? 'write' : action.effect;
   if (effect !== 'read' && effect !== 'write' && effect !== 'destructive') return `${at}.effect must be read, write or destructive`;
-  const input = checkAdminSurfaceActionSchema({ schema: action.input });
-  if (input !== null) return `${at}.input ${input}`;
-  if (action.result === undefined) return { name: action.name, effect, input: action.input as AdminSurfaceActionSchema };
+  const error = checkAdminSurfaceActionSchema({ schema: action.input });
+  if (error !== null) return `${at}.input ${error}`;
+  const input = action.input as AdminSurfaceActionSchema;
+  const contract = { name: action.name, effect, input } as const;
+  return parseActionMetadata(action, contract, at);
+}
+
+function parseActionMetadata(action: Entry, contract: AdminSurfaceAction, at: string): Parsed<AdminSurfaceAction> {
+  const { inputExample } = action;
+  if (inputExample !== undefined && validateAdminSurfaceActionValue({ schema: contract.input, value: inputExample }) !== null) {
+    return `${at}.inputExample must satisfy the input schema`;
+  }
+  const parsed = { ...contract, ...(inputExample === undefined ? {} : { inputExample: inputExample as JsonValue }) };
+  if (action.result === undefined) return parsed;
   const result = checkAdminSurfaceActionSchema({ schema: action.result });
   if (result !== null) return `${at}.result ${result}`;
-  return { name: action.name, effect, input: action.input as AdminSurfaceActionSchema, result: action.result as AdminSurfaceActionSchema };
+  return { ...parsed, result: action.result as AdminSurfaceActionSchema };
 }
 
 function parseCsp(value: unknown, at: string): Parsed<AdminSurfaceDescriptor['csp']> {

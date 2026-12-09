@@ -28,7 +28,7 @@ function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
   const descriptor = orFallbackSync({
     work: () => descriptorOf(original, schema), fallback: undefined, step: 'Read command input schema',
   });
-  if (descriptor && descriptor.inputSchema != null) return inspectCommand(descriptor, { generationPolicy: 'safe' });
+  if (descriptor && descriptor.inputSchema != null) return inspectCommand(descriptor);
   const { id, description, readOnly } = original;
   return inspectCommand({ id, description, ...(readOnly === undefined ? {} : { readOnly }),
     unavailableReason: `Command "${id}" is unavailable because its input schema could not be read.` });
@@ -45,14 +45,25 @@ function indexedRow({ original, descriptor }: { original: SurfaceCommand; descri
 function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSchema, report: (id: string, reason: string) => void) {
   const byId = new Map<string, { original: SurfaceCommand; availability: ReturnType<typeof inspectCommand> }>();
   const enricher = createSearchEnricher({ marker: '\n[search vocabulary]\n', keywords: {}, questions: {} });
-  const rows = commands.filter(isPublicCommand).map(original => {
-    if (byId.has(original.id)) throw new Error(`Duplicate command ${original.id}.`);
-    const availability = prepareCommand(original, schema);
-    if ('reason' in availability) report(original.id, availability.reason);
-    byId.set(original.id, { original, availability });
-    return indexedRow({ original, descriptor: availability.descriptor }, enricher);
+  const rows = commands.flatMap(original => {
+    const { id } = original;
+    if (byId.has(id)) throw new SnapshotCommandError(id, `Duplicate command ${id}.`);
+    try {
+      if (!isPublicCommand(original)) return [];
+      const availability = prepareCommand(original, schema);
+      byId.set(id, { original, availability });
+      return [indexedRow({ original, descriptor: availability.descriptor }, enricher)];
+    } catch (cause) {
+      throw new SnapshotCommandError(id, `Could not prepare command ${id}.`, { cause });
+    }
   });
-  return { byId, index: createMemoryCatalog(rows) };
+  const index = createMemoryCatalog(rows);
+  for (const [id, { availability }] of byId) if ('reason' in availability) report(id, availability.reason);
+  return { byId, index };
+}
+
+class SnapshotCommandError extends Error {
+  constructor(readonly commandId: string, message: string, options?: ErrorOptions) { super(message, options); }
 }
 
 function isPublicCommand(command: SurfaceCommand): boolean {
@@ -69,23 +80,61 @@ export function commandSnapshots(source: Source, schema: CommandSchema, report: 
     const snapshot = prepare(source);
     return () => snapshot;
   }
-  let cached: { revision: string | number; snapshot: PreparedSnapshot } | undefined;
-  const get = () => {
-    const next = typeof source === 'function' ? readFunction(source) : readRegistry(source);
-    if (cached?.revision !== next.revision) cached = { revision: next.revision, snapshot: prepare(next.list()) };
-    return cached!.snapshot;
-  };
-  function readRegistry(registry: Exclude<LiveCommands, Function>) {
-    const revision = typeof registry.revision === 'function' ? registry.revision() : registry.revision ?? toolRegistryRevision({ registry });
-    if (revision === undefined) throw new Error('Live commands require a registry revision.');
-    return { revision, list: () => registry.list({}) };
-  }
-  // Validate and index the initial revision before advertising the surface.
-  get();
-  return get;
+  return liveSnapshots({ source, prepare, report });
 }
 
-function readFunction(source: Extract<LiveCommands, Function>) {
-  const { revision, commands } = source();
-  return { revision, list: () => commands };
+function liveSnapshots({ source, prepare, report }: {
+  source: LiveCommands; prepare: (commands: readonly SurfaceCommand[]) => PreparedSnapshot;
+  report: (id: string, reason: string) => void;
+}) {
+  // Validate and index the initial revision before advertising the surface.
+  const first = readRevision(source);
+  let cached = prepare(first.list());
+  let accepted = first.revision;
+  let attempted = first.revision;
+  let unreadable = false;
+  return () => {
+    const next = orFallbackSync({ work: () => readRevision(source), fallback: undefined, step: 'Read live command registry revision' });
+    if (!next) {
+      if (!unreadable) report('registry', 'Could not read the command registry revision. Keeping the last good commands.');
+      unreadable = true;
+      return cached;
+    }
+    unreadable = false;
+    if (Object.is(next.revision, attempted)) return cached;
+    attempted = next.revision;
+    if (Object.is(next.revision, accepted)) return cached;
+    const prepared = orFallbackSync({ work: () => prepare(next.list()), fallback: undefined, step: 'Prepare live command registry revision' },
+      { observe: ({ error }) => reportRejectedSnapshot(error, report) });
+    if (prepared) {
+      accepted = next.revision;
+      cached = prepared;
+    }
+    return cached;
+  };
+}
+
+function reportRejectedSnapshot(error: unknown, report: (id: string, reason: string) => void): void {
+  if (error instanceof SnapshotCommandError) {
+    report(error.commandId, `${error.message} Keeping the last good commands.`);
+  } else {
+    report('registry', 'Could not prepare the command registry revision. Keeping the last good commands.');
+  }
+}
+
+function readRevision(source: LiveCommands) {
+  if (typeof source === 'function') {
+    const { revision, commands } = source();
+    return { revision: requireRevision(revision), list: () => commands };
+  }
+  return { revision: requireRevision(registryRevision(source)), list: () => source.list({}) };
+}
+
+function requireRevision(revision: string | number | undefined): string | number {
+  if (revision === undefined) throw new Error('Live commands require a registry revision.');
+  return revision;
+}
+
+function registryRevision(registry: Exclude<LiveCommands, Function>) {
+  return typeof registry.revision === 'function' ? registry.revision() : registry.revision ?? toolRegistryRevision({ registry });
 }
