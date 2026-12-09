@@ -3,7 +3,7 @@ import { createTransactionalInMemoryIdentityRepos } from "../repo.memory-transac
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { authorize } from "../authorize.js";
+import { authorize } from "../../core/authorize.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";
 import {
   InMemoryPolicyPermissionRepo,

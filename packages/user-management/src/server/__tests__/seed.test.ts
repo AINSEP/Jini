@@ -6,7 +6,7 @@ import { test } from "vitest";
 /** Supplied explicitly because `SeedIdentityInput.ownerPassword` has no library default. */
 const SEED_OWNER_PASSWORD = "seed-owner-pw";
 
-import { authorize } from "../authorize.js";
+import { authorize } from "../../core/authorize.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";
 import { createPermissionMigrationRegistry, migrateDeprecatedPermissionGrants } from "../permission-migrations.js";
 // Side-effect import: registers the real BASE_CATALOG + the real integration.manage ->

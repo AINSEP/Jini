@@ -1,7 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import { fromJSONSchema } from 'zod';
+import { fromJSONSchema, z } from 'zod';
+import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 import { createSavedCharts, createSavedChartToolRegistrations, type ChartStore, type SavedChart } from '../src/core/saved-charts.js';
-import { chartSpecSchema } from '../../ui/src/features/charts/contract.js';
+
+// Keep the fixture parser transparent so the snapshot test measures the service's detachment.
+const fixtureChart = z.custom<ChartSpec>(raw => raw !== null && typeof raw === 'object' && 'kind' in raw && raw.kind === 'bar');
 
 function fixture() {
   const rows = new Map<string, SavedChart>();
@@ -30,7 +33,7 @@ function fixture() {
       return update;
     },
   };
-  return createSavedCharts({ store, parseChart: raw => chartSpecSchema.parse(raw), mintId: () => String(next++), now: () => '2026-12-08' });
+  return createSavedCharts({ store, parseChart: raw => fixtureChart.parse(raw), mintId: () => String(next++), now: () => '2026-12-08' });
 }
 
 it('saves an exact detached snapshot and disallows cross-scope reads and stale writes', async () => {

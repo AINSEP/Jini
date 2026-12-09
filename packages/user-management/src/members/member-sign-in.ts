@@ -3,7 +3,7 @@ import type { MemberSignInInput, MemberSignInResult, MembersWriteServiceDeps } f
 import { MemberAuthError, MemberConflictError, MemberValidationError, type MagicLinkTokenRecord, type MemberRecord } from "./types.js";
 import { issueMemberSession, memberPasswordHasher } from "./member-credentials.js";
 import { IdentityForbiddenError } from "../core/errors.js";
-import { authorize, type AuthorizeDeps } from "../server/authorize.js";
+import { authorize, type AuthorizeDeps } from "../core/authorize.js";
 import { validatePasswordPolicy } from "../server/password-policy.js";
 import { consumeMemberChallenge, INVALID_SIGN_IN_CREDENTIAL } from "./member-challenge.js";
 import { assertValidEmail } from "./member-validation.js";

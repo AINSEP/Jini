@@ -52,6 +52,7 @@ test('jini-agent-tools.json: account_info stays the first tool, unchanged', asyn
     module: 'tools/account-info.mjs',
     inputSchema: {
       type: 'object', required: ['connectionRef'], additionalProperties: false,
+      examples: [{ connectionRef: 'example-connection' }],
       properties: { connectionRef: { type: 'string', minLength: 1, maxLength: 512 } },
     },
   });

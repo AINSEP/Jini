@@ -117,6 +117,7 @@ const PLACEMENT_SCHEMA = {
 export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "widgets_list_instances",
+    inputExample: {},
     description:
       "Lists widget instances in the workspace (id, slug, title, status, widgetType, config, version). " +
       "Defaults to active-only; set includeInactive to also see trashed/purged instances. Narrow by widgetType.",
@@ -134,6 +135,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_get_instance",
+    inputExample: {"widgetInstanceId": "example-widget"},
     description:
       "Reads one widget instance's current state (id, slug, title, status, widgetType, config, version) plus its " +
       "where-used disclosure: every region placement and inline embed currently referencing it.",
@@ -148,6 +150,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_list_regions",
+    inputExample: {},
     description:
       "Lists every currently-bound widget region (regionKey, the widget_area entry id it fills, and its placement count). " +
       "Only actively-bound regions appear — a region a theme switch orphaned is not listed.",
@@ -162,6 +165,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_get_region",
+    inputExample: {"regionKey": "sidebar"},
     description:
       "Reads one region's full placement list, each entry resolved with the widget's title/type and whether it is " +
       "broken (its target widget is missing, wrong-type, or not active). Use this before widgets_set_region_placements " +
@@ -177,6 +181,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_create_instance",
+    inputExample: {"widgetType": "media", "title": "Photo gallery", "config": {"mode": "media", "items": [{"slug": "example-photo"}], "layout": "grid", "columns": 2}},
     description:
       "Creates a new widget instance of a given type with a validated config bag (validated against that type's own " +
       "registered schema). The instance is NOT placed anywhere by this call — use widgets_set_region_placements or " +
@@ -197,6 +202,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_update_instance",
+    inputExample: {"widgetInstanceId": "example-widget", "baseVersion": 1, "config": {"mode": "media", "items": [{"slug": "example-photo"}], "layout": "grid", "columns": 2}},
     description: "Replaces an existing widget instance's config bag (re-validated against its type's registered schema). The widgetType itself cannot be changed.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "widgets.update" },
@@ -213,6 +219,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_trash_instance",
+    inputExample: {"widgetInstanceId": "example-widget"},
     description:
       "Moves a widget instance to the Trash, where it can be restored for 60 days. UNCONDITIONAL: never blocked by references, even if " +
       "the instance is currently placed somewhere (every referencing placement degrades to a placeholder at render " +
@@ -229,6 +236,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_bind_region",
+    inputExample: {"regionKey": "sidebar"},
     description:
       "Binds a new region key to a fresh, empty placement list. Idempotent — a region key already bound returns its " +
       "existing area entry rather than creating a duplicate.",
@@ -243,6 +251,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_set_region_placements",
+    inputExample: {"regionKey": "sidebar", "baseVersion": 1, "placements": [{"widgetEntryId": "example-widget", "enabled": true}]},
     description:
       "Replaces a bound region's WHOLE placement list in one atomic, version-guarded write (never a partial patch). " +
       "Every widgetEntryId referenced must be an existing, active widget instance in this workspace — a nonexistent, " +
@@ -265,6 +274,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_insert_embed",
+    inputExample: {"hostEntryId": "example-post", "baseVersion": 1, "widgetEntryId": "example-widget"},
     description:
       "Inserts one new inline widgetEmbed node, referencing an existing widget instance, appended to the end of a " +
       "host's rich-text body (a post, a page, or a custom content entry). Rejects if the host does not exist, is " +
@@ -287,6 +297,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_remove_embed",
+    inputExample: {"hostEntryId": "example-post", "baseVersion": 1, "placementId": "example-placement"},
     description:
       "Removes one inline widgetEmbed node (by placementId) from a host entry's body. The referenced widget " +
       "instance itself is untouched. The host may be a post, a page, or a custom content entry (not an HTML-format " +
@@ -306,6 +317,7 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "widgets_reorder_embeds",
+    inputExample: {"hostEntryId": "example-post", "baseVersion": 1, "orderedWidgetEntryIds": ["example-widget", "example-other-widget"]},
     description:
       "Reassigns which widget occupies which EXISTING inline embed slot, in document order. The document's own shape " +
       "(surrounding content, slot count/position) is unchanged — only each slot's target widget changes. Must supply " +

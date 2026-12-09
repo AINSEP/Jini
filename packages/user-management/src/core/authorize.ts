@@ -7,7 +7,7 @@ import type {
   RolePolicyRepoPort,
   PolicyPermissionRecord,
 } from "@jini-ai/core/contracts/site/user-management";
-import { principalKindMayExercisePermission } from "../core/principal-kind-policy.js";
+import { principalKindMayExercisePermission } from "./principal-kind-policy.js";
 
 /**
  * @file `authorize` — the RBAC evaluator.

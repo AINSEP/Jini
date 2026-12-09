@@ -30,6 +30,6 @@ Two concurrent disables leaving zero owners, a concurrent attachment pointing to
 
 Restated from inherited design and review reasoning. Historical provenance is kept outside the engine. The current behavior contract and local code establish the enforcement boundary; this record adds no runtime behavior.
 
-Evidence: [src/server/authorize.ts](../../src/server/authorize.ts), [src/server/grant-service.ts](../../src/server/grant-service.ts), [src/server/admin-crud-service.ts](../../src/server/admin-crud-service.ts).
+Evidence: [src/core/authorize.ts](../../src/core/authorize.ts), [src/server/grant-service.ts](../../src/server/grant-service.ts), [src/server/admin-crud-service.ts](../../src/server/admin-crud-service.ts).
 
 Related: [shared decision](../../../../docs/decisions/DR-002-single-authorization-boundary.md).

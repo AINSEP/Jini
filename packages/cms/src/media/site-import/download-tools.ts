@@ -118,12 +118,16 @@ function suffixed(name: string, ordinal: number): string {
     .replace(/[\uD800-\uDBFF]$/u, '').trimEnd();
   return base + tail;
 }
-const DOWNLOAD_EXTENSIONS = new Map<string, readonly string[]>([
-  ['image/jpeg', ['jpg', 'jpeg']], ['text/html', ['html', 'htm']], ['text/plain', ['txt']],
-  ['application/json', ['json']], ['application/zip', ['zip']], ['application/gzip', ['gz']],
-  ['application/x-tar', ['tar']], ['application/x-7z-compressed', ['7z']], ['application/vnd.rar', ['rar']],
-  ['font/woff', ['woff']], ['font/woff2', ['woff2']], ['font/ttf', ['ttf']], ['font/otf', ['otf']],
-]);
+type DownloadExtensions = ReadonlyMap<string, readonly string[]>;
+
+function createDownloadExtensions(): DownloadExtensions {
+  return new Map([
+    ['image/jpeg', ['jpg', 'jpeg']], ['text/html', ['html', 'htm']], ['text/plain', ['txt']],
+    ['application/json', ['json']], ['application/zip', ['zip']], ['application/gzip', ['gz']],
+    ['application/x-tar', ['tar']], ['application/x-7z-compressed', ['7z']], ['application/vnd.rar', ['rar']],
+    ['font/woff', ['woff']], ['font/woff2', ['woff2']], ['font/ttf', ['ttf']], ['font/otf', ['otf']],
+  ]);
+}
 
 function allowedDownloadMime(rule: string, mime: string): boolean {
   if (rule === mime) return true;
@@ -131,17 +135,17 @@ function allowedDownloadMime(rule: string, mime: string): boolean {
   return /^(?:image|video|audio|font)\/\*$/u.test(rule) && mime.startsWith(rule.slice(0, -1));
 }
 
-function validateStagedDownload({ staged, destination, name, mime }: StagedInput & { destination: ResolvedTarget }): void {
+function validateStagedDownload({ staged, destination, name, mime }: StagedInput & { destination: ResolvedTarget }, aliases: DownloadExtensions): void {
   if (!staged.byteLength || staged.byteLength > destination.maxBytes) return invalid('Download exceeds its size limit or is empty.');
   if (!destination.allowedMime.some(rule => allowedDownloadMime(rule, mime))) {
     return invalid('The download MIME type is not allowed at this destination.');
   }
-  validateDownloadExtension(name, mime);
+  validateDownloadExtension(name, mime, aliases);
 }
 
-function validateDownloadExtension(name: string, mime: string): void {
+function validateDownloadExtension(name: string, mime: string, aliases: DownloadExtensions): void {
   const canonical = mediaFileExtension({ contentType: mime });
-  const extensions = DOWNLOAD_EXTENSIONS.get(mime) ?? (canonical !== 'bin' || mime === 'application/octet-stream' ? [canonical] : []);
+  const extensions = aliases.get(mime) ?? (canonical !== 'bin' || mime === 'application/octet-stream' ? [canonical] : []);
   const suffix = /\.([^.]+)$/u.exec(name)?.[1]?.toLowerCase();
   if (!extensions.length) return invalid(`No file extension is supported for the detected type ${mime}.`);
   if (!suffix || !extensions.includes(suffix)) return invalid(`The file name extension must be ${extensions.map(ext => '.' + ext).join(' or ')} for ${mime}.`);
@@ -160,10 +164,10 @@ async function publishFolder(input: StagedInput & { destination: FolderSink; tar
   return invalid('No unused file name was found.');
 }
 
-async function persist(input: StagedInput & { destination: ResolvedTarget; target: DownloadTarget; operationId: string }): Promise<DownloadReceipt> {
+async function persist(input: StagedInput & { destination: ResolvedTarget; target: DownloadTarget; operationId: string }, aliases: DownloadExtensions): Promise<DownloadReceipt> {
   const { staged, destination, target, name, mime, signal } = input;
   signal.throwIfAborted();
-  validateStagedDownload(input);
+  validateStagedDownload(input, aliases);
   await destination.contentScan?.(input);
   signal.throwIfAborted();
   const base = { name, mime, bytes: staged.byteLength, sha256: staged.sha256, destinationId: destination.id };
@@ -228,14 +232,14 @@ async function reauthorizeDownload(ports: DownloadBindings, ctx: ToolExecutionCo
   return destination;
 }
 
-async function saveDownload(ports: DownloadBindings, ctx: ToolExecutionContext, prepared: PreparedDownload): Promise<DownloadReceipt> {
+async function saveDownload(ports: DownloadBindings, ctx: ToolExecutionContext, prepared: PreparedDownload, aliases: DownloadExtensions): Promise<DownloadReceipt> {
   const { authorization, target, source, info, name } = prepared;
   const destination = await reauthorizeDownload(ports, ctx, prepared);
   const operationId = ctx.operationId ?? ctx.executionId;
   const consume = (chunks: AsyncIterable<Uint8Array>, signal = ctx.signal) => ports.stage({
     chunks, maxBytes: destination.maxBytes,
     ...(ports.onProgress ? { onProgress: ({ bytes }: { bytes: number }) => ports.onProgress?.({ scope: authorization.scope, bytes, operationId }) } : {}),
-    consume: (staged) => persist({ source: { ...info, identity: info.label }, name, signal, staged, mime: staged.contentType, destination, target, operationId }),
+    consume: (staged) => persist({ source: { ...info, identity: info.label }, name, signal, staged, mime: staged.contentType, destination, target, operationId }, aliases),
   }, { signal });
   ctx.signal.throwIfAborted();
   const receipt = source.kind === 'url'
@@ -251,6 +255,7 @@ async function saveDownload(ports: DownloadBindings, ctx: ToolExecutionContext, 
 }
 
 export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRegistration[] {
+  const aliases = createDownloadExtensions();
   const save = createApprovalHandler({
     prepare: ({ ctx }) => prepareDownload(ports, ctx),
     describe({ prepared }): { ask: true; description: HumanConfirmSpec } {
@@ -263,7 +268,7 @@ export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRe
     },
     askHuman: ({ ctx, description }, options) => ports.confirm({ ctx, spec: description }, options),
     notConfirmed: ({ reason }) => ({ saved: false, reason }),
-    run: ({ ctx, prepared }) => saveDownload(ports, ctx, prepared),
+    run: ({ ctx, prepared }) => saveDownload(ports, ctx, prepared, aliases),
   });
 
   return [

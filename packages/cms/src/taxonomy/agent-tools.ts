@@ -119,6 +119,7 @@ function mergeInputSchema({ fromDescription, intoDescription }: { fromDescriptio
 export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "taxonomy_list",
+    inputExample: {},
     description: "Lists every taxonomy in the workspace together with its terms — the Categories & Tags screen's own two-pane source.",
     sideEffects: "none",
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
@@ -126,6 +127,7 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "taxonomy_create_taxonomy",
+    inputExample: {"name": "Topics", "hierarchical": true},
     description:
       "Creates a new taxonomy (a 'category'-shaped hierarchical grouping, or a 'tag'-shaped flat one — same shared table, distinguished only " +
       "by the hierarchical flag).",
@@ -143,6 +145,7 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "taxonomy_create_term",
+    inputExample: {"taxonomyId": "example-taxonomy", "name": "News"},
     description:
       "Creates a new term under an existing taxonomy. If parentId is supplied, the taxonomy must be hierarchical, the parent must exist and " +
       "belong to the SAME taxonomy, and assigning it must not create a cycle — a freshly-created term has no descendants yet, so a cycle can " +
@@ -162,6 +165,7 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "taxonomy_rename_term",
+    inputExample: {"termId": "example-term", "newName": "Announcements"},
     description: "Renames an existing term in place (its id, taxonomy, parent, and status are unchanged).",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
@@ -174,6 +178,7 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "taxonomy_assign_terms",
+    inputExample: {"contentType": "post", "contentId": "example-post", "termIds": ["example-term"]},
     description:
       "Assigns one or more existing terms to a piece of content (the same <TermPicker> operation the Collections editor and the Categories & " +
       "Tags screen both use). This call ADDS assignments; calling it twice with the same term is a no-op (idempotent). Use " +
@@ -188,6 +193,7 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "taxonomy_unassign_terms",
+    inputExample: {"contentType": "post", "contentId": "example-post", "termIds": ["example-term"]},
     description:
       "Removes one or more previously-assigned terms from a piece of content. Idempotent — removing a term that isn't currently assigned is a " +
       "no-op, not an error. Every termId is validated the same way taxonomy_assign_terms validates them (must exist; its taxonomy must be " +
@@ -201,6 +207,7 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "taxonomy_plan_merge_term",
+    inputExample: {"fromTermId": "example-old-term", "intoTermId": "example-term"},
     description:
       "Previews merging one term into another: recomputes and returns the current overlap-loss disclosure (how many pieces of content are " +
       "already assigned to BOTH terms, whose duplicate assignment would be silently lost by the merge's own dedup step) plus a planId/planHash " +
@@ -216,6 +223,7 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
   {
     // Asks the human first — see this file's header.
     name: "taxonomy_execute_merge_term",
+    inputExample: {"fromTermId": "example-old-term", "intoTermId": "example-term"},
     description:
       "Merges one term into another: every piece of content tagged with fromTermId is re-tagged with intoTermId, and fromTermId is " +
       "deprecated. Shows the user a confirm dialog first and only merges if they confirm. The merge can't be undone. Call " +
@@ -233,11 +241,13 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
 export function createTaxonomyAgentToolCatalog({ termListToolId }: { termListToolId: string }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
   return [...taxonomyAgentToolCatalog, {
     name: "taxonomy_get_term",
+    inputExample: {"termId": "example-term"},
     description: `Reads one live term by termId, including its taxonomyId, parentId, name, status and version. Use for a tag or category's details before renaming or assigning it. Returns {term}; missing or trashed terms are refused. Requires admin.taxonomy.manage. Use ${termListToolId} to list available terms.`,
     sideEffects: "none", authorization: { permission: "admin.taxonomy.manage" },
     inputSchema: { type: "object", additionalProperties: false, required: ["termId"], properties: { termId: { type: "string", minLength: 1 } } },
   }, {
     name: "taxonomy_get_assigned_terms",
+    inputExample: {"contentType": "post", "contentId": "example-post"},
     description: "Reads which tags, categories or taxonomy terms are assigned to a post, page or live collection entry. Use to show the tags on this post or categories on this page before changing them. Returns {contentType, contentId, terms:[{termId,name,slug,taxonomyId,taxonomyName}]} sorted by taxonomy then term name; untagged content returns an empty terms array. Slugs are derived from term names, since terms have no stored slug. Does not change assignments. Requires admin.taxonomy.manage and the content's edit permission; unknown content types are refused. Use taxonomy_list for all available terms, taxonomy_assign_terms to add them.",
     sideEffects: "none",
     authorization: { permission: "admin.taxonomy.manage" },

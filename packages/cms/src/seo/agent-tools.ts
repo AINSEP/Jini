@@ -218,6 +218,7 @@ function seoEntryTools(): AgentToolDefinition[] {
   return [
     {
       name: "seo_get_entry_meta",
+      inputExample: { entryId: "example-page" },
       description:
         "Resolves one entry's effective SEO meta (title, description, canonical, robots, OpenGraph, Twitter card, JSON-LD), applying the override > site-default > derived precedence. Read-only.",
       sideEffects: "none",
@@ -226,6 +227,7 @@ function seoEntryTools(): AgentToolDefinition[] {
     },
     {
       name: "seo_analyze_entry",
+      inputExample: { entryId: "example-page" },
       description:
         "Runs the SEO analysis (score 0-100 plus a list of issues, e.g. missing title/description) over one entry's effective SEO meta. Read-only.",
       sideEffects: "none",
@@ -234,6 +236,7 @@ function seoEntryTools(): AgentToolDefinition[] {
     },
     {
       name: "seo_set_entry_overrides",
+      inputExample: { entryId: "example-page", expectedVersion: 1, title: "About the example team" },
       description:
         "Sets one or more per-entry SEO field overrides, merged onto the entry's existing overrides (omitted fields are left unchanged; an unregistered field name is rejected). Pass null for a field to clear that override back to inheriting the site default / derived value. If the patch touches 'noindex' or 'canonical', the sitemap cache is invalidated so the next sitemap read reflects the change. Pass expectedVersion from {{read:seo_entry_meta}}; if someone changed it since, nothing is saved and you must re-read.",
       sideEffects: "mutates-durable-state",
@@ -248,6 +251,7 @@ function seoSettingsTools(): AgentToolDefinition[] {
   return [
     {
       name: "seo_get_settings",
+      inputExample: {},
       description: "Reads the workspace's site-wide SEO settings (title template, default description/OG image/Twitter site, default robots directive, sitemap toggle, custom robots.txt rules). Read-only.",
       sideEffects: "none",
       authorization: { permission: MANAGE_SEO_PERMISSION },
@@ -255,6 +259,7 @@ function seoSettingsTools(): AgentToolDefinition[] {
     },
     {
       name: "seo_set_settings",
+      inputExample: { titleTemplate: "%s | Example Studio" },
       description:
         "Updates one or more of the workspace's site-wide SEO settings. All-or-nothing: if any field in the patch fails validation, nothing is written. Omitted fields are left unchanged.",
       sideEffects: "mutates-durable-state",
@@ -263,6 +268,7 @@ function seoSettingsTools(): AgentToolDefinition[] {
     },
     {
       name: "seo_regenerate_sitemap",
+      inputExample: {},
       description:
         "Force-rebuilds the workspace's cached sitemap now, bypassing the cache-hit path. Never loses data — it only recomputes the same entries a normal cache-miss read would compute, sooner.",
       sideEffects: "mutates-durable-state",

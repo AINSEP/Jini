@@ -3,7 +3,7 @@ import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-manageme
 import { inIdentityTransaction } from "./identity-transaction.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
-import { resolveEffectivePermissions } from "./authorize.js";
+import { resolveEffectivePermissions } from "../core/authorize.js";
 import type { IdentityRepos, PrincipalRecord, SessionRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
 import { AuthInvalidCredentialsError, IdentityValidationError } from "../core/errors.js";
 import { normalizeUsername } from "./username.js";

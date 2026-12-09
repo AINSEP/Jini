@@ -43,6 +43,7 @@ const NO_ARGUMENTS_SCHEMA = { type: "object", additionalProperties: false, prope
 export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: PUBLISH_CONTENT_PUBLISH_TOOL_ID,
+    inputExample: { items: ["page:example-page"] },
     description: "Publishes pending local content to the connected live site immediately, through the same plan/confirm/execute gateway as the Publish dialog. " +
       "Call publish_content_status first to check whether publishing is ready. If asked to publish a specific item, resolve its exact key and pass it in items, such as \"page:<id>\"; types and items (exact title, slug, id or type:id) select only named items and excludeItems removes named items. If several destinations are saved, pass the chosen peerId; otherwise omit it for the connected destination. Publish everything pending only when the owner explicitly asks for everything. " +
       "Set overwrite:true ONLY when the user explicitly asks to replace conflicting live content; defaults to skipping conflicts and reporting why. " +
@@ -58,11 +59,12 @@ export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
       overwrite: { type: "boolean", description: "Only true when the user explicitly requested overwriting live conflicts." },
     } },
   },
-  { name: PUBLISH_BACKSTOP_GAPS_TOOL_ID,
+  { name: PUBLISH_BACKSTOP_GAPS_TOOL_ID, inputExample: {},
     description: "Read which kinds of site items people have sent by hand because normal publishing does not cover them yet. Returns gap labels, send counts and the last reason. Use this to suggest new normal publish types. The assistant can only read this history. A person must confirm every manual send; never fill their live-address confirmation.",
     sideEffects: "none", authorization: { permission: "publish_content.read" }, inputSchema: NO_ARGUMENTS_SCHEMA },
   {
     name: PUBLISH_CONTENT_PLAN_PULL_TOOL_ID,
+    inputExample: {},
     description: "Fetches the live site's content and shows what pulling it down would change here; changes no content yet. " +
       "Call to pull, download or sync live content back to this computer. Omit peerId for the connected destination; " +
       "several destinations require choosing a saved peerId. Returns bundleId, expiresAt, peerLabel, create/update/unchanged/blocked counts, " +
@@ -74,6 +76,7 @@ export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: PUBLISH_CONTENT_EXECUTE_PULL_TOOL_ID,
+    inputExample: { bundleId: "example-pull-bundle" },
     description: "Applies a planned pull after the owner confirms in a dialog; overwrites the listed local items. " +
       "Call after publish_content_plan_pull, with its bundleId and optional overwriteEntityKeys chosen from its conflicts. " +
       "Shows a fresh summary and overwritten titles; an expired plan, changed local content or unavailable backup refuses apply. " +
@@ -89,6 +92,7 @@ export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: PUBLISH_CONTENT_STATUS_TOOL_ID,
+    inputExample: {},
     description:
       "Reports whether THIS installation can copy its content to the site's live, public deployment, " +
       "and if not, what is missing — in plain sentences meant to be repeated to a non-technical " +
@@ -106,6 +110,7 @@ export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: PUBLISH_CONTENT_CONNECT_TOOL_ID,
+    inputExample: { siteUrl: "https://www.example.com" },
     description:
       "Sets up — or repairs — this installation's ability to publish to the site's live deployment. " +
       "Call it when `publish_content_status` reports that this computer is not connected, or when a " +

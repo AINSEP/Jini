@@ -10,7 +10,7 @@ import {
   OwnerRequiredError,
 } from '../../core/errors.js';
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
-import { authorize } from '../authorize.js';
+import { authorize } from '../../core/authorize.js';
 import {
   disablePrincipal,
   enablePrincipal,

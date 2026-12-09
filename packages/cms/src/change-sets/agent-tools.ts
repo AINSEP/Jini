@@ -86,6 +86,7 @@ export function getChangeSetsAgentToolCatalog(): AgentToolDefinition[] {
   return [
     {
       name: "change_sets_list",
+      inputExample: { limit: 10 },
       description:
         "Lists recent change sets for this workspace, newest first. Undo a matching recorded change. " +
         "Other changes are not listed here; deleted items come back through trash_restore_item. " +
@@ -96,6 +97,7 @@ export function getChangeSetsAgentToolCatalog(): AgentToolDefinition[] {
     },
     {
       name: "change_sets_revert",
+      inputExample: { changeSetId: "example-change-set" },
       description:
         "Reverts one applied change set, undoing the post/page edit or delete it recorded. " +
         "Undo a matching recorded change. If a newer save blocks undo, explain the conflict and keep the newer version.",

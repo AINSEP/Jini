@@ -193,6 +193,7 @@ const EXAMPLE_MENU_ITEMS = [{
 export const menusAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "menus_list_menus",
+    inputExample: {},
     description: "Lists every menu in the workspace (id, slug, title, status, item tree, locations, version). Read-only. To delete a menu, use trash_item with entityType 'menu' (it moves to the Trash and can be restored).",
     sideEffects: "none",
     authorization: { permission: "admin.menus.read" },
@@ -205,6 +206,7 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "menus_get_menu",
+    inputExample: { menuId: "example-menu" },
     description: "Reads one menu by id, including its full item tree and current version.",
     sideEffects: "none",
     authorization: { permission: "admin.menus.read" },
@@ -265,6 +267,7 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "menus_assign_location",
+    inputExample: { menuId: "example-menu", locationKey: "primary" },
     description:
       "Assigns a menu to a theme location, making it appear on the live site at that location. If the location was " +
       "already bound to a DIFFERENT menu, that menu is displaced (last-writer-wins) — its own 'locations' field loses " +

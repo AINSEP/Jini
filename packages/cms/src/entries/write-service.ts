@@ -47,7 +47,7 @@ import type { ActorIdentityInput, EntryRecord, EntryStatus, OwningContentType } 
  * `entityType`/`entityId` are threaded through so `createEntry`/`resolveExistingEntryForTransition`
  * below can pass `entityType: "entry"` to `deps.authorize()` — matching every fronting HTTP route's
  * own `entityType: "entry"` pre-check exactly. Before this, this chokepoint's calls omitted
- * `entityType` entirely, so `packages/user-management/src/server/authorize.ts`'s evaluator (`resourceType != null &&
+ * `entityType` entirely, so `packages/user-management/src/core/authorize.ts`'s evaluator (`resourceType != null &&
  * resourceType !== context.entityType` never matches a missing `entityType`) denied a principal
  * holding ONLY an entry-scoped grant with `resource_scope_mismatch`, even though the route's own
  * pre-check — and any owner/unscoped grant — allowed the identical request. This chokepoint is also

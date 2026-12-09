@@ -247,5 +247,6 @@ test("assignment and unassignment both reject an invalid middle term before chan
 });
 
 test("the registered commands each produce a validated discovery example", () => {
-  expectCommandConformance(makeFixture().tools);
+  const catalog = createTaxonomyAgentToolCatalog({ termListToolId: "content_read.taxonomy" });
+  expectCommandConformance(buildTaxonomyToolRegistrations({ deps: makeFixture().deps, surfaces: { surfaceExchanges: {} as never }, catalog }));
 });

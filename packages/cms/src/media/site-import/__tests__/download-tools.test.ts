@@ -128,6 +128,25 @@ it.each(['x.html', 'x'])('refuses a file name without the sniffed MIME extension
   expect(publish).not.toHaveBeenCalled();
 });
 
+it.each(['photo.jpg', 'photo.jpeg'])('allows JPEG alias %s only for registrations whose destination permits JPEG', async (name) => {
+  const accepted = fixture({ allowedMime: ['image/jpeg'] });
+  const blocked = fixture();
+  accepted.setMime('image/jpeg');
+  blocked.setMime('image/jpeg');
+  await expect(accepted.handler(withName(name))).resolves.toMatchObject({ mime: 'image/jpeg' });
+  await expect(blocked.handler(withName(name))).rejects.toThrow('The download MIME type is not allowed at this destination.');
+  expect(accepted.publish.mock.calls[0]?.[0].relativePath).toBe(name);
+  expect(blocked.publish).not.toHaveBeenCalled();
+});
+
+it('rejects unknown MIME types even when their names match object prototype keys', async () => {
+  const { handler, contentScan, publish, setMime } = fixture({ allowedMime: ['constructor'] });
+  setMime('constructor');
+  await expect(handler(withName('file.bin'))).rejects.toThrow('No file extension is supported for the detected type constructor.');
+  expect(contentScan).not.toHaveBeenCalled();
+  expect(publish).not.toHaveBeenCalled();
+});
+
 it('refuses a dotfile name before prompting or transferring', async () => {
   const { handler, confirm, transfer } = fixture();
   await expect(handler(withName('.cover.png'))).rejects.toThrow(/safe relative path/);

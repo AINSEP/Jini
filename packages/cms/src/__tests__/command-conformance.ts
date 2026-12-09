@@ -1,7 +1,6 @@
 import { expect } from 'vitest';
 import { Validator, type Schema } from '@cfworker/json-schema';
-import { createToolRegistry, type ToolRegistration } from '@jini-ai/core';
-import { prepareToolRegistry } from '@jini-ai/core/composition';
+import type { ToolRegistration } from '@jini-ai/core';
 import { createCommandValidation } from '@jini-ai/core/tool-command-validation';
 
 export const { compileCommandValidator, inspectCommand } = createCommandValidation(schema => new Validator(schema as Schema, '2020-12', false));
@@ -9,24 +8,21 @@ export const { compileCommandValidator, inspectCommand } = createCommandValidati
 /** Exercise the domain's real registrations without executing writes or injecting example inputs. */
 export function expectCommandConformance(registrations: readonly ToolRegistration[]): void {
   expect(registrations.length).toBeGreaterThan(0);
-  const registry = createToolRegistry({});
-  prepareToolRegistry({ registry, inspect: inspectCommand });
-  for (const registration of registrations) registry.register(registration);
   const problems: unknown[] = [];
-  for (const descriptor of registry.list({})) {
-    try {
-      if (descriptor.inputSchema === undefined || descriptor.inputExample === undefined) {
-        problems.push({ id: descriptor.id, error: descriptor.unavailableReason ?? 'missing registered schema or example' });
-        continue;
-      }
-      const command = compileCommandValidator(descriptor, { generateExample: false });
-      const { inputExample } = command.descriptor;
-      const wireValue: unknown = JSON.parse(JSON.stringify(inputExample));
-      const issues = command.validate(wireValue);
-      if (issues.length !== 0) problems.push({ id: descriptor.id, issues });
-    } catch (error) {
-      problems.push({ id: descriptor.id, error: error instanceof Error ? error.message : String(error) });
+  // Preparation can populate inputExample; only the original descriptor tells us what the CMS authored.
+  for (const { descriptor } of registrations) {
+    if (descriptor.inputSchema === undefined) {
+      problems.push({ id: descriptor.id, error: 'missing registered input schema' });
+      continue;
     }
+    const inspection = inspectCommand(descriptor, { generateExample: false });
+    if ('reason' in inspection) {
+      problems.push({ id: descriptor.id, error: inspection.reason });
+      continue;
+    }
+    const wireValue: unknown = JSON.parse(JSON.stringify(inspection.descriptor.inputExample));
+    const issues = inspection.command.validate(wireValue);
+    if (issues.length !== 0) problems.push({ id: descriptor.id, issues });
   }
-  expect(problems).toEqual([]);
+  expect(problems, JSON.stringify(problems)).toEqual([]);
 }

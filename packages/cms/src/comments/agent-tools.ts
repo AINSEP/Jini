@@ -93,10 +93,12 @@ const MUTATES_DURABLE_STATE = 'mutates-durable-state' as const;
 export const commentsAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: 'comments_get_provider', description: 'Read the active site comments provider, readiness, revision and pending stored count. Existing stored comments remain recoverable when disabled.',
+    inputExample: {},
     sideEffects: 'none', authorization: { permission: 'comments.configure' }, inputSchema: NO_INPUT_SCHEMA,
   },
   {
     name: 'comments_set_provider', description: 'Select built-in comments or disable public comments with null after a human confirmation card. Read comments_get_provider first for expectedRevision. Stored comments, settings and history are preserved.',
+    inputExample: {"providerId": "built-in", "expectedRevision": 1},
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: 'comments.configure' },
     inputSchema: { type: 'object', additionalProperties: false, required: ['providerId', 'expectedRevision'], properties: {
       providerId: { type: ['string', 'null'], enum: ['built-in', null] }, expectedRevision: { type: 'integer', minimum: 0 },
@@ -104,12 +106,14 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "comments_get_comment",
+    inputExample: {"commentId": "example-comment"},
     description: "Reads one comment by id in any moderation status, including approved, spam and trash. Call when a queue page does not contain the comment you need. Returns {comment} with the same moderation view and version as the queue. Unknown ids and denied comments.read permission are refused.",
     sideEffects: "none", authorization: { permission: "comments.read" },
     inputSchema: { type: "object", additionalProperties: false, required: ["commentId"], properties: { commentId: COMMENT_ID_SCHEMA } },
   },
   {
     name: "comments_list_moderation_queue",
+    inputExample: {"status": "pending"},
     description:
       "Lists comments filtered by moderation status (defaults to 'pending'), keyset-paginated. Read-only. Call this to find a comment's id and current version before approving, marking spam, trashing, or restoring it.",
     sideEffects: "none",
@@ -131,6 +135,7 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "comments_get_settings",
+    inputExample: {},
     description: "Reads the workspace's 6 comments.* settings (enabled, requireModeration, maxDepth, closeAfterDays, spamAutoRejectScore, maxPerIpPerHour). Read-only.",
     sideEffects: "none",
     authorization: { permission: "comments.configure" },
@@ -138,6 +143,7 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "comments_update_settings",
+    inputExample: {"requireModeration": true},
     description:
       "Updates one or more of the workspace's comments.* settings. A partial patch — omitted fields are left unchanged. At least one field must be supplied.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -167,6 +173,7 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "comments_approve_comment",
+    inputExample: {"commentId": "example-comment", "expectedVersion": 1},
     description: "Approves a pending (or previously spam/trashed) comment, making it publicly visible. Reversible via comments_mark_comment_spam, comments_trash_comment, or comments_restore_comment.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "comments.moderate" },
@@ -174,6 +181,7 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "comments_mark_comment_spam",
+    inputExample: {"commentId": "example-comment", "expectedVersion": 1},
     description: "Marks a comment as spam, hiding it from public view. Reversible via comments_approve_comment or comments_restore_comment.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "comments.moderate" },
@@ -181,6 +189,7 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "comments_trash_comment",
+    inputExample: {"commentId": "example-comment", "expectedVersion": 1},
     description:
       "Soft-deletes a comment (trash), hiding it from public view. This is NOT permanent — a trashed comment can be brought back with comments_restore_comment. For permanent removal, use comments_purge_comment if it is available to you; it waits for a human confirmation card. Otherwise link the human to /admin/trash.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -189,6 +198,7 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "comments_restore_comment",
+    inputExample: {"commentId": "example-comment", "expectedVersion": 1},
     description: "Restores a trashed or spam comment back to approved and publicly visible. The v1 restore ladder always targets 'approved', regardless of which status the comment was previously in.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "comments.moderate" },

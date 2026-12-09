@@ -77,9 +77,11 @@ function restoreInputSchema(kinds: readonly TrashEntityType[]) {
  * @complexity O(k) in `kinds.length` to build the two schemas.
  */
 export function buildTrashAgentToolCatalog({ kinds }: { kinds: readonly TrashEntityType[] }, _optional: Record<string, never> = {}): readonly AgentToolDefinition[] {
+  const [entityType] = kinds;
   return [
     {
       name: "trash_list_items",
+      inputExample: { limit: 10 },
       description:
         "Lists what is currently in the Trash — anything in the Trash: posts, pages, comments, media, redirects, " +
         "forms and submissions, widgets, menus, taxonomies and terms, plugins, themes, members; see the entityType enum for the " +
@@ -99,6 +101,7 @@ export function buildTrashAgentToolCatalog({ kinds }: { kinds: readonly TrashEnt
     },
     {
       name: "trash_restore_item",
+      ...(entityType === undefined ? {} : { inputExample: { entityType, entityId: "example-trashed-item" } }),
       description:
         "Takes one item back out of the Trash and makes it live again — anything in the Trash: posts, pages, " +
         "comments, media, redirects, forms and submissions, widgets, menus, taxonomies and terms, plugins, themes, members; see " +

@@ -49,7 +49,7 @@ def main():
     print(f"Semgrep: {sum(counts.values())} findings; {len(errors)} analysis errors")
     for rule, count in sorted(counts.items(), key=lambda entry: (-entry[1], entry[0])):
         print(f"{count:6d}  {rule}")
-    for kind, count in sorted(collections.Counter(error.get("type", "unknown") for error in errors).items()):
+    for kind, count in sorted(collections.Counter(str(error.get("type", "unknown")) for error in errors).items()):
         print(f"{count:6d}  analysis error: {kind}", file=sys.stderr)
     # Findings alone are report-only. --error can opt in later after policy approval.
     # Errors must remain visible; CI makes just the scan step non-blocking.

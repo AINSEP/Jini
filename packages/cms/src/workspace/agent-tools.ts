@@ -90,6 +90,7 @@ export function getWorkspaceAgentToolCatalog(_required: Record<string, never> = 
   return [
     {
       name: "workspace_get",
+      inputExample: {},
       description: "Reports the caller's own workspace: id, name, slug, and creation time. v1 always has exactly one addressable workspace.",
       sideEffects: "none",
       authorization: { permission: "workspace.manage" },
@@ -97,6 +98,7 @@ export function getWorkspaceAgentToolCatalog(_required: Record<string, never> = 
     },
     {
       name: "workspace_update",
+      inputExample: { expectedVersion: 1, name: "Example Studio" },
       description:
         "Renames the caller's own workspace: updates name and/or slug. At least one field is required. Does not change the workspace's id or creation time, and has no cascading effects on other domains. Pass expectedVersion from workspace_get; if someone changed it since, nothing is saved and you must re-read.",
       sideEffects: "mutates-durable-state",
@@ -125,6 +127,7 @@ export function getWorkspaceAgentToolCatalog(_required: Record<string, never> = 
     },
     {
       name: "workspace_list",
+      inputExample: {},
       description: "Lists the workspace addressable by this server. Returns {workspaces:[workspace]}; v1 exposes exactly the current workspace, even if other database rows exist. Requires workspace.manage. Call to discover its id before reading or renaming it; does not switch workspaces. Missing boot-bound workspace or denied permission is refused.",
       sideEffects: "none",
       authorization: { permission: "workspace.manage" },

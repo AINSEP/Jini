@@ -14,15 +14,17 @@ it("catalog preserves ordered IDs and uses the supplied authoring vocabulary and
   const update = catalog[4];
   expect(update?.description).toContain("HOST EDIT GUIDANCE");
   expect(update?.inputSchema).toMatchObject({ properties: { id: postIdSchema, bodyJson: { ...tiptapDocSchema, description: expect.stringContaining("host document") }, featuredImage: { description: expect.stringContaining("host image") }, template: { type: ["string", "null"] } } });
-  for (const entry of [catalog[3]!, update!]) {
-    expect(entry.inputExample, entry.name).toMatchObject({ title: "Example article" });
+  expect(catalog[3]?.inputExample).toMatchObject({ title: "Example article" });
+  for (const entry of [catalog[2]!, catalog[3]!, update!, catalog[5]!]) {
     const { name: id, inputSchema, inputExample } = entry;
     expect(compileCommandValidator({ id, inputSchema, inputExample: inputExample! }, { generateExample: false }).validate(inputExample)).toEqual([]);
   }
+  expect(catalog[2]?.inputExample).toEqual({ id: "host-id" });
+  expect(catalog[5]?.inputExample).toEqual({ id: "host-id" });
   expect(update?.inputExample).toMatchObject({ id: "host-id", expectedVersion: 1 });
 });
 
-it.each([undefined, "invalid-id"])("derives a valid host UUID example when the supplied hint is %s", postIdExample => {
+it.each([undefined, "invalid-id"])("uses the authored UUID example when the supplied hint is %s", postIdExample => {
   const postIdSchema = { type: "string", format: "uuid" };
   const catalog = createPostAgentToolCatalog({ editGuidance: "Edit by ID", featuredImageSchema: { description: "Asset" },
     postIdSchema, ...(postIdExample === undefined ? {} : { postIdExample }), tiptapDocSchema: { description: "Document" },

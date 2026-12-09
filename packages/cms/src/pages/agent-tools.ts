@@ -64,6 +64,7 @@ type PageHtmlWriteCopy = { editHtmlPermission: string; authoringContract: string
 function readPageHtmlDefinition(): AgentToolDefinition {
   return {
     name: "pages_read_html",
+    inputExample: { slug: "about" },
     description:
       "Reads the bespoke HTML body of a page by id OR slug (including '/'). Send exactly one target. " +
       "Optional regionId returns only that region's HTML, including its outer element; omit it for the full body. " +
@@ -96,6 +97,7 @@ function readPageHtmlDefinition(): AgentToolDefinition {
 function writePageHtmlDefinition({ editHtmlPermission, authoringContract, versionConflictGuidance }: PageHtmlWriteCopy): AgentToolDefinition {
   return {
     name: "pages_write_html",
+    inputExample: { id: "example-page", expectedVersion: 1, html: '<section data-agent-element="intro"><h1>About us</h1></section>' },
     description:
       "Replaces a page's ENTIRE HTML body with the markup you supply, and converts the page to " +
       "HTML format if it is not one already. This is the tool for 'build me a landing page' and for " +
@@ -136,6 +138,7 @@ function writePageHtmlDefinition({ editHtmlPermission, authoringContract, versio
 function writePageRegionDefinition({ editHtmlPermission, authoringContract, versionConflictGuidance }: PageHtmlWriteCopy): AgentToolDefinition {
   return {
     name: "pages_write_region",
+    inputExample: { id: "example-page", expectedVersion: 1, regionId: "intro", html: "<h1>Meet the team</h1>" },
     description:
       "Edit or update one section of a page — a hero headline, pricing block, or call to action — " +
       "without rewriting it. Replaces that editable region's CONTENTS, leaving the rest of the page " +
@@ -187,6 +190,7 @@ function writePageRegionDefinition({ editHtmlPermission, authoringContract, vers
 function movePageRegionDefinition({ editHtmlPermission, versionConflictGuidance }: Omit<PageHtmlWriteCopy, "authoringContract">): AgentToolDefinition {
   return {
     name: "pages_move_region",
+    inputExample: { id: "example-page", expectedVersion: 1, regionId: "contact", after: "intro" },
     description:
       "Moves one whole section (region) of a page to sit immediately before or after another section — " +
       "reorder, swap, or rearrange the page's sections in place. The section moves as one " +

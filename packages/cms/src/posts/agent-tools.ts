@@ -1,6 +1,6 @@
 import type { AgentToolDefinition } from "@jini-ai/core";
 import { Validator, type Schema } from "@cfworker/json-schema";
-import { createCommandValidation, validatedExampleCandidate } from "@jini-ai/core/tool-command-validation";
+import { createCommandValidation } from "@jini-ai/core/tool-command-validation";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { DEFAULT_POST_LIST_LIMIT, MAX_POST_LIST_LIMIT } from "./post-read.js";
 import { MAX_SLUG_LENGTH } from "./slug.js";
@@ -182,6 +182,7 @@ function postSearchDefinition(required: Parameters<typeof createPostAgentToolCat
   const { copy } = required;
   return {
     name: "content_post_search",
+    inputExample: { query: "pricing", kind: "page" },
     description:
       "Finds posts and pages by relevance to a search query — the RIGHT WAY to locate content when you do not already " +
       "know its id or exact slug (for example, to answer 'where is the page about pricing?' and then navigate there with " +
@@ -238,6 +239,7 @@ function postListDefinition(required: Parameters<typeof createPostAgentToolCatal
   const { copy } = required;
   return {
     name: "content_post_list",
+    inputExample: { kind: "post", limit: 10 },
     description:
       "Lists posts or pages in the workspace (id, kind, title, slug, status, updatedAt, version, publicUrl, adminUrl, excerpt, " +
       "bodyChars, author and showAuthor, plus publishAt/featuredMediaId/scheduled only on rows that have them) — drafts included. scheduled:true marks a " +
@@ -298,8 +300,10 @@ function postListInputSchema(): NonNullable<AgentToolDefinition["inputSchema"]> 
 
 function postGetDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { postIdSchema, copy } = required;
+  const postIdExample = validatedPostId(required);
   return {
     name: "content_post_get",
+    ...(postIdExample === undefined ? {} : { inputExample: { id: postIdExample } }),
     description:
       "Reads one post or page by id (id, kind, title, slug, status, bodyJson, updatedAt, version, publicUrl, plus publishAt, " +
       "featuredMediaId and scheduled only when set, plus author and showAuthor; scheduled:true means published but waiting for publishAt). publicUrl is the " +
@@ -364,8 +368,9 @@ function postCreateDefinition(required: Parameters<typeof createPostAgentToolCat
 function validatedPostId({ postIdSchema, postIdExample }: Pick<Parameters<typeof createPostAgentToolCatalog>[0], "postIdSchema" | "postIdExample">): string | undefined {
   // A host's ID schema can reference its full input schema. Let the command validator try that contract.
   return orFallbackSync({ work: () => {
-    const value = validatedExampleCandidate({ schema: postIdSchema, validator: compileToolSchema({ schema: postIdSchema }), preferred: postIdExample ?? "example-post" });
-    return typeof value === "string" && value.trim() ? value : undefined;
+    const validator = compileToolSchema({ schema: postIdSchema });
+    return [postIdExample, "example-post", "00000000-0000-4000-8000-000000000000"]
+      .find(value => value !== undefined && value.trim() !== "" && validator.validate(value).valid);
   }, fallback: undefined, step: "check example post ID" });
 }
 
@@ -446,8 +451,10 @@ function postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSch
 
 function postDeleteDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { postIdSchema, copy } = required;
+  const postIdExample = validatedPostId(required);
   return {
     name: "content_post_delete",
+    ...(postIdExample === undefined ? {} : { inputExample: { id: postIdExample } }),
     description:
       "Waits for human approval, then moves one post or page to Trash with {id}. Omitted kind is derived from the stored post or page; an explicit kind is also accepted. Returns {deleted: true, cancelled: false, post}. This is a reversible soft delete: the row is retained and can be restored through " + copy.trashRestoreItem + " or the recorded change set. Requires content.read and content.write. Refuses a missing/already-trashed row, an internal template, a page kind mismatch, or a concurrent version change. Permanent deletion is a separate confirmation-gated tool.",
     // Genuinely destructive, and classified as its own thing rather than folded into the same
