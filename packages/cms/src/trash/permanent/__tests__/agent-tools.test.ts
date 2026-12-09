@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { inspectCommand } from "../../../__tests__/command-conformance.js";
 import { createPermanentDeleteAgentToolCatalog, createPermanentDeleteSpecs, type PermanentDeleteToolId } from "../agent-tools.js";
 
 const SOURCE = "records_read.saved_credential";
@@ -35,5 +36,12 @@ describe("createPermanentDeleteSpecs", () => {
     expect(catalog[0]?.inputSchema).toEqual({ type: "object", additionalProperties: false, properties: {}, required: [] });
     expect(catalog.every((t) => t.sideEffects === "mutates-durable-state")).toBe(true);
     expect(custom?.authorization).toEqual({ permission: "custom-credentials.write" });
+  });
+
+  it("keeps every permanent-delete command available with an authored example", () => {
+    const checked = createPermanentDeleteAgentToolCatalog({ specs }).map(({ name: id, inputSchema, ...definition }) =>
+      inspectCommand({ id, inputSchema, ...definition }, { generateExample: false }));
+    const problems = checked.flatMap<unknown>(inspection => 'reason' in inspection ? [inspection.reason] : inspection.command.validate(inspection.descriptor.inputExample));
+    expect(problems).toEqual([]);
   });
 });

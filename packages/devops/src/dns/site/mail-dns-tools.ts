@@ -18,12 +18,12 @@ export const mailDnsAgentToolCatalog = [
   {
     name: "mail_dns_status",
     description: `Checks the DNS records this site's mail provider needs for the sender domain, record by record, against every authoritative nameserver, plus copyable rows (rows, notes, blockers) to enter at the DNS host. SPF is merged into any existing SPF and an existing DMARC is kept. Read-only: saves nothing and never changes DNS; use mail_dns_verify to start saved tracking. ${RETURNS} Requires deployments.read.`,
-    sideEffects: "none" as AgentToolSideEffect, authorization: { permission: "deployments.read" }, inputSchema: emptyInput,
+    sideEffects: "none" as AgentToolSideEffect, authorization: { permission: "deployments.read" }, inputSchema: emptyInput, inputExample: {},
   },
   {
     name: "mail_dns_verify",
     description: `Runs the same record-by-record mail DNS check for the sender domain and saves it as the domain's tracking state, so the site keeps re-checking until the records propagate (48 hours at most). Call after the records were entered. Never changes DNS. ${RETURNS} Requires deployments.publish.`,
-    sideEffects: "mutates-durable-state" as AgentToolSideEffect, authorization: { permission: "deployments.publish" }, inputSchema: emptyInput,
+    sideEffects: "mutates-durable-state" as AgentToolSideEffect, authorization: { permission: "deployments.publish" }, inputSchema: emptyInput, inputExample: {},
   },
 ];
 

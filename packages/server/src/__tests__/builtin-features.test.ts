@@ -210,10 +210,69 @@ describe('agents', () => {
 });
 
 describe('toolCatalog', () => {
-  it('publishes validated examples for the unextended local daemon command registry without granting execution', async () => {
+  it('keeps a registry-quarantined command unavailable in both single and batch describe', async () => {
+    const invalidId = 'content.broken';
+    const validId = 'content.available';
+    const inputSchema = { type: 'object', required: ['recordId'], additionalProperties: false,
+      properties: { recordId: { enum: ['entry-a'] } } };
+    const { url, kernel } = await boot({ security: { mode: 'host' },
+      osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
+      profile: 'local-daemon-v1', featureOptions: shutdownOption,
+      toolRegistrations: [
+        { descriptor: { id: invalidId, inputSchema, inputExample: { recordId: 17 } },
+          handler: async () => null, policy: { authorize: () => 'allow' } },
+        { descriptor: { id: validId, inputSchema, inputExample: { recordId: 'entry-a' } },
+          handler: async () => null, policy: { authorize: () => 'allow' } },
+      ],
+    });
+    const reason = kernel.base.registry.list({}).find(({ id }) => id === invalidId)?.unavailableReason;
+    expect(reason).toBe('Command "content.broken" is unavailable because its input example does not match field "/recordId".');
+
+    const single = await fetch(`${url}/api/tools/${invalidId}`);
+    const batch = await fetch(`${url}/api/tools/describe-batch`, {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: url },
+      body: JSON.stringify({ ids: [invalidId, validId] }),
+    });
+    expect([single.status, batch.status]).toEqual([200, 200]);
+    const { descriptors: [invalid, valid] } = await batch.json() as { descriptors: ToolDescriptor[] };
+    const described = await single.json() as ToolDescriptor;
+    expect(invalid).toEqual(described);
+    expect(described).toMatchObject({ id: invalidId, inputSchema, unavailableReason: reason });
+    expect(described).not.toHaveProperty('inputExample');
+    expect(valid).toMatchObject({ id: validId, inputExample: { recordId: 'entry-a' } });
+    expect(valid).not.toHaveProperty('unavailableReason');
+  });
+
+  it('keeps host-only stock tools out of search, describe, and both delegated gateways', async () => {
     const { url, kernel } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
       profile: 'local-daemon-v1', featureOptions: { ...shutdownOption, delegatedToolCalls: { resolvePrincipal: () => ({ id: 'model' }) } } });
+    const ids = kernel.base.registry.list({}).map(({ id }) => id).sort();
+    expect(ids).toEqual(['daemon.db.inspect', 'daemon.db.vacuum', 'daemon.db.verify', 'terminal.create']);
+    const { run } = await kernel.base.lifecycle.start({ contextRef: 'stock-command-private' });
+    for (const id of ids) {
+      expect((await fetch(`${url}/api/tools/${id}`)).status, id).toBe(404);
+      for (const requireReadOnly of [false, true]) {
+        const delegated = await fetch(`${url}/api/delegated-tool-calls`, {
+          method: 'POST', headers: { 'content-type': 'application/json', origin: url },
+          body: JSON.stringify({ runId: run.id, toolUseId: `${id}:${requireReadOnly}`, toolId: id,
+            input: {}, requireReadOnly }),
+        });
+        expect(delegated.status, id).toBe(404);
+        expect(await delegated.json(), id).toMatchObject({ error: { code: 'UNKNOWN_TOOL' } });
+      }
+    }
+    for (const query of ['database', 'terminal']) {
+      const searched = await (await fetch(`${url}/api/tools/search?q=${query}`)).json();
+      expect(searched).toMatchObject({ hits: [] });
+    }
+  });
+
+  it('publishes validated examples for explicitly exposed daemon commands without granting execution', async () => {
+    const { url, kernel } = await boot({ security: { mode: 'host' },
+      osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
+      profile: 'local-daemon-v1', featureOptions: { ...shutdownOption, terminal: { exposeToModel: true },
+        daemonDb: { exposeToModel: true }, delegatedToolCalls: { resolvePrincipal: () => ({ id: 'model' }) } } });
 
     const descriptors = kernel.base.registry.list({});
     const expectedExamples = new Map<string, unknown>([
@@ -241,7 +300,7 @@ describe('toolCatalog', () => {
     }
   });
 
-  it('serves search and describe over the seeded snapshot of the complete registry', async () => {
+  it('serves search and describe over the seeded snapshot of the model-visible registry', async () => {
     const { url, kernel } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
       profile: 'local-daemon-v1',
@@ -263,7 +322,8 @@ describe('toolCatalog', () => {
     };
     expect(described).toMatchObject({ id: 'product.publish', description: 'Publish a product entry' });
 
-    const executable = kernel.base.registry.list({}).filter(descriptor => descriptor.inputSchema !== undefined);
+    const executable = kernel.base.registry.list({}).filter(descriptor =>
+      descriptor.metadata?.callerScope !== 'host-only' && descriptor.inputSchema !== undefined);
     expect(executable.map(({ id }) => id)).toContain('product.publish');
     for (const descriptor of executable) {
       const response = await fetch(`${url}/api/tools/${encodeURIComponent(descriptor.id)}`);

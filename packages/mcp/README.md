@@ -41,47 +41,136 @@ into a redacted public error rather than buffering an unbounded body.
 
 ### Standard app command surface
 
-Use `createCommandSurface({ commands, catalog, dispatch, admit })` for an app-owned registry.
-Pass `surface.tools` to the MCP server. For an API-key tool loop, use `surface.providerTools`
-and `surface.executeTool`. Both expose `search_tools`, `describe_tool`, `execute_delegated_tool`,
-and `execute_readonly_delegated_tool` through the same definitions and gateway. There is no
-`run_command` alias. Existing daemon hosts can keep `toolCatalogRoutes` and their delegated routes.
+One file supplies the four app-owned pieces: **commands** (schemas and examples), **admit**
+(who can see and run each command), **dispatch** (operation policy, approval, audit, and undo),
+and **authenticated context** (resolved by your mount or provider loop). Jini owns the model-facing
+tool definitions, discovery, validation, repair, and outcome mapping.
 
-- `commands` is the caller's registry snapshot. Supply an `inputExample` that matches each
-  executable command's `inputSchema`, and add `usageNotes` for values the caller must discover at
-  runtime. Missing or invalid examples make only that command unavailable. Rebind when the
-  snapshot changes.
-- `catalog` supplies scoped `search({ query }, { limit })` and `describe({ id })` reads. Raw
-  SQLite and builder hits both carry a bounded `inputSignature` (300 UTF-8 bytes maximum).
-  Search never returns full schemas or examples. Unknown and hidden commands are indistinguishable.
-- `dispatch({ toolId, input, operationId, requireReadOnly, signal })` calls the existing host
-  dispatcher. The host still owns final policy, approval cards, audit, undo, and idempotency.
-  Use the optional effect-free `admit` check when an invoker should be denied even though they can
-  discover the command. An optional `operationId` passes through unchanged. The host scopes it,
-  detects conflicts, and decides whether to return a receipt. Shape rejection never calls dispatch.
+#### JSON Schema app with a Fetch router
 
-Describe is optional. A correct first execute runs immediately. A bad nested input returns a
-model-visible `invalid_command_arguments` result with JSON Pointer paths, schema fragments, the full
-schema, a validated example, and notes. A bad outer wrapper is `invalid_envelope` instead. Errors
-are not retried automatically. The two gateway names and the read-only check are unchanged.
+```ts
+import { createCommandSurface, createMcpHttpHandler } from '@jini-ai/mcp';
+import { app, authenticate, policy, operations, type Caller } from './host.js';
 
-The stock daemon and MCP use the same JSON Schema validator before dispatch, including recursive
-references and conditional schemas. A legacy registration can use a generated shape-only example
-only if it passes that validator. A command with no valid example cannot be promoted or executed.
-Describe and execute explain which command is unavailable and why without exposing the rejected
-example. A registered tool without a public input schema gets a closed zero-argument contract.
-Catalog-only guidance remains informational. Execution-only callback schemas stay on their trusted
-path and are never published as command descriptions.
+const surface = createCommandSurface<Caller>({
+  commands: [{ id: 'articles.open', description: 'Read a published article', readOnly: true,
+    input: { type: 'object', properties: { articleId: { type: 'string' } },
+      required: ['articleId'], additionalProperties: false },
+    example: { articleId: 'example-article' }, keywords: ['story'],
+    usageNotes: 'Use an article ID from the current workspace.' }],
+  admit: ({ toolId, context }) => policy.canUse(context, toolId),
+  dispatch: ({ toolId, input, signal }, context) => operations.run(context, toolId, input, signal),
+});
+app.post('/mcp', createMcpHttpHandler(surface, { resolveContext: authenticate }));
+```
+
+#### Zod app with a stateless MCP mount
+
+```ts
+import { z } from 'zod/v4';
+import { createMcpHttpHandler } from '@jini-ai/mcp';
+import { createCommandSurface } from '@jini-ai/mcp/zod';
+import { app, authenticate, policy, operations, type Caller } from './host.js';
+
+const commands = [{ id: 'notes.search', description: 'Find notes by phrase', readOnly: true,
+  input: z.object({ phrase: z.string().min(1) }).strict() }] as const;
+const surface = createCommandSurface<Caller, typeof commands[number]>({
+  commands,
+  admit: ({ toolId, context }) => policy.canUse(context, toolId),
+  dispatch: ({ toolId, input, signal }, context) => operations.run(context, toolId, input, signal),
+});
+app.post('/mcp', createMcpHttpHandler(surface, { resolveContext: authenticate }));
+```
+
+The Zod entry publishes the input shape of Zod 4 schemas and dispatches their parsed output,
+including defaults and transforms. Refinements run before dispatch. Plain JSON Schema still works.
+Let both generics infer, or specify the command type alongside an explicit caller type to keep that
+output typed by `toolId`.
+The optional peer accepts `^3.25.1 || ^4.0.0`. On Zod 3.25.x, import schemas from `zod/v4`, not
+the native Zod 3 API. Zod 3.25.0 lacks the built `zod/v4` entry in its npm tarball.
+`defineCommand` is an optional identity helper, not a required wrapper.
+Extra command fields remain on the original `command` object passed to `admit` and `dispatch`.
+
+`surface.tools` is metadata only. For stdio, spread `surface.stdioFor({ context })` into
+`createMcpToolServer`'s first argument. It binds the authenticated context to the tools and registers
+the surface as the owner of unknown-call observations. Use `surface.toolsFor({ context })` when you
+need only the bound tool definitions. For BYOK or a provider loop, pass `surface.providerTools` to the model and call
+`surface.executeTool({ name, input }, { context })` with the caller from your app. The Fetch mount
+handles stateless Streamable HTTP per POST and does not authenticate users. Its `resolveContext`
+may return an app-generated `Response` to deny or challenge the request before MCP runs.
+
+Build the surface once. For live commands pass `{ revision: () => revision, list: () => commands }`
+or `() => ({ revision, commands })`. Increment or replace the revision after registration changes.
+Jini compiles the schemas and builds the memory index once per revision, not per call. It evaluates
+`admit` with the out-of-band context so hidden commands are absent from search and indistinguishable
+from unknown commands in describe and execute. `admit` checks command-level visibility. Keep
+input-dependent authorization inside `dispatch`, where the input has already been validated.
+If a later revision cannot be indexed, Jini logs the reason once and serves the last good snapshot.
+
+Declared `keywords` are indexed but never shown to the model. The default catalog is in-memory
+JavaScript. An app may supply `catalog` for ranking with its existing SQLite FTS5 index. Jini still
+filters results by admission and projects only the matching registered command fields. It reads
+ranked pages until it has enough visible results, without admitting commands beyond that point.
+
+An authored `example` wins and must validate. Jini can generate and label ordinary required fields,
+but does not invent values for required money, URL, identifier, or contact fields. Supply an authored example
+when schema declarations are insufficient. An invalid or missing example makes only that command
+unavailable, with a reason in describe and execute. Pass `usageNotes` when an example uses a
+placeholder that must be replaced with a real workspace value.
+
+A correct first execute does not require describe. Invalid nested input returns
+`invalid_command_arguments` with the schema, example, and JSON Pointer field fixes. The outer
+wrapper is checked separately as `invalid_envelope`. The read-only gateway refuses writes before
+dispatch. Throw `new CommandRefusal({ code, message, userAction })` to refuse deliberately. The message
+and optional action should be safe for the model and tell the user what to do. Returning plain
+`{ ok: false }` remains ordinary data. Mixed-success batches are reported as errors with the
+item evidence intact. `observe({ call, result, ok, durationMs })` also sees invalid calls, refusals,
+and unknown names. It runs without delaying results. Observer failures are logged separately.
+
+Use `META_TOOLS` for the four canonical names, `COMMAND_SURFACE_GUIDANCE` for model instructions,
+and `scriptedCall(commandId, input)` for scripted tests. The `@jini-ai/mcp/testing` entry's
+`assertCommandSurface()` uses an in-process fixture by default. Pass your own surface or mount
+to assert it exposes exactly the four canonical tools. A mount factory receives a fixture and must
+wire its host to run the full behavior and dispatch-count assertions. For a pre-mounted surface,
+build one fixture with `createCommandSurfaceFixture({ context })`, mount with `fixture.host`, and
+pass `{ fixture }` as the second argument to run those same assertions.
+
+#### Migrating from 0.7.10
+
+- **Admission is shared.** Replace the execute-only `admit(call)` taking model arguments with
+  `admit({ toolId, command, context, signal })`. A refusal hides the command from search and describe
+  as well as blocking execution. Move input-dependent checks to dispatch. Catalog-only entries not
+  registered as commands no longer appear in the standard surface.
+- **Dispatch takes trusted caller context.** Use `dispatch(call, context)`. `call` carries the original
+  `command`, checked `input`, `toolId`, and read-only intent. Context also remains on `call.context`.
+  Pass `{ context }` to `surface.call`, `executeTool`, or `toolsFor` when your host requires it.
+  `surface.tools` is now for listing only. It has no callable handlers.
+- **Structural commands replace descriptor arrays.** Use `input` and `example` instead of `inputSchema`
+  and `inputExample`, and omit `catalog` unless you need injected ranking. On the standard path,
+  `operationId` is no longer a model argument. Supply idempotency from the host dispatcher or context.
+  The legacy descriptor-plus-catalog path is deprecated. It is retained only for existing 0.7.10
+  consumers that still need the old dispatch payload and `operationId` contract.
+- **Terminal and database tools are host-only by default.** `terminal.create` and `daemon.db.*` do not
+  appear in model catalogs unless the host explicitly binds them with `exposeToModel: true` and
+  supplies the appropriate command policy.
+- **Example generation has one policy.** `inspectCommand` accepts `{ generateExample?: boolean }`
+  from `@jini-ai/core/tool-command-validation`. Remove any `generationPolicy` option from pre-release
+  integrations. Register authored examples for fields that Jini will not synthesize. Registrations
+  marked unavailable no longer reach automatic model-facing publication.
+- **Imports.** Move `createSearchEnricher` from `@jini-ai/registry/tool-catalog-builder` to
+  `@jini-ai/core/tool-catalog-memory`. `createMcpHttpHandler` stays at `@jini-ai/mcp` alongside the
+  command surface. Import the Zod variant from `@jini-ai/mcp/zod` and conformance helpers from
+  `@jini-ai/mcp/testing`. Keep validators on their public Core subpath instead of `core/composition`.
 
 #### Migration by app
 
 | App | Replace | Keep |
 | --- | --- | --- |
 | Sanaa Studio | Hand-built `search_tools` / `describe_tool` / `invoke` in `apps/server/src/http/mcp.ts` and `meta.ts`, plus the generic “Check the required fields” result in `apps/server/src/tool-operations.ts`. | Raw SQLite and the existing operation dispatcher. Raw search now supplies signatures. |
-| Open-Marketing | Its `execute_tool` wrapper and the generic “Boundary validation failed” and “Invalid catalog arguments” mappings. Bind its dispatcher to the standard gateways alongside Jini search and describe. | Existing policy, approval cards, receipts, and typed catalog errors. |
-| Tovu | Copied BYOK descriptors and dispatcher in `apps/website/src/assistant/byok-tool-surface.ts`. Use the shared provider bindings and the daemon outcome mapper. | Host execution wiring and per-item evidence, including images on failed batches. |
+| Open-Marketing | Its `execute_tool` wrapper and the generic “Boundary validation failed” and “Invalid catalog arguments” mappings. Bind its dispatcher to the standard gateways alongside Jini search and describe. | Existing policy, approval cards, and internal receipts behind the dispatcher. |
+| Tovu | Copied BYOK descriptors and dispatcher in `apps/website/src/assistant/byok-tool-surface.ts`. Use the surface's provider bindings and shared outcome mapping. | Host execution wiring and per-item evidence, including images on failed batches. |
 | DoItForMe | `search_commands` / `describe_command` / `invoke` in `apps/desktop/src/main/commands/mcp.ts`. | Command IDs, Zod schemas, handlers, undo, and `find`/`get` where they perform resource lookup rather than command discovery. |
-| Jenzi | No tool rename or host migration. Use the existing `toolCatalogRoutes` and `execute_delegated_tool` as the compatibility baseline. | Its caller-scoped catalog and dispatcher. |
+| Jenzi | No tool rename. Its existing `toolCatalogRoutes` and delegated gateway can migrate to the same surface when useful. | Its caller-scoped catalog and dispatcher. |
 
 ### Host-bound tool catalog only
 

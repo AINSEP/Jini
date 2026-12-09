@@ -206,7 +206,9 @@ function checkToolTarget(
   input: DelegatedToolExecuteRequest,
 ): ReturnType<typeof createApiError> | null {
   if (deps.toolRegistry === undefined) return null;
-  const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry: deps.toolRegistry }, deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies });
+  const hostRegistry = deps.toolRegistry;
+  const registry = { list: () => hostRegistry.list({}).filter(tool => tool.metadata?.callerScope !== 'host-only') };
+  const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry }, deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies });
   if (target.kind === 'tool') return null;
   const details = unknownToolDetails({ target });
   return createApiError({ code: 'UNKNOWN_TOOL', message: unknownToolMessage({ target }) }, details === undefined ? {} : { details });

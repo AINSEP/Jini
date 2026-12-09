@@ -8,10 +8,8 @@ function record(value: unknown): Record<string, unknown> {
   return isNonArrayRecord(candidate) ? candidate.value : {};
 }
 
-const EXAMPLE_UUID = '00000000-0000-4000-8000-000000000000';
 const FORMAT_EXAMPLES: Readonly<Record<string, string>> = Object.freeze({
-  uuid: EXAMPLE_UUID, 'date-time': '2026-01-01T00:00:00Z', date: '2026-01-01', email: 'person@example.com',
-  uri: 'https://example.com/', 'uri-reference': 'https://example.com/',
+  'date-time': '2026-01-01T00:00:00Z', date: '2026-01-01',
 });
 
 function formatExample(format: unknown): string | undefined {
@@ -23,7 +21,6 @@ function patternExample({ pattern, size }: { pattern: string; size: number }): s
   if (pattern.length > 256 || !pattern.startsWith('^') || !pattern.endsWith('$')) return undefined;
   const body = pattern.slice(1, -1);
   if (/^[\w:/-]+$/u.test(body)) return body;
-  if (body.includes('{8}') && body.includes('{12}') && /^[A-Fa-f0-9{}\[\]\\-]+$/u.test(body)) return EXAMPLE_UUID;
   const match = /^([\w:/-]*)\[([\w-]+)\]([+*?]|\{[\d,]+\})?([\w:/-]*)$/u.exec(body);
   return match ? exampleCharacterClass({ match, size }) : undefined;
 }
@@ -58,11 +55,57 @@ function exampleNumber({ minimum, maximum, exclusiveMinimum, exclusiveMaximum }:
   return typeof exclusiveMaximum === 'number' ? exclusiveMaximum - 1 : 0;
 }
 
-function valueForType(schema: Record<string, unknown>, next: (child: unknown) => unknown): unknown {
-  const { type, properties, required, minItems, items } = schema;
-  switch (type ?? (properties === undefined ? undefined : 'object')) {
-    case 'object': return Object.fromEntries(requiredNames(required).map(key => [key, next(commandValueAt({ value: properties, path: [key] }))]));
-    case 'array': return Array.from({ length: exampleArrayLength(minItems) }, () => next(items));
+const CONSEQUENTIAL_HINTS = Object.freeze([
+  'amount', 'amounts', 'balance', 'bid', 'budget', 'cash', 'cent', 'cents', 'charge', 'cost', 'cpc', 'cpm', 'credit', 'currency', 'currencies',
+  'deposit', 'discount', 'fee', 'fees', 'monetary', 'money', 'payment', 'payout', 'price', 'pricing', 'refund', 'revenue', 'salary', 'spend',
+  'subtotal', 'tax', 'wage', 'usd', 'eur', 'gbp',
+  'callback', 'domain', 'endpoint', 'hostname', 'href', 'ipv4', 'ipv6', 'iri', 'link', 'redirect', 'uri', 'url', 'urls', 'webhook', 'website',
+  'email', 'guid', 'handle', 'id', 'ids', 'identifier', 'identifiers', 'idempotency', 'key', 'phone', 'recipient', 'ref', 'refs', 'reference',
+  'sku', 'slug', 'to', 'uuid',
+]);
+
+function hasConsequentialHint(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  return value.replace(/IDs\b/gu, 'Ids').replace(/([A-Z])([A-Z][a-z])/gu, '$1 $2').replace(/([a-z0-9])([A-Z])/gu, '$1 $2')
+    .toLowerCase().split(/[^a-z0-9]+/u).some(token => CONSEQUENTIAL_HINTS.includes(token));
+}
+
+function hasConsequentialPattern(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  return /\b(?:https?\??|ftp|file|mailto|urn|attachment):/iu.test(value.replace(/\\/gu, ''))
+    || (value.includes('{8}') && value.includes('{12}'));
+}
+
+function isConsequential({ schema, field }: { schema: Record<string, unknown>; field: string | undefined }): boolean {
+  return field?.toLowerCase() === 'total' || typeof schema.obtainFrom === 'string' || hasConsequentialPattern(schema.pattern)
+    || [field, schema.format].some(hasConsequentialHint);
+}
+
+type CandidatePath = readonly (string | number)[];
+interface CandidateContext {
+  readonly root: unknown;
+  readonly depth: number;
+  readonly path: CandidatePath;
+  readonly consequential: boolean;
+  readonly block: (path: CandidatePath) => void;
+}
+type ChildCandidate = (schema: unknown, slot?: string | number) => unknown;
+
+function objectCandidate({ schema, next }: { schema: Record<string, unknown>; next: ChildCandidate }): unknown {
+  const { properties, required } = schema;
+  const entries = requiredNames(required).map(key => [key, next(commandValueAt({ value: properties, path: [key] }), key)] as const);
+  // Keep unresolved required slots from becoming silent omissions after JSON serialization.
+  if (entries.some(([, value]) => value === undefined)) return undefined;
+  return Object.fromEntries(entries);
+}
+
+function arrayCandidate({ schema, next }: { schema: Record<string, unknown>; next: ChildCandidate }): unknown {
+  const items = Array.from({ length: exampleArrayLength(schema.minItems) }, (_, index) => next(schema.items, index));
+  return items.includes(undefined) ? undefined : items;
+}
+
+function scalarCandidate(schema: Record<string, unknown>): unknown {
+  switch (schema.type) {
     case 'string': return exampleString(schema);
     case 'boolean': return false;
     case 'number':
@@ -72,20 +115,38 @@ function valueForType(schema: Record<string, unknown>, next: (child: unknown) =>
   }
 }
 
+function valueForType({ schema, next, context }: { schema: Record<string, unknown>; next: ChildCandidate; context: CandidateContext }): unknown {
+  const type = schema.type ?? (schema.properties === undefined ? undefined : 'object');
+  if (type === 'object') return objectCandidate({ schema, next });
+  if (type === 'array') return arrayCandidate({ schema, next });
+  if (!context.consequential) return scalarCandidate(schema);
+  context.block(context.path);
+  return undefined;
+}
+
 const requiredNames = (value: unknown): string[] => Array.isArray(value) ? value.map(String) : [];
 const exampleArrayLength = (minItems: unknown): number => typeof minItems === 'number' ? Math.min(minItems, 8) : 0;
 
-/** Legacy descriptors can provide an example with the usual JSON Schema annotation. For simple
+/** Descriptors can provide an example with the usual JSON Schema annotation. For simple
  * schemas without one, build a shape-only candidate. The owning validator must still accept it. */
-function exampleCandidate(value: unknown, root: unknown, depth = 0): unknown {
-  if (depth > 12) return undefined;
+function exampleCandidate(value: unknown, context: CandidateContext): unknown {
+  if (context.depth > 12) return undefined;
   const schema = record(value);
+  // An explicitly approved value illustrates the contract without inventing a transaction or target.
   const declared = declaredCandidate(schema);
   if (declared !== undefined) return declared;
+  const slot = context.path.at(-1);
+  const consequential = context.consequential || isConsequential({ schema, field: typeof slot === 'string' ? slot : undefined });
+  return nestedCandidate({ schema, context: { ...context, consequential } });
+}
+
+function nestedCandidate({ schema, context }: { schema: Record<string, unknown>; context: CandidateContext }): unknown {
   const { type, $ref: reference, anyOf, oneOf, allOf } = schema;
-  const next = (child: unknown) => exampleCandidate(child, root, depth + 1);
+  const next: ChildCandidate = (child, slot) => exampleCandidate(child, {
+    ...context, path: slot === undefined ? context.path : [...context.path, slot], depth: context.depth + 1,
+  });
   if (typeof reference === 'string' && reference.startsWith('#/')) {
-    return next(commandValueAt({ value: root, path: reference.slice(2).split('/').map(key => key.replace(/~1/gu, '/').replace(/~0/gu, '~')) }));
+    return next(commandValueAt({ value: context.root, path: reference.slice(2).split('/').map(key => key.replace(/~1/gu, '/').replace(/~0/gu, '~')) }));
   }
   const variants = Array.isArray(anyOf) ? anyOf : oneOf;
   if (Array.isArray(variants)) {
@@ -95,8 +156,12 @@ function exampleCandidate(value: unknown, root: unknown, depth = 0): unknown {
       required: [...requiredNames(schema.required), ...requiredNames(arm.required)],
     });
   }
-  if (Array.isArray(allOf)) return Object.assign(Object.create(null), ...allOf.map(next));
-  return valueForType(Array.isArray(type) ? { ...schema, type: type[0] } : schema, next);
+  if (Array.isArray(allOf)) {
+    const parts = allOf.map(arm => next(arm));
+    if (parts.includes(undefined)) return undefined;
+    return Object.assign(Object.create(null), ...parts);
+  }
+  return valueForType({ schema: Array.isArray(type) ? { ...schema, type: type[0] } : schema, next, context });
 }
 
 type ExampleValidator = { validate(value: unknown): { valid: boolean } };
@@ -110,7 +175,16 @@ function checkedWireCandidate({ value, validator }: { value: unknown; validator:
   }, fallback: undefined, step: 'validate example candidate' });
 }
 
-/** A candidate is public only if the value as serialized satisfies the caller's schema. */
+/** Builds only a candidate, so command inspection can distinguish synthesis from validation faults. */
+export function generateExampleCandidate({ schema }: { schema: unknown }): { candidate: unknown; blockedField: CandidatePath | undefined } {
+  let blockedField: CandidatePath | undefined;
+  const block = (path: CandidatePath) => { blockedField ??= path; };
+  const candidate = exampleCandidate(schema, { root: schema, depth: 0, path: [], consequential: false, block });
+  return { candidate, blockedField };
+}
+
+/** A candidate is public only if the value as serialized satisfies the caller's schema. Generation fills
+ * ordinary required fields only, never inventing money, URLs or IDs. Explicit schema values are allowed. */
 export function validatedExampleCandidate({ schema, validator, preferred }: {
   schema: unknown; validator: ExampleValidator; preferred?: unknown;
 }): JsonValue | undefined {
@@ -120,5 +194,5 @@ export function validatedExampleCandidate({ schema, validator, preferred }: {
     const checked = checkedWireCandidate({ value, validator });
     if (checked !== undefined) return checked;
   }
-  return checkedWireCandidate({ value: exampleCandidate(schema, schema), validator });
+  return checkedWireCandidate({ value: generateExampleCandidate({ schema }).candidate, validator });
 }

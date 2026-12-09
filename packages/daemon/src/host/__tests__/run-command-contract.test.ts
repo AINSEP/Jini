@@ -67,16 +67,23 @@ it('enforces the narrowed contract before dispatch to a remote owning executor',
   const principal = { id: 'owner' };
   const toolId = 'site.open';
   const schema = (values: string[]) => ({ type: 'object', properties: { page: { enum: values } }, required: ['page'] });
-  const published = { id: toolId, description: 'Open a public page', source: 'run', inputSchema: schema(['public']), inputExample: { page: 'public' } };
+  const published = { id: toolId, description: 'Open a public page', source: 'run', inputSchema: schema(['public']),
+    inputExample: { page: 'public' }, usageNotes: 'Use a public page in this workspace.' };
   const remote = { execute: vi.fn<ToolExecutor['execute']>(async () => ({ executionId: 'remote', status: 'completed', output: 'opened' })),
     cancel: vi.fn(), resumeConfirmation: vi.fn(), getAuditRecord: () => null } satisfies ToolExecutor;
   const views = createRunToolViews({ localRegistry, localExecutor: createToolExecutor({ registry: localRegistry }),
     prepareRun: () => ({ descriptors: [{ ...published, inputSchema: schema(['private', 'public']) }], executor: remote }),
-    catalogFor: () => ({ search: () => [], describe: () => published }) });
+    catalogFor: () => ({ search: () => [], describe: () => ({ ...published, sideEffects: 'unknown' }) }) });
   try {
     await views.prepare({ runId: 'run', principal, scope: null });
     const invoke = (page: string) => views.executor.execute({ principal, run: { id: 'run' }, toolId, input: { page } }, { validateCommandInput: true });
-    expect(await invoke('private')).toMatchObject({ status: 'failed', inputRecovery: { command: { inputSchema: published.inputSchema } } });
+    const rejected = await invoke('private');
+    expect(rejected).toMatchObject({ status: 'failed', errorKind: 'validation', failureStage: 'invalid_command_arguments', inputRecovery: {
+      stage: 'invalid_command_arguments',
+      command: { inputSchema: published.inputSchema, inputExample: published.inputExample, usageNotes: published.usageNotes },
+      issues: [{ path: '/page', kind: 'invalid', schema: { enum: ['public'] } }],
+    } });
+    expect(JSON.stringify(rejected)).not.toContain('private');
     expect(remote.execute).not.toHaveBeenCalled();
     expect(await invoke('public')).toMatchObject({ status: 'completed', output: 'opened' });
     expect(remote.execute).toHaveBeenCalledExactlyOnceWith({ principal, run: { id: 'run' }, toolId, input: { page: 'public' } },

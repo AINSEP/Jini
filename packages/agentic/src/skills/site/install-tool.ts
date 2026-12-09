@@ -37,6 +37,7 @@ export interface SkillsInstallToolDeps {
 }
 
 export const SKILLS_INSTALL_TOOL_ID = "skills_install";
+const GITHUB_SKILL_URL_EXAMPLE = "https://github.com/owner/repo/tree/main/skills/my-skill";
 
 export const catalog: AgentToolDefinition[] = [{
   name: SKILLS_INSTALL_TOOL_ID,
@@ -47,6 +48,8 @@ export const catalog: AgentToolDefinition[] = [{
     "already installed. Installation runs no code. Does not install plugins, Agent Plugins or themes, and does not take local files.",
   sideEffects: "mutates-durable-state",
   authorization: { permission: "admin.assistant.use" },
+  inputExample: { githubUrl: GITHUB_SKILL_URL_EXAMPLE },
+  usageNotes: "Replace the example URL with the public GitHub URL the user requested.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -55,7 +58,7 @@ export const catalog: AgentToolDefinition[] = [{
       githubUrl: {
         type: "string",
         minLength: 1,
-        description: "HTTPS github.com repository URL, optionally ending in /tree/<ref>/<skill-folder>, e.g. https://github.com/owner/repo/tree/main/skills/my-skill.",
+        description: `HTTPS github.com repository URL, optionally ending in /tree/<ref>/<skill-folder>, e.g. ${GITHUB_SKILL_URL_EXAMPLE}.`,
       },
     },
   },

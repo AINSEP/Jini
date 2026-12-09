@@ -13,6 +13,8 @@ export function createAgentPluginGuidanceCatalog(required: { permission: string;
   return [{
     name: "load_agent_plugin", description: required.description,
     sideEffects: "none", authorization: { permission: required.permission },
+    inputExample: { pluginId: "example-plugin" },
+    usageNotes: "Use the ID of an installed Agent Plugin visible to the current user.",
     inputSchema: { type: "object", additionalProperties: false, required: ["pluginId"], properties: {
       pluginId: { type: "string", minLength: 1 }, skill: { type: "string", minLength: 1 }, file: { type: "string", minLength: 1 },
     } },

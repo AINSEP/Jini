@@ -78,6 +78,7 @@ const SERVER_ID_INPUT_SCHEMA = {
     id: { type: "string", minLength: 1, maxLength: 64, description: "An already-configured server's id." },
   },
 } as const;
+const EXAMPLE_SERVER = { id: "example-server" } as const;
 
 const EXTERNAL_MCP_LIST_TOOL: AgentToolDefinition = {
   name: "external_mcp_list",
@@ -88,6 +89,7 @@ const EXTERNAL_MCP_LIST_TOOL: AgentToolDefinition = {
   ].join(" "),
   sideEffects: "none",
   authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+  inputExample: {},
   inputSchema: LIST_INPUT_SCHEMA,
 };
 
@@ -101,6 +103,8 @@ const EXTERNAL_MCP_TEST_CONNECTION_TOOL: AgentToolDefinition = {
   ].join(" "),
   sideEffects: "mutates-durable-state",
   authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+  inputExample: EXAMPLE_SERVER,
+  usageNotes: "Use the ID of a saved hosted server from the current workspace's external MCP list.",
   inputSchema: SERVER_ID_INPUT_SCHEMA,
 };
 
@@ -113,6 +117,8 @@ const EXTERNAL_MCP_OAUTH_POLL_DEVICE_TOOL: AgentToolDefinition = {
   ].join(" "),
   sideEffects: "mutates-durable-state",
   authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+  inputExample: EXAMPLE_SERVER,
+  usageNotes: "Use the same server ID whose device-code sign-in you started.",
   inputSchema: SERVER_ID_INPUT_SCHEMA,
 };
 
@@ -128,6 +134,8 @@ function externalMcpSaveTool({ copy }: { copy: ExternalMcpHostCopy }): AgentTool
     ].join(" "),
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+    inputExample: { ...EXAMPLE_SERVER, enabled: false },
+    usageNotes: `This illustrates an access-only update. Use the actual saved server ID from ${copy.listToolName}.`,
     inputSchema: saveInputSchema({ copy }),
   };
 }
@@ -144,6 +152,8 @@ function externalMcpOauthConnectTool({ copy }: { copy: ExternalMcpHostCopy }): A
     ].join(" "),
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+    inputExample: EXAMPLE_SERVER,
+    usageNotes: `Use the ID of a saved OAuth server from ${copy.listToolName}.`,
     inputSchema: SERVER_ID_INPUT_SCHEMA,
   };
 }

@@ -2,6 +2,7 @@ import { ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
 import { expect, it, vi } from 'vitest';
 import { buildDeploymentsRegistrations, contributeDeploymentsTools, pickExportSiteOptions, type DeploymentsToolDeps } from '../tool-registrations.js';
 import { createExportRunner } from '../export-run.js';
+import { expectAuthoredCommands } from '../../../__tests__/command-conformance.js';
 
 function fixture() {
   const runner = createExportRunner({ describeError: ({ error }) => String(error) });
@@ -28,6 +29,10 @@ function fixture() {
     ({ executionId: 'req-7', principal: { id: 'operator' }, run: { id: 'run' }, input, signal });
   return { deps, tool, ctx, requireToolPermission, exportSiteBound, writeDockerfileSourceWithIfMatch };
 }
+
+it('publishes authored examples for every legacy deployment command without registry quarantines', () => {
+  expectAuthoredCommands(buildDeploymentsRegistrations(fixture().deps));
+});
 
 it('reports idle export status and runs diagnosis without changing that status', async () => {
   const f = fixture();

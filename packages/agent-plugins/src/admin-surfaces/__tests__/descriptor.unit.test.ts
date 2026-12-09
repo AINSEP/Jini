@@ -22,6 +22,13 @@ function withSurface(overrides: Record<string, unknown>) {
 
 const refused = (reason: string) => ({ ok: false, reason });
 
+test('refuses malformed authored action examples without echoing the payload', () => {
+  const action = { name: 'choose', input: { type: 'object', properties: { count: { type: 'integer' } }, required: ['count'] },
+    inputExample: { count: 'private-example-value' } };
+  expect(withSurface({ actions: [action], handlerModule: 'handlers.mjs' }))
+    .toEqual(refused('surfaces[0].actions[0].inputExample must satisfy the input schema'));
+});
+
 describe('file', () => {
   test('accepts a minimal surface with empty defaults', () => {
     expect(parseSurfaces([SURFACE])).toEqual({ ok: true, descriptors: [{ ...SURFACE, files: [], actions: [], csp: {} }] });

@@ -51,8 +51,12 @@ function schemaAt({ schema, path }: { schema: unknown; path: Path }): unknown {
 }
 
 /** JSON Pointer paths are unambiguous even for literal dots, slashes and array indices. */
+export function commandInputPath(path: Path): string {
+  return path.map(key => `/${String(key).replace(/~/gu, '~0').replace(/\//gu, '~1')}`).join('');
+}
+
 export function commandInputIssue({ path, kind, schema, fragment }: { path: Path; kind: IssueKind; schema: unknown; fragment?: unknown }): CommandInputIssue {
-  const pointer = path.map(key => `/${String(key).replace(/~/gu, '~0').replace(/\//gu, '~1')}`).join('');
+  const pointer = commandInputPath(path);
   const relevant = kind === 'unknown'
     ? { additionalProperties: childAt(schemaAt({ schema, path: path.slice(0, -1) }), 'additionalProperties') ?? false }
     : fragment ?? schemaAt({ schema, path }) ?? {};

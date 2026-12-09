@@ -50,6 +50,7 @@ it('publishes an exact one-input catalog with host-owned identity and durable-wr
   const toolId = 'studio_connect';
   expect(agentPluginConnectAgentToolCatalogFor({ toolId, permission: 'studio.connections.manage', description: 'Connect an account', pluginIdDescription: 'Choose an installed plugin' })).toEqual([{
     name: toolId, description: 'Connect an account', sideEffects: 'mutates-durable-state', authorization: { permission: 'studio.connections.manage' },
+    inputExample: { pluginId: 'example-plugin' }, usageNotes: 'Use the ID of an installed Agent Plugin visible to the current user.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['pluginId'], properties: {
       pluginId: { type: 'string', minLength: 1, description: 'Choose an installed plugin' },
     } },

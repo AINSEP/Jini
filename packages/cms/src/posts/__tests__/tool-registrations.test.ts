@@ -23,7 +23,7 @@ const row: PostRecord = { ...key, title: "Story", slug: "story", kind: "post", s
   bodyFormat: "doc", bodyHtml: null, bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Original prose" }] }] } };
 const catalog = createPostAgentToolCatalog({
   editGuidance: "Use the editors.", featuredImageSchema: { type: ["string", "null"], description: "Cover reference" },
-  postIdSchema: { type: "string" }, tiptapDocSchema: { type: "object", description: "Document" },
+  postIdSchema: { type: "string" }, postIdExample: key.id, tiptapDocSchema: { type: "object", description: "Document" },
   copy: { contentPostRead: "cms.read", navigate: "browser.go", menuRead: "menus.read", updateMenuTree: "menus.write",
     fetchPublishedPage: "page.fetch", postPreview: "post.preview", trashRestoreItem: "trash.restore" },
 });

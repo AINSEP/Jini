@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { createSavedCharts, type ChartStore, type SavedChart } from '@jini-ai/agentic/core';
-import { chartSpecSchema } from '@jini-ai/ui/charts';
+import { chartSpecSchema } from '../../../features/charts/contract.js';
 
-it('round-trips the public UI chart schema through the saved-chart service', async () => {
+it('round-trips the UI chart schema through the saved-chart service', async () => {
   let saved: SavedChart | null = null;
   const insert = vi.fn<ChartStore['insert']>(async ({ chart }) => (saved = { ...chart, revision: '1' }));
   const charts = createSavedCharts({

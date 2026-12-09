@@ -2,6 +2,11 @@ import { expect, it, vi } from "vitest";
 import { buildNewsletterRegistrations, contributeNewsletterTools, newsletterDerivedRisk } from "../tool-registrations.js";
 import { toNewsletterSendPipelineDeps } from "../tool-registrations.deps.js";
 import { call, campaignRow, listRow, newsletterHarness, sendRow, subscriptionRow } from "./tool-registrations.harness.js";
+import { expectDiscoverableCommands } from "../../__tests__/command-conformance.js";
+
+it("publishes usable command examples for the installed newsletter tools", () => {
+  expectDiscoverableCommands(buildNewsletterRegistrations(newsletterHarness().deps));
+});
 
 it("registers every catalog tool with its derived risk, and contributes under the newsletter domain", () => {
   const { deps } = newsletterHarness();

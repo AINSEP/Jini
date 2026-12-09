@@ -9,6 +9,8 @@ import { boundContext, runDeploy, runDeployOps, waitForDeployOps } from '../ops-
 import { runListSecrets, runSetSecret, runUnsetSecret } from '../ops-secrets.js';
 import type { DeployOpsRegistrationHost, DeployOpsRuntime, DeployOpsSecretCards, SecretConfirm, SetSecretInput } from '../ops-tool-contracts.js';
 import type { DeployOpsDeployResult, DeployOpsModule, DeployOpsSecretRead, DeployOpsStatus, LoadedDeployOps } from '../ops-contracts.js';
+import { getDeployOpsAgentToolCatalog } from '../site/deploy-ops/agent-tools.js';
+import { expectAuthoredCommands } from '../../__tests__/command-conformance.js';
 
 const ids = { status: 'lib_state', logs: 'lib_output', wait: 'lib_watch', listTargets: 'lib_targets', deploy: 'lib_launch', listSecrets: 'lib_names', setSecret: 'lib_write', unsetSecret: 'lib_remove', credentialVerify: 'lib_check' };
 const accepted = { platform: 'x', target: 'x', started: true, summary: 'Library accepted' };
@@ -37,6 +39,22 @@ function wire(module: Partial<DeployOpsModule> = {}) {
   const call = (name: string, input: unknown, signal?: AbortSignal) => buildDeployOpsRegistrations({ deps, host }, {}).find(r => r.descriptor.id === name)!.handler(execution(input, signal));
   return { deps, events, call, platform, registry, host };
 }
+
+it('publishes authored examples for all eight installed-adapter commands using the advertised platforms', () => {
+  const unexpected = () => { throw new Error('command registration must not call an adapter'); };
+  const f = wire({ listSecrets: unexpected, setSecret: unexpected, unsetSecret: unexpected, listTargets: unexpected });
+  const registry = { ...f.registry, list: () => f.registry.list().reverse() };
+  const catalog = getDeployOpsAgentToolCatalog({ registry, sourceRoot: '/unused', readBundledDescriptors: unexpected,
+    maxWaitSeconds: 600, readPermission: 'ops.read', writePermission: 'ops.write', secretNameDescription: 'Name', unsetSecretDescription: 'Remove' });
+  const host = { ...f.host, catalog, derivedRisk: new Map(catalog.map(tool => [tool.name, tool.sideEffects])) };
+  expect(catalog).toHaveLength(8);
+  expectAuthoredCommands(buildDeployOpsRegistrations({ deps: f.deps, host }));
+  expect(catalog.find(tool => tool.name === 'deployment_ops_status')?.inputExample).toMatchObject({ platform: 'watcher' });
+  expect(catalog.find(tool => tool.name === 'deployment_ops_deploy')?.inputExample).toMatchObject({ platform: 'library' });
+  expect(catalog.find(tool => tool.name === 'deployment_ops_set_secret')?.inputExample).toMatchObject({
+    platform: 'library', source: { kind: 'secret', name: 'EXAMPLE_SOURCE_KEY' }, dryRun: true,
+  });
+});
 
 type Seen = { providerId: string | undefined };
 function observe(f: ReturnType<typeof wire>) {

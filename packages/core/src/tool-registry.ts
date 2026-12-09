@@ -459,8 +459,8 @@ export async function authorizeToolInvocation(
     return undefined;
   }
   const { descriptor, handler, policy } = registration;
-  const contract = validateCommandInput ? state?.commands.get(toolId) : undefined;
-  const selected = narrowedCommand(contract, commandContract);
+  if (hostOnlyCommandCall(descriptor, validateCommandInput)) return { descriptor, decision: 'deny' };
+  const selected = invocationCommand(state, toolId, validateCommandInput, commandContract);
   const normalization = authorizationInput({ registration, input, contract: selected, validateCommandInput });
   const normalized = normalization instanceof Promise ? await normalization : normalization;
   input = normalized.input;
@@ -468,6 +468,14 @@ export async function authorizeToolInvocation(
   let decision = await policy.authorize(context);
   if (decision === 'allow' && delegate?.onAuthorize) decision = await delegate.onAuthorize(context);
   return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes, commandContract: selected });
+}
+
+function hostOnlyCommandCall(descriptor: ToolDescriptor, validateCommandInput: true | undefined): boolean {
+  return validateCommandInput === true && descriptor.metadata?.callerScope === 'host-only';
+}
+
+function invocationCommand(state: RegistryState | undefined, toolId: string, validate: true | undefined, narrowed: CommandInspection | undefined): CommandInspection | undefined {
+  return validate ? narrowedCommand(state?.commands.get(toolId), narrowed) : undefined;
 }
 
 function narrowedCommand(original: CommandInspection | undefined, narrowed: CommandInspection | undefined): CommandInspection | undefined {

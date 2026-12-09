@@ -4,6 +4,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 import type { MailProviderConfiguration, MailStatusReport, PositionalMailer } from "@jini-ai/core/contracts/mail";
 import type { MailProviderControl } from "../provider-operations.js";
 import { buildMailStatusRegistrations, contributeMailStatusTools, mailStatusDerivedRisk, type MailStatusToolDeps } from "../tool-registrations.js";
+import { expectDiscoverableCommands } from "../../../__tests__/command-conformance.js";
 
 const ctx = (input: unknown): ToolExecutionContext => ({ executionId: "exec-1", principal: { id: "owner" }, run: { id: "r" }, input, signal: new AbortController().signal });
 const surfaces = { surfaceExchanges: {} } as AssistantSurfaceDeps;
@@ -37,7 +38,7 @@ function harness(overrides: Partial<MailStatusToolDeps> = {}, grants: boolean[] 
   };
   const regs = buildMailStatusRegistrations(deps, surfaces);
   const call = (id: string, input: unknown = {}) => regs.find(r => r.descriptor.id === id)!.handler(ctx(input), {});
-  return { deps, call, checks, cards, calls };
+  return { deps, call, checks, cards, calls, regs };
 }
 
 function control(extra: Partial<MailProviderControl> = {}): MailProviderControl & { selected: unknown[]; invalidated: number } {
@@ -52,6 +53,10 @@ function control(extra: Partial<MailProviderControl> = {}): MailProviderControl 
 }
 
 afterEach(() => { vi.restoreAllMocks(); });
+
+it("publishes usable command examples for the installed mail status tools", () => {
+  expectDiscoverableCommands(harness().regs);
+});
 
 describe("system_get_mail_status", () => {
   it("reports configured delivery with a refreshed status report", async () => {

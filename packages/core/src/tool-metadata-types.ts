@@ -27,8 +27,9 @@ export interface ToolMetadata<A extends ToolApprovalMetadata = ToolApprovalMetad
   readonly example?: Readonly<Record<string, unknown>>;
   /** Tool id that reads the identifiers needed for the action. */
   readonly prerequisiteRead?: string;
-  /** Authenticated frontend tools belong to the bound session that owns their data. */
-  readonly callerScope?: 'host' | 'authenticated-frontend';
+  /** Authenticated frontend tools belong to the bound session that owns their data.
+   * Host-only tools never enter model discovery or dispatch. */
+  readonly callerScope?: 'host' | 'host-only' | 'authenticated-frontend';
   /** Name of the result field carrying the reference the caller can use next. */
   readonly resultReference?: string;
   readonly mcpUi?: { readonly redeemable?: boolean; readonly exchangeOnly?: boolean; readonly secretField?: { readonly secret: true } };

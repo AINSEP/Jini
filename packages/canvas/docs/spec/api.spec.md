@@ -16,6 +16,25 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `/adapters/excalidraw` | Stock engine, `SketchEditor` with its default engine and an optional override, and `useWiredSketchSaveWorkflow` |
 | `/adapters/grapesjs` | Stock engine and range parser, bound editor and source utilities and an object-form stock editor hook |
 
+## Canvas editor composition
+
+`SketchEditorEnginePort` binds sketch rendering and image export. `HtmlEditorEnginePort` mounts prepared
+inert source and `HtmlEditorSourceRangePort` supplies authored source offsets. `AnnotationCanvasPort`
+keeps preview capture host-owned. Use the stock editor adapters at the host composition root, or pass
+your own ports. The Canvas root does not load any editor peers.
+
+## Design Canvas host composition
+
+| Port | Host responsibility |
+|---|---|
+| `CanvasStore` | Immutable asynchronous snapshots, compare-and-swap writes, and atomic before/after checkpoint records. |
+| `CanvasHtmlPort` | Stable ranges from the host's source parser. Bind the Vibecoding Node parser at composition. |
+| `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. |
+| `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
+| `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
+| `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
+| `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
+
 ## Design commands
 
 | IDs under `design.` | Rules |

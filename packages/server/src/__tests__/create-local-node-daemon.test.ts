@@ -469,7 +469,10 @@ describe('createLocalNodeDaemon', () => {
         dataDir: makeTempDataDir(),
         packs: [makePingPack()],
         toolRegistrations: [{
-          descriptor: { id: 'page.click' },
+          descriptor: { id: 'page.click',
+            inputSchema: { type: 'object', required: ['element'], additionalProperties: false,
+              properties: { element: { type: 'string' } } },
+            inputExample: { element: 'save' } },
           handler: async (ctx) => {
             seen.push(ctx.input);
             return { clicked: true };
@@ -598,7 +601,7 @@ describe('createLocalNodeDaemon', () => {
       expect(json).toEqual({ error: { code: 'UNKNOWN_TOOL', message: 'There is no tool named "terminal.create". Find tools with search_tools.' } });
     });
 
-    it('and with the default (enabled) composition the very same call reaches the tool and is refused by POLICY, not by absence', async () => {
+    it('and with the default (enabled) composition the terminal routes still mount but model dispatch cannot see the host-only tool', async () => {
       const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, resolveDelegatedPrincipal: () => ({ id: 'test-host' }), dataDir: makeTempDataDir(), packs: [makePingPack()] });
       daemonsToStop.push(daemon);
       const runId = await startRun(daemon.url);
@@ -607,12 +610,9 @@ describe('createLocalNodeDaemon', () => {
       const { status, json } = await callDelegatedTool(daemon.url, {
         runId, toolUseId: 'use-1', toolId: 'terminal.create', input: { cwd: '/tmp' },
       });
-      // 403 TOOL_OPERATION_DENIED is the deny-by-default ToolPolicy answering — a different, and
-      // correct, outcome from the disabled case above (400 BAD_REQUEST for an unregistered
-      // tool). The distinction is the whole design: capability *existence* is a composition
-      // decision, capability *use* is a policy decision.
-      expect(status).toBe(403);
-      expect(json).toMatchObject({ error: { code: 'TOOL_OPERATION_DENIED' } });
+      expect((await fetch(`${daemon.url}/api/terminals`)).status).toBe(200);
+      expect(status).toBe(404);
+      expect(json).toMatchObject({ error: { code: 'UNKNOWN_TOOL' } });
     });
 
     it('reports an unknown run rather than executing anything', async () => {

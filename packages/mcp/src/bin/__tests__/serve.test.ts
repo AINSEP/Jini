@@ -687,6 +687,7 @@ async function bootPublishedBridge(options: Pick<ServeDeps, 'startupSpanSink' | 
 const startupDescriptor = {
   id: 'content.read', description: 'Read content', readOnly: true,
   inputSchema: { type: 'object' as const, properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+  inputExample: { id: 'page' },
 };
 
 describe('serve() — startup descriptors and live publication', () => {

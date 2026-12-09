@@ -115,7 +115,7 @@ export function createRunToolCatalog(
   const entries = new Map<string, CapturedEntry>();
   const tools = registry.list({});
   const registeredIds = new Set(tools.map(tool => tool.id));
-  for (const tool of tools) {
+  for (const tool of tools.filter(tool => tool.metadata?.callerScope !== 'host-only')) {
     const original = catalog.describe({ id: tool.id });
     // Scoped omissions are policy decisions. Never synthesize a hidden local or remote tool.
     if (authoritative && !original) continue;

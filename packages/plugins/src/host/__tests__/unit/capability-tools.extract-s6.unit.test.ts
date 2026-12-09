@@ -134,6 +134,7 @@ describe('EXTRACT-S6 capability tools: second host vocabulary', () => {
     expect(spec.domain).toBe('second-capability');
     expect(spec.catalogModule).toBe('second/catalog.ts');
     expect(spec.catalog.get('plugin_capability_meter')!.authorization).toEqual({ permission: 'records.view' });
+    expect(registration!.descriptor.inputExample).toEqual({ postId: 'example-entry' });
     expect(registration!.descriptor.inputSchema).toEqual({
       type: 'object', additionalProperties: false, required: ['postId'],
       properties: { postId: { type: 'string', minLength: 1, description: '[record id]' } },

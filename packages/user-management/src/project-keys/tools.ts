@@ -10,7 +10,8 @@ export function createProjectKeysCatalog({ readPermission, restartPermission, de
 }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
   return [
   { name: "project_keys_list", description: descriptions.list, sideEffects: "none", authorization: { permission: readPermission }, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: "project_key_use", description: descriptions.use, sideEffects: "mutates-durable-state", authorization: { permission: "resolved-per-kind" }, inputSchema: { type: "object", additionalProperties: false, required: ["keyId", "use"], properties: { keyId: { type: "string", minLength: 1 }, use: { type: "boolean", const: false } } } },
+  { name: "project_key_use", description: descriptions.use, inputExample: { keyId: "example-granted-key", use: false },
+    sideEffects: "mutates-durable-state", authorization: { permission: "resolved-per-kind" }, inputSchema: { type: "object", additionalProperties: false, required: ["keyId", "use"], properties: { keyId: { type: "string", minLength: 1 }, use: { type: "boolean", const: false } } } },
   { name: "site_restart", description: descriptions.restart, sideEffects: "mutates-durable-state", authorization: { permission: restartPermission }, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
   ];
 }

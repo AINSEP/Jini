@@ -52,12 +52,16 @@ import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
 import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
 import { compileToolSchema, inspectCommand } from './command-validation.js';
+import { isCommandRefusal, type CommandRefusal } from './command-refusal.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { bestEffort, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { reclassifyToolError, type ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
+
+const observerLogger = createConsoleLogger({ prefix: 'mcp' });
 
 export const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -146,6 +150,10 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
   readonly unavailableReason?: string;
   /** Domain refusals whose words have been reviewed for model-facing output. */
   readonly modelFacingErrors?: readonly ModelFacingErrorRule[];
+  /** Local diagnostics only. The SDK never publishes this callback. */
+  readonly observeCall?: (event: {
+    name: string; ctx: McpToolContext; input: unknown; result: CallToolResult; durationMs: number;
+  }) => void | Promise<void>;
 
   readonly name: string;
   readonly description: string;
@@ -348,14 +356,25 @@ function validationErrorResult({ tool, errors, diagnosticToolIds }: {
  */
 export async function handleToolCall(
   { name, tools, ctx }: { name: string; tools: ReadonlyMap<string, McpToolDef>; ctx: McpToolContext },
-  { rawArgs }: { rawArgs?: Record<string, unknown> | undefined } = {},
+  { rawArgs, observeUnknownCall }: { rawArgs?: Record<string, unknown> | undefined; observeUnknownCall?: McpToolDef['observeCall'] } = {},
 ): Promise<CallToolResult> {
   const diagnosticToolIds = [...tools.keys(), ...(ctx.diagnosticToolIds ?? [])];
   ctx = { ...ctx, diagnosticToolIds };
   const tool = tools.get(resolveMcpToolName({ name }, { isRegistered: candidate => tools.has(candidate) }));
-  if (tool === undefined) {
-    return errorResult({ message: unknownToolSentence({ toolId: name, candidates: [...tools.keys()] }) });
+  const observer = tool ? tool.observeCall : observeUnknownCall;
+  const started = performance.now();
+  const result = tool ? await callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds })
+    : errorResult({ message: unknownToolSentence({ toolId: name, candidates: [...tools.keys()] }) });
+  if (observer) {
+    void bestEffort({ work: () => observer({ name: tool?.name ?? name, ctx, input: rawArgs, result, durationMs: performance.now() - started }),
+      step: 'Observe command call', logger: observerLogger });
   }
+  return result;
+}
+
+async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
+  tool: McpToolDef; ctx: McpToolContext; rawArgs: Record<string, unknown> | undefined; diagnosticToolIds: readonly string[];
+}): Promise<CallToolResult> {
   if (tool.unavailableReason !== undefined) return errorResult({ message: tool.unavailableReason });
   // Normalization and schema validation share an error boundary; handlers run only afterward.
   // See docs/decisions/DR-005-proxy-argument-shapes.md.
@@ -393,16 +412,28 @@ export function mcpFailureReference(
   return report?.errorId ?? UNAVAILABLE_ERROR_ID;
 }
 
+function isDaemonRefusal(error: unknown): error is DaemonHttpError {
+  return error instanceof DaemonHttpError && error.status >= 400 && error.status < 500 && error.code !== 'TOOL_EXECUTION_FAILED';
+}
+
 function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {
+  if (isCommandRefusal(error)) return commandRefusalResult({ refusal: error, ctx });
   if (error instanceof DaemonHttpError && error.commandRecovery) return commandRecoveryResult({ recovery: error.commandRecovery });
-  const daemonRefusal = error instanceof DaemonHttpError && error.status >= 400 && error.status < 500
-    && error.code !== 'TOOL_EXECUTION_FAILED';
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
     return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
   }
-  if (error instanceof ToolInputError || daemonRefusal) {
+  if (error instanceof ToolInputError || isDaemonRefusal(error)) {
     return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
   }
   const errorId = mcpFailureReference({ error, step: 'Run MCP tool', operation: 'mcp.tool.call', ctx });
   return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
+}
+
+function commandRefusalResult({ refusal, ctx }: { refusal: CommandRefusal; ctx: McpToolContext }): CallToolResult {
+  const options = daemonCallOptions({ ctx });
+  const safe = (text: string) => safeDiagnostic({ text }, options);
+  const { code, message, userAction } = refusal;
+  const details = { code: safe(code), message: safe(message), ...(userAction === undefined ? {} : { userAction: safe(userAction) }) };
+  const text = details.userAction === undefined ? details.message : `${details.message}\n${details.userAction}`;
+  return { ...errorResult({ message: text }), structuredContent: details };
 }

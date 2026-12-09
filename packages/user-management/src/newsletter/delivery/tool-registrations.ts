@@ -50,27 +50,33 @@ const campaignIdSchema = { type: "string", minLength: 1 } as const;
 // Test mail resolves the owner's stored address: accepting an arbitrary model-supplied recipient
 // would allow attacker-chosen addresses to receive attacker-influenced campaign content.
 /** Newsletter delivery catalog, separate from composition/list management. */
+const campaignExample = { campaignId: "example-campaign" };
+
 export const newsletterDeliveryAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_send_test",
+    inputExample: campaignExample,
     description: "Sends a test copy of an existing newsletter issue only to the site owner's stored email, without a confirmation card. Call before a subscriber send; never accepts recipient addresses. Returns {delivered,mailDeliveryAvailable}. Refuses missing owner email, unconfigured mail or an unverified origin. A successful result means provider acceptance, not confirmed inbox delivery.",
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: "admin.newsletter.campaign.send_test" },
     inputSchema: { type: "object", additionalProperties: false, required: ["campaignId"], properties: { campaignId: campaignIdSchema } },
   },
   {
     name: "newsletter_send_campaign",
+    inputExample: campaignExample,
     description: "Launches an existing newsletter issue to its subscriber list after a human confirmation card. Call to send an issue now, not to compose a draft or test it. Returns {confirmed,started,campaignId,status,delivered:false,mailDeliveryAvailable}; launch is not inbox delivery. Refuses mail-off, failed launch readiness, stale confirmation or unavailable confirmation channel.",
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: "admin.newsletter.campaign.send" },
     inputSchema: { type: "object", additionalProperties: false, required: ["campaignId"], properties: { campaignId: campaignIdSchema } },
   },
   {
     name: "newsletter_schedule_campaign",
+    inputExample: { ...campaignExample, scheduledAt: "2035-04-15T09:00:00Z" },
     description: "Saves a draft newsletter issue's scheduled date after a human confirmation card. Call to record when a subscriber send should occur. Returns {confirmed,scheduled,campaignId,status,scheduledAt,delivered:false,mailDeliveryAvailable,note}. Automatic timed delivery is not wired: use newsletter_send_campaign when due. Refuses mail-off, invalid dates, non-drafts, stale confirmation or unavailable confirmation channel.",
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: "admin.newsletter.campaign.schedule" },
     inputSchema: { type: "object", additionalProperties: false, required: ["campaignId", "scheduledAt"], properties: { campaignId: campaignIdSchema, scheduledAt: { type: "string", format: "date-time", description: "ISO date-time with explicit timezone." } } },
   },
   {
     name: "newsletter_resume_campaign",
+    inputExample: campaignExample,
     description: "Resumes a paused newsletter issue's remaining subscriber delivery after a human confirmation card. Use after newsletter_pause_campaign, not to resend a finished issue. Returns {confirmed,started,campaignId,status,delivered:false,mailDeliveryAvailable}. Refuses mail-off, failed launch readiness, stale confirmation, wrong status or unavailable confirmation channel.",
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: "admin.newsletter.campaign.send" },
     inputSchema: { type: "object", additionalProperties: false, required: ["campaignId"], properties: { campaignId: campaignIdSchema } },

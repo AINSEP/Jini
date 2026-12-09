@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/infra",
-  "version": "0.7.10",
+  "version": "0.7.11",
   "description": "Host-composed event outbox and subject erasure orchestration.",
   "license": "Apache-2.0",
   "repository": {

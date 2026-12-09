@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { buildToolCatalogQuery, createSearchEnricher, listToolCatalogEntries } from '../index.js';
+import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
+import { buildToolCatalogQuery, listToolCatalogEntries } from '../index.js';
 import type { ToolCatalogEntry, ToolDescriptor, CatalogStoreFactory } from '../index.js';
 
 // Generalized source characterization: assembly/forwarding, live entries, and fold/strip boundaries.

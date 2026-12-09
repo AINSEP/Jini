@@ -1,0 +1,286 @@
+import { expect, it, vi } from 'vitest';
+import * as mcp from '../../index.js';
+import { createToolServerCapture } from './tool-server-capture.fixture.js';
+
+type Context = { readonly principal: 'member' | 'owner' };
+const member = { context: { principal: 'member' } } as const;
+const owner = { context: { principal: 'owner' } } as const;
+
+const open = {
+  id: 'stories.open', description: 'Read a story by its title', keywords: ['bibliography'], readOnly: true,
+  input: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'], additionalProperties: false },
+  routing: { namespace: 'stories', audit: true },
+} as const;
+const secret = {
+  id: 'stories.secrets', description: 'Read an embargoed story', keywords: ['bibliography', 'secret'], readOnly: true,
+  input: { type: 'object', properties: { secretId: { type: 'string' } }, required: ['secretId'], additionalProperties: false },
+  example: { secretId: 'authored-example' },
+} as const;
+const write = { id: 'stories.write', description: 'Write a story', input: open.input } as const;
+
+function textOf(result: { content: unknown }): string {
+  const blocks = result.content as Array<{ text: string }>;
+  return blocks[0]!.text;
+}
+
+it('scopes keyword search, describe, and execute without ever treating model arguments as caller context', async () => {
+  const admit = vi.fn(({ toolId, context }: { toolId: string; context: Context }) => toolId !== secret.id || context.principal === 'owner');
+  const dispatch = vi.fn((call: { command: unknown; context: Context; input: unknown }) => ({ opened: call.input }));
+  const surface = mcp.createCommandSurface<Context>({ commands: [open, secret, write], admit, dispatch });
+  expect(Object.values(mcp.META_TOOLS)).toEqual(surface.providerTools.map(tool => tool.id));
+  const search = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'bibliography', limit: 1 } }, member);
+  expect(JSON.parse(textOf(search))).toEqual([expect.objectContaining({ id: open.id, inputSignature: 'title: string' })]);
+  expect(textOf(search)).not.toMatch(/bibliography|secretId|routing/);
+  expect(JSON.parse(textOf(await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'secret' } }, owner)))[0].id).toBe(secret.id);
+  const describe = (id: string, options: typeof member | typeof owner) => surface.call({ name: mcp.META_TOOLS.describe, input: { id } }, options);
+  const hidden = await describe(secret.id, member);
+  expect(hidden).toEqual(await describe('not-a-command', member));
+  expect(textOf(hidden)).not.toContain('secretId');
+  expect(JSON.parse(textOf(await describe(secret.id, owner))).inputExample).toEqual(secret.example);
+  expect(await surface.call({ ...mcp.scriptedCall(secret.id, secret.example), input: {
+    ...mcp.scriptedCall(secret.id, secret.example).input, context: owner.context,
+  } }, member)).toMatchObject({ isError: true });
+  expect(await surface.call(mcp.scriptedCall(secret.id, secret.example), member)).toMatchObject({ isError: true });
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(await surface.call(mcp.scriptedCall(open.id, { title: 'A title' }), member)).not.toHaveProperty('isError');
+  expect(dispatch.mock.calls[0]?.[0]).toMatchObject({ command: open, context: member.context, input: { title: 'A title' } });
+  expect(dispatch.mock.calls[0]?.[0].command).toBe(open);
+  expect(admit.mock.calls.some(([call]) => call.context === member.context)).toBe(true);
+});
+
+it('builds the live catalog once per revision and observes bad envelopes, recovery, refusals, and ordinary returned data', async () => {
+  let commands = [open] as readonly (typeof open | typeof write)[];
+  let revision = 1;
+  const list = vi.fn(() => commands);
+  const observe = vi.fn();
+  const dispatch = vi.fn(({ input }: { input: Record<string, unknown> }) => {
+    if (input.title === 'Refuse') throw new mcp.CommandRefusal({ code: 'USER_APPROVAL', message: 'Ask the project owner.', userAction: 'Open approvals.' });
+    return { ok: false, code: 'ORDINARY_DATA', message: 'This is a record.' };
+  });
+  const surface = mcp.createCommandSurface<Context>({ commands: { revision: () => revision, list }, observe, dispatch });
+  const result = await surface.call(mcp.scriptedCall(open.id, { title: 123, extra: true }), member);
+  expect(result).toMatchObject({ isError: true, structuredContent: { command: { inputSchema: open.input, inputExample: { title: expect.any(String) }, usageNotes: expect.stringMatching(/example/iu) },
+    issues: expect.arrayContaining([expect.objectContaining({ path: '/title', kind: 'wrong_type' }), expect.objectContaining({ path: '/extra', kind: 'unknown' })]) } });
+  expect(dispatch).not.toHaveBeenCalled();
+  const data = await surface.call(mcp.scriptedCall(open.id, { title: 'Plain data' }), member);
+  expect(data).not.toHaveProperty('isError');
+  expect(JSON.parse(textOf(data))).toMatchObject({ ok: false, code: 'ORDINARY_DATA' });
+  const refused = mcp.scriptedCall(open.id, { title: 'Refuse' });
+  expect(await surface.call(refused, member)).toMatchObject({ isError: true, structuredContent: { code: 'USER_APPROVAL', message: 'Ask the project owner.', userAction: 'Open approvals.' } });
+  expect(await surface.executeTool(refused, member)).toMatchObject({ isError: true, content: expect.stringContaining('Ask the project owner.') });
+  expect(await surface.call({ name: mcp.META_TOOLS.execute, input: {} }, member)).toMatchObject({ isError: true });
+  expect(list).toHaveBeenCalledTimes(1);
+  revision++;
+  commands = [write];
+  expect(await surface.call(mcp.scriptedCall(open.id, { title: 'Stale' }), member)).toMatchObject({ isError: true });
+  expect(await surface.call({ name: mcp.META_TOOLS.executeReadonly, input: { toolId: write.id, input: { title: 'Do not write' } } }, member)).toMatchObject({ isError: true });
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(dispatch).toHaveBeenCalledTimes(3);
+  expect(observe.mock.calls.map(([event]) => event.ok)).toEqual([false, true, false, false, false, false, false]);
+  expect(observe.mock.calls[0]?.[0]).toEqual({ call: { ...mcp.scriptedCall(open.id, { title: 123, extra: true }), context: member.context }, result, ok: false, durationMs: expect.any(Number) });
+});
+
+it('keeps injected rankings behind the same admission boundary and pins the admitted schema and signature', async () => {
+  const catalog = {
+    search: () => [{ id: secret.id, description: 'Keyword dump', score: 9, source: 'fts' }, { id: open.id, description: 'Wrong title', score: 8, source: 'fts' }],
+    describe: ({ id }: { id: string }) => ({ id, inputSchema: { type: 'object' }, sideEffects: 'unknown' as const }),
+  };
+  const surface = mcp.createCommandSurface<Context>({ commands: [open, secret], catalog, admit: ({ toolId }) => toolId !== secret.id, dispatch: vi.fn() });
+  const result = await surface.call({ name: 'search_tools', input: { query: 'anything', limit: 1 } }, member);
+  expect(JSON.parse(textOf(result))).toEqual([expect.objectContaining({ id: open.id, inputSignature: 'title: string' })]);
+  expect(textOf(result)).not.toMatch(/Wrong title|secret|Keyword dump/);
+});
+
+it('keeps legacy descriptor and catalog internals out of public descriptions', async () => {
+  const descriptor = { id: open.id, description: open.description, inputSchema: open.input, inputExample: { title: 'News' },
+    metadata: { search: { keywords: 'host-vocabulary' } }, routing: 'private-handler-key',
+  };
+  const catalog = { search: () => [], describe: () => ({ ...descriptor, connection: 'private-catalog-key' }) };
+  const surface = mcp.createCommandSurface({ commands: [descriptor], catalog, dispatch: vi.fn() });
+  const result = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: descriptor.id } });
+  expect(JSON.parse(textOf(result))).toMatchObject({ id: descriptor.id, inputSchema: open.input });
+  expect(textOf(result)).not.toMatch(/host-vocabulary|private-handler-key|private-catalog-key/);
+});
+
+it('quarantines commands that need an authored ID, URL, or money example while healthy peers stay callable', async () => {
+  const fields = ['articleId', 'websiteUrl', 'priceCents'] as const;
+  const commands = fields.map(field => ({ id: `needs.${field}`, description: 'Requires an authored example', input: {
+    type: 'object', properties: { [field]: { type: 'string' } }, required: [field], additionalProperties: false,
+  } }));
+  const dispatch = vi.fn(() => ({ opened: true }));
+  const surface = mcp.createCommandSurface<Context>({ commands: [...commands, open], dispatch });
+  for (const [position, command] of commands.entries()) {
+    const describe = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: command.id } }, member);
+    const reason = JSON.parse(textOf(describe)).unavailableReason;
+    expect(reason).toContain(command.id);
+    expect(reason).toContain(fields[position]);
+    expect(await surface.call(mcp.scriptedCall(command.id, { [fields[position]!]: 'provided' }), member)).toMatchObject({ isError: true });
+  }
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(await surface.call(mcp.scriptedCall(open.id, { title: 'Read this' }), member)).not.toHaveProperty('isError');
+  expect(dispatch).toHaveBeenCalledOnce();
+});
+
+it('reuses a function snapshot until its reported revision changes', async () => {
+  let revision = 'first';
+  const input = vi.fn(() => open.input);
+  const commands = () => ({ revision, commands: [{ ...open, get input() { return input(); } }] });
+  const surface = mcp.createCommandSurface<Context>({ commands, dispatch: () => ({ ok: true }) });
+  for (const query of ['story', 'bibliography']) await surface.call({ name: mcp.META_TOOLS.search, input: { query } }, member);
+  expect(input).toHaveBeenCalledOnce();
+  revision = 'next';
+  await surface.call(mcp.scriptedCall(open.id, { title: 'Look' }), member);
+  expect(input).toHaveBeenCalledTimes(2);
+});
+
+it('does not expose a host-only registration, even to an admitted model caller', async () => {
+  const hidden = { ...open, metadata: { callerScope: 'host-only' } };
+  const dispatch = vi.fn();
+  const surface = mcp.createCommandSurface<Context>({ commands: [hidden], admit: () => true, dispatch });
+  const searched = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'bibliography' } }, owner);
+  expect(JSON.parse(textOf(searched))).toEqual([]);
+  expect(await surface.call({ name: mcp.META_TOOLS.describe, input: { id: hidden.id } }, owner)).toMatchObject({ isError: true });
+  expect(await surface.call(mcp.scriptedCall(hidden.id, { title: 'Hide' }), owner)).toMatchObject({ isError: true });
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it('retains the canonical read-only annotations on a real HTTP tool list', async () => {
+  const surface = mcp.createCommandSurface<Context>({ commands: [open], dispatch: vi.fn() });
+  const mount = mcp.createMcpHttpHandler(surface, { resolveContext: () => member.context });
+  const response = await mount(new Request('https://fixture.test/mcp', { method: 'POST', headers: {
+    accept: 'application/json, text/event-stream', 'content-type': 'application/json', 'mcp-protocol-version': '2025-11-25',
+  }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) }));
+  const payload = await response.json();
+  expect(payload).toMatchObject({ result: { tools: expect.arrayContaining([
+    expect.objectContaining({ name: mcp.META_TOOLS.executeReadonly, annotations: expect.objectContaining({ readOnlyHint: true }) }),
+    expect.objectContaining({ name: mcp.META_TOOLS.execute, annotations: expect.objectContaining({ readOnlyHint: false }) }),
+  ]) } });
+});
+
+it('publishes metadata without unbound handlers and binds required context to stdio dispatch', async () => {
+  const admit = vi.fn(() => true);
+  const dispatch = vi.fn(() => 'visible');
+  const observe = vi.fn();
+  const surface = mcp.createCommandSurface<Context>({ commands: [open], admit, dispatch, observe });
+  expect(surface.tools.every(tool => !('handler' in tool))).toBe(true);
+  const capture = createToolServerCapture();
+  const server = mcp.createMcpToolServer({
+    name: 'command-owner', version: '1', resolveBaseUrl: () => '', ...surface.stdioFor(member),
+  }, { createServer: () => capture.server });
+  await server.run({ transport: { close: async () => {} } });
+  const request = mcp.scriptedCall(open.id, { title: 'Read' });
+  expect(await capture.call(request.name, request.input)).not.toHaveProperty('isError');
+  expect(admit).toHaveBeenCalledWith(expect.objectContaining({ context: member.context }));
+  expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ context: member.context }), member.context);
+  await capture.call('stdio-unknown');
+  expect(observe).toHaveBeenLastCalledWith(expect.objectContaining({ call: {
+    name: 'stdio-unknown', input: {}, context: member.context,
+  }, ok: false }));
+});
+
+it('sends an unknown stdio call to the server owner and logs its observer failure once', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const foreign = vi.fn();
+  const owner = vi.fn(() => { throw new Error('private observer failure'); });
+  const capture = createToolServerCapture();
+  const server = mcp.createMcpToolServer({
+    name: 'command-owner', version: '1', resolveBaseUrl: () => '', observeUnknownCall: owner,
+    tools: [{ name: 'foreign', description: 'A command from a different surface',
+      inputSchema: { type: 'object' }, handler: () => ({}), observeCall: foreign }],
+  }, { createServer: () => capture.server });
+  try {
+    await server.run({ transport: { close: async () => {} } });
+    expect(await capture.call('foreign')).not.toHaveProperty('isError');
+    expect(foreign).toHaveBeenCalledTimes(1);
+    expect(owner).not.toHaveBeenCalled();
+    foreign.mockClear();
+    const result = await capture.call('not-registered');
+    expect(result).toMatchObject({ isError: true });
+    expect(owner).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'not-registered', result }));
+    expect(foreign).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(warn.mock.calls).toHaveLength(1));
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('private observer failure');
+  } finally { warn.mockRestore(); }
+});
+
+it('does not attribute an unknown unowned call to the first registered tool', async () => {
+  const observeCall = vi.fn();
+  const tools = mcp.buildToolIndex({ tools: [{ name: 'foreign', description: 'An existing tool',
+    inputSchema: { type: 'object' }, handler: () => ({}), observeCall }] });
+  expect(await mcp.handleToolCall({ name: 'not-registered', tools, ctx: { baseUrl: '', fetchImpl: fetch } }))
+    .toMatchObject({ isError: true });
+  expect(observeCall).not.toHaveBeenCalled();
+});
+
+it('keeps the last good revision after duplicates, preparation throws, and a missing revision', async () => {
+  let revision: string | undefined = 'good';
+  let commands: readonly mcp.CommandDefinition[] = [open];
+  const read = () => ({ revision: revision as string, commands });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const surface = mcp.createCommandSurface<Context>({ commands: read, dispatch: () => 'last good' });
+    const call = () => surface.call(mcp.scriptedCall(open.id, { title: 'Read' }), member);
+    for (const [next, invalid] of [
+      ['duplicate', [open, open]],
+      ['throws', [{ ...open, id: 'broken.keywords', get keywords(): readonly string[] { throw new Error('internal data'); } }]],
+      [undefined, []],
+    ] as const) {
+      revision = next;
+      commands = invalid;
+      expect(textOf(await call())).toContain('last good');
+      expect(textOf(await call())).toContain('last good');
+    }
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn.mock.calls[0]?.[0]).toContain(`Duplicate command ${open.id}.`);
+    expect(warn.mock.calls[1]?.[0]).toContain('Could not prepare command broken.keywords.');
+    expect(warn.mock.calls[1]?.[0]).not.toContain('internal data');
+    expect(warn.mock.calls[2]?.[0]).toMatch(/revision/i);
+    revision = 'recovered';
+    commands = [write];
+    expect(await call()).toMatchObject({ isError: true });
+    expect(await surface.call(mcp.scriptedCall(write.id, { title: 'Read' }), member)).not.toHaveProperty('isError');
+  } finally { warn.mockRestore(); }
+});
+
+it('says that live commands need a revision when the initial function returns none', () => {
+  const commands = () => ({ revision: undefined as unknown as string, commands: [open] });
+  expect(() => mcp.createCommandSurface({ commands, dispatch: vi.fn() })).toThrow('Live commands require a registry revision.');
+});
+
+it('observes unknown names and never waits on an observer, even if it later rejects', async () => {
+  let release!: () => void;
+  let fail!: (reason: Error) => void;
+  const pendingObservation = new Promise<void>((resolve, reject) => { release = resolve; fail = reject; });
+  const observe = vi.fn((_event: mcp.CommandObservation<Context>) => pendingObservation);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const surface = mcp.createCommandSurface<Context>({ commands: [open], dispatch: () => 'visible', observe });
+    const known = mcp.scriptedCall(open.id, { title: 'Read' });
+    const requests = [known, { name: 'not-a-tool', input: {} }];
+    for (const request of requests) {
+      const pending = surface.call(request, member);
+      const result = await Promise.race([pending, new Promise<'waiting'>(resolve => setImmediate(() => resolve('waiting')))]);
+      expect(result).not.toBe('waiting');
+    }
+    expect(observe.mock.calls.map(([event]) => event.call.name)).toEqual([known.name, 'not-a-tool']);
+    expect(observe.mock.calls[1]?.[0]).toMatchObject({ call: { context: member.context }, ok: false });
+    fail(new Error('private observer data'));
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('private observer data');
+  } finally {
+    release();
+    warn.mockRestore();
+  }
+});
+
+it('pages ranked hits and stops admitting commands as soon as the visible limit is filled', async () => {
+  const commands = Array.from({ length: 20 }, (_, index) => ({ ...open, id: `story.${index}` }));
+  const rows = commands.map(({ id }, index) => ({ id, description: 'ignored catalog text', score: 100 - index, source: 'fts' }));
+  const search = vi.fn((_query: { query: string }, { limit }: { limit?: number } = {}) => rows.slice(0, limit));
+  const admit = vi.fn(({ toolId }: { toolId: string }) => ['story.2', 'story.5'].includes(toolId));
+  const surface = mcp.createCommandSurface<Context>({ commands, catalog: { search, describe: () => null }, admit, dispatch: vi.fn() });
+  const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'story', limit: 2 } }, member);
+  expect(JSON.parse(textOf(result)).map(({ id }: { id: string }) => id)).toEqual(['story.2', 'story.5']);
+  expect(search.mock.calls.map(([, options]) => options?.limit)).toEqual([2, 4, 8]);
+  expect(admit.mock.calls.map(([call]) => call.toolId)).toEqual(commands.slice(0, 6).map(({ id }) => id));
+});

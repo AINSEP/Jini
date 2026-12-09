@@ -6,6 +6,7 @@ import type { MailProviderConfiguration, MailProviderConfigurationReport } from 
 import { activateMailProvider, MailProviderOperationError, planMailProviderCredential, saveMailProviderCredential, type MailProviderControl } from "../provider-operations.js";
 import { asToolInputError, buildMailProviderRegistrations, contributeMailProviderTools, currentLanesDetail, readCurrentLanes, mailProviderDerivedRisk, type MailProviderToolDeps } from "../provider-tool-registrations.js";
 import { mailProviderAgentToolCatalog } from "../provider-agent-tools.js";
+import { expectDiscoverableCommands } from "../../../__tests__/command-conformance.js";
 
 function provider(id: string, overrides: Partial<MailProviderConfiguration> = {}): MailProviderConfiguration {
   return { id, label: id.toUpperCase(), origin: "plugin", hosted: true, lanes: [], capabilities: { feedback: false, domainVerification: false },
@@ -24,8 +25,12 @@ function tools(deps: Partial<MailProviderToolDeps> = {}) {
     loadPluginCredentialCardsSafely: async () => [], issueCredentialSetup: (required) => { issued.push(required); return { setupToolId: required.setupToolId, prefill: required.prefill }; }, ...deps };
   const regs = buildMailProviderRegistrations(all);
   const call = (id: string, input: unknown) => regs.find((r) => r.descriptor.id === id)!.handler(ctx(input));
-  return { call, issued };
+  return { call, issued, regs };
 }
+
+it("publishes usable command examples for the installed mail provider tools", () => {
+  expectDiscoverableCommands(tools().regs);
+});
 
 describe("mail_list_providers", () => {
   it.each([undefined, null, "A mail adapter"])("normalizes a plugin description of %s", async (description) => {

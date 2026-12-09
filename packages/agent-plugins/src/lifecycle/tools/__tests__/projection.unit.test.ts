@@ -4,8 +4,9 @@
  * replacement, a registry that refuses a generation, the inert site-plugin SDK slot, root-level schema
  * errors, and the affected-resources disclosure for unknown, withdrawn and read tools.
  */
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
+import { createCommandValidation } from '@jini-ai/core/tool-command-validation';
 import { createIssuedTokenMemories, type AgentPluginToolCapabilities } from '../capabilities.js';
 import type { AgentPluginToolModule, LoadedAgentPluginTool } from '../definition.js';
 import type { AgentPluginToolDescriptor } from '../manifest.js';
@@ -65,8 +66,32 @@ describe('schema compilation', () => {
     const { registry, held } = fakeRegistry();
     const inputSchema = { type: 'object', properties: { n: { type: 'integer' } }, examples: [{ n: 'wrong' }] };
     const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
-    expect(result.refusals).toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its first input example does not match its input schema"]);
+    expect(result.refusals).toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its input example does not match field \"/n\""]);
     expect(held.get('acme-office')).toBeUndefined();
+  });
+
+  test('shares the manifest validator with the published schema and exposes the example only as metadata', () => {
+    const { registry, held } = fakeRegistry();
+    const inputSchema = { type: 'object', properties: { n: { type: 'integer' } }, examples: [{ n: 1 }] };
+    const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
+    expect(result.refusals).toEqual([]);
+    const published = held.get('acme-office')!.tools[0]!;
+    expect(published.inputSchema).not.toHaveProperty('examples');
+    expect(published.inputExample).toEqual({ n: 1 });
+    const compiler = vi.fn(() => { throw new Error('The validator should already be cached'); });
+    const validation = createCommandValidation(compiler);
+    expect(validation.compileToolSchema({ schema: inputSchema })).toBe(validation.compileToolSchema({ schema: published.inputSchema }));
+    expect(compiler).not.toHaveBeenCalled();
+  });
+
+  test('allows an empty examples annotation without inventing a plugin manifest example', () => {
+    const { registry, held } = fakeRegistry();
+    const inputSchema = { type: 'object', properties: { n: { type: 'integer' } }, examples: [] };
+    const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
+    expect(result.refusals).toEqual([]);
+    const published = held.get('acme-office')!.tools[0]!;
+    expect(published.inputSchema).not.toHaveProperty('examples');
+    expect(published.inputExample).toBeUndefined();
   });
 });
 

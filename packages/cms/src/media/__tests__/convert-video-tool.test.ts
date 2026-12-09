@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { buildMediaRegistrations, type MediaToolDeps } from "../tool-registrations.js";
 import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryMediaRepo } from "../repo.memory.js";
 import { InMemoryBlobStore } from "../blob-store.memory.js";
@@ -51,6 +52,7 @@ test("media_convert_video is present with a transcoder and asks the owner for ap
   assert.equal(registration.descriptor.sideEffects, "mutates-durable-state");
   assert.equal(registration.descriptor.readOnly, false);
   assert.deepEqual((registration.descriptor.inputSchema as { required: string[] }).required, ["mediaId"]);
+  expectCommandConformance([registration]);
 });
 
 test("media_convert_video creates a separate web copy and reports both ids", async () => {

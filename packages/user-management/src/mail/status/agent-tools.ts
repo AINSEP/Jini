@@ -8,6 +8,7 @@ export const mailStatusAgentToolCatalog = [{
   inputSchema: { type: "object", additionalProperties: false, properties: { refresh: { type: "boolean", description: "Re-run the provider checks instead of using the briefly cached result." } } },
 }, {
   name: "mail_set_provider",
+  inputExample: { providerId: "smtp" },
   description: "Chooses which installed mail provider sends ALL of this site's email (sign-in links, confirmations, form notifications and newsletters), for both the transactional and bulk lanes. Pass providerId from system_get_mail_status's providers list. The provider must be installed and its key saved (mail_configure_provider shows how); its availability is checked again at the moment of the switch, and nothing is changed if it fails. Shows the person a confirmation card every time (approval cannot be remembered). Does not send mail; follow with mail_send_test. Requires settings.workspace.write.",
   sideEffects: "mutates-durable-state" as const,
   authorization: { permission: "settings.workspace.write" },

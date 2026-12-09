@@ -137,11 +137,14 @@ export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbTool
   readonly policy?: ToolPolicy;
   readonly requiresConfirmation?: boolean;
   readonly timeoutMs?: number;
+  /** Include these registrations in model discovery. Authorization still applies. */
+  readonly exposeToModel?: true;
 } = {}
 ): DaemonDbToolRegistrations {
   const { operations } = requiredArgs;
-  const { policy = denyAllDaemonDbPolicy, requiresConfirmation, timeoutMs } = optionalArgs;
+  const { policy = denyAllDaemonDbPolicy, requiresConfirmation, timeoutMs, exposeToModel } = optionalArgs;
   const descriptorExtras = {
+    ...(exposeToModel === true ? {} : { metadata: { callerScope: 'host-only' as const } }),
     ...(requiresConfirmation !== undefined ? { requiresConfirmation } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   };

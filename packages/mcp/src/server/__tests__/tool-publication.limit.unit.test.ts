@@ -6,6 +6,7 @@ import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { splitServerFixture } from '../../__tests__/args-fixtures.js';
 import { createMcpToolServer, type McpToolServerOptions, type McpTransportLike } from '../tool-server.js';
 import type { McpToolDef } from '../tool-protocol.js';
+import { createExecuteDelegatedToolTool } from '../tools/delegated-tool.js';
 import { TOOL_CATALOG_TOOLS } from '../tools/tool-catalog-tools.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
@@ -59,13 +60,31 @@ describe('describe_tool and the published tool set (characterization: a skipped 
     const refused = await h.describe(invalid.id);
     expect(refused.result.isError).toBe(true);
     expect(refused.result.content).toEqual([{
-      type: 'text', text: `The tool could not finish. Share the error reference with support. (error ${schemaErrorId})`,
+      type: 'text', text: 'Command invalid is unavailable because its input schema is invalid.',
     }]);
     expect(h.reports.map(report => report.context.incidentId)).toEqual([schemaErrorId]);
-    expect(h.reports[0]?.error).toHaveProperty('message', expect.stringContaining('invalid.inputSchema:'));
+    expect(h.reports[0]?.error).toHaveProperty('message', refused.text);
     expect(h.notified).not.toHaveBeenCalled();
     expect((await h.describe(valid.id)).parsed).toMatchObject({ callAs: 'direct', call: valid.id });
     expect((await h.capture.list()).tools.map(entry => entry.name)).not.toContain(invalid.id);
+  });
+
+  it('records a lazy example validation failure and refuses subsequent gateway calls to that ID', async () => {
+    const invalid = tool('bad_example', { inputExample: { id: 5 } });
+    const h = await host({ catalog: [invalid], delegatedTools: { runId: 'run' },
+      tools: [...TOOL_CATALOG_TOOLS, createExecuteDelegatedToolTool({ runId: 'run' })] });
+    const first = await h.describe(invalid.id);
+    expect(first.result.isError).toBe(true);
+    expect(first.text).toContain(invalid.id);
+    expect(first.text).toContain('input example');
+    expect(first.text).toContain('id');
+    expect(h.reports[0]?.error).toHaveProperty('message', first.text);
+    expect((await h.describe(invalid.id)).text).toBe(first.text);
+    expect(h.reports).toHaveLength(1);
+    expect((await h.capture.call('execute_delegated_tool', { toolId: invalid.id, input: { id: 'correct' } })).content)
+      .toEqual([{ type: 'text', text: first.text }]);
+    expect(h.delegatedBodies).toHaveLength(0);
+    expect(h.notified).not.toHaveBeenCalled();
   });
 
   it('a third tool past maxTools describes normally, is not published, sends no tools/list_changed and its result says to use the gateway', async () => {

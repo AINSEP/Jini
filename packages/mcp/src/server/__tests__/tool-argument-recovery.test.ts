@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import type { ToolDescriptor } from '@jini-ai/core';
 import { buildToolIndex, handleToolCall, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, createTypedDelegatedToolTool } from '../tools/delegated-tool.js';
 import { createMcpToolServer } from '../tool-server.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 /** Real MCP dispatch and validation; only the authenticated daemon HTTP hop is replaced. */
-function harness({ id, inputSchema, readOnly = false }: {
-  id: string; inputSchema: McpToolDef['inputSchema']; readOnly?: boolean;
+function harness({ id, inputSchema, inputExample, readOnly = false }: {
+  id: string; inputSchema: McpToolDef['inputSchema']; inputExample?: NonNullable<ToolDescriptor['inputExample']>; readOnly?: boolean;
 }, _options = {}) {
   const calls: Record<string, unknown>[] = [];
   const ctx: McpToolContext = {
@@ -17,7 +18,8 @@ function harness({ id, inputSchema, readOnly = false }: {
     },
   };
   const tools = buildToolIndex({ tools: [
-    createTypedDelegatedToolTool({ runId: 'trusted-run', tool: { wireName: id, descriptor: { id, inputSchema, readOnly } } }),
+    createTypedDelegatedToolTool({ runId: 'trusted-run', tool: { wireName: id,
+      descriptor: { id, inputSchema, readOnly, ...(inputExample === undefined ? {} : { inputExample }) } } }),
     createExecuteDelegatedToolTool({ runId: 'trusted-run' }),
     createExecuteReadonlyDelegatedToolTool({ runId: 'trusted-run' }),
   ] });
@@ -35,15 +37,17 @@ const pluginSchema: McpToolDef['inputSchema'] = {
   type: 'object', additionalProperties: false, required: ['family', 'pluginId', 'enabled'],
   properties: { family: { type: 'string' }, pluginId: { type: 'string', aliases: ['id'] }, enabled: { type: 'boolean' } },
 };
+const pluginInputExample = { family: 'agent-plugin', pluginId: 'example-plugin', enabled: true };
 
 describe('first-call tool argument recovery for every MCP CLI', () => {
   it('an empty wrapped theme call reports its real missing field rather than an unknown envelope', async () => {
-    const h = harness({ id: 'theme_list_files', inputSchema: { type: 'object', additionalProperties: false,
+    const h = harness({ id: 'theme_list_files', inputExample: { themeId: 'example-theme' }, inputSchema: { type: 'object', additionalProperties: false,
       required: ['themeId'], properties: { themeId: { type: 'string' } } } });
     const result = await h.call('theme_list_files', { input: '{}' });
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result)).toContain('themeId');
     expect(JSON.stringify(result)).not.toContain("Unknown input 'input'");
+    expect(result.structuredContent).toMatchObject({ command: { inputExample: { themeId: 'example-theme' } }, issues: [{ path: '/themeId', kind: 'missing' }] });
     expect(h.calls).toEqual([]);
   });
 
@@ -78,7 +82,7 @@ describe('first-call tool argument recovery for every MCP CLI', () => {
   });
 
   it('turning on a plugin accepts an agreeing extra id before strict MCP validation', async () => {
-    const h = harness({ id: 'plugins_set_enabled', inputSchema: pluginSchema });
+    const h = harness({ id: 'plugins_set_enabled', inputSchema: pluginSchema, inputExample: pluginInputExample });
     const input = { family: 'agent-plugin', pluginId: 'charts', id: 'charts', enabled: true };
     const result = await h.call('plugins_set_enabled', input);
     expect(result.isError).not.toBe(true);
@@ -92,7 +96,7 @@ describe('first-call tool argument recovery for every MCP CLI', () => {
   it('switching a theme accepts its declared argument alias through direct and delegated calls', async () => {
     const inputSchema: McpToolDef['inputSchema'] = { type: 'object', additionalProperties: false,
       required: ['themeId'], properties: { themeId: { type: 'string', aliases: ['activeThemeId'] } } };
-    const h = harness({ id: 'theme_set_active', inputSchema });
+    const h = harness({ id: 'theme_set_active', inputSchema, inputExample: { themeId: 'example-theme' } });
     for (const name of ['theme_set_active', 'execute_delegated_tool']) {
       const input = { active_theme_id: 'lucky-goat' };
       const result = await h.call(name, name === 'theme_set_active' ? input : { toolId: 'theme_set_active', input });
@@ -103,7 +107,7 @@ describe('first-call tool argument recovery for every MCP CLI', () => {
   });
 
   it('conflicting plugin identifiers fail without executing or exposing their values', async () => {
-    const h = harness({ id: 'plugins_set_enabled', inputSchema: pluginSchema });
+    const h = harness({ id: 'plugins_set_enabled', inputSchema: pluginSchema, inputExample: pluginInputExample });
     const result = await h.call('plugins_set_enabled', { family: 'agent-plugin', pluginId: 'private-one', id: 'private-two', enabled: true });
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result)).toContain("Send only 'pluginId'");
@@ -126,7 +130,7 @@ describe('first-call tool argument recovery for every MCP CLI', () => {
   });
 
   it('the prefixed connect name reaches the same trusted run through either call surface', async () => {
-    const h = harness({ id: 'agent_plugin_connect', inputSchema: { type: 'object', additionalProperties: false,
+    const h = harness({ id: 'agent_plugin_connect', inputExample: { pluginId: 'example-plugin' }, inputSchema: { type: 'object', additionalProperties: false,
       required: ['pluginId'], properties: { pluginId: { type: 'string' } } } });
     for (const name of ['mcp__jini__agent_plugin_connect', 'execute_delegated_tool']) {
       const input = { pluginId: 'media' };

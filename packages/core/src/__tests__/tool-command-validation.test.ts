@@ -2,6 +2,39 @@ import { describe, expect, it, vi } from 'vitest';
 import { createCommandValidation } from '../tool-command-validation.js';
 
 describe('host-injected command validation', () => {
+  it('isolates authored-only and safe generation caches for the same descriptor', () => {
+    const inputSchema = { type: 'object', required: ['query'], properties: { query: { type: 'string' } } };
+    const validation = createCommandValidation(() => ({ validate: () => ({ valid: true, errors: [] }) }));
+    const descriptor = { id: 'search', inputSchema };
+    expect(validation.inspectCommand(descriptor).descriptor.inputExample).toEqual({ query: 'example' });
+    expect(validation.inspectCommand(descriptor, { generateExample: false })).toHaveProperty('reason');
+    expect(validation.inspectCommand(descriptor).descriptor.inputExample).toEqual({ query: 'example' });
+  });
+
+  it('names the consequential nested field rather than the first missing field in an empty input', () => {
+    const inputSchema = { type: 'object', required: ['label', 'destination'], properties: {
+      label: { type: 'string' }, destination: { type: 'object', required: ['recipient'], properties: { recipient: { type: 'string' } } },
+    } };
+    const validation = createCommandValidation(() => ({ validate: () => ({ valid: false, errors: [
+      { keyword: 'required', instanceLocation: '#', keywordLocation: '#/required', error: 'Required property "label" not found.' },
+    ] }) }));
+    expect(validation.inspectCommand({ id: 'deliver', inputSchema })).toMatchObject({
+      reason: expect.stringContaining('it needs a valid input example for field "/destination/recipient"'),
+    });
+  });
+
+  it('labels safe synthesized values without replacing the host notes or labeling an authored example', () => {
+    const inputSchema = { type: 'object', required: ['label'], properties: { label: { type: 'string' } } };
+    const validation = createCommandValidation(() => ({ validate: () => ({ valid: true, errors: [] }) }));
+    const descriptor = { id: 'label_row', inputSchema, usageNotes: 'Labels the current row.' };
+    expect(validation.inspectCommand(descriptor).descriptor).toMatchObject({
+      inputExample: { label: 'example' },
+      usageNotes: 'Labels the current row.\n\nExample values illustrate the input shape. Replace placeholders with values from the current app.',
+    });
+    expect(validation.inspectCommand({ ...descriptor, inputExample: { label: 'Reviewed' } }).descriptor.usageNotes)
+      .toBe(descriptor.usageNotes);
+  });
+
   it('shares one compiled validator for the same schema across adapters and descriptors', () => {
     const schema = { type: 'object', required: ['field'], properties: { field: { type: 'string' } } };
     const compiler = vi.fn(() => ({ validate: () => ({ valid: true, errors: [] }) }));
@@ -32,8 +65,40 @@ describe('host-injected command validation', () => {
     const compiler = vi.fn(() => { throw new Error('Private compiler details'); });
     const validation = createCommandValidation(compiler);
     for (const id of ['first', 'second']) {
-      expect(validation.inspectCommand({ id, inputSchema })).toMatchObject({ reason: expect.stringContaining(id) });
+      const result = validation.inspectCommand({ id, inputSchema });
+      expect(result).toMatchObject({ reason: `Command "${id}" is unavailable because its input schema cannot be checked (invalid schema definition).` });
+      expect(JSON.stringify(result)).not.toContain('Private compiler details');
     }
     expect(compiler).toHaveBeenCalledOnce();
+  });
+
+  it('reports a generator failure, not a schema definition error', () => {
+    const properties = Object.defineProperty({}, 'field', {
+      get() { throw new Error('Private generator details'); },
+    });
+    const schema = { type: 'object', required: ['field'], properties };
+    const compiler = vi.fn(() => ({ validate: () => ({ valid: true, errors: [] }) }));
+    const result = createCommandValidation(compiler).inspectCommand({ id: 'generate', inputSchema: schema });
+    expect(compiler).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ reason: 'Command "generate" is unavailable because its input example could not be generated.' });
+    expect(JSON.stringify(result)).not.toContain('Private generator details');
+  });
+
+  it('reports an unreadable authored example without publishing it', () => {
+    const inputExample = { toJSON() { throw new Error('Private author details'); } } as unknown as { field: string };
+    const validation = createCommandValidation(() => ({ validate: () => ({ valid: true, errors: [] }) }));
+    const result = validation.inspectCommand({ id: 'authored', inputSchema: { type: 'object' }, inputExample });
+    expect(result).toMatchObject({ reason: 'Command "authored" is unavailable because its input example could not be read as JSON.' });
+    expect(result.descriptor.inputExample).toBeUndefined();
+    expect(JSON.stringify(result)).not.toContain('Private author details');
+  });
+
+  it.each(['authored', 'generated'] as const)('reports a validator failure while checking the %s example', source => {
+    const validation = createCommandValidation(() => ({ validate() { throw new Error('Private validator details'); } }));
+    const inputSchema = { type: 'object', properties: {} };
+    const inputExample = source === 'authored' ? { field: 'example' } : undefined;
+    const result = validation.inspectCommand({ id: 'check', inputSchema, ...(inputExample === undefined ? {} : { inputExample }) });
+    expect(result).toMatchObject({ reason: `Command "check" is unavailable because its input validator failed while checking ${source === 'authored' ? 'the authored' : 'a generated'} example.` });
+    expect(JSON.stringify(result)).not.toContain('Private validator details');
   });
 });

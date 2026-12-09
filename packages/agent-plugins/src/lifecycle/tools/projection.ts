@@ -15,7 +15,6 @@
  */
 import { Validator, type Schema } from '@cfworker/json-schema';
 import { requireInputRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
-import { isNonArrayRecord } from '@jini-ai/core/records';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createCommandValidation, type ToolSchemaValidator } from '@jini-ai/core/tool-command-validation';
 import { openCapabilitySession, openCredentialScan, REVOKED_MESSAGE, runInCapabilitySession, type AgentPluginCredentialScan, type AgentPluginToolCapabilitiesPort,
@@ -75,7 +74,7 @@ interface AdmittedToolInput {
   readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
   readonly validator: ToolSchemaValidator;
 }
-const { compileToolSchema } = createCommandValidation(schema => new Validator(schema as Schema, '2020-12', false));
+const { inspectAuthoredToolInput } = createCommandValidation(schema => new Validator(schema as Schema, '2020-12', false));
 interface AdmittedTool extends AdmittedToolInput { readonly toolId: string; readonly loaded: LoadedAgentPluginTool }
 interface ProjectedPlugin { readonly snapshot: AgentPluginToolSnapshot; readonly tools: readonly AdmittedTool[]; readonly additional: readonly AgentPluginAdditionalTool[] }
 
@@ -93,31 +92,19 @@ const INERT_SDK = Object.freeze({
   routes: Object.freeze({ add: refuse }), tools: Object.freeze({ add: refuse }), widgets: Object.freeze({ add: refuse }),
 });
 
-/** Check the one example a caller may see against the schema actually published, never echoing a bad example. */
-function checkFirstInputExample({ examples, validator }: { examples: unknown; validator: ToolSchemaValidator }): AdmittedToolInput['inputExample'] | string {
-  if (!Array.isArray(examples)) return 'its input schema examples must be an array';
-  if (examples.length === 0) return undefined;
-  const refusal = 'its first input example does not match its input schema';
-  return orFallbackSync({ work: () => {
-    const candidate = { value: JSON.parse(JSON.stringify(examples[0])) as unknown };
-    return isNonArrayRecord(candidate) && validator.validate(candidate.value).valid ? candidate.value as NonNullable<ToolDescriptor['inputExample']> : refusal;
-  }, fallback: refusal, step: 'validate agent plugin input example' });
-}
-
 /** Compiles the declared schema, or says why it cannot be used. @complexity O(s) schema size. */
 function compileSchema(schema: Readonly<Record<string, unknown>>): AdmittedToolInput | string {
-  try {
-    // Top-level examples belong to command discovery, not startup tool schemas.
-    const declared = Object.hasOwn(schema, 'examples');
-    const { examples, ...withoutExamples } = declared ? schema : {};
-    const inputSchema = declared ? withoutExamples : schema;
-    const validator = compileToolSchema({ schema: inputSchema });
-    // cfworker resolves references lazily; one probe surfaces a root-level unresolved $ref at load.
-    validator.validate({});
-    const inputExample = declared ? checkFirstInputExample({ examples, validator }) : undefined;
-    if (typeof inputExample === 'string') return inputExample;
-    return { inputSchema, validator, ...(inputExample === undefined ? {} : { inputExample }) };
-  } catch (error) { return `its input schema is invalid (${error instanceof Error ? error.message : String(error)})`; }
+  const input = inspectAuthoredToolInput({ schema });
+  if ('reason' in input) return input.reason;
+  return orFallbackSync<AdmittedToolInput | string>({
+    work: () => {
+      // cfworker resolves references lazily; one probe surfaces a root-level unresolved $ref at load.
+      input.validator.validate({});
+      return input;
+    },
+    fallback: 'its input schema is invalid (the command validator could not check empty input)',
+    step: 'probe agent plugin command schema',
+  });
 }
 
 /** Why a loaded tool cannot be projected, or its admitted form. @complexity O(s) schema size. */

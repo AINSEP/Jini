@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createToolRegistry, type ToolDescriptor } from '@jini-ai/core';
 import { createToolExecutor } from '../tool-executor.js';
-import { checkedCommandExample } from '../tool-command-validation.js';
 
 const schema = {
   type: 'object', additionalProperties: false,
@@ -18,13 +17,13 @@ function command(options: Partial<Omit<ToolDescriptor, 'inputExample'>> & { inpu
   registry.register({ descriptor, handler, policy: { authorize: () => 'allow' }, ...(invocationSchema === undefined ? {} : { invocationSchema }) });
   const executor = createToolExecutor({ registry }, { delegate: { onConfirm } });
   const invoke = (input: unknown) => executor.execute({ principal: { id: 'actor' }, run: { id: 'run' }, toolId: descriptor.id, input }, { validateCommandInput: true });
-  return { descriptor, handler, invoke, onConfirm, registry };
+  return { handler, invoke, onConfirm, registry };
 }
 
 describe('published registry command conformance', () => {
   it('validates the published JSON Schema without skipping unsupported Zod keywords', async () => {
-    const { descriptor, handler, invoke, onConfirm } = command();
-    expect(checkedCommandExample(descriptor)).toMatchObject({ inputExample: { at: 1 } });
+    const { handler, invoke, onConfirm, registry } = command();
+    expect(registry.list({})).toEqual([expect.objectContaining({ id: 'preview', inputSchema: schema, inputExample: { at: 1 } })]);
     const invalid = await invoke({ at: 1, every: 2 });
     expect(invalid).toMatchObject({ status: 'failed', errorKind: 'validation', inputRecovery: {
       stage: 'invalid_command_arguments', command: { inputSchema: schema, inputExample: { at: 1 } },

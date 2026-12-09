@@ -878,6 +878,9 @@ importers:
         specifier: workspace:^
         version: link:../core
     devDependencies:
+      '@cfworker/json-schema':
+        specifier: ^4.1.1
+        version: 4.1.1
       '@jini-ai/cms':
         specifier: workspace:*
         version: link:../cms
@@ -1417,6 +1420,12 @@ importers:
       react-dom:
         specifier: ^19.2.0
         version: 19.2.7(react@19.2.7)
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.7
+      zod-325:
+        specifier: npm:zod@3.25.76
+        version: zod@3.25.76
 
   packages/memory:
     devDependencies:
@@ -1579,7 +1588,7 @@ importers:
         specifier: workspace:^
         version: link:../cookie-consent
       '@jini-ai/core':
-        specifier: ^0.7.10
+        specifier: ^0.7.11
         version: link:../core
       '@jini-ai/diagnostics':
         specifier: workspace:^
@@ -1591,7 +1600,7 @@ importers:
         specifier: workspace:^
         version: link:../plugins
       '@jini-ai/protocol':
-        specifier: ^0.7.10
+        specifier: ^0.7.11
         version: link:../protocol
       '@jini-ai/ui':
         specifier: workspace:^
@@ -2009,6 +2018,9 @@ importers:
         specifier: 13.6.0
         version: 13.6.0
     devDependencies:
+      '@cfworker/json-schema':
+        specifier: ^4.1.1
+        version: 4.1.1
       '@jini-ai/admin':
         specifier: workspace:*
         version: link:../admin
