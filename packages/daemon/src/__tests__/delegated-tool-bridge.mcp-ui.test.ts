@@ -40,7 +40,11 @@ async function collectEvents(lifecycle: ReturnType<typeof createRunLifecycle>, r
 async function runDeleteLikeTool(output: unknown) {
   const registry = createToolRegistry({});
   registry.register({
-    descriptor: { id: 'content_post_delete', inputSchema: { type: 'object', properties: { id: { type: 'string' }, kind: { const: 'post' } }, required: ['id', 'kind'], additionalProperties: false } },
+    descriptor: {
+      id: 'content_post_delete',
+      inputSchema: { type: 'object', properties: { id: { type: 'string' }, kind: { const: 'post' } }, required: ['id', 'kind'], additionalProperties: false },
+      inputExample: { id: 'example-post', kind: 'post' },
+    },
     handler: async () => output,
     policy: { authorize: () => 'allow' },
   });
@@ -49,6 +53,7 @@ async function runDeleteLikeTool(output: unknown) {
   const { run } = await lifecycle.start({ contextRef: 'mcp-ui' });
 
   const result = await bridge.execute({ runId: run.id, toolUseId: 'call-1', toolId: 'content_post_delete', principal: { id: 'user-1' }, input: { id: 'post-1', kind: 'post' } });
+  expect(result.status, `Fixture command must complete before checking surface split: ${result.error ?? '(no error)'}`).toBe('completed');
 
   return { result, events: await collectEvents(lifecycle, run.id) };
 }

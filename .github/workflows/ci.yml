@@ -86,11 +86,14 @@ jobs:
         timeout-minutes: 5
         run: |
           pnpm --filter @jini-ai/daemon exec vitest run --maxWorkers=2 --testTimeout=10000 --bail=1 \
+            src/__tests__/delegated-tool-bridge.mcp-ui.test.ts \
             src/agent-executor/__tests__/access-approval-transport.test.ts \
             src/agent-executor/__tests__/tool-row-folding.test.ts \
             src/host/__tests__/bridge.test.ts \
             src/http/__tests__/characterization/tool-catalog.characterization.test.ts
-          pnpm --filter @jini-ai/server exec vitest run src/__tests__/create-local-node-daemon.test.ts
+          pnpm --filter @jini-ai/server exec vitest run \
+            src/__tests__/compose-jini-kernel.test.ts \
+            src/__tests__/create-local-node-daemon.test.ts
           pnpm --filter @jini-ai/registry exec vitest run src/tool-catalog/__tests__/loads-without-driver.test.ts
 
       - name: devops CLI tests (compiled entry)
