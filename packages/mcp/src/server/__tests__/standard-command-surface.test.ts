@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import * as mcp from '../../index.js';
-import { appendNormalizationNotes, buildToolIndex, handleToolCall } from '../tool-protocol.js';
+import { buildToolIndex, handleToolCall } from '../tool-protocol.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 type Context = { readonly principal: 'member' | 'owner' };
@@ -110,6 +110,8 @@ it('quarantines commands that need an authored ID, URL, or money example while h
   } }));
   const dispatch = vi.fn(() => ({ opened: true }));
   const surface = mcp.createCommandSurface<Context>({ commands: [...commands, open], dispatch });
+  const search = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'Requires an authored example' } }, member);
+  expect(JSON.parse(textOf(search))).toEqual([]);
   for (const [position, command] of commands.entries()) {
     const describe = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: command.id } }, member);
     const reason = JSON.parse(textOf(describe)).unavailableReason;
@@ -334,18 +336,31 @@ it('returns provider repair notes separately without changing parseable JSON pay
   expect(JSON.parse(result.content as string)).toEqual(payload);
 });
 
-it('preserves provider repair notes through a result spread and block clones', async () => {
+it.each([{ notes: [] }, { notes: ['Renamed legacySubject to title'] }])('uses only trusted repair notes on cloned host envelopes ($notes)', async ({ notes }) => {
   const text = '{"title":"A story"}';
-  const notes = ['Renamed legacySubject to title'];
-  const result = appendNormalizationNotes({ content: [{ type: 'text', text }] }, notes);
+  const result = { content: [{ type: 'text', text }], _meta: { 'jini/normalizationNotes': ['host-written note'] } };
   const cloned = { ...result, content: result.content.map(block => ({ ...block })) };
-  const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => cloned });
+  const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => cloned,
+    normalizeInput: ({ input }) => ({ input, notes }) });
   const request = mcp.scriptedCall(open.id, { title: 'A story' });
-  expect(await surface.executeTool(request)).toEqual({ content: text, notes });
-  expect(await surface.call(request)).toEqual({
-    content: [{ type: 'text', text }, { type: 'text', text: 'normalized: Renamed legacySubject to title' }],
+  const content = [{ type: 'text', text }];
+  expect(await surface.executeTool(request)).toEqual(notes.length ? { content: text, notes } : { content: text });
+  expect(await surface.call(request)).toEqual(notes.length ? {
+    content: [...content, { type: 'text', text: `normalized: ${notes[0]}` }],
     _meta: { 'jini/normalizationNotes': notes },
-  });
+  } : { content });
+});
+
+it('drops the reserved notes key before serializing a failed batch and keeps other host metadata', async () => {
+  const results = [{ ok: false, error: 'not found' }];
+  const payload = { batch: true, results, normalizationNotes: ['ordinary data'],
+    _meta: { 'jini/normalizationNotes': ['host-written note'], requestId: 'host-id' } };
+  const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => payload });
+  const result = await surface.call(mcp.scriptedCall(open.id, { title: 'A story' }));
+  expect(result.isError).toBe(true);
+  expect(JSON.parse(textOf(result))).toEqual({ batch: true, results, normalizationNotes: ['ordinary data'],
+    _meta: { requestId: 'host-id' }, status: 'error', outcome: 'error', isError: true });
+  expect(payload._meta['jini/normalizationNotes']).toEqual(['host-written note']);
 });
 
 it('does not mistake host text beginning with normalized for generated repair notes', async () => {

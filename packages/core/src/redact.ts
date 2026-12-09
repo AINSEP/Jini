@@ -55,8 +55,13 @@ export function redactSecrets({ input }: { input: string }, options: SecretRedac
 }
 
 /** Scrub JSON keys and strings, preserving the shape of labeled credential values. */
+export function redactValue({ value }: { value: JsonValue }, options: SecretRedactionOptions = {}): JsonValue {
+  return redactJsonValue(value, options, false);
+}
+
+/** Input-shaped entry point for the same structural redaction. */
 export function redactJsonSecrets({ input }: { input: JsonValue }, options: SecretRedactionOptions = {}): JsonValue {
-  return redactJsonValue(input, options, false);
+  return redactValue({ value: input }, options);
 }
 
 const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;

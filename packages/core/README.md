@@ -248,6 +248,9 @@ keeps its existing policy; the telemetry redactor additionally masks PII.
 `@jini-ai/core/text` also exports `formatByteSize({ bytes }, { locale?, megabyteLabel? })`: 1024-based, whole B/KB and one decimal from MB up.
 
 `redactSecrets` and `redactSecretsWithCounts` cover the core, CLI and provider rule union.
+For JSON tool results, use `redactValue({ value }, { redactPii, exactSecrets })` from
+`@jini-ai/core/redaction` before serializing. It redacts keys and values without changing JSON
+delimiters or overwriting entries when redacted keys collide.
 Exact secrets are literal strings (including regex metacharacters), applied longest first;
 null/undefined/empty entries are ignored. Extra patterns are `{ name, regex }` entries, cloned
 and made global so caller `lastIndex` state is unchanged. `SECRET_SHAPE_PATTERNS` exports

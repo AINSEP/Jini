@@ -4,7 +4,7 @@ import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
-import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, renderNormalizationNotes, type McpToolContext, type McpToolDef } from './tool-protocol.js';
+import { buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, renderNormalizationNotes, setNormalizationNotes, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 import { safeDiagnostic } from './daemon-client.js';
 import { createScopedToolCatalogTools } from './tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, type BoundCommandCall } from './tools/delegated-tool.js';
@@ -64,7 +64,7 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   const output = legacy && admission.context === undefined
     ? await (host.dispatch as (call: CommandDispatch<Ctx>) => unknown).call(host, dispatch as CommandDispatch<Ctx>)
     : await host.dispatch({ ...dispatch, ...admission }, admission.context);
-  return appendNormalizationNotes(okResult({ payload: boundCommandResult(output) }), notes);
+  return setNormalizationNotes(okResult({ payload: boundCommandResult(output) }), notes);
 }
 
 type ContextOptions<Ctx> = { readonly context: Ctx };
@@ -158,7 +158,8 @@ function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolea
   return { ...tool, description, inputSchema: { ...tool.inputSchema, properties } };
 }
 
-function boundCommandResult(output: unknown): unknown {
+function boundCommandResult(hostOutput: unknown): unknown {
+  const output = setNormalizationNotes(hostOutput, []);
   const failed = projectFailedBatch({ output });
   if (!failed) return output;
   return { ...failed.fields, content: failed.imageContent ?? [{ type: 'text', text: JSON.stringify(failed.output) }] };

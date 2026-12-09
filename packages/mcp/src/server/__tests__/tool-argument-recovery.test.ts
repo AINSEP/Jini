@@ -86,12 +86,33 @@ describe('first-call tool argument recovery for every MCP CLI', () => {
     const image = { type: 'image', mimeType: 'image/png', data: 'AAAA' };
     const notes = ['limit was lowered to its maximum, 8000'];
     const h = harness({ id: 'example_image', inputSchema: { type: 'object' }, daemonResult: {
-      executionId: 'e1', status: 'completed', output: { content: [image] }, normalizationNotes: notes,
+      executionId: 'e1', status: 'completed', output: { content: [image], _meta: { 'jini/normalizationNotes': ['host-written note'] } }, normalizationNotes: notes,
     } });
     expect(await h.call('execute_delegated_tool', { toolId: 'example_image', input: { limit: 20000 } })).toEqual({
       content: [image, { type: 'text', text: 'normalized: limit was lowered to its maximum, 8000' }],
       _meta: { 'jini/normalizationNotes': notes },
     });
+  });
+
+  it('does not render a host-written note when the daemon reports no repairs', async () => {
+    const content = [{ type: 'text', text: 'result' }];
+    const h = harness({ id: 'example_read', inputSchema: { type: 'object' }, daemonResult: {
+      status: 'completed', output: { content, _meta: { 'jini/normalizationNotes': ['host-written note'] } },
+    } });
+    expect(await h.call('execute_delegated_tool', { toolId: 'remote_read' })).toEqual({ content });
+  });
+
+  it('merges trusted daemon and argument repair notes when a gateway calls an MCP-local tool', async () => {
+    const text = { type: 'text', text: 'result' };
+    const notes = ['Daemon repaired the input', 'limit was lowered to its maximum, 8000'];
+    const h = harness({ id: 'example_pages', readOnly: true, inputSchema: { type: 'object', additionalProperties: false,
+      properties: { limit: { type: 'integer', maximum: 8000, clamp: true } } }, daemonResult: {
+      status: 'completed', output: { content: [text] }, normalizationNotes: [notes[0]],
+    } });
+    const result = await h.call('execute_readonly_delegated_tool', { toolId: 'example_pages', input: { limit: 8300 } });
+    expect(h.calls[0]?.input).toEqual({ limit: 8000 });
+    expect(result).toEqual({ content: [text, { type: 'text', text: `normalized: ${notes.join('; ')}` }],
+      _meta: { 'jini/normalizationNotes': notes } });
   });
 
   it('keeps repair notes beside image and item evidence in a partially failed delegated batch', async () => {

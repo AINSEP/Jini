@@ -125,7 +125,7 @@ ranked pages until it has enough visible results, without admitting commands bey
 An authored `example` wins and must validate. The surface generates and validates examples internally through `inspectCommand`. It can fill ordinary required fields,
 but does not invent values for required money, URL, identifier, or contact fields. Supply an authored example
 when schema declarations are insufficient. An invalid or missing example makes only that command
-unavailable, with a reason in describe and execute. Pass `usageNotes` when an example uses a
+unavailable and excludes it from search, with a reason in describe and execute. Pass `usageNotes` when an example uses a
 placeholder that must be replaced with a real workspace value.
 
 A correct first execute does not require describe. Invalid nested input returns

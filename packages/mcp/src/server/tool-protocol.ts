@@ -221,7 +221,7 @@ function isErrorPayload({ payload }: { payload: unknown }, _optional = {}): bool
 export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
   if (isMcpContentEnvelope(payload)) {
-    return appendNormalizationNotes({ content: payload.content as CallToolResult['content'],
+    return setNormalizationNotes({ content: payload.content as CallToolResult['content'],
       ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
       ...(isError ? { isError: true } : {}) }, normalizationNotesFor(payload._meta));
   }
@@ -233,8 +233,8 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
 }
 
 // Notes ride in result metadata, not a content block: host text can legitimately start with
-// "normalized:", and block clones cannot erase metadata. Host code is trusted, so a host that
-// writes this key is treated as reporting its own repairs.
+// "normalized:", and block clones cannot erase metadata. Both host output boundaries replace
+// this reserved key so only Jini's repairs reach the model and daemon echo matching.
 const NORMALIZATION_NOTES = 'jini/normalizationNotes';
 
 export function readNormalizationNotes(value: unknown): readonly string[] {
@@ -246,12 +246,17 @@ export function normalizationNotesFor(meta: unknown): readonly string[] {
   return isNonArrayRecord(checked) ? readNormalizationNotes(checked.value[NORMALIZATION_NOTES]) : [];
 }
 
-/** Argument repairs are MCP metadata, never part of the host's payload. */
-export function appendNormalizationNotes<Result extends Record<string, unknown>>(result: Result, notes: readonly string[]): Result {
-  if (!notes.length) return result;
-  const checked = { value: result._meta };
-  const meta = isNonArrayRecord(checked) ? checked.value : {};
-  return { ...result, _meta: { ...meta, [NORMALIZATION_NOTES]: [...readNormalizationNotes(meta[NORMALIZATION_NOTES]), ...notes] } };
+/** Argument repairs are MCP metadata, never part of the host's payload. Replace or strip this reserved key. */
+export function setNormalizationNotes<Result>(result: Result, notes: readonly string[]): Result {
+  const checked = { value: result };
+  if (!isNonArrayRecord(checked)) return result;
+  const metadata = { value: checked.value._meta };
+  const meta = isNonArrayRecord(metadata) ? metadata.value : {};
+  if (notes.length) return { ...result, _meta: { ...meta, [NORMALIZATION_NOTES]: notes } };
+  if (!(NORMALIZATION_NOTES in meta)) return result;
+  const { [NORMALIZATION_NOTES]: _discarded, ...other } = meta;
+  const { _meta: _original, ...payload } = checked.value;
+  return (Object.keys(other).length ? { ...payload, _meta: other } : payload) as Result;
 }
 
 /** Render once, at the MCP edge. Provider callers keep the raw content and read the metadata. */
@@ -422,7 +427,9 @@ async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
   }
   try {
     const result = await tool.handler({ args: validatedArgs, ctx: ctx });
-    return appendNormalizationNotes(okResult({ payload: result }), normalizationNotes);
+    const wrapped = okResult({ payload: result });
+    // callLocalTool can return an already-normalized result. Keep its inner repairs before ours.
+    return normalizationNotes.length ? setNormalizationNotes(wrapped, [...normalizationNotesFor(wrapped._meta), ...normalizationNotes]) : wrapped;
   } catch (err) {
     return toolCallFailure({ error: reclassifyToolError({ err, rules: tool.modelFacingErrors ?? [] }), ctx });
   }

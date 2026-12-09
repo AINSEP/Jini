@@ -39,7 +39,7 @@ import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { inspectCommand } from '../command-validation.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
-import { appendNormalizationNotes, daemonCallOptions, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+import { daemonCallOptions, readNormalizationNotes, requireString, setNormalizationNotes, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 import { resolveMcpToolName } from '../tool-arguments.js';
 
 /** Response shape `POST /api/delegated-tool-calls` (`packages/daemon/src/http/delegated-tools.ts`) returns. */
@@ -74,16 +74,16 @@ function unwrapMcpContentEnvelope(result: unknown): unknown {
   const checked = { value: result };
   if (!isNonArrayRecord(checked)) return result;
   const record = checked.value;
-  const output = record['output'];
+  const output = setNormalizationNotes(record['output'], []);
   const notes = readNormalizationNotes(record['normalizationNotes']);
   const failure = projectFailedBatch({ output });
   if (failure) return failure.imageContent
-    ? appendNormalizationNotes({ ...failure.fields, batch: true, content: failure.imageContent }, notes)
-    : { ...record, ...failure.fields };
+    ? setNormalizationNotes({ ...failure.fields, batch: true, content: failure.imageContent }, notes)
+    : { ...record, output, ...failure.fields };
   if (record['status'] !== 'completed') return result;
   const content = { value: output };
   if (!isNonArrayRecord(content) || !Array.isArray(content.value['content'])) return result;
-  return appendNormalizationNotes(content.value, notes);
+  return setNormalizationNotes(content.value, notes);
 }
 
 /**

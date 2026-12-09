@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Keep host-written normalization notes out of delegated results. Only Jini-generated repairs reach MCP clients and provider loops.
+- Page oversized results through the standard four-tool HTTP mount, with `read_tool_result` behind the read-only gateway and pages scoped to the authenticated caller and run.
 - Keep unavailable commands out of search and run host input normalization before command validation.
 - Add a native Node HTTP adapter for the Fetch command handler. Pass its optional `reporter` to record failures without exposing private diagnostics.
 - Bound saved pages to 32 scopes, 32 pages and 2 million characters per scope, and 8 million characters in total. If a page is unavailable, use a narrower read-only command without repeating a write.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createPrivateKeyLineRedactor } from '../secret-shapes.js';
 import { redactJsonSecrets, redactSecrets, redactSecretsWithCounts } from '../redact.js';
+import { redactValue } from '../redaction.js';
 
 describe('private-key line redaction', () => {
   it('suppresses an open block, ignores a mismatched footer, and preserves following prose', () => {
@@ -497,4 +498,16 @@ it('uses pattern redaction on keys and suffixes collisions without dropping lite
   const input = { [`ghp_${'a'.repeat(36)}`]: 1, [`ghp_${'b'.repeat(36)}`]: 2, [`${mask}#2`]: 3 };
   expect(redactJsonSecrets({ input })).toEqual({ [mask]: 1, [`${mask}#3`]: 2, [`${mask}#2`]: 3 });
   expect(redactJsonSecrets({ input }, { policy: 'exact-only' })).toEqual(input);
+});
+
+it('redacts a JSON tool value through the public API before serialization', () => {
+  const secret = 'host"secret\nwith a newline';
+  const value = { records: [{ 'password=synthetic': [secret, false, null], 'reader@example.test': 'keep' }] };
+  const exactSecrets = [secret];
+  expect(JSON.parse(JSON.stringify(redactValue({ value }, { exactSecrets })))).toEqual({ records: [
+    { 'password=[REDACTED:labeled_secret]': ['[REDACTED:exact_secret]', false, null], '[REDACTED:email]': 'keep' },
+  ] });
+  expect(redactValue({ value }, { redactPii: false, exactSecrets })).toEqual({ records: [
+    { 'password=[REDACTED:labeled_secret]': ['[REDACTED:exact_secret]', false, null], 'reader@example.test': 'keep' },
+  ] });
 });

@@ -207,6 +207,29 @@ it('mounts the Fetch handler on a native Node server and forwards request and re
   }
 });
 
+it('bridges a native Node request and preserves the response headers without owning a listener', async () => {
+  const req = new IncomingMessage(new Socket());
+  req.method = 'POST';
+  req.url = '/api/mcp?workspace=sample';
+  req.headers = { host: 'fixture.test', 'content-type': 'application/json' };
+  req.push(Buffer.from('{"jsonrpc":"2.0"}'));
+  req.push(null);
+  const res = new ServerResponse(req);
+  const handle = vi.fn(async (request: Request) => {
+    expect([request.method, request.url, request.headers.get('content-type'), await request.json()])
+      .toEqual(['POST', 'http://fixture.test/api/mcp?workspace=sample', 'application/json', { jsonrpc: '2.0' }]);
+    const headers = new Headers();
+    headers.append('Set-Cookie', 'first=1');
+    headers.append('Set-Cookie', 'second=2');
+    return new Response(null, { status: 204, headers });
+  });
+  await createNodeMcpHttpHandler(handle)(req, res);
+  expect(handle).toHaveBeenCalledTimes(1);
+  expect(res.statusCode).toBe(204);
+  expect(res.getHeader('set-cookie')).toEqual(['first=1', 'second=2']);
+  expect(res.writableEnded).toBe(true);
+});
+
 it('reports a native Node listener failure and returns a safe 500 with the same reference', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const server = createServer(createNodeMcpHttpHandler(() => { throw new Error('private Node handler diagnostics'); }));
@@ -290,23 +313,24 @@ it('records a real handler error raised after a client disconnect without writin
   expect(end).not.toHaveBeenCalled();
 });
 
-it('pages a large reply through the same four tools, only in its authenticated scope', async () => {
+it('pages a large reply through the same four tools, only for its authenticated caller and run', async () => {
   const payload = 'x'.repeat(64 * 1024);
   const dispatch = vi.fn(() => payload);
   const surface = createCommandSurface({
     commands: [{ id: 'records.large', description: 'Read a large record.', input: { type: 'object' }, readOnly: true }],
-    dispatch, resultScope: (context: Context) => context.principal,
+    dispatch, resultScope: (context: Context & { runId: string }) => JSON.stringify([context.principal, context.runId]),
   });
   const handler = createMcpHttpHandler(surface, { resolveContext: request => {
     const principal = request.headers.get('x-fixture-principal');
-    return principal === null ? new Response(null, { status: 401 }) : { principal, ownerOnly: 'fixture' };
+    return principal === null ? new Response(null, { status: 401 })
+      : { principal, ownerOnly: 'fixture', runId: request.headers.get('x-fixture-run') ?? 'first' };
   } });
-  const send = (method: string, params: Record<string, unknown>, principal: string) =>
-    handler(rpc({ method, id: 1, params }, { 'x-fixture-principal': principal }));
+  const send = (method: string, params: Record<string, unknown>, principal: string, runId = 'first') =>
+    handler(rpc({ method, id: 1, params }, { 'x-fixture-principal': principal, 'x-fixture-run': runId }));
   const listed = await (await send('tools/list', {}, 'alice')).json();
   expect(listed.result.tools.map(({ name }: { name: string }) => name)).toEqual(Object.values(META_TOOLS));
-  const read = async (toolId: string, input: Record<string, unknown>, principal = 'alice') => {
-    const response = await send('tools/call', { name: META_TOOLS.executeReadonly, arguments: { toolId, input } }, principal);
+  const read = async (toolId: string, input: Record<string, unknown>, principal = 'alice', runId = 'first') => {
+    const response = await send('tools/call', { name: META_TOOLS.executeReadonly, arguments: { toolId, input } }, principal, runId);
     return (await response.json()).result;
   };
   const large = await read('records.large', {});
@@ -315,6 +339,7 @@ it('pages a large reply through the same four tools, only in its authenticated s
   expect(pointer?.[1]).toBeDefined();
   const resultId = pointer![1];
   expect(await read('read_tool_result', { resultId }, 'bob')).toMatchObject({ isError: true });
+  expect(await read('read_tool_result', { resultId }, 'alice', 'second')).toMatchObject({ isError: true });
   const denied = await handler(rpc({ method: 'tools/call', id: 2, params: {
     name: META_TOOLS.executeReadonly, arguments: { toolId: 'read_tool_result', input: { resultId } },
   } }));
