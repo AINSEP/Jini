@@ -284,3 +284,46 @@ it('pages ranked hits and stops admitting commands as soon as the visible limit 
   expect(search.mock.calls.map(([, options]) => options?.limit)).toEqual([2, 4, 8]);
   expect(admit.mock.calls.map(([call]) => call.toolId)).toEqual(commands.slice(0, 6).map(({ id }) => id));
 });
+
+it('omits an unavailable command ranked by the host catalog', async () => {
+  const unavailable = { ...open, id: 'stories.unavailable', example: {} };
+  const rows = [unavailable, open].map(({ id }) => ({ id, description: 'Ignored catalog text', score: 1, source: 'fts' }));
+  const surface = mcp.createCommandSurface({ commands: [unavailable, open],
+    catalog: { search: (_query, { limit = 10 } = {}) => rows.slice(0, limit), describe: () => null }, dispatch: vi.fn() });
+  const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'story', limit: 1 } });
+  expect(JSON.parse(textOf(result)).map(({ id }: { id: string }) => id)).toEqual([open.id]);
+});
+
+it('normalizes a host legacy argument once before checking the command schema', async () => {
+  const normalizeInput = vi.fn(({ input }: { input: Readonly<Record<string, unknown>> }) =>
+    ({ input: { title: input.legacySubject }, notes: [] }));
+  const dispatch = vi.fn(({ input }: { input: Record<string, unknown> }) => input);
+  const surface = mcp.createCommandSurface<Context>({ commands: [open], normalizeInput, dispatch });
+  const result = await surface.call(mcp.scriptedCall(open.id, { legacySubject: 'A story' }), member);
+  expect(JSON.parse(textOf(result))).toEqual({ title: 'A story' });
+  expect(normalizeInput).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    toolId: open.id, context: member.context, input: { legacySubject: 'A story' },
+  }));
+  expect(dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ input: { title: 'A story' } }), member.context);
+});
+
+it.each([null, 'not an object'])('refuses a non-object command input without dispatching (%j)', async input => {
+  const dispatch = vi.fn();
+  const surface = mcp.createCommandSurface({ commands: [open], dispatch });
+  const result = await surface.call({ name: mcp.META_TOOLS.execute, input: { toolId: open.id, input } });
+  expect(result).toMatchObject({ isError: true, structuredContent: { failureStage: 'invalid_envelope' } });
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it('recovers from non-object output from the host normalizer without dispatching', async () => {
+  const dispatch = vi.fn();
+  const surface = mcp.createCommandSurface({ commands: [open], dispatch, normalizeInput: () => ({ input: null, notes: [] }) });
+  const result = await surface.call(mcp.scriptedCall(open.id, { title: 'A story' }));
+  expect(result).toMatchObject({ isError: true, structuredContent: { stage: 'invalid_command_arguments' } });
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it('tells the model not to invent a tool and to widen an unsuccessful search', () => {
+  expect(mcp.COMMAND_SURFACE_GUIDANCE).toContain('Never invent a tool.');
+  expect(mcp.COMMAND_SURFACE_GUIDANCE).toMatch(/default limit.*search again with a higher limit/u);
+});

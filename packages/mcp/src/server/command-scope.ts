@@ -50,7 +50,7 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
     return collectRankedHits({ catalog: host.catalog ?? snapshot.index, query, limit, project: async ({ id, score, source }) => {
       const entry = await allowed(id);
       const indexed = snapshot.index.describe({ id });
-      if (!entry || !indexed) return undefined;
+      if (!entry || 'reason' in entry.availability || !indexed) return undefined;
       const { description = id, readOnly } = entry.availability.descriptor;
       return { id, description, score, source, inputSignature: indexed.inputSignature,
         ...(readOnly === undefined ? {} : { readOnly }) };

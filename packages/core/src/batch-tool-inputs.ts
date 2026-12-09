@@ -132,7 +132,8 @@ function singleCallConstraints({ schema, requiredFields }: {
   if (requiredFields.length === 0) return {};
   // Requiring every field inside each item would reject legacy batches that inherit shared fields.
   return { allOf: [...(schema.allOf ?? []), {
-    anyOf: [{ required: ['items'] }, { required: [...requiredFields] }],
+    // Example synthesis starts with the first arm. A batch item still needs its tool fields.
+    anyOf: [{ required: [...requiredFields] }, { required: ['items'] }],
   }] };
 }
 

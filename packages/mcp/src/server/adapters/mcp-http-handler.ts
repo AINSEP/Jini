@@ -1,4 +1,9 @@
 import { randomBytes } from 'node:crypto';
+import type { IncomingMessage, RequestListener } from 'node:http';
+import { Readable } from 'node:stream';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
+import { pipeline } from 'node:stream/promises';
+import { TLSSocket } from 'node:tls';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
@@ -116,5 +121,50 @@ export function createMcpHttpHandler<Ctx>(surface: McpHttpCommandSurface<Ctx>, {
     if (context instanceof Response) return context;
     try { return await servePost({ request, surface, context, tools, info, reporter }); }
     catch (error) { return incidentResponse({ error, failure: failures.transport, reporter }); }
+  };
+}
+
+function nodeRequest(req: IncomingMessage, signal: AbortSignal): Request {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) {
+    for (const item of typeof value === 'string' ? [value] : value ?? []) headers.append(name, item);
+  }
+  const protocol = req.socket instanceof TLSSocket && req.socket.encrypted ? 'https' : 'http';
+  const origin = new URL(`${protocol}://${headers.get('host') ?? 'localhost'}`).origin;
+  const method = req.method ?? 'GET';
+  const path = req.url ?? '/';
+  const init: RequestInit & { duplex?: 'half' } = { method, headers, signal };
+  if (method !== 'GET' && method !== 'HEAD') {
+    init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
+    init.duplex = 'half';
+  }
+  return new Request(origin + (path.startsWith('/') ? path : `/${path}`), init);
+}
+
+/** Mount the Fetch MCP handler in a native Node HTTP server. The host still owns routing and auth. */
+export function createNodeMcpHttpHandler(handler: (request: Request) => Response | Promise<Response>): RequestListener {
+  return async (req, res) => {
+    const abort = new AbortController();
+    const close = () => { if (!res.writableFinished) abort.abort(); };
+    res.once('close', close);
+    try {
+      const response = await handler(nodeRequest(req, abort.signal));
+      if (res.destroyed) return;
+      res.statusCode = response.status;
+      response.headers.forEach((value, name) => { if (name !== 'set-cookie') res.setHeader(name, value); });
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length > 0) res.setHeader('set-cookie', cookies);
+      if (response.body === null) res.end();
+      else await pipeline(Readable.fromWeb(response.body as NodeReadableStream), res);
+    } catch {
+      if (res.destroyed) return;
+      if (res.headersSent) res.destroy();
+      else {
+        res.writeHead(500, { 'Cache-Control': 'no-store' });
+        res.end('The tool server could not handle this connection.');
+      }
+    } finally {
+      res.off('close', close);
+    }
   };
 }

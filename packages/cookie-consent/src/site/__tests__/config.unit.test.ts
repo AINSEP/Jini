@@ -1,7 +1,8 @@
 /** siteConsentLinkProblem: the admin's pre-save explanation of why a policy link is refused.
  * withSiteConsentDefaultCss: the default banner style that fills an empty Custom CSS. */
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { consentAgentToolCatalog } from '../tool-registrations.js';
+import { expect, test } from 'vitest';
 import { compileConsentCss } from '../../render/index.js';
 import { SITE_CONSENT_DEFAULT_CSS, SITE_CONSENT_DEFAULTS, siteConsentLinkProblem, withSiteConsentDefaultCss } from '../config.js';
 
@@ -59,4 +60,14 @@ test('an unset or blank Custom CSS gets the default style; the owner\'s own CSS 
 
 test('new sites default to a corner card, not a full-width bar', () => {
   assert.equal(SITE_CONSENT_DEFAULTS.placement, 'bottom-right');
+});
+
+test('publishes examples for conflict-safe draft save and publish', () => {
+  const byName = new Map(consentAgentToolCatalog.map(tool => [tool.name, tool.inputExample]));
+  expect(byName.get('consent_update_settings')).toMatchObject({
+    config: { enabled: true, privacyPolicyUrl: '/privacy', customCss: '' }, expectedDraftId: 'consent-draft-3',
+  });
+  expect(byName.get('consent_publish_settings')).toEqual({
+    draftId: 'consent-draft-3', expectedPublishedId: 'consent-policy-2',
+  });
 });

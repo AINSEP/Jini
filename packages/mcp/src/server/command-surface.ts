@@ -1,16 +1,17 @@
 import { buildCommandRecovery } from '@jini-ai/core/tool-command-validation';
-import { commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError } from '@jini-ai/core';
+import { commandInputIssue, commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
-import { buildToolIndex, commandRecoveryResult, handleToolCall, type McpToolContext, type McpToolDef } from './tool-protocol.js';
+import { buildToolIndex, commandRecoveryResult, handleToolCall, okResult, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 import { safeDiagnostic } from './daemon-client.js';
 import { createScopedToolCatalogTools } from './tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, type BoundCommandCall } from './tools/delegated-tool.js';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import { commandSnapshots, isStaticSource, isStructuralCommand, type CommandSchema } from './command-surface-snapshot.js';
 import { createCommandScope, UNAVAILABLE_COMMAND } from './command-scope.js';
+import { createToolResultPages } from './tool-result-pages.js';
 import type { CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest } from './command-surface-types.js';
 
 export type { CommandSurfaceHost } from './command-surface-types.js';
@@ -40,11 +41,19 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   legacy: boolean; parseInput: CommandInputParser | undefined;
 }) {
   const { entry, descriptor, command } = await commandForCall({ call, scope });
-  const { input } = await normalizeToolInput({ input: call.input, registration: { descriptor } }, { deferUnknownFields: true });
-  const issues = command.validate(input);
-  if (issues.length) return commandRecoveryResult({ recovery: buildCommandRecovery({ command, issues }) });
+  const admission = scope.admission(entry);
+  const normalize = host.normalizeInput;
+  const registration = { descriptor, ...(normalize === undefined ? {} : {
+    normalizeInput: ({ input }: { input: Readonly<Record<string, unknown>> }) => normalize({ ...admission, input }),
+  }) };
+  const { input } = await normalizeToolInput({ input: call.input, registration }, { deferUnknownFields: true });
   const checked = { value: input };
-  if (!isNonArrayRecord(checked)) throw new ToolInputError({ message: 'Command input must be a JSON object.' });
+  if (!isNonArrayRecord(checked)) return commandRecoveryResult({ recovery: commandInputRecovery({
+    descriptor, inputExample: descriptor.inputExample,
+    issues: [commandInputIssue({ path: [], kind: 'wrong_type', schema: descriptor.inputSchema })],
+  }) });
+  const issues = command.validate(checked.value);
+  if (issues.length) return commandRecoveryResult({ recovery: buildCommandRecovery({ command, issues }) });
   const parsed = await parseInput?.({ command: entry.original, input: checked.value, inputSchema: descriptor.inputSchema });
   if (parsed?.ok === false) return commandRecoveryResult({ recovery: commandInputRecovery({
     descriptor, inputExample: descriptor.inputExample, issues: [...parsed.issues],
@@ -52,7 +61,6 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   // Only the optional schema adapter can return non-record output. Its own dispatch type follows that output.
   const dispatch = { ...call, input: parsed ? parsed.input as Record<string, unknown> : checked.value };
   // Old descriptor arrays bound to a catalog retain their operation-ID contract while migrating.
-  const admission = scope.admission(entry);
   if (legacy && admission.context === undefined) {
     const legacyDispatch = host.dispatch as (call: CommandDispatch<Ctx>) => unknown;
     return boundCommandResult(await legacyDispatch.call(host, dispatch as CommandDispatch<Ctx>));
@@ -78,7 +86,18 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   const contextOf = (ctx: HostContext) => ctx[contextKey] as Ctx;
   const observer = commandObserver(host.observe, contextOf);
   const scopeOf = (ctx: McpToolContext) => createCommandScope({ snapshot: snapshot(), host, context: contextOf(ctx), signal: ctx.signal, legacy });
-  const options = { dispatch: (call: BoundCommandCall, ctx: McpToolContext) => dispatchCommand({ call, scope: scopeOf(ctx), host, legacy, parseInput }) };
+  const pages = createToolResultPages({}, {
+    scopeOf: ctx => host.resultScope ? host.resultScope(contextOf(ctx)) : contextOf(ctx),
+    delegated: true,
+  });
+  const pageTools = buildToolIndex({ tools: [pages.tool] });
+  const options = { dispatch: async (call: BoundCommandCall, ctx: McpToolContext) => {
+    if (call.toolId === pages.tool.name) {
+      return handleToolCall({ name: pages.tool.name, tools: pageTools, ctx }, { rawArgs: call.input as Record<string, unknown> });
+    }
+    const payload = await dispatchCommand({ call, scope: scopeOf(ctx), host, legacy, parseInput });
+    return payload === undefined ? payload : pages.project({ result: okResult({ payload }), ctx });
+  } };
   const tools = [
     ...createScopedToolCatalogTools(scopeOf, { unavailableReason: UNAVAILABLE_COMMAND,
       executeInstruction: ({ descriptor }) => toolCallText({ toolId: descriptor.id }, { readOnly: isReadOnlyTool({ descriptor }) }),

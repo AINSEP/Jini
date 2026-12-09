@@ -21,6 +21,8 @@ it("publishes validated examples for the complete catalog and status registratio
   const tools = [...registrations, ...buildRegistrations(deps)];
   expect(tools.map(({ descriptor }) => descriptor.id)).toEqual(["commerce_create_product", "commerce_create_price", "commerce_get_status"]);
   expectAuthoredExamples(tools);
+  expect(tools.find(({ descriptor }) => descriptor.id === "commerce_create_price")?.descriptor.inputExample?.amount)
+    .toEqual({ minorUnits: 1200, currency: "USD" });
 });
 it("creates one scoped active product and a separate immutable one-time price, never a payment", async () => {
   const f = fixture();

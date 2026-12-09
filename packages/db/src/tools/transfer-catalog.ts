@@ -52,6 +52,7 @@ export function getDatabaseTransferAgentToolCatalog(
     },
     {
       name: DATABASE_TRANSFER_RUN_TOOL_ID,
+      inputExample: { planId: "backup-transfer-plan-4" },
       description: messages.run,
       sideEffects: "mutates-durable-state",
       authorization: { permission: RUN_PERMISSION },

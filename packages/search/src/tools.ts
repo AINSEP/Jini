@@ -90,6 +90,7 @@ export const catalog: AgentToolDefinition[] = [
   },
   {
     name: 'search_set_provider',
+    inputExample: { providerId: 'builtin' },
     description: "Switches this site's search backend to a registered provider id and starts filling it in the background; the current provider keeps serving until the new index is complete. Always asks the human. Returns {started:true, providerId, generation} or {started:false, reason}. An unknown provider id is an input error listing the registered ids.",
     sideEffects: 'mutates-durable-state',
     authorization: { permission: SEARCH_MANAGE_PERMISSION },

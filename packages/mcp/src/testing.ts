@@ -47,6 +47,7 @@ const DENIED = 'fixture.denied';
 const HIDDEN = 'fixture.hidden';
 const REFUSAL = 'fixture.refusal';
 const BATCH = 'fixture.batch';
+const UNAVAILABLE = 'fixture.unavailable';
 const HIDDEN_FIELD = 'privateFixtureField';
 const REFUSAL_CODE = 'fixture_refusal';
 const REFUSAL_MESSAGE = 'The fixture refuses to open this record.';
@@ -67,6 +68,7 @@ function fixtureCommands() {
     { ...read, id: DENIED, description: 'Read an admitted-only fixture record' },
     { ...read, id: REFUSAL, description: 'Request a refused fixture record' },
     { ...read, id: BATCH, description: 'Read a batch of fixture records' },
+    { ...read, id: UNAVAILABLE, description: 'Read an unavailable fixture record', example: { recordId: 'fixture-record' } },
     { ...read, id: HIDDEN, description: 'Read a private fixture record',
       input: { type: 'object', properties: { [HIDDEN_FIELD]: { type: 'string' } }, required: [HIDDEN_FIELD] },
       example: { [HIDDEN_FIELD]: 'fixture-private-example' } },
@@ -135,6 +137,7 @@ async function assertSearch(call: Invoke) {
     'Fixture read search hit must have an inputSignature showing required input.');
   assert.ok(!('inputSchema' in readHit), 'Fixture search must stay schema-free.');
   assert.ok(!hits.some(hit => hit.id === HIDDEN), 'Fixture search disclosed the hidden command.');
+  assert.ok(!hits.some(hit => hit.id === UNAVAILABLE), 'Fixture search listed an unavailable command.');
   assertNoHiddenContract(search, 'Fixture search');
 }
 

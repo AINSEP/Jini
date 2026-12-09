@@ -90,3 +90,6 @@ examples/*/scratch-*.ts
 *.db-wal
 *.sqlite
 *.sqlite3
+
+# Generated from the MCP manifest by its build.
+/packages/mcp/src/server/adapters/package-version.ts

@@ -70,3 +70,11 @@ describe('createEmailTemplatesAgentToolCatalog pin', () => {
     expect(JSON.stringify(catalog.map((tool) => tool.inputSchema))).not.toMatch(/"(password|secret|token|apiKey|accessToken)"/i);
   });
 });
+
+it('publishes authored examples for create, get, and versioned edit', () => {
+  expect(byName.get('email_template_create')).toMatchObject({ inputExample: { name: 'New member welcome', subject: 'Welcome to the studio' } });
+  expect(byName.get('email_template_get')).toMatchObject({ inputExample: { id: 'welcome-email' } });
+  expect(byName.get('email_template_edit')).toMatchObject({
+    inputExample: { id: 'welcome-email', expectedVersion: 3, html: expect.stringContaining('<html>') },
+  });
+});

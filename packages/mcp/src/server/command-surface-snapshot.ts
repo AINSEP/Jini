@@ -52,6 +52,7 @@ function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSch
       if (!isPublicCommand(original)) return [];
       const availability = prepareCommand(original, schema);
       byId.set(id, { original, availability });
+      if ('reason' in availability) return [];
       return [indexedRow({ original, descriptor: availability.descriptor }, enricher)];
     } catch (cause) {
       throw new SnapshotCommandError(id, 'prepare', { cause });

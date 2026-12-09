@@ -98,6 +98,12 @@ need only the bound tool definitions. For BYOK or a provider loop, pass `surface
 `surface.executeTool({ name, input }, { context })` with the caller from your app. The Fetch mount
 handles stateless Streamable HTTP per POST and does not authenticate users. Its `resolveContext`
 may return an app-generated `Response` to deny or challenge the request before MCP runs.
+For a native Node HTTP mount, use `createServer(createNodeMcpHttpHandler(handler))` with the Fetch handler.
+
+Large delegated text results are saved in the surface. Follow the returned result ID with
+`execute_readonly_delegated_tool`, setting `toolId` to `read_tool_result`, until `nextOffset` is null.
+Pages are private to the current context. If the host creates a fresh context on each request,
+provide `resultScope(context)` with a stable key for the authenticated caller and run.
 
 Build the surface once. For live commands pass `{ revision: () => revision, list: () => commands }`
 or `() => ({ revision, commands })`. Increment or replace the revision after registration changes.
@@ -105,6 +111,8 @@ Jini compiles the schemas and builds the memory index once per revision, not per
 `admit` with the out-of-band context so hidden commands are absent from search and indistinguishable
 from unknown commands in describe and execute. `admit` checks command-level visibility. Keep
 input-dependent authorization inside `dispatch`, where the input has already been validated.
+To accept legacy host arguments, pass an effect-free `normalizeInput` to run after admission and
+before Jini validates the published schema.
 If a later revision cannot be indexed, Jini logs the reason once and serves the last good snapshot.
 
 Declared `keywords` are indexed but never shown to the model. The default catalog is in-memory
@@ -112,7 +120,7 @@ JavaScript. An app may supply `catalog` for ranking with its existing SQLite FTS
 filters results by admission and projects only the matching registered command fields. It reads
 ranked pages until it has enough visible results, without admitting commands beyond that point.
 
-An authored `example` wins and must validate. Jini can generate and label ordinary required fields,
+An authored `example` wins and must validate. The surface generates and validates examples internally through `inspectCommand`. It can fill ordinary required fields,
 but does not invent values for required money, URL, identifier, or contact fields. Supply an authored example
 when schema declarations are insufficient. An invalid or missing example makes only that command
 unavailable, with a reason in describe and execute. Pass `usageNotes` when an example uses a

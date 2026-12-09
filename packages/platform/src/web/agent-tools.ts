@@ -61,5 +61,6 @@ export function webFetchPageToolDefinition(
     sideEffects: "none",
     authorization: { permission },
     inputSchema: webFetchPageInputSchema({ urlDescription }),
+    inputExample: { url: "https://example.com/about" },
   };
 }

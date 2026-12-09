@@ -156,8 +156,16 @@ function nestedCandidate({ schema, context }: { schema: Record<string, unknown>;
       required: [...requiredNames(schema.required), ...requiredNames(arm.required)],
     });
   }
-  if (Array.isArray(allOf)) {
-    const parts = allOf.map(arm => next(arm));
+  if (Array.isArray(allOf) && allOf.length > 0) {
+    // An arm can require a field declared by the parent or a sibling (as in batch descriptors).
+    const properties: Record<string, unknown> = Object.assign(Object.create(null), record(schema.properties),
+      ...allOf.map(arm => record(record(arm).properties)));
+    const base = { ...schema, allOf: undefined, properties };
+    const parts = allOf.map(value => {
+      const arm = record(value);
+      return next({ ...base, ...arm, properties: base.properties,
+        required: [...requiredNames(schema.required), ...requiredNames(arm.required)] });
+    });
     if (parts.includes(undefined)) return undefined;
     return Object.assign(Object.create(null), ...parts);
   }

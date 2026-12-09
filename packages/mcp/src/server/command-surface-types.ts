@@ -1,4 +1,4 @@
-import type { CommandInputIssue, ToolDescriptor } from '@jini-ai/core';
+import type { CommandInputIssue, ToolDescriptor, ToolInputNormalizer } from '@jini-ai/core';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { BoundCommandCall } from './tools/delegated-tool.js';
 import type { ToolCatalogBinding } from './tools/tool-catalog-tools.js';
@@ -65,6 +65,10 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   /** The same authorization/approval/audit/undo/idempotency path the host already uses.
    * The host also owns input-dependent authorization. */
   readonly dispatch: (call: CommandDispatch<Ctx>, context: Ctx) => unknown | Promise<unknown>;
+  /** Effect-free host normalization, after admission and before published input validation. */
+  readonly normalizeInput?: (call: CommandAdmission<Ctx> & { input: Readonly<Record<string, unknown>> }) => ReturnType<ToolInputNormalizer>;
+  /** Stable authenticated caller/run key when context is rebuilt for each request. Defaults to context identity. */
+  readonly resultScope?: (context: Ctx) => string;
   /** Per-caller command visibility and execution admission. This predicate is effect-free. */
   readonly admit?: (call: CommandAdmission<Ctx>) => boolean | Promise<boolean>;
   readonly observe?: (event: CommandObservation<Ctx>) => void | Promise<void>;

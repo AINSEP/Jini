@@ -109,3 +109,18 @@ it('a single response beyond the retained character budget is an explicit error'
   expect(text(result)).toContain('saved-result limit');
   expect(text(result)).not.toContain('resultId');
 });
+
+it('pages a large structured result instead of leaving the JSON body inline', async () => {
+  const pages = createToolResultPages({}, { generateId: () => 'saved-json' });
+  const structuredContent = { records: ['x'.repeat(15000)] };
+  const projected = pages.project({ result: { content: [{ type: 'text', text: 'Record list' }], structuredContent } });
+  expect(projected).not.toHaveProperty('structuredContent');
+  expect(projected.content[0]).toEqual({ type: 'text', text: 'Record list' });
+  expect(projected.content[1]).toMatchObject({ text: expect.stringContaining('"resultId":"saved-json"') });
+  const ctx = { baseUrl: '', fetchImpl: fetch };
+  const page = (offset: number) => handleToolCall({ name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx },
+    { rawArgs: { resultId: 'saved-json', offset, limit: 8000 } });
+  const first = text(await page(0));
+  const second = text(await page(8000));
+  expect(JSON.parse(first.slice(first.indexOf('\n') + 1) + second.slice(second.indexOf('\n') + 1))).toEqual(structuredContent);
+});

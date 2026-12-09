@@ -32,7 +32,8 @@
  * - Luhn algorithm (credit cards): https://en.wikipedia.org/wiki/Luhn_algorithm
  */
 
-import type { SecretRedactionOptions } from './redaction-patterns.js';
+import type { JsonValue } from './primitives/json.js';
+import { CATEGORY, STRUCTURED_SECRET_FIELD_RE, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectSpans } from './redaction-collectors.js';
 import { mergeSpans } from './redaction-spans.js';
 
@@ -51,6 +52,19 @@ import { mergeSpans } from './redaction-spans.js';
  */
 export function redactSecrets({ input }: { input: string }, options: SecretRedactionOptions = {}): string {
   return redactSecretsWithCounts({ input }, options).redacted;
+}
+
+/** Mask string values within JSON without changing its keys or non-string values. */
+export function redactJsonSecrets({ input }: { input: JsonValue }, options: SecretRedactionOptions = {}): JsonValue {
+  if (typeof input === 'string') return redactSecrets({ input }, options);
+  if (Array.isArray(input)) return input.map(value => redactJsonSecrets({ input: value }, options));
+  if (input === null || typeof input !== 'object') return input;
+  return Object.fromEntries(Object.entries(input).map(([key, value]) => [
+    key,
+    typeof value === 'string' && value !== '' && options.policy !== 'exact-only' && STRUCTURED_SECRET_FIELD_RE.test(key)
+      ? `[REDACTED:${CATEGORY.labeledSecret}]`
+      : redactJsonSecrets({ input: value }, options),
+  ]));
 }
 
 /**

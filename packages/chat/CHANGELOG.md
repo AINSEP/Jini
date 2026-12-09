@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Publish an authored example for reading a chat transcript.
+
 - Chat installs `@jini-ai/agent-runtime` for durable-run recovery. The host supplies `@jini-ai/ui` and React for opt-in UI entries. Headless consumers do not install them.
 
 ## 0.7.7

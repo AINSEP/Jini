@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Show the closed empty input schema for schema-less tools on the catalog detail route.
+
 - Support host operation dispatch and exact approval surfaces behind the existing delegated tool authorization and confirmation gates.
 
 ## 0.7.7

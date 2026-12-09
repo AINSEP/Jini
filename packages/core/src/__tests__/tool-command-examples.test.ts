@@ -71,3 +71,19 @@ describe('safe command example generation', () => {
     expect(validatedExampleCandidate(options)).toEqual({ ...approved, price: 42 });
   });
 });
+
+it('fills parent properties required by an allOf branch of a batch-shaped object', () => {
+  const schema = { type: 'object', additionalProperties: false, properties: {
+    locale: { type: 'string', const: 'en' },
+    items: { type: 'array', minItems: 1, items: { type: 'object' } },
+    title: { type: 'string' },
+  }, required: ['locale'], allOf: [{ anyOf: [{ required: ['items'] }, { required: ['title'] }] }] };
+  expect(safe({ schema })).toEqual({ locale: 'en', items: [{}] });
+});
+
+it('keeps required properties defined by sibling allOf arms', () => {
+  const schema = { type: 'object', allOf: [
+    { required: ['title'] }, { properties: { title: { type: 'string' } } },
+  ] };
+  expect(safe({ schema })).toEqual({ title: 'example' });
+});

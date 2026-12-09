@@ -186,6 +186,14 @@ describe('toolCatalogRoutes — answers a client sees', () => {
     expect([response.status, await response.json()]).toEqual([200, ENTRY]);
   });
 
+  it('describes a schema-less catalog row with a closed empty schema', async () => {
+    const { inputSchema: _omitted, ...row } = ENTRY;
+    const response = await get(makeDeps({ describe: () => row }), '/api/tools/page.navigate');
+    expect([response.status, await response.json()]).toEqual([200, {
+      ...row, inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    }]);
+  });
+
   // The status code an HTTP caller (and `@jini-ai/mcp`'s `describe_tool`, which proxies this exact route) observes.
   it('answers 404 for an unknown tool id', async () => {
     const response = await get(makeDeps(), '/api/tools/no.such.tool');

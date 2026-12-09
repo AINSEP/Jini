@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
-import { createMcpHttpHandler, type McpHttpHandlerOptions } from '../../index.js';
+import { createCommandSurface, createMcpHttpHandler, createNodeMcpHttpHandler, META_TOOLS, type McpHttpHandlerOptions } from '../../index.js';
 
 const ENDPOINT = 'https://fixture.test/mcp';
 const PROTOCOL_VERSION = '2025-11-25';
@@ -174,4 +176,78 @@ describe('Fetch MCP HTTP command handler', () => {
     expect(resolveContext).toHaveBeenCalledTimes(1);
     expect(call).not.toHaveBeenCalled();
   });
+});
+
+it('mounts the Fetch handler on a native Node server and forwards request and response data', async () => {
+  const { handler, call } = fixture();
+  const server = createServer(createNodeMcpHttpHandler(handler));
+  server.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    if (address === null || typeof address === 'string') throw new Error('Expected a TCP listener');
+    const url = `http://127.0.0.1:${address.port}/mcp`;
+    const send = async (request: Request) => fetch(url, { method: request.method, headers: request.headers, body: await request.text() });
+    const denied = await send(post('{}'));
+    expect([denied.status, denied.headers.get('www-authenticate'), await denied.text()])
+      .toEqual([401, 'Bearer', 'Authenticate first.']);
+    const response = await send(rpc({ method: 'tools/call', id: 7, params: {
+      name: 'records.open', arguments: { id: 'record-1' },
+    } }, { 'x-fixture-principal': 'alice' }));
+    expect([response.status, response.headers.get('cache-control'), await response.json()]).toEqual([
+      200, 'no-store', { jsonrpc: '2.0', id: 7, result: { content: [{ type: 'text', text: 'record opened' }] } },
+    ]);
+    expect(call).toHaveBeenCalledExactlyOnceWith(
+      { name: 'records.open', input: { id: 'record-1' }, signal: expect.any(AbortSignal) },
+      { context: { principal: 'alice', ownerOnly: 'credential-for-alice' } },
+    );
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+it('pages a large reply through the same four tools, only in its authenticated scope', async () => {
+  const payload = 'x'.repeat(64 * 1024);
+  const dispatch = vi.fn(() => payload);
+  const surface = createCommandSurface({
+    commands: [{ id: 'records.large', description: 'Read a large record.', input: { type: 'object' }, readOnly: true }],
+    dispatch, resultScope: (context: Context) => context.principal,
+  });
+  const handler = createMcpHttpHandler(surface, { resolveContext: request => {
+    const principal = request.headers.get('x-fixture-principal');
+    return principal === null ? new Response(null, { status: 401 }) : { principal, ownerOnly: 'fixture' };
+  } });
+  const send = (method: string, params: Record<string, unknown>, principal: string) =>
+    handler(rpc({ method, id: 1, params }, { 'x-fixture-principal': principal }));
+  const listed = await (await send('tools/list', {}, 'alice')).json();
+  expect(listed.result.tools.map(({ name }: { name: string }) => name)).toEqual(Object.values(META_TOOLS));
+  const read = async (toolId: string, input: Record<string, unknown>, principal = 'alice') => {
+    const response = await send('tools/call', { name: META_TOOLS.executeReadonly, arguments: { toolId, input } }, principal);
+    return (await response.json()).result;
+  };
+  const large = await read('records.large', {});
+  const pointer = large.content[0].text.match(/"resultId":"([^"]+)"/u);
+  expect(large.content[0].text.length).toBeLessThan(1_000);
+  expect(pointer?.[1]).toBeDefined();
+  const resultId = pointer![1];
+  expect(await read('read_tool_result', { resultId }, 'bob')).toMatchObject({ isError: true });
+  const denied = await handler(rpc({ method: 'tools/call', id: 2, params: {
+    name: META_TOOLS.executeReadonly, arguments: { toolId: 'read_tool_result', input: { resultId } },
+  } }));
+  expect(denied.status).toBe(401);
+  let reconstructed = '';
+  let nextOffset: number | null = 0;
+  while (nextOffset !== null && reconstructed.length <= payload.length) {
+    const page = await read('read_tool_result', { resultId, offset: nextOffset, limit: 8000 });
+    const text: string = page.content[0].text;
+    const newline = text.indexOf('\n');
+    const cursor = JSON.parse(text.slice(0, newline));
+    expect(cursor).toMatchObject({ resultId, offset: nextOffset, totalChars: payload.length });
+    expect(cursor.nextOffset === null || cursor.nextOffset > nextOffset).toBe(true);
+    nextOffset = cursor.nextOffset;
+    reconstructed += text.slice(newline + 1);
+  }
+  expect(reconstructed).toBe(payload);
+  expect(nextOffset).toBeNull();
+  expect(dispatch).toHaveBeenCalledTimes(1);
 });

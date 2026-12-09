@@ -38,3 +38,8 @@ it('returns fresh catalog records while preserving default schemas and classific
     ['database_transfer_run', 'mutates-durable-state', 'database-transfer.run'],
   ]);
 });
+
+it('publishes an example of running a prepared transfer plan', () => {
+  expect(databaseTransferAgentToolCatalog.find(tool => tool.name === 'database_transfer_run'))
+    .toMatchObject({ inputExample: { planId: 'backup-transfer-plan-4' } });
+});

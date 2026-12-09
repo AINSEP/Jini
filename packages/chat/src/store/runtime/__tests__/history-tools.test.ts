@@ -318,3 +318,9 @@ it('refuses an overfull host page when trimming cannot decrease the requested li
   });
   expect(requests).toEqual([[{}, { limit: 1 }]]);
 });
+
+it('registers the chat-history read example on the descriptor', () => {
+  const { tools } = harness({});
+  expect(tools.find(tool => tool.descriptor.id === 'assistant_chat_read')?.descriptor.inputExample)
+    .toEqual({ chatId: 'chat-january-content-planning' });
+});

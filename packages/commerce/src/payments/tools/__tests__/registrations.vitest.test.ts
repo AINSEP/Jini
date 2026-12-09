@@ -26,6 +26,9 @@ describe("payments tools catalog", () => {
     });
     expect(Object.keys((refund.inputSchema as { properties: object }).properties)).toEqual(["paymentId", "amount", "reason", "idempotencyKey"]);
     const capture = catalog.find((t) => t.name === PAYMENTS_TOOL_IDS.capture)!;
+    for (const tool of [refund, capture]) {
+      expect(tool.inputExample?.amount).toEqual({ minorUnits: 1200, currency: "USD" });
+    }
     expect(Object.keys((capture.inputSchema as { properties: object }).properties)).toEqual(["paymentId", "amount", "idempotencyKey"]);
     const voidTool = catalog.find((t) => t.name === PAYMENTS_TOOL_IDS.void)!;
     expect(voidTool.inputSchema).toMatchObject({ required: ["paymentId"] });

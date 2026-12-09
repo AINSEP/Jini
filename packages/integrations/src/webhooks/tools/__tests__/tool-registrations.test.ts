@@ -374,3 +374,17 @@ test("a subscription made through the agent tool is recorded as agent-created, s
   // The model-facing view stays free of attribution internals.
   assert.equal("createdByKind" in created.subscription, false);
 });
+
+test("publishes authored examples for webhook writes and reading deliveries", () => {
+  const byName = new Map(getWebhooksAgentToolCatalog().map(tool => [tool.name, tool]));
+  assert.deepEqual(byName.get("webhooks_create_subscription")?.inputExample, {
+    label: "Post notifications", targetUrl: "https://example.com/webhooks/site", topics: ["post.published"],
+  });
+  assert.deepEqual(byName.get("webhooks_update_subscription")?.inputExample, {
+    subscriptionId: "post-notifications", label: "Post notifications", targetUrl: "https://example.com/webhooks/site",
+    topics: ["post.published"], expectedVersion: 3,
+  });
+  assert.deepEqual(byName.get("webhooks_get_deliveries")?.inputExample, { subscriptionId: "post-notifications", limit: 10 });
+  assert.deepEqual(byName.get("webhooks_pause_subscription")?.inputExample, { subscriptionId: "post-notifications", paused: true });
+  assert.deepEqual(byName.get("webhooks_delete_subscription")?.inputExample, { subscriptionId: "post-notifications" });
+});

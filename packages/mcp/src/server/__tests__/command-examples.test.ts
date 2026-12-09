@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { batchDescriptorFor } from '@jini-ai/core';
 import { validatedExampleCandidate } from '@jini-ai/core/tool-command-validation';
 import { compileToolSchema } from '../command-validation.js';
 
@@ -48,4 +49,13 @@ describe('validated command examples', () => {
     expect(validatedExampleCandidate({ schema, validator, preferred: candidate })).toEqual({ id: 'sample' });
     expect(validatedExampleCandidate({ schema, validator: { validate: () => ({ valid: false }) } })).toBeUndefined();
   });
+});
+
+it('generates a usable single-call example for a stock batch descriptor', () => {
+  const descriptor = { id: 'fixture.write', inputSchema: { type: 'object', additionalProperties: false,
+    required: ['title'], properties: { title: { type: 'string' } },
+  } };
+  const { inputSchema: schema } = batchDescriptorFor({ descriptor, tool: { toolId: descriptor.id } });
+  const validator = compileToolSchema({ schema });
+  expect(validatedExampleCandidate({ schema, validator })).toEqual({ title: 'example' });
 });

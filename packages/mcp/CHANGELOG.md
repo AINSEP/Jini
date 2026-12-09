@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Keep unavailable commands out of search and run host input normalization before command validation.
+- Add a native Node HTTP adapter for the Fetch command handler.
+- Page oversized delegated results through the read-only gateway without adding an advertised tool.
+- Tell models to use real tool names and widen a search before concluding a command is missing.
+
 - Bind run-scoped browser bridge tools to the existing catalog, federation admission and delegated execution gateways.
 - Bind staged catalog search and describe to a caller-scoped catalog and the host's execution instruction without publishing discovered tools.
 - Preserve host operation IDs and completed, pending or denied receipts through the delegated gateway.

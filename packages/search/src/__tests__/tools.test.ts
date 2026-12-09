@@ -286,3 +286,7 @@ describe('search tool catalog contract (F3)', () => {
     expect(none.asked).toEqual([]);
   });
 });
+
+it('publishes the built-in search-provider choice as an authored example', () => {
+  expect(catalog.find(tool => tool.name === 'search_set_provider')).toMatchObject({ inputExample: { providerId: 'builtin' } });
+});

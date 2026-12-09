@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createPrivateKeyLineRedactor } from '../secret-shapes.js';
-import { redactSecrets, redactSecretsWithCounts } from '../redact.js';
+import { redactJsonSecrets, redactSecrets, redactSecretsWithCounts } from '../redact.js';
 
 describe('private-key line redaction', () => {
   it('suppresses an open block, ignores a mismatched footer, and preserves following prose', () => {
@@ -423,4 +423,22 @@ it('aggressive redaction preserves diagnostic codes and exact registered tool id
   expect(result).not.toContain(jwt);
   expect(result).not.toContain('api_key=TOOL_OPERATION_DENIED');
   expect(result).not.toContain('Bearer DEFINITION_NOT_FOUND');
+});
+
+it('redacts nested JSON string values without touching names, numbers, or delimiters', () => {
+  const secret = 'example"credential\nwith a newline';
+  const input = { example: [null, true, 20261209010101, { text: `before ${secret} after` }], untouched: 'plain text' };
+  const result = redactJsonSecrets({ input }, { exactSecrets: [secret], policy: 'exact-only', marker: 'masked "value"' });
+  expect(JSON.parse(JSON.stringify(result))).toEqual({
+    example: [null, true, 20261209010101, { text: 'before masked "value" after' }], untouched: 'plain text',
+  });
+  expect(input.example[3]).toEqual({ text: `before ${secret} after` });
+});
+
+it('keeps recognized credential field names while masking their string values', () => {
+  const input = { account: { password: 'example credential', label: 'Example account' } };
+  expect(redactJsonSecrets({ input })).toEqual({
+    account: { password: '[REDACTED:labeled_secret]', label: 'Example account' },
+  });
+  expect(redactJsonSecrets({ input }, { policy: 'exact-only' })).toEqual(input);
 });

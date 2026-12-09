@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Generate command examples using properties shared by JSON Schema composition arms.
+- Redact string values in structured JSON without changing its keys or non-string values.
+
 - Add optional post-render selection acknowledgement and host operation identity to shared page and tool contracts.
 
 ## 0.7.6
