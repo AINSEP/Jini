@@ -1,5 +1,6 @@
 import type { ToolFailureReporter } from './tool-recovery/observability.js';
 import type { CommandInputRecovery } from '@jini-ai/core';
+import type { CommandInspection } from '@jini-ai/core/tool-command-validation';
 import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 export type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
@@ -100,7 +101,7 @@ export interface ToolExecutor {
    * @param requireConfirmation - Strengthens this call only; cannot bypass a descriptor confirmation.
    * @throws {ToolInputError} If `toolId` isn't registered, with up to eight registered prefix matches.
    */
-  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true; readonly validateCommandInput?: true }
+  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true; readonly validateCommandInput?: true; readonly commandContract?: CommandInspection }
   ): Promise<ToolExecutionResult>;
   /** @throws If `executionId` has no confirmation currently pending (already resumed, never required one, or unknown). */
   resumeConfirmation(args: { readonly executionId: string; readonly decision: ConfirmationDecision }): void;

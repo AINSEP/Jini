@@ -13,11 +13,11 @@
  * - refusal of ambiguous ids (two plugins whose namespaced ids collide) and of write/destructive
  *   tools that cannot disclose what they change.
  */
-import type { Validator } from '@cfworker/json-schema';
+import { Validator, type Schema } from '@cfworker/json-schema';
 import { requireInputRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { compileToolSchema } from '@jini-ai/core/tool-command-validation';
+import { createCommandValidation, type ToolSchemaValidator } from '@jini-ai/core/tool-command-validation';
 import { openCapabilitySession, openCredentialScan, REVOKED_MESSAGE, runInCapabilitySession, type AgentPluginCredentialScan, type AgentPluginToolCapabilitiesPort,
   type IssuedTokenMemories, type IssuedTokenMemory } from './capabilities.js';
 import type { LoadedAgentPluginTool } from './definition.js';
@@ -73,8 +73,9 @@ export interface AgentPluginToolProjectionPorts {
 interface AdmittedToolInput {
   readonly inputSchema: AgentPluginContractTool['inputSchema'];
   readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
-  readonly validator: Validator;
+  readonly validator: ToolSchemaValidator;
 }
+const { compileToolSchema } = createCommandValidation(schema => new Validator(schema as Schema, '2020-12', false));
 interface AdmittedTool extends AdmittedToolInput { readonly toolId: string; readonly loaded: LoadedAgentPluginTool }
 interface ProjectedPlugin { readonly snapshot: AgentPluginToolSnapshot; readonly tools: readonly AdmittedTool[]; readonly additional: readonly AgentPluginAdditionalTool[] }
 
@@ -93,7 +94,7 @@ const INERT_SDK = Object.freeze({
 });
 
 /** Check the one example a caller may see against the schema actually published, never echoing a bad example. */
-function checkFirstInputExample({ examples, validator }: { examples: unknown; validator: Validator }): AdmittedToolInput['inputExample'] | string {
+function checkFirstInputExample({ examples, validator }: { examples: unknown; validator: ToolSchemaValidator }): AdmittedToolInput['inputExample'] | string {
   if (!Array.isArray(examples)) return 'its input schema examples must be an array';
   if (examples.length === 0) return undefined;
   const refusal = 'its first input example does not match its input schema';
@@ -110,7 +111,7 @@ function compileSchema(schema: Readonly<Record<string, unknown>>): AdmittedToolI
     const declared = Object.hasOwn(schema, 'examples');
     const { examples, ...withoutExamples } = declared ? schema : {};
     const inputSchema = declared ? withoutExamples : schema;
-    const validator = compileToolSchema({ schema: inputSchema, shortCircuit: true });
+    const validator = compileToolSchema({ schema: inputSchema });
     // cfworker resolves references lazily; one probe surfaces a root-level unresolved $ref at load.
     validator.validate({});
     const inputExample = declared ? checkFirstInputExample({ examples, validator }) : undefined;
@@ -151,7 +152,7 @@ function admitAll(loaded: readonly LoadedAgentPluginTool[], refusals: string[], 
  * @complexity O(n) input size. */
 function validatedInput(tool: AdmittedTool, input: unknown): Readonly<Record<string, unknown>> {
   const record = requireInputRecord({ input });
-  let result: ReturnType<Validator['validate']>;
+  let result: ReturnType<ToolSchemaValidator['validate']>;
   // A schema fault reached only by some inputs (nested $ref, bad pattern) fails closed, not as bad input.
   try { result = tool.validator.validate(record); } catch (error) {
     throw new Error(`Plugin tool '${tool.toolId}' has an unusable input schema; report it to the plugin author.`, { cause: error });

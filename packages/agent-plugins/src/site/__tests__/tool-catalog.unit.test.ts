@@ -1,11 +1,13 @@
 import { expect, it } from "vitest";
 import { Validator, type Schema } from "@cfworker/json-schema";
 import { createPluginInstallSourceSchema } from "@jini-ai/core/contracts/headless/plugin-install-source";
-import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
+import { createCommandValidation } from "@jini-ai/core/tool-command-validation";
 import {
   createAgentPluginGuidanceCatalog, agentPluginGuidanceRisk, createAgentPluginsInstallCatalog,
   AGENT_PLUGINS_INSTALL_TOOL_ID, AGENT_PLUGINS_UPDATE_TOOL_ID,
 } from "../tool-catalog.js";
+
+const { compileCommandValidator } = createCommandValidation(schema => new Validator(schema as Schema, "2020-12", false));
 
 const sourceSchema = createPluginInstallSourceSchema({ pathDescription: "Path on the second host." });
 const customizer = {

@@ -67,6 +67,7 @@ it('uses the authoritative example and notes for narrowed input, never the wider
   const { id, inputSchema, view } = narrowedExampleFixture({ page: 'dashboard' });
   const description = view.describe({ id });
   expect(description).toMatchObject({ inputSchema, inputExample: { page: 'dashboard' }, usageNotes: 'Use an available page.' });
+  expect(view.commandFor({ id })?.descriptor).toBe(description);
   expect(view.search({ query: 'open' })[0]).not.toHaveProperty('inputExample');
 });
 
@@ -76,10 +77,13 @@ it('generates a valid narrowed example when the authoritative catalog supplies n
     usageNotes: 'Example values illustrate the input shape. Replace placeholders with values from the current app.' });
 });
 
-it('refuses an invalid authoritative example at describe time without validating during search', () => {
+it('marks an invalid authoritative example unavailable without hiding its scoped signature', () => {
   const { id, view } = narrowedExampleFixture({ page: 'private' });
   expect(view.search({ query: 'open' })[0]).toMatchObject({ id, inputSignature: 'page: "home"|"dashboard"' });
-  expect(() => view.describe({ id })).toThrow(`Command ${id} must have a valid input example.`);
+  const described = view.describe({ id });
+  expect(described).toMatchObject({ id, unavailableReason: expect.stringMatching(/navigation\.open.*input example/i) });
+  expect(described).not.toHaveProperty('inputExample');
+  expect(view.commandFor({ id })?.descriptor).toBe(described);
 });
 
 it('keeps a scoped informational row without adding an example or losing its public notes', () => {

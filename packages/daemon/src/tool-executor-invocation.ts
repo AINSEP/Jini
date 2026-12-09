@@ -4,7 +4,7 @@ import type { createExecutionFailureResult, createExecutionTerminal } from './to
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { type createExecutionAuthorize, type createExecutionAuthorizationFailure, type createExecutionAdmitAuthorized, assertKnownTool } from './tool-executor-authorization.js';
 import type { createExecutionRunHandler } from './tool-executor-handler.js';
-import type { AdmittedCall, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
+import type { AdmittedCall, AllowedInvocation, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
 import { rejectedCommandInput } from './tool-command-validation.js';
 
 
@@ -31,8 +31,31 @@ async function confirmAndRun(
   return result;
 }
 
+function unavailableCommand({ executionId, reason, appendEvent }: {
+  executionId: string; reason: string; appendEvent: ReturnType<typeof createExecutionAppendEvent>;
+}): ToolExecutionResult {
+  appendEvent(executionId, 'failed', reason);
+  return { executionId, status: 'failed', errorKind: 'validation', error: reason };
+}
+
+function commandFailure({ executionId, admitted, appendEvent, validateCommandInput }: {
+  executionId: string; admitted: AllowedInvocation; appendEvent: ReturnType<typeof createExecutionAppendEvent>; validateCommandInput: true | undefined;
+}): ToolExecutionResult | undefined {
+  const { commandContract, input } = admitted;
+  if (commandContract === undefined) return validateCommandInput ? unavailableCommand({ executionId, appendEvent,
+    reason: `Command "${admitted.descriptor.id}" is unavailable because its input contract was not registered.` }) : undefined;
+  if ('reason' in commandContract) {
+    return unavailableCommand({ executionId, appendEvent, reason: commandContract.reason });
+  }
+  const inputRecovery = rejectedCommandInput({ command: commandContract.command, input });
+  if (inputRecovery === undefined) return undefined;
+  const error = 'Invalid command arguments. Resend the corrected input shown in the command contract.';
+  appendEvent(executionId, 'failed', error);
+  return { executionId, status: 'failed', error, errorKind: 'validation', failureStage: inputRecovery.stage, inputRecovery };
+}
+
 export function createExecutionExecute({ registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
-  async function execute({ principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
+  async function execute({ principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput, commandContract }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
   ): Promise<ToolExecutionResult> {
     // Existence is checked separately from — and before — authorization so the audit record can
     // be opened before the (possibly slow, possibly throwing) authorization gate runs, matching
@@ -80,7 +103,7 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
     // stays a typed input-error throw because no tool execution exists to settle.
     let resolved: Awaited<ReturnType<typeof authorize>>;
     try {
-      resolved = await authorize({ principal, run, toolId, input, registry: invocationRegistry, validateCommandInput });
+      resolved = await authorize({ principal, run, toolId, input, registry: invocationRegistry, validateCommandInput, commandContract });
     } catch (error) {
       cleanupCancellation();
       return authorizationFailure({ executionId, error });
@@ -93,18 +116,16 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
       return gate.refusal;
     }
     const admitted = gate.allowed;
-    let inputRecovery: ReturnType<typeof rejectedCommandInput>;
+    let failed: ToolExecutionResult | undefined;
     try {
-      inputRecovery = admitted.validateCommandInput ? rejectedCommandInput(admitted) : undefined;
+      failed = commandFailure({ executionId, admitted, appendEvent, validateCommandInput });
     } catch (err) {
       cleanupCancellation();
       return failureResult({ executionId, err, timedOut: false, aborted: false });
     }
-    if (inputRecovery) {
+    if (failed) {
       cleanupCancellation();
-      const error = 'Invalid command arguments. Resend the corrected input shown in the command contract.';
-      appendEvent(executionId, 'failed', error);
-      return { executionId, status: 'failed', error, errorKind: 'validation', failureStage: inputRecovery.stage, inputRecovery };
+      return failed;
     }
     return confirmAndRun({
       call: { executionId, controller, principal, run, toolId, input: admitted.input, descriptor: admitted.descriptor, handler: admitted.handler, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId },

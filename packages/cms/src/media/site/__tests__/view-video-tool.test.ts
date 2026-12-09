@@ -1,6 +1,6 @@
+import { compileCommandValidator, expectCommandConformance } from "../../../__tests__/command-conformance.js";
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
 import { buildMediaViewVideoRegistrations, contributeMediaViewVideoTools, createMediaViewVideoCatalog, type MediaViewVideoToolDeps } from "../view-video-tool.js";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo } from "../../repo.memory.js";
@@ -239,4 +239,9 @@ it("refuses a frame result carrying sheets or a frame over the per-frame byte ca
   extract.mockResolvedValueOnce({ ok: true, metadata: METADATA, frames: [{ at: 0, ...jpeg(512 * 1024 + 1) }] });
   await expect(tool!.handler(ctx({ attachmentRef: "attachment:12345678" }))).rejects.toThrow("the video extractor exceeded the frame output limit.");
   expect(s.prepareImages).not.toHaveBeenCalled();
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  const s = setup();
+  expectCommandConformance(buildMediaViewVideoRegistrations({ deps: s.deps, catalog: s.catalog }));
 });

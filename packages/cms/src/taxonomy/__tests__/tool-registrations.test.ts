@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
@@ -243,4 +244,8 @@ test("assignment and unassignment both reject an invalid middle term before chan
   }
   assert.deepEqual((await f.deps.entryTermRepo.listForContent({ contentType: "post", contentId: "post-1" })).map(row => row.termId), [fromTermId]);
   assert.deepEqual(f.events, writes);
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(makeFixture().tools);
 });

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { Validator, type Schema } from "@cfworker/json-schema";
 import { createPluginInstallSourceSchema } from "@jini-ai/core/contracts/headless/plugin-install-source";
-import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
+import { createCommandValidation } from "@jini-ai/core/tool-command-validation";
 
 import { createPluginAgentToolCatalog, PLUGINS_SET_ENABLED_TOOL_ID } from "../agent-tools.js";
 import { createCapabilityCard } from "../capability-card.js";
@@ -17,6 +18,7 @@ import { pluginManagementToolIds, pluginSourceToolIds } from "../plugin-tool-ids
  */
 const copy: PluginHostCopy = { productName: "Acme", sitePluginFormat: ".acme-plugin", localInstallEnv: "ACME_LOCAL_INSTALL", pluginListToolName: "acme_list_plugins" };
 const installSourceSchema = { type: "object", title: "host-source" } as const;
+const { compileCommandValidator } = createCommandValidation(schema => new Validator(schema as Schema, "2020-12", false));
 
 function allText(value: unknown): string {
   return JSON.stringify(value);

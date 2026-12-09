@@ -36,7 +36,7 @@
 import { delegatedResultMarker, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
 import { projectFailedBatch, isNonArrayRecord, isReadOnlyTool, type ExposedToolDescriptor } from '@jini-ai/core';
 import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
-import { compileCommandValidator } from '@jini-ai/core/tool-command-validation';
+import { inspectCommand } from '../command-validation.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
 import { daemonCallOptions, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
@@ -359,15 +359,18 @@ export function createTypedDelegatedToolTool(
   options: CreateExecuteDelegatedToolToolOptions = {},
 ): McpToolDef {
   const { descriptor, wireName } = tool;
-  const inputSchema = parseMcpToolInputSchema({ inputSchema: descriptor.inputSchema, toolId: descriptor.id });
+  const inspection = inspectCommand(descriptor);
+  const schema = inspection.descriptor.inputSchema;
+  const inputSchema = parseMcpToolInputSchema({ inputSchema: schema, toolId: descriptor.id });
   const readOnly = isReadOnlyTool({ descriptor });
   const handle = delegatedGatewayHandler({ runId, readOnly }, options);
   return {
     name: wireName,
     description: `${descriptor.description ?? descriptor.id} ${APPROVAL_GUIDANCE}${operationGuidance(options)}`,
     // Parse to check the MCP boundary, but publish the original schema, including extensions.
-    inputSchema: descriptor.inputSchema as typeof inputSchema,
-    commandDescriptor: compileCommandValidator(descriptor).descriptor,
+    inputSchema: schema as typeof inputSchema,
+    commandDescriptor: inspection.descriptor,
+    ...('reason' in inspection ? { unavailableReason: inspection.reason } : {}),
     argumentNormalization: { schemaInput: true },
     annotations: delegatedAnnotations({ title: descriptor.id, readOnly }),
     // A published tool IS a daemon registry tool (it was described by the daemon's catalog). When the transport had to

@@ -53,12 +53,12 @@ function loaded(
 }
 
 describe('schema compilation', () => {
-  test('a schema that throws a non-Error while compiling is refused with its text', () => {
+  test('refuses a schema that throws a non-Error without publishing the thrown value', () => {
     const { registry } = fakeRegistry();
     // Malformed input on purpose: a public-API caller can pass any object; JSON data cannot do this.
     const inputSchema = { type: 'object', get properties(): never { throw 'not an error'; } };
     expect(projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] }).refusals)
-      .toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its input schema is invalid (not an error)"]);
+      .toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its input schema is invalid (Invalid JSON Schema definition.)"]);
   });
 
   test('does not publish an authored example that fails the command schema', () => {

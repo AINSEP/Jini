@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../../__tests__/command-conformance.js";
 import { describe, expect, it } from "vitest";
 
 import type { ToolExecutionContext } from "@jini-ai/core";
@@ -49,4 +50,8 @@ describe("contributeWorkspaceTools", () => {
     const { tool } = build();
     await expect(tool("workspace_update").handler(ctx({ expectedVersion: 0, name: "Renamed" }))).rejects.toThrow(/Call host_read\.workspace again/);
   });
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(build().registrations);
 });

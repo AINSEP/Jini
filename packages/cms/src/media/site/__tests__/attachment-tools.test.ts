@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
+import { compileCommandValidator } from "../../../__tests__/command-conformance.js";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { ToolInputError } from "@jini-ai/core";
 import { buildPromoteChatAttachmentTool } from "../promote-chat-attachment.js";

@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../../__tests__/command-conformance.js";
 import { bindPublishContentTools } from "../tool-bindings.js";
 import { PublishContentBundleNotFoundError } from "../gated-hooks.js";
 import { connectDestination, disconnectDestination, PublishTrustConnectError } from "../../trust/connect.js";
@@ -524,4 +525,8 @@ it("builds fallback pull hooks with the host ports, before-save hook and outbox"
     publishContentDeps: { workspaceId: "w", clock: f.deps.clock, idGen: f.deps.idGen,
       ports: { existing: "host port", hooks: { beforeSave: f.deps.pluginBeforeSaveHook } }, outbox: f.deps.outbox, authorize: f.deps.authorize },
   }));
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildPublishContentRegistrations({ routeDeps: fixture().deps, surfaces: { surfaceExchanges: {} as never } }));
 });

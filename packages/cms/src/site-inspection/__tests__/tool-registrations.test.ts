@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { bindSiteInspectionTools } from "../tool-bindings.js";
 import { expect, it, vi } from "vitest";
 import { ToolInputError, createContributionRegistry, type ToolContributor, type ToolExecutionContext } from "@jini-ai/core";
@@ -184,4 +185,8 @@ it("an inspection contributor with no live client refuses before fetching", asyn
     .rejects.toThrow("the guarded live HTTP client is not wired on this host");
   expect(resolveLiveDeps).not.toHaveBeenCalled();
   expect(f.fetchLiveUrl).not.toHaveBeenCalled();
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildSiteInspectionRegistrations(fixture().deps));
 });

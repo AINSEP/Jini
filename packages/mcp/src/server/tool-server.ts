@@ -11,8 +11,9 @@ import { ToolInputError } from '@jini-ai/core';
  */
 import type { Readable, Writable } from 'node:stream';
 import { createToolExposure, type ToolDescriptor, type ToolExposurePromotion } from '@jini-ai/core';
-import { compileCommandValidator } from '@jini-ai/core/tool-command-validation';
-import type { Logger } from '@jini-ai/core/primitives';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { McpTransportLike } from './ports.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 export type { McpTransportLike } from './ports.js';
@@ -21,8 +22,11 @@ import { parseMcpToolInputSchema } from './adapters/sdk-wire.js';
 import { createMcpIdleExitController } from '../client/client.js';
 import { startCallProgress, type CallProgressExtra, type CallProgressScheduler } from './call-progress.js';
 import { buildResourceIndex, handleResourceRead, resourcesToList, type McpResourceDef } from './resource-protocol.js';
-import { buildToolIndex, handleToolCall, toolsToList, type McpToolContext, type McpToolDef, type ToolPublication } from './tool-protocol.js';
+import { buildToolIndex, daemonCallOptions, handleToolCall, mcpFailureReference, toolsToList, type McpToolContext, type McpToolDef, type ToolPublication } from './tool-protocol.js';
 import { createTypedDelegatedToolTool, type CreateExecuteDelegatedToolToolOptions } from './tools/delegated-tool.js';
+import { unavailableCommandDescription } from './tools/tool-catalog-tools.js';
+import { inspectCommand } from './command-validation.js';
+import { safeDiagnostic } from './daemon-client.js';
 import { resolveMcpToolName } from './tool-arguments.js';
 import { createToolResultPages } from './tool-result-pages.js';
 import { prependRunUserMessages, type McpMessageRelay } from './message-relay.js';
@@ -208,40 +212,104 @@ function publicationOutcome({ toolId, delta }: { toolId: string; delta: ToolExpo
   return published === undefined ? { skipped: 'not-found' } : { wireName: published.wireName };
 }
 
+const startupLogger = createConsoleLogger({ prefix: 'mcp' });
+
+/** A rejected descriptor consumes neither a tool slot nor a schema byte. Keep only its safe reason. */
+function createUnavailableCommands({ ctx, logger = startupLogger }: { ctx: McpToolContext; logger?: Logger | undefined }) {
+  const reasons = new Map<string, string>();
+  const remember = ({ id, reason }: { id: string; reason: string }): void => {
+    if (reasons.has(id)) return;
+    const text = safeDiagnostic({ text: reason }, { ...daemonCallOptions({ ctx }), diagnosticToolIds: [id] });
+    reasons.set(id, text);
+    const errorId = mcpFailureReference({ error: new Error(text), step: 'Check MCP command registration', operation: 'mcp.command.admission', ctx });
+    if (errorId === UNAVAILABLE_ERROR_ID) orFallbackSync({
+      work: () => logger.warn({ message: text }), fallback: undefined, step: 'Report unavailable MCP command',
+    });
+  };
+  return { reasons, remember };
+}
+
+function startupDescriptor({ descriptor, remember }: { descriptor: ToolDescriptor; remember: ReturnType<typeof createUnavailableCommands>['remember'] }): readonly ToolDescriptor[] {
+  // Frontend-private tools belong to the live frontend roster, even when preloaded by a host.
+  if (descriptor.metadata?.callerScope === 'authenticated-frontend') return [];
+  const availability = inspectCommand(descriptor);
+  if ('reason' in availability) {
+    remember({ id: descriptor.id, reason: availability.reason });
+    return [];
+  }
+  const parsed = orFallbackSync({
+    work: () => parseMcpToolInputSchema({ inputSchema: availability.descriptor.inputSchema, toolId: descriptor.id }),
+    fallback: undefined, step: 'check MCP command input schema',
+  });
+  if (parsed !== undefined) return [availability.descriptor];
+  remember({ id: descriptor.id, reason: `Command ${descriptor.id} is unavailable because its input schema is invalid.` });
+  return [];
+}
+
+type CommandIdField = 'id' | 'toolId';
+
+/** Wrap the normalized handlers so an operation ID cannot bypass the startup quarantine. */
+function withUnavailableCommandGuard({ tool, field, reasons }: { tool: McpToolDef; field: CommandIdField; reasons: ReadonlyMap<string, string> }): McpToolDef {
+  return { ...tool, handler: (request) => {
+    const name = request.args[field];
+    if (typeof name !== 'string') return tool.handler(request);
+    const id = field === 'id' ? name : resolveMcpToolName({ name }, {
+      isRegistered: candidate => reasons.has(candidate) || request.ctx.diagnosticToolIds?.includes(candidate) === true,
+    });
+    const reason = reasons.get(id);
+    if (reason === undefined) return tool.handler(request);
+    if (field === 'id') return unavailableCommandDescription({ id, reason, ctx: request.ctx });
+    throw new ToolInputError({ message: reason });
+  } };
+}
+
+function guardUnavailableCommandTools({ index, reasons }: { index: Map<string, McpToolDef>; reasons: ReadonlyMap<string, string> }): void {
+  const fields = [['describe_tool', 'id'], ['execute_delegated_tool', 'toolId'], ['execute_readonly_delegated_tool', 'toolId']] as const;
+  for (const [name, field] of fields) {
+    const tool = index.get(name);
+    if (tool) index.set(name, withUnavailableCommandGuard({ tool, field, reasons }));
+  }
+}
+
 /**
  * Own only the MCP projection/dispatch index. F0 owns immutable exposure, and the daemon catalog
  * supplies each descriptor; the temporary source below is not another definition catalog.
  * @returns An install-before-notify publisher, or undefined for a static server.
- * @throws On malformed schemas, invalid exposure limits, or an embedding without notification support.
+ * @throws On malformed lazily described schemas, invalid exposure limits, or an embedding without notification support.
  * @complexity O(n + s) per promotion for n bounded exposed tools and s schema bytes; no daemon I/O.
  */
-function createToolPublisher({ index, server, options }: {
-  index: Map<string, McpToolDef>; server: McpServerLike; options: McpDelegatedToolsOptions | undefined;
+function createToolPublisher({ index, server, options, ctx, logger }: {
+  index: Map<string, McpToolDef>; server: McpServerLike; options: McpDelegatedToolsOptions | undefined; ctx: McpToolContext; logger: Logger | undefined;
 }): McpToolContext['publishTool'] {
   if (!options) return undefined;
   const notify = server.sendToolListChanged?.bind(server);
   if (!notify) throw new Error('delegated publication requires tools/list_changed support');
-  // Frontend-private tools belong to the live frontend roster, even when preloaded by a host.
-  let descriptors = (options.initialTools ?? []).filter(descriptor => descriptor.metadata?.callerScope !== 'authenticated-frontend');
+  const { reasons, remember } = createUnavailableCommands({ ctx, logger });
+  guardUnavailableCommandTools({ index, reasons });
+  let descriptors = (options.initialTools ?? []).flatMap(descriptor => startupDescriptor({ descriptor, remember }));
   const exposure = createToolExposure({ registry: { list: () => descriptors } }, {
     reservedNames: [...index.keys()],
     ...(options.maxTools === undefined ? {} : { maxTools: options.maxTools }),
     ...(options.maxSchemaBytes === undefined ? {} : { maxSchemaBytes: options.maxSchemaBytes }),
   });
   // Validate before promotion: malformed descriptors must not consume a pinned name or budget.
-  const validate = (descriptor: ToolDescriptor) => {
+  const validate = (descriptor: ToolDescriptor): ToolDescriptor => {
     parseMcpToolInputSchema({ inputSchema: descriptor.inputSchema, toolId: descriptor.id });
-    compileCommandValidator(descriptor);
+    const availability = inspectCommand(descriptor);
+    if ('reason' in availability) throw new Error(availability.reason);
+    return availability.descriptor;
   };
-  for (const descriptor of descriptors) validate(descriptor);
   const initial = exposure.promote({ toolIds: descriptors.map(descriptor => descriptor.id) });
   for (const tool of initial.snapshot.tools) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));
   descriptors = [];
   let notificationPending = false;
   return async ({ descriptor }, _optional = {}) => {
     if (descriptor.metadata?.callerScope === 'authenticated-frontend') return { skipped: 'not-found' };
-    validate(descriptor);
-    descriptors = [descriptor];
+    if (descriptor.unavailableReason !== undefined) {
+      remember({ id: descriptor.id, reason: descriptor.unavailableReason });
+      return { skipped: 'not-found' };
+    }
+    descriptors = [validate(descriptor)];
     const delta = exposure.promote({ toolIds: [descriptor.id] });
     descriptors = [];
     for (const tool of delta.snapshot.tools) {
@@ -333,7 +401,7 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
     },
   });
 
-  const publishTool = createToolPublisher({ index: toolIndex, server, options: options.delegatedTools });
+  const publishTool = createToolPublisher({ index: toolIndex, server, options: options.delegatedTools, ctx, logger: options.logger });
   if (publishTool) ctx = { ...ctx, publishTool };
 
   bindSdkToolHandlers({ server,

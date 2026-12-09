@@ -55,6 +55,8 @@ it('packs exactly the selected versioned payload with verified integrity and ret
   const manifest = JSON.parse(await readFile(path.join(artifact, 'jini.plugin.json'), 'utf8'));
   const source = JSON.parse(await readFile(path.join(sourceRoot, 'src', id, 'jini.plugin.json'), 'utf8'));
   expect(manifest).toEqual({ ...source, version: pkg.version, integrity: expect.any(Object) });
+  expect(manifest.contributes?.tools ?? []).toEqual([]);
+  expect(manifest.capabilities).not.toContain('tools.register');
   expect(manifest.integrity['server/index.mjs']).toMatch(/^sha256-[a-f0-9]{64}$/);
   expect(await computePluginIntegrity({ sourceDir: artifact })).toEqual(manifest.integrity);
   const expected = ['package.json', 'README.md', 'LICENSE', 'NOTICE', `${entry.path}/jini.plugin.json`,

@@ -43,11 +43,51 @@ it('does not return recovery or dispatch for a host-denied, missing, or non-read
   expect(adapter.dispatch).not.toHaveBeenCalled();
 });
 
-it('rejects registries with missing or invalid command examples', () => {
+it('exposes a registered no-argument command without granting execution to catalog-only guidance', async () => {
   const adapter = host();
-  const { inputExample: _example, ...missing } = command;
-  expect(() => mcp.createCommandSurface({ ...adapter, commands: [missing] })).toThrow('records.open');
-  expect(() => mcp.createCommandSurface({ ...adapter, commands: [{ ...command, inputExample: { id: 9 } }] })).toThrow('records.open');
+  const status = { id: 'records.status', readOnly: true };
+  const guidance = { id: 'records.guide' };
+  const surface = mcp.createCommandSurface({ ...adapter, commands: [status], catalog: {
+    ...adapter.catalog, describe: ({ id }) => [status, guidance].find(entry => entry.id === id),
+  } });
+  const invoke = (toolId: string, input: Record<string, unknown>) => surface.call({
+    name: 'execute_readonly_delegated_tool', input: { toolId, input },
+  });
+  expect(await invoke(status.id, { unexpected: true })).toMatchObject({ isError: true, structuredContent: {
+    command: { inputExample: {} }, issues: [{ path: '/unexpected', kind: 'unknown' }],
+  } });
+  expect(await invoke(guidance.id, {})).toMatchObject({ isError: true });
+  expect(adapter.dispatch).not.toHaveBeenCalled();
+  expect(await invoke(status.id, {})).not.toHaveProperty('isError');
+  expect(adapter.dispatch).toHaveBeenCalledOnce();
+});
+
+it('marks missing and invalid examples unavailable without stopping other bound commands', async () => {
+  const adapter = host();
+  const missing = { id: 'records.missing', description: command.description, inputSchema: command.inputSchema, readOnly: true };
+  const invalid = { ...command, id: 'records.invalid', inputExample: { id: 9 } };
+  const commands = [missing, invalid, command];
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const surface = mcp.createCommandSurface({ ...adapter, commands, catalog: { ...adapter.catalog,
+      describe: ({ id }) => commands.find(entry => entry.id === id),
+    } });
+    for (const unavailable of [missing, invalid]) {
+      const described = await surface.executeTool({ name: 'describe_tool', input: { id: unavailable.id } });
+      const declaration = JSON.parse(String(described.content));
+      expect(declaration).toMatchObject({ id: unavailable.id, callAs: 'none', unavailableReason: expect.stringContaining(unavailable.id) });
+      expect(declaration.unavailableReason).toMatch(/input example/iu);
+      expect(declaration.unavailableReason).toContain('/id');
+      expect(declaration).not.toHaveProperty('inputSchema');
+      expect(declaration).not.toHaveProperty('inputExample');
+      const refused = await surface.executeTool({ name: 'execute_delegated_tool', input: { toolId: unavailable.id, input: {} } });
+      expect(refused).toEqual({ isError: true, content: declaration.unavailableReason });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(declaration.unavailableReason));
+    }
+    expect(adapter.dispatch).not.toHaveBeenCalled();
+    expect(await surface.executeTool({ name: 'execute_delegated_tool', input: { toolId: command.id, input: command.inputExample } })).toEqual({ content: '{"opened":true}' });
+    expect(adapter.dispatch).toHaveBeenCalledTimes(1);
+  } finally { warn.mockRestore(); }
 });
 
 it('keeps the same failed batch evidence and typed image in MCP and API-key calls', async () => {

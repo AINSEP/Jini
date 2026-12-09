@@ -19,7 +19,8 @@
  * (`packages/daemon/src/delegated-tool-bridge.ts`) — finding a tool id here grants nothing.
  */
 import type { AgentToolSideEffect, ToolDescriptor, ToolMetadata } from '@jini-ai/core';
-import { checkedCommandExample } from '../tool-command-validation.js';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { inspectCommand } from '../tool-command-validation.js';
 import { createApiError } from '@jini-ai/protocol';
 import { defineJsonRoute, err, ok, type JsonRoutePorts, type Result } from '@jini-ai/core/contracts/server';
 import { parseCatalogBatchInput, parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
@@ -47,8 +48,10 @@ export interface ToolCatalogEntry {
   readonly id: string;
   readonly description: string;
   readonly inputSchema?: unknown;
-  readonly inputExample?: ToolDescriptor['inputExample'];
+  readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
   readonly usageNotes?: string;
+  /** A bad model contract disables this entry, without breaking the other commands. */
+  readonly unavailableReason?: string;
   readonly source: string;
   /**
    * Set only on guidance entries that are not tools themselves (a retired-alias pointer, a
@@ -143,11 +146,11 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
   method: 'get',
   path: '/api/tools/:id',
   parse: (input) => parseCatalogDescribeInput({ input }),
-  handle: ({ input, context }) => {
+  handle: ({ input, context }, { reporter } = {}) => {
     if (!context) return missingCatalogView();
     const entry = context.describe({ id: input.id });
     if (!entry) return missingEntry({ id: input.id });
-    return ok({ value: describedEntry(entry) });
+    return ok({ value: describedEntry({ entry, reporter }) });
   },
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 
@@ -155,20 +158,23 @@ function missingEntry({ id }: { id: string }, _optional: Record<string, never> =
   return err({ error: createApiError({ code: 'NOT_FOUND', message: `no catalog entry for tool id "${id}"` }) });
 }
 
-function describedEntry(entry: ToolCatalogEntry): ToolCatalogEntry {
-  const { inputExample, ...description } = entry;
-  return { ...description, ...checkedCommandExample({ ...description, ...(inputExample === undefined ? {} : { inputExample }) }) };
+function describedEntry({ entry, reporter }: { entry: ToolCatalogEntry; reporter: Pick<ErrorReporter, 'record'> | undefined }): ToolCatalogEntry {
+  if (entry.inputSchema == null && entry.unavailableReason === undefined) return entry;
+  const inspection = inspectCommand(entry);
+  if ('reason' in inspection) reporter?.record({ error: new Error(inspection.reason), step: 'Describe command contract', operation: 'tool.catalog.describe' });
+  return inspection.descriptor;
 }
 
-function describeBatch({ input, context }: { input: { ids: readonly string[] }; context?: ToolCatalogQuery | undefined },
-  _optional: Record<string, never> = {},
+function describeBatch({ input, context, reporter }: {
+  input: { ids: readonly string[] }; context?: ToolCatalogQuery | undefined; reporter: Pick<ErrorReporter, 'record'> | undefined;
+}, _optional: Record<string, never> = {},
 ): Result<{ descriptors: readonly ToolCatalogEntry[] }> {
   if (!context) return missingCatalogView();
   const descriptors: ToolCatalogEntry[] = [];
   for (const id of input.ids) {
     const entry = context.describe({ id });
     if (!entry) return missingEntry({ id });
-    descriptors.push(describedEntry(entry));
+    descriptors.push(describedEntry({ entry, reporter }));
   }
   return ok({ value: { descriptors } });
 }
@@ -178,7 +184,7 @@ export const toolCatalogDescribeBatchRoute = defineJsonRoute<{ ids: readonly str
   method: 'post',
   path: '/api/tools/describe-batch',
   parse: (input) => parseCatalogBatchInput({ input }),
-  handle: (required) => describeBatch(required),
+  handle: (required, { reporter } = {}) => describeBatch({ ...required, reporter }),
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 
 /**

@@ -49,7 +49,8 @@ and `execute_readonly_delegated_tool` through the same definitions and gateway. 
 
 - `commands` is the caller's registry snapshot. Supply an `inputExample` that matches each
   executable command's `inputSchema`, and add `usageNotes` for values the caller must discover at
-  runtime. Binding rejects missing or invalid examples. Rebind when the snapshot changes.
+  runtime. Missing or invalid examples make only that command unavailable. Rebind when the
+  snapshot changes.
 - `catalog` supplies scoped `search({ query }, { limit })` and `describe({ id })` reads. Raw
   SQLite and builder hits both carry a bounded `inputSignature` (300 UTF-8 bytes maximum).
   Search never returns full schemas or examples. Unknown and hidden commands are indistinguishable.
@@ -66,8 +67,10 @@ are not retried automatically. The two gateway names and the read-only check are
 
 The stock daemon and MCP use the same JSON Schema validator before dispatch, including recursive
 references and conditional schemas. A legacy registration can use a generated shape-only example
-only if it passes that validator. A command with no valid example cannot be published or executed.
-Schema-less entries are informational, and execution-only callback schemas stay on their trusted
+only if it passes that validator. A command with no valid example cannot be promoted or executed.
+Describe and execute explain which command is unavailable and why without exposing the rejected
+example. A registered tool without a public input schema gets a closed zero-argument contract.
+Catalog-only guidance remains informational. Execution-only callback schemas stay on their trusted
 path and are never published as command descriptions.
 
 #### Migration by app

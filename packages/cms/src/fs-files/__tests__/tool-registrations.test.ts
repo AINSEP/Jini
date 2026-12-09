@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -191,4 +192,8 @@ test('fs_read_file can use a shared reader without changing its raw text contrac
       root: 'site', path: 'inside.csv', content: text, bytes: Buffer.byteLength(text),
     });
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildFsFilesRegistrations(toolDeps('/fixture/site')));
 });

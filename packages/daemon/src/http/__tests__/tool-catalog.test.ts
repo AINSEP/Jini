@@ -79,6 +79,27 @@ it('describes an ordered batch through one authenticated view and returns no par
   expect(describe).toHaveBeenCalledTimes(before);
 });
 
+it('keeps healthy descriptors when a command in the batch has an unusable input example', async () => {
+  const broken = { ...ENTRY, id: 'fixture.broken', inputExample: { pageId: 17 } };
+  const last = { ...ENTRY, id: 'fixture.last', inputExample: { pageId: 'last' } };
+  const describe = ({ id }: { id: string }) => [ENTRY, broken, last].find(entry => entry.id === id) ?? null;
+  const { fetch, host } = serve(makeDeps({ describe }));
+  const response = await fetch(new Request('http://local/api/tools/describe-batch', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [ENTRY.id, broken.id, last.id] }),
+  }));
+
+  expect(response.status).toBe(200);
+  const { descriptors } = await response.json() as { descriptors: ToolCatalogEntry[] };
+  expect(descriptors.map(({ id }: ToolCatalogEntry) => id)).toEqual([ENTRY.id, broken.id, last.id]);
+  expect(descriptors[0]).toMatchObject({ ...ENTRY, inputExample: {} });
+  const reason = /fixture\.broken.*input example.*\/pageId/i;
+  expect(descriptors[1]).toMatchObject({ id: broken.id, unavailableReason: expect.stringMatching(reason) });
+  expect(descriptors[1]).not.toHaveProperty('inputExample');
+  expect(descriptors[2]).toEqual(last);
+  expect(host.reports).toHaveLength(1);
+  expect(host.reports[0]?.report.error).toMatchObject({ message: expect.stringMatching(reason) });
+});
+
 describe('toolCatalogSearchRoute', () => {
   it('parse rejects a missing q', () => {
     const result = toolCatalogSearchRoute.parse({ body: {}, query: {}, params: {} });

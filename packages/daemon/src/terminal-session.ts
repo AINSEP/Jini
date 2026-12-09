@@ -347,6 +347,17 @@ export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTermina
         id: TERMINAL_CREATE_TOOL_ID,
         description:
           'Spawns an interactive shell session (a real PTY) rooted at a resolved working directory and returns its session id. Every subsequent write/resize/kill against that id is validated separately (see terminal-session.ts) rather than re-gated through this tool.',
+        inputSchema: {
+          type: 'object', additionalProperties: false, required: ['cwd'],
+          properties: {
+            cwd: { type: 'string', minLength: 1, description: 'The resolved workspace directory authorized by the host.' },
+            resourceRef: { type: ['string', 'null'] },
+            cols: { type: 'number' },
+            rows: { type: 'number' },
+            shell: { type: ['string', 'null'] },
+          },
+        },
+        inputExample: { cwd: '/path/to/workspace' },
         ...descriptorExtras,
       },
       policy,

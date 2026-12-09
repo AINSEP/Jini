@@ -550,7 +550,7 @@
       "form-destinations/mapping.mjs": "sha256-391a8791e4ec3b37fd4a69eea7038fc7e25dbe20b4b4e5538294bbf0150681d8",
       "form-destinations/sheets.mjs": "sha256-b2b47c76ba105e7ba63aef919fe96c4c3d0e8de0e14e01dd264909636fcf864b",
       "jini-admin-surfaces.json": "sha256-a12045b40d398e1fcf3eb0b2bb4fcecf9ad1f069f73cda980c8c824859e26f1a",
-      "jini-agent-tools.json": "sha256-7f0a8a2b6a81376a79d01434601a446defc27c3d288d0f0bb6b63eab0cb39ab8",
+      "jini-agent-tools.json": "sha256-9d2a55b028ed3206688ad6fcd14fac307ea48aa402d9ed0c70bcd30e7856f3cf",
       "jini-connections.json": "sha256-3c334f804c1e42f0a433b8f9d22240a95dbce3edd9729c9a6fb05656e3d318ae",
       "jini-form-destinations.json": "sha256-00428d228e5c2a91a4ddc9c80fcda736fc444b2bca32949a252cf7fe89febdb9",
       "lib/auth.mjs": "sha256-bb1eb80e9ad83842f81f548bf9ed5c087dbb1a01c65012cfef02c5504a08a55e",

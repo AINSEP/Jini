@@ -22,3 +22,16 @@ it('catalog.json lists exactly the shipped providers at the package version', as
   const { version } = await read('package.json') as { version: string };
   expect(await read('catalog.json')).toEqual(PROVIDERS.map(id => ({ id, version, path: `plugins/${id}/${version}` })));
 });
+
+it('has no command registrations among the real distributed Provider Plugin manifests', async () => {
+  const catalog = await read('catalog.json') as { id: string }[];
+  expect(catalog.map(({ id }) => id)).toEqual(PROVIDERS);
+  for (const { id } of catalog) {
+    const manifest = await read(`src/${id}/jini.plugin.json`) as {
+      capabilities: string[]; contributes?: { providers?: unknown[]; tools?: unknown[] }; browserProviders?: unknown[];
+    };
+    expect(manifest.capabilities, id).not.toContain('tools.register');
+    expect(manifest.contributes?.tools ?? [], id).toEqual([]);
+    expect([...(manifest.contributes?.providers ?? []), ...(manifest.browserProviders ?? [])].length, id).toBeGreaterThan(0);
+  }
+});

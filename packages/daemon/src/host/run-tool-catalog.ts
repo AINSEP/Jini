@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
-import { checkedCommandExample } from '../tool-command-validation.js';
+import { inspectCommand } from '../tool-command-validation.js';
 import type { Pad } from './ports.js';
 
 /** Resolved once per run from trusted host identity and the captured scope, before agent dispatch. */
@@ -20,13 +20,16 @@ function descriptorEffectHints({ original, readOnly, sideEffects }: {
   };
 }
 
-/** An authoritative catalog can narrow argument variants. Never reintroduce them from the registry. */
-function narrowInputSchema({ original, authoritative }: { original: ToolCatalogEntry | null; authoritative: boolean }, _optional: Pad = {}) {
-  return authoritative && original?.inputSchema !== undefined ? { inputSchema: original.inputSchema } : {};
+type CatalogCommandInspection = ReturnType<typeof inspectCommand<ToolCatalogEntry>>;
+type CapturedEntry = { readonly entry: ToolCatalogEntry; readonly command?: CatalogCommandInspection };
+
+export interface RunToolCatalog extends ToolCatalogQuery {
+  readonly has: (required: { id: string }) => boolean;
+  readonly commandFor: (required: { id: string }) => CatalogCommandInspection | undefined;
 }
 
 function descriptorEntry(
-  { tool, original, authoritative }: { tool: ToolDescriptor; original: ToolCatalogEntry | null; authoritative: boolean }, _optional: Pad = {},
+  { tool, original, narrowed }: { tool: ToolDescriptor; original: ToolCatalogEntry | null; narrowed: boolean }, _optional: Pad = {},
 ): ToolCatalogEntry {
   // Existing catalog entries choose whether to publish effect hints. Pin their values to the
   // captured descriptor without adding fields to legacy responses; synthesized entries publish
@@ -34,25 +37,33 @@ function descriptorEntry(
   const { readOnly, sideEffects, ...descriptor } = tool;
   const entry = { ...original };
   delete entry.metadata;
+  if (narrowed) {
+    delete descriptor.inputExample;
+    delete descriptor.usageNotes;
+  }
   return Object.freeze({ ...entry, ...descriptor,
-    ...narrowInputSchema({ original, authoritative }),
+    ...(narrowed ? { inputSchema: original?.inputSchema } : {}),
     ...descriptorEffectHints({ original, readOnly, sideEffects }),
     description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run',
   });
 }
 
-type ScopedExample = { previousSchema: unknown; inputExample: ToolCatalogEntry['inputExample']; usageNotes: ToolCatalogEntry['usageNotes'] };
-
-/** Check examples lazily against the final scoped schema, not the wider registry schema. */
-function describeScopedEntry({ entry, scoped }: { entry: ToolCatalogEntry; scoped: ScopedExample }): ToolCatalogEntry {
-  if (isDeepStrictEqual(entry.inputSchema, scoped.previousSchema)) return entry;
-  const description = { ...entry };
-  delete description.inputExample;
-  delete description.usageNotes;
-  const narrowed = { ...description, ...(scoped.usageNotes === undefined ? {} : { usageNotes: scoped.usageNotes }) };
-  if (narrowed.inputSchema == null) return Object.freeze(narrowed);
-  const candidate = { ...narrowed, ...(scoped.inputExample === undefined ? {} : { inputExample: scoped.inputExample }) };
-  return Object.freeze({ ...candidate, ...checkedCommandExample(candidate) });
+/** Authoritative catalogs can narrow argument variants. Compare once at capture: equal copies
+ * keep the registry example and validator, and a real restriction owns one contract for both paths. */
+function captureEntry({ tool, original, authoritative }: {
+  tool: ToolDescriptor; original: ToolCatalogEntry | null; authoritative: boolean;
+}): CapturedEntry {
+  // An authoritative catalog can narrow argument variants. Never reintroduce them from the registry.
+  const narrowed = authoritative && original?.inputSchema !== undefined && !isDeepStrictEqual(original.inputSchema, tool.inputSchema);
+  const entry = descriptorEntry({ tool, original, narrowed });
+  if (!narrowed) return { entry };
+  // An explicitly informational scoped entry still blocks a generic invoke of the wider tool.
+  if (entry.inputSchema == null) {
+    const command = inspectCommand({ ...entry, unavailableReason: `Command "${entry.id}" is unavailable because this run published no input schema.` });
+    return { entry, command };
+  }
+  const command = inspectCommand(entry);
+  return { entry: Object.freeze(command.descriptor), command };
 }
 
 /** Only captured host metadata survives a ranked adapter's result. */
@@ -79,11 +90,11 @@ function rankedDiscoveryHit({ hit, entry }: { hit: ToolCatalogSearchHit; entry: 
 
 /** Fill gaps in the adapter's ranked search using only descriptors admitted to this run. */
 function appendDescriptorMatches(
-  { query, entries, found }: { query: string; entries: Iterable<ToolCatalogEntry>; found: Map<string, ToolCatalogSearchHit> },
+  { query, entries, found }: { query: string; entries: Iterable<CapturedEntry>; found: Map<string, ToolCatalogSearchHit> },
   _optional: Pad = {},
 ): void {
   const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  for (const entry of entries) {
+  for (const { entry } of entries) {
     const text = `${entry.id} ${entry.description}`.toLocaleLowerCase();
     if (!found.has(entry.id) && terms.every(term => text.includes(term))) {
       found.set(entry.id, { id: entry.id, description: entry.description, source: entry.source, score: 0,
@@ -100,42 +111,32 @@ function appendDescriptorMatches(
 export function createRunToolCatalog(
   { registry, catalog }: { registry: Pick<ToolRegistry, 'list'>; catalog: ToolCatalogQuery },
   { authoritative = false }: { authoritative?: boolean } = {},
-): ToolCatalogQuery {
-  const entries = new Map<string, ToolCatalogEntry>();
-  const pendingScopedExamples = new Map<string, ScopedExample>();
+): RunToolCatalog {
+  const entries = new Map<string, CapturedEntry>();
   const tools = registry.list({});
   const registeredIds = new Set(tools.map(tool => tool.id));
   for (const tool of tools) {
     const original = catalog.describe({ id: tool.id });
     // Scoped omissions are policy decisions. Never synthesize a hidden local or remote tool.
     if (authoritative && !original) continue;
-    entries.set(tool.id, descriptorEntry({ tool, original, authoritative }));
-    if (authoritative && original?.inputSchema !== undefined && original.inputSchema !== tool.inputSchema) {
-      pendingScopedExamples.set(tool.id, { previousSchema: tool.inputSchema, inputExample: original.inputExample, usageNotes: original.usageNotes });
-    }
+    entries.set(tool.id, captureEntry({ tool, original, authoritative }));
   }
+  const visibleToolIds = new Set(entries.keys());
   const guidance = ({ id }: { id: string }): ToolCatalogEntry | null => {
     if (registeredIds.has(id)) return null;
-    const entry = catalog.describe({ id }, { visibleToolIds: new Set(entries.keys()) });
+    const entry = catalog.describe({ id }, { visibleToolIds });
     // Guidance may name several tools. Only expose it when all targets belong to this run.
     if (!entry?.targetToolIds?.length || !entry.targetToolIds.every(target => entries.has(target))) return null;
     return entry;
   };
   return {
-    describe: ({ id }) => {
-      const entry = entries.get(id);
-      if (!entry) return guidance({ id });
-      const scoped = pendingScopedExamples.get(id);
-      if (!scoped) return entry;
-      const description = describeScopedEntry({ entry, scoped });
-      entries.set(id, description);
-      pendingScopedExamples.delete(id);
-      return description;
-    },
+    has: ({ id }) => entries.has(id),
+    commandFor: ({ id }) => entries.get(id)?.command,
+    describe: ({ id }) => entries.get(id)?.entry ?? guidance({ id }),
     search: ({ query }, { limit = 8 } = {}) => {
       const found = new Map<string, ToolCatalogSearchHit>();
       for (const hit of catalog.search({ query }, { limit })) {
-        const entry = entries.get(hit.id) ?? guidance({ id: hit.id });
+        const entry = entries.get(hit.id)?.entry ?? guidance({ id: hit.id });
         if (entry) found.set(hit.id, rankedDiscoveryHit({ hit, entry }));
       }
       appendDescriptorMatches({ query, entries: entries.values(), found });

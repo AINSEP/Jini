@@ -146,6 +146,8 @@ export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbTool
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   };
 
+  // Inspect and vacuum's trusted routes pass undefined. Keep their native registrations schema-free;
+  // the model command registry supplies their closed, zero-argument contract separately.
   return {
     inspect: {
       descriptor: {
@@ -160,6 +162,8 @@ export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbTool
       descriptor: {
         id: DB_VERIFY_TOOL_ID,
         description: 'Runs a SQLite integrity/foreign-key check against the daemon database.',
+        inputSchema: { type: 'object', additionalProperties: false, properties: { quick: { type: 'boolean' } } },
+        inputExample: { quick: true },
         ...descriptorExtras,
       },
       policy,

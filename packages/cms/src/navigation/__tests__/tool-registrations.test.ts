@@ -1,8 +1,8 @@
+import { compileCommandValidator, expectCommandConformance } from "../../__tests__/command-conformance.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { normalizeToolInput, requireInputRecord, ToolInputError, ToolInputNormalizationError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
-import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
 
 import { menusAgentToolCatalog } from "../agent-tools.js";
 import { MenuVersionConflictError } from "../menu-service.js";
@@ -361,4 +361,8 @@ test("menus_assign_location reports the menu it displaced from the location", as
   assert.deepEqual(swapped.binding, { locationKey: "primary", menuId: second.menu.id });
   assert.equal(swapped.displacedMenu?.id, first.menu.id);
   assert.deepEqual(swapped.displacedMenu?.locations, []);
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildMenusRegistrations(fakeDeps()));
 });

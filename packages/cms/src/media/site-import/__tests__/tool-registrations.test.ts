@@ -1,5 +1,5 @@
+import { compileCommandValidator, expectCommandConformance } from "../../../__tests__/command-conformance.js";
 import { describe, expect, it, vi } from "vitest";
-import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
 import type { ImageCodecPort, MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { createHash } from "node:crypto";
@@ -360,4 +360,8 @@ it("an over-limit local file whose stream ends before its checked length is refu
   await expect(handler("media_import_local_file")(ctx({ root: "site", path: "clip.mov" }))).rejects.toThrow("Local file ended before its checked length.");
   expect(deps.source.withStagedFile).not.toHaveBeenCalled();
   expect(deps.storage.upload).not.toHaveBeenCalled();
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildMediaImportRegistrations({ deps: fixture().deps, catalog }));
 });

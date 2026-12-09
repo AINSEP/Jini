@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
@@ -393,4 +394,8 @@ test("embed rejections tell the model whether the host, placement, or reorder in
   assert.ok(shape instanceof ToolInputError);
   assert.equal(shape.message, "'orderedWidgetEntryIds' (non-empty string array) is required");
   assert.deepEqual(await fixture.entryRepo.findById({ workspaceId: WORKSPACE_ID, id: host.id }), host);
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildWidgetsToolRegistrations({ deps: makeFixture().deps }));
 });

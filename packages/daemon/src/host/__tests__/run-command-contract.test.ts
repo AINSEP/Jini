@@ -1,6 +1,7 @@
 import { createToolRegistry } from '@jini-ai/core';
 import { expect, it, vi } from 'vitest';
 import { createToolExecutor } from '../../tool-executor.js';
+import type { ToolExecutor } from '../../tool-executor-types.js';
 import { createRunToolViews } from '../run-tools.js';
 
 it('enforces the exact schema and example published by the caller-scoped registry', async () => {
@@ -12,7 +13,8 @@ it('enforces the exact schema and example published by the caller-scoped registr
   const publicSchema = schema(['public']);
   localRegistry.register({ descriptor: { id: 'open', inputSchema: schema(['private', 'public']), inputExample: { page: 'private' } },
     policy: { authorize: () => 'allow' }, handler });
-  const views = createRunToolViews({ localRegistry, localExecutor: createToolExecutor({ registry: localRegistry }), catalogFor: () => ({
+  const localExecutor = createToolExecutor({ registry: localRegistry });
+  const views = createRunToolViews({ localRegistry, localExecutor, catalogFor: () => ({
     search: () => [], describe: () => ({ id: 'open', description: 'Open a page', inputSchema: publicSchema, source: 'run', inputExample: { page: 'public' }, usageNotes }),
   }) });
   try {
@@ -25,7 +27,59 @@ it('enforces the exact schema and example published by the caller-scoped registr
     } });
     expect(JSON.stringify(rejected)).not.toContain('private');
     expect(handler).not.toHaveBeenCalled();
+    expect(localExecutor.getAuditRecord({ executionId: rejected.executionId })?.events.map(({ phase }) => phase)).toEqual(['requested', 'authorized', 'failed']);
     expect(await invoke('public')).toMatchObject({ status: 'completed', output: 'ok' });
     expect(handler).toHaveBeenCalledOnce();
+  } finally { await views.close({}); }
+});
+
+it('keeps the run available when one scoped example does not match its published schema', async () => {
+  const localRegistry = createToolRegistry({});
+  const principal = { id: 'owner' };
+  const broken = vi.fn(async () => 'broken');
+  const healthy = vi.fn(async () => 'healthy');
+  const schema = (values: string[]) => ({ type: 'object', properties: { page: { enum: values } }, required: ['page'] });
+  const restricted = { id: 'scoped.broken', inputSchema: schema(['private', 'public']), inputExample: { page: 'private' } };
+  const working = { id: 'scoped.working', inputSchema: schema(['public']), inputExample: { page: 'public' } };
+  const policy = { authorize: () => 'allow' as const };
+  localRegistry.register({ descriptor: restricted, policy, handler: broken });
+  localRegistry.register({ descriptor: working, policy, handler: healthy });
+  const views = createRunToolViews({ localRegistry, localExecutor: createToolExecutor({ registry: localRegistry }), catalogFor: () => ({
+    search: () => [], describe: ({ id }) => id === restricted.id
+      ? { ...restricted, inputSchema: schema(['public']), description: 'Open a restricted page', source: 'run' }
+      : { ...working, description: 'Open a public page', source: 'run' },
+  }) });
+  try {
+    await views.prepare({ runId: 'run', principal, scope: null });
+    const execute = (toolId: string) => views.executor.execute({ principal, run: { id: 'run' }, toolId, input: { page: 'public' } }, { validateCommandInput: true });
+    const described = views.get({ runId: 'run' })?.catalog?.describe({ id: restricted.id });
+    expect(described).toMatchObject({ id: restricted.id, unavailableReason: expect.stringMatching(/scoped\.broken.*input example/i) });
+    expect(described).not.toHaveProperty('inputExample');
+    expect(await execute(restricted.id)).toMatchObject({ status: 'failed', error: described?.unavailableReason });
+    expect(broken).not.toHaveBeenCalled();
+    expect(await execute(working.id)).toMatchObject({ status: 'completed', output: 'healthy' });
+    expect(healthy).toHaveBeenCalledOnce();
+  } finally { await views.close({}); }
+});
+
+it('enforces the narrowed contract before dispatch to a remote owning executor', async () => {
+  const localRegistry = createToolRegistry({});
+  const principal = { id: 'owner' };
+  const toolId = 'site.open';
+  const schema = (values: string[]) => ({ type: 'object', properties: { page: { enum: values } }, required: ['page'] });
+  const published = { id: toolId, description: 'Open a public page', source: 'run', inputSchema: schema(['public']), inputExample: { page: 'public' } };
+  const remote = { execute: vi.fn<ToolExecutor['execute']>(async () => ({ executionId: 'remote', status: 'completed', output: 'opened' })),
+    cancel: vi.fn(), resumeConfirmation: vi.fn(), getAuditRecord: () => null } satisfies ToolExecutor;
+  const views = createRunToolViews({ localRegistry, localExecutor: createToolExecutor({ registry: localRegistry }),
+    prepareRun: () => ({ descriptors: [{ ...published, inputSchema: schema(['private', 'public']) }], executor: remote }),
+    catalogFor: () => ({ search: () => [], describe: () => published }) });
+  try {
+    await views.prepare({ runId: 'run', principal, scope: null });
+    const invoke = (page: string) => views.executor.execute({ principal, run: { id: 'run' }, toolId, input: { page } }, { validateCommandInput: true });
+    expect(await invoke('private')).toMatchObject({ status: 'failed', inputRecovery: { command: { inputSchema: published.inputSchema } } });
+    expect(remote.execute).not.toHaveBeenCalled();
+    expect(await invoke('public')).toMatchObject({ status: 'completed', output: 'opened' });
+    expect(remote.execute).toHaveBeenCalledExactlyOnceWith({ principal, run: { id: 'run' }, toolId, input: { page: 'public' } },
+      { validateCommandInput: true, signal: expect.any(AbortSignal) });
   } finally { await views.close({}); }
 });

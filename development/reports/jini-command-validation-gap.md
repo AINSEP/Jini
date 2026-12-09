@@ -31,3 +31,16 @@ daemon, and app-bound command surfaces. A command cannot dispatch without a vali
 `assistant_ask_choice` also gets a validated public example and pre-dispatch checks. It was not
 one of the converter exceptions. The prior gate skipped it because it also has a private callback
 schema. Private callbacks and schema-less dedicated HTTP operations keep their trusted paths.
+
+## Review follow-up
+
+Three assumptions from the initial gap branch changed after review. For each one, the original
+wording comes first.
+
+- This pinned declaration uses a generated connectionRef. Google Workspace now authors a
+  validated `account_info` example, so the manifest conformance test needs no exclusion.
+- A registration with no published input schema is not a model command. Trusted internal
+  callers can still use its existing policy, invocation schema and handler contract. The trusted
+  half still applies. The public gateway now gives those registrations a closed zero-argument contract.
+- Check examples lazily against the final scoped schema, not the wider registry schema. The final
+  scoped schema still owns its example. That check now happens once when the catalog is captured.

@@ -35,6 +35,6 @@
  * exact composition specifier as a second, independent layer on top of the 2026-07-29
  * structural fix above, not a substitute for it.
  */
-export { authorizeToolInvocation } from './tool-registry.js';
+export { authorizeToolInvocation, prepareToolRegistry } from './tool-registry.js';
 export type { ToolAuthorizationDelegate, ToolInvocationAuthorization } from './tool-registry.js';
 export type { AnyPack, MissingTokenIds, RequiredTokenIds } from './daemon.js';

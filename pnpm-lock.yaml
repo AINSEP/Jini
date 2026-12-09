@@ -980,10 +980,6 @@ importers:
         version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@25.0.1)(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.0)
 
   packages/core:
-    dependencies:
-      '@cfworker/json-schema':
-        specifier: ^4.1.1
-        version: 4.1.1
     devDependencies:
       '@types/express':
         specifier: ^4.17.21
@@ -997,6 +993,9 @@ importers:
 
   packages/daemon:
     dependencies:
+      '@cfworker/json-schema':
+        specifier: ^4.1.1
+        version: 4.1.1
       '@jini-ai/agent-runtime':
         specifier: workspace:^
         version: link:../agent-runtime
@@ -1521,6 +1520,9 @@ importers:
         specifier: ^7.6.2
         version: 7.8.5
     devDependencies:
+      '@cfworker/json-schema':
+        specifier: ^4.1.1
+        version: 4.1.1
       '@jini-ai/db':
         specifier: workspace:*
         version: link:../db

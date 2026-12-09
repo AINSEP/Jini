@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compileCommandValidator } from "@jini-ai/core/tool-command-validation";
+import { compileCommandValidator } from "../../__tests__/command-conformance.js";
 import { createPostAgentToolCatalog } from "../agent-tools.js";
 it("catalog preserves ordered IDs and uses the supplied authoring vocabulary and schema", () => {
   const tiptapDocSchema = { type: "object", description: "host document", properties: { type: { const: "custom-doc" } } };
@@ -20,4 +20,14 @@ it("catalog preserves ordered IDs and uses the supplied authoring vocabulary and
     expect(compileCommandValidator({ id, inputSchema, inputExample: inputExample! }, { generateExample: false }).validate(inputExample)).toEqual([]);
   }
   expect(update?.inputExample).toMatchObject({ id: "host-id", expectedVersion: 1 });
+});
+
+it.each([undefined, "invalid-id"])("derives a valid host UUID example when the supplied hint is %s", postIdExample => {
+  const postIdSchema = { type: "string", format: "uuid" };
+  const catalog = createPostAgentToolCatalog({ editGuidance: "Edit by ID", featuredImageSchema: { description: "Asset" },
+    postIdSchema, ...(postIdExample === undefined ? {} : { postIdExample }), tiptapDocSchema: { description: "Document" },
+    copy: { contentPostRead: "articles.inspect", navigate: "browser.go", menuRead: "nav.read", updateMenuTree: "nav.write", fetchPublishedPage: "page.fetch", postPreview: "article.preview", trashRestoreItem: "trash.restore" } });
+  const update = catalog.find(tool => tool.name === "content_post_update")!;
+  expect(update.inputExample).toMatchObject({ id: "00000000-0000-4000-8000-000000000000", expectedVersion: 1 });
+  expect(compileCommandValidator({ id: update.name, inputSchema: update.inputSchema, inputExample: update.inputExample! }, { generateExample: false }).validate(update.inputExample)).toEqual([]);
 });

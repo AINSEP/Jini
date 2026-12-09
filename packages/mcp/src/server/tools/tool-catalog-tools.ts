@@ -13,7 +13,7 @@
  * Finding a tool id here grants nothing (`PROP` §6.3).
  * A host-bound catalog instead supplies caller-scoped reads and never publishes a concrete tool.
  */
-import { getDaemonJson, postDaemonJson } from '../daemon-client.js';
+import { getDaemonJson, postDaemonJson, safeDiagnostic } from '../daemon-client.js';
 import { isNonArrayRecord, ToolInputError, type ToolDescriptor, type ToolMetadata } from '@jini-ai/core';
 import { discoveryInputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
@@ -32,6 +32,7 @@ function describedDescriptor({ id, data }: { id: string; data: Record<string, un
     ...(data.inputSchema === undefined ? {} : { inputSchema: data.inputSchema }),
     ...(isNonArrayRecord(example) ? { inputExample: example.value as NonNullable<ToolDescriptor['inputExample']> } : {}),
     ...(typeof data.usageNotes === 'string' ? { usageNotes: data.usageNotes } : {}),
+    ...(typeof data.unavailableReason === 'string' ? { unavailableReason: data.unavailableReason } : {}),
   };
 }
 
@@ -76,7 +77,9 @@ export async function fetchStartupToolDescriptors({ ids, ctx }: { ids: readonly 
   return ids.flatMap((id, index) => {
     const entry = matchingDescription({ id, data: descriptors[index] });
     if (!entry) throw new Error('The daemon returned a mismatched startup tool descriptor.');
-    return descriptorCall({ id, data: entry }) === 'publish' ? [describedDescriptor({ id, data: entry })] : [];
+    const mode = descriptorCall({ id, data: entry });
+    const descriptor = describedDescriptor({ id, data: entry });
+    return mode === 'publish' || descriptor.unavailableReason !== undefined ? [descriptor] : [];
   });
 }
 
@@ -100,7 +103,7 @@ type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
 
 export interface ToolCatalogBinding {
   readonly search: (required: { query: string }, options?: { limit?: number }) => CatalogRead<readonly ToolCatalogHit[]>;
-  readonly describe: (required: { id: string }) => CatalogRead<Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'sideEffects'>>;
+  readonly describe: (required: { id: string }) => CatalogRead<Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'sideEffects' | 'unavailableReason'>>;
 }
 
 export interface ToolCatalogOptions {
@@ -235,6 +238,11 @@ function describeDescription(fallback = ''): string {
   return `Get the full descriptor for one tool id found via search_tools — description, input schema, readOnly and sideEffects. Schema-less descriptors are information only. The result's callAs and call fields say exactly how to call it.${fallback} Supply id (aliases: toolId or name). Paid for only on the candidates that survive search, per the tool catalog's staged-discovery design.`;
 }
 
+/** Retain an owner-visible reason without exposing a rejected schema or example. */
+export function unavailableCommandDescription({ id, reason, ctx }: { id: string; reason: string; ctx: McpToolContext }) {
+  return { id, callAs: 'none', unavailableReason: safeDiagnostic({ text: reason }, daemonCallOptions({ ctx })) };
+}
+
 /** `describe_tool` -> `GET /api/tools/:id` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogDescribeRoute`). */
 const daemonDescribeTool: McpToolDef = {
   name: 'describe_tool',
@@ -263,6 +271,10 @@ const daemonDescribeTool: McpToolDef = {
     }
     const mode = descriptorCall({ id, data: checked });
     const descriptor = describedDescriptor({ id, data: checked });
+    if (descriptor.unavailableReason !== undefined) {
+      await ctx.publishTool?.({ descriptor });
+      return unavailableCommandDescription({ id, reason: descriptor.unavailableReason, ctx });
+    }
     return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx, mode })) };
   },
 };
@@ -309,10 +321,11 @@ function createBoundDescribe({ binding, options }: { binding: ToolCatalogBinding
   return {
     ...daemonDescribeTool,
     description: describeDescription(),
-    async handler({ args }) {
+    async handler({ args, ctx }) {
       const id = requireString({ value: args.id, name: 'id' });
       const data = await binding.describe({ id });
       if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' is unavailable for this caller` });
+      if (data.unavailableReason !== undefined) return unavailableCommandDescription({ id, reason: data.unavailableReason, ctx });
       if (data.inputSchema == null) return { ...data, callAs: 'none' };
       return { ...data, callAs: 'gateway', call: options.executeInstruction({ descriptor: data }) };
     },

@@ -178,6 +178,26 @@ it('starts the batch tool host with only descriptors that can be called', async 
   expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['a']);
 });
 
+it.each([true, false])('retains a daemon-unavailable startup descriptor without publishing it (batch=%s)', async batch => {
+  const bad = { id: 'blocked', unavailableReason: 'Command blocked is unavailable: fix its input example.' };
+  const good = { id: 'ready', inputSchema: { type: 'object' }, inputExample: {} };
+  const fetchImpl = vi.fn<typeof fetch>(async url => {
+    if (String(url).endsWith('/describe-batch')) return Response.json({ descriptors: [bad, good] });
+    return Response.json(String(url).endsWith('/blocked') ? bad : good);
+  });
+  const { reporter } = createRecordingReporter({ ids: ['ERR-0163-0000-0000-0000'], iso: '2026-12-01T00:00:00Z' });
+  const host = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => 'http://d.example' }, {
+    credential: 'callback', startupToolIds: [bad.id, good.id], batchToolDescriptors: batch, fetchImpl,
+  });
+  expect(host.options.delegatedTools?.initialTools).toEqual([bad, good]);
+  const { client } = await bootWireServer({ ...host.required, ...host.options, reporter, resultPaging: false });
+  const tools = (await client.listTools()).tools.map(tool => tool.name);
+  expect(tools).toContain(good.id);
+  expect(tools).not.toContain(bad.id);
+  const refused = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: bad.id } });
+  expect(refused).toMatchObject({ isError: true, content: [{ type: 'text', text: bad.unavailableReason }] });
+});
+
 /** Fires the (mocked) idle-exit controller to close the real transport pair down, and awaits `run()`'s resolution. */
 async function closeDown(runPromise: Promise<void>): Promise<void> {
   hoisted.onIdleRef.current?.({});
@@ -559,6 +579,34 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(typed.inputSchema).toEqual(concreteSchema);
     expect((await client.callTool({ name: 'describe_tool', arguments: { id: 'content.read' } })).isError).toBeUndefined();
     expect((await client.listTools()).tools).toEqual(listed);
+  });
+
+  it('keeps a valid startup peer callable when another command has an invalid example', async () => {
+    const bad = operation({ id: 'content.broken', inputExample: { id: 9 } });
+    const good = operation({ id: 'content.good', inputExample: { id: 'example' } });
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0163-0000-0000-0000'], iso: '2026-12-01T00:00:00Z' });
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ result: { status: 'completed', output: { opened: true } } }));
+    const tools = [...TOOL_CATALOG_TOOLS, createExecuteDelegatedToolTool({ runId: 'run' }), createExecuteReadonlyDelegatedToolTool({ runId: 'run' })];
+    const { client } = await bootWireServer({ tools, fetchImpl, reporter, delegatedTools: { runId: 'run', initialTools: [bad, good], maxTools: 1 } });
+    const listed = (await client.listTools()).tools;
+    expect(listed).not.toContainEqual(expect.objectContaining({ annotations: expect.objectContaining({ title: bad.id }) }));
+    const published = listed.find(tool => tool.annotations?.title === good.id)!;
+    expect(published.inputSchema).toEqual(good.inputSchema);
+    expect((await client.callTool({ name: published.name, arguments: { id: 'working' } })).isError).toBeUndefined();
+
+    const described = await client.callTool({ name: 'describe_tool', arguments: { id: bad.id } });
+    const description = JSON.parse((described.content as Array<{ text: string }>)[0]!.text);
+    expect(description).toMatchObject({ id: bad.id, callAs: 'none', unavailableReason: expect.stringMatching(/content\.broken.*input example/iu) });
+    expect(description.unavailableReason).toContain('/id');
+    expect(description).not.toHaveProperty('inputSchema');
+    expect(description).not.toHaveProperty('inputExample');
+    for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
+      const refused = await client.callTool({ name, arguments: { toolId: bad.id, input: {}, operationId: 'opaque-operation' } });
+      expect(refused).toMatchObject({ isError: true, content: [{ type: 'text', text: description.unavailableReason }] });
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.error).toHaveProperty('message', description.unavailableReason);
   });
 
   it('refuses typed MCP publication for an authenticated frontend registration', async () => {

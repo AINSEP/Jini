@@ -3,16 +3,17 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { Validator } from '@cfworker/json-schema';
 import { createAgentPluginToolProjection, createIssuedTokenMemories, parseAgentPluginToolsFile } from '@jini-ai/agent-plugins/lifecycle/tools';
-import { compileCommandValidator } from '@jini-ai/core/tool-command-validation';
+import { createCommandValidation } from '@jini-ai/core/tool-command-validation';
 import { buildPluginContributionToolRegistrations, createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
+
+const { compileCommandValidator } = createCommandValidation(schema => new Validator(schema, '2020-12', false));
 
 test('every bundled Sheets tool preserves a shape-valid example through manifest parsing', async () => {
   const raw = await readFile(new URL('../jini-agent-tools.json', import.meta.url), 'utf8');
   const result = parseAgentPluginToolsFile({ raw });
   assert.equal(result.ok, true);
 
-  const missingOrRejected = result.descriptors.filter(({ name, inputSchema }) => {
-    if (name === 'account_info') return false; // This pinned declaration uses a generated connectionRef.
+  const missingOrRejected = result.descriptors.filter(({ inputSchema }) => {
     const [example] = inputSchema.examples ?? [];
     return !example || !new Validator(structuredClone(inputSchema), '2020-12', false).validate(example).valid;
   });
@@ -22,7 +23,7 @@ test('every bundled Sheets tool preserves a shape-valid example through manifest
   for (const { name: id, inputSchema } of result.descriptors) {
     const command = compileCommandValidator({ id, inputSchema });
     const { inputExample } = command.descriptor;
-    if (id !== 'account_info') assert.deepEqual(inputExample, inputSchema.examples[0], id);
+    assert.deepEqual(inputExample, inputSchema.examples[0], id);
     assert.deepEqual(command.validate(inputExample), [], id);
     assert.equal(new Validator(structuredClone(inputSchema), '2020-12', false).validate(inputExample).valid, true, id);
   }
@@ -50,11 +51,8 @@ test('published Google Workspace tool registrations carry examples separately fr
     const { descriptor } = registrations.find(({ descriptor }) => descriptor.id === id);
     const { examples, ...schemaWithoutExamples } = tool.inputSchema;
     assert.deepEqual(descriptor.inputSchema, schemaWithoutExamples, id);
-    if (examples === undefined) {
-      assert.equal(Object.hasOwn(descriptor, 'inputExample'), false, id);
-    } else {
-      assert.deepEqual(descriptor.inputExample, examples[0], id);
-      assert.deepEqual(compileCommandValidator(descriptor).validate(descriptor.inputExample), [], id);
-    }
+    assert.ok(examples?.length, id);
+    assert.deepEqual(descriptor.inputExample, examples[0], id);
+    assert.deepEqual(compileCommandValidator(descriptor).validate(descriptor.inputExample), [], id);
   }
 });

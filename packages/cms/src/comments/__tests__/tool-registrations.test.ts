@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -188,4 +189,8 @@ it("returns actionable version conflicts and missing-comment refusals without ch
     workspaceId: "ws-1", id: "comment-8", expectedVersion: 2, actorPrincipalId: "p1", actorPluginId: "assistant", note: null, action: "trash", toStatus: "trash",
   }]);
   expect(await commentRepo.findById({ workspaceId: "ws-1", id: "comment-8" })).toEqual(comment);
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(makeDeps().registrations);
 });

@@ -30,6 +30,7 @@ import type { AgentToolSideEffect } from './agent-tools.js';
 import type { ToolMetadata } from './tool-metadata-types.js';
 import type { JsonValue } from './primitives/json.js';
 import { normalizeToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
+import type { CommandInspection } from './tool-command-validation.js';
 
 /** A structural run reference — anything with a stable `id` satisfies this (e.g. `@jini-ai/protocol`'s `RunStatus`). No import needed to satisfy it; see the module doc. */
 export interface RunRef {
@@ -61,6 +62,8 @@ export interface ToolDescriptor {
   readonly inputSchema?: unknown;
   /** A canonical, public example validated by the command surface, never a live input capture. */
   readonly inputExample?: Readonly<Record<string, JsonValue>>;
+  /** Public, value-free diagnostics when a command's authored contract cannot be used. */
+  readonly unavailableReason?: string;
   readonly usageNotes?: string;
   /**
    * JSON-Schema-shaped description of the raw value this tool's handler resolves with, carried as
@@ -276,7 +279,27 @@ export interface ToolRegistry {
   list(_required: Record<string, never>): readonly ToolDescriptor[];
 }
 
-const registryState = new WeakMap<object, { registrations: Map<string, ToolRegistration>; revision: number }>();
+type RegistryState = {
+  registrations: Map<string, ToolRegistration>;
+  commands: Map<string, CommandInspection>;
+  inspect?: (descriptor: ToolDescriptor) => CommandInspection;
+  revision: number;
+};
+
+const registryState = new WeakMap<object, RegistryState>();
+
+function registerCommand(state: RegistryState, descriptor: ToolDescriptor): void {
+  if (state.inspect) state.commands.set(descriptor.id, state.inspect(descriptor));
+}
+
+/** The executor installs its validator before serving the registry, including future scope replacements. */
+export function prepareToolRegistry({ registry, inspect }: { registry: ToolRegistry; inspect: NonNullable<RegistryState['inspect']> }): void {
+  const state = registryState.get(registry);
+  if (!state || state.inspect) return;
+  state.inspect = inspect;
+  for (const { descriptor } of state.registrations.values()) registerCommand(state, descriptor);
+  if (state.commands.size > 0) state.revision++;
+}
 /** Refuse malformed runtime contributions before either registration path changes the registry. */
 function assertAuthorizationPolicy({ registration }: { registration: ToolRegistration }, _optional: Record<string, never> = {}): void {
   if (typeof registration.policy?.authorize !== 'function') {
@@ -308,13 +331,16 @@ export function createToolRegistrationScope(required: { registry: ToolRegistry }
       }
       generation++;
       const current = generation;
-      for (const id of owned) registrations.delete(id);
-      for (const registration of next) registrations.set(registration.descriptor.id, { ...registration,
-        handler: (input, options) => {
-          if (generation !== current) throw new Error('tool registration was revoked');
-          return registration.handler(input, options);
-        },
-      });
+      for (const id of owned) { registrations.delete(id); state.commands.delete(id); }
+      for (const registration of next) {
+        registerCommand(state, registration.descriptor);
+        registrations.set(registration.descriptor.id, { ...registration,
+          handler: (input, options) => {
+            if (generation !== current) throw new Error('tool registration was revoked');
+            return registration.handler(input, options);
+          },
+        });
+      }
       owned = ids;
       state.revision++;
     },
@@ -333,7 +359,7 @@ export function createToolRegistrationScope(required: { registry: ToolRegistry }
  * @overallScore 100/100
  */
 export function createToolRegistry(_required: Record<string, never>): ToolRegistry {
-  const state = { registrations: new Map<string, ToolRegistration>(), revision: 0 };
+  const state: RegistryState = { registrations: new Map(), commands: new Map(), revision: 0 };
   const { registrations } = state;
 
   const registry: ToolRegistry = {
@@ -342,6 +368,7 @@ export function createToolRegistry(_required: Record<string, never>): ToolRegist
       if (registrations.has(registration.descriptor.id)) {
         throw new Error(`ToolRegistry: tool "${registration.descriptor.id}" is already registered`);
       }
+      registerCommand(state, registration.descriptor);
       registrations.set(registration.descriptor.id, registration);
       state.revision++;
     },
@@ -349,7 +376,7 @@ export function createToolRegistry(_required: Record<string, never>): ToolRegist
       return registrations.has(toolId);
     },
     list(_required: Record<string, never>): readonly ToolDescriptor[] {
-      return Array.from(registrations.values(), (r) => r.descriptor);
+      return Array.from(registrations.values(), ({ descriptor }) => state.commands.get(descriptor.id)?.descriptor ?? descriptor);
     },
   };
 
@@ -372,7 +399,7 @@ export interface ToolAuthorizationDelegate {
  * to use it after checking the decision.
  */
 export type ToolInvocationAuthorization =
-  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly validateCommandInput?: true }
+  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly commandContract?: CommandInspection }
   | { readonly descriptor: ToolDescriptor; readonly decision: 'deny' };
 
 /** Whether a registration has no schema or domain input-normalization hook. O(1), no effects. */
@@ -391,12 +418,12 @@ function normalizeInvocation({ registration, input, validateCommandInput }: {
   return normalizeToolInput({ input, registration });
 }
 
-function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, validateCommandInput }: {
+function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, commandContract }: {
   decision: AuthorizationDecision; descriptor: ToolDescriptor; handler: ToolHandler; input: unknown;
-  normalizationNotes: readonly string[]; validateCommandInput: true | undefined;
+  normalizationNotes: readonly string[]; commandContract: CommandInspection | undefined;
 }): ToolInvocationAuthorization {
   return decision === 'allow' ? { descriptor, decision, handler, input, normalizationNotes,
-    ...(validateCommandInput ? { validateCommandInput } : {}) } : { descriptor, decision: 'deny' };
+    ...(commandContract ? { commandContract } : {}) } : { descriptor, decision: 'deny' };
 }
 
 /**
@@ -424,22 +451,38 @@ export async function authorizeToolInvocation(
   { registry, toolId, principal, run, input }: {
     registry: ToolRegistry; toolId: string; principal: Principal; run: RunRef; input: unknown;
   },
-  { delegate, validateCommandInput }: { delegate?: ToolAuthorizationDelegate; validateCommandInput?: true | undefined } = {},
+  { delegate, validateCommandInput, commandContract }: { delegate?: ToolAuthorizationDelegate; validateCommandInput?: true | undefined; commandContract?: CommandInspection | undefined } = {},
 ): Promise<ToolInvocationAuthorization | undefined> {
-  const registration = registryState.get(registry)?.registrations.get(toolId);
+  const state = registryState.get(registry);
+  const registration = state?.registrations.get(toolId);
   if (!registration) {
     return undefined;
   }
   const { descriptor, handler, policy } = registration;
-  // A registration with no published input schema is not a model command. Trusted internal
-  // callers can still use its existing policy, invocation schema and handler contract.
-  if (validateCommandInput && descriptor.inputSchema == null) return { descriptor, decision: 'deny' };
-  // Schema-free tools have nothing to normalize; preserve their authorization/confirmation timing.
-  const normalized = isSchemaFreeRegistration({ descriptor, registration }) ? { input, notes: [] }
-    : await normalizeInvocation({ registration, input, validateCommandInput });
+  const contract = validateCommandInput ? state?.commands.get(toolId) : undefined;
+  const selected = narrowedCommand(contract, commandContract);
+  const normalization = authorizationInput({ registration, input, contract: selected, validateCommandInput });
+  const normalized = normalization instanceof Promise ? await normalization : normalization;
   input = normalized.input;
   const context = { principal, run, tool: descriptor, input };
   let decision = await policy.authorize(context);
   if (decision === 'allow' && delegate?.onAuthorize) decision = await delegate.onAuthorize(context);
-  return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes, validateCommandInput });
+  return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes, commandContract: selected });
+}
+
+function narrowedCommand(original: CommandInspection | undefined, narrowed: CommandInspection | undefined): CommandInspection | undefined {
+  if (original === undefined || narrowed?.descriptor.id !== original.descriptor.id || 'reason' in original) return original;
+  return narrowed;
+}
+
+function authorizationInput({ registration, input, contract, validateCommandInput }: {
+  registration: ToolRegistration; input: unknown; contract: CommandInspection | undefined; validateCommandInput: true | undefined;
+}) {
+  if (contract) {
+    if ('reason' in contract) return { input, notes: [] };
+    return normalizeInvocation({ registration: { ...registration, descriptor: contract.descriptor }, input, validateCommandInput });
+  }
+  // Schema-free tools have nothing to normalize; preserve their authorization/confirmation timing.
+  if (isSchemaFreeRegistration({ descriptor: registration.descriptor, registration })) return { input, notes: [] };
+  return normalizeInvocation({ registration, input, validateCommandInput });
 }

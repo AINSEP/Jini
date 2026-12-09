@@ -2,6 +2,7 @@ import { getAgentDef, type DetectedAgent } from '@jini-ai/agent-runtime';
 import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +10,7 @@ import express, { type Express } from 'express';
 import { getRouteRegistrationInventory, installRouteRegistrationGuard } from '@jini-ai/http-kit';
 import { createLocalSameOriginPolicy, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import { createTestRouteHost } from '@jini-ai/core/contracts/server/testing';
-import { compileCommandValidator } from '@jini-ai/core/tool-command-validation';
+import { createCommandValidation, type ToolSchemaValidator } from '@jini-ai/core/tool-command-validation';
 import type { ToolDescriptor } from '@jini-ai/core';
 
 import { composeJiniKernel, type JiniKernel } from '../compose-jini-kernel.js';
@@ -17,6 +18,10 @@ import { projectDetectedAgent, createBuiltInFeatures } from '../builtin-features
 import { createJiniKernelBase } from '../kernel-base.js';
 import { egressFeatureOptions } from './fixtures/host-egress-ports.js';
 import { nodeOsPorts } from './fixtures/node-os-ports.js';
+
+const daemonRequire = createRequire(new URL('../../../daemon/package.json', import.meta.url));
+const { Validator } = daemonRequire('@cfworker/json-schema') as { Validator: new (schema: unknown, dialect: '2020-12') => ToolSchemaValidator };
+const { compileCommandValidator } = createCommandValidation(schema => new Validator(schema, '2020-12'));
 
 /**
  * Per-feature behavior that only shows up once a feature is actually serving: the readiness probe's
@@ -205,6 +210,37 @@ describe('agents', () => {
 });
 
 describe('toolCatalog', () => {
+  it('publishes validated examples for the unextended local daemon command registry without granting execution', async () => {
+    const { url, kernel } = await boot({ security: { mode: 'host' },
+      osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
+      profile: 'local-daemon-v1', featureOptions: { ...shutdownOption, delegatedToolCalls: { resolvePrincipal: () => ({ id: 'model' }) } } });
+
+    const descriptors = kernel.base.registry.list({});
+    const expectedExamples = new Map<string, unknown>([
+      ['daemon.db.inspect', {}], ['daemon.db.vacuum', {}], ['daemon.db.verify', { quick: true }],
+      ['terminal.create', { cwd: '/path/to/workspace' }],
+    ]);
+    expect(descriptors.map(({ id }) => id).sort()).toEqual([...expectedExamples.keys()]);
+    const { run } = await kernel.base.lifecycle.start({ contextRef: 'stock-command-discovery' });
+    for (const { id, inputSchema } of descriptors) {
+      const response = await fetch(`${url}/api/tools/${encodeURIComponent(id)}`);
+      expect(response.status, id).toBe(200);
+      const advertised = await response.json() as ToolDescriptor;
+      expect(advertised.inputSchema, id).toEqual(inputSchema);
+      expect(advertised.inputExample, id).toEqual(expectedExamples.get(id));
+      expect(compileCommandValidator(advertised, { generateExample: false }).validate(advertised.inputExample), id).toEqual([]);
+      for (const requireReadOnly of [false, true]) {
+        const delegated = await fetch(`${url}/api/delegated-tool-calls`, {
+          method: 'POST', headers: { 'content-type': 'application/json', origin: url },
+          body: JSON.stringify({ runId: run.id, toolUseId: `${id}:${requireReadOnly}`, toolId: id,
+            input: advertised.inputExample, requireReadOnly }),
+        });
+        expect(delegated.status, id).toBe(403);
+        expect(await delegated.json(), id).toMatchObject({ error: { code: 'TOOL_OPERATION_DENIED' } });
+      }
+    }
+  });
+
   it('serves search and describe over the seeded snapshot of the complete registry', async () => {
     const { url, kernel } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },

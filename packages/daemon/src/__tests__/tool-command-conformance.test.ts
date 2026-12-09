@@ -18,7 +18,7 @@ function command(options: Partial<Omit<ToolDescriptor, 'inputExample'>> & { inpu
   registry.register({ descriptor, handler, policy: { authorize: () => 'allow' }, ...(invocationSchema === undefined ? {} : { invocationSchema }) });
   const executor = createToolExecutor({ registry }, { delegate: { onConfirm } });
   const invoke = (input: unknown) => executor.execute({ principal: { id: 'actor' }, run: { id: 'run' }, toolId: descriptor.id, input }, { validateCommandInput: true });
-  return { descriptor, handler, invoke, onConfirm };
+  return { descriptor, handler, invoke, onConfirm, registry };
 }
 
 describe('published registry command conformance', () => {
@@ -37,29 +37,36 @@ describe('published registry command conformance', () => {
   });
 
   it('never executes an invalid registry entry, even for an input that would otherwise validate', async () => {
-    const { handler, invoke, onConfirm } = command({ inputExample: { at: 'not a number' } });
-    expect(await invoke({ at: 1 })).toMatchObject({ status: 'failed', errorKind: 'internal' });
+    const { handler, invoke, onConfirm, registry } = command({ inputExample: { at: 'not a number' } });
+    const unavailable = expect.stringMatching(/preview.*at/i);
+    expect(registry.list({})).toEqual([expect.objectContaining({ id: 'preview', unavailableReason: unavailable })]);
+    expect(await invoke({ at: 1 })).toMatchObject({ status: 'failed', errorKind: 'validation', error: unavailable });
     expect(onConfirm).not.toHaveBeenCalled();
     expect(handler).not.toHaveBeenCalled();
   });
 
   it('does not dispatch without a valid generated or authored example, even when the caller has valid input', async () => {
-    const inputSchema = { type: 'object', properties: { key: { type: 'string', pattern: '^host-key$' } }, required: ['key'] };
+    const inputSchema = { type: 'object', properties: { key: { type: 'string', pattern: '^(?=.{101}$)[A-Z]+$' } }, required: ['key'] };
     const { handler, invoke, onConfirm } = command({ inputSchema, inputExample: undefined });
-    expect(await invoke({ key: 'host-key' })).toMatchObject({ status: 'failed', errorKind: 'internal' });
+    expect(await invoke({ key: 'A'.repeat(101) })).toMatchObject({ status: 'failed', errorKind: 'validation', error: expect.stringMatching(/preview.*input example/i) });
     expect(onConfirm).not.toHaveBeenCalled();
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('keeps a schema-less operation on its dedicated trusted path, not either model gateway', async () => {
+  it('checks a schema-less operation as a zero-argument command on the model gateway', async () => {
     const registry = createToolRegistry({});
     const handler = vi.fn(async () => 'internal');
     registry.register({ descriptor: { id: 'internal' }, handler, policy: { authorize: () => 'allow' } });
     const executor = createToolExecutor({ registry });
     const args = { principal: { id: 'actor' }, run: { id: 'run' }, toolId: 'internal', input: {} };
-    expect(await executor.execute(args, { validateCommandInput: true })).toMatchObject({ status: 'denied' });
+    expect(registry.list({})).toEqual([expect.objectContaining({ id: 'internal', inputExample: {}, inputSchema: {
+      type: 'object', properties: {}, additionalProperties: false,
+    } })]);
+    expect(await executor.execute({ ...args, input: { extra: true } }, { validateCommandInput: true })).toMatchObject({
+      status: 'failed', errorKind: 'validation', inputRecovery: { issues: [{ path: '/extra', kind: 'unknown' }] },
+    });
     expect(handler).not.toHaveBeenCalled();
-    expect(await executor.execute(args)).toMatchObject({ status: 'completed' });
+    expect(await executor.execute(args, { validateCommandInput: true })).toMatchObject({ status: 'completed' });
     expect(handler).toHaveBeenCalledOnce();
   });
 

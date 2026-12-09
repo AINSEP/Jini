@@ -49,9 +49,9 @@ import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, norm
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
-import type { Validator, OutputUnit } from '@cfworker/json-schema';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
-import { buildCommandRecovery, compileCommandValidator, compileToolSchema, scopeNestedSchemaRefs } from '@jini-ai/core/tool-command-validation';
+import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
+import { compileToolSchema, inspectCommand } from './command-validation.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
@@ -143,6 +143,7 @@ export function daemonCallOptions({ ctx }: { ctx: McpToolContext }, _options = {
 export interface McpToolDef<Args extends Record<string, unknown> = Record<string, unknown>> extends McpToolArgumentContract {
   /** Server-side input recovery metadata for a published concrete command, not a wire tool field. */
   readonly commandDescriptor?: ToolDescriptor;
+  readonly unavailableReason?: string;
   /** Domain refusals whose words have been reviewed for model-facing output. */
   readonly modelFacingErrors?: readonly ModelFacingErrorRule[];
 
@@ -159,13 +160,14 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
   const { descriptor } = required.registration;
   const { id, description } = descriptor;
   const inputSchema = parseMcpToolInputSchema({ toolId: id, inputSchema: projected.inputSchema });
-  const commandDescriptor = compileCommandValidator({ ...descriptor, inputSchema: projected.inputSchema }).descriptor;
+  const inspection = inspectCommand({ ...descriptor, inputSchema: projected.inputSchema });
   return {
     name: id,
     description: description ?? id,
     // Keep the registered schema intact after validating its MCP shape.
     inputSchema: projected.inputSchema as typeof inputSchema,
-    commandDescriptor,
+    commandDescriptor: inspection.descriptor,
+    ...('reason' in inspection ? { unavailableReason: inspection.reason } : {}),
     argumentNormalization: { schemaInput: true },
     annotations: { readOnlyHint: isReadOnlyTool({ descriptor }) },
     handler: ({ args }) => projected.execute(args),
@@ -282,20 +284,6 @@ export function buildToolIndex({ tools }: { tools: readonly McpToolDef[] }): Map
   return index;
 }
 
-/** Compiled schemas are reused for each stable tool definition, as in the SDK provider. */
-const compiledValidators = new WeakMap<McpToolDef, Validator>();
-
-/** Returns the cached validator, retaining structured field locations for recovery instructions. */
-function validatorForTool(tool: McpToolDef): Validator {
-  const cached = compiledValidators.get(tool);
-  if (cached) return cached;
-  // The validator adds internal URI fields while compiling. F0's published schemas are frozen;
-  // compile a detached copy so validation cannot mutate the immutable wire contract.
-  const validator = compileToolSchema({ schema: wireInputSchema(tool), shortCircuit: true });
-  compiledValidators.set(tool, validator);
-  return validator;
-}
-
 /** Normalize registry-tool input through its existing owner before strict transport validation.
  * MCP-local wrapper tools retain their own alias/folding contract. Domain hooks and permission
  * checks remain in the daemon; this pass reads only the published schema.
@@ -335,12 +323,13 @@ function normalizationErrorResult(
   return argumentErrorResult({ tool, message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: diagnostic }, { diagnosticToolIds, maxLength: 4608 })}` });
 }
 
-function validationErrorResult({ tool, args, errors, diagnosticToolIds }: {
-  tool: McpToolDef; args: Record<string, unknown>; errors: readonly OutputUnit[]; diagnosticToolIds: readonly string[];
+function validationErrorResult({ tool, errors, diagnosticToolIds }: {
+  tool: McpToolDef; errors: readonly OutputUnit[]; diagnosticToolIds: readonly string[];
 }): CallToolResult {
   if (tool.commandDescriptor) {
-    const command = compileCommandValidator(tool.commandDescriptor);
-    return commandRecoveryResult({ recovery: buildCommandRecovery({ command, issues: command.validate(args) }) });
+    const inspected = inspectCommand(tool.commandDescriptor);
+    if ('reason' in inspected) return errorResult({ message: inspected.reason });
+    return commandRecoveryResult({ recovery: buildCommandRecovery({ command: inspected.command, issues: errors }) });
   }
   const message = argumentShapeMessage({ errors, inputSchema: wireInputSchema(tool) }, {
     includeContract: tool.argumentNormalization?.schemaInput === true, isKnownTool: id => diagnosticToolIds.includes(id),
@@ -367,14 +356,15 @@ export async function handleToolCall(
   if (tool === undefined) {
     return errorResult({ message: unknownToolSentence({ toolId: name, candidates: [...tools.keys()] }) });
   }
+  if (tool.unavailableReason !== undefined) return errorResult({ message: tool.unavailableReason });
   // Normalization and schema validation share an error boundary; handlers run only afterward.
   // See docs/decisions/DR-005-proxy-argument-shapes.md.
   let validatedArgs: Record<string, unknown>;
   let normalizationNotes: readonly string[];
   try {
     const { args, notes } = await normalizeCallArguments({ tool, rawArgs: rawArgs ?? {} });
-    const validation = validatorForTool(tool).validate(args);
-    if (!validation.valid) return validationErrorResult({ tool, args, errors: validation.errors, diagnosticToolIds });
+    const validation = compileToolSchema({ schema: tool.inputSchema }).validate(args);
+    if (!validation.valid) return validationErrorResult({ tool, errors: validation.errors, diagnosticToolIds });
     validatedArgs = args;
     normalizationNotes = notes;
   } catch (err) {

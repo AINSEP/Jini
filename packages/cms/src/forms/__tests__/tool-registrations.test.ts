@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
@@ -376,4 +377,8 @@ test("list definitions keeps an HTML form's authoring mode but drops its stored 
   const result = (await build(fixture)("forms_list_definitions", {})) as { definitions: Array<Record<string, unknown>> };
   assert.equal(result.definitions[0]?.mode, "html");
   assert.equal("html" in result.definitions[0]!, false);
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildFormsToolRegistrations({ deps: makeFixture().deps }));
 });

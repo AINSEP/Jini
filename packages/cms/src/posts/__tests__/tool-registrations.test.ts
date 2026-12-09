@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { expect, test, vi } from "vitest";
@@ -257,4 +258,8 @@ test("an already-cancelled edit cannot enter the command or change a row", async
   expect(commands).toBe(0);
   expect(await f.postRepo.findById(key)).toEqual(row);
   expect(f.processOutbox).not.toHaveBeenCalled();
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(contributePostTools().build(fixture().deps, surfaces));
 });

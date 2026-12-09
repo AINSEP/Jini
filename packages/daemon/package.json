@@ -306,6 +306,7 @@
     "@jini-ai/protocol": "workspace:^"
   },
   "dependencies": {
+    "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/http-kit": "workspace:^",
     "@jini-ai/protocol": "workspace:^",

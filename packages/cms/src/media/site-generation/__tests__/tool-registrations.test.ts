@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../../__tests__/command-conformance.js";
 import { describe, expect, it, vi } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { ImageCodecPort, MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
@@ -202,4 +203,8 @@ it("a catalogued model id the registry cannot resolve is a named wiring fault, c
   }
   expect(deps.providers.generateImage).not.toHaveBeenCalled();
   expect(deps.storage.upload).not.toHaveBeenCalled();
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance([fixture().registration]);
 });
