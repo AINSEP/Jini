@@ -249,8 +249,9 @@ keeps its existing policy; the telemetry redactor additionally masks PII.
 
 `redactSecrets` and `redactSecretsWithCounts` cover the core, CLI and provider rule union.
 For JSON tool results, use `redactValue({ value }, { redactPii, exactSecrets })` from
-`@jini-ai/core/redaction` before serializing. It redacts keys and values without changing JSON
-delimiters or overwriting entries when redacted keys collide.
+`@jini-ai/core/redaction` before emitting the result. It redacts keys and strings in the value's
+JSON form, including custom `toJSON` output and ISO Date strings, without overwriting entries when
+redacted keys collide. A root value with no JSON representation returns `null`.
 Exact secrets are literal strings (including regex metacharacters), applied longest first;
 null/undefined/empty entries are ignored. Extra patterns are `{ name, regex }` entries, cloned
 and made global so caller `lastIndex` state is unchanged. `SECRET_SHAPE_PATTERNS` exports

@@ -3,11 +3,12 @@ import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { ToolInputError } from '@jini-ai/core';
 import { createExecuteDelegatedToolTool } from '../tools/delegated-tool.js';
 import { describe, expect, it } from 'vitest';
+import { okResult, projectMcpRegistration } from '../../index.js';
 import {
   buildToolIndex,
   errorResult,
   handleToolCall,
-  okResult,
+  renderNormalizationNotes,
   requireString,
   toolsToList,
   type McpToolContext,
@@ -16,6 +17,32 @@ import {
 
 // MOVE: Daemon HTTP errors omit endpoint URLs while retaining trusted recovery hints and redaction.
 const ctx: McpToolContext = { baseUrl: 'http://d.example', fetchImpl: fetch };
+
+const hostEnvelope = {
+  content: [{ type: 'text', text: 'host result' }],
+  _meta: { 'jini/normalizationNotes': ['host-written note'], requestId: 'host-id' },
+};
+const expectedHostResult = { content: hostEnvelope.content, _meta: { requestId: 'host-id' } };
+
+it('does not render host-written notes from public okResult', () => {
+  expect(renderNormalizationNotes(okResult({ payload: hostEnvelope }))).toEqual(expectedHostResult);
+  expect(hostEnvelope._meta['jini/normalizationNotes']).toEqual(['host-written note']);
+});
+
+it('does not render host-written notes from a raw tool handler', async () => {
+  const tool: McpToolDef = { name: 'raw_host', description: 'Raw host tool',
+    inputSchema: { type: 'object' }, handler: () => hostEnvelope };
+  expect(await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }), ctx })).toEqual(expectedHostResult);
+});
+
+it('does not render host-written notes from projectMcpRegistration', async () => {
+  const tool = projectMcpRegistration({
+    registration: { descriptor: { id: 'projected_host', inputSchema: { type: 'object' } } },
+    admit: () => true,
+    invoke: async () => hostEnvelope,
+  })!;
+  expect(await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }), ctx })).toEqual(expectedHostResult);
+});
 
 it('threads trusted registry IDs through daemon diagnostics and the final MCP error sanitizer', async () => {
   const { postDaemonJson } = await import('../daemon-client.js');

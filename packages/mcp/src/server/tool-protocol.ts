@@ -45,7 +45,7 @@
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
-import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
+import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { clampDeclaredBounds, formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
@@ -220,49 +220,65 @@ function isErrorPayload({ payload }: { payload: unknown }, _optional = {}): bool
  */
 export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
+  const notes = normalizationNotesFor(payload);
   if (isMcpContentEnvelope(payload)) {
-    return setNormalizationNotes({ content: payload.content as CallToolResult['content'],
+    return appendNormalizationNotes({ content: payload.content as CallToolResult['content'],
       ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
-      ...(isError ? { isError: true } : {}) }, normalizationNotesFor(payload._meta));
+      ...(isNonArrayRecord({ value: payload._meta }) ? { _meta: payload._meta as CallToolResult['_meta'] } : {}),
+      ...(isError ? { isError: true } : {}) }, notes);
   }
   // Compact on the wire: indentation made nested results ~2.5x larger for the model to read. A view
   // that shows a result to a person re-indents it at render time (`@jini-ai/chat`'s
   // `formatToolOutputForDisplay`).
   const text = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  return { content: text === undefined ? [] : [{ type: 'text', text }], ...(isError ? { isError: true } : {}) };
+  return appendNormalizationNotes({ content: text === undefined ? [] : [{ type: 'text', text }],
+    ...(isError ? { isError: true } : {}) }, notes);
 }
 
-// Notes ride in result metadata, not a content block: host text can legitimately start with
-// "normalized:", and block clones cannot erase metadata. Both host output boundaries replace
-// this reserved key so only Jini's repairs reach the model and daemon echo matching.
+// Trusted repairs ride on an enumerable private symbol. Paging and marker spreads keep it,
+// JSON drops it, and a host's string-keyed wire metadata is never a source of repairs.
+const trustedNotes = Symbol('normalization notes');
+type WithNormalizationNotes = { [trustedNotes]?: readonly string[] };
 const NORMALIZATION_NOTES = 'jini/normalizationNotes';
 
 export function readNormalizationNotes(value: unknown): readonly string[] {
   return Array.isArray(value) && value.every(note => typeof note === 'string') ? value : [];
 }
 
-export function normalizationNotesFor(meta: unknown): readonly string[] {
-  const checked = { value: meta };
-  return isNonArrayRecord(checked) ? readNormalizationNotes(checked.value[NORMALIZATION_NOTES]) : [];
+export function normalizationNotesFor(result: unknown): readonly string[] {
+  const checked = { value: result };
+  return isNonArrayRecord(checked) ? (checked.value as WithNormalizationNotes)[trustedNotes] ?? [] : [];
 }
 
-/** Argument repairs are MCP metadata, never part of the host's payload. Replace or strip this reserved key. */
-export function setNormalizationNotes<Result>(result: Result, notes: readonly string[]): Result {
-  const checked = { value: result };
-  if (!isNonArrayRecord(checked)) return result;
-  const metadata = { value: checked.value._meta };
-  const meta = isNonArrayRecord(metadata) ? metadata.value : {};
-  if (notes.length) return { ...result, _meta: { ...meta, [NORMALIZATION_NOTES]: notes } };
-  if (!(NORMALIZATION_NOTES in meta)) return result;
-  const { [NORMALIZATION_NOTES]: _discarded, ...other } = meta;
-  const { _meta: _original, ...payload } = checked.value;
+/** Internal carrier for repairs from Jini's argument normalizers or the daemon response. */
+export function appendNormalizationNotes<Result extends object>(result: Result, notes: readonly string[]): Result {
+  return notes.length ? { ...result, [trustedNotes]: [...normalizationNotesFor(result), ...notes] } : result;
+}
+
+function withoutWireNormalizationNotes<Result extends { _meta?: unknown }>(result: Result): Result {
+  const meta = { value: result._meta };
+  if (!isNonArrayRecord(meta) || !(NORMALIZATION_NOTES in meta.value)) return result;
+  const { [NORMALIZATION_NOTES]: _discarded, ...other } = meta.value;
+  const { _meta: _original, ...payload } = result;
   return (Object.keys(other).length ? { ...payload, _meta: other } : payload) as Result;
 }
 
-/** Render once, at the MCP edge. Provider callers keep the raw content and read the metadata. */
+/** Failed batch evidence turns host metadata into model-readable JSON. Omit the reserved wire key. */
+export function projectMcpFailedBatch(output: unknown) {
+  const checked = { value: output };
+  if (!isNonArrayRecord(checked) || checked.value.batch !== true) return undefined;
+  const evidence = withoutWireNormalizationNotes(checked.value);
+  const failed = projectFailedBatch({ output: evidence });
+  return failed && { ...failed, evidence };
+}
+
+/** Materialize wire metadata and render once. Provider callers read the private carrier instead. */
 export function renderNormalizationNotes(result: CallToolResult): CallToolResult {
-  const text = formatNormalizationNotes(normalizationNotesFor(result._meta));
-  return text === undefined ? result : { ...result, content: [...result.content, { type: 'text', text }] };
+  const { [trustedNotes]: notes = [], ...wire } = result as CallToolResult & WithNormalizationNotes;
+  const text = formatNormalizationNotes(notes);
+  const clean = withoutWireNormalizationNotes(wire);
+  return text === undefined ? clean : { ...clean, _meta: { ...clean._meta, [NORMALIZATION_NOTES]: notes },
+    content: [...clean.content, { type: 'text', text }] };
 }
 
 /** Wraps a tool failure as an MCP `isError` result. */
@@ -429,7 +445,7 @@ async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
     const result = await tool.handler({ args: validatedArgs, ctx: ctx });
     const wrapped = okResult({ payload: result });
     // callLocalTool can return an already-normalized result. Keep its inner repairs before ours.
-    return normalizationNotes.length ? setNormalizationNotes(wrapped, [...normalizationNotesFor(wrapped._meta), ...normalizationNotes]) : wrapped;
+    return appendNormalizationNotes(wrapped, normalizationNotes);
   } catch (err) {
     return toolCallFailure({ error: reclassifyToolError({ err, rules: tool.modelFacingErrors ?? [] }), ctx });
   }

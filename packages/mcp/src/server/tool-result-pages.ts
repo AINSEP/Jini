@@ -131,6 +131,7 @@ function projectToolResult(result: CallToolResult, save: (texts: string[], chars
   if (!fitsSavedScope(retained, retainedChars, totalChars)) return { isError: true, content: [{ type: 'text',
     text: `Tool result exceeds the saved-result limit. ${READ_INSTEAD} Never use Bash to read CLI spill files.` }] };
   const ids = save(retained, retainedChars).values();
+  // Copy the envelope so private normalization notes survive until rendering, not into the page text.
   return { ...(pageStructured ? rest : result), content: content.map((block, index) =>
     pageResultBlock(block, { ids, delegated, structured: pageStructured && index === content.length - 1 })) };
 }

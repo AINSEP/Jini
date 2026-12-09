@@ -42,11 +42,12 @@ function indexedRow({ original, descriptor }: { original: SurfaceCommand; descri
     description: enricher.indexedDescription({ id, description, ...(metadata ? { metadata } : {}) }, { includeDoc2query: false }) };
 }
 
-function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSchema, report: (id: string, reason: string) => void) {
+function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSchema, report: (id: string, reason: string) => void, reservedId?: string) {
   const byId = new Map<string, { original: SurfaceCommand; availability: ReturnType<typeof inspectCommand> }>();
   const enricher = createSearchEnricher({ marker: '\n[search vocabulary]\n', keywords: {}, questions: {} });
   const rows = commands.flatMap(original => {
     const { id } = original;
+    if (id === reservedId) throw new Error(`Command ${id} is reserved for tool result paging.`);
     if (byId.has(id)) throw new SnapshotCommandError(id, 'duplicate');
     try {
       if (!isPublicCommand(original)) return [];
@@ -83,8 +84,8 @@ function isPublicCommand(command: SurfaceCommand): boolean {
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
 
 /** Capture one immutable index per registry revision, with no permissions cached across calls. */
-export function commandSnapshots(source: Source, schema: CommandSchema, report: (id: string, reason: string) => void) {
-  const prepare = (commands: readonly SurfaceCommand[]) => prepareSnapshot(commands, schema, report);
+export function commandSnapshots(source: Source, schema: CommandSchema, report: (id: string, reason: string) => void, reservedId?: string) {
+  const prepare = (commands: readonly SurfaceCommand[]) => prepareSnapshot(commands, schema, report, reservedId);
   if (isStaticSource(source)) {
     const snapshot = prepare(source);
     return () => snapshot;

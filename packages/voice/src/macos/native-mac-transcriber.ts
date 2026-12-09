@@ -44,8 +44,8 @@ import { unavailablePort } from "./transcription-port.js";
 const require = createRequire(import.meta.url);
 
 export interface NativeMacTranscriberConfig {
-  /** Where the compiled helper is cached; a separate cache per helper protocol version.
-   * Set a nominal path in a writable cache; Jini inserts a Swift source hash directory. */
+  /** Nominal path for the compiled helper. Jini inserts a cache directory keyed by the
+   * Swift source hash so source changes select a new binary. */
   binaryPath: string;
   messages: MacTranscriberMessages;
   /** Basename prefix of each temporary WAV under `os.tmpdir()`, before a random UUID. */

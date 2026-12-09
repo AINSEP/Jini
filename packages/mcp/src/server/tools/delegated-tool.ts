@@ -34,12 +34,12 @@
  * {@link createExecuteReadonlyDelegatedToolTool} for the failure that motivated it.
  */
 import { delegatedResultMarker, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
-import { projectFailedBatch, isNonArrayRecord, isReadOnlyTool, type ExposedToolDescriptor } from '@jini-ai/core';
+import { isNonArrayRecord, isReadOnlyTool, type ExposedToolDescriptor } from '@jini-ai/core';
 import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { inspectCommand } from '../command-validation.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
-import { daemonCallOptions, readNormalizationNotes, requireString, setNormalizationNotes, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+import { appendNormalizationNotes, daemonCallOptions, projectMcpFailedBatch, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 import { resolveMcpToolName } from '../tool-arguments.js';
 
 /** Response shape `POST /api/delegated-tool-calls` (`packages/daemon/src/http/delegated-tools.ts`) returns. */
@@ -54,12 +54,13 @@ const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result
 /**
  * Unwraps a completed delegated call's `{executionId, status, output, ...}` envelope down to just
  * `output` when — and only when — `output` is itself an MCP content envelope (`{content: [...]}`).
- * Batches expose partial_failure/error and isError while retaining every item.
+ * Failed batches expose partial_failure/error and isError while retaining every item.
  * Every other shape (a non-completed status, a plain JSON `output` like a string or a list, no
  * `output` at all) is returned byte-identical to `result` — this is an additive unwrap, not a new
  * general response shape, so the existing "surfaces the result envelope unchanged" contract for an
  * ordinary tool call is untouched.
- * Carry daemon repairs on the unwrapped envelope so the MCP edge can render them once.
+ * Carry repairs from the daemon envelope on a private symbol for the MCP edge. Host output
+ * metadata is never a source of repairs.
  *
  * Why unwrap at all: `../tool-protocol.js`'s `okResult()` only recognizes an already-well-formed
  * content envelope AT THE TOP LEVEL of what a handler returns. Left wrapped inside
@@ -73,17 +74,16 @@ const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result
 function unwrapMcpContentEnvelope(result: unknown): unknown {
   const checked = { value: result };
   if (!isNonArrayRecord(checked)) return result;
-  const record = checked.value;
-  const output = setNormalizationNotes(record['output'], []);
-  const notes = readNormalizationNotes(record['normalizationNotes']);
-  const failure = projectFailedBatch({ output });
+  const { output, normalizationNotes, ...record } = checked.value;
+  const notes = readNormalizationNotes(normalizationNotes);
+  const failure = projectMcpFailedBatch(output);
   if (failure) return failure.imageContent
-    ? setNormalizationNotes({ ...failure.fields, batch: true, content: failure.imageContent }, notes)
-    : { ...record, output, ...failure.fields };
+    ? appendNormalizationNotes({ ...failure.fields, batch: true, content: failure.imageContent }, notes)
+    : appendNormalizationNotes({ ...record, output: failure.evidence, ...failure.fields }, notes);
   if (record['status'] !== 'completed') return result;
   const content = { value: output };
   if (!isNonArrayRecord(content) || !Array.isArray(content.value['content'])) return result;
-  return setNormalizationNotes(content.value, notes);
+  return appendNormalizationNotes(content.value, notes);
 }
 
 /**
@@ -283,6 +283,7 @@ function delegatedGatewayResult(
   const checked = { value: output };
   if (!delegatedResultMarkers || !isNonArrayRecord(checked) || !Array.isArray(checked.value.content)
     || (checked.value.batch === true && (checked.value.status === 'partial_failure' || checked.value.status === 'error'))) return output;
+  // Spreading the envelope keeps the private repair notes alongside the new marker.
   return { ...checked.value, content: [delegatedResultMarker({ toolUseId }), ...checked.value.content] };
 }
 

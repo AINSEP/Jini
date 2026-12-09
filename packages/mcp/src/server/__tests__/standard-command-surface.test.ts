@@ -24,6 +24,17 @@ function textOf(result: { content: unknown }): string {
   return blocks[0]!.text;
 }
 
+it.each(['static', 'live'])('rejects read_tool_result in the initial %s snapshot when paging is configured', source => {
+  const commands = [{ ...open, id: 'read_tool_result' }];
+  const host = { commands: source === 'static' ? commands : () => ({ revision: 1, commands }), dispatch: vi.fn() };
+  expect(() => mcp.createCommandSurface({ ...host, resultScope: () => 'caller' }))
+    .toThrow(new Error('Command read_tool_result is reserved for tool result paging.'));
+  const inline = mcp.createCommandSurface(host);
+  expect(() => inline.toolsFor({ context: undefined })).not.toThrow();
+  expect(() => inline.stdioFor({ context: undefined }))
+    .toThrow(new Error('Command read_tool_result is reserved for tool result paging.'));
+});
+
 it('scopes keyword search, describe, and execute without ever treating model arguments as caller context', async () => {
   const admit = vi.fn(({ toolId, context }: { toolId: string; context: Context }) => toolId !== secret.id || context.principal === 'owner');
   const dispatch = vi.fn((call: { command: unknown; context: Context; input: unknown }) => ({ opened: call.input }));
@@ -401,10 +412,13 @@ function callFreshBoundTools(surface: ReturnType<typeof mcp.createCommandSurface
 it('reads pages across fresh toolsFor bindings with the same resultScope only', async () => {
   const payload = 'x'.repeat(20_000);
   const call = callFreshBoundTools(mcp.createCommandSurface<Context>({ commands: [open], dispatch: () => payload,
-    resultScope: ({ principal }) => principal }));
+    resultScope: ({ principal }) => principal,
+    normalizeInput: ({ input }) => ({ input, notes: ['Repaired the story title'] }) }));
   const result = await call(mcp.scriptedCall(open.id, { title: 'A story' }), member.context);
   const resultId = textOf(result).match(/"resultId":"([^"]+)"/u)?.[1];
   expect(resultId).toEqual(expect.any(String));
+  expect(result.content.slice(1)).toEqual([{ type: 'text', text: 'normalized: Repaired the story title' }]);
+  expect(result._meta).toEqual({ 'jini/normalizationNotes': ['Repaired the story title'] });
   const read = { name: mcp.META_TOOLS.executeReadonly, input: { toolId: 'read_tool_result', input: { resultId, limit: 8 } } };
   expect(await call(read, owner.context)).toMatchObject({ isError: true });
   expect(textOf(await call(read, member.context))).toBe(

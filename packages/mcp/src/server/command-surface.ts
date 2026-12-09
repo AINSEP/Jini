@@ -1,10 +1,10 @@
 import { buildCommandRecovery } from '@jini-ai/core/tool-command-validation';
-import { commandInputIssue, commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError } from '@jini-ai/core';
+import { commandInputIssue, commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, ToolInputError } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
-import { buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, renderNormalizationNotes, setNormalizationNotes, type McpToolContext, type McpToolDef } from './tool-protocol.js';
+import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, projectMcpFailedBatch, renderNormalizationNotes, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 import { safeDiagnostic } from './daemon-client.js';
 import { createScopedToolCatalogTools } from './tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, type BoundCommandCall } from './tools/delegated-tool.js';
@@ -64,7 +64,7 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   const output = legacy && admission.context === undefined
     ? await (host.dispatch as (call: CommandDispatch<Ctx>) => unknown).call(host, dispatch as CommandDispatch<Ctx>)
     : await host.dispatch({ ...dispatch, ...admission }, admission.context);
-  return setNormalizationNotes(okResult({ payload: boundCommandResult(output) }), notes);
+  return appendNormalizationNotes(okResult({ payload: boundCommandResult(output) }), notes);
 }
 
 type ContextOptions<Ctx> = { readonly context: Ctx };
@@ -78,17 +78,23 @@ export function createCommandSurface<Ctx = undefined>(host: CommandSurfaceHost<C
 /** Internal schema port used by the optional Zod entry. */
 export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx>, schema: CommandSchema, parseInput?: CommandInputParser) {
   const legacy = host.catalog !== undefined && isStaticSource(host.commands) && host.commands.length > 0 && !host.commands.some(isStructuralCommand);
-  const snapshot = commandSnapshots(host.commands, schema, reportUnavailableCommand);
+  const snapshots = (reservedId?: string) => commandSnapshots(host.commands, schema, reportUnavailableCommand, reservedId);
   // A private symbol carries middleware context through the MCP handler without adding a model field.
   const contextKey: unique symbol = Symbol('command surface context');
   const boundScopeKey: unique symbol = Symbol('command surface bound paging scope');
   type HostContext = McpToolContext & { [contextKey]?: Ctx; [boundScopeKey]?: object | undefined };
   const contextOf = (ctx: HostContext) => ctx[contextKey] as Ctx;
   const observer = commandObserver(host.observe, contextOf);
-  const scopeOf = (ctx: McpToolContext) => createCommandScope({ snapshot: snapshot(), host, context: contextOf(ctx), signal: ctx.signal, legacy });
   const pages = createToolResultPages({}, {
     scopeOf: (ctx: HostContext) => host.resultScope?.(contextOf(ctx)) ?? ctx[boundScopeKey],
     delegated: true,
+  });
+  const snapshot = snapshots(host.resultScope === undefined ? undefined : pages.tool.name);
+  let pagedSnapshot = host.resultScope === undefined ? undefined : snapshot;
+  const pagingSnapshot = () => pagedSnapshot ??= snapshots(pages.tool.name);
+  const scopeOf = (ctx: HostContext) => createCommandScope({
+    snapshot: (ctx[boundScopeKey] === undefined ? snapshot : pagingSnapshot())(),
+    host, context: contextOf(ctx), signal: ctx.signal, legacy,
   });
   const pageTools = buildToolIndex({ tools: [pages.tool] });
   const options = { dispatch: async (call: BoundCommandCall, ctx: HostContext) => {
@@ -119,6 +125,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     (ctx: McpToolContext): HostContext => ({ ...ctx, [contextKey]: context, [boundScopeKey]: scope });
   const toolsFor = (caller: ContextOptions<Ctx>) => tools.map(tool => bindContext(tool, bindCaller(caller)));
   const stdioFor = (caller: ContextOptions<Ctx>) => {
+    pagingSnapshot()();
     const bind = bindCaller(caller, {});
     return { tools: tools.map(tool => bindContext(tool, bind)),
       ...(observer === undefined ? {} : { observeUnknownCall: bindObserver(observer, bind) }) };
@@ -158,17 +165,19 @@ function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolea
   return { ...tool, description, inputSchema: { ...tool.inputSchema, properties } };
 }
 
-function boundCommandResult(hostOutput: unknown): unknown {
-  const output = setNormalizationNotes(hostOutput, []);
-  const failed = projectFailedBatch({ output });
+function boundCommandResult(output: unknown): unknown {
+  const failed = projectMcpFailedBatch(output);
   if (!failed) return output;
-  return { ...failed.fields, content: failed.imageContent ?? [{ type: 'text', text: JSON.stringify(failed.output) }] };
+  return appendNormalizationNotes({
+    ...failed.fields, content: failed.imageContent ?? [{ type: 'text', text: JSON.stringify(failed.output) }],
+  }, normalizationNotesFor(output));
 }
 
-function providerResult({ content, isError, structuredContent, _meta }: CallToolResult): {
+function providerResult(result: CallToolResult): {
   content: string | ToolResultContentBlock[]; isError?: boolean; structuredContent?: Record<string, unknown>; notes?: readonly string[];
 } {
-  const notes = normalizationNotesFor(_meta);
+  const { content, isError, structuredContent } = result;
+  const notes = normalizationNotesFor(result);
   const blocks = content.filter(block => block.type === 'text' || block.type === 'image');
   return { content: providerContent(blocks), ...(notes.length ? { notes } : {}),
     ...(isError === undefined ? {} : { isError }), ...(structuredContent === undefined ? {} : { structuredContent }) };

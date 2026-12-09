@@ -99,17 +99,19 @@ need only the bound tool definitions. For BYOK or a provider loop, pass `surface
 handles stateless Streamable HTTP per POST and does not authenticate users. Its `resolveContext`
 may return an app-generated `Response` to deny or challenge the request before MCP runs.
 For a native Node HTTP mount, use `createServer(createNodeMcpHttpHandler(handler))` with the Fetch handler.
+Routing and authentication must not trust the host portion of `request.url` in the Node adapter because it comes from the client's `Host` header.
 
 Oversized delegated text and structured results are saved within a `stdioFor` binding, or when
 the host provides `resultScope(context)` with a stable key for the authenticated caller and run.
 Use that key to read pages across requests, including when calling `toolsFor` per request.
 Without a paging scope, results stay inline. Follow the returned result ID with
 `execute_readonly_delegated_tool`, setting `toolId` to `read_tool_result`, until `nextOffset` is null.
+When paging is enabled, `read_tool_result` is reserved and cannot be registered as a host command.
 Pages are private to their scope. The cache evicts the least recently used scope when it fills.
 
 Build the surface once. For live commands pass `{ revision: () => revision, list: () => commands }`
 or `() => ({ revision, commands })`. Increment or replace the revision after registration changes.
-Jini compiles the schemas and builds the memory index once per revision, not per call. It evaluates
+Jini caches the compiled schemas and memory index by revision, not per call. It evaluates
 `admit` with the out-of-band context so hidden commands are absent from search and indistinguishable
 from unknown commands in describe and execute. `admit` checks command-level visibility. Keep
 input-dependent authorization inside `dispatch`, where the input has already been validated.
