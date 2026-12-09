@@ -2072,6 +2072,14 @@
     {
       "id": "514e13319f81",
       "reason": "Batch item classification no longer formats notes — it retains the existing array as metadata in constant time. The comment about preserving error payloads and notes remains on batchItemResult."
+    },
+    {
+      "id": "5a4b0f58f885",
+      "reason": "Stale since 0.7.12: the native binding keys the helper cache by the Swift source hash, so manual cache removal after a source edit is no longer needed (Opus review of 4030f40a5, note 5)."
+    },
+    {
+      "id": "3c054e979e01",
+      "reason": "Stale since 0.7.12: the source-hash directory replaces host-side per-protocol-version caches (Opus review of 4030f40a5, note 5)."
     }
   ]
 }
