@@ -23,7 +23,7 @@
  * package has no business knowing a host's tables.
  */
 import type { SqliteClient, OpenSqliteConnectionOptions } from '@jini-ai/core/contracts/storage';
-import { openNodeSqlite, type NodeSqliteConnection } from './node-sqlite.js';
+import { loadNodeSqlite, wrapNodeSqlite, type NodeSqliteConnection } from './node-sqlite.js';
 
 /**
  * Applied when a caller passes no `pragmas`.
@@ -43,9 +43,9 @@ import { openNodeSqlite, type NodeSqliteConnection } from './node-sqlite.js';
  *   transiently hold a write lock; retrying inside the driver beats surfacing SQLITE_BUSY to a
  *   request handler with no better recourse than to retry anyway.
  *
- * Consequence worth knowing when writing tests: neither `foreign_keys` nor `busy_timeout` can tell
- * you whether this list ran, because both read the same value if it did not. `journal_mode` on a
- * file-backed database is the only usable probe.
+ * Consequence worth knowing when writing tests: with better-sqlite3, neither `foreign_keys` nor
+ * `busy_timeout` can tell you whether this list ran, because both read the same value if it did
+ * not. `journal_mode` on a file-backed database is the only usable probe on that driver.
  */
 export const DEFAULT_PRAGMAS: readonly string[] = [
   'journal_mode = WAL',
@@ -78,14 +78,16 @@ export function openSqliteConnection(
   required: { readonly filePath: string; readonly open?: OpenSqliteConnectionOptions["open"] },
   options: ConnectionOptions = {},
 ): SqliteClient | NodeSqliteConnection {
-  options.recover?.({ filePath: required.filePath }, {});
-
+  const { filePath } = required;
   if (required.open !== undefined) {
-    const connection = required.open({ filePath: required.filePath }, {});
+    options.recover?.({ filePath }, {});
+    const connection = required.open({ filePath }, {});
     return configure(connection, options, (pragma) => connection.pragma(pragma));
   }
 
-  const connection = openNodeSqlite(required.filePath);
+  const Database = loadNodeSqlite();
+  options.recover?.({ filePath }, {});
+  const connection = wrapNodeSqlite(new Database(filePath), filePath);
   return configure(connection, options, (pragma) => connection.exec(`PRAGMA ${pragma}`));
 }
 

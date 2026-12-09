@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalizeToolInputKeys, normalizeToolInput, withNormalizationNotes } from '../tool-input-normalization.js';
+import { canonicalizeToolInputKeys, normalizeToolInput } from '../tool-input-normalization.js';
 import { withBatchInput } from '../batch-tool-inputs.js';
 import { authorizeToolInvocation } from '../tool-registry.js';
 import type { ToolRegistration } from '../tool-registry.js';
@@ -54,7 +54,6 @@ describe('declared property aliases', () => {
     const input = { [key]: 'private-filter' };
     const result = await normalizeToolInput({ input, registration: definition });
     expect(result).toEqual({ input: { contains: 'private-filter' }, notes: [`${key}→contains`] });
-    expect(withNormalizationNotes({ output: { entries: [] }, notes: result.notes })).toEqual({ entries: [], normalizationNotes: [`${key}→contains`] });
     expect(input).toEqual({ [key]: 'private-filter' });
   });
 
@@ -119,8 +118,8 @@ describe('declared property aliases', () => {
     });
     expect(seen).toEqual([{ contains: 'item' }, { contains: 'shared' }]);
     expect(output).toMatchObject({ succeeded: 2, failed: 0, results: [
-      { ok: true, result: { contains: 'item', normalizationNotes: ['search→contains', 'query→contains', 'search→contains'] } },
-      { ok: true, result: { contains: 'shared', normalizationNotes: ['search→contains', 'query→contains'] } },
+      { ok: true, result: { contains: 'item' }, notes: ['search→contains', 'query→contains', 'search→contains'] },
+      { ok: true, result: { contains: 'shared' }, notes: ['search→contains', 'query→contains'] },
     ] });
   });
 });
@@ -319,7 +318,7 @@ describe('schema-guided tool input normalization', () => {
       },
     });
     expect(seen).toEqual([{ entityId: 'private-target' }]);
-    expect(output).toMatchObject({ succeeded: 1, failed: 0, results: [{ ok: true, result: { removed: true, normalizationNotes: ['id→entityId'] } }] });
+    expect(output).toMatchObject({ succeeded: 1, failed: 0, results: [{ ok: true, result: { removed: true }, notes: ['id→entityId'] }] });
   });
 
   it('refuses unknown fields even in an empty closed schema before a guard can lose them', async () => {
@@ -336,13 +335,6 @@ describe('schema-guided tool input normalization', () => {
 
   it('requires one input object for object tools', async () => {
     for (const input of [null, [], '3']) await expect(normalize(input)).rejects.toThrow('send one input object');
-  });
-
-  it('appends notes to MCP text without removing human surfaces', () => {
-    const content = [{ type: 'resource', resource: { uri: 'ui://private' } }];
-    const output = withNormalizationNotes({ output: { content }, notes: ['region→handle'] });
-    expect(output).toEqual({ content: [...content, { type: 'text', text: 'normalized: region→handle' }], normalizationNotes: ['region→handle'] });
-    expect(withNormalizationNotes({ output: 'ok', notes: ['region→handle'] })).toBe('ok\nnormalized: region→handle');
   });
 });
 

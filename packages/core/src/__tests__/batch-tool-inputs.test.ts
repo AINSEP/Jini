@@ -161,7 +161,44 @@ describe('withBatchInput item mode', () => {
       batch: true, outcome: 'completed', total: 2, succeeded: 2, failed: 0,
       results: [
         { index: 0, ok: true, result: { echoed: { path: 'shared', count: 1 } } },
-        { index: 1, ok: true, result: { echoed: { path: 'own', count: 7 }, normalizationNotes: ['count: string→integer'] } },
+        { index: 1, ok: true, result: { echoed: { path: 'own', count: 7 } }, notes: ['count: string→integer'] },
+      ],
+    });
+  });
+
+  it('keeps the exact item payload and omits notes when nothing was repaired', async () => {
+    const payload = { a: 1 };
+    const invokeTool = vi.fn<Invoke>(async () => payload);
+    const wrapped = withBatchInput({ registration: registrationWith(), tool: { toolId: 'edit' } });
+    const output = await wrapped.handler(context({ items: [{ path: 'a' }] }), { invokeTool }) as { results: { result: unknown }[] };
+    expect(output.results).toEqual([{ index: 0, ok: true, result: payload }]);
+    expect(output.results[0]?.result).toBe(payload);
+  });
+
+  it.each([
+    { title: 'host object fields', payload: { a: 1, content: 'text', normalizationNotes: ['host data'] } },
+    { title: 'number', payload: 5 },
+    { title: 'string', payload: 'ok' },
+    { title: 'resource block', payload: { content: [{ type: 'resource', resource: { uri: 'ui://private' } }] } },
+  ])('keeps $title unchanged and reports repairs beside the result', async ({ payload }) => {
+    const invokeTool = vi.fn<Invoke>(async () => payload);
+    const wrapped = withBatchInput({ registration: registrationWith(), tool: { toolId: 'edit' } });
+    const output = await wrapped.handler(context({ items: [{ path: 'a', count: '7' }] }), { invokeTool });
+    expect((output as { results: unknown[] }).results).toEqual([
+      { index: 0, ok: true, result: payload, notes: ['count: string→integer'] },
+    ]);
+  });
+
+  it('keeps thrown and returned batch errors unchanged and reports repairs beside both', async () => {
+    const refusal = { isError: true, error: 'Already edited', detail: 'Check the latest version' };
+    const invokeTool = vi.fn<Invoke>().mockRejectedValueOnce(new ToolInputError({ message: 'Locked' })).mockResolvedValueOnce(refusal);
+    const wrapped = withBatchInput({ registration: registrationWith(), tool: { toolId: 'edit' } });
+    const output = await wrapped.handler(context({ items: [{ path: 'a', count: '7' }, { path: 'b', count: '8' }] }), { invokeTool });
+    expect(output).toEqual({
+      batch: true, outcome: 'error', isError: true, total: 2, succeeded: 0, failed: 2,
+      results: [
+        { index: 0, ok: false, error: 'Locked', notes: ['count: string→integer'] },
+        { index: 1, ok: false, error: 'Already edited', result: refusal, notes: ['count: string→integer'] },
       ],
     });
   });
@@ -239,7 +276,7 @@ describe('withBatchInput item mode', () => {
     const invokeTool: Invoke = async () => { throw new Error('denied'); };
     const wrapped = withBatchInput({ registration: registrationWith(), tool: { toolId: 'edit' } });
     const result = await wrapped.handler(context({ items: [{ path: 'a', count: '2' }] }), { invokeTool });
-    expect(result).toMatchObject({ results: [{ index: 0, ok: false, error: 'denied\nnormalized: count: string→integer' }] });
+    expect(result).toMatchObject({ results: [{ index: 0, ok: false, error: 'denied', notes: ['count: string→integer'] }] });
   });
 
   it('fails every item when the executor supplied no gated invocation port', async () => {

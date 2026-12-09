@@ -60,6 +60,8 @@ export function redactJsonSecrets({ input }: { input: JsonValue }, options: Secr
 }
 
 const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;
+const AUTHORIZATION_SETTINGS = new Set(['permission']);
+const COOKIE_SETTINGS = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
 
 function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean): JsonValue {
   if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : redactSecrets({ input }, options);
@@ -81,9 +83,16 @@ function redactJsonObject(input: Record<string, JsonValue>, options: SecretRedac
 }
 
 function isLabeledValue(key: string, value: JsonValue, options: SecretRedactionOptions): boolean {
+  return options.policy !== 'exact-only' && STRUCTURED_SECRET_FIELD_RE.test(key) && !isCredentialSettings(key, value);
+}
+
+function isCredentialSettings(key: string, value: JsonValue): boolean {
   // Authorization descriptors and cookie consent settings use these same labels for records.
-  if (value !== null && typeof value === 'object' && !Array.isArray(value) && /^(?:authorization|cookie)$/i.test(key)) return false;
-  return options.policy !== 'exact-only' && STRUCTURED_SECRET_FIELD_RE.test(key);
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const label = key.toLowerCase();
+  const allowed = label === 'authorization' ? AUTHORIZATION_SETTINGS : label === 'cookie' ? COOKIE_SETTINGS : undefined;
+  return allowed !== undefined && Object.entries(value).every(([name, setting]) =>
+    allowed.has(name) && (setting === null || typeof setting !== 'object'));
 }
 
 function uniqueMaskedKey(key: string, input: Record<string, JsonValue>, entries: ReadonlyMap<string, JsonValue>, suffixes: Map<string, number>): string {

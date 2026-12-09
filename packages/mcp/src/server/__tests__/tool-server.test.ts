@@ -772,5 +772,5 @@ it('discards pages produced by a transport that fails during startup and preserv
   await expect(host.run({ transport: new FakeTransport() })).rejects.toBe(startError);
   const page = await call('read_tool_result', { resultId });
   expect(page).toMatchObject({ isError: true });
-  expect(JSON.stringify(page)).toContain('Repeat the original tool call with a narrower query');
+  expect(JSON.stringify(page)).toContain('Do not repeat a write. Use a narrower read-only command.');
 });

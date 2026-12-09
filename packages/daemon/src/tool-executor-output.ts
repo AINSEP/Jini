@@ -1,11 +1,9 @@
-import { redactSecrets } from '@jini-ai/core';
+import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
 import type { CreateToolExecutorOptions } from './tool-executor-types.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ToolExecutionErrorKind, ToolOutputValidation } from './tool-executor-types.js';
-import { withNormalizationNotes, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
-
 
 /**
  * Enforces `maxOutputBytes` in BYTES, which is what the option is named for.
@@ -114,7 +112,7 @@ function legacyFailureResult(
 ): { result: ToolExecutionResult; auditDetail: string } {
   const detail = err instanceof Error ? err.message : String(err);
   const text = redact ? redactSecrets({ input: detail }) : detail;
-  const auditDetail = withNormalizationNotes({ output: text, notes: normalizationNotes }) as string;
+  const auditDetail = normalizationNotes.length ? `${text}\nnormalized: ${normalizationNotes.join('; ')}` : text;
   const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
   return { auditDetail, result: { executionId, status: 'failed', error, errorKind, ...(normalizationNotes.length ? { normalizationNotes } : {}) } };
 }
@@ -156,9 +154,9 @@ export function createExecutionSettleOutput(
   { outputValidation }: { outputValidation?: ToolOutputValidation | undefined } = {},
 ) {
   /**
-   * Turns a resolved handler output into the terminal result: `completed` with the (guidance-
-   * annotated, normalization-noted, truncated) output, or the terminal state the call already
-   * reached when the handler resolved after it.
+   * Turns a resolved handler output into the terminal result: `completed` with the guidance-
+   * annotated, truncated output and separate normalization notes, or the terminal state the call
+   * already reached when the handler resolved after it.
    */
   function settleOutput(
     { executionId, rawOutput, descriptor, timedOut, aborted }: { executionId: string; rawOutput: unknown; descriptor: ToolDescriptor; timedOut: boolean; aborted: boolean },
@@ -175,11 +173,11 @@ export function createExecutionSettleOutput(
       return terminal({ executionId, status: timedOut ? 'timed-out' : 'cancelled' });
     }
     // Bad tool output is a server contract problem, not bad caller input.
-    // The RAW value is checked, before guidance, notes or truncation decorate it.
+    // The RAW value is checked, before guidance or truncation decorate it. Notes stay separate.
     if (!acceptsDeclaredOutput({ descriptor, rawOutput }, { validation: outputValidation })) {
       return failureResult({ executionId, err: new Error(UNEXPECTED_RESULT), timedOut, aborted }, { guidance, normalizationNotes });
     }
-    const { output, truncated } = truncateOutput(withNormalizationNotes({ output: attachToolGuidance({ output: rawOutput, guidance }), notes: normalizationNotes }), descriptor.maxOutputBytes);
+    const { output, truncated } = truncateOutput(attachToolGuidance({ output: rawOutput, guidance }), descriptor.maxOutputBytes);
     appendEvent(executionId, 'completed');
     return { executionId, status: 'completed', output, truncated, ...(normalizationNotes.length ? { normalizationNotes } : {}) };
   }

@@ -12,6 +12,10 @@ export function expectAuthoredExamples(descriptors, ids) {
     expect(descriptor?.inputExample, `${id} must publish an authored example`).toBeDefined();
     expect(descriptor?.inputSchema, `${id} must publish its input schema`).toBeDefined();
     const checked = inspectCommand({ ...descriptor, id }, { generateExample: false });
-    expect('reason' in checked ? checked.reason : undefined, id).toBeUndefined();
+    if ('reason' in checked) throw new Error(checked.reason);
+    const example = descriptor.inputExample;
+    const roundTripped = JSON.parse(JSON.stringify(example));
+    expect(roundTripped, `${id} must preserve its authored example through JSON`).toStrictEqual(example);
+    expect(checked.command.validate(roundTripped), id).toEqual([]);
   }
 }

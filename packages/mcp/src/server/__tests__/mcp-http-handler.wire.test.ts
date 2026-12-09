@@ -246,12 +246,14 @@ it('records native Node failures through the supplied reporter', async () => {
   expect(end).toHaveBeenCalledExactlyOnceWith(`The tool server could not handle this connection. (error ${errorId})`);
 });
 
-it('does not record or log a Node failure after the response is destroyed', async () => {
+it('does not record or log an actual client abort after the response is destroyed', async () => {
   const req = new IncomingMessage(new Socket());
   const res = new ServerResponse(req);
-  const handler = vi.fn(() => {
+  const handler = vi.fn((request: Request) => {
     res.destroy();
-    throw new Error('client disconnected mid-request');
+    res.emit('close');
+    request.signal.throwIfAborted();
+    return new Response();
   });
   const record = vi.fn(() => ({ errorId: 'ERR-0011-2233-4455-6677' }));
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -265,6 +267,27 @@ it('does not record or log a Node failure after the response is destroyed', asyn
   } finally {
     warn.mockRestore();
   }
+});
+
+it('records a real handler error raised after a client disconnect without writing to the response', async () => {
+  const req = new IncomingMessage(new Socket());
+  const res = new ServerResponse(req);
+  const end = vi.spyOn(res, 'end');
+  const error = new Error('private handler bug');
+  const record = vi.fn(() => ({ errorId: 'ERR-0011-2233-4455-6677' }));
+  const listener = createNodeMcpHttpHandler(async request => {
+    await new Promise<void>(resolve => request.signal.addEventListener('abort', () => resolve(), { once: true }));
+    throw error;
+  }, { reporter: { record } });
+  const handling = listener(req, res);
+  res.destroy();
+  res.emit('close');
+  await handling;
+  expect(record).toHaveBeenCalledExactlyOnceWith({
+    error, step: 'Handle MCP Node HTTP connection', operation: 'mcp.http.node',
+  });
+  expect(res.headersSent).toBe(false);
+  expect(end).not.toHaveBeenCalled();
 });
 
 it('pages a large reply through the same four tools, only in its authenticated scope', async () => {

@@ -460,6 +460,27 @@ it('preserves authorization permissions and cookie consent settings without unma
   });
 });
 
+it('masks Basic credentials in an authorization object without revealing unlabeled fields', () => {
+  const input = { authorization: { scheme: 'Basic', credentials: 'dXNlcjpwYXNz' } };
+  expect(redactJsonSecrets({ input })).toEqual({
+    authorization: { scheme: '[REDACTED:labeled_secret]', credentials: '[REDACTED:labeled_secret]' },
+  });
+});
+
+it('masks a cookie sid even when the object also contains allowed settings keys', () => {
+  const input = { cookie: { name: 'session', sid: 's%3Aabc.def' } };
+  expect(redactJsonSecrets({ input })).toEqual({
+    cookie: { name: '[REDACTED:labeled_secret]', sid: '[REDACTED:labeled_secret]' },
+  });
+});
+
+it('does not exempt credentials nested under an allowlisted settings key', () => {
+  const input = { cookie: { path: { sid: 's%3Aabc.def' } } };
+  expect(redactJsonSecrets({ input })).toEqual({
+    cookie: { path: { sid: '[REDACTED:labeled_secret]' } },
+  });
+});
+
 it('redacts exact secrets in JSON object keys under either policy', () => {
   const secret = 'known-private-value';
   const input = { nested: { [secret]: true, unrelated: false } };

@@ -1,4 +1,7 @@
 import Database from 'better-sqlite3';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { NodeSqliteUnavailableError, openSqliteConnection } from '../../sqlite/index.js';
 
@@ -85,6 +88,44 @@ describe.each(adapters)('$name opener conformance', ({ open }) => {
       expect(() => db.exec('SELECT 1')).toThrow();
     },
   );
+});
+
+function withNewDatabaseFile(use: (path: string) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), 'jini-sqlite-'));
+  try { use(join(dir, 'test.sqlite')); }
+  finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+it('applies default WAL, busy timeout and foreign key pragmas on the Node file opener', () => {
+  withNewDatabaseFile(filePath => {
+    const db = openSqliteConnection({ filePath });
+    try {
+      expect(db.prepare('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' });
+      expect(db.prepare('PRAGMA busy_timeout').get()).toEqual({ timeout: 5000 });
+      expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
+    } finally { db.close(); }
+  });
+});
+
+it('runs recovery exactly once before Node creates the database file', () => {
+  withNewDatabaseFile(filePath => {
+    const recover = vi.fn(() => { expect(existsSync(filePath)).toBe(false); });
+    const db = openSqliteConnection({ filePath }, { recover });
+    try {
+      expect(recover).toHaveBeenCalledExactlyOnceWith({ filePath }, {});
+      expect(existsSync(filePath)).toBe(true);
+    } finally { db.close(); }
+  });
+});
+
+it('does not run recovery when the builtin is unavailable and tells the host how to proceed', () => {
+  const probe = vi.spyOn(process, 'getBuiltinModule').mockReturnValue(undefined);
+  onTestFinished(() => { probe.mockRestore(); });
+  const recover = vi.fn();
+  const open = () => openSqliteConnection({ filePath }, { recover });
+  expect(open).toThrow(NodeSqliteUnavailableError);
+  expect(open).toThrow(`SQLite could not start. Node ${process.versions.node} has no built-in node:sqlite. Use Node 22.13 or later, or pass an open function for a driver such as better-sqlite3.`);
+  expect(recover).not.toHaveBeenCalled();
 });
 
 it('classifies an unavailable builtin and never probes it for an injected opener', () => {

@@ -147,9 +147,14 @@ function nodeRequest(req: IncomingMessage, signal: AbortSignal): Request {
   return new Request(origin + (path.startsWith('/') ? path : `/${path}`), init);
 }
 
-function handleNodeFailure(res: ServerResponse, error: unknown, reporter: HttpReporter | undefined): void {
-  if (res.destroyed) return;
+function isClientAbort(error: unknown, signal: AbortSignal): boolean {
+  return signal.aborted && (error === signal.reason || (error instanceof Error && error.name === 'AbortError'));
+}
+
+function handleNodeFailure(res: ServerResponse, error: unknown, reporter: HttpReporter | undefined, signal: AbortSignal): void {
+  if (isClientAbort(error, signal)) return;
   const reference = incidentReference({ error, failure: failures.node, reporter });
+  if (res.destroyed) return;
   if (res.headersSent) { res.destroy(); return; }
   res.writeHead(500, { 'Cache-Control': 'no-store' });
   res.end(formatIncidentCopy({ message: failures.node.message, reference }));
@@ -171,9 +176,9 @@ export function createNodeMcpHttpHandler(handler: (request: Request) => Response
       const cookies = response.headers.getSetCookie();
       if (cookies.length > 0) res.setHeader('set-cookie', cookies);
       if (response.body === null) res.end();
-      else await pipeline(Readable.fromWeb(response.body as NodeReadableStream), res);
+      else await pipeline(Readable.fromWeb(response.body as NodeReadableStream), res, { signal: abort.signal });
     } catch (error) {
-      handleNodeFailure(res, error, reporter);
+      handleNodeFailure(res, error, reporter, abort.signal);
     } finally {
       res.off('close', close);
     }

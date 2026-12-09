@@ -111,7 +111,8 @@ describe('ToolExecutor normalization gate', () => {
     expect(authorize.mock.calls[0]![0].input).toEqual({ expectedVersion: 3, enabled: true });
     expect(confirm.mock.calls[0]![0].input).toEqual({ expectedVersion: 3, enabled: true });
     expect(handler.mock.calls[0]![0].input).toEqual({ expectedVersion: 3, enabled: true });
-    expect(result.output).toMatchObject({ written: true, normalizationNotes: expect.arrayContaining(['expectedVersoin→expectedVersion']) });
+    expect(result.output).toEqual({ written: true });
+    expect(result.normalizationNotes).toEqual(['expectedVersoin→expectedVersion', 'expectedVersion: string→integer', 'enabled: string→boolean']);
     expect(executor.getAuditRecord({ executionId: result.executionId })!.events.find(event => event.phase === 'authorized')!.detail).toContain('normalized:');
   });
 

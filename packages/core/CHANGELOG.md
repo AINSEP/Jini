@@ -1,7 +1,8 @@
 ## Unreleased
 
 - Generate command examples using shared property types and constraints across JSON Schema composition arms.
-- Redact string values and exact secrets in JSON keys, and mask whole values under credential labels.
+- Redact string values and exact secrets in JSON keys. Under credential labels, preserve structure and mask non-empty strings and numbers, except in recognized authorization and cookie settings.
+- **Behavior change.** Batch items report input repair notes in an optional `notes` field beside their unchanged result or error.
 
 - Add optional post-render selection acknowledgement and host operation identity to shared page and tool contracts.
 

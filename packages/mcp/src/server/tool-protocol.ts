@@ -232,10 +232,28 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   return { content: text === undefined ? [] : [{ type: 'text', text }], ...(isError ? { isError: true } : {}) };
 }
 
+type ResultTextBlock = Extract<CallToolResult['content'][number], { type: 'text' }>;
+// Tag only blocks created here. Host text can legitimately start with "normalized:".
+const repairNotes = Symbol('tool input repair notes');
+
+export function normalizationNotesFor(block: ResultTextBlock): readonly string[] | undefined {
+  return (block as ResultTextBlock & { [repairNotes]?: readonly string[] })[repairNotes];
+}
+
+function tagRepairNotes(block: ResultTextBlock, notes: readonly string[]): ResultTextBlock {
+  return Object.defineProperty(block, repairNotes, { value: notes });
+}
+
+export function replaceResultText(block: ResultTextBlock, text: string): ResultTextBlock {
+  const updated = { ...block, text };
+  const notes = normalizationNotesFor(block);
+  return notes === undefined ? updated : tagRepairNotes(updated, notes);
+}
+
 /** Argument repairs are MCP metadata, never part of the host's payload. */
 export function appendNormalizationNotes(result: CallToolResult, notes: readonly string[]): CallToolResult {
   if (!notes.length) return result;
-  return { ...result, content: [...result.content, { type: 'text', text: `normalized: ${notes.join('; ')}` }] };
+  return { ...result, content: [...result.content, tagRepairNotes({ type: 'text', text: `normalized: ${notes.join('; ')}` }, notes)] };
 }
 
 /** Wraps a tool failure as an MCP `isError` result. */

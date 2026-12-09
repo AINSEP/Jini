@@ -324,6 +324,38 @@ it.each([
   ] });
 });
 
+it('returns provider repair notes separately without changing parseable JSON payload text', async () => {
+  const payload = { title: 'A story', normalizationNotes: ['host-owned data'] };
+  const notes = ['Renamed legacySubject to title', 'Kept title casing'];
+  const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => payload,
+    normalizeInput: () => ({ input: { title: payload.title }, notes }) });
+  const result = await surface.executeTool(mcp.scriptedCall(open.id, { legacySubject: payload.title }));
+  expect(result).toEqual({ content: JSON.stringify(payload), notes });
+  expect(JSON.parse(result.content as string)).toEqual(payload);
+});
+
+it('does not mistake host text beginning with normalized for generated repair notes', async () => {
+  const content = [{ type: 'text' as const, text: 'normalized: the host output' },
+    { type: 'image' as const, mimeType: 'image/png', data: 'aGVsbG8=' }];
+  const notes = ['Renamed legacySubject to title'];
+  const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => ({ content }),
+    normalizeInput: () => ({ input: { title: 'A story' }, notes }) });
+  const request = mcp.scriptedCall(open.id, { legacySubject: 'A story' });
+  expect(await surface.executeTool(request)).toEqual({ content, notes });
+  expect(await surface.call(request)).toEqual({ content: [...content, { type: 'text', text: `normalized: ${notes[0]}` }] });
+});
+
+it('keeps provider notes separate even when the wire note block is paged', async () => {
+  const payload = { title: 'A story' };
+  const notes = ['r'.repeat(13_000)];
+  const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => payload,
+    resultScope: () => 'caller', normalizeInput: () => ({ input: payload, notes }) });
+  const request = mcp.scriptedCall(open.id, { legacySubject: payload.title });
+  const wire = await surface.call(request);
+  expect(wire.content[1]).toMatchObject({ type: 'text', text: expect.stringContaining('Read it with') });
+  expect(await surface.executeTool(request)).toEqual({ content: JSON.stringify(payload), notes });
+});
+
 function callFreshBoundTools(surface: ReturnType<typeof mcp.createCommandSurface<Context>>) {
   return ({ name, input }: { name: string; input: Record<string, unknown> }, caller: Context) => handleToolCall({
     name, tools: buildToolIndex({ tools: surface.toolsFor({ context: { ...caller } }) }),
@@ -342,6 +374,20 @@ it('reads pages across fresh toolsFor bindings with the same resultScope only', 
   expect(await call(read, owner.context)).toMatchObject({ isError: true });
   expect(textOf(await call(read, member.context))).toBe(
     `${JSON.stringify({ resultId, offset: 0, nextOffset: 8, totalChars: payload.length })}\n${payload.slice(0, 8)}`);
+});
+
+it('does not instruct callers to repeat a write when its saved result is unavailable', async () => {
+  const dispatch = vi.fn(() => 'w'.repeat(20_000));
+  const surface = mcp.createCommandSurface<Context>({ commands: [write], dispatch, resultScope: context => context.principal });
+  const result = await surface.call(mcp.scriptedCall(write.id, { title: 'A story' }), owner);
+  const resultId = textOf(result).match(/"resultId":"([^"]+)"/u)?.[1];
+  expect(resultId).toEqual(expect.any(String));
+  const unavailable = await surface.call({
+    name: mcp.META_TOOLS.executeReadonly, input: { toolId: 'read_tool_result', input: { resultId } },
+  }, member);
+  expect(unavailable.isError).toBe(true);
+  expect(textOf(unavailable)).toContain('Do not repeat a write. Use a narrower read-only command.');
+  expect(dispatch).toHaveBeenCalledTimes(1);
 });
 
 it('returns oversized results inline from fresh toolsFor bindings without a resultScope', async () => {

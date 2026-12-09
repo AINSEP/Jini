@@ -4,7 +4,7 @@ import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
-import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, okResult, type McpToolContext, type McpToolDef } from './tool-protocol.js';
+import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 import { safeDiagnostic } from './daemon-client.js';
 import { createScopedToolCatalogTools } from './tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, type BoundCommandCall } from './tools/delegated-tool.js';
@@ -164,9 +164,25 @@ function boundCommandResult(output: unknown): unknown {
 }
 
 function providerResult({ content, isError, structuredContent }: CallToolResult): {
-  content: string | ToolResultContentBlock[]; isError?: boolean; structuredContent?: Record<string, unknown>;
+  content: string | ToolResultContentBlock[]; isError?: boolean; structuredContent?: Record<string, unknown>; notes?: readonly string[];
 } {
-  const blocks = content.filter((block): block is ToolResultContentBlock => block.type === 'text' || block.type === 'image');
-  const modelContent = blocks.some(block => block.type === 'image') ? blocks : blocks.map(block => block.type === 'text' ? block.text : '').join('\n');
-  return { content: modelContent, ...(isError === undefined ? {} : { isError }), ...(structuredContent === undefined ? {} : { structuredContent }) };
+  const { blocks, notes } = providerBlocks(content);
+  return { content: providerContent(blocks), ...(notes.length ? { notes } : {}),
+    ...(isError === undefined ? {} : { isError }), ...(structuredContent === undefined ? {} : { structuredContent }) };
+}
+
+function providerBlocks(content: CallToolResult['content']) {
+  const blocks: ToolResultContentBlock[] = [];
+  const notes: string[] = [];
+  for (const block of content) {
+    if (block.type !== 'text' && block.type !== 'image') continue;
+    const repairs = block.type === 'text' ? normalizationNotesFor(block) : undefined;
+    if (repairs === undefined) blocks.push(block);
+    else repairs.forEach(note => notes.push(note));
+  }
+  return { blocks, notes };
+}
+
+function providerContent(blocks: ToolResultContentBlock[]): string | ToolResultContentBlock[] {
+  return blocks.some(block => block.type === 'image') ? blocks : blocks.map(block => block.type === 'text' ? block.text : '').join('\n');
 }

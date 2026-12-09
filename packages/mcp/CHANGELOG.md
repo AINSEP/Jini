@@ -1,8 +1,10 @@
 ## Unreleased
 
-- Keep unavailable commands out of search, run host input normalization before command validation, and include repair notes in replies.
-- Add a native Node HTTP adapter for the Fetch command handler with safe incident reporting.
-- Page oversized delegated results for a bound caller or an explicit result scope, with separate limits per scope. Unscoped replies stay inline.
+- Keep unavailable commands out of search and run host input normalization before command validation.
+- Add a native Node HTTP adapter for the Fetch command handler. Pass its optional `reporter` to record failures without exposing private diagnostics.
+- Bound saved pages to 32 scopes, 32 pages and 2 million characters per scope, and 8 million characters in total. If a page is unavailable, use a narrower read-only command without repeating a write.
+- **Behavior change.** `toolsFor` pages oversized replies only with an explicit `resultScope`. Without one, replies stay inline. Bound `stdioFor` sessions still page.
+- **Behavior change.** MCP sends input repair notes as a separate `normalized:` text block. `executeTool` returns them in `notes`, leaving the provider payload in `content` unchanged.
 - Tell models to use real tool names and widen a search before concluding a command is missing.
 
 - Bind run-scoped browser bridge tools to the existing catalog, federation admission and delegated execution gateways.
