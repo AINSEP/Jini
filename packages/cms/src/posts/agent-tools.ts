@@ -369,8 +369,9 @@ function validatedPostId({ postIdSchema, postIdExample }: Pick<Parameters<typeof
   // A host's ID schema can reference its full input schema. Let the command validator try that contract.
   return orFallbackSync({ work: () => {
     const validator = compileToolSchema({ schema: postIdSchema });
-    return [postIdExample, "example-post", "00000000-0000-4000-8000-000000000000"]
-      .find(value => value !== undefined && value.trim() !== "" && validator.validate(value).valid);
+    const examples: readonly unknown[] = Array.isArray(postIdSchema.examples) ? postIdSchema.examples : [];
+    return [postIdExample, ...examples, "example-post", "00000000-0000-4000-8000-000000000000"]
+      .find((value): value is string => typeof value === "string" && value.trim() !== "" && validator.validate(value).valid);
   }, fallback: undefined, step: "check example post ID" });
 }
 
