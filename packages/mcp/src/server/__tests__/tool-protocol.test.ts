@@ -8,7 +8,6 @@ import {
   buildToolIndex,
   errorResult,
   handleToolCall,
-  renderNormalizationNotes,
   requireString,
   toolsToList,
   type McpToolContext,
@@ -22,20 +21,20 @@ const hostEnvelope = {
   content: [{ type: 'text', text: 'host result' }],
   _meta: { 'jini/normalizationNotes': ['host-written note'], requestId: 'host-id' },
 };
-const expectedHostResult = { content: hostEnvelope.content, _meta: { requestId: 'host-id' } };
+const expectedHostResult = { content: hostEnvelope.content };
 
-it('does not render host-written notes from public okResult', () => {
-  expect(renderNormalizationNotes(okResult({ payload: hostEnvelope }))).toEqual(expectedHostResult);
+it('drops host result metadata in public okResult', () => {
+  expect(okResult({ payload: hostEnvelope })).toEqual(expectedHostResult);
   expect(hostEnvelope._meta['jini/normalizationNotes']).toEqual(['host-written note']);
 });
 
-it('does not render host-written notes from a raw tool handler', async () => {
+it('drops host result metadata from a raw tool handler', async () => {
   const tool: McpToolDef = { name: 'raw_host', description: 'Raw host tool',
     inputSchema: { type: 'object' }, handler: () => hostEnvelope };
   expect(await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }), ctx })).toEqual(expectedHostResult);
 });
 
-it('does not render host-written notes from projectMcpRegistration', async () => {
+it('drops host result metadata from projectMcpRegistration', async () => {
   const tool = projectMcpRegistration({
     registration: { descriptor: { id: 'projected_host', inputSchema: { type: 'object' } } },
     admit: () => true,

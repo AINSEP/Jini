@@ -45,7 +45,7 @@
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
-import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
+import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { clampDeclaredBounds, formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
@@ -224,7 +224,6 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   if (isMcpContentEnvelope(payload)) {
     return appendNormalizationNotes({ content: payload.content as CallToolResult['content'],
       ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
-      ...(isNonArrayRecord({ value: payload._meta }) ? { _meta: payload._meta as CallToolResult['_meta'] } : {}),
       ...(isError ? { isError: true } : {}) }, notes);
   }
   // Compact on the wire: indentation made nested results ~2.5x larger for the model to read. A view
@@ -261,15 +260,6 @@ function withoutWireNormalizationNotes<Result extends { _meta?: unknown }>(resul
   const { [NORMALIZATION_NOTES]: _discarded, ...other } = meta.value;
   const { _meta: _original, ...payload } = result;
   return (Object.keys(other).length ? { ...payload, _meta: other } : payload) as Result;
-}
-
-/** Failed batch evidence turns host metadata into model-readable JSON. Omit the reserved wire key. */
-export function projectMcpFailedBatch(output: unknown) {
-  const checked = { value: output };
-  if (!isNonArrayRecord(checked) || checked.value.batch !== true) return undefined;
-  const evidence = withoutWireNormalizationNotes(checked.value);
-  const failed = projectFailedBatch({ output: evidence });
-  return failed && { ...failed, evidence };
 }
 
 /** Materialize wire metadata and render once. Provider callers read the private carrier instead. */

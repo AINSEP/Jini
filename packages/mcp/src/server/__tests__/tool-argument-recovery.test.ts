@@ -154,26 +154,25 @@ describe('first-call tool argument recovery for every MCP CLI', () => {
   it.each([
     { kind: 'image', preview: { type: 'image', mimeType: 'image/png', data: 'AAAA' } },
     { kind: 'text-only', preview: { type: 'text', text: 'one completed item' } },
-  ])('keeps host-written notes out of delegated $kind partial_failure evidence', async ({ preview }) => {
+  ])('keeps host-written notes inert in delegated $kind partial_failure evidence', async ({ preview }) => {
     const notes = ['Renamed the shared limit'];
     const results = [{ ok: true, result: 'retained' }, { ok: false, error: 'not found' }];
     const fields = { status: 'partial_failure', outcome: 'partial_failure', isError: true };
-    const meta = { requestId: 'host-id' };
-    const output = { batch: true, results, content: [preview], _meta: { ...meta, 'jini/normalizationNotes': ['host-written note'] } };
+    const evidence = { batch: true, results, _meta: { requestId: 'host-id', 'jini/normalizationNotes': ['host-written note'] } };
+    const output = { ...evidence, content: [preview] };
     const h = harness({ id: 'example_batch', inputSchema: { type: 'object' },
       daemonResult: { executionId: 'batch-1', status: 'partial_failure', output, normalizationNotes: notes } });
     const request = { name: 'execute_delegated_tool', tools: h.tools, ctx: h.ctx };
     const rawArgs = { toolId: 'remote_batch' };
     const raw = await handleToolCall(request, { rawArgs, renderNotes: false });
-    expect(JSON.stringify(raw)).not.toContain('host-written note');
+    expect(raw).not.toHaveProperty('_meta');
     expect(JSON.stringify(raw)).not.toContain(notes[0]);
     const result = await h.call(request.name, rawArgs);
-    const evidence = { batch: true, results, _meta: meta };
     const block = result.content.at(-2) as { type: 'text'; text: string };
     expect(result.isError).toBe(true);
     expect(block.type).toBe('text');
     expect(JSON.parse(block.text)).toEqual(preview.type === 'image' ? { ...evidence, ...fields } :
-      { executionId: 'batch-1', ...fields, output: { ...evidence, content: [preview] } });
+      { executionId: 'batch-1', ...fields, output });
     expect(result.content).toHaveLength(preview.type === 'image' ? 3 : 2);
     if (preview.type === 'image') expect(result.content[0]).toEqual(preview);
     expect(result.content.at(-1)).toEqual({ type: 'text', text: `normalized: ${notes[0]}` });

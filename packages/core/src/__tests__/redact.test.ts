@@ -529,3 +529,24 @@ it('redacts the JSON form of Dates and nested custom toJSON results', () => {
     records: [{ index: '0', token: '[REDACTED:labeled_secret]' }],
   });
 });
+
+it('converts BigInt tool results to decimal strings and redacts them like other strings', () => {
+  expect(redactValue({ value: 9007199254740993n })).toBe('9007199254740993');
+  expect(redactValue({ value: { counts: [3n, 4n], token: 123n } })).toEqual({
+    counts: ['3', '4'], token: '[REDACTED:labeled_secret]',
+  });
+});
+
+it('replaces cycles without discarding repeated references or skipping redaction', () => {
+  const shared = { token: 'private' };
+  const children: unknown[] = [shared];
+  const value = { shared, children };
+  children.push(value, children);
+  const masked = { token: '[REDACTED:labeled_secret]' };
+  expect(redactValue({ value })).toEqual({ shared: masked, children: [masked, '[Circular]', '[Circular]'] });
+});
+
+it('omits the payload when a tool result throws during JSON conversion', () => {
+  const value = { toJSON() { throw new Error('raw diagnostic'); } };
+  expect(redactValue({ value })).toBe('[Unserializable]');
+});

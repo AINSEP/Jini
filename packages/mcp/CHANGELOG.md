@@ -1,7 +1,7 @@
 ## Unreleased
 
-- Carry trusted repair notes in process on a private symbol. Host `_meta['jini/normalizationNotes']` is not a source of repairs and is omitted from MCP wire metadata and failed-batch evidence. Other host metadata is preserved.
-- Page oversized results through the standard four-tool HTTP mount, with `read_tool_result` behind the read-only gateway and pages scoped to the authenticated caller and run. Reject host commands with that ID when paging is enabled.
+- Carry trusted repair notes in process on a private symbol. As in 0.7.11, drop host result-level `_meta` from MCP envelopes. Host metadata in failed-batch evidence remains ordinary data and cannot supply repair notes.
+- Page oversized results through the standard four-tool HTTP mount, with `read_tool_result` behind the read-only gateway and pages scoped to the authenticated caller and run. Always reserve that command ID and name it in rejected live revisions.
 - Keep unavailable commands out of search and run host input normalization before command validation.
 - Add a native Node HTTP adapter for the Fetch command handler. Pass its optional `reporter` to record failures without exposing private diagnostics.
 - Bound saved pages to 32 scopes, 32 pages and 2 million characters per scope, and 8 million characters in total. If a page is unavailable, use a narrower read-only command without repeating a write.

@@ -1,10 +1,10 @@
 import { buildCommandRecovery } from '@jini-ai/core/tool-command-validation';
-import { commandInputIssue, commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, ToolInputError } from '@jini-ai/core';
+import { commandInputIssue, commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
-import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, projectMcpFailedBatch, renderNormalizationNotes, type McpToolContext, type McpToolDef } from './tool-protocol.js';
+import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, renderNormalizationNotes, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 import { safeDiagnostic } from './daemon-client.js';
 import { createScopedToolCatalogTools } from './tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, type BoundCommandCall } from './tools/delegated-tool.js';
@@ -78,7 +78,6 @@ export function createCommandSurface<Ctx = undefined>(host: CommandSurfaceHost<C
 /** Internal schema port used by the optional Zod entry. */
 export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx>, schema: CommandSchema, parseInput?: CommandInputParser) {
   const legacy = host.catalog !== undefined && isStaticSource(host.commands) && host.commands.length > 0 && !host.commands.some(isStructuralCommand);
-  const snapshots = (reservedId?: string) => commandSnapshots(host.commands, schema, reportUnavailableCommand, reservedId);
   // A private symbol carries middleware context through the MCP handler without adding a model field.
   const contextKey: unique symbol = Symbol('command surface context');
   const boundScopeKey: unique symbol = Symbol('command surface bound paging scope');
@@ -89,11 +88,9 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     scopeOf: (ctx: HostContext) => host.resultScope?.(contextOf(ctx)) ?? ctx[boundScopeKey],
     delegated: true,
   });
-  const snapshot = snapshots(host.resultScope === undefined ? undefined : pages.tool.name);
-  let pagedSnapshot = host.resultScope === undefined ? undefined : snapshot;
-  const pagingSnapshot = () => pagedSnapshot ??= snapshots(pages.tool.name);
+  const snapshot = commandSnapshots(host.commands, schema, reportUnavailableCommand, pages.tool.name);
   const scopeOf = (ctx: HostContext) => createCommandScope({
-    snapshot: (ctx[boundScopeKey] === undefined ? snapshot : pagingSnapshot())(),
+    snapshot: snapshot(),
     host, context: contextOf(ctx), signal: ctx.signal, legacy,
   });
   const pageTools = buildToolIndex({ tools: [pages.tool] });
@@ -125,7 +122,6 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     (ctx: McpToolContext): HostContext => ({ ...ctx, [contextKey]: context, [boundScopeKey]: scope });
   const toolsFor = (caller: ContextOptions<Ctx>) => tools.map(tool => bindContext(tool, bindCaller(caller)));
   const stdioFor = (caller: ContextOptions<Ctx>) => {
-    pagingSnapshot()();
     const bind = bindCaller(caller, {});
     return { tools: tools.map(tool => bindContext(tool, bind)),
       ...(observer === undefined ? {} : { observeUnknownCall: bindObserver(observer, bind) }) };
@@ -166,7 +162,7 @@ function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolea
 }
 
 function boundCommandResult(output: unknown): unknown {
-  const failed = projectMcpFailedBatch(output);
+  const failed = projectFailedBatch({ output });
   if (!failed) return output;
   return appendNormalizationNotes({
     ...failed.fields, content: failed.imageContent ?? [{ type: 'text', text: JSON.stringify(failed.output) }],

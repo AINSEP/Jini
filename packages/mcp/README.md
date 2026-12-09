@@ -106,7 +106,7 @@ the host provides `resultScope(context)` with a stable key for the authenticated
 Use that key to read pages across requests, including when calling `toolsFor` per request.
 Without a paging scope, results stay inline. Follow the returned result ID with
 `execute_readonly_delegated_tool`, setting `toolId` to `read_tool_result`, until `nextOffset` is null.
-When paging is enabled, `read_tool_result` is reserved and cannot be registered as a host command.
+`read_tool_result` is always reserved and cannot be registered as a host command.
 Pages are private to their scope. The cache evicts the least recently used scope when it fills.
 
 Build the surface once. For live commands pass `{ revision: () => revision, list: () => commands }`
@@ -138,6 +138,8 @@ and optional action should be safe for the model and tell the user what to do. R
 `{ ok: false }` remains ordinary data. Mixed-success batches are reported as errors with the
 item evidence intact. `observe({ call, result, ok, durationMs })` also sees invalid calls, refusals,
 and unknown names. It runs without delaying results. Observer failures are logged separately.
+Both `observe` and `observeCall` see the unrendered result before Jini adds repair notes at the wire edge.
+Use `handleToolCall(..., { renderNotes: false })` only if the result passes through a Jini edge before serialization, since JSON drops the private notes.
 
 Use `META_TOOLS` for the four canonical names, `COMMAND_SURFACE_GUIDANCE` for model instructions,
 and `scriptedCall(commandId, input)` for scripted tests. The `@jini-ai/mcp/testing` entry's

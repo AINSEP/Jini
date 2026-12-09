@@ -72,6 +72,10 @@ const compilations = new WeakMap<CompileDeps["fs"], Map<string, Promise<CompileR
 async function compileHelper({ fs, execFileAsync, sourcePath, binaryPath, compilerPath, messages }: CompileDeps): Promise<CompileResult> {
   try {
     fs.mkdirSync({ path: path.dirname(binaryPath) }, { recursive: true });
+  } catch {
+    return { ok: false, error: messages.compilerFailed({ stderr: "Could not create the speech helper cache folder." }) };
+  }
+  try {
     await execFileAsync({ file: compilerPath, args: ["-O", sourcePath, "-o", binaryPath] });
     return { ok: true };
   } catch (error) {

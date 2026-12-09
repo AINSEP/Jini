@@ -56,7 +56,28 @@ export function redactSecrets({ input }: { input: string }, options: SecretRedac
 
 /** Scrub keys and strings in the value's JSON form, including the output of toJSON. */
 export function redactValue({ value }: { value: unknown }, options: SecretRedactionOptions = {}): JsonValue {
-  return redactJsonValue(JSON.parse(JSON.stringify(value) ?? 'null') as JsonValue, options, false);
+  try {
+    return redactJsonValue(JSON.parse(jsonForRedaction(value) ?? 'null') as JsonValue, options, false);
+  } catch {
+    // Result hooks can throw with sensitive details. Never return the raw value or error.
+    return '[Unserializable]';
+  }
+}
+
+function jsonForRedaction(value: unknown): string | undefined {
+  const ancestors: object[] = [];
+  const active = new Set<object>();
+  // JSON calls toJSON first and supplies the holder as `this`. Track only that branch so
+  // a shared reference in two fields is redacted twice, not mistaken for a cycle.
+  return JSON.stringify(value, function (this: object, _key, entry: unknown) {
+    if (typeof entry === 'bigint') return entry.toString();
+    if (entry === null || typeof entry !== 'object') return entry;
+    while (ancestors.length && ancestors.at(-1) !== this) active.delete(ancestors.pop()!);
+    if (active.has(entry)) return '[Circular]';
+    active.add(entry);
+    ancestors.push(entry);
+    return entry;
+  });
 }
 
 const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;

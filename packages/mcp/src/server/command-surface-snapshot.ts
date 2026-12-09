@@ -42,12 +42,12 @@ function indexedRow({ original, descriptor }: { original: SurfaceCommand; descri
     description: enricher.indexedDescription({ id, description, ...(metadata ? { metadata } : {}) }, { includeDoc2query: false }) };
 }
 
-function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSchema, report: (id: string, reason: string) => void, reservedId?: string) {
+function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSchema, report: (id: string, reason: string) => void, reservedId: string) {
   const byId = new Map<string, { original: SurfaceCommand; availability: ReturnType<typeof inspectCommand> }>();
   const enricher = createSearchEnricher({ marker: '\n[search vocabulary]\n', keywords: {}, questions: {} });
   const rows = commands.flatMap(original => {
     const { id } = original;
-    if (id === reservedId) throw new Error(`Command ${id} is reserved for tool result paging.`);
+    if (id === reservedId) throw new SnapshotCommandError(id, 'reserved');
     if (byId.has(id)) throw new SnapshotCommandError(id, 'duplicate');
     try {
       if (!isPublicCommand(original)) return [];
@@ -64,14 +64,15 @@ function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSch
   return { byId, index };
 }
 
-type CommandPreparationFault = 'duplicate' | 'prepare';
+type CommandPreparationFault = 'duplicate' | 'prepare' | 'reserved';
 
 function commandPreparationMessage(id: string, fault: CommandPreparationFault): string {
+  if (fault === 'reserved') return `Command ${id} is reserved for tool result paging.`;
   return fault === 'duplicate' ? `Duplicate command ${id}.` : `Could not prepare command ${id}.`;
 }
 
 class SnapshotCommandError extends Error {
-  constructor(readonly commandId: string, readonly fault: CommandPreparationFault, options?: ErrorOptions) {
+  constructor(readonly commandId: string, fault: CommandPreparationFault, options?: ErrorOptions) {
     super(commandPreparationMessage(commandId, fault), options);
   }
 }
@@ -84,7 +85,7 @@ function isPublicCommand(command: SurfaceCommand): boolean {
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
 
 /** Capture one immutable index per registry revision, with no permissions cached across calls. */
-export function commandSnapshots(source: Source, schema: CommandSchema, report: (id: string, reason: string) => void, reservedId?: string) {
+export function commandSnapshots(source: Source, schema: CommandSchema, report: (id: string, reason: string) => void, reservedId: string) {
   const prepare = (commands: readonly SurfaceCommand[]) => prepareSnapshot(commands, schema, report, reservedId);
   if (isStaticSource(source)) {
     const snapshot = prepare(source);
@@ -126,8 +127,7 @@ function liveSnapshots({ source, prepare, report }: {
 
 function reportRejectedSnapshot(error: unknown, report: (id: string, reason: string) => void): void {
   if (error instanceof SnapshotCommandError) {
-    const { commandId, fault } = error;
-    report(commandId, `${commandPreparationMessage(commandId, fault)} Keeping the last good commands.`);
+    report(error.commandId, `${error.message} Keeping the last good commands.`);
   } else {
     report('registry', 'Could not prepare the command registry revision. Keeping the last good commands.');
   }

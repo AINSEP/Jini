@@ -24,15 +24,12 @@ function textOf(result: { content: unknown }): string {
   return blocks[0]!.text;
 }
 
-it.each(['static', 'live'])('rejects read_tool_result in the initial %s snapshot when paging is configured', source => {
+it.each(['static', 'live'])('rejects read_tool_result in the initial %s snapshot even without a paging scope', source => {
   const commands = [{ ...open, id: 'read_tool_result' }];
   const host = { commands: source === 'static' ? commands : () => ({ revision: 1, commands }), dispatch: vi.fn() };
-  expect(() => mcp.createCommandSurface({ ...host, resultScope: () => 'caller' }))
-    .toThrow(new Error('Command read_tool_result is reserved for tool result paging.'));
-  const inline = mcp.createCommandSurface(host);
-  expect(() => inline.toolsFor({ context: undefined })).not.toThrow();
-  expect(() => inline.stdioFor({ context: undefined }))
-    .toThrow(new Error('Command read_tool_result is reserved for tool result paging.'));
+  const error = expect.objectContaining({ commandId: 'read_tool_result', message: 'Command read_tool_result is reserved for tool result paging.' });
+  expect(() => mcp.createCommandSurface({ ...host, resultScope: () => 'caller' })).toThrow(error);
+  expect(() => mcp.createCommandSurface(host)).toThrow(error);
 });
 
 it('scopes keyword search, describe, and execute without ever treating model arguments as caller context', async () => {
@@ -70,6 +67,8 @@ it('builds the live catalog once per revision and observes bad envelopes, recove
     return { ok: false, code: 'ORDINARY_DATA', message: 'This is a record.' };
   });
   const surface = mcp.createCommandSurface<Context>({ commands: { revision: () => revision, list }, observe, dispatch });
+  surface.toolsFor(member);
+  surface.stdioFor(member);
   const result = await surface.call(mcp.scriptedCall(open.id, { title: 123, extra: true }), member);
   expect(result).toMatchObject({ isError: true, structuredContent: { command: { inputSchema: open.input, inputExample: { title: expect.any(String) }, usageNotes: expect.stringMatching(/example/iu) },
     issues: expect.arrayContaining([expect.objectContaining({ path: '/title', kind: 'wrong_type' }), expect.objectContaining({ path: '/extra', kind: 'unknown' })]) } });
@@ -226,17 +225,18 @@ it('does not attribute an unknown unowned call to the first registered tool', as
   expect(observeCall).not.toHaveBeenCalled();
 });
 
-it('keeps the last good revision after duplicates, preparation throws, and a missing revision', async () => {
+it('names rejected commands and keeps the last good revision', async () => {
   let revision: string | undefined = 'good';
   let commands: readonly mcp.CommandDefinition[] = [open];
   const read = () => ({ revision: revision as string, commands });
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    const surface = mcp.createCommandSurface<Context>({ commands: read, dispatch: () => 'last good' });
+    const surface = mcp.createCommandSurface<Context>({ commands: read, dispatch: () => 'last good', resultScope: () => 'caller' });
     const call = () => surface.call(mcp.scriptedCall(open.id, { title: 'Read' }), member);
     for (const [next, invalid] of [
       ['duplicate', [open, open]],
       ['throws', [{ ...open, id: 'broken.keywords', get keywords(): readonly string[] { throw new Error('internal data'); } }]],
+      ['reserved', [{ ...open, id: 'read_tool_result' }]],
       [undefined, []],
     ] as const) {
       revision = next;
@@ -244,11 +244,12 @@ it('keeps the last good revision after duplicates, preparation throws, and a mis
       expect(textOf(await call())).toContain('last good');
       expect(textOf(await call())).toContain('last good');
     }
-    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledTimes(4);
     expect(warn.mock.calls[0]?.[0]).toContain(`Duplicate command ${open.id}.`);
     expect(warn.mock.calls[1]?.[0]).toContain('Could not prepare command broken.keywords.');
     expect(warn.mock.calls[1]?.[0]).not.toContain('internal data');
-    expect(warn.mock.calls[2]?.[0]).toMatch(/revision/i);
+    expect(warn.mock.calls[2]?.[0]).toContain('Command read_tool_result is reserved for tool result paging. Keeping the last good commands.');
+    expect(warn.mock.calls[3]?.[0]).toMatch(/revision/i);
     revision = 'recovered';
     commands = [write];
     expect(await call()).toMatchObject({ isError: true });
@@ -313,11 +314,13 @@ it('normalizes a host legacy argument before validation and returns its repair n
   const normalizeInput = vi.fn(({ input }: { input: Readonly<Record<string, unknown>> }) =>
     ({ input: { title: input.legacySubject }, notes: [note] }));
   const dispatch = vi.fn(({ input }: { input: Record<string, unknown> }) => input);
-  const surface = mcp.createCommandSurface<Context>({ commands: [open], normalizeInput, dispatch });
+  const observe = vi.fn();
+  const surface = mcp.createCommandSurface<Context>({ commands: [open], normalizeInput, dispatch, observe });
   const result = await surface.call(mcp.scriptedCall(open.id, { legacySubject: 'A story' }), member);
   expect(result).toEqual({ content: [
     { type: 'text', text: '{"title":"A story"}' }, { type: 'text', text: `normalized: ${note}` },
   ], _meta: { 'jini/normalizationNotes': [note] } });
+  expect(JSON.parse(JSON.stringify(observe.mock.calls[0]?.[0].result))).toEqual({ content: [result.content[0]] });
   expect(normalizeInput).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     toolId: open.id, context: member.context, input: { legacySubject: 'A story' },
   }));
@@ -362,16 +365,16 @@ it.each([{ notes: [] }, { notes: ['Renamed legacySubject to title'] }])('uses on
   } : { content });
 });
 
-it('drops the reserved notes key before serializing a failed batch and keeps other host metadata', async () => {
+it('preserves host metadata as inert failed-batch evidence without rendering it as repairs', async () => {
   const results = [{ ok: false, error: 'not found' }];
   const payload = { batch: true, results, normalizationNotes: ['ordinary data'],
     _meta: { 'jini/normalizationNotes': ['host-written note'], requestId: 'host-id' } };
   const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => payload });
   const result = await surface.call(mcp.scriptedCall(open.id, { title: 'A story' }));
   expect(result.isError).toBe(true);
-  expect(JSON.parse(textOf(result))).toEqual({ batch: true, results, normalizationNotes: ['ordinary data'],
-    _meta: { requestId: 'host-id' }, status: 'error', outcome: 'error', isError: true });
-  expect(payload._meta['jini/normalizationNotes']).toEqual(['host-written note']);
+  expect(JSON.parse(textOf(result))).toEqual({ ...payload, status: 'error', outcome: 'error', isError: true });
+  expect(result.content).toHaveLength(1);
+  expect(result).not.toHaveProperty('_meta');
 });
 
 it('does not mistake host text beginning with normalized for generated repair notes', async () => {
