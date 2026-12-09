@@ -54,23 +54,44 @@ export function redactSecrets({ input }: { input: string }, options: SecretRedac
   return redactSecretsWithCounts({ input }, options).redacted;
 }
 
-/** Scrub JSON strings, mask whole values under credential labels, and scrub exact secrets from keys. */
+/** Scrub JSON keys and strings, preserving the shape of labeled credential values. */
 export function redactJsonSecrets({ input }: { input: JsonValue }, options: SecretRedactionOptions = {}): JsonValue {
-  if (typeof input === 'string') return redactSecrets({ input }, options);
-  if (Array.isArray(input)) return input.map(value => redactJsonSecrets({ input: value }, options));
-  if (input === null || typeof input !== 'object') return input;
-  return Object.fromEntries(Object.entries(input).map(([key, value]) => [
-    redactJsonKey(key, options),
-    options.policy !== 'exact-only' && STRUCTURED_SECRET_FIELD_RE.test(key)
-      ? `[REDACTED:${CATEGORY.labeledSecret}]`
-      : redactJsonSecrets({ input: value }, options),
-  ]));
+  return redactJsonValue(input, options, false);
 }
 
-function redactJsonKey(key: string, options: SecretRedactionOptions): string {
-  if (!options.exactSecrets?.length) return key;
-  const exactOptions = options.policy === 'exact-only' ? options : { policy: 'exact-only' as const, exactSecrets: options.exactSecrets };
-  return redactSecrets({ input: key }, exactOptions);
+const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;
+
+function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean): JsonValue {
+  if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : redactSecrets({ input }, options);
+  if (typeof input === 'number') return labeled ? LABELED_MASK : input;
+  if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled));
+  if (input === null || typeof input !== 'object') return input;
+  return redactJsonObject(input, options, labeled);
+}
+
+function redactJsonObject(input: Record<string, JsonValue>, options: SecretRedactionOptions, labeled: boolean): JsonValue {
+  const entries = new Map<string, JsonValue>();
+  const suffixes = new Map<string, number>();
+  for (const [key, value] of Object.entries(input)) {
+    const masked = redactSecrets({ input: key }, options);
+    const outputKey = masked === key ? key : uniqueMaskedKey(masked, input, entries, suffixes);
+    entries.set(outputKey, redactJsonValue(value, options, labeled || isLabeledValue(key, value, options)));
+  }
+  return Object.fromEntries(entries);
+}
+
+function isLabeledValue(key: string, value: JsonValue, options: SecretRedactionOptions): boolean {
+  // Authorization descriptors and cookie consent settings use these same labels for records.
+  if (value !== null && typeof value === 'object' && !Array.isArray(value) && /^(?:authorization|cookie)$/i.test(key)) return false;
+  return options.policy !== 'exact-only' && STRUCTURED_SECRET_FIELD_RE.test(key);
+}
+
+function uniqueMaskedKey(key: string, input: Record<string, JsonValue>, entries: ReadonlyMap<string, JsonValue>, suffixes: Map<string, number>): string {
+  if (!Object.hasOwn(input, key) && !entries.has(key)) return key;
+  let suffix = suffixes.get(key) ?? 2;
+  while (Object.hasOwn(input, `${key}#${suffix}`) || entries.has(`${key}#${suffix}`)) suffix++;
+  suffixes.set(key, suffix + 1);
+  return `${key}#${suffix}`;
 }
 
 /**

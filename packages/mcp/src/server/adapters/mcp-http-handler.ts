@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { IncomingMessage, RequestListener } from 'node:http';
+import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
@@ -147,8 +147,18 @@ function nodeRequest(req: IncomingMessage, signal: AbortSignal): Request {
   return new Request(origin + (path.startsWith('/') ? path : `/${path}`), init);
 }
 
+function handleNodeFailure(res: ServerResponse, error: unknown, reporter: HttpReporter | undefined): void {
+  if (res.destroyed) return;
+  const reference = incidentReference({ error, failure: failures.node, reporter });
+  if (res.headersSent) { res.destroy(); return; }
+  res.writeHead(500, { 'Cache-Control': 'no-store' });
+  res.end(formatIncidentCopy({ message: failures.node.message, reference }));
+}
+
 /** Mount the Fetch MCP handler in a native Node HTTP server. The host still owns routing and auth. */
-export function createNodeMcpHttpHandler(handler: (request: Request) => Response | Promise<Response>): RequestListener {
+export function createNodeMcpHttpHandler(handler: (request: Request) => Response | Promise<Response>, {
+  reporter,
+}: Pick<McpHttpHandlerOptions<unknown>, 'reporter'> = {}): RequestListener {
   return async (req, res) => {
     const abort = new AbortController();
     const close = () => { if (!res.writableFinished) abort.abort(); };
@@ -163,13 +173,7 @@ export function createNodeMcpHttpHandler(handler: (request: Request) => Response
       if (response.body === null) res.end();
       else await pipeline(Readable.fromWeb(response.body as NodeReadableStream), res);
     } catch (error) {
-      const reference = incidentReference({ error, failure: failures.node, reporter: undefined });
-      if (res.destroyed) return;
-      if (res.headersSent) res.destroy();
-      else {
-        res.writeHead(500, { 'Cache-Control': 'no-store' });
-        res.end(formatIncidentCopy({ message: failures.node.message, reference }));
-      }
+      handleNodeFailure(res, error, reporter);
     } finally {
       res.off('close', close);
     }

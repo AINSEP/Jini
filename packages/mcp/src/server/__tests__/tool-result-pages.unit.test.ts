@@ -63,7 +63,8 @@ it('many saved results evict the oldest with an explicit reread instruction', as
   expect((await read('saved-33')).isError).not.toBe(true);
 });
 
-it.each([15_000, 250_001])('evicts only within the caller scope for %i-character pages', async size => {
+it('evicts only within the caller scope at the per-scope entry limit', async () => {
+  const size = 15_000;
   let id = 0;
   const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, scopeOf: ctx => ctx.baseUrl });
   const alice = { baseUrl: 'alice', fetchImpl: fetch };
@@ -78,6 +79,46 @@ it.each([15_000, 250_001])('evicts only within the caller scope for %i-character
   expect((await read(bob, 'saved-1')).isError).toBe(true);
   expect((await read(bob, 'saved-2')).isError).toBe(true);
   expect((await read(bob, 'saved-34')).isError).toBeUndefined();
+});
+
+it('enforces the 8M global character cap by evicting the whole least recently used scope', async () => {
+  let id = 0;
+  const bound = {};
+  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, scopeOf: ctx => ctx.baseUrl === 'bound' ? bound : ctx.baseUrl });
+  const scope = (baseUrl: string) => ({ baseUrl, fetchImpl: fetch });
+  const save = (name: string, size: number) => pages.project({ ctx: scope(name), result: { content: [{ type: 'text', text: 'x'.repeat(size) }] } });
+  const read = (name: string, resultId: string) => handleToolCall({
+    name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx: scope(name),
+  }, { rawArgs: { resultId, limit: 1 } });
+  save('bound', 2_000_000);
+  save('named', 2_000_000);
+  save('named', 2_000_000);
+  expect((await read('bound', 'saved-1')).isError).toBeUndefined();
+  save('incoming', 2_000_000);
+  expect((await read('named', 'saved-2')).isError).toBeUndefined();
+  expect((await read('bound', 'saved-1')).isError).toBeUndefined();
+  expect((await read('incoming', 'saved-4')).isError).toBeUndefined();
+  save('incoming', 12_001);
+  expect((await read('named', 'saved-2')).isError).toBe(true);
+  expect((await read('named', 'saved-3')).isError).toBe(true);
+  expect((await read('bound', 'saved-1')).isError).toBeUndefined();
+  expect((await read('incoming', 'saved-4')).isError).toBeUndefined();
+  expect((await read('incoming', 'saved-5')).isError).toBeUndefined();
+});
+
+it('keeps only the most recently used named scopes below the character cap', async () => {
+  let id = 0;
+  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, scopeOf: ctx => ctx.baseUrl });
+  const ctx = (n: number) => ({ baseUrl: `caller-${n}`, fetchImpl: fetch });
+  const save = (n: number) => pages.project({ ctx: ctx(n), result: { content: [{ type: 'text', text: 'x'.repeat(12_001) }] } });
+  const read = (n: number) => handleToolCall({ name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx: ctx(n) },
+    { rawArgs: { resultId: `saved-${n}`, limit: 1 } });
+  for (let n = 1; n <= 32; n++) save(n);
+  expect((await read(1)).isError).toBeUndefined();
+  save(33);
+  expect((await read(2)).isError).toBe(true);
+  expect((await read(1)).isError).toBeUndefined();
+  expect((await read(33)).isError).toBeUndefined();
 });
 
 it('a result larger than the cache budget fails explicitly without publishing unreadable IDs', () => {

@@ -1,4 +1,4 @@
-/** SQLite connection policy and restore operations. */
+/** SQLite connection policy and restore operations; inject the consumer's opener. */
 export { createCheckedSqliteClient, type CheckedSqliteClient, type IntegerSource, type IntegerStatement } from "./checked-client.js";
 export { SqliteClientError } from "./checked-state.js";
 export { withSqliteTransaction, type TransactionSession, type Work } from "./transaction.js";

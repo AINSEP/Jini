@@ -100,11 +100,12 @@ handles stateless Streamable HTTP per POST and does not authenticate users. Its 
 may return an app-generated `Response` to deny or challenge the request before MCP runs.
 For a native Node HTTP mount, use `createServer(createNodeMcpHttpHandler(handler))` with the Fetch handler.
 
-Oversized delegated text and structured results are saved when the caller is bound with `toolsFor` or `stdioFor`,
-or when the host provides `resultScope(context)` with a stable key for the authenticated caller
-and run. Otherwise results stay inline. Follow the returned result ID with
+Oversized delegated text and structured results are saved within a `stdioFor` binding, or when
+the host provides `resultScope(context)` with a stable key for the authenticated caller and run.
+Use that key to read pages across requests, including when calling `toolsFor` per request.
+Without a paging scope, results stay inline. Follow the returned result ID with
 `execute_readonly_delegated_tool`, setting `toolId` to `read_tool_result`, until `nextOffset` is null.
-Pages are private to their scope, with separate limits for each scope.
+Pages are private to their scope. The cache evicts the least recently used scope when it fills.
 
 Build the surface once. For live commands pass `{ revision: () => revision, list: () => commands }`
 or `() => ({ revision, commands })`. Increment or replace the revision after registration changes.

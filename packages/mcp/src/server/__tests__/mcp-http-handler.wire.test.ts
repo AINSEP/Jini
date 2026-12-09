@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createServer } from 'node:http';
+import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { Socket } from 'node:net';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { createCommandSurface, createMcpHttpHandler, createNodeMcpHttpHandler, META_TOOLS, type McpHttpHandlerOptions } from '../../index.js';
@@ -225,6 +226,44 @@ it('reports a native Node listener failure and returns a safe 500 with the same 
   } finally {
     warn.mockRestore();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+it('records native Node failures through the supplied reporter', async () => {
+  const req = new IncomingMessage(new Socket());
+  const res = new ServerResponse(req);
+  const end = vi.spyOn(res, 'end');
+  const error = new Error('private Node handler diagnostics');
+  const errorId = 'ERR-0011-2233-4455-6677';
+  const record = vi.fn((_incident: { error: unknown; step: string; operation: string }) => ({ errorId }));
+  const listener = createNodeMcpHttpHandler(() => { throw error; }, { reporter: { record } });
+  await listener(req, res);
+  expect(record).toHaveBeenCalledTimes(1);
+  expect(record.mock.calls[0]?.[0]).toEqual({
+    error, step: 'Handle MCP Node HTTP connection', operation: 'mcp.http.node',
+  });
+  expect(res.statusCode).toBe(500);
+  expect(end).toHaveBeenCalledExactlyOnceWith(`The tool server could not handle this connection. (error ${errorId})`);
+});
+
+it('does not record or log a Node failure after the response is destroyed', async () => {
+  const req = new IncomingMessage(new Socket());
+  const res = new ServerResponse(req);
+  const handler = vi.fn(() => {
+    res.destroy();
+    throw new Error('client disconnected mid-request');
+  });
+  const record = vi.fn(() => ({ errorId: 'ERR-0011-2233-4455-6677' }));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    await createNodeMcpHttpHandler(handler, { reporter: { record } })(req, res);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(res.destroyed).toBe(true);
+    expect(res.headersSent).toBe(false);
+    expect(record).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    warn.mockRestore();
   }
 });
 

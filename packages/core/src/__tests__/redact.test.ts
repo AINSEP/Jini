@@ -443,10 +443,21 @@ it('keeps recognized credential field names while masking their string values', 
   expect(redactJsonSecrets({ input }, { policy: 'exact-only' })).toEqual(input);
 });
 
-it('masks entire credential values including nested objects, numbers, and booleans', () => {
-  const input = { token: { value: 'abc' }, password: 1234, bearer: true, retries: 2 };
+it('masks only non-empty string and number leaves under credential labels', () => {
+  const input = { token: { value: 'abc', history: [123, '', null, false] }, password: 1234,
+    entries: [{ password: null }, { password: '' }], bearer: true, retries: 2 };
   const mask = '[REDACTED:labeled_secret]';
-  expect(redactJsonSecrets({ input })).toEqual({ token: mask, password: mask, bearer: mask, retries: 2 });
+  expect(redactJsonSecrets({ input })).toEqual({ token: { value: mask, history: [mask, '', null, false] },
+    password: mask, entries: [{ password: null }, { password: '' }], bearer: true, retries: 2 });
+});
+
+it('preserves authorization permissions and cookie consent settings without unmasking scalar credentials', () => {
+  const config = { authorization: { permission: 'cms.edit' }, cookie: { name: 'consent', maxAge: 30, sameSite: 'lax' } };
+  const credentials = { authorization: 'Basic ordinary-value', cookie: 'session=ordinary-value' };
+  expect(redactJsonSecrets({ input: config })).toEqual(config);
+  expect(redactJsonSecrets({ input: credentials })).toEqual({
+    authorization: '[REDACTED:labeled_secret]', cookie: '[REDACTED:labeled_secret]',
+  });
 });
 
 it('redacts exact secrets in JSON object keys under either policy', () => {
@@ -458,4 +469,11 @@ it('redacts exact secrets in JSON object keys under either policy', () => {
   expect(redactJsonSecrets({ input }, { policy: 'exact-only', marker: '<hidden>', exactSecrets: [secret] })).toEqual({
     nested: { '<hidden>': true, unrelated: false },
   });
+});
+
+it('uses pattern redaction on keys and suffixes collisions without dropping literal keys', () => {
+  const mask = '[REDACTED:github_token]';
+  const input = { [`ghp_${'a'.repeat(36)}`]: 1, [`ghp_${'b'.repeat(36)}`]: 2, [`${mask}#2`]: 3 };
+  expect(redactJsonSecrets({ input })).toEqual({ [mask]: 1, [`${mask}#3`]: 2, [`${mask}#2`]: 3 });
+  expect(redactJsonSecrets({ input }, { policy: 'exact-only' })).toEqual(input);
 });

@@ -6,14 +6,77 @@ import type { McpToolContext, McpToolDef } from './tool-protocol.js';
 const INLINE_CHARS = 12000;
 const MAX_STORED_CHARS = 8_000_000;
 const MAX_RESULTS = 32;
+const MAX_NAMED_SCOPES = 32;
 const SMALL_BLOCK_CHARS = 1024;
 
-type SavedScope = { readonly results: Map<string, string>; storedChars: number };
+type Scope = object | string;
+class SavedScope {
+  readonly ref = new WeakRef(this);
+  readonly results = new Map<string, string>();
+  constructor(readonly key: object, readonly name?: string) {}
+}
 
-interface ToolResultPages {
-  readonly tool: McpToolDef;
-  project(required: { result: CallToolResult; ctx?: McpToolContext }, optional?: Record<string, never>): CallToolResult;
-  clear(required: Record<string, never>, optional?: Record<string, never>): void;
+function createPageStore(generateId: () => string) {
+  let buckets = new WeakMap<object, SavedScope>();
+  const named = new Map<string, object>();
+  // Dead bindings release their pages immediately at GC. Their weak slots stay charged until evicted.
+  const lru = new Map<WeakRef<SavedScope>, number>();
+  let stored = 0;
+  function bucketFor(scope: Scope) {
+    const key = typeof scope === 'string' ? named.get(scope) : scope;
+    return key === undefined ? undefined : buckets.get(key);
+  }
+  function touch(bucket: SavedScope, chars = countChars(bucket.results.values())) {
+    stored += chars - (lru.get(bucket.ref) ?? 0);
+    lru.delete(bucket.ref);
+    lru.set(bucket.ref, chars);
+    if (bucket.name === undefined) return;
+    named.delete(bucket.name);
+    named.set(bucket.name, bucket.key);
+  }
+  function evict(ref: WeakRef<SavedScope>) {
+    stored -= lru.get(ref)!;
+    lru.delete(ref);
+    const bucket = ref.deref();
+    if (!bucket) return;
+    buckets.delete(bucket.key);
+    if (bucket.name !== undefined) named.delete(bucket.name);
+  }
+  /** Evict oldest entries until the new result fits; limits are per scope, plus one total cap. */
+  function reserve(scope: Scope, count: number, chars: number) {
+    const old = bucketFor(scope);
+    if (old) trimBucket(old, count);
+    else if (typeof scope === 'string' && named.size === MAX_NAMED_SCOPES) evict(buckets.get(named.values().next().value!)!.ref);
+    while (stored + chars > MAX_STORED_CHARS) evict(lru.keys().next().value!);
+    return bucketFor(scope) ?? (typeof scope === 'string' ? new SavedScope({}, scope) : new SavedScope(scope));
+  }
+  function save(scope: Scope, texts: string[], chars: number) {
+    const ids = texts.map(() => generateId());
+    const bucket = reserve(scope, texts.length, chars);
+    texts.forEach((text, index) => bucket.results.set(ids[index]!, text));
+    buckets.set(bucket.key, bucket);
+    touch(bucket);
+    return ids;
+  }
+  function trimBucket(bucket: SavedScope, incomingCount: number) {
+    while (bucket.results.size + incomingCount > MAX_RESULTS) bucket.results.delete(bucket.results.keys().next().value!);
+    touch(bucket);
+  }
+  return { save,
+    read(scope: Scope, id: string) {
+      const bucket = bucketFor(scope);
+      const text = bucket?.results.get(id);
+      if (bucket && text !== undefined) touch(bucket, lru.get(bucket.ref)!);
+      return text;
+    },
+    clear() { buckets = new WeakMap(); named.clear(); lru.clear(); stored = 0; },
+  };
+}
+
+function countChars(texts: Iterable<string>): number {
+  let chars = 0;
+  for (const text of texts) chars += text.length;
+  return chars;
 }
 
 /** `limit` opts in to the clamp repair: a page size above the maximum is read at the maximum, with a note. */
@@ -24,46 +87,26 @@ const READ_TOOL_RESULT_INPUT_SCHEMA: McpToolDef['inputSchema'] = {
   },
 };
 
-/** Keep large text in the caller's scope rather than a CLI-owned spill file outside the site sandbox.
+/** Keep large text in this MCP run rather than a CLI-owned spill file outside the site sandbox.
  * Text is paged losslessly; image/resource blocks and result error flags pass through unchanged.
- * @param _required No required configuration.
- * @param optional Opaque ID source, caller scope (defaults to one run), and delegated read mode.
- * @returns A projection, read-only read_tool_result tool, and explicit cleanup.
- * @complexity O(n) projection for n result characters; at most 32 entries / 8M UTF-16 code units per scope.
- * @example const pages = createToolResultPages({}); pages.project({ result });
+ * Pages belong to one run or one caller scope.
  */
 export function createToolResultPages(_required: Record<string, never>, {
   generateId = randomUUID, scopeOf, delegated = false,
-}: { generateId?: () => string; scopeOf?: (ctx: McpToolContext) => unknown; delegated?: boolean } = {}): ToolResultPages {
-  const scopes = new Map<unknown, SavedScope>();
-
-  /** Evict only within the saving caller's scope. */
-  function save(text: string, scope: unknown): string {
-    let bucket = scopes.get(scope);
-    if (bucket === undefined) {
-      bucket = { results: new Map(), storedChars: 0 };
-      scopes.set(scope, bucket);
-    }
-    const { results } = bucket;
-    while (results.size >= MAX_RESULTS || bucket.storedChars + text.length > MAX_STORED_CHARS) {
-      const oldest = results.keys().next().value!;
-      bucket.storedChars -= results.get(oldest)!.length;
-      results.delete(oldest);
-    }
-    const id = generateId();
-    results.set(id, text);
-    bucket.storedChars += text.length;
-    return id;
-  }
-
-  const tool = createReadToolResult((resultId, ctx) => scopes.get(scopeOf?.(ctx))?.results.get(resultId));
-
+}: { generateId?: () => string; scopeOf?: (ctx: McpToolContext) => Scope | undefined; delegated?: boolean } = {}) {
+  const store = createPageStore(generateId);
+  const run = {};
+  const callerScope = (ctx?: McpToolContext) => scopeOf ? ctx && scopeOf(ctx) : run;
   return {
-    tool,
-    project({ result, ctx }) {
-      return projectToolResult(result, text => save(text, ctx === undefined ? undefined : scopeOf?.(ctx)), delegated);
+    tool: createReadToolResult((id, ctx) => {
+      const scope = callerScope(ctx);
+      return scope === undefined ? undefined : store.read(scope, id);
+    }),
+    project({ result, ctx }: { result: CallToolResult; ctx?: McpToolContext }) {
+      const scope = callerScope(ctx);
+      return scope === undefined ? result : projectToolResult(result, (texts, chars) => store.save(scope, texts, chars), delegated);
     },
-    clear() { scopes.clear(); },
+    clear(_required: Record<string, never>) { store.clear(); },
   };
 }
 
@@ -85,40 +128,35 @@ function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => s
       return { content: [{ type: 'text', text: `${JSON.stringify(cursor)}\n${text.slice(offset, end)}` }] };
     },
   };
-
 }
 
-function projectToolResult(result: CallToolResult, save: (text: string) => string, delegated: boolean): CallToolResult {
+function projectToolResult(result: CallToolResult, save: (texts: string[], chars: number) => string[], delegated: boolean): CallToolResult {
   // The selected descriptor is the one bounded exception to paging: the engine needs it to repair
   // this call even when its client only forwards MCP text, without a second discovery round trip.
   if (result.isError === true && readCommandInputRecovery({ value: result.structuredContent })) return result;
   const { structuredContent, ...rest } = result;
-  const structuredText = structuredContent === undefined ? '' : (JSON.stringify(structuredContent) ?? '');
+  const structuredText = JSON.stringify(structuredContent) ?? '';
   const pageStructured = structuredText.length > INLINE_CHARS;
   const content: CallToolResult['content'] = pageStructured
     ? [...result.content, { type: 'text', text: structuredText }] : result.content;
   const texts = content.flatMap(block => block.type === 'text' ? [block.text] : []);
-  const totalChars = texts.reduce((sum, text) => sum + text.length, 0);
+  const totalChars = countChars(texts);
   if (totalChars <= INLINE_CHARS) return result;
-  if (!fitsSavedScope(texts, totalChars)) return { isError: true, content: [{ type: 'text',
-    text: 'Tool result exceeds the saved-result limit. Repeat the original tool call with a narrower query. Never use Bash to read CLI spill files.' }] };
-  return { ...(pageStructured ? rest : result), content: content.map((block, index) =>
-    pageResultBlock(block, { save, delegated, structured: pageStructured && index === content.length - 1 })) };
-}
-
-function fitsSavedScope(texts: string[], totalChars: number): boolean {
-  // Keep small metadata blocks inline; page medium blocks too when their combined size spills.
+  // Admit every page in the reply at once so none of its pointers can evict another.
   const retained = texts.filter(text => text.length > SMALL_BLOCK_CHARS);
-  const retainedChars = retained.reduce((sum, text) => sum + text.length, 0);
-  // Admit one response atomically so its later blocks cannot evict its earlier block IDs.
-  return retained.length <= MAX_RESULTS && retainedChars <= MAX_STORED_CHARS && totalChars - retainedChars <= 4000;
+  const retainedChars = countChars(retained);
+  if (retained.length > MAX_RESULTS || retainedChars > MAX_STORED_CHARS || totalChars - retainedChars > 4000) return { isError: true, content: [{ type: 'text',
+    text: 'Tool result exceeds the saved-result limit. Repeat the original tool call with a narrower query. Never use Bash to read CLI spill files.' }] };
+  const ids = save(retained, retainedChars).values();
+  return { ...(pageStructured ? rest : result), content: content.map((block, index) =>
+    pageResultBlock(block, { ids, delegated, structured: pageStructured && index === content.length - 1 })) };
 }
 
-function pageResultBlock(block: CallToolResult['content'][number], { save, delegated, structured }: {
-  save: (text: string) => string; delegated: boolean; structured: boolean;
+function pageResultBlock(block: CallToolResult['content'][number], { ids, delegated, structured }: {
+  ids: IterableIterator<string>; delegated: boolean; structured: boolean;
 }): CallToolResult['content'][number] {
   if (block.type !== 'text' || block.text.length <= SMALL_BLOCK_CHARS) return block;
-  const input = { resultId: save(block.text), offset: 0 };
+  const input = { resultId: ids.next().value!, offset: 0 };
   const command = delegated
     ? `execute_readonly_delegated_tool(${JSON.stringify({ toolId: 'read_tool_result', input })})`
     : `read_tool_result(${JSON.stringify(input)})`;

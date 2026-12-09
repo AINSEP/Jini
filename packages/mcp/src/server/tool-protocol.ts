@@ -45,7 +45,7 @@
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
-import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, withNormalizationNotes, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
+import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
@@ -229,7 +229,13 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   // that shows a result to a person re-indents it at render time (`@jini-ai/chat`'s
   // `formatToolOutputForDisplay`).
   const text = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  return { content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) };
+  return { content: text === undefined ? [] : [{ type: 'text', text }], ...(isError ? { isError: true } : {}) };
+}
+
+/** Argument repairs are MCP metadata, never part of the host's payload. */
+export function appendNormalizationNotes(result: CallToolResult, notes: readonly string[]): CallToolResult {
+  if (!notes.length) return result;
+  return { ...result, content: [...result.content, { type: 'text', text: `normalized: ${notes.join('; ')}` }] };
 }
 
 /** Wraps a tool failure as an MCP `isError` result. */
@@ -391,7 +397,7 @@ async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
   }
   try {
     const result = await tool.handler({ args: validatedArgs, ctx: ctx });
-    return okResult({ payload: withNormalizationNotes({ output: result, notes: normalizationNotes }) });
+    return appendNormalizationNotes(okResult({ payload: result }), normalizationNotes);
   } catch (err) {
     return toolCallFailure({ error: reclassifyToolError({ err, rules: tool.modelFacingErrors ?? [] }), ctx });
   }

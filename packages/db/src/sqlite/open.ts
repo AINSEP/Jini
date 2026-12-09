@@ -30,8 +30,9 @@ import { openNodeSqlite, type NodeSqliteConnection } from './node-sqlite.js';
  *
  * Measured baseline (better-sqlite3 11.x opened with no pragmas at all): `foreign_keys=1`,
  * `busy_timeout=5000`, `journal_mode='delete'` for a file db and `'memory'` for `:memory:`.
- * For better-sqlite3, only `journal_mode = WAL` changes behaviour. These are explicit connection
- * defaults because other drivers, including node:sqlite, need not use the same baseline.
+ * So of the three below, **only `journal_mode = WAL` changes behaviour** — the other two restate a
+ * default the driver already applies. They stay explicit because other drivers, including
+ * node:sqlite, need not use the same baseline.
  *
  * - `journal_mode = WAL` — the load-bearing one. Readers stop blocking the writer, which is what
  *   makes a single-file database viable under a web server's concurrent request load.
@@ -42,7 +43,9 @@ import { openNodeSqlite, type NodeSqliteConnection } from './node-sqlite.js';
  *   transiently hold a write lock; retrying inside the driver beats surfacing SQLITE_BUSY to a
  *   request handler with no better recourse than to retry anyway.
  *
- * For better-sqlite3 tests, `journal_mode` on a file-backed database is the usable probe.
+ * Consequence worth knowing when writing tests: neither `foreign_keys` nor `busy_timeout` can tell
+ * you whether this list ran, because both read the same value if it did not. `journal_mode` on a
+ * file-backed database is the only usable probe.
  */
 export const DEFAULT_PRAGMAS: readonly string[] = [
   'journal_mode = WAL',

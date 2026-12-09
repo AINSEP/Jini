@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import * as mcp from '../../index.js';
+import { buildToolIndex, handleToolCall } from '../tool-protocol.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 type Context = { readonly principal: 'member' | 'owner' };
@@ -301,11 +302,54 @@ it('normalizes a host legacy argument before validation and returns its repair n
   const dispatch = vi.fn(({ input }: { input: Record<string, unknown> }) => input);
   const surface = mcp.createCommandSurface<Context>({ commands: [open], normalizeInput, dispatch });
   const result = await surface.call(mcp.scriptedCall(open.id, { legacySubject: 'A story' }), member);
-  expect(JSON.parse(textOf(result))).toEqual({ title: 'A story', normalizationNotes: [note] });
+  expect(result).toEqual({ content: [
+    { type: 'text', text: '{"title":"A story"}' }, { type: 'text', text: `normalized: ${note}` },
+  ] });
   expect(normalizeInput).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     toolId: open.id, context: member.context, input: { legacySubject: 'A story' },
   }));
   expect(dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ input: { title: 'A story' } }), member.context);
+});
+
+it.each([
+  { name: 'an array', payload: ['a story'], text: '["a story"]' },
+  { name: 'an ordinary content property', payload: { content: ['a story'] }, text: '{"content":["a story"]}' },
+  { name: 'no payload', payload: undefined, text: undefined },
+])('adds normalization notes without rewriting $name', async ({ payload, text }) => {
+  const surface = mcp.createCommandSurface({ commands: [open], dispatch: () => payload,
+    normalizeInput: () => ({ input: { title: 'A story' }, notes: ['repaired input'] }) });
+  const result = await surface.call(mcp.scriptedCall(open.id, { legacySubject: 'A story' }));
+  expect(result).toEqual({ content: [
+    ...(text === undefined ? [] : [{ type: 'text', text }]), { type: 'text', text: 'normalized: repaired input' },
+  ] });
+});
+
+function callFreshBoundTools(surface: ReturnType<typeof mcp.createCommandSurface<Context>>) {
+  return ({ name, input }: { name: string; input: Record<string, unknown> }, caller: Context) => handleToolCall({
+    name, tools: buildToolIndex({ tools: surface.toolsFor({ context: { ...caller } }) }),
+    ctx: { baseUrl: '', fetchImpl: fetch },
+  }, { rawArgs: input });
+}
+
+it('reads pages across fresh toolsFor bindings with the same resultScope only', async () => {
+  const payload = 'x'.repeat(20_000);
+  const call = callFreshBoundTools(mcp.createCommandSurface<Context>({ commands: [open], dispatch: () => payload,
+    resultScope: ({ principal }) => principal }));
+  const result = await call(mcp.scriptedCall(open.id, { title: 'A story' }), member.context);
+  const resultId = textOf(result).match(/"resultId":"([^"]+)"/u)?.[1];
+  expect(resultId).toEqual(expect.any(String));
+  const read = { name: mcp.META_TOOLS.executeReadonly, input: { toolId: 'read_tool_result', input: { resultId, limit: 8 } } };
+  expect(await call(read, owner.context)).toMatchObject({ isError: true });
+  expect(textOf(await call(read, member.context))).toBe(
+    `${JSON.stringify({ resultId, offset: 0, nextOffset: 8, totalChars: payload.length })}\n${payload.slice(0, 8)}`);
+});
+
+it('returns oversized results inline from fresh toolsFor bindings without a resultScope', async () => {
+  const payload = 'x'.repeat(20_000);
+  const call = callFreshBoundTools(mcp.createCommandSurface<Context>({ commands: [open], dispatch: () => payload }));
+  const request = mcp.scriptedCall(open.id, { title: 'A story' });
+  expect(await call(request, member.context)).toEqual({ content: [{ type: 'text', text: payload }] });
+  expect(await call(request, member.context)).toEqual({ content: [{ type: 'text', text: payload }] });
 });
 
 it('returns the full delegated result inline with fresh provider contexts and no result scope', async () => {

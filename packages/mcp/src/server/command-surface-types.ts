@@ -67,7 +67,7 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   readonly dispatch: (call: CommandDispatch<Ctx>, context: Ctx) => unknown | Promise<unknown>;
   /** Effect-free host normalization, after admission and before published input validation. */
   readonly normalizeInput?: (call: CommandAdmission<Ctx> & { input: Readonly<Record<string, unknown>> }) => ReturnType<ToolInputNormalizer>;
-  /** Stable authenticated caller/run key for paging. Without it, only toolsFor/stdioFor bindings page results. */
+  /** Stable authenticated caller/run key for paging. Without it, only a stdioFor binding pages results. */
   readonly resultScope?: (context: Ctx) => string;
   /** Per-caller command visibility and execution admission. This predicate is effect-free. */
   readonly admit?: (call: CommandAdmission<Ctx>) => boolean | Promise<boolean>;
