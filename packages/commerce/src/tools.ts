@@ -17,6 +17,7 @@ export const catalog: AgentToolDefinition[] = [{
   description: "Checks store and commerce setup status and available payment providers. Call to ask whether checkout, subscriptions, webhooks or revenue reporting are supported yet. Returns {contractVersion, workspaceId, paymentRuntime, providers, configuration, capabilities}, with unavailable capabilities explicitly marked. The optional checkout field reports activated checkout readiness. Read-only: no money is moved, credentials returned, or configuration changed. Provider discovery alone does not mean checkout is configured.",
   sideEffects: "none",
   authorization: { permission: "admin.integrations.manage" },
+  inputExample: {},
   inputSchema: { type: "object", additionalProperties: false, properties: {} },
 }];
 /** Independently derived from the service calls below. */

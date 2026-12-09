@@ -1,5 +1,6 @@
 import { assertToolIsWirable, ToolInputError, ToolPermissionDeniedError } from '@jini-ai/core';
 import { expect, test, vi } from 'vitest';
+import { expectAuthoredExamples } from '../../../__tests__/command-conformance.js';
 import { buildCommerceResolutionRegistrations, commerceResolutionToolCatalog } from '../index.js';
 import { SCRIPTED, USD, timedOut, world } from '../../ops/__tests__/harness.js';
 
@@ -23,6 +24,12 @@ test('the public resolution catalog matches its registration and retains the hum
   expect(buildCommerceResolutionRegistrations(fixture().required)[0]!.descriptor).toMatchObject({
     id: entry!.name, description: entry!.description, inputSchema: entry!.inputSchema,
   });
+});
+
+test('publishes a schema-valid authored example for the true resolution registration', () => {
+  const registrations = buildCommerceResolutionRegistrations(fixture().required);
+  expect(registrations).toHaveLength(1);
+  expectAuthoredExamples(registrations);
 });
 
 test('owner resolution uses the original order payment scope and authenticated actor after permission', async () => {
