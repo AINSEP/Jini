@@ -135,7 +135,7 @@ wire its host to run the full behavior and dispatch-count assertions. For a pre-
 build one fixture with `createCommandSurfaceFixture({ context })`, mount with `fixture.host`, and
 pass `{ fixture }` as the second argument to run those same assertions.
 
-#### Migrating from 0.7.10
+#### Migrating from 0.7.9
 
 - **Admission is shared.** Replace the execute-only `admit(call)` taking model arguments with
   `admit({ toolId, command, context, signal })`. A refusal hides the command from search and describe
@@ -148,8 +148,13 @@ pass `{ fixture }` as the second argument to run those same assertions.
 - **Structural commands replace descriptor arrays.** Use `input` and `example` instead of `inputSchema`
   and `inputExample`, and omit `catalog` unless you need injected ranking. On the standard path,
   `operationId` is no longer a model argument. Supply idempotency from the host dispatcher or context.
-  The legacy descriptor-plus-catalog path is deprecated. It is retained only for existing 0.7.10
-  consumers that still need the old dispatch payload and `operationId` contract.
+  The legacy descriptor-plus-catalog path is deprecated. It is retained only for existing
+  pre-release integrations that still need the old dispatch payload and `operationId` contract.
+- **Schema-less registrations are now zero-argument commands on model gateways.** In 0.7.9,
+  schema-less tools accepted any arguments. Model gateways now use `EMPTY_COMMAND_INPUT_SCHEMA`
+  (`additionalProperties: false`) for registrations without an `inputSchema` and reject any supplied
+  field with `invalid_command_arguments`. To accept arguments, declare an `inputSchema` and provide
+  an authored `inputExample` when arguments include IDs, URLs, money, or contact information.
 - **Terminal and database tools are host-only by default.** `terminal.create` and `daemon.db.*` do not
   appear in model catalogs unless the host explicitly binds them with `exposeToModel: true` and
   supplies the appropriate command policy.

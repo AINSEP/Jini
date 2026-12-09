@@ -76,3 +76,12 @@ consume the visible limit. Search text, vendor metadata and injected description
 
 The projection keeps that ranking and privacy behavior, but grows the ranked window only if the
 admitted results so far do not fill the limit.
+
+### Follow-up after the 0.7.11 release candidate
+
+Align discoverability with execution for registered schema-less commands. `GET /api/tools/:id`
+currently returns a schema-less entry without `inputSchema` from
+`packages/daemon/src/http/tool-catalog.ts`, while the model gateway executes that registration
+against `EMPTY_COMMAND_INPUT_SCHEMA` (`additionalProperties: false`). Describe should show the
+same closed zero-argument schema for executable registrations. Catalog-only informational entries
+should stay schema-less. This is a follow-up, not a runtime change for this release candidate.
