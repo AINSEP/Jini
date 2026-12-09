@@ -36,6 +36,13 @@ describe("createDaemonCoreRequestSchema", () => {
       totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } }).success).toBe(true);
     expect(schema.safeParse({ operation: "telemetryTrace", input: { kind: "run_finished", traceId: "t", at: 1, outcome: "exploded", error: null, totals: {} } }).success).toBe(false);
   });
+
+  it("retains the validation stage across the trace RPC and rejects unknown stages", () => {
+    const trace = { kind: "tool_call", traceId: "t", toolCallId: "c", turnId: "u", name: "navigation.open", input: null, output: null,
+      isError: true, errorClass: "input_validation", failureStage: "invalid_command_arguments", startedAt: 1, endedAt: 2 };
+    expect(schema.safeParse({ operation: "telemetryTrace", input: trace })).toEqual({ success: true, data: { operation: "telemetryTrace", input: trace } });
+    expect(schema.safeParse({ operation: "telemetryTrace", input: { ...trace, failureStage: "tool_broke" } }).success).toBe(false);
+  });
 });
 
 describe("daemonToolConsentSnapshot", () => {

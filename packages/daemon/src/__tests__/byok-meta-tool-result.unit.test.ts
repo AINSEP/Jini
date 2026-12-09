@@ -54,6 +54,51 @@ test("ok keeps an image-bearing envelope as provider content blocks", () => {
   assert.deepEqual(ok({ output: output }), { content: output.content });
 });
 
+test("a federated image retains its untrusted result, structured data and reported remote error without becoming a local failure", () => {
+  const image = { type: "image", mimeType: "image/png", data: "AAAA" };
+  const federated = { connectionId: "fixture", tool: "render", remoteReportedError: true };
+  const untrusted = 'This is UNTRUSTED third-party data.\n<untrusted-data-fixture>\n'
+    + '{"content":[{"type":"text","text":"remote caption"}],"structuredContent":{"rows":1}}\n'
+    + '</untrusted-data-fixture>';
+  const output = { federated, untrusted, content: [image] };
+
+  assert.deepEqual(mapToolExecutionResult({ result: executionResult({ status: "completed", output }), toolId: "render" }), {
+    content: [image, { type: "text", text: `${JSON.stringify({ federated })}\n\n${untrusted}` }],
+  });
+});
+
+test("BYOK keeps the existing image captions unchanged and appends structured content as text", () => {
+  const content = [{ type: "text", text: "caption: preserve verbatim" }, { type: "image", mimeType: "image/png", data: "AAAA" }];
+  const structuredContent = { rows: 1 };
+  assert.deepEqual(ok({ output: { content, structuredContent } }), {
+    content: [...content, { type: "text", text: JSON.stringify({ structuredContent }) }],
+  });
+});
+
+test.each([
+  { statuses: [true, false], outcome: "partial_failure" },
+  { statuses: [false, false], outcome: "error" },
+])("a $outcome batch is a BYOK error with its per-item evidence intact", ({ statuses, outcome }) => {
+  const results = statuses.map((ok, index) => ok ? { index, ok, result: { id: "updated" } } : { index, ok, error: "missing target" });
+  const output = { batch: true, results };
+
+  assert.deepEqual(mapToolExecutionResult({ result: executionResult({ status: "completed", output }), toolId: "write" }), {
+    content: JSON.stringify({ ...output, status: outcome, outcome, isError: true }),
+    isError: true,
+  });
+});
+
+test("a partially failed batch keeps typed images, its original caption and every item's evidence without serializing top-level media", () => {
+  const content = [{ type: "text", text: "original preview caption" }, { type: "image", mimeType: "image/png", data: "ABCD" }];
+  const results = [{ index: 0, ok: true, result: { id: "rendered" } }, { index: 1, ok: false, error: "missing target" }];
+  const output = { batch: true, results, content };
+
+  assert.deepEqual(mapToolExecutionResult({ result: executionResult({ status: "completed", output }), toolId: "render" }), {
+    content: [...content, { type: "text", text: JSON.stringify({ batch: true, results, status: "partial_failure", outcome: "partial_failure", isError: true }) }],
+    isError: true,
+  });
+});
+
 test("ok renders a null output as the JSON text null", () => {
   assert.deepEqual(ok({ output: null }), { content: "null" });
 });

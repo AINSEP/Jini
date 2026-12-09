@@ -30,6 +30,16 @@ it('starts a real MCP session with only the schema-backed tool from batch discov
     const published = listed.filter(tool => !builtIns.has(tool.name));
     expect(published.map(tool => tool.name)).toEqual(['a']);
     expect(published[0]?.inputSchema).toEqual(inputSchema);
+    const legacyGateway = { type: 'object', properties: {
+      toolId: { type: 'string', description: 'Jini registry tool id to invoke. Required.' },
+      input: { type: 'object', additionalProperties: true,
+        description: 'JSON object of input fields for the tool. Optional; omit for a tool that takes no input. Must be an object, not a JSON-encoded string.' },
+    }, required: ['toolId'], additionalProperties: false };
+    for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
+      const schema = listed.find(tool => tool.name === name)?.inputSchema;
+      expect(schema?.properties?.operationId).toMatchObject({ type: 'string' });
+      expect(Buffer.byteLength(JSON.stringify(schema))).toBeLessThanOrEqual(Buffer.byteLength(JSON.stringify(legacyGateway)));
+    }
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   } finally {
     await client.close();

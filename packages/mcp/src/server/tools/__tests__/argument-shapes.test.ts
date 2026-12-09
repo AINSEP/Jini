@@ -42,7 +42,7 @@ describe('proxy argument recovery', () => {
     fetchImpl.mockImplementation(async () => Response.json({ hits: [{ id: 'post.read' }] }));
     const result = await call({ tool: searchToolsTool, args: { query: 'read posts', max_results: 3 } });
     expect(result.isError).toBeUndefined();
-    expect(result.content).toEqual([{ type: 'text', text: '[{"id":"post.read"}]' }]);
+    expect(result.content).toEqual([{ type: 'text', text: '[{"id":"post.read","inputSignature":"call describe_tool for the arguments"}]' }]);
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://daemon.example/api/tools/search?q=read+posts&limit=3');
     expect(searchToolsTool.inputSchema.properties).toHaveProperty('max_results');
   });
@@ -118,7 +118,8 @@ describe('proxy argument recovery', () => {
       it.each(['kui', 'different'])('rejects a duplicate query (%s) without executing', async (query) => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query, input: { query: 'kui' } } });
         expect(result.isError).toBe(true);
-        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: put the tool's own arguments inside \`input\`` }]);
+        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
+        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: put the tool's own arguments inside \`input\`` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
         expect(fetchImpl).not.toHaveBeenCalled();
       });
 
@@ -130,7 +131,8 @@ describe('proxy argument recovery', () => {
       ])('rejects malformed or conflicting input $input with a repair instruction', async ({ input, message }) => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query: 'kui', input } });
         expect(result.isError).toBe(true);
-        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: ${message}` }]);
+        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
+        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: ${message}` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
         expect(fetchImpl).not.toHaveBeenCalled();
       });
 

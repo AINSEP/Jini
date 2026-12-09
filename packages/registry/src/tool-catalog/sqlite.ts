@@ -25,6 +25,7 @@
  * query time, not baked into the index.
  */
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
+import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
 
 import type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
 export type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
@@ -104,9 +105,8 @@ function tokenize(text: string): string[] {
 }
 
 /**
- * `PROP` §6.1's `search_tools`: candidates only, no schemas — loading schemas at search time is
- * what blows the context budget. Never returns an empty-query "everything" page (§6.1's staged
- * discovery loses its point if the first call already dumps the whole catalog).
+ * `PROP` §6.1's `search_tools`: candidates only. Matched rows' schemas are read internally to
+ * compute bounded signatures, never returned. Never returns an empty-query "everything" page.
  *
  * Terms are OR'd (`term1 OR term2 OR ...`), not FTS5's implicit AND, so a multi-word query still
  * surfaces a tool matching only one significant word — the same behavior a hand-rolled
@@ -122,16 +122,19 @@ export function searchToolCatalog(
   const matchExpr = terms.join(' OR ');
   const rows = db
     .prepare(
-      `SELECT tc.id, tc.description, tc.source, bm25(tool_catalog_fts, 6.0, 1.0) AS rank
+      `SELECT tc.id, tc.description, tc.source, tc.input_schema_json, bm25(tool_catalog_fts, 6.0, 1.0) AS rank
        FROM tool_catalog_fts
        JOIN tool_catalog tc ON tc.rowid = tool_catalog_fts.rowid
        WHERE tool_catalog_fts MATCH ?
        ORDER BY rank
        LIMIT ?`,
     )
-    .all(matchExpr, limit) as Array<{ id: string; description: string; source: string; rank: number }>;
+    .all(matchExpr, limit) as Array<{ id: string; description: string; source: string; rank: number; input_schema_json: string | null }>;
 
   // bm25() returns a cost (smaller/more-negative = better match); invert to a positive score so
   // callers see "higher is better", matching every other ranked-result convention in this repo.
-  return rows.map((row) => ({ id: row.id, description: row.description, source: row.source, score: -row.rank }));
+  return rows.map((row) => ({
+    id: row.id, description: row.description, source: row.source, score: -row.rank,
+    inputSignature: discoveryInputSignature({ inputSchema: row.input_schema_json === null ? undefined : JSON.parse(row.input_schema_json) as unknown }),
+  }));
 }

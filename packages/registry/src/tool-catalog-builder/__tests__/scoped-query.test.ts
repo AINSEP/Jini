@@ -42,6 +42,7 @@ function fakeCatalog(): { catalog: ToolCatalogQuery; calls: () => number; schema
         calls += 1;
         return entries.slice(0, limit).map((entry, index): ToolCatalogHit => ({
           ...entry, score: entries.length - index, description: `${entry.description} (${query})`,
+          inputSignature: entry.id === "restore" ? 'entityType: "page"|"post"|"media", entityId: string' : 'call describe_tool for the arguments',
           signature: entry.id === "restore" ? 'entityType: "page"|"post"|"media", entityId: string' : "",
         }));
       },
@@ -131,6 +132,8 @@ test("one principal's entity enum never mutates another principal's schema", asy
 
   const [hit] = one.search({ query: "restore" }).filter(entry => entry.id === "restore");
   assert.equal(hit?.signature, 'entityType: "page", entityId: string');
+  assert.equal(hit?.inputSignature, 'entityType: "page", entityId: string');
+  assert.equal(Object.hasOwn(hit!, 'inputSchema'), false);
 
   // No permitted entity type is no offer at all, never an unconstrained string.
   assert.equal(none.describe({ id: "restore" }), null);

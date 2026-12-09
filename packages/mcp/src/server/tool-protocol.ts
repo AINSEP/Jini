@@ -49,7 +49,9 @@ import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, norm
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
-import { Validator, type Schema } from '@cfworker/json-schema';
+import { Validator, type Schema, type OutputUnit } from '@cfworker/json-schema';
+import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
+import { buildCommandRecovery, compileCommandValidator } from './command-validation.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
@@ -140,6 +142,8 @@ export function daemonCallOptions({ ctx }: { ctx: McpToolContext }, _options = {
  * protocol objects themselves.
  */
 export interface McpToolDef<Args extends Record<string, unknown> = Record<string, unknown>> extends McpToolArgumentContract {
+  /** Server-side input recovery metadata for a published concrete command, not a wire tool field. */
+  readonly commandDescriptor?: ToolDescriptor;
   /** Domain refusals whose words have been reviewed for model-facing output. */
   readonly modelFacingErrors?: readonly ModelFacingErrorRule[];
 
@@ -222,6 +226,19 @@ export function errorResult({ message }: { message: string }): CallToolResult {
   return { isError: true, content: [{ type: 'text', text: message }] };
 }
 
+/** The descriptor is public to the admitted caller. Keep it intact in the text-only client path. */
+export function commandRecoveryResult({ recovery }: { recovery: CommandInputRecovery }): CallToolResult {
+  return { isError: true, structuredContent: recovery, content: [{ type: 'text',
+    text: commandRecoveryText({ recovery }) }] };
+}
+
+function argumentErrorResult({ tool, message }: { tool: McpToolDef; message: string }): CallToolResult {
+  const result = errorResult({ message });
+  if (!tool.argumentNormalization?.foldIntoInput) return result;
+  return { ...result, structuredContent: { failureStage: 'invalid_envelope' },
+    content: [...result.content, { type: 'text', text: '[jini:invalid_envelope]' }] };
+}
+
 /** Returns a validated non-empty string, or throws the existing caller-facing error. */
 export function requireString({ value, name }: { value: unknown; name: string }): string {
   if (typeof value !== 'string' || value.length === 0) {
@@ -295,7 +312,8 @@ async function normalizeCallArguments(
     return { args: clamped.input as Record<string, unknown>, notes: clamped.notes };
   }
   if (!tool.argumentNormalization?.schemaInput) return { args, notes: [] };
-  const normalized = await normalizeToolInput({ input: args, registration: { descriptor: { id: tool.name, inputSchema: tool.inputSchema } } });
+  const normalized = await normalizeToolInput({ input: args, registration: { descriptor: { id: tool.name, inputSchema: tool.inputSchema } } },
+    { deferUnknownFields: tool.commandDescriptor !== undefined });
   const input = { value: normalized.input };
   if (!isNonArrayRecord(input)) throw new Error('normalization must produce one input object');
   return { args: input.value, notes: normalized.notes };
@@ -313,7 +331,20 @@ function normalizationErrorResult(
 ): CallToolResult {
   const message = error instanceof ToolInputError ? error.message : 'Supply a valid JSON object.';
   const diagnostic = tool.argumentNormalization?.schemaInput ? withArgumentContract({ message, inputSchema: wireInputSchema(tool) }) : message;
-  return errorResult({ message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: diagnostic }, { diagnosticToolIds, maxLength: 4608 })}` });
+  return argumentErrorResult({ tool, message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: diagnostic }, { diagnosticToolIds, maxLength: 4608 })}` });
+}
+
+function validationErrorResult({ tool, args, errors, diagnosticToolIds }: {
+  tool: McpToolDef; args: Record<string, unknown>; errors: readonly OutputUnit[]; diagnosticToolIds: readonly string[];
+}): CallToolResult {
+  if (tool.commandDescriptor) {
+    const command = compileCommandValidator(tool.commandDescriptor);
+    return commandRecoveryResult({ recovery: buildCommandRecovery({ command, issues: command.validate(args) }) });
+  }
+  const message = argumentShapeMessage({ errors, inputSchema: wireInputSchema(tool) }, {
+    includeContract: tool.argumentNormalization?.schemaInput === true, isKnownTool: id => diagnosticToolIds.includes(id),
+  });
+  return argumentErrorResult({ tool, message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: message }, { diagnosticToolIds, maxLength: 4608 })}` });
 }
 
 /**
@@ -342,13 +373,7 @@ export async function handleToolCall(
   try {
     const { args, notes } = await normalizeCallArguments({ tool, rawArgs: rawArgs ?? {} });
     const validation = validatorForTool(tool).validate(args);
-    if (!validation.valid) {
-      return errorResult({ message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: argumentShapeMessage({ errors: validation.errors, inputSchema: wireInputSchema(tool) }, { includeContract: tool.argumentNormalization?.schemaInput === true, isKnownTool: id => diagnosticToolIds.includes(id) }) }, {
-        diagnosticToolIds,
-        // A complete bounded contract must survive the default 500-character diagnostic cap.
-        maxLength: 4608,
-      })}` });
-    }
+    if (!validation.valid) return validationErrorResult({ tool, args, errors: validation.errors, diagnosticToolIds });
     validatedArgs = args;
     normalizationNotes = notes;
   } catch (err) {
@@ -378,6 +403,7 @@ export function mcpFailureReference(
 }
 
 function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {
+  if (error instanceof DaemonHttpError && error.commandRecovery) return commandRecoveryResult({ recovery: error.commandRecovery });
   const daemonRefusal = error instanceof DaemonHttpError && error.status >= 400 && error.status < 500
     && error.code !== 'TOOL_EXECUTION_FAILED';
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {

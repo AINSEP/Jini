@@ -1,5 +1,8 @@
 import Database from 'better-sqlite3';
+import { batchDescriptorFor } from '@jini-ai/core';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { buildToolCatalogQuery } from '../../tool-catalog-builder/index.js';
+import { createSqliteCatalogStoreFactory } from '../../tool-catalog-builder/sqlite.js';
 import {
   ensureToolCatalogTables,
   getToolCatalogEntry,
@@ -79,6 +82,30 @@ describe('tool-catalog', () => {
     reseedToolCatalog({ db, entries: ENTRIES });
     const hits = searchToolCatalog({ db, query: 'navigate' });
     expect(hits[0]?.id).toBe('page.navigate');
+  });
+
+  it('derives a bounded signature directly from the stored schema without returning the schema', () => {
+    const wideField = 'é'.repeat(200);
+    reseedToolCatalog({ db, entries: [...ENTRIES, {
+      id: 'page.wide', description: 'Wide signature fixture.', source: 'first-party',
+      inputSchema: { type: 'object', properties: { [wideField]: { type: 'string' } }, required: [wideField] },
+    }] });
+    const hits = searchToolCatalog({ db, query: 'page' });
+    expect(hits.find(({ id }) => id === 'page.navigate')?.inputSignature).toBe('pageId: string');
+    expect(hits.find(({ id }) => id === 'page.fill')?.inputSignature).toBe('call describe_tool for the arguments');
+    expect(hits.find(({ id }) => id === 'page.wide')?.inputSignature).toBe('call describe_tool for the arguments');
+    for (const hit of hits) expect(hit).not.toHaveProperty('inputSchema');
+  });
+
+  it('retains single-call required fields of a batched command after serialization', () => {
+    const descriptor = batchDescriptorFor({ descriptor: ENTRIES[0]!, tool: { toolId: 'page.navigate' } });
+    const builder = buildToolCatalogQuery({ source: { list: () => [descriptor] }, storeFactory: createSqliteCatalogStoreFactory({ db }),
+      classifier: { classify: () => 'test' }, clock: { nowMs: () => 0 },
+      enricher: { indexedDescription: ({ description }) => description, authoredDescription: ({ description }) => description },
+    });
+    const expected = 'pageId: string, items?: array<object>';
+    expect(searchToolCatalog({ db, query: 'navigate' })[0]?.inputSignature).toBe(expected);
+    expect(builder.search({ query: 'navigate' })[0]).toMatchObject({ inputSignature: expected, signature: expected });
   });
 
   it('search terms are OR-ed — a query matching only one word still surfaces a hit', () => {

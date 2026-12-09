@@ -15,7 +15,8 @@ function stubSnapshot(label: string): { query: ToolCatalogQuery; label: string }
   return {
     label,
     query: {
-      search: ({ query }, { limit = 10 } = {}) => [{ id: `${label}:${query}:${limit}`, description: label, source: "test", score: 1 }],
+      search: ({ query }, { limit = 10 } = {}) => [{ id: `${label}:${query}:${limit}`, description: label, source: "test", score: 1,
+        inputSignature: 'call describe_tool for the arguments' }],
       describe: ({ id }) => ({ id: `${label}:${id}`, description: label, source: "test" }),
     },
   };
@@ -30,7 +31,8 @@ test("seeds once at construction and never again while the revision is unchanged
   const registry = createToolRegistry();
   const seeding = countingSeed();
   const catalog = createRefreshingToolCatalogQuery({ seed: seeding.seed, registry });
-  assert.deepEqual(catalog.search({ query: "q" }, { limit: 3 }), [{ id: "seed-1:q:3", description: "seed-1", source: "test", score: 1 }]);
+  assert.deepEqual(catalog.search({ query: "q" }, { limit: 3 }), [{ id: "seed-1:q:3", description: "seed-1", source: "test", score: 1,
+    inputSignature: 'call describe_tool for the arguments' }]);
   assert.deepEqual(catalog.describe({ id: "x" }), { id: "seed-1:x", description: "seed-1", source: "test" });
   assert.equal(catalog.current().label, "seed-1");
   assert.equal(seeding.count(), 1);

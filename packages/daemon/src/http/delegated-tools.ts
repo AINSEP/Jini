@@ -61,6 +61,8 @@ export interface DelegatedToolExecuteRequest {
   readonly runId: string;
   readonly toolUseId: string;
   readonly operationId?: string;
+  /** Caller supplied an idempotency key, without requiring a registered host-operation receipt. */
+  readonly allowPlainOperationResult?: true;
   readonly toolId: string;
   readonly input?: unknown;
   /**
@@ -314,7 +316,7 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
 
 function delegatedExecuteFlags(
   { body, operationId }: { body: Record<string, unknown>; operationId: string | null },
-): Pick<DelegatedToolExecuteRequest, 'requireReadOnly' | 'operationId'> {
+): Pick<DelegatedToolExecuteRequest, 'requireReadOnly' | 'operationId' | 'allowPlainOperationResult'> {
   // Spread-in rather than always-present so an unconstrained body parses to exactly the object it
   // parsed to before this field existed — the existing gateway's request shape is byte-identical,
   // which is what the "additive only" constraint means at the wire.
@@ -323,7 +325,7 @@ function delegatedExecuteFlags(
   // "unconstrained", never a parse error: this field can only ever TIGHTEN a call, so a malformed
   // value that fell through to the normal gateway is the same outcome as not sending it at all.
   const requireReadOnly = body['requireReadOnly'] === true ? { requireReadOnly: true as const } : {};
-  return { ...requireReadOnly, ...(operationId === null ? {} : { operationId }) };
+  return { ...requireReadOnly, ...(operationId === null ? {} : { operationId, ...(body.allowPlainOperationResult === true ? { allowPlainOperationResult: true } : {}) }) };
 }
 
 /**
@@ -376,7 +378,8 @@ function failedResultToApiError(
   { runId, toolId, result }: { readonly runId: string; readonly toolId: string; readonly result: ToolExecutionResult },
 ): ReturnType<typeof createApiError> {
   if (result.errorKind === 'validation') {
-    return createApiError({ code: 'BAD_REQUEST', message: result.error ?? 'invalid tool input' });
+    return createApiError({ code: 'BAD_REQUEST', message: result.error ?? 'invalid tool input' },
+      result.inputRecovery === undefined ? {} : { details: result.inputRecovery });
   }
   if (result.error && deps.isModelSafeToolFailure?.({ result }) === true) {
     const errorId = recordedToolIncident({ result });
@@ -390,11 +393,11 @@ function failedResultToApiError(
  * @complexity One optional bounded read; no extra work on successful executions.
  */
 async function toolExecutionResultWithRecovery(deps: DelegatedToolsHttpDeps, required: {
-  principal: Principal; runId: string; toolId: string; result: ToolExecutionResult; operationId?: string | undefined;
+  principal: Principal; runId: string; toolId: string; result: ToolExecutionResult; operationId?: string | undefined; allowPlainOperationResult?: true | undefined;
 }): Promise<Result<DelegatedToolExecuteResponse>> {
   const { principal, runId, toolId, result, operationId } = required;
   if (operationId !== undefined) {
-    const bound = operationResult(deps, { runId, toolId, operationId, result });
+    const bound = operationResult(deps, { runId, toolId, operationId, result, allowPlainOperationResult: required.allowPlainOperationResult });
     if (bound) return bound;
   }
   let recoveryMessage: string | undefined;
@@ -412,7 +415,7 @@ async function toolExecutionResultWithRecovery(deps: DelegatedToolsHttpDeps, req
 
 function operationResult(
   deps: DelegatedToolsHttpDeps,
-  { runId, toolId, operationId, result }: { runId: string; toolId: string; operationId: string; result: ToolExecutionResult },
+  { runId, toolId, operationId, result, allowPlainOperationResult }: { runId: string; toolId: string; operationId: string; result: ToolExecutionResult; allowPlainOperationResult?: true | undefined },
 ): Result<DelegatedToolExecuteResponse> | undefined {
   const { status, executionId } = result;
   if (status === 'denied' || status === 'confirmation-denied') {
@@ -422,12 +425,18 @@ function operationResult(
   if (status !== 'completed') return undefined;
   const operation = readDelegatedOperationReceipt({ value: result.output, operationId });
   if (!operation) {
+    const output = { value: result.output };
+    if (allowPlainOperationResult && !resemblesOperationReceipt(output)) return undefined;
     // Callback settlement proves nothing about a missing or mismatched host operation.
     return err({ error: reportInternalError({ deps, report: {
       source: 'delegated-tool-execute', runId, toolId, error: new Error('The target did not return a receipt for the requested host operation.'),
     } }) });
   }
   return ok({ value: { result: { status, executionId }, operation } });
+}
+
+function resemblesOperationReceipt(output: { value: unknown }): boolean {
+  return isNonArrayRecord(output) && typeof output.value.operationId === 'string' && typeof output.value.status === 'string';
 }
 
 function executeDelegatedCall(
@@ -509,7 +518,7 @@ export const delegatedToolExecuteRoute = defineJsonRoute<
       const result = await executeDelegatedCall({ deps, input, principal, toolExecutor }, { signal });
       const { runId, toolId, operationId } = input;
       const guided = withValidationGuidance({ result, toolId, input: input.input, registry: deps.toolRegistry });
-      return toolExecutionResultWithRecovery(deps, { principal, runId, toolId, operationId, result: guided });
+      return toolExecutionResultWithRecovery(deps, { principal, runId, toolId, operationId, result: guided, allowPlainOperationResult: input.allowPlainOperationResult });
     } catch (error) {
       if (error instanceof ToolInputError) {
         return err({ error: createApiError({ code: 'BAD_REQUEST', message: error.message }) });

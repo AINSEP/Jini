@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { fromJSONSchema } from 'zod';
 import { createSavedCharts, createSavedChartToolRegistrations, type ChartStore, type SavedChart } from '../src/core/saved-charts.js';
 import { chartSpecSchema } from '../../ui/src/features/charts/contract.js';
 
@@ -67,6 +68,14 @@ it('registers paired chart writes and reads with host authorization', () => {
     ['chart.list', true], ['chart.get', true], ['chart.open', true], ['chart.save', false], ['chart.change', false],
   ]);
   expect(registrations.every(tool => tool.policy === policy)).toBe(true);
+});
+
+it('publishes an example validated by each saved-chart tool schema', () => {
+  const registrations = createSavedChartToolRegistrations({ charts: fixture(), policy: { authorize: () => 'allow' } });
+  for (const { descriptor } of registrations) {
+    expect(descriptor, descriptor.id).toHaveProperty('inputExample');
+    expect(fromJSONSchema(descriptor.inputSchema as Record<string, unknown>).safeParse(descriptor.inputExample).success, descriptor.id).toBe(true);
+  }
 });
 
 it('cannot open a chart in a model-supplied foreign scope', async () => {

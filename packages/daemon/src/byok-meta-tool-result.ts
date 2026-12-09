@@ -6,6 +6,7 @@
  */
 import type { ToolResultContentBlock } from "@jini-ai/core/contracts/tool-result-block";
 import { isNonArrayRecord } from "@jini-ai/core/records";
+import { commandRecoveryText, projectFailedBatch } from "@jini-ai/core";
 // Meta-tool argument bags are model output: a model can emit anything, including `null` or a bare
 // string, and every read below has to survive that — hence the non-array record guard.
 import type { ToolExecutor } from "./tool-executor-types.js";
@@ -58,11 +59,25 @@ function imageContentBlocksOf({ output }: { output: unknown }, _optional = {}): 
   return blocks.some((block) => block.type === "image") ? blocks : null;
 }
 
+/** Image extraction must not lose structured data or federation provenance. The federated text is
+ *  already wrapped by the federation boundary, so preserve its delimiters and contents verbatim. */
+function imageResultDetails({ output }: { output: unknown }): string {
+  const candidate = { value: output };
+  if (!isNonArrayRecord(candidate)) return "";
+  const { federated, structuredContent, untrusted } = candidate.value;
+  const metadata = federated !== undefined || structuredContent !== undefined ? JSON.stringify({ federated, structuredContent }) : "";
+  return [metadata, typeof untrusted === "string" ? untrusted : ""].filter(Boolean).join("\n\n");
+}
+
 /** A successful tool output as the model sees it: image content blocks when {@link imageContentBlocksOf}
  *  admits them, the bare string for a string output, and JSON text (`null` for nothing) otherwise. */
 export function ok({ output }: { output: unknown }, _optional = {}): ByokMetaToolResult {
-  const blocks = imageContentBlocksOf({ output: output });
-  if (blocks) return { content: blocks };
+  const blocks = imageContentBlocksOf({ output });
+  if (blocks) {
+    const text = imageResultDetails({ output });
+    if (text) blocks.push({ type: "text", text });
+    return { content: blocks };
+  }
   return { content: typeof output === "string" ? output : JSON.stringify(output ?? null) };
 }
 
@@ -102,13 +117,21 @@ export function resolveDelegatedInput({ raw }: { raw: unknown }, _optional = {})
   return { ok: false, message: `'input' must be a JSON object of the tool's input fields, not ${Array.isArray(raw) ? "an array" : typeof raw}.` };
 }
 
+/** Partial and total batch failures are errors even when the enclosing handler completed. */
+function completedResult({ output }: { output: unknown }): ByokMetaToolResult {
+  const batch = projectFailedBatch({ output });
+  if (!batch) return ok({ output });
+  const blocks = batch.imageContent && imageContentBlocksOf({ output: { content: batch.imageContent } });
+  return { content: blocks || ok({ output: batch.output }).content, isError: true };
+}
+
 /** Maps one `ToolExecutor.execute` outcome onto the meta-tool result shape — split out of
  *  `runExecuteDelegatedTool` so its per-case branching does not also count against that
  *  function's own complexity. */
 export function mapToolExecutionResult({ result, toolId }: { result: Awaited<ReturnType<ToolExecutor["execute"]>>; toolId: string }, _optional = {}): ByokMetaToolResult {
   switch (result.status) {
     case "completed":
-      return ok({ output: result.output });
+      return completedResult({ output: result.output });
     case "denied":
       return err({ content: `tool "${toolId}" was denied for this caller` });
     case "confirmation-denied":
@@ -118,7 +141,7 @@ export function mapToolExecutionResult({ result, toolId }: { result: Awaited<Ret
     case "cancelled":
       return err({ content: `tool "${toolId}" was cancelled` });
     case "failed":
-      return err({ content: result.error ?? `tool "${toolId}" failed` });
+      return err({ content: result.inputRecovery ? commandRecoveryText({ recovery: result.inputRecovery }) : result.error ?? `tool "${toolId}" failed` });
     default: return result.status satisfies never;
   }
 }

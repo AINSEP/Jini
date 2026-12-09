@@ -12,6 +12,7 @@ export { buildToolIndex, handleToolCall, daemonCallOptions, errorResult, okResul
 export type { McpToolDef } from './server/tool-protocol.js';
 export { startRunTool, getRunTool, cancelRunTool, getActiveContextTool, listAgentsTool, RUN_TOOLS } from './server/tools/run-tools.js';
 export { createToolCatalogTools, searchToolsTool, describeToolTool, TOOL_CATALOG_TOOLS, type ToolCatalogBinding, type ToolCatalogOptions } from './server/tools/tool-catalog-tools.js';
+export { createCommandSurface, type CommandSurfaceHost } from './server/command-surface.js';
 export { bindBrowserBridgeTools, type BrowserBridgeTools, type BrowserBridgeToolsInput } from './server/tools/browser-bridge-tools.js';
 export { searchComponentsTool, describeComponentTool, COMPONENT_CATALOG_TOOLS } from './server/tools/component-catalog-tools.js';
 export { installOwnedJsonAgent } from './agent-install/owned-json-install.js';

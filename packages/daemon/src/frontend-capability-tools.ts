@@ -29,6 +29,7 @@
 import { ToolInputError, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { requireInputRecord } from '@jini-ai/core/registration-kit';
+import type { JsonValue } from '@jini-ai/protocol';
 import type { FrontendSessionRegistry } from './frontend-session-registry.js';
 
 /**
@@ -69,6 +70,9 @@ export interface FrontendCapabilitySpec {
   readonly requiresFrontendApproval?: boolean;
   /** Carried onto `ToolDescriptor.inputSchema` so a discovery surface can state the arguments. */
   readonly inputSchema?: unknown;
+  /** Model-visible example and guidance from the same manifest as the schema. */
+  readonly inputExample?: Readonly<Record<string, JsonValue>>;
+  readonly usageNotes?: string;
 }
 
 /**
@@ -120,10 +124,12 @@ const PAGE_BATCH_ID = 'page.batch';
 const MAX_PAGE_BATCH_STEPS = 10;
 
 /** The batch never calls a surface itself. Each child uses its existing policy and approval path. */
-function pageBatchRegistration({ ids, policy, maxOutputBytes }: {
-  ids: readonly string[]; policy: ToolPolicy; maxOutputBytes?: number;
+function pageBatchRegistration({ capabilities, policy, maxOutputBytes }: {
+  capabilities: readonly FrontendCapabilitySpec[]; policy: ToolPolicy; maxOutputBytes?: number;
 }): ToolRegistration {
+  const ids = capabilities.map(({ id }) => id);
   const allowed = new Set(ids);
+  const sample = capabilities.find(({ inputExample }) => inputExample !== undefined);
   return {
     descriptor: {
       id: PAGE_BATCH_ID,
@@ -131,6 +137,10 @@ function pageBatchRegistration({ ids, policy, maxOutputBytes }: {
       readOnly: false,
       // Each child owns its existing timeout. A second timer here would expire during its approval.
       ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
+      ...(sample?.inputExample === undefined ? {} : {
+        inputExample: { steps: [{ toolId: sample.id, input: sample.inputExample }] },
+        usageNotes: 'Use the registered tool ID and each step’s own argument shape.',
+      }),
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['steps'],
         properties: { steps: {
@@ -215,6 +225,8 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
       // `undefined` is indistinguishable from one describing a schemaless tool once serialized,
       // and a catalog would render "takes no arguments" for a capability that takes several.
       ...(capability.inputSchema !== undefined ? { inputSchema: capability.inputSchema } : {}),
+      ...(capability.inputExample !== undefined ? { inputExample: capability.inputExample } : {}),
+      ...(capability.usageNotes !== undefined ? { usageNotes: capability.usageNotes } : {}),
       ...(maxOutputBytes !== undefined ? { maxOutputBytes } : {}),
     },
     policy,
@@ -232,9 +244,9 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
       );
     },
   }));
-  const ids = capabilities.map(capability => capability.id).filter(id => id.startsWith('page.') && id !== PAGE_BATCH_ID && id !== 'page.approval');
-  if (ids.length && !capabilities.some(capability => capability.id === PAGE_BATCH_ID)) {
-    registrations.push(pageBatchRegistration({ ids, policy, ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }) }));
+  const batchCapabilities = capabilities.filter(({ id }) => id.startsWith('page.') && id !== PAGE_BATCH_ID && id !== 'page.approval');
+  if (batchCapabilities.length && !capabilities.some(capability => capability.id === PAGE_BATCH_ID)) {
+    registrations.push(pageBatchRegistration({ capabilities: batchCapabilities, policy, ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }) }));
   }
   return registrations;
 }

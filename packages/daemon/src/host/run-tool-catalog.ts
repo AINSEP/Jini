@@ -1,4 +1,5 @@
 import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
+import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
 import type { Pad } from './ports.js';
 
@@ -17,15 +18,22 @@ function descriptorEffectHints({ original, readOnly, sideEffects }: {
   };
 }
 
+/** An authoritative catalog can narrow argument variants. Never reintroduce them from the registry. */
+function narrowInputSchema({ original, authoritative }: { original: ToolCatalogEntry | null; authoritative: boolean }, _optional: Pad = {}) {
+  return authoritative && original?.inputSchema !== undefined ? { inputSchema: original.inputSchema } : {};
+}
+
 function descriptorEntry(
-  { tool, original }: { tool: ToolDescriptor; original: ToolCatalogEntry | null }, _optional: Pad = {},
+  { tool, original, authoritative }: { tool: ToolDescriptor; original: ToolCatalogEntry | null; authoritative: boolean }, _optional: Pad = {},
 ): ToolCatalogEntry {
   // Existing catalog entries choose whether to publish effect hints. Pin their values to the
   // captured descriptor without adding fields to legacy responses; synthesized entries publish
   // the full descriptor. Approval metadata still comes from the captured host review.
   const { readOnly, sideEffects, ...descriptor } = tool;
-  const { metadata: _adapterMetadata, ...entry } = original ?? {};
+  const entry = { ...original };
+  delete entry.metadata;
   return Object.freeze({ ...entry, ...descriptor,
+    ...narrowInputSchema({ original, authoritative }),
     ...descriptorEffectHints({ original, readOnly, sideEffects }),
     description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run',
   });
@@ -41,6 +49,18 @@ function discoveryMetadata({ entry }: { entry: ToolCatalogEntry }, _optional: Pa
   } };
 }
 
+/** Ranked adapters cannot expose an unscoped schema or replace captured metadata. */
+function rankedDiscoveryHit({ hit, entry }: { hit: ToolCatalogSearchHit; entry: ToolCatalogEntry }, _optional: Pad = {}): ToolCatalogSearchHit {
+  const { id, score, source, readOnly, sideEffects, signature } = hit;
+  const inputSignature = discoveryInputSignature({ inputSchema: entry.inputSchema });
+  return { id, score, source, description: entry.description, inputSignature,
+    ...(signature === undefined ? {} : { signature: inputSignature }),
+    ...(readOnly === undefined ? {} : { readOnly }),
+    ...(sideEffects === undefined ? {} : { sideEffects }),
+    ...discoveryMetadata({ entry }),
+  };
+}
+
 /** Fill gaps in the adapter's ranked search using only descriptors admitted to this run. */
 function appendDescriptorMatches(
   { query, entries, found }: { query: string; entries: Iterable<ToolCatalogEntry>; found: Map<string, ToolCatalogSearchHit> },
@@ -51,6 +71,7 @@ function appendDescriptorMatches(
     const text = `${entry.id} ${entry.description}`.toLocaleLowerCase();
     if (!found.has(entry.id) && terms.every(term => text.includes(term))) {
       found.set(entry.id, { id: entry.id, description: entry.description, source: entry.source, score: 0,
+        inputSignature: discoveryInputSignature({ inputSchema: entry.inputSchema }),
         ...(entry.readOnly === undefined ? {} : { readOnly: entry.readOnly }),
         ...(entry.sideEffects === undefined ? {} : { sideEffects: entry.sideEffects }),
         ...discoveryMetadata({ entry }),
@@ -71,7 +92,7 @@ export function createRunToolCatalog(
     const original = catalog.describe({ id: tool.id });
     // Scoped omissions are policy decisions. Never synthesize a hidden local or remote tool.
     if (authoritative && !original) continue;
-    entries.set(tool.id, descriptorEntry({ tool, original }));
+    entries.set(tool.id, descriptorEntry({ tool, original, authoritative }));
   }
   const guidance = ({ id }: { id: string }): ToolCatalogEntry | null => {
     if (registeredIds.has(id)) return null;
@@ -86,13 +107,7 @@ export function createRunToolCatalog(
       const found = new Map<string, ToolCatalogSearchHit>();
       for (const hit of catalog.search({ query }, { limit })) {
         const entry = entries.get(hit.id) ?? guidance({ id: hit.id });
-        if (entry) {
-          // Ranked adapters cannot replace the approval class captured by this run's host.
-          const { metadata: _adapterMetadata, ...ranked } = hit;
-          found.set(hit.id, { ...ranked, description: entry.description,
-            ...discoveryMetadata({ entry }),
-          });
-        }
+        if (entry) found.set(hit.id, rankedDiscoveryHit({ hit, entry }));
       }
       appendDescriptorMatches({ query, entries: entries.values(), found });
       return [...found.values()].slice(0, limit);

@@ -1,6 +1,6 @@
 import { isNonArrayRecord } from '@jini-ai/core/records';
+import { discoveryInputSignature, inputSignature } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogEntry, ToolCatalogHit, ToolCatalogQuery } from './ports.js';
-import { inputSignature } from './input-signature.js';
 
 /** Server-derived identity of one discovery request; never read off the wire by this module. */
 interface ToolCatalogScope {
@@ -102,17 +102,23 @@ function offerEntry({ entry, view }: { entry: ToolCatalogEntry; view: ViewArgs }
   return inputSchema === null ? null : { ...entry, inputSchema };
 }
 
+/** Adapter hits are structural and can carry extra keys. Never spread a full schema into search. */
+function searchHitView({ hit, inputSignature: signature, legacy }: { hit: ToolCatalogHit; inputSignature: string; legacy?: string | undefined }): ToolCatalogHit {
+  const { id, source, description, score, readOnly, sideEffects } = hit;
+  return { id, source, description, score, inputSignature: signature, ...(legacy === undefined ? {} : { signature: legacy }),
+    ...(readOnly === undefined ? {} : { readOnly }), ...(sideEffects === undefined ? {} : { sideEffects }) };
+}
+
 /** A hit carries a signature built from the shared schema, so a projected tool's signature is rebuilt. */
 function offerHit({ hit, view }: { hit: ToolCatalogHit; view: ViewArgs }, _optional: Record<string, never> = {}): ToolCatalogHit | null {
   if (!view.scope.allowedToolIds.has(hit.id)) return null;
   const projection = view.entityTypesFor({ toolId: hit.id, scope: view.scope });
-  if (projection === undefined) return hit;
+  if (projection === undefined) return searchHitView({ hit, inputSignature: hit.inputSignature, legacy: hit.signature });
   const described = view.catalog.describe({ id: hit.id });
   const inputSchema = described === null ? null : projectEntityDiscriminator({ inputSchema: described.inputSchema, projection });
   if (inputSchema === null) return null;
-  const { signature: _shared, ...rest } = hit;
   const signature = inputSignature({ inputSchema });
-  return signature === undefined ? rest : { ...rest, signature };
+  return searchHitView({ hit, inputSignature: signature ?? discoveryInputSignature({ inputSchema }), legacy: signature });
 }
 
 /**

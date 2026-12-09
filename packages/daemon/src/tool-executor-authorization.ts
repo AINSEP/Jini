@@ -5,6 +5,7 @@ import { authorizeToolInvocation, type ToolInvocationAuthorization } from '@jini
 import type { createExecutionFailureResult, createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionApprovalRefusal } from './tool-executor-approval.js';
+import { supportsCommandValidation } from './tool-command-validation.js';
 
 
 /** Match the existing transport message contract without relying on a local error subclass. */
@@ -22,7 +23,7 @@ export function assertKnownTool({ registry: invocationRegistry, toolId }: { regi
 }
 
 export function createExecutionAuthorize({ delegate }: { delegate: ExecutionDelegate }) {
-  function authorize({ principal, run, toolId, input, registry }: { principal: Principal; run: RunRef; toolId: string; input: unknown; registry: ToolRegistry }) {
+  function authorize({ principal, run, toolId, input, registry, validateCommandInput }: { principal: Principal; run: RunRef; toolId: string; input: unknown; registry: ToolRegistry; validateCommandInput?: true | undefined }) {
     // `.bind(delegate)` rather than passing the bare method reference: `ExecutionDelegate` is
     // declared with method syntax, so a host may legitimately implement it as a class instance
     // whose `onAuthorize` reads `this`. Handing the detached function to `@jini-ai/core` would
@@ -31,7 +32,7 @@ export function createExecutionAuthorize({ delegate }: { delegate: ExecutionDele
     // to `createToolExecutor`) so a delegate that gains `onAuthorize` after construction still
     // gets consulted, matching the pre-`authorizeToolInvocation` behaviour.
     const onAuthorize = delegate.onAuthorize?.bind(delegate);
-    return authorizeToolInvocation({ registry: registry, toolId: toolId, principal: principal, run: run, input: input }, onAuthorize === undefined ? {} : { delegate: { onAuthorize } }
+    return authorizeToolInvocation({ registry: registry, toolId: toolId, principal: principal, run: run, input: input }, { shouldValidateCommandInput: validateCommandInput ? supportsCommandValidation : undefined, ...(onAuthorize === undefined ? {} : { delegate: { onAuthorize } }) }
     );
   }
   return authorize;

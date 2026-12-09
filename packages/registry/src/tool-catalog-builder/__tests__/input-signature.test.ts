@@ -1,6 +1,6 @@
 import { batchDescriptorFor } from '@jini-ai/core';
 import { expect, test } from 'vitest';
-import { inputSignature, MAX_SIGNATURE_BYTES } from '../input-signature.js';
+import { inputSignature, MAX_SIGNATURE_BYTES } from '@jini-ai/core/tool-call-text';
 
 const themeId = { type: 'string', minLength: 1 };
 

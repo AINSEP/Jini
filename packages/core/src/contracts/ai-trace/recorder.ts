@@ -16,10 +16,10 @@
  * not a guess.
  */
 import { captureText, stringifyForCapture, type CaptureTextOptions } from './capture.js';
-import { classifyToolError } from './classify.js';
+import { classifyToolError, readToolInputFailureStage } from './classify.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
-import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiTraceEvent, AiTraceSink, AiTraceTotals } from './types.js';
+import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceSink, AiTraceTotals } from './types.js';
 
 type Totals = { -readonly [K in keyof AiTraceTotals]: AiTraceTotals[K] };
 
@@ -211,11 +211,14 @@ function closeTurn(c: RecorderCtx): void {
   c.lastBoundary = endedAt;
 }
 
-function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null } }): void {
-  const errorClass = result.isError ? classifyToolError({ content: result.content ?? '' }) : null;
+function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown } }): void {
+  const content = result.content ?? '';
+  const failureStage = result.isError ? readToolInputFailureStage({ stage: result.failureStage, name: tool.name, content }) : undefined;
+  let errorClass: AiToolErrorClass | null = null;
+  if (result.isError) errorClass = failureStage ? 'input_validation' : classifyToolError({ content });
   c.totals.toolCalls += 1;
   if (result.isError) c.totals.toolErrors += 1;
-  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, startedAt: tool.startedAt, endedAt: result.endedAt });
+  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt });
 }
 
 function onStatus(c: RecorderCtx, event: AgentEvent): void {
@@ -267,7 +270,7 @@ function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   const tools = c.pending.get(id);
   const tool = tools?.shift() ?? { id: `${ensureTurn(c).id}:tool:${id}`, name: 'unknown', input: null, startedAt: c.now(), turnId: ensureTurn(c).id };
   if (!tools?.length) c.pending.delete(id);
-  emitTool(c, { tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now() } });
+  emitTool(c, { tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage } });
 }
 
 // CLI streams (OpenCode step_finish, pi-rpc turn_end, ...) report per-step usage with no request

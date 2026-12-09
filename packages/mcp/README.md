@@ -39,7 +39,48 @@ tool-execution path. Daemon HTTP access for those definitions goes through `getD
 `postDaemonJson`, which bound response bytes and translate an internal `DaemonResponseTooLargeError`
 into a redacted public error rather than buffering an unbounded body.
 
-### Host-bound tool catalog
+### Standard app command surface
+
+Use `createCommandSurface({ commands, catalog, dispatch, admit })` for an app-owned registry.
+Pass `surface.tools` to the MCP server. For an API-key tool loop, use `surface.providerTools`
+and `surface.executeTool`. Both expose `search_tools`, `describe_tool`, `execute_delegated_tool`,
+and `execute_readonly_delegated_tool` through the same definitions and gateway. There is no
+`run_command` alias. Existing daemon hosts can keep `toolCatalogRoutes` and their delegated routes.
+
+- `commands` is the caller's registry snapshot. Supply an `inputExample` that matches each
+  executable command's `inputSchema`, and add `usageNotes` for values the caller must discover at
+  runtime. Binding rejects missing or invalid examples. Rebind when the snapshot changes.
+- `catalog` supplies scoped `search({ query }, { limit })` and `describe({ id })` reads. Raw
+  SQLite and builder hits both carry a bounded `inputSignature` (300 UTF-8 bytes maximum).
+  Search never returns full schemas or examples. Unknown and hidden commands are indistinguishable.
+- `dispatch({ toolId, input, operationId, requireReadOnly, signal })` calls the existing host
+  dispatcher. The host still owns final policy, approval cards, audit, undo, and idempotency.
+  Use the optional effect-free `admit` check when an invoker should be denied even though they can
+  discover the command. An optional `operationId` passes through unchanged. The host scopes it,
+  detects conflicts, and decides whether to return a receipt. Shape rejection never calls dispatch.
+
+Describe is optional. A correct first execute runs immediately. A bad nested input returns a
+model-visible `invalid_command_arguments` result with JSON Pointer paths, schema fragments, the full
+schema, a validated example, and notes. A bad outer wrapper is `invalid_envelope` instead. Errors
+are not retried automatically. The two gateway names and the read-only check are unchanged.
+
+The stock daemon also checks published JSON-shaped command arguments before dispatch when its
+existing Zod converter supports the schema. Legacy registrations can get a shape-only example
+when Jini can generate and validate one. Schemas the converter cannot compile stay on their
+owning handler's validation path until adopted into the standard binding. Execution-only
+callback schemas are never published as command descriptions.
+
+#### Migration by app
+
+| App | Replace | Keep |
+| --- | --- | --- |
+| Sanaa Studio | Hand-built `search_tools` / `describe_tool` / `invoke` in `apps/server/src/http/mcp.ts` and `meta.ts`, plus the generic “Check the required fields” result in `apps/server/src/tool-operations.ts`. | Raw SQLite and the existing operation dispatcher. Raw search now supplies signatures. |
+| Open-Marketing | Its `execute_tool` wrapper and the generic “Boundary validation failed” and “Invalid catalog arguments” mappings. Bind its dispatcher to the standard gateways alongside Jini search and describe. | Existing policy, approval cards, receipts, and typed catalog errors. |
+| Tovu | Copied BYOK descriptors and dispatcher in `apps/website/src/assistant/byok-tool-surface.ts`. Use the shared provider bindings and the daemon outcome mapper. | Host execution wiring and per-item evidence, including images on failed batches. |
+| DoItForMe | `search_commands` / `describe_command` / `invoke` in `apps/desktop/src/main/commands/mcp.ts`. | Command IDs, Zod schemas, handlers, undo, and `find`/`get` where they perform resource lookup rather than command discovery. |
+| Jenzi | No tool rename or host migration. Use the existing `toolCatalogRoutes` and `execute_delegated_tool` as the compatibility baseline. | Its caller-scoped catalog and dispatcher. |
+
+### Host-bound tool catalog only
 
 Pass `createToolCatalogTools({ search, describe }, { executeInstruction, unavailableReason, hints })`
 to your tool server as its two discovery definitions. Scope both reads to the authenticated caller
@@ -79,8 +120,8 @@ preparation fails, the old view remains usable. The host closes rejected or reti
 
 Bind `getOperationId({ runId, toolId, input })` on either delegated gateway factory to supply an
 operation identity from trusted caller state. It is separate from the gateway's per-attempt
-`toolUseId` and never comes from a model argument. Return `undefined` for calls that should
-continue through the legacy path.
+`toolUseId`. A trusted binding takes precedence over the model's optional `operationId` and
+requires a receipt. Return `undefined` when a call does not have a trusted host binding.
 
 For a bound call the gateway uses the same authenticated daemon route and returns a
 `DelegatedOperationReceipt` whose `operationId` must match. `pending` includes `started: false`.

@@ -27,7 +27,10 @@ export function withValidationGuidance(
   const { error } = result;
   const inputSchema = tools.find(({ id }) => id === toolId)?.inputSchema;
   // The handler's text names the property it refused; guidance for any other absent property would answer a different failure.
+  const { inputRecovery } = result;
   const sentences = missingArgumentGuidance({ inputSchema, input }, { isKnownTool: (id) => known.has(id) })
-    .filter(({ property }) => error.includes(property)).map(({ sentence }) => sentence);
+    .filter(({ property }) => inputRecovery ? inputRecovery.issues.some(({ path, kind }) => kind === 'missing' && path === `/${property}`) : error.includes(property))
+    .map(({ sentence }) => sentence);
+  if (inputRecovery && sentences.length) return { ...result, inputRecovery: { ...inputRecovery, guidance: sentences } };
   return sentences.length === 0 ? result : { ...result, error: `${error} ${sentences.join(' ')}` };
 }

@@ -5,7 +5,7 @@
  * result text the provider surfaced, so a tool that fails with an unhelpful message lands in
  * `execution` — the safe default, since that bucket means "look at the tool".
  */
-import type { AiToolErrorClass } from './types.js';
+import type { AiToolErrorClass, AiToolInputFailureStage } from './types.js';
 
 const CLASS_PATTERNS: ReadonlyArray<readonly [AiToolErrorClass, RegExp]> = [
   ['denied', /\b(permission denied|denied|not allowed|not permitted|forbidden|unauthori[sz]ed|requires approval|user rejected|rejected by user)\b/i],
@@ -21,4 +21,16 @@ export function classifyToolError({ content }: { content: string }): AiToolError
     if (pattern.test(content)) return errorClass;
   }
   return 'execution';
+}
+
+const DELEGATED_GATEWAY = /^(?:mcp__[\w-]+__)?execute_(?:readonly_)?delegated_tool$/u;
+const FAILURE_MARKER = /(?:^|\n)(?:\[tool error\] )?\[jini:(invalid_envelope|invalid_command_arguments)\](?=\s|$)/u;
+
+function asFailureStage(value: unknown): AiToolInputFailureStage | undefined {
+  return value === 'invalid_envelope' || value === 'invalid_command_arguments' ? value : undefined;
+}
+
+/** Canonical events carry the stage directly. CLI echoes can carry the gateway's exact marker. */
+export function readToolInputFailureStage({ stage, name, content }: { stage: unknown; name: string; content: string }): AiToolInputFailureStage | undefined {
+  return asFailureStage(stage) ?? (DELEGATED_GATEWAY.test(name) ? asFailureStage(FAILURE_MARKER.exec(content)?.[1]) : undefined);
 }

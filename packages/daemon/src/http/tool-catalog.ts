@@ -18,7 +18,8 @@
  * gate is still `ToolExecutor`, reached only via `execute_delegated_tool`
  * (`packages/daemon/src/delegated-tool-bridge.ts`) — finding a tool id here grants nothing.
  */
-import type { AgentToolSideEffect, ToolMetadata } from '@jini-ai/core';
+import type { AgentToolSideEffect, ToolDescriptor, ToolMetadata } from '@jini-ai/core';
+import { checkedCommandExample } from '../tool-command-validation.js';
 import { createApiError } from '@jini-ai/protocol';
 import { defineJsonRoute, err, ok, type JsonRoutePorts, type Result } from '@jini-ai/core/contracts/server';
 import { parseCatalogBatchInput, parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
@@ -34,6 +35,9 @@ export interface ToolCatalogSearchHit {
   readonly description: string;
   readonly source: string;
   readonly score: number;
+  /** The standard discovery projection fills this for older catalog adapters. */
+  readonly inputSignature?: string;
+  readonly signature?: string;
 }
 
 export interface ToolCatalogEntry {
@@ -43,6 +47,8 @@ export interface ToolCatalogEntry {
   readonly id: string;
   readonly description: string;
   readonly inputSchema?: unknown;
+  readonly inputExample?: ToolDescriptor['inputExample'];
+  readonly usageNotes?: string;
   readonly source: string;
   /**
    * Set only on guidance entries that are not tools themselves (a retired-alias pointer, a
@@ -141,7 +147,8 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
     if (!context) return missingCatalogView();
     const entry = context.describe({ id: input.id });
     if (!entry) return missingEntry({ id: input.id });
-    return ok({ value: entry });
+    const { inputExample, usageNotes, ...description } = entry;
+    return ok({ value: { ...description, ...checkedCommandExample({ inputSchema: entry.inputSchema, ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }) }) } });
   },
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 

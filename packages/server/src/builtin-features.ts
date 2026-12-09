@@ -449,7 +449,13 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
                 unscoped: true,
                 catalog: {
                   search: ({ query }, optionalArgs) => searchToolCatalog({ db: sqlite.connection, query }, optionalArgs),
-                  describe: ({ id }: { id: string }) => getToolCatalogEntry({ db: sqlite.connection, id }),
+                  describe: ({ id }: { id: string }) => {
+                    const entry = getToolCatalogEntry({ db: sqlite.connection, id });
+                    const descriptor = services.context.kernel.registry.list({}).find(tool => tool.id === id);
+                    if (!entry || !descriptor) return entry;
+                    const { inputExample, usageNotes } = descriptor;
+                    return { ...entry, ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }) };
+                  },
                 },
               }, host: services.context.routeHost }) }),
         }),

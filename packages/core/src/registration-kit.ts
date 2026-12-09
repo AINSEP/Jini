@@ -569,6 +569,8 @@ function registrationFor(
       id,
       description: catalogEntry.description,
       inputSchema: catalogEntry.inputSchema,
+      ...(catalogEntry.inputExample === undefined ? {} : { inputExample: catalogEntry.inputExample }),
+      ...(catalogEntry.usageNotes === undefined ? {} : { usageNotes: catalogEntry.usageNotes }),
       ...(catalogEntry.outputSchema === undefined ? {} : { outputSchema: catalogEntry.outputSchema }),
       ...(metadata ? { metadata } : {}),
       // The ONE place a domain's declared risk becomes the descriptor flag every read-only gate

@@ -1,10 +1,11 @@
 import type { ToolRegistry, SurfaceEmitter } from '@jini-ai/core';
-import type { createExecutionOpenAudit } from './tool-executor-audit.js';
+import type { createExecutionOpenAudit, createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { type createExecutionAuthorize, type createExecutionAuthorizationFailure, type createExecutionAdmitAuthorized, assertKnownTool } from './tool-executor-authorization.js';
 import type { createExecutionRunHandler } from './tool-executor-handler.js';
 import type { AdmittedCall, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
+import { rejectedCommandInput } from './tool-command-validation.js';
 
 
 async function confirmAndRun(
@@ -30,8 +31,8 @@ async function confirmAndRun(
   return result;
 }
 
-export function createExecutionExecute({ registry, openAudit, terminal, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler }: { registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler> }): ExecutorExecute {
-  async function execute({ principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation }: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly invocationRegistry?: ToolRegistry; readonly requireConfirmation?: true } = {}
+export function createExecutionExecute({ registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler }: { registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler> }): ExecutorExecute {
+  async function execute({ principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
   ): Promise<ToolExecutionResult> {
     // Existence is checked separately from — and before — authorization so the audit record can
     // be opened before the (possibly slow, possibly throwing) authorization gate runs, matching
@@ -79,7 +80,7 @@ export function createExecutionExecute({ registry, openAudit, terminal, activeCo
     // stays a typed input-error throw because no tool execution exists to settle.
     let resolved: Awaited<ReturnType<typeof authorize>>;
     try {
-      resolved = await authorize({ principal, run, toolId, input, registry: invocationRegistry });
+      resolved = await authorize({ principal, run, toolId, input, registry: invocationRegistry, validateCommandInput });
     } catch (error) {
       cleanupCancellation();
       return authorizationFailure({ executionId, error });
@@ -92,6 +93,13 @@ export function createExecutionExecute({ registry, openAudit, terminal, activeCo
       return gate.refusal;
     }
     const admitted = gate.allowed;
+    const inputRecovery = admitted.validateCommandInput ? rejectedCommandInput(admitted) : undefined;
+    if (inputRecovery) {
+      cleanupCancellation();
+      const error = 'Invalid command arguments. Resend the corrected input shown in the command contract.';
+      appendEvent(executionId, 'failed', error);
+      return { executionId, status: 'failed', error, errorKind: 'validation', failureStage: inputRecovery.stage, inputRecovery };
+    }
     return confirmAndRun({
       call: { executionId, controller, principal, run, toolId, input: admitted.input, descriptor: admitted.descriptor, handler: admitted.handler, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId },
       confirmGate, runHandler, cleanupCancellation,

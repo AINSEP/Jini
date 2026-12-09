@@ -1,5 +1,7 @@
 export * from './token.js';
 export * from './tool-metadata.js';
+export { commandInputIssue, commandInputRecovery, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
+  type CommandInputIssue, type CommandInputRecovery } from './tool-command-contract.js';
 export * from './pack.js';
 export * from './bindings.js';
 // Named (not `export *`) deliberately: `daemon.ts` also exports `AnyPack`/`RequiredTokenIds`/
@@ -116,6 +118,7 @@ export {
   applyBatchInputs,
   withoutBatchGuidance,
   batchOutcomeFor,
+  projectFailedBatch,
   batchDescriptorFor,
   batchItemRequiredFields,
   batchEligibilityFor,

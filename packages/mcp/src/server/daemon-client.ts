@@ -9,6 +9,7 @@
  * an external MCP OAuth endpoint; public-URL SSRF validation is therefore outside this contract.
  */
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
+import { readCommandInputRecovery, type CommandInputRecovery } from '@jini-ai/core';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
@@ -24,10 +25,12 @@ const DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 export class DaemonHttpError extends Error {
   readonly status: number;
   readonly code: string | undefined;
-  constructor({ message, status }: { message: string; status: number }, { code }: { code?: string | undefined } = {}) {
+  readonly commandRecovery?: CommandInputRecovery;
+  constructor({ message, status }: { message: string; status: number }, { code, commandRecovery }: { code?: string | undefined; commandRecovery?: CommandInputRecovery } = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    if (commandRecovery) this.commandRecovery = commandRecovery;
     this.name = 'DaemonHttpError';
   }
 }
@@ -57,7 +60,7 @@ export interface DaemonRequestOptions {
 }
 
 interface DaemonErrorEnvelope {
-  error?: { code?: unknown; message?: unknown; requestId?: unknown };
+  error?: { code?: unknown; message?: unknown; requestId?: unknown; details?: unknown };
 }
 
 /** Rejects up front when a declared `content-length` already exceeds the cap; a missing or non-numeric header defers to the byte-counted read. */
@@ -192,7 +195,13 @@ function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, opti
   if (receipt !== undefined && daemonResponseAuthenticated({ resp, options })) {
     return new RecordedDaemonHttpError(required, receipt);
   }
-  return new DaemonHttpError(required, { code });
+  const commandRecovery = daemonCommandRecovery({ resp, code, details: envelope?.details });
+  return new DaemonHttpError(required, { code, ...(commandRecovery ? { commandRecovery } : {}) });
+}
+
+function daemonCommandRecovery({ resp, code, details }: { resp: Response; code: string | undefined; details: unknown }) {
+  if (resp.status !== 400 || code !== 'BAD_REQUEST' || resp.redirected) return undefined;
+  return readCommandInputRecovery({ value: details });
 }
 
 function readDaemonErrorReceipt(

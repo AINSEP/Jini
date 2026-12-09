@@ -12,6 +12,8 @@
  * Narrower domain-owned unions remain assignable to this shared vocabulary. Domains may tighten
  * their own catalogs without loosening the classification required by the wiring gate.
  */
+import type { JsonValue } from './primitives/json.js';
+
 export type AgentToolSideEffect =
   | "none"
   | "mutates-durable-state"
@@ -29,5 +31,7 @@ export interface AgentToolDefinition {
   authorization: { permission: string; orPermission?: string };
   actorClassRule?: AgentToolActorClassRule;
   inputSchema?: Readonly<Record<string, unknown>>;
+  inputExample?: Readonly<Record<string, JsonValue>>;
+  usageNotes?: string;
   outputSchema?: Readonly<Record<string, unknown>>;
 }

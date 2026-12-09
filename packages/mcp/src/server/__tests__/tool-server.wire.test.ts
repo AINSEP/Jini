@@ -383,6 +383,68 @@ async function describeOperation(client: Client, id = 'content.read') {
 }
 
 describe('typed delegated publication — real MCP wire and existing daemon owners', () => {
+  it('preserves a caller operation id without requiring a special receipt or dispatching invalid input', async () => {
+    const handler = vi.fn(async (ctx: Parameters<ToolRegistration['handler']>[0]) => ({ operationId: ctx.operationId }));
+    const fixture = await daemonFixture([{ descriptor: operation(), policy: { authorize: () => 'allow' }, handler }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl });
+    const operationId = ' opaque-key ';
+    const bad = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', operationId, input: {} } });
+    expect(bad.isError).toBe(true);
+    expect(handler).not.toHaveBeenCalled();
+    const good = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', operationId, input: { id: 'published-id' } } });
+    expect(good.isError).toBeUndefined();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0].operationId).toBe(operationId);
+  });
+
+  it('sends a shape-valid example even for a legacy descriptor without an authored example', async () => {
+    const fixture = await daemonFixture([{ descriptor: operation(), policy: { authorize: () => 'allow' }, handler: async () => 'ok' }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl });
+    const result = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: {} } });
+    expect(result.structuredContent).toMatchObject({ command: { inputExample: { id: expect.any(String) } } });
+    const retry = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: { id: 'published-id' } } });
+    expect(retry.isError).toBeUndefined();
+  });
+
+  it.each(['execute_delegated_tool', 'execute_readonly_delegated_tool'])('repairs a first %s call in the same result before confirmation or dispatch', async name => {
+    const schema = {
+      type: 'object', required: ['page'], additionalProperties: false,
+      properties: { page: { type: 'string', description: 'p'.repeat(7000) }, item: { type: 'string' } },
+    };
+    const inputExample = { page: 'memory', item: 'record-1' };
+    const usageNotes = 'Use a page and item published by the app.';
+    const onConfirm = vi.fn(() => 'confirm' as const);
+    const handler = vi.fn(async () => ({ opened: true }));
+    const fixture = await daemonFixture([{ descriptor: { ...operation({ id: 'fixture.open', inputSchema: schema, requiresConfirmation: true }), inputExample, usageNotes },
+      policy: { authorize: () => 'allow' }, handler }], { onConfirm });
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl,
+      authHeaders: { Authorization: 'Bearer run-credential' }, resultPaging: true });
+    const outer = await client.callTool({ name, arguments: { input: { page: 'memory' } } });
+    expect(outer).toMatchObject({ isError: true, structuredContent: { failureStage: 'invalid_envelope' } });
+    expect(fixture.requests).toHaveLength(0);
+    const failed = await client.callTool({ name, arguments: { toolId: 'fixture.open', input: { item: { id: 'record-1' }, extra: true } } });
+    expect(failed.isError).toBe(true);
+    expect(failed.structuredContent).toMatchObject({ stage: 'invalid_command_arguments',
+      command: { id: 'fixture.open', inputSchema: schema, inputExample, usageNotes },
+      issues: expect.arrayContaining([
+        expect.objectContaining({ path: '/page', kind: 'missing' }),
+        expect.objectContaining({ path: '/extra', kind: 'unknown' }),
+        expect.objectContaining({ path: '/item', kind: 'wrong_type', schema: { type: 'string' } }),
+      ]),
+    });
+    expect(JSON.stringify(failed.content)).toContain('p'.repeat(7000));
+    expect(fixture.requests.map(({ init }) => init.method)).toEqual(['POST']);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+    const retried = await client.callTool({ name, arguments: { toolId: 'fixture.open', input: inputExample } });
+    expect(retried.isError).toBeUndefined();
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledOnce();
+    const described = await client.callTool({ name: 'describe_tool', arguments: { id: 'fixture.open' } });
+    const text = (described.content as { type: string; text: string }[])[0]!.text;
+    expect(JSON.parse(text)).toMatchObject((failed.structuredContent as { command: object }).command);
+  });
+
   it('describes, notifies, re-lists a concrete schema and executes using the trusted run and read-only metadata', async () => {
     const handler = vi.fn(async (ctx: Parameters<ToolRegistration['handler']>[0]) => ({ got: ctx.input, principal: ctx.principal.id }));
     const fixture = await daemonFixture([{ descriptor: operation(), policy: { authorize: () => 'allow' }, handler }]);

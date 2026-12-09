@@ -13,4 +13,5 @@ export interface ToolCatalogSearchHit {
   readonly description: string;
   readonly source: string;
   readonly score: number;
+  readonly inputSignature: string;
 }

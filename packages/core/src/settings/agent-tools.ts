@@ -159,6 +159,7 @@ function readAgentTools(): AgentToolDefinition[] {
       sideEffects: "none",
       authorization: { permission: "settings.read.definitions" },
       inputSchema: LIST_DEFINITIONS_SCHEMA,
+      inputExample: { search: "timezone" },
     },
     {
       name: "settings_get_effective",
@@ -167,6 +168,7 @@ function readAgentTools(): AgentToolDefinition[] {
       sideEffects: "none",
       authorization: { permission: "settings.read" },
       inputSchema: GET_EFFECTIVE_SCHEMA,
+      inputExample: { namespace: "core.presentation" },
     },
     {
       name: "settings_get_raw",
@@ -174,6 +176,8 @@ function readAgentTools(): AgentToolDefinition[] {
       sideEffects: "none",
       authorization: { permission: "settings.read.raw" },
       inputSchema: GET_RAW_SCHEMA,
+      inputExample: { namespace: "core.presentation", key: "timezone" },
+      usageNotes: "Use the namespace and key returned by settings_list_definitions.",
     },
   ];
 }
@@ -192,6 +196,7 @@ function boundedWriteAgentTools(): AgentToolDefinition[] {
       // two cannot drift into a state where this file advertises a check that is not the one run.
       authorization: { permission: "settings.user.self.write" },
       inputSchema: SET_UI_PREFERENCE_SCHEMA,
+      inputExample: { setting: "core.appearance.theme", value: "dark" },
     },
     {
       name: "settings_set_value",
@@ -199,6 +204,8 @@ function boundedWriteAgentTools(): AgentToolDefinition[] {
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: "settings.workspace.write" },
       inputSchema: SET_VALUE_SCHEMA,
+      inputExample: { namespace: "core.presentation", key: "timezone", scope: "user", value: "UTC" },
+      usageNotes: "Use a writable key and value shape from settings_list_definitions.",
     },
     {
       name: "settings_clear_value",
@@ -206,6 +213,8 @@ function boundedWriteAgentTools(): AgentToolDefinition[] {
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: "settings.workspace.write" },
       inputSchema: CLEAR_VALUE_SCHEMA,
+      inputExample: { namespace: "core.presentation", key: "timezone", scope: "user" },
+      usageNotes: "Use a registered key. Clearing removes the override and restores the inherited value.",
     },
   ];
 }

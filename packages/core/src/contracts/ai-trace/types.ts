@@ -13,12 +13,14 @@
  * Honesty rule: a field a provider stream cannot supply is `null`, never estimated in place.
  * Cost a host prices itself is marked `costSource: 'estimated'`.
  */
-
 /** How much prompt/response/tool text leaves the process. `off`: none; `metadata`: char counts only; `full`: redacted text. */
 export type AiContentCapture = 'off' | 'metadata' | 'full';
 
 /** Why a tool call failed — the split that tells "the model called it wrong" apart from "the tool broke". */
 export type AiToolErrorClass = 'input_validation' | 'execution' | 'denied' | 'timeout';
+
+/** Mirrors the run-wire stages without making the trace contract depend on a transport. */
+export type AiToolInputFailureStage = 'invalid_envelope' | 'invalid_command_arguments';
 
 export type AiRunOutcome = 'succeeded' | 'failed' | 'cancelled';
 
@@ -93,6 +95,8 @@ export interface AiTraceToolCall {
   readonly output: AiCapturedText | null;
   readonly isError: boolean;
   readonly errorClass: AiToolErrorClass | null;
+  /** Which validation boundary failed, when reported rather than inferred from prose. */
+  readonly failureStage?: AiToolInputFailureStage;
   readonly startedAt: number;
   /** `null` when the run ended before the tool reported a result. */
   readonly endedAt: number | null;

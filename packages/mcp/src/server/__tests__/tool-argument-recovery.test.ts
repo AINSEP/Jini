@@ -119,7 +119,9 @@ describe('first-call tool argument recovery for every MCP CLI', () => {
     const result = await h.call('jobs_wait', { timeout_seconds: 10 });
     expect(result.isError).toBe(true);
     const text = (result.content[0] as { text: string }).text;
-    expect(text).toContain(`Input schema: ${JSON.stringify(inputSchema)}`);
+    expect(text).toContain('[jini:invalid_command_arguments]');
+    expect(text).toContain(JSON.stringify(inputSchema));
+    expect(result.structuredContent).toMatchObject({ command: { inputSchema, inputExample: {} }, issues: [{ path: '/timeout_seconds', kind: 'unknown', schema: { additionalProperties: false } }] });
     expect(h.calls).toEqual([]);
   });
 

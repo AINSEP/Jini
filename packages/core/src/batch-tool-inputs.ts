@@ -89,6 +89,23 @@ export function batchOutcomeFor({ output }: { output: unknown }, _options = {}):
   return outcomeFor({ failed, total: output.results.length });
 }
 
+/** Shared model-facing outcome for a failed batch. Image replies carry the same item evidence in
+ * an extra text block, without serializing the existing content blocks (and their image bytes).
+ * @returns Undefined for ordinary results or a fully successful batch.
+ * @complexity O(n) for item classification, plus serialization of image-bearing batch evidence.
+ */
+export function projectFailedBatch({ output }: { output: unknown }, _options = {}) {
+  if (!isPlainObject(output)) return undefined;
+  const outcome = batchOutcomeFor({ output });
+  if (outcome !== 'partial_failure' && outcome !== 'error') return undefined;
+  const fields = { status: outcome, outcome, isError: true as const };
+  const { content, ...evidence } = output;
+  const imageContent = Array.isArray(content) && content.some(block => batchPreviewImage(block) !== undefined)
+    ? [...content as unknown[], { type: 'text' as const, text: JSON.stringify({ ...evidence, ...fields }) }]
+    : undefined;
+  return { fields, imageContent, output: { ...output, ...fields } };
+}
+
 /** No failure completes the batch, all failing is an error, anything between is partial. */
 function outcomeFor({ failed, total }: { failed: number; total: number }): BatchResult['outcome'] {
   if (failed === 0) return 'completed';

@@ -350,6 +350,17 @@ it.each(['partial_failure', 'error'] as const)('delegated batches expose %s thro
   expect(result).toEqual({ status: outcome, outcome, isError: true, output });
 });
 
+it('preserves typed images and per-item evidence on a partially failed delegated batch', async () => {
+  const image = { type: 'image', mimeType: 'image/png', data: 'BATCH_PIXELS' };
+  const results = [{ ok: true, result: 'opened' }, { ok: false, error: 'missing' }];
+  postDaemonJson.mockResolvedValueOnce({ result: { status: 'completed', output: { batch: true, results, content: [image] } } });
+  const tool = createExecuteDelegatedToolTool({ runId: 'r' }, { delegatedResultMarkers: true });
+  const status = { status: 'partial_failure', outcome: 'partial_failure', isError: true };
+  expect(await tool.handler({ args: { toolId: 'preview' }, ctx })).toEqual({ batch: true, ...status, content: [image, {
+    type: 'text', text: JSON.stringify({ batch: true, results, ...status }),
+  }] });
+});
+
 it.each(['partial_failure', 'error'])('a delegated batch outcome %s retains completed items and is not unwrapped as success', async outcome => {
   const output = {
     batch: true,

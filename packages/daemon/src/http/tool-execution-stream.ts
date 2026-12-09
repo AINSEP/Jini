@@ -51,14 +51,14 @@ function wireResult(
   { result }: { result: ToolExecutionResult },
   { reportFailure }: { reportFailure?: StreamFailure | undefined } = {},
 ): ToolExecutionResult {
-  const { executionId, status, normalizationNotes, errorKind } = result;
+  const { executionId, status, errorKind } = result;
   if (status === 'completed') return result;
   if (status === 'timed-out' || status === 'cancelled') {
     const errorId = recordedToolIncident({ result });
     return { executionId, status, ...(errorId === undefined ? {} : { errorId }) };
   }
   if (status !== 'failed') return { executionId, status };
-  if (errorKind === 'validation') return wireValidationResult({ executionId, error: result.error, normalizationNotes });
+  if (errorKind === 'validation') return wireValidationResult(result);
   return wireInternalResult({ result }, { reportFailure });
 }
 
@@ -73,12 +73,14 @@ function wireInternalResult(
 }
 
 function wireValidationResult(
-  { executionId, error, normalizationNotes }: { executionId: string; error: string | undefined; normalizationNotes: readonly string[] | undefined },
+  { executionId, error, normalizationNotes, failureStage, inputRecovery }: ToolExecutionResult,
 ): ToolExecutionResult {
   return {
     executionId, status: 'failed', errorKind: 'validation',
     error: redactSecrets({ input: error ?? 'Check the tool input.' }),
     ...(normalizationNotes ? { normalizationNotes } : {}),
+    ...(failureStage ? { failureStage } : {}),
+    ...(inputRecovery ? { inputRecovery } : {}),
   };
 }
 
@@ -98,7 +100,7 @@ export async function writeToolExecution(
   const emitSurface: SurfaceEmitter = async (emission) => { if (!settled) stream.write({ line: { type: 'surface', emission } }); };
   const run = (): Promise<ToolExecutionResult> => executor.execute(
     { principal: call.principal, run: call.run, toolId: call.toolId, input: call.input, ...(call.operationId === undefined ? {} : { operationId: call.operationId }) },
-    { signal: stream.signal, emitSurface },
+    { signal: stream.signal, emitSurface, ...(call.validateCommandInput ? { validateCommandInput: true } : {}) },
   );
   try {
     if (stream.signal.aborted) return;

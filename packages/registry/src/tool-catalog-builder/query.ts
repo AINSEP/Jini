@@ -1,7 +1,7 @@
 import { toolDiscoveryMetadata, toolRegistryRevision } from '@jini-ai/core';
 import { nowIso } from '@jini-ai/core/primitives';
 import type { CatalogBuilderArgs, ToolCatalogEntry, ToolCatalogQuery } from './ports.js';
-import { inputSignature } from './input-signature.js';
+import { discoveryInputSignature, inputSignature } from '@jini-ai/core/tool-call-text';
 
 /** Live overview, preserving registration order; vocabulary and source policy are host-owned. */
 export function listToolCatalogEntries(
@@ -58,9 +58,10 @@ export function buildToolCatalogQuery(
   return {
     search({ query }, { limit = 10 } = {}) {
       if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');
-      return store.search({ query }, { limit }).map(({ inputSchema: _schema, ...hit }) => {
+      return store.search({ query }, { limit }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, ...hit }) => {
         const signature = signatures.get(hit.id);
-        return { ...hit, ...effects.get(hit.id), ...(signature === undefined ? {} : { signature }), description: descriptionFor(hit) };
+        return { ...hit, ...effects.get(hit.id), inputSignature: signature ?? discoveryInputSignature({ inputSchema: undefined }),
+          ...(signature === undefined ? {} : { signature }), description: descriptionFor(hit) };
       });
     },
     describe({ id }) {

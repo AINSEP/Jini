@@ -137,6 +137,14 @@ describe('Langfuse mapping edges (pure, no client)', () => {
     expect(toLangfuseCall({ event: { ...tool, endedAt: null } }).body).toMatchObject({ level: 'WARNING', statusMessage: 'unresolved', endTime: undefined });
   });
 
+  it('adds an optional validation stage without changing the diagnostic error class', () => {
+    const validation = { ...tool, isError: true, errorClass: 'input_validation', failureStage: 'invalid_envelope' } as const;
+    expect(toLangfuseCall({ event: validation }).body).toMatchObject({
+      level: 'ERROR', statusMessage: 'input_validation', metadata: { errorClass: 'input_validation', failureStage: 'invalid_envelope' },
+    });
+    expect(toLangfuseCall({ event: tool }).body.metadata).not.toHaveProperty('failureStage');
+  });
+
   it('run_finished carries the policy-applied error message and code as output', () => {
     const finished = { kind: 'run_finished', traceId: 't', at: 0, outcome: 'failed', error: { message: '[redacted]', code: 'E_RUN' }, totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } as const;
     expect(toLangfuseCall({ event: finished }).body).toMatchObject({ output: { error: '[redacted]', code: 'E_RUN' }, tags: ['outcome:failed'] });

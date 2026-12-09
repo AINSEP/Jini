@@ -1,4 +1,4 @@
-import { ToolInputError } from '@jini-ai/core';
+import { readCommandInputRecovery, ToolInputError } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { McpToolDef } from './tool-protocol.js';
@@ -80,6 +80,9 @@ function createReadToolResult(saved: Map<string, string>): McpToolDef {
 }
 
 function projectToolResult(result: CallToolResult, save: (text: string) => string): CallToolResult {
+  // The selected descriptor is the one bounded exception to paging: the engine needs it to repair
+  // this call even when its client only forwards MCP text, without a second discovery round trip.
+  if (result.isError === true && readCommandInputRecovery({ value: result.structuredContent })) return result;
   const texts = result.content.flatMap(block => block.type === 'text' ? [block.text] : []);
   const totalChars = texts.reduce((sum, text) => sum + text.length, 0);
   if (totalChars <= INLINE_CHARS) return result;

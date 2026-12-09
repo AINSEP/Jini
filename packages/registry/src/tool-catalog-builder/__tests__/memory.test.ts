@@ -32,7 +32,8 @@ test('ranks case-insensitive substring matches, keeping registration order for t
   expect(query.search({ query: 'nothing-matches' })).toEqual([]);
   expect(query.search({ query: 'enriched-token' })).toEqual([]);
   expect(query.search({ query: 'gaps' })).toEqual([
-    { id: 'tool_gaps_list', description: '', source: 'desktop', score: 1, readOnly: false, sideEffects: 'unknown' },
+    { id: 'tool_gaps_list', description: '', source: 'desktop', score: 1, readOnly: false, sideEffects: 'unknown',
+      inputSignature: 'call describe_tool for the arguments' },
   ]);
 });
 
@@ -45,7 +46,7 @@ test('uses the injected source and authored text, with the full schema on descri
     id: 'without', description: '', source: 'profile', readOnly: false, sideEffects: 'unknown',
   });
   expect(query.describe({ id: 'missing' })).toBeNull();
-  expect(query.search({ query: 'schema' })).toEqual([{ ...described, score: 1, signature: 'name: string' }]);
+  expect(query.search({ query: 'schema' })).toEqual([{ ...described, score: 1, inputSignature: 'name: string', signature: 'name: string' }]);
 });
 
 test('the backing store keeps builds independent and does not return schemas on its own search surface', () => {

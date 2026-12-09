@@ -9,6 +9,17 @@ const theme = definition({ settingId: "theme", namespace: "core.appearance", key
 const sound = definition({ settingId: "sound", namespace: "core.notifications", key: "soundEnabled", schema: { type: "boolean" }, defaultValue: true });
 const never = () => new Promise<void>(() => {});
 
+test("every wired settings example is accepted by its owning tool", async () => {
+  const f = fixture([definition(), theme]);
+  assert.equal(f.registrations.length, 6);
+  for (const { descriptor } of f.registrations) {
+    assert.ok(descriptor.inputExample, `missing example for ${descriptor.id}`);
+    const output = await f.call(descriptor.id, descriptor.inputExample);
+    assert.equal(typeof output, "object", descriptor.id);
+    assert.notEqual(output, null, descriptor.id);
+  }
+});
+
 test("writes the caller's own user layer and reports the stored value", async () => {
   const f = fixture([theme]);
   assert.deepEqual(await f.call("settings_set_ui_preference", { setting: "core.appearance.theme", value: "dark" }), { setting: "core.appearance.theme", value: "dark", scope: "user", revisionSeq: 1 });

@@ -42,7 +42,9 @@ it('uses one authoritative catalog for search, describe and execution across run
       .toEqual([{ runId: 'a', principal, scope: 'a' }, { runId: 'b', principal, scope: 'b' }]);
     expect(catalogFor.mock.calls[0]![0].registry.list({}).map(tool => tool.id)).toEqual(['public', 'private', 'denied']);
     expect(f.catalog).not.toHaveBeenCalled();
-    expect(a.catalog!.search({ query: 'private' })).toEqual([{ id: 'public', description: 'public', source: 'scoped', score: 1 }]);
+    expect(a.catalog!.search({ query: 'private' })).toEqual([{
+      id: 'public', description: 'public', source: 'scoped', score: 1, inputSignature: 'call describe_tool for the arguments',
+    }]);
     expect(a.catalog!.describe({ id: 'private' })).toBeNull();
     expect(a.registry.has({ toolId: 'private' })).toBe(false);
     expect(b.catalog!.describe({ id: 'private' })).toMatchObject(descriptor('private'));

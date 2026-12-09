@@ -131,6 +131,12 @@ describe('createRenderUiToolRegistrations', () => {
     inputSchema: { type: 'object', additionalProperties: false, required: ['components'], properties: { components: { type: 'array' } } },
   };
   const copy = { noSurfaceChannelNote: 'no channel', renderedNote: 'drawn', rejectedNote: 'refused' };
+  test('carries the host catalog’s example and notes to discovery', () => {
+    const authored = { inputExample: { components: tree }, usageNotes: 'Use the components from the active catalog.' };
+    const [registration] = createRenderUiToolRegistrations({ tool: { ...tool, ...authored }, exchanges: exchangesWith().exchanges,
+      copy, ...renderProtocol, registration: { domain: 'draw', catalogModule: 'host/draw.ts', metadata: {}, derivedRisk: new Map([['draw', 'none']]) } });
+    expect(registration?.descriptor).toMatchObject(authored);
+  });
   function handlerFor(answer?: unknown) {
     const { exchanges } = exchangesWith(answer);
     const [registration] = createRenderUiToolRegistrations(

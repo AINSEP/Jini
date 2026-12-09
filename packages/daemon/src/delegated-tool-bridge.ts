@@ -276,7 +276,7 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
 
     try {
       try {
-        const executed = await toolExecutor.execute({ principal: principal, run: run, toolId: toolId, input: input, ...identity }, { signal: cancellation.controller.signal, emitSurface: seam.emitSurface }
+        const executed = await toolExecutor.execute({ principal: principal, run: run, toolId: toolId, input: input, ...identity }, { signal: cancellation.controller.signal, emitSurface: seam.emitSurface, validateCommandInput: true }
         );
         seam.settle();
         return await emitExecutedResult(call, { executed });

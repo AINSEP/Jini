@@ -128,10 +128,12 @@ function parseChange(raw: unknown): ChartChange {
 export function createSavedChartToolRegistrations({ charts, policy }: { charts: ReturnType<typeof createSavedCharts>; policy: ToolPolicy }): ToolRegistration[] {
   const str = { type: 'string', minLength: 1 };
   const nullable = { anyOf: [str, { type: 'null' }] };
+  const useChartId = 'Use the ID of a chart or table returned by chart.list.';
   const make = (id: string, description: string, readOnly: boolean, properties: Record<string, unknown>, required: string[],
+    example: { inputExample: Readonly<Record<string, JsonValue>>; usageNotes?: string },
     call: (input: Record<string, unknown>, scope: string, mutation: ChartMutation) => Promise<unknown>): ToolRegistration => ({
     policy, descriptor: { id, description, readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
-      inputSchema: { type: 'object', properties, required, additionalProperties: false } },
+      inputSchema: { type: 'object', properties, required, additionalProperties: false }, ...example },
     handler: ({ input, principal, executionId, run, signal }) => {
       signal.throwIfAborted();
       const args = fields(input);
@@ -140,24 +142,29 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
   });
   return [
     make('chart.list', 'List saved visualizations.', true,
-      { folderId: nullable, cursor: str, limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], (args, scope) => charts.list({
+      { folderId: nullable, cursor: str, limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], { inputExample: { limit: 20 } }, (args, scope) => charts.list({
         scope, ...folder(args.folderId), ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
         ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
       })),
     make('chart.get', 'Read the saved chart or table record.', true,
-      { id: str }, ['id'], (args, scope) => charts.get({ scope, id: text(args.id, 'id') })),
+      { id: str }, ['id'], { inputExample: { id: 'example-chart' }, usageNotes: useChartId }, (args, scope) => charts.get({ scope, id: text(args.id, 'id') })),
     make('chart.open', 'Open saved data in the existing chart or table renderer.', true,
-      { id: str }, ['id'], (args, scope) => charts.open({ scope, id: text(args.id, 'id') })),
+      { id: str }, ['id'], { inputExample: { id: 'example-chart' }, usageNotes: useChartId }, (args, scope) => charts.open({ scope, id: text(args.id, 'id') })),
     make('chart.save', 'Save a chart spec with data or a data-only table.', false,
       { title: str, folderId: nullable, snapshot: { type: 'object', properties: {
         kind: { enum: ['chart', 'table'] }, spec: { type: 'object' }, columns: { type: 'array' }, rows: { type: 'array' },
-      }, required: ['kind'] } }, ['title', 'snapshot'], (args, scope, mutation) => charts.save({
+      }, required: ['kind'] } }, ['title', 'snapshot'], { inputExample: { title: 'Example totals', snapshot: {
+        kind: 'table', columns: [{ key: 'count', label: 'Count' }], rows: [{ count: 3 }],
+      } } }, (args, scope, mutation) => charts.save({
         scope, title: text(args.title, 'title'), ...folder(args.folderId), snapshot: args.snapshot, source: { runId: mutation.runId },
       }, mutation)),
     make('chart.change', 'Rename, duplicate, pin, trash or restore a saved visualization.', false,
       { id: str, expectedRevision: str, change: { type: 'object', required: ['kind'], properties: {
         kind: { enum: ['rename', 'duplicate', 'pin', 'trash', 'restore'] }, title: str, pinned: { type: 'boolean' },
-      }, additionalProperties: false } }, ['id', 'expectedRevision', 'change'], (args, scope, mutation) => charts.change({
+      }, additionalProperties: false } }, ['id', 'expectedRevision', 'change'], {
+        inputExample: { id: 'example-chart', expectedRevision: 'example-revision', change: { kind: 'rename', title: 'Example totals' } },
+        usageNotes: 'Use the chart ID and current revision returned by chart.get.',
+      }, (args, scope, mutation) => charts.change({
         scope, id: text(args.id, 'id'), expectedRevision: text(args.expectedRevision, 'expectedRevision'), change: parseChange(args.change),
       }, mutation)),
   ];

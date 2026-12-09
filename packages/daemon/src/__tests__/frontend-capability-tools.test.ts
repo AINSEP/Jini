@@ -212,6 +212,28 @@ describe('createFrontendCapabilityRegistrations', () => {
       expect(registration?.descriptor).not.toHaveProperty('inputSchema');
     });
 
+    it('retains authored examples and usage notes for command discovery and recovery', () => {
+      const { registry } = recordingRegistry();
+      const inputExample = { handle: 'button-save' };
+      const usageNotes = 'Use a handle from page.find_elements.';
+      const capability = { ...PAGE_CLICK, inputExample, usageNotes };
+      const [registration] = createFrontendCapabilityRegistrations({ registry, capabilities: [capability] });
+
+      expect(registration?.descriptor).toMatchObject({ inputExample, usageNotes });
+    });
+
+    it('builds a page batch example from an eligible child example', () => {
+      const { registry } = recordingRegistry();
+      const [,, batch] = createFrontendCapabilityRegistrations({ registry, capabilities: [
+        { id: 'chat.get_state', description: 'Read chat state.', inputExample: {} },
+        { id: 'page.find_elements', description: 'Read page elements.', inputExample: { query: 'title' } },
+      ] });
+
+      expect(batch?.descriptor).toMatchObject({ id: 'page.batch', inputExample: {
+        steps: [{ toolId: 'page.find_elements', input: { query: 'title' } }],
+      } });
+    });
+
     it('accepts a full CapabilityDef-shaped manifest entry without conversion', () => {
       const { registry } = recordingRegistry();
       // The shape @jini-ai/agentic's PAGE_CAPABILITIES entries actually have, extra fields and all.

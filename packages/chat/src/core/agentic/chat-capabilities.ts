@@ -14,9 +14,10 @@
 import type { CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 
 /** The bounded, explicit set of chat-pane capabilities every transport surface hosts. */
-export const CHAT_CAPABILITIES: readonly CapabilityDef[] = [
+export const CHAT_CAPABILITIES: readonly (CapabilityDef & Required<Pick<CapabilityDef, 'inputExample'>>)[] = [
   {
     id: 'chat.send_message',
+    inputExample: { prompt: 'Summarize the current page.' },
     description:
       'Send a chat message to the currently selected agent, as if the user had typed it into the composer and pressed send.',
     inputSchema: {
@@ -42,6 +43,7 @@ export const CHAT_CAPABILITIES: readonly CapabilityDef[] = [
   },
   {
     id: 'chat.set_draft',
+    inputExample: { text: 'Summarize the current page.' },
     description: 'Set the composer draft text without sending it.',
     inputSchema: {
       type: 'object',
@@ -54,6 +56,8 @@ export const CHAT_CAPABILITIES: readonly CapabilityDef[] = [
   },
   {
     id: 'chat.select_agent',
+    inputExample: { agentId: 'example-agent' },
+    usageNotes: 'Use the ID of an available agent, not its display label.',
     description:
       'Switch which agent (and optionally model/reasoning level) the chat pane will use for the next message.',
     inputSchema: {
@@ -71,6 +75,7 @@ export const CHAT_CAPABILITIES: readonly CapabilityDef[] = [
   },
   {
     id: 'chat.cancel_run',
+    inputExample: {},
     description: 'Cancel the in-flight run, if the chat pane is currently streaming a response.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     risk: 'write',
@@ -78,6 +83,8 @@ export const CHAT_CAPABILITIES: readonly CapabilityDef[] = [
   },
   {
     id: 'chat.reset_conversation',
+    inputExample: { confirm: true },
+    usageNotes: 'Use only with explicit confirmation to discard the current conversation.',
     description:
       'DESTRUCTIVE. Clear the conversation back to its initial messages and reset the composer, discarding the visible transcript and cancelling any in-flight run. Requires explicit confirmation.',
     inputSchema: {
@@ -97,6 +104,8 @@ export const CHAT_CAPABILITIES: readonly CapabilityDef[] = [
   },
   {
     id: 'chat.set_working_directory',
+    inputExample: { path: '/example/workspace' },
+    usageNotes: 'Replace the example path verbatim with a value from chat.get_state recentDirectories.',
     description:
       "Switch the working directory the next run will use. The path MUST be one the user has already approved — read recentDirectories from chat.get_state and pass one of those values verbatim. Arbitrary paths are rejected; only the user can approve a new directory, through the host's native picker. Note that recentDirectories is empty until the user has opened that picker at least once this session, so this capability refuses every path until then.",
     inputSchema: {
@@ -115,6 +124,7 @@ export const CHAT_CAPABILITIES: readonly CapabilityDef[] = [
   },
   {
     id: 'chat.get_state',
+    inputExample: {},
     description:
       "Read the chat pane's current state: activity, agent/model/reasoning selection, working directory, approved recent directories, and a summary of the conversation so far.",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },

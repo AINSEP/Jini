@@ -14,8 +14,8 @@
  * A host-bound catalog instead supplies caller-scoped reads and never publishes a concrete tool.
  */
 import { getDaemonJson, postDaemonJson } from '../daemon-client.js';
-import { isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
-import { toolCallText } from '@jini-ai/core/tool-call-text';
+import { isNonArrayRecord, ToolInputError, type ToolDescriptor, type ToolMetadata } from '@jini-ai/core';
+import { discoveryInputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
@@ -24,11 +24,14 @@ import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolCo
  * @complexity O(1); no effects. The schema is checked by the publication boundary.
  */
 function describedDescriptor({ id, data }: { id: string; data: Record<string, unknown> }): ToolDescriptor {
+  const example = { value: data.inputExample };
   return {
     id,
     ...(typeof data.description === 'string' ? { description: data.description } : {}),
     ...(typeof data.readOnly === 'boolean' ? { readOnly: data.readOnly } : {}),
     ...(data.inputSchema === undefined ? {} : { inputSchema: data.inputSchema }),
+    ...(isNonArrayRecord(example) ? { inputExample: example.value as NonNullable<ToolDescriptor['inputExample']> } : {}),
+    ...(typeof data.usageNotes === 'string' ? { usageNotes: data.usageNotes } : {}),
   };
 }
 
@@ -86,6 +89,9 @@ interface ToolCatalogSearchResponse {
     readonly source: string;
     readonly score: number;
     readonly signature?: string;
+    readonly inputSignature?: string;
+    readonly inputSchema?: unknown;
+    readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
   }>;
 }
 
@@ -94,7 +100,7 @@ type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
 
 export interface ToolCatalogBinding {
   readonly search: (required: { query: string }, options?: { limit?: number }) => CatalogRead<readonly ToolCatalogHit[]>;
-  readonly describe: (required: { id: string }) => CatalogRead<Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema'>>;
+  readonly describe: (required: { id: string }) => CatalogRead<Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'sideEffects'>>;
 }
 
 export interface ToolCatalogOptions {
@@ -129,7 +135,7 @@ function searchResult({ query, hits }: { query: string; hits: readonly ToolCatal
 }
 
 function searchDescription(instruction: string): string {
-  return `Search the durable tool catalog. Returns ranked {id, description, source, score, readOnly, sideEffects, signature} candidates — no full input schemas, so this stays cheap to call broadly. signature lists the arguments (required first, then name?: optional): supply EVERY required one on the first call; never send {} when signature names a required argument. Call describe_tool when signature is missing, says describe_tool, or a nested shape is unclear, ${instruction}. If matched is false, the nearest ids are alternatives, not matches. Follow the stop hint. Otherwise, if nothing fits, re-search with a higher limit or different phrasing.`;
+  return `Search the durable tool catalog. Ranked hits include inputSignature, not full schemas. Supply all required arguments on the first call. If the signature is unclear, call describe_tool ${instruction}. If matched is false, the nearest ids are alternatives, not matches. Follow the stop hint. Otherwise, if nothing fits, try a higher limit or different phrasing.`;
 }
 
 /** `search_tools` -> `GET /api/tools/search` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogSearchRoute`). */
@@ -201,7 +207,7 @@ const daemonSearchTool: McpToolDef = {
     const params = new URLSearchParams({ q: query });
     if (typeof args.limit === 'number') params.set('limit', String(args.limit));
     const data = await getDaemonJson<ToolCatalogSearchResponse>({ baseUrl: ctx.baseUrl, route: `/api/tools/search?${params.toString()}` }, daemonCallOptions({ ctx }));
-    return searchResult({ query, hits: data.hits });
+    return searchResult({ query, hits: data.hits.map(hit => projectCatalogHit({ hit })) });
   },
 };
 
@@ -274,18 +280,28 @@ function createBoundSearch({ binding, options }: { binding: ToolCatalogBinding; 
       const query = requireString({ value: args.query, name: 'query' });
       const hits = await binding.search({ query }, typeof args.limit === 'number' ? { limit: args.limit } : {});
       if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'The caller has no available tool catalog.' });
-      return searchResult({ query, hits: hits.map(projectCatalogHit) });
+      return searchResult({ query, hits: await Promise.all(hits.map(async hit => projectCatalogHit({ hit,
+        inputSchema: hit.inputSchema ?? (boundedSignature(hit) === undefined ? (await binding.describe({ id: hit.id }))?.inputSchema : undefined),
+      }))) });
     },
   };
 }
 
 /** Search previews stay schema-free even if a host store retains schemas on each hit. */
-function projectCatalogHit({ id, description, source, score, readOnly, sideEffects, signature }: ToolCatalogHit): ToolCatalogHit {
+function boundedSignature({ inputSignature, signature }: ToolCatalogHit): string | undefined {
+  const value = inputSignature ?? signature;
+  return typeof value === 'string' && value.length && Buffer.byteLength(value, 'utf8') <= MAX_SIGNATURE_BYTES ? value : undefined;
+}
+
+function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSchema?: unknown }): ToolCatalogHit {
+  const { id, description, source, score, readOnly, sideEffects, signature, metadata } = hit;
   return {
     id, description, source, score,
+    inputSignature: boundedSignature(hit) ?? discoveryInputSignature({ inputSchema: inputSchema ?? hit.inputSchema }),
     ...(readOnly === undefined ? {} : { readOnly }),
     ...(sideEffects === undefined ? {} : { sideEffects }),
     ...(signature === undefined ? {} : { signature }),
+    ...(metadata === undefined ? {} : { metadata }),
   };
 }
 

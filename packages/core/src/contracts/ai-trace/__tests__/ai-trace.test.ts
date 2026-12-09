@@ -68,6 +68,47 @@ describe('capture modes and redaction', () => {
 });
 
 describe('failure handling', () => {
+  it('distinguishes a bad delegated envelope containing valid command input from rejected command arguments', () => {
+    const sink = createRecordingAiTraceSink();
+    const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { capture: 'full' });
+    recorder.observe({ type: 'tool_use', id: 'outer', name: 'mcp__jini__execute_delegated_tool', input: { input: { page: 'memory' } } });
+    recorder.observe({ type: 'tool_result', toolUseId: 'outer', isError: true,
+      content: 'supply a toolId\n[jini:invalid_envelope]' });
+    recorder.observe({ type: 'tool_use', id: 'inner', name: 'navigation.open', input: { page: 2 } });
+    recorder.observe({ type: 'tool_result', toolUseId: 'inner', isError: true, failureStage: 'invalid_command_arguments', content: 'change page' });
+    recorder.observe({ type: 'tool_use', id: 'ok', name: 'navigation.open', input: { page: 'memory' } });
+    recorder.observe({ type: 'tool_result', toolUseId: 'ok', content: 'opened', isError: false });
+
+    expect(sink.events.filter(event => event.kind === 'tool_call')).toMatchObject([
+      { name: 'mcp__jini__execute_delegated_tool', input: { text: '{"input":{"page":"memory"}}' }, errorClass: 'input_validation', failureStage: 'invalid_envelope' },
+      { name: 'navigation.open', errorClass: 'input_validation', failureStage: 'invalid_command_arguments' },
+      { name: 'navigation.open', errorClass: null, isError: false },
+    ]);
+    expect(sink.events.filter(event => event.kind === 'tool_call')[2]).not.toHaveProperty('failureStage');
+  });
+
+  it('accepts the exact gateway echo marker without guessing a stage for ordinary errors or other tools', () => {
+    const sink = createRecordingAiTraceSink();
+    const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' });
+    const calls = [
+      ['execute_readonly_delegated_tool', '[jini:invalid_command_arguments] {"message":"change page"}'],
+      ['execute_delegated_tool', '[tool error] [jini:invalid_command_arguments] {"message":"change page"}'],
+      ['execute_delegated_tool', 'Invalid arguments, possible [jini:invalid_command_arguments]'],
+      ['some_tool', '[jini:invalid_command_arguments] invalid arguments'],
+    ] as const;
+    for (const [i, [name, content]] of calls.entries()) {
+      const id = String(i);
+      recorder.observe({ type: 'tool_use', id, name, input: {} });
+      recorder.observe({ type: 'tool_result', toolUseId: id, content, isError: true });
+    }
+
+    const tools = sink.events.filter(event => event.kind === 'tool_call');
+    expect(tools.map(event => [event.errorClass, event.failureStage])).toEqual([
+      ['input_validation', 'invalid_command_arguments'], ['input_validation', 'invalid_command_arguments'],
+      ['input_validation', undefined], ['input_validation', undefined],
+    ]);
+  });
+
   it('a throwing backend never breaks the run and is reported to the host', () => {
     const onSinkError = vi.fn();
     const recorder = createAiTraceRecorder({ sink: { record: () => { throw new Error('backend down'); } }, runId: 'r', agentId: 'a' }, { onSinkError });
