@@ -128,8 +128,8 @@ An authored `example` is shown only if it validates. Jini can generate examples 
 fields, but never invents money, URLs, identifiers, or contact information. When no valid example is
 available, the command stays callable and `describe_tool` shows its schema and a short argument
 signature when one fits.
-For direct and delegated MCP tools, `tools/list` keeps a top-level schema `examples` array only
-when every entry validates. Those hints do not count against the schema contract budget.
+For direct and delegated MCP tools, `tools/list` omits top-level schema `examples`. The first schema
+example, when valid, can appear separately as `inputExample` in `describe_tool`.
 An invalid example is dropped. Jini logs `<id>: input example ignored — <reason>` to the host,
 without putting it in `surface.listUnavailableTools()`. Apps can assert that list is empty at
 startup or in CI. It returns `{ id, source, reason }` records for unavailable commands in the

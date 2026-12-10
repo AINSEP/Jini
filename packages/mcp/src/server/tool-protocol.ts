@@ -176,7 +176,7 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
     name: id,
     description: description ?? id,
     // Keep the registered schema intact after validating its MCP shape.
-    // The inspected schema keeps extensions and checked examples, but not invalid annotations.
+    // Command inspection has already separated discovery metadata from the input contract.
     inputSchema: schema as typeof inputSchema,
     commandDescriptor: inspection.descriptor,
     ...('reason' in inspection ? { unavailableReason: inspection.reason } : {}),

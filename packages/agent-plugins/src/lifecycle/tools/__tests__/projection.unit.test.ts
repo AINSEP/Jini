@@ -72,13 +72,13 @@ describe('schema compilation', () => {
     expect(published).not.toHaveProperty('inputExample');
   });
 
-  test('shares the manifest validator with the published schema and retains its checked example', () => {
+  test('shares the manifest validator with the published schema and exposes the example only as metadata', () => {
     const { registry, held } = fakeRegistry();
     const inputSchema = { type: 'object', properties: { n: { type: 'integer' } }, examples: [{ n: 1 }] };
     const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
     expect(result.refusals).toEqual([]);
     const published = held.get('acme-office')!.tools[0]!;
-    expect(published.inputSchema).toHaveProperty('examples', [{ n: 1 }]);
+    expect(published.inputSchema).not.toHaveProperty('examples');
     expect(published.inputExample).toEqual({ n: 1 });
     const compiler = vi.fn(() => { throw new Error('The validator should already be cached'); });
     const validation = createCommandValidation(compiler);
@@ -92,7 +92,7 @@ describe('schema compilation', () => {
     const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
     expect(result.refusals).toEqual([]);
     const published = held.get('acme-office')!.tools[0]!;
-    expect(published.inputSchema).toHaveProperty('examples', []);
+    expect(published.inputSchema).not.toHaveProperty('examples');
     expect(published.inputExample).toBeUndefined();
   });
 });

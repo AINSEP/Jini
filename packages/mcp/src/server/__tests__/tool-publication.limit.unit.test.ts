@@ -87,21 +87,21 @@ describe('describe_tool and the published tool set (characterization: a skipped 
     expect(h.notified).toHaveBeenCalledOnce();
   });
 
-  it('keeps valid annotations on startup and lazy tools/list without charging the contract budget', async () => {
+  it('keeps the first valid example in describe, not tools/list, for startup and lazy tools', async () => {
     const examples = [{ id: 'first' }, { id: 'second' }];
     const inputSchema = { ...SCHEMA, examples };
     const initial = tool('startup_example', { inputSchema });
     const lazy = tool('lazy_example', { inputSchema });
-    const invalid = tool('mixed_example', { inputSchema: { ...SCHEMA, examples: [...examples, { id: 123 }] } });
-    const h = await host({ catalog: [lazy, invalid], delegatedTools: { runId: 'run', initialTools: [initial],
+    const mixed = tool('mixed_example', { inputSchema: { ...SCHEMA, examples: [examples[0], { id: 123 }] } });
+    const h = await host({ catalog: [initial, lazy, mixed], delegatedTools: { runId: 'run', initialTools: [initial],
       maxSchemaBytes: 3 * Buffer.byteLength(JSON.stringify(SCHEMA)),
     } });
-    expect((await h.describe(lazy.id)).parsed).toMatchObject({ callAs: 'direct' });
-    expect((await h.describe(invalid.id)).parsed).toMatchObject({ callAs: 'direct' });
+    for (const { id } of [initial, lazy, mixed]) {
+      expect((await h.describe(id)).parsed).toMatchObject({ callAs: 'direct', inputSchema: SCHEMA, inputExample: examples[0] });
+    }
     const { tools } = await h.capture.list();
-    expect(tools.find(entry => entry.name === initial.id)?.inputSchema).toEqual(inputSchema);
-    expect(tools.find(entry => entry.name === lazy.id)?.inputSchema).toEqual(inputSchema);
-    expect(tools.find(entry => entry.name === invalid.id)?.inputSchema).toEqual(SCHEMA);
+    for (const { id } of [initial, lazy, mixed]) expect(tools.find(entry => entry.name === id)?.inputSchema).toEqual(SCHEMA);
+    expect(h.reports).toHaveLength(0);
   });
 
   it('a third tool past maxTools describes normally, is not published, sends no tools/list_changed and its result says to use the gateway', async () => {

@@ -56,16 +56,17 @@ export type CommandInspection<D extends SchemaDescriptor = SchemaDescriptor> =
 function compileSharedSchema(schema: unknown, compile: ToolSchemaCompiler): ToolSchemaValidator {
   const input = { value: schema };
   if (!isNonArrayRecord(input)) throw new Error('Expected one JSON command input schema.');
-  const found = validators.get(input.value);
-  const checked = found ?? compileSchema(input.value, compile);
-  if (found === undefined) validators.set(input.value, checked);
+  const contract = schemaWithoutExamples(input.value);
+  const found = validators.get(contract);
+  const checked = found ?? compileSchema(contract, compile);
+  if (found === undefined) validators.set(contract, checked);
   if ('validator' in checked) return checked.validator;
   throw checked.invalidData ? new TypeError('Invalid JSON Schema data.') : new Error('Invalid JSON Schema definition.');
 }
 
 function compileSchema(schema: Readonly<Record<string, unknown>>, compile: ToolSchemaCompiler): CompiledSchema {
   // A compiler may annotate its input. Always hand it a detached copy of the published schema.
-  try { return { validator: compile(structuredClone(scopeNestedSchemaRefs({ schema: schemaWithoutExamples(schema) }))) }; }
+  try { return { validator: compile(structuredClone(scopeNestedSchemaRefs({ schema }))) }; }
   catch (caught) { return { invalidData: caught instanceof TypeError }; }
 }
 
@@ -100,21 +101,21 @@ function validateAuthoredExample(example: unknown, schema: unknown, validator: T
   });
 }
 
-function validateSchemaExamples(schema: Readonly<Record<string, unknown>>, validator: ToolSchemaValidator): readonly Example[] | string | undefined {
-  if (!Object.hasOwn(schema, 'examples')) return undefined;
-  const examples = schema.examples;
-  if (!Array.isArray(examples)) return 'schema examples must be an array';
-  const checked: Example[] = [];
-  for (const example of examples) {
-    const result = validateAuthoredExample(example, schema, validator);
-    if (typeof result === 'string') return result;
-    checked.push(result);
-  }
-  return checked;
+function readSchemaExample(schema: Readonly<Record<string, unknown>>, validator: ToolSchemaValidator): ExampleCheck {
+  return orFallbackSync<ExampleCheck>({
+    work: () => {
+      if (!Object.hasOwn(schema, 'examples')) return undefined;
+      const examples = schema.examples;
+      if (!Array.isArray(examples)) return 'schema examples must be an array';
+      return examples.length === 0 ? undefined : validateAuthoredExample(examples[0], schema, validator);
+    },
+    fallback: 'could not be read',
+    step: 'Read optional schema examples',
+  });
 }
 
 function authoredExample(descriptor: Pick<SchemaDescriptor, 'inputSchema' | 'inputExample'>, validator: ToolSchemaValidator,
-  schemaExample: Example | undefined): ExampleCheck {
+  schemaExample: ExampleCheck): ExampleCheck {
   return orFallbackSync({
     work: () => {
       const { inputSchema, inputExample } = descriptor;
@@ -188,14 +189,14 @@ function unavailable<D extends SchemaDescriptor>(descriptor: D, issue: string, {
  * Optional example generation is not part of that contract check. Neither is an authored example. */
 function prepareCommand<D extends SchemaDescriptor>(descriptor: D, compile: ToolSchemaCompiler, options: Required<CommandValidationOptions>): CommandInspection<D> {
   if (descriptor.unavailableReason !== undefined) return unavailable(descriptor, descriptor.unavailableReason, { completeReason: true });
-  const inputSchema = descriptor.inputSchema ?? EMPTY_COMMAND_INPUT_SCHEMA;
+  const inputSchema = (descriptor.inputSchema ?? EMPTY_COMMAND_INPUT_SCHEMA) as Readonly<Record<string, unknown>>;
   let validator: ToolSchemaValidator;
   try { validator = compileSharedSchema(inputSchema, compile); }
   catch (error) { return unavailable(descriptor, `its input schema cannot be checked (${error instanceof TypeError ? 'invalid schema data' : 'invalid schema definition'})`); }
-  const { published, schemaExample, schemaIssue } = schemaForPublication(inputSchema as Readonly<Record<string, unknown>>, validator);
+  const schemaExample = readSchemaExample(inputSchema, validator);
   const authored = authoredExample(descriptor, validator, schemaExample);
-  const issue = typeof authored === 'string' ? authored : schemaIssue;
-  const contract = { ...withoutExample(descriptor), inputSchema: published } as CheckedDescriptor<D>;
+  const issue = typeof authored === 'string' ? authored : typeof schemaExample === 'string' ? schemaExample : undefined;
+  const contract = { ...withoutExample(descriptor), inputSchema: schemaWithoutExamples(inputSchema) } as CheckedDescriptor<D>;
   const checked = checkedExampleView({ contract, authored, issue, validator, options });
   return { descriptor: checked, command: { descriptor: checked, validate(value: unknown) {
     const result = validator.validate(value);
@@ -216,27 +217,13 @@ function schemaWithoutExamples(schema: Readonly<Record<string, unknown>>): Reado
   if (!Object.hasOwn(schema, 'examples')) return schema;
   const found = schemaContracts.get(schema);
   if (found !== undefined) return found;
+  // Top-level examples belong to command discovery, not startup tool schemas.
   // An annotation cannot reach schema compilation or trigger its getter during a contract copy.
   const fields = Object.getOwnPropertyDescriptors(schema);
   Reflect.deleteProperty(fields, 'examples');
   const contract = Object.defineProperties({}, fields);
   schemaContracts.set(schema, contract);
   return contract;
-}
-
-function schemaForPublication(schema: Readonly<Record<string, unknown>>, validator: ToolSchemaValidator) {
-  const contract = schemaWithoutExamples(schema);
-  const examples = orFallbackSync({
-    work: () => validateSchemaExamples(schema, validator), fallback: 'could not be read',
-    step: 'Read optional schema examples',
-  });
-  // Keep only detached, checked annotations. Explicit inputExample does not vouch for a schema's list.
-  const published = examples === undefined || typeof examples === 'string' ? contract : Object.defineProperty(
-    Object.defineProperties({}, Object.getOwnPropertyDescriptors(contract)), 'examples', { value: examples, enumerable: true },
-  );
-  validators.set(published, { validator });
-  return { published, schemaExample: typeof examples === 'string' ? undefined : examples?.[0],
-    schemaIssue: typeof examples === 'string' ? examples : undefined };
 }
 
 type AuthoredInputInspection = {
@@ -254,9 +241,10 @@ function inspectAuthoredInput(schema: Readonly<Record<string, unknown>>, compile
   } catch (error) {
     return { reason: `its input schema is invalid (${error instanceof TypeError ? 'Invalid JSON Schema data.' : 'Invalid JSON Schema definition.'})` };
   }
-  const { published: inputSchema, schemaExample, schemaIssue } = schemaForPublication(schema, validator);
-  if (schemaIssue !== undefined) return { inputSchema, validator, exampleIssue: schemaIssue };
-  return { inputSchema, validator, ...(schemaExample === undefined ? {} : { inputExample: schemaExample }) };
+  const inputSchema = schemaWithoutExamples(schema);
+  const example = readSchemaExample(schema, validator);
+  if (typeof example === 'string') return { inputSchema, validator, exampleIssue: example };
+  return { inputSchema, validator, ...(example === undefined ? {} : { inputExample: example }) };
 }
 
 /** All embeddings provide a compiler, but the same schema identity shares one compiled validator. */

@@ -63,15 +63,15 @@ it('drops unusable schema examples from direct MCP tools without changing their 
 });
 
 it.each([
-  ['valid', [input, { action: 'stop' }], [input, { action: 'stop' }]],
-  ['mixed', [input, { action: 'unknown' }], undefined],
-])('publishes only checked top-level schema examples in tools/list (%s)', (_case, examples, published) => {
+  ['valid', [input, { action: 'stop' }]],
+  ['mixed', [input, { action: 'unknown' }]],
+])('keeps the first schema example as discovery metadata only (%s)', (_case, examples) => {
   const binding = bind();
   const registration = { ...binding.registration, descriptor: { ...binding.registration.descriptor,
-    inputExample: input, inputSchema: { ...inputSchema, examples },
+    inputSchema: { ...inputSchema, examples },
   } };
   const tool = projectMcpRegistration({ ...binding, registration })!;
-  expect(toolsToList({ tools: [tool] })[0]?.inputSchema).toEqual(published === undefined ? inputSchema : { ...inputSchema, examples: published });
+  expect(toolsToList({ tools: [tool] })[0]?.inputSchema).toEqual(inputSchema);
   expect(tool.commandDescriptor).toHaveProperty('inputExample', input);
 });
 

@@ -2,7 +2,7 @@
 
 - Rank default command search with separate authored keyword and usage-note weights, omit candidates for tokenless queries, and add `scoreCommandSearch` to `@jini-ai/mcp/testing`.
 
-- Fix missing or invalid examples blocking callable tools, including federated MCP tools with required URLs, IDs, recipients, or amounts. Describe shows the schema and any short argument signature without inventing values. `tools/list` keeps validated top-level schema `examples` for direct and delegated tools without charging them against the schema contract budget. Invalid examples are omitted and logged to the host. `surface.listUnavailableTools()` only reports unavailable commands and rejected live revisions.
+- Fix missing or invalid examples blocking callable tools, including federated MCP tools with required URLs, IDs, recipients, or amounts. Describe shows the schema and any short argument signature without inventing values. Valid input examples stay in discovery metadata, outside the `tools/list` schema. Invalid examples are omitted and logged to the host. `surface.listUnavailableTools()` only reports unavailable commands and rejected live revisions.
 - If a command's input validator throws, the tool stays callable but each call fails safely without dispatching.
 
 - Give `search_tools` short description previews so long tool descriptions do not crowd out a default results page. `describe_tool` still returns the full description.

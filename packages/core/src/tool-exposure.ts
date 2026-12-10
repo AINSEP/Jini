@@ -1,6 +1,5 @@
 /** Descriptor-only projections. Execution and current authorization remain with ToolExecutor. */
 import type { ToolDescriptor, ToolRegistry } from './tool-registry.js';
-import { isNonArrayRecord } from './records.js';
 
 const SAFE_NAME = /^[A-Za-z_]\w{0,63}$/;
 const MAX_NAME_LENGTH = 64;
@@ -83,8 +82,7 @@ export interface ExposedToolDescriptor {
 export interface ToolExposureSnapshot {
   readonly revision: number;
   readonly tools: readonly ExposedToolDescriptor[];
-  /** UTF-8 bytes of JSON-serialized input schemas, excluding absent schemas.
-   * Count the contract only, without optional top-level examples. */
+  /** UTF-8 bytes of JSON-serialized input schemas, excluding absent schemas. */
   readonly schemaBytes: number;
 }
 
@@ -141,21 +139,13 @@ function pinDescriptor(descriptor: ToolDescriptor): { descriptor: ToolDescriptor
         });
       }
     }
-    const json = JSON.stringify(schemaContract(pinned.inputSchema));
+    const json = JSON.stringify(pinned.inputSchema);
     const bytes = json === undefined ? 0 : new TextEncoder().encode(json).byteLength;
     freezeData(pinned);
     return { descriptor: pinned, bytes };
   } catch (cause) {
     throw new ToolExposureError({ code: 'invalid-descriptor' }, { cause });
   }
-}
-
-function schemaContract(value: unknown): unknown {
-  const input = { value };
-  if (!isNonArrayRecord(input) || !Object.hasOwn(input.value, 'examples')) return value;
-  // An optional example must not spend the budget that admits this or a later callable tool.
-  const { examples: _optional, ...contract } = input.value;
-  return contract;
 }
 
 interface ExposureLimits { readonly maxTools: number; readonly maxSchemaBytes: number }
