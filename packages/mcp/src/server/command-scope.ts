@@ -1,6 +1,6 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { ToolDescriptor } from '@jini-ai/core';
-import type { ToolCatalogBinding, ToolCatalogDescriptor } from './tools/tool-catalog-tools.js';
+import type { ToolCatalogBinding, ToolCatalogDescriptor } from './command-surface-types.js';
 import type { CommandAdmission, CommandSurfaceHost } from './command-surface-types.js';
 import type { PreparedSnapshot } from './command-surface-snapshot.js';
 

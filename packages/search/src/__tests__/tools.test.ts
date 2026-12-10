@@ -277,6 +277,7 @@ describe('search tool catalog contract (F3)', () => {
         actorClassRule: 'confirmer-must-equal-own-delegatedBy', inputSchema: NO_INPUT },
       { name: 'search_set_provider', description: text, sideEffects: 'mutates-durable-state', authorization: { permission: SEARCH_MANAGE_PERMISSION },
         actorClassRule: 'confirmer-must-equal-own-delegatedBy',
+        inputExample: { providerId: 'builtin' },
         inputSchema: { type: 'object', additionalProperties: false, required: ['providerId'], properties: { providerId: { type: 'string', minLength: 1, description: text } } } },
     ]);
   });

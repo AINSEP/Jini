@@ -11,7 +11,8 @@ export type { McpHttpToolServerHandle } from './server/http-tool-server.adapter.
 export { buildToolIndex, handleToolCall, daemonCallOptions, errorResult, okResult, requireString, toolsToList, projectMcpRegistration } from './server/tool-protocol.js';
 export type { McpToolDef } from './server/tool-protocol.js';
 export { startRunTool, getRunTool, cancelRunTool, getActiveContextTool, listAgentsTool, RUN_TOOLS } from './server/tools/run-tools.js';
-export { createToolCatalogTools, searchToolsTool, describeToolTool, TOOL_CATALOG_TOOLS, type ToolCatalogBinding, type ToolCatalogOptions } from './server/tools/tool-catalog-tools.js';
+export { createToolCatalogTools, searchToolsTool, describeToolTool, TOOL_CATALOG_TOOLS, type ToolCatalogOptions } from './server/tools/tool-catalog-tools.js';
+export type { ToolCatalogBinding } from './server/command-surface-types.js';
 export { createCommandSurface, type CommandSurfaceHost } from './server/command-surface.js';
 export type { CommandSurface } from './server/command-surface.js';
 export { defineCommand } from './server/command-surface-types.js';

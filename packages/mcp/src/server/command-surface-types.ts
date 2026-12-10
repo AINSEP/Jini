@@ -1,7 +1,33 @@
-import type { CommandInputIssue, ToolDescriptor, ToolInputNormalizer } from '@jini-ai/core';
+import type { CommandInputIssue, ToolDescriptor, ToolInputNormalizer, ToolMetadata } from '@jini-ai/core';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { BoundCommandCall } from './tools/delegated-tool.js';
-import type { ToolCatalogBinding } from './tools/tool-catalog-tools.js';
+
+export interface ToolCatalogSearchResponse {
+  readonly hits: ReadonlyArray<{
+    readonly readOnly?: boolean;
+    readonly sideEffects?: string;
+    readonly id: string;
+    readonly description: string;
+    readonly source: string;
+    readonly score: number;
+    readonly signature?: string;
+    readonly inputSignature?: string;
+    readonly inputSchema?: unknown;
+    readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
+  }>;
+}
+
+export type ToolCatalogHit = ToolCatalogSearchResponse['hits'][number];
+type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
+export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'unavailableReason'> & {
+  readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
+};
+
+/** Caller-scoped catalog reads shared by command hosts and discovery tools. */
+export interface ToolCatalogBinding {
+  readonly search: (required: { query: string }, options?: { limit?: number }) => CatalogRead<readonly ToolCatalogHit[]>;
+  readonly describe: (required: { id: string }) => CatalogRead<ToolCatalogDescriptor>;
+}
 
 export interface CommandDefinition<Input = unknown> {
   readonly id: string;

@@ -14,13 +14,14 @@
  * A host-bound catalog instead supplies caller-scoped reads and never publishes a concrete tool.
  */
 import { getDaemonJson, postDaemonJson, safeDiagnostic } from '../daemon-client.js';
-import { isNonArrayRecord, ToolInputError, type ToolDescriptor, type ToolMetadata } from '@jini-ai/core';
+import { isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { META_TOOLS } from '../command-meta.js';
-import type { SurfaceCommand, UnavailableTool } from '../command-surface-types.js';
+import type { SurfaceCommand, ToolCatalogBinding, ToolCatalogDescriptor, ToolCatalogHit, ToolCatalogSearchResponse, UnavailableTool } from '../command-surface-types.js';
 import { inspectCommand } from '../command-validation.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+
 
 /** Project the daemon descriptor after the handler has checked its shape and identity.
  * Unknown risk remains unclassified and therefore cannot claim a read-only annotation.
@@ -84,32 +85,6 @@ export async function fetchStartupToolDescriptors({ ids, ctx }: { ids: readonly 
     const descriptor = describedDescriptor({ id, data: entry });
     return mode === 'publish' || descriptor.unavailableReason !== undefined ? [descriptor] : [];
   });
-}
-
-interface ToolCatalogSearchResponse {
-  readonly hits: ReadonlyArray<{
-    readonly readOnly?: boolean;
-    readonly sideEffects?: string;
-    readonly id: string;
-    readonly description: string;
-    readonly source: string;
-    readonly score: number;
-    readonly signature?: string;
-    readonly inputSignature?: string;
-    readonly inputSchema?: unknown;
-    readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
-  }>;
-}
-
-type ToolCatalogHit = ToolCatalogSearchResponse['hits'][number];
-type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
-export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'unavailableReason'> & {
-  readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
-};
-
-export interface ToolCatalogBinding {
-  readonly search: (required: { query: string }, options?: { limit?: number }) => CatalogRead<readonly ToolCatalogHit[]>;
-  readonly describe: (required: { id: string }) => CatalogRead<ToolCatalogDescriptor>;
 }
 
 export interface ToolCatalogOptions {

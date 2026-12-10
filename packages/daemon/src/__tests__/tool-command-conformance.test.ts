@@ -36,12 +36,26 @@ describe('published registry command conformance', () => {
   });
 
   it('never executes an invalid registry entry, even for an input that would otherwise validate', async () => {
-    const { handler, invoke, onConfirm, registry } = command({ inputExample: { at: 'not a number' } });
-    const unavailable = expect.stringMatching(/preview.*at/i);
+    // Examples are optional hints in 0.7.12; an invalid schema still makes the command unavailable.
+    const { handler, invoke, onConfirm, registry } = command({ inputSchema: 'not a schema object' });
+    const unavailable = expect.stringMatching(/preview.*input schema/i);
     expect(registry.list({})).toEqual([expect.objectContaining({ id: 'preview', unavailableReason: unavailable })]);
     expect(await invoke({ at: 1 })).toMatchObject({ status: 'failed', errorKind: 'validation', error: unavailable });
     expect(onConfirm).not.toHaveBeenCalled();
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('ignores an invalid example while enforcing schema validation and confirmation', async () => {
+    const { handler, invoke, onConfirm, registry } = command({ inputExample: { at: 'not a number' } });
+    expect(registry.list({})).toEqual([{ id: 'preview', requiresConfirmation: true, inputSchema: schema }]);
+    expect(await invoke({ at: 'not a number' })).toMatchObject({ status: 'failed', errorKind: 'validation', inputRecovery: {
+      command: { inputSchema: schema }, issues: [{ path: '/at', kind: 'wrong_type' }],
+    } });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+    expect(await invoke({ at: 1 })).toMatchObject({ status: 'completed', output: 'preview' });
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledOnce();
   });
 
   it('still validates and invokes a registry command with no generated or authored example', async () => {
