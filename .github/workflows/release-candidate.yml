@@ -15,6 +15,7 @@ jobs:
     uses: ./.github/workflows/nightly.yml
 
   release-candidate:
+    # The reusable workflow succeeds only after its checks and every workspace-tests matrix shard pass.
     needs: full-suites
     # Pinned: Playwright 1.58.2 cannot install Chromium on ubuntu-latest (26.04) — remove when Playwright supports it.
     runs-on: ubuntu-24.04

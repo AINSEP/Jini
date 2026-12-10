@@ -9,10 +9,43 @@ permissions:
   contents: read
 
 jobs:
+  workspace-tests:
+    name: workspace tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # A red shard must not cancel the remaining suites.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r --no-bail run build
+        id: build
+
+      - name: Prepare the standalone plugin catalog
+        if: ${{ steps.build.outcome == 'success' }}
+        run: pnpm --filter @jini-ai/plugin-catalog run generate
+
+      - name: workspace tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/workspace-test-shard.mjs ${{ matrix.shard }}
+
   full-suites:
     runs-on: ubuntu-latest
-    # The full suites took 56 min on 12-08 and passed 60 on 12-09 after the command-conformance tests grew; 90 leaves headroom.
-    timeout-minutes: 90
+    # Non-workspace checks took ~16 min in the baseline; workspace suites run alongside this job.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,10 +76,6 @@ jobs:
           pnpm -r --no-bail --if-present run typecheck || status=$?
           pnpm exec tsc -p scripts/tsconfig.json --noEmit || status=$?
           exit "$status"
-
-      - name: workspace tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pnpm -r --workspace-concurrency=1 --no-bail --if-present run test
 
       - name: script tests (Vitest)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
