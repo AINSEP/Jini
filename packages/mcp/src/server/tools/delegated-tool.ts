@@ -373,6 +373,7 @@ export function createTypedDelegatedToolTool(
     name: wireName,
     description: `${descriptor.description ?? descriptor.id} ${APPROVAL_GUIDANCE}${operationGuidance(options)}`,
     // Parse to check the MCP boundary, but publish the original schema, including extensions.
+    // Inspection has already removed invalid examples and detached the checked ones.
     inputSchema: schema as typeof inputSchema,
     commandDescriptor: inspection.descriptor,
     ...('reason' in inspection ? { unavailableReason: inspection.reason } : {}),

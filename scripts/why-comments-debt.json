@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "8ef891aad093",
+      "reason": "Valid top-level examples now belong in tools/list as well as command discovery. The replacement comment explains why only schema compilation excludes all examples."
+    },
+    {
+      "id": "ebc7fec0a3a5",
+      "reason": "The manifest schema check no longer returns only a reason or undefined. It returns the schema with any oversized example omitted, and the caller no longer copies the raw schema."
+    },
+    {
       "id": "fd3cc6d419db",
       "reason": "ActionFailureReporter no longer accepts a tracker. The replacement comment documents the current record and describe capabilities."
     },

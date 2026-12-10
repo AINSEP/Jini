@@ -90,11 +90,12 @@ it('generates a valid narrowed example when the authoritative catalog supplies n
     usageNotes: 'Example values illustrate the input shape. Replace placeholders with values from the current app.' });
 });
 
-it('marks an invalid authoritative example unavailable without hiding its scoped signature', () => {
-  const { id, view } = narrowedExampleFixture({ page: 'private' });
+it('drops an invalid authoritative example without hiding its scoped schema or signature', () => {
+  const { id, inputSchema, view } = narrowedExampleFixture({ page: 'private' });
   expect(view.search({ query: 'open' })[0]).toMatchObject({ id, inputSignature: 'page: "home"|"dashboard"' });
   const described = view.describe({ id });
-  expect(described).toMatchObject({ id, unavailableReason: expect.stringMatching(/navigation\.open.*input example/i) });
+  expect(described).toMatchObject({ id, inputSchema });
+  expect(described).not.toHaveProperty('unavailableReason');
   expect(described).not.toHaveProperty('inputExample');
   expect(view.commandFor({ id })?.descriptor).toBe(described);
 });

@@ -1,7 +1,40 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCommandValidation } from '../tool-command-validation.js';
+import type { ToolDescriptor } from '../tool-registry.js';
 
 describe('host-injected command validation', () => {
+  it('drops a non-object example without synthesizing a replacement or skipping call validation', () => {
+    const inputSchema = { type: 'object', required: ['label'], properties: { label: { type: 'string' } } };
+    const accepted = { label: 'accepted' };
+    const validate = vi.fn((value: unknown) => ({ valid: value === accepted, errors: [] }));
+    const validation = createCommandValidation(() => ({ validate }));
+    const result = validation.inspectCommand({ id: 'label', inputSchema, inputExample: [] as unknown as NonNullable<ToolDescriptor['inputExample']> });
+    expect(result).toMatchObject({
+      descriptor: { id: 'label', inputSchema },
+      exampleDiagnostic: 'label: input example ignored — expected a JSON object',
+    });
+    expect(result.descriptor).not.toHaveProperty('inputExample');
+    expect(validate).not.toHaveBeenCalled();
+    if (!('command' in result)) throw new Error('The command should still be callable.');
+    expect(result.command.validate(accepted)).toEqual([]);
+    expect(validate).toHaveBeenCalledExactlyOnceWith(accepted);
+  });
+
+  it('ignores an invalid first schema example instead of substituting the second one', () => {
+    const contract = { type: 'object', required: ['label'], properties: { label: { type: 'string' } } };
+    const inputSchema = { ...contract, examples: [{ label: 9n }, { label: 'second' }] };
+    const compile = vi.fn(() => ({ validate: () => ({ valid: true, errors: [] }) }));
+    const validation = createCommandValidation(compile);
+    const result = validation.inspectCommand({ id: 'annotated', inputSchema });
+    expect(result).toMatchObject({
+      exampleDiagnostic: 'annotated: input example ignored — could not be read as JSON',
+      command: { descriptor: { id: 'annotated', inputSchema: contract } },
+    });
+    expect(result.descriptor.inputSchema).toEqual(contract);
+    expect(result.descriptor).not.toHaveProperty('inputExample');
+    expect(compile).toHaveBeenCalledExactlyOnceWith(contract);
+  });
+
   it('isolates authored-only and safe generation caches for the same descriptor', () => {
     const inputSchema = { type: 'object', required: ['query'], properties: { query: { type: 'string' } } };
     const validation = createCommandValidation(() => ({ validate: () => ({ valid: true, errors: [] }) }));
@@ -53,15 +86,18 @@ describe('host-injected command validation', () => {
     expect(otherCompiler).not.toHaveBeenCalled();
   });
 
-  it('keeps a bad example unavailable with a field name and without echoing example values', () => {
+  it('ignores a bad example and diagnoses the field without echoing example values', () => {
     const schema = { type: 'object', properties: { field: { type: 'string' } } };
     const validation = createCommandValidation(() => ({ validate: () => ({ valid: false, errors: [
       { keyword: 'type', instanceLocation: '#/field', keywordLocation: '#/properties/field/type', error: 'Private example value' },
     ] }) }));
-    const unavailable = validation.inspectCommand({ id: 'preview', inputSchema: schema, inputExample: { field: 42 } });
-    expect(unavailable).toMatchObject({ reason: expect.stringMatching(/preview.*field/i) });
-    expect(unavailable.descriptor.inputExample).toBeUndefined();
-    expect(JSON.stringify(unavailable)).not.toContain('Private example value');
+    const result = validation.inspectCommand({ id: 'preview', inputSchema: schema, inputExample: { field: 42 } });
+    expect(result).toMatchObject({
+      exampleDiagnostic: 'preview: input example ignored — does not match field "/field"',
+      command: { descriptor: { inputSchema: schema } },
+    });
+    expect(result.descriptor).not.toHaveProperty('inputExample');
+    expect(JSON.stringify(result)).not.toContain('Private example value');
   });
 
   it('does not retry a failing compiler for two commands using the same schema object', () => {
@@ -93,8 +129,9 @@ describe('host-injected command validation', () => {
     const inputExample = { toJSON() { throw new Error('Private author details'); } } as unknown as { field: string };
     const validation = createCommandValidation(() => ({ validate: () => ({ valid: true, errors: [] }) }));
     const result = validation.inspectCommand({ id: 'authored', inputSchema: { type: 'object' }, inputExample });
-    expect(result).toMatchObject({ reason: 'Command "authored" is unavailable because its input example could not be read as JSON.' });
-    expect(result.descriptor.inputExample).toBeUndefined();
+    expect(result).toMatchObject({ exampleDiagnostic: 'authored: input example ignored — could not be read as JSON' });
+    expect(result).toHaveProperty('command');
+    expect(result.descriptor).not.toHaveProperty('inputExample');
     expect(JSON.stringify(result)).not.toContain('Private author details');
   });
 
@@ -102,7 +139,9 @@ describe('host-injected command validation', () => {
     const validation = createCommandValidation(() => ({ validate() { throw new Error('Private validator details'); } }));
     const inputSchema = { type: 'object', properties: {} };
     const result = validation.inspectCommand({ id: 'check', inputSchema, inputExample: { field: 'example' } });
-    expect(result).toMatchObject({ reason: 'Command "check" is unavailable because its input validator failed while checking the authored example.' });
+    expect(result).toMatchObject({ exampleDiagnostic: 'check: input example ignored — input validator failed while checking the example' });
+    if (!('command' in result)) throw new Error('Example validation should not disable calls.');
+    expect(() => result.command.validate({})).toThrow('Private validator details');
     expect(JSON.stringify(result)).not.toContain('Private validator details');
   });
 

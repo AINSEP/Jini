@@ -18,9 +18,9 @@ export type { CommandSurfaceHost } from './command-surface-types.js';
 
 const ownerLogger = createConsoleLogger({ prefix: 'mcp' });
 
-function reportUnavailableCommand(id: string, reason: string, source = 'registry'): void {
+function reportCommandDiagnostic(id: string, reason: string, source = 'registry'): void {
   const message = safeDiagnostic({ text: unavailableCommandLogText({ id, source, reason }) }, { diagnosticToolIds: [id] });
-  orFallbackSync({ work: () => ownerLogger.warn({ message }), fallback: undefined, step: 'Report unavailable MCP command' });
+  orFallbackSync({ work: () => ownerLogger.warn({ message }), fallback: undefined, step: 'Report MCP command diagnostic' });
 }
 
 async function commandForCall<Ctx>({ call, scope }: {
@@ -88,7 +88,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     scopeOf: (ctx: HostContext) => host.resultScope?.(contextOf(ctx)) ?? ctx[boundScopeKey],
     delegated: true,
   });
-  const snapshot = commandSnapshots(host.commands, schema, reportUnavailableCommand, pages.tool.name);
+  const snapshot = commandSnapshots(host.commands, schema, reportCommandDiagnostic, pages.tool.name);
   const scopeOf = (ctx: HostContext) => createCommandScope({
     snapshot: snapshot(),
     host, context: contextOf(ctx), signal: ctx.signal, legacy,

@@ -5,6 +5,10 @@
  */
 import { describe, expect, test } from 'vitest';
 import { isContainedAdminSurfacePath, parseAdminSurfacesFile } from '../descriptor.js';
+import { buildAdminSurfaceActionTools } from '../action-tools.js';
+import { defineAdminSurfaceContribution } from '../contribution.js';
+import { defineAdminSurfaceHandlerContribution } from '../surface-handlers.js';
+import { createPluginContributionLoader } from '../../lifecycle/contribution-loader.js';
 
 const SURFACE = { id: 'settings', title: 'Settings', entry: 'surfaces/settings.html' };
 
@@ -22,11 +26,32 @@ function withSurface(overrides: Record<string, unknown>) {
 
 const refused = (reason: string) => ({ ok: false, reason });
 
-test('refuses malformed authored action examples without echoing the payload', () => {
+test('drops a malformed authored example while loading the surface and its action tool', async () => {
   const action = { name: 'choose', input: { type: 'object', properties: { count: { type: 'integer' } }, required: ['count'] },
-    inputExample: { count: 'private-example-value' } };
-  expect(withSurface({ actions: [action], handlerModule: 'handlers.mjs' }))
-    .toEqual(refused('surfaces[0].actions[0].inputExample must satisfy the input schema'));
+    result: { type: 'string' }, inputExample: { count: 'private-example-value' } };
+  const surface = { ...SURFACE, actions: [action], handlerModule: 'handlers.mjs' };
+  const module = { actions: { choose: async () => 'chosen' } };
+  const plugin = { pluginId: 'fixture', packageRoot: '/fixture' };
+  const { loadPluginContributionsFromSource: load } = createPluginContributionLoader({
+    findPackages: async () => [], importModule: async () => ({ exported: module }),
+    readFile: async () => JSON.stringify({ schemaVersion: 1, surfaces: [surface] }),
+  });
+  const filename = 'admin-surfaces.json';
+  const data = await load({ plugin, definition: defineAdminSurfaceContribution({ filename }) });
+  const handlers = await load({ plugin, definition: defineAdminSurfaceHandlerContribution({ filename }) });
+  expect(data.items).toHaveLength(1);
+  expect(data.items[0]!.descriptor.actions).toEqual([{ name: 'choose', effect: 'write', input: action.input, result: action.result }]);
+  expect(data.refusals).toEqual(["admin surfaces from 'fixture': surfaces[0].actions[0] 'choose': input example ignored — does not match the input schema"]);
+  expect(handlers.refusals).toEqual([]);
+  expect(handlers.items[0]?.module).toBe(module);
+  const [entry] = buildAdminSurfaceActionTools({ surfaces: data.items.map(({ descriptor }) => ({ pluginId: plugin.pluginId, descriptor })),
+    handlersFor: () => module.actions, authorize: async () => {} });
+  expect(entry!.tool.name).toBe('settings_choose');
+  expect(entry!.tool).not.toHaveProperty('inputExample');
+  const call = (count: unknown) => entry!.tool.handler({ pluginId: plugin.pluginId,
+    auth: { workspaceId: 'workspace', principalId: 'owner' }, input: { payload: { count } } });
+  await expect(call(2)).resolves.toEqual({ ok: true, result: 'chosen' });
+  await expect(call('bad')).rejects.toThrow(/payload/);
 });
 
 describe('file', () => {

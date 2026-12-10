@@ -144,6 +144,13 @@ describe('input schema', () => {
     expect(withTool({ inputSchema: { type: 'object', description: 'x'.repeat(65536) } })).toEqual({ ok: false, reason: 'inputSchema is larger than 64 KiB' });
   });
 
+  test('ignores an oversized schema example without refusing the tool declaration', () => {
+    const inputSchema = { ...SCHEMA, examples: [{ q: 'x'.repeat(65536) }] };
+    expect(withTool({ inputSchema })).toEqual({ ok: true, descriptors: [TOOL],
+      diagnostics: ['list_rows: input example ignored — schema examples exceed the 64 KiB limit'],
+    });
+  });
+
   test('measures the schema in UTF-8 bytes, not characters', () => {
     // 22,000 three-byte characters are 66,000 bytes: over the bound although far under it in length.
     expect(withTool({ inputSchema: { type: 'object', description: '€'.repeat(22000) } })).toEqual({ ok: false, reason: 'inputSchema is larger than 64 KiB' });

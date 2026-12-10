@@ -244,7 +244,7 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
 
 /** The published descriptor: provenance metadata, the remote's untrusted schema, and the operator's read-only marker. */
 function federatedToolDescriptor({ tool, config }: { tool: AdmittedFederatedTool; config: FederatedMcpConnectionConfig }): ToolRegistration["descriptor"] {
-  // Remote annotations are not host-authored examples and cannot trigger authored-example quarantine.
+  // Remote annotations are untrusted and are never published as examples.
   const { examples: _remoteExamples, ...inputSchema } = tool.inputSchema;
   return {
     id: tool.toolId,

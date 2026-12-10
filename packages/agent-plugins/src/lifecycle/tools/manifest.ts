@@ -5,6 +5,7 @@
  * Pure: no I/O. A file that fails any rule is refused whole, so a plugin never ships half its tools.
  */
 import type { PluginContributionParseResult } from '../contribution-loader.js';
+import { ignoredInputExample } from '@jini-ai/core/tool-command-validation';
 
 export type AgentPluginToolEffect = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AgentPluginToolEffect;
 
@@ -32,11 +33,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Why the input schema is unusable, or undefined. Detaches nothing; the caller copies. @complexity O(s) schema size. */
-function schemaProblem(schema: unknown): string | undefined {
+/** Check the schema contract before considering optional annotations. @complexity O(s) schema size. */
+function checkedManifestSchema(schema: unknown, name: string, diagnostics: string[]): Readonly<Record<string, unknown>> | string {
   if (!isRecord(schema) || schema.type !== 'object') return 'inputSchema must be a JSON Schema describing an object';
-  if (new TextEncoder().encode(JSON.stringify(schema)).byteLength > MAX_SCHEMA_BYTES) return 'inputSchema is larger than 64 KiB';
-  return undefined;
+  const { examples, ...contract } = schema;
+  if (!fitsSchemaLimit(contract)) return 'inputSchema is larger than 64 KiB';
+  if (examples === undefined || fitsSchemaLimit(schema)) return schema;
+  // The parsed JSON belongs to this descriptor. Only the optional annotation is discarded.
+  diagnostics.push(ignoredInputExample({ id: name, reason: 'schema examples exceed the 64 KiB limit' }));
+  return contract;
+}
+
+function fitsSchemaLimit(schema: Readonly<Record<string, unknown>>): boolean {
+  return new TextEncoder().encode(JSON.stringify(schema)).byteLength <= MAX_SCHEMA_BYTES;
 }
 
 /** Why a description is unusable, or undefined. @complexity O(1). */
@@ -60,13 +69,16 @@ function fieldProblem(entry: Record<string, unknown>): string | undefined {
 }
 
 /** One declaration, or why it is refused. Unknown keys are ignored. @complexity O(s) schema size. */
-function parseEntry(entry: unknown): AgentPluginToolDescriptor | string {
+function parseEntry(entry: unknown, diagnostics: string[]): AgentPluginToolDescriptor | string {
   if (!isRecord(entry)) return 'every tool declaration must be an object';
-  const problem = fieldProblem(entry) ?? schemaProblem(entry.inputSchema);
+  const problem = fieldProblem(entry);
   if (problem) return problem;
+  const name = entry.name as string;
+  const inputSchema = checkedManifestSchema(entry.inputSchema, name, diagnostics);
+  if (typeof inputSchema === 'string') return inputSchema;
   return Object.freeze({
-    name: entry.name as string, description: entry.description as string, effect: entry.effect as AgentPluginToolEffect,
-    module: entry.module as string, inputSchema: JSON.parse(JSON.stringify(entry.inputSchema)) as Record<string, unknown>,
+    name, description: entry.description as string, effect: entry.effect as AgentPluginToolEffect,
+    module: entry.module as string, inputSchema,
   });
 }
 
@@ -90,11 +102,12 @@ export function parseAgentPluginToolsFile(required: { readonly raw: string }, _o
   const tools = declarations(required.raw);
   if (typeof tools === 'string') return { ok: false, reason: tools };
   const descriptors: AgentPluginToolDescriptor[] = [];
+  const diagnostics: string[] = [];
   for (const entry of tools) {
-    const parsed = parseEntry(entry);
+    const parsed = parseEntry(entry, diagnostics);
     if (typeof parsed === 'string') return { ok: false, reason: parsed };
     if (descriptors.some(existing => existing.name === parsed.name)) return { ok: false, reason: `tool '${parsed.name}' is declared more than once` };
     descriptors.push(parsed);
   }
-  return { ok: true, descriptors };
+  return { ok: true, descriptors, ...(diagnostics.length === 0 ? {} : { diagnostics }) };
 }

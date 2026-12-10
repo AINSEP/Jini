@@ -3,4 +3,4 @@
 "@jini-ai/mcp": patch
 ---
 
-Fix command discovery and execution when no safe input example exists. Keep schema validation at call time and preserve quarantine for invalid host-authored examples. Expose quarantines to hosts through `CommandSurface.listUnavailableTools()`.
+Fix command discovery and execution when no input example is supplied. Keep schema validation at call time and expose unavailable commands to hosts through `CommandSurface.listUnavailableTools()`.

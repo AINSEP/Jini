@@ -67,7 +67,7 @@ describe('assertCommandSurface', () => {
       const surface = createCommandSurface(host);
       return { listTools: () => surface.tools, call: surface.call };
     }, { fixture })).resolves.toBeUndefined();
-    expect(fixture.dispatches.map(call => call.context)).toEqual([context, context, context, context]);
+    expect(fixture.dispatches.map(call => call.context)).toEqual([context, context, context, context, context]);
     expect(fixture.dispatches.every(call => call.context === context)).toBe(true);
   });
 
@@ -85,7 +85,7 @@ describe('assertCommandSurface', () => {
     const fixture = createCommandSurfaceFixture();
     await expect(assertCommandSurface(createCommandSurface(fixture.host), { fixture })).resolves.toBeUndefined();
     expect(fixture.dispatches.map(({ toolId }) => toolId)).toEqual([
-      'fixture.read', 'fixture.write', 'fixture.refusal', 'fixture.batch',
+      'fixture.read', 'fixture.bad-example', 'fixture.write', 'fixture.refusal', 'fixture.batch',
     ]);
   });
 

@@ -44,3 +44,45 @@ it('does not project a frontend-private or denied registration', () => {
   expect(projectMcpRegistration(denied)).toBeUndefined();
   expect(denied.invoke).not.toHaveBeenCalled();
 });
+
+it('drops unusable schema examples from direct MCP tools without changing their call contract', async () => {
+  const binding = bind();
+  const registration = { ...binding.registration, descriptor: { ...binding.registration.descriptor,
+    inputSchema: { ...inputSchema, examples: [{ action: 'unknown' }] },
+  } };
+  const tool = projectMcpRegistration({ ...binding, registration })!;
+  expect(toolsToList({ tools: [tool] })[0]?.inputSchema).toEqual(inputSchema);
+  expect(tool).not.toHaveProperty('unavailableReason');
+  expect(tool.commandDescriptor).not.toHaveProperty('inputExample');
+  const tools = buildToolIndex({ tools: [tool] });
+  const ctx = { baseUrl: 'http://localhost', fetchImpl: vi.fn<typeof fetch>() };
+  expect((await handleToolCall({ name: id, tools, ctx }, { rawArgs: { action: 'unknown' } })).isError).toBe(true);
+  expect(binding.invoke).not.toHaveBeenCalled();
+  expect((await handleToolCall({ name: id, tools, ctx }, { rawArgs: input })).isError).toBeUndefined();
+  expect(binding.invoke).toHaveBeenCalledExactlyOnceWith({ toolId: id, input });
+});
+
+it.each([
+  ['valid', [input, { action: 'stop' }], [input, { action: 'stop' }]],
+  ['mixed', [input, { action: 'unknown' }], undefined],
+])('publishes only checked top-level schema examples in tools/list (%s)', (_case, examples, published) => {
+  const binding = bind();
+  const registration = { ...binding.registration, descriptor: { ...binding.registration.descriptor,
+    inputExample: input, inputSchema: { ...inputSchema, examples },
+  } };
+  const tool = projectMcpRegistration({ ...binding, registration })!;
+  expect(toolsToList({ tools: [tool] })[0]?.inputSchema).toEqual(published === undefined ? inputSchema : { ...inputSchema, examples: published });
+  expect(tool.commandDescriptor).toHaveProperty('inputExample', input);
+});
+
+it('does not let an unreadable direct MCP example block projection or a call', async () => {
+  const binding = bind();
+  const registration = { ...binding.registration, descriptor: { ...binding.registration.descriptor,
+    get inputExample(): never { throw new Error('private example details'); },
+  } };
+  const tool = projectMcpRegistration({ ...binding, registration })!;
+  expect(tool.commandDescriptor).not.toHaveProperty('inputExample');
+  const ctx = { baseUrl: 'http://localhost', fetchImpl: vi.fn<typeof fetch>() };
+  expect((await handleToolCall({ name: id, tools: buildToolIndex({ tools: [tool] }), ctx }, { rawArgs: input })).isError).toBeUndefined();
+  expect(binding.invoke).toHaveBeenCalledExactlyOnceWith({ toolId: id, input });
+});

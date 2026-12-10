@@ -1,8 +1,37 @@
 import { buildCommandRecovery, createCommandValidation, type CommandInspection } from '@jini-ai/core/tool-command-validation';
 import { Validator, type Schema } from '@cfworker/json-schema';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import type { ToolExecutionResult } from './tool-executor-types.js';
 
 export const { inspectCommand } = createCommandValidation(schema => new Validator(schema as Schema, '2020-12', false));
+
+type ExampleReportInspection = {
+  readonly descriptor: { readonly id: string };
+  readonly reason?: string;
+  readonly exampleDiagnostic?: string;
+};
+
+const reportedExamples = new WeakSet<ExampleReportInspection>();
+const commandLogger = createConsoleLogger({ prefix: 'daemon' });
+
+/** Registry admission and HTTP discovery can both see the same pinned inspection. */
+export function reportIgnoredCommandExample({ inspection, reporter }: {
+  inspection: ExampleReportInspection; reporter: Pick<ErrorReporter, 'record'> | undefined;
+}): void {
+  if ('reason' in inspection || inspection.exampleDiagnostic === undefined || reportedExamples.has(inspection)) return;
+  reportedExamples.add(inspection);
+  const message = sanitizeUntrustedText({ text: inspection.exampleDiagnostic }, { diagnosticToolIds: [inspection.descriptor.id] });
+  orFallbackSync({
+    work: () => reporter
+      ? reporter.record({ error: new Error(message), step: 'Check command contract', operation: 'tool.catalog.describe' })
+      : commandLogger.warn({ message }),
+    fallback: undefined,
+    step: 'Report ignored command example',
+  });
+}
 
 function validationFailure(executionId: string, error: string) {
   return { executionId, error, errorKind: 'validation', status: 'failed' } as const;

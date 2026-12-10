@@ -76,6 +76,7 @@ const HIDDEN = 'fixture.hidden';
 const REFUSAL = 'fixture.refusal';
 const BATCH = 'fixture.batch';
 const UNAVAILABLE = 'fixture.unavailable';
+const BAD_EXAMPLE = 'fixture.bad-example';
 const HIDDEN_FIELD = 'privateFixtureField';
 const REFUSAL_CODE = 'fixture_refusal';
 const REFUSAL_MESSAGE = 'The fixture refuses to open this record.';
@@ -96,7 +97,10 @@ function fixtureCommands() {
     { ...read, id: DENIED, description: 'Read an admitted-only fixture record' },
     { ...read, id: REFUSAL, description: 'Request a refused fixture record' },
     { ...read, id: BATCH, description: 'Read a batch of fixture records' },
-    { ...read, id: UNAVAILABLE, description: 'Read an unavailable fixture record', example: { recordId: 'fixture-record' } },
+    { id: UNAVAILABLE, description: 'Read an unavailable fixture record', input: 'not an input schema' },
+    { ...read, id: BAD_EXAMPLE, description: 'Read a fixture record with an invalid example',
+      input: { ...read.input, properties: { ...read.input.properties, recordId: { enum: ['fixture-record'] } } },
+      example: { recordId: 'fixture-record' } },
     { ...read, id: HIDDEN, description: 'Read a private fixture record',
       input: { type: 'object', properties: { [HIDDEN_FIELD]: { type: 'string' } }, required: [HIDDEN_FIELD] },
       example: { [HIDDEN_FIELD]: 'fixture-private-example' } },
@@ -166,6 +170,7 @@ async function assertSearch(call: Invoke) {
   assert.ok(!('inputSchema' in readHit), 'Fixture search must stay schema-free.');
   assert.ok(!hits.some(hit => hit.id === HIDDEN), 'Fixture search disclosed the hidden command.');
   assert.ok(!hits.some(hit => hit.id === UNAVAILABLE), 'Fixture search listed an unavailable command.');
+  assert.ok(hits.some(hit => hit.id === BAD_EXAMPLE), 'Fixture search omitted the command with an invalid example.');
   assertNoHiddenContract(search, 'Fixture search');
 }
 
@@ -179,6 +184,17 @@ async function assertDescribe(call: Invoke) {
   assertNoHiddenContract(hidden, 'Fixture hidden describe');
   assert.deepEqual(hidden, await call({ name: META_TOOLS.describe, input: { id: 'fixture.absent' } }),
     'Fixture describe must not distinguish hidden and absent commands.');
+}
+
+async function assertInvalidExampleDoesNotGateCommand(call: Invoke) {
+  const describe = await call({ name: META_TOOLS.describe, input: { id: BAD_EXAMPLE } });
+  assertSuccess(describe, 'Fixture describe for the command with an invalid example');
+  const contract = asRecord(readJson(textOf(describe), 'Fixture bad-example describe'), 'Fixture bad-example describe');
+  assert.equal(contract.id, BAD_EXAMPLE);
+  assert.ok(!('inputExample' in contract), 'Fixture describe must omit the invalid example without replacing it.');
+  const result = await call(readonlyCall(BAD_EXAMPLE, fixtureRead().example));
+  assertSuccess(result, 'Valid fixture call to the command with an invalid example');
+  assert.deepEqual(readJson(textOf(result), 'Fixture bad-example call'), { observed: BAD_EXAMPLE });
 }
 
 function assertReadContract(contract: Record<string, unknown>) {
@@ -280,8 +296,9 @@ async function checkFixture<Ctx>(mount: CommandSurfaceFixtureMount<Ctx>, fixture
   await assertRead(call, fixture, start);
   // Keep describe after the first execute to catch mounts that require a discovery round trip.
   await assertDescribe(call);
+  await assertInvalidExampleDoesNotGateCommand(call);
   await assertExecution(call);
-  assertDispatches(fixture, start, [READ, WRITE, REFUSAL, BATCH]);
+  assertDispatches(fixture, start, [READ, BAD_EXAMPLE, WRITE, REFUSAL, BATCH]);
 }
 
 type AppSurface<Ctx> = CommandSurfaceUnderTest<Ctx> | CommandSurfaceFixtureMount<Ctx>;

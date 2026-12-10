@@ -124,14 +124,17 @@ JavaScript. An app may supply `catalog` for ranking with its existing SQLite FTS
 filters results by admission and projects only the matching registered command fields. It reads
 ranked pages until it has enough visible results, without admitting commands beyond that point.
 
-An authored `example` wins and must validate. Jini can generate examples for ordinary required
+An authored `example` is shown only if it validates. Jini can generate examples for ordinary required
 fields, but never invents money, URLs, identifiers, or contact information. When no valid example is
 available, the command stays callable and `describe_tool` shows its schema and a short argument
 signature when one fits.
-An invalid host-authored example quarantines only that command and logs the tool ID, source, and
-reason. Apps can assert that `surface.listUnavailableTools()` is empty at startup or in CI. It
-returns `{ id, source, reason }` records for quarantined commands in the active snapshot and for
-commands that caused the current live revision to be rejected, without caller admission checks.
+For direct and delegated MCP tools, `tools/list` keeps a top-level schema `examples` array only
+when every entry validates. Those hints do not count against the schema contract budget.
+An invalid example is dropped. Jini logs `<id>: input example ignored — <reason>` to the host,
+without putting it in `surface.listUnavailableTools()`. Apps can assert that list is empty at
+startup or in CI. It returns `{ id, source, reason }` records for unavailable commands in the
+active snapshot and commands that caused the current live revision to be rejected, without
+caller admission checks.
 If the registry cannot be read or fails before a tool can be identified, the diagnostic uses
 `registry` as its ID. Pass `usageNotes` when an example value must be replaced with one from the workspace.
 

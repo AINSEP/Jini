@@ -216,28 +216,59 @@ function publicationOutcome({ toolId, delta }: { toolId: string; delta: ToolExpo
 
 const startupLogger = createConsoleLogger({ prefix: 'mcp' });
 
+type CommandDiagnostic = { descriptor: ToolDescriptor; reason: string };
+
+function createCommandDiagnostics({ ctx, logger = startupLogger }: { ctx: McpToolContext; logger?: Logger | undefined }) {
+  const ignored = new Set<string>();
+  const report = ({ descriptor, reason }: CommandDiagnostic) => {
+    const { id } = descriptor;
+    const source = commandSource(descriptor);
+    const options = { ...daemonCallOptions({ ctx }), diagnosticToolIds: [id] };
+    const message = safeDiagnostic({ text: unavailableCommandLogText({ id, source, reason }) }, options);
+    const errorId = mcpFailureReference({ error: new Error(message), step: 'Check MCP command registration', operation: 'mcp.command.admission', ctx });
+    if (errorId === UNAVAILABLE_ERROR_ID) orFallbackSync({
+      work: () => logger.warn({ message }), fallback: undefined, step: 'Report MCP command diagnostic',
+    });
+  };
+  const reportIgnoredExample = (diagnostic: CommandDiagnostic) => {
+    const { id } = diagnostic.descriptor;
+    if (ignored.has(id)) return;
+    ignored.add(id);
+    report(diagnostic);
+  };
+  return { report, reportIgnoredExample };
+}
+
+function reportProjectedExamples(index: ReadonlyMap<string, McpToolDef>, report: NonNullable<McpToolContext['reportIgnoredExample']>): void {
+  for (const { commandDescriptor } of index.values()) {
+    if (commandDescriptor === undefined) continue;
+    const inspection = inspectCommand(commandDescriptor);
+    if (!('reason' in inspection) && inspection.exampleDiagnostic !== undefined) {
+      report({ descriptor: commandDescriptor, reason: inspection.exampleDiagnostic });
+    }
+  }
+}
+
 /** A rejected descriptor consumes neither a tool slot nor a schema byte. Keep only its safe reason. */
-function createUnavailableCommands({ ctx, logger = startupLogger }: { ctx: McpToolContext; logger?: Logger | undefined }) {
+function createUnavailableCommands({ ctx, report }: { ctx: McpToolContext; report: (diagnostic: CommandDiagnostic) => void }) {
   const reasons = new Map<string, string>();
-  const remember = ({ descriptor, reason }: { descriptor: ToolDescriptor; reason: string }): string => {
+  const remember = ({ descriptor, reason }: CommandDiagnostic): string => {
     const { id } = descriptor;
     const recorded = reasons.get(id);
     if (recorded !== undefined) return recorded;
     const options = { ...daemonCallOptions({ ctx }), diagnosticToolIds: [id] };
     const text = safeDiagnostic({ text: reason }, options);
     reasons.set(id, text);
-    const source = commandSource(descriptor);
-    const message = safeDiagnostic({ text: unavailableCommandLogText({ id, source, reason }) }, options);
-    const errorId = mcpFailureReference({ error: new Error(message), step: 'Check MCP command registration', operation: 'mcp.command.admission', ctx });
-    if (errorId === UNAVAILABLE_ERROR_ID) orFallbackSync({
-      work: () => logger.warn({ message }), fallback: undefined, step: 'Report unavailable MCP command',
-    });
+    report({ descriptor, reason });
     return text;
   };
   return { reasons, remember };
 }
 
-function startupDescriptor({ descriptor, remember }: { descriptor: ToolDescriptor; remember: ReturnType<typeof createUnavailableCommands>['remember'] }): readonly ToolDescriptor[] {
+function startupDescriptor({ descriptor, remember, reportIgnoredExample }: {
+  descriptor: ToolDescriptor; remember: ReturnType<typeof createUnavailableCommands>['remember'];
+  reportIgnoredExample: NonNullable<McpToolContext['reportIgnoredExample']>;
+}): readonly ToolDescriptor[] {
   // Frontend-private tools belong to the live frontend roster, even when preloaded by a host.
   if (!canPublishGlobally({ descriptor })) return [];
   const availability = inspectCommand(descriptor);
@@ -249,7 +280,10 @@ function startupDescriptor({ descriptor, remember }: { descriptor: ToolDescripto
     work: () => parseMcpToolInputSchema({ inputSchema: availability.descriptor.inputSchema, toolId: descriptor.id }),
     fallback: undefined, step: 'check MCP command input schema',
   });
-  if (parsed !== undefined) return [availability.descriptor];
+  if (parsed !== undefined) {
+    if (availability.exampleDiagnostic !== undefined) reportIgnoredExample({ descriptor, reason: availability.exampleDiagnostic });
+    return [availability.descriptor];
+  }
   remember({ descriptor, reason: invalidSchemaReason({ id: descriptor.id }) });
   return [];
 }
@@ -267,19 +301,20 @@ function validatePublication({ descriptor, remember }: {
   descriptor: ToolDescriptor; remember: ReturnType<typeof createUnavailableCommands>['remember'];
 }): ToolDescriptor {
   const { id } = descriptor;
+  const availability = inspectCommand(descriptor);
   const parsed = orFallbackSync({
-    work: () => parseMcpToolInputSchema({ inputSchema: descriptor.inputSchema, toolId: id }),
+    work: () => parseMcpToolInputSchema({ inputSchema: availability.descriptor.inputSchema, toolId: id }),
     fallback: undefined, step: 'check MCP command input schema',
   });
   if (parsed === undefined) throw new ToolInputError({ message: remember({ descriptor, reason: invalidSchemaReason({ id }) }) });
-  const availability = inspectCommand(descriptor);
   if ('reason' in availability) throw new ToolInputError({ message: remember({ descriptor, reason: availability.reason }) });
   return availability.descriptor;
 }
 
 type CommandIdField = 'id' | 'toolId';
 
-/** Wrap the normalized handlers so an operation ID cannot bypass the startup quarantine. */
+/** Wrap the normalized handlers so an operation ID cannot bypass the startup quarantine.
+ * Only unavailable contracts are recorded here, never a bad example. */
 function withUnavailableCommandGuard({ tool, field, reasons }: { tool: McpToolDef; field: CommandIdField; reasons: ReadonlyMap<string, string> }): McpToolDef {
   return { ...tool, handler: (request) => {
     const name = request.args[field];
@@ -313,14 +348,16 @@ function guardUnavailableCommandTools({ index, startupReasons, reasons }: {
  * descriptor returns its recorded reason to the caller instead of publishing.
  * @complexity O(n + s) per promotion for n bounded exposed tools and s schema bytes; no daemon I/O.
  */
-function createToolPublisher({ index, server, options, ctx, logger }: {
-  index: Map<string, McpToolDef>; server: McpServerLike; options: McpDelegatedToolsOptions | undefined; ctx: McpToolContext; logger: Logger | undefined;
+function createToolPublisher({ index, server, options, ctx, diagnostics }: {
+  index: Map<string, McpToolDef>; server: McpServerLike; options: McpDelegatedToolsOptions | undefined; ctx: McpToolContext;
+  diagnostics: ReturnType<typeof createCommandDiagnostics>;
 }): McpToolContext['publishTool'] {
   if (!options) return undefined;
   const notify = server.sendToolListChanged?.bind(server);
   if (!notify) throw new Error('delegated publication requires tools/list_changed support');
-  const { reasons, remember } = createUnavailableCommands({ ctx, logger });
-  let descriptors = (options.initialTools ?? []).flatMap(descriptor => startupDescriptor({ descriptor, remember }));
+  const { report, reportIgnoredExample } = diagnostics;
+  const { reasons, remember } = createUnavailableCommands({ ctx, report });
+  let descriptors = (options.initialTools ?? []).flatMap(descriptor => startupDescriptor({ descriptor, remember, reportIgnoredExample }));
   guardUnavailableCommandTools({ index, startupReasons: new Map(reasons), reasons });
   const exposure = createToolExposure({ registry: { list: () => descriptors } }, {
     reservedNames: [...index.keys()],
@@ -432,8 +469,10 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
     },
   });
 
-  const publishTool = createToolPublisher({ index: toolIndex, server, options: options.delegatedTools, ctx, logger: options.logger });
-  if (publishTool) ctx = { ...ctx, publishTool };
+  const diagnostics = createCommandDiagnostics({ ctx, logger: options.logger });
+  reportProjectedExamples(toolIndex, diagnostics.reportIgnoredExample);
+  const publishTool = createToolPublisher({ index: toolIndex, server, options: options.delegatedTools, ctx, diagnostics });
+  ctx = { ...ctx, reportIgnoredExample: diagnostics.reportIgnoredExample, ...(publishTool === undefined ? {} : { publishTool }) };
 
   bindSdkToolHandlers({ server,
     listTools: withActivity(async () => ({ tools: toolsToList({ tools: [...toolIndex.values()] }) })),

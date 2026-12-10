@@ -19,6 +19,7 @@ import { discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallT
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { META_TOOLS } from '../command-meta.js';
 import type { SurfaceCommand, UnavailableTool } from '../command-surface-types.js';
+import { inspectCommand } from '../command-validation.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
 /** Project the daemon descriptor after the handler has checked its shape and identity.
@@ -26,14 +27,13 @@ import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolCo
  * @complexity O(1); no effects. The schema is checked by the publication boundary.
  */
 function describedDescriptor({ id, data }: { id: string; data: Record<string, unknown> }): ToolDescriptor & { readonly source?: string } {
-  const example = { value: data.inputExample };
   return {
     id,
     ...(typeof data.description === 'string' ? { description: data.description } : {}),
     ...(typeof data.source === 'string' ? { source: data.source } : {}),
     ...(typeof data.readOnly === 'boolean' ? { readOnly: data.readOnly } : {}),
     ...(data.inputSchema === undefined ? {} : { inputSchema: data.inputSchema }),
-    ...(isNonArrayRecord(example) ? { inputExample: example.value as NonNullable<ToolDescriptor['inputExample']> } : {}),
+    ...(data.inputExample === undefined ? {} : { inputExample: data.inputExample as NonNullable<ToolDescriptor['inputExample']> }),
     ...(typeof data.usageNotes === 'string' ? { usageNotes: data.usageNotes } : {}),
     ...(typeof data.unavailableReason === 'string' ? { unavailableReason: data.unavailableReason } : {}),
   };
@@ -268,6 +268,15 @@ function describeFields(data: Record<string, unknown>, callable: boolean) {
     : { ...descriptor, inputSignature: signature };
 }
 
+function describeCallableFields({ data, descriptor, ctx }: { data: Record<string, unknown>; descriptor: ToolDescriptor; ctx: McpToolContext }) {
+  const { inputExample: _discarded, ...fields } = data;
+  const inspection = inspectCommand(descriptor, { generateExample: false });
+  if ('reason' in inspection) return describeFields(fields, true);
+  if (inspection.exampleDiagnostic !== undefined) ctx.reportIgnoredExample?.({ descriptor, reason: inspection.exampleDiagnostic });
+  const { inputSchema, inputExample } = inspection.descriptor;
+  return describeFields({ ...fields, inputSchema, ...(inputExample === undefined ? {} : { inputExample }) }, true);
+}
+
 /** `describe_tool` -> `GET /api/tools/:id` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogDescribeRoute`). */
 const daemonDescribeTool: McpToolDef = {
   name: META_TOOLS.describe,
@@ -300,8 +309,9 @@ const daemonDescribeTool: McpToolDef = {
       await ctx.publishTool?.({ descriptor });
       return unavailableCommandDescription({ id, reason: descriptor.unavailableReason, ctx });
     }
-    return { ...describeFields(checked, mode !== 'none'),
-      ...(await callInstructions({ descriptor, ctx, mode })) };
+    const instructions = await callInstructions({ descriptor, ctx, mode });
+    const fields = mode === 'none' ? describeFields(checked, false) : describeCallableFields({ data: checked, descriptor, ctx });
+    return { ...fields, ...instructions };
   },
 };
 

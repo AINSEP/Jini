@@ -16,6 +16,15 @@ function host() {
   };
 }
 
+it('ignores unreadable examples from a legacy ranking catalog before projecting describe', async () => {
+  const adapter = host();
+  const surface = mcp.createCommandSurface({ ...adapter, catalog: { ...adapter.catalog, describe: () => ({ ...command,
+    get inputExample(): never { throw new Error('private catalog example details'); },
+  }) } });
+  const description = await surface.executeTool({ name: 'describe_tool', input: { id: command.id } });
+  expect(JSON.parse(String(description.content))).toMatchObject({ id: command.id, callAs: 'gateway', inputExample: command.inputExample });
+});
+
 it('uses one bound surface for MCP definitions and API-key dispatch, with signatures and unchanged operation IDs', async () => {
   const adapter = host();
   const surface = mcp.createCommandSurface(adapter);
@@ -62,7 +71,7 @@ it('exposes a registered no-argument command without granting execution to catal
   expect(adapter.dispatch).toHaveBeenCalledOnce();
 });
 
-it('logs and lists only the quarantined descriptor while peers without examples remain callable', async () => {
+it('logs one ignored-example diagnostic and keeps commands with missing or invalid examples callable', async () => {
   const adapter = host();
   const missing = { id: 'records.missing', description: command.description, inputSchema: command.inputSchema, readOnly: true };
   const invalid = { ...command, id: 'records.invalid', inputExample: { id: 9 } };
@@ -72,22 +81,23 @@ it('logs and lists only the quarantined descriptor while peers without examples 
     const surface = mcp.createCommandSurface({ ...adapter, commands, catalog: { ...adapter.catalog,
       describe: ({ id }) => id === missing.id ? { ...missing, inputExample: { id: 'unchecked-catalog-value' } } : commands.find(entry => entry.id === id),
     } });
-    const blocked = await surface.executeTool({ name: 'describe_tool', input: { id: invalid.id } });
-    const declaration = JSON.parse(String(blocked.content));
-    const reason = `Command "${invalid.id}" is unavailable because its input example does not match field "/id".`;
-    expect(declaration).toEqual({ id: invalid.id, callAs: 'none', unavailableReason: reason });
-    const refused = await surface.executeTool(mcp.scriptedCall(invalid.id, { id: 'existing' }));
-    expect(refused).toEqual({ isError: true, content: reason });
-    expect(warn).toHaveBeenCalledWith(`mcp ${reason} Source: registry.`);
-    expect(surface.listUnavailableTools()).toEqual([{ id: invalid.id, source: 'registry', reason }]);
+    const description = await surface.executeTool({ name: 'describe_tool', input: { id: invalid.id } });
+    const declaration = JSON.parse(String(description.content));
+    expect(declaration).toMatchObject({ id: invalid.id, callAs: 'gateway', inputSchema: command.inputSchema });
+    expect(declaration).not.toHaveProperty('inputExample');
+    expect(declaration).not.toHaveProperty('unavailableReason');
+    expect((await surface.call(mcp.scriptedCall(invalid.id, { id: 9 }))).structuredContent)
+      .toMatchObject({ stage: 'invalid_command_arguments', command: { inputSchema: command.inputSchema } });
+    expect(surface.listUnavailableTools()).toEqual([]);
     expect(adapter.dispatch).not.toHaveBeenCalled();
     const described = await surface.executeTool({ name: 'describe_tool', input: { id: missing.id } });
     expect(JSON.parse(String(described.content))).toMatchObject({ id: missing.id, callAs: 'gateway', inputSchema: missing.inputSchema, inputSignature: 'id: string' });
     expect(JSON.parse(String(described.content))).not.toHaveProperty('inputExample');
-    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(`mcp ${invalid.id}: input example ignored — does not match field "/id" Source: registry.`);
     expect(await surface.executeTool(mcp.scriptedCall(missing.id, { id: 'existing' }))).toEqual({ content: '{"opened":true}' });
     expect(await surface.executeTool({ name: 'execute_delegated_tool', input: { toolId: command.id, input: command.inputExample } })).toEqual({ content: '{"opened":true}' });
-    expect(adapter.dispatch).toHaveBeenCalledTimes(2);
+    expect(await surface.executeTool(mcp.scriptedCall(invalid.id, { id: 'existing' }))).toEqual({ content: '{"opened":true}' });
+    expect(adapter.dispatch).toHaveBeenCalledTimes(3);
   } finally { warn.mockRestore(); }
 });
 

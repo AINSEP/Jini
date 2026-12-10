@@ -49,7 +49,7 @@ export interface CommandSurfaceRequest {
   readonly signal?: AbortSignal;
 }
 
-/** Host-only diagnostics from snapshot quarantines or a rejected live revision. */
+/** Host-only diagnostics for unavailable contracts or a rejected live revision. */
 export type UnavailableTool = Pick<ToolDescriptor, 'id'> & {
   readonly source: string;
   readonly reason: string;

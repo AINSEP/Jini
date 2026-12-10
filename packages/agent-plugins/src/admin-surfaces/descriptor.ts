@@ -12,6 +12,8 @@
  * this file only guarantees the declared strings cannot name anything outside the package root.
  */
 import type { JsonValue } from '@jini-ai/core/primitives';
+import { ignoredInputExample } from '@jini-ai/core/tool-command-validation';
+import type { PluginContributionParseResult } from '../lifecycle/contribution-types.js';
 import { checkAdminSurfaceActionSchema, validateAdminSurfaceActionValue, type AdminSurfaceActionSchema } from './action-schema.js';
 import { parseAdminSurfaceCapabilityDeclarations, type AdminSurfaceCapabilityDeclarations } from './capability-declarations.js';
 
@@ -82,22 +84,25 @@ export function isAllowedAdminSurfaceCspSource(required: { readonly value: unkno
 
 /**
  * Parses the contribution file. One invalid surface refuses the whole file (the loader reports it).
+ * An example is only a hint and does not make a surface invalid.
  * @complexity O(s * (f + a + c)) surfaces with their files, actions and CSP sources; input bounded to 64 KiB.
  */
-export function parseAdminSurfacesFile(required: { readonly raw: string }, _optional: Record<string, never> = {}): { readonly ok: true; readonly descriptors: readonly AdminSurfaceDescriptor[] } | { readonly ok: false; readonly reason: string } {
+export function parseAdminSurfacesFile(required: { readonly raw: string }, _optional: Record<string, never> = {}): PluginContributionParseResult<AdminSurfaceDescriptor> {
   if (required.raw.length > MAX_RAW_BYTES) return { ok: false, reason: 'larger than 64 KiB' };
   let value: unknown;
   try { value = JSON.parse(required.raw); } catch { return { ok: false, reason: 'not valid JSON' }; }
   if (!isPlainObject(value) || value.schemaVersion !== 1) return { ok: false, reason: 'schemaVersion must be 1' };
-  const descriptors = parseSurfaces(value.surfaces);
-  return typeof descriptors === 'string' ? { ok: false, reason: descriptors } : { ok: true, descriptors };
+  const diagnostics: string[] = [];
+  const descriptors = parseSurfaces(value.surfaces, diagnostics);
+  if (typeof descriptors === 'string') return { ok: false, reason: descriptors };
+  return { ok: true, descriptors, ...(diagnostics.length > 0 ? { diagnostics } : {}) };
 }
 
-function parseSurfaces(surfaces: unknown): Parsed<readonly AdminSurfaceDescriptor[]> {
+function parseSurfaces(surfaces: unknown, diagnostics: string[]): Parsed<readonly AdminSurfaceDescriptor[]> {
   if (!Array.isArray(surfaces) || surfaces.length > MAX_SURFACES) return `surfaces must be an array of at most ${MAX_SURFACES}`;
   const descriptors: AdminSurfaceDescriptor[] = [];
   for (const [index, entry] of surfaces.entries()) {
-    const parsed = parseSurface(entry, `surfaces[${index}]`);
+    const parsed = parseSurface(entry, `surfaces[${index}]`, diagnostics);
     if (typeof parsed === 'string') return parsed;
     if (descriptors.some((seen) => seen.id === parsed.id)) return `surfaces[${index}].id '${parsed.id}' is declared twice`;
     descriptors.push(parsed);
@@ -105,13 +110,13 @@ function parseSurfaces(surfaces: unknown): Parsed<readonly AdminSurfaceDescripto
   return descriptors;
 }
 
-function parseSurface(entry: unknown, at: string): Parsed<AdminSurfaceDescriptor> {
+function parseSurface(entry: unknown, at: string, diagnostics: string[]): Parsed<AdminSurfaceDescriptor> {
   if (!isPlainObject(entry)) return `${at} must be an object`;
   const identity = parseIdentity(entry, at);
   if (typeof identity === 'string') return identity;
   const files = parseFiles(entry.files ?? [], at);
   if (typeof files === 'string') return files;
-  const actions = parseActions(entry.actions ?? [], at);
+  const actions = parseActions(entry.actions ?? [], at, diagnostics);
   if (typeof actions === 'string') return actions;
   return parseSurfaceExtras(entry, { ...identity, files, actions }, at);
 }
@@ -180,11 +185,11 @@ function parseFiles(value: unknown, at: string): Parsed<readonly string[]> {
   return bad === -1 ? (value as string[]) : `${at}.files[${bad}] must be a plain relative path ending in ${FILE_EXTENSIONS.join(', ')}`;
 }
 
-function parseActions(value: unknown, at: string): Parsed<readonly AdminSurfaceAction[]> {
+function parseActions(value: unknown, at: string, diagnostics: string[]): Parsed<readonly AdminSurfaceAction[]> {
   if (!Array.isArray(value) || value.length > MAX_ACTIONS) return `${at}.actions must be an array of at most ${MAX_ACTIONS}`;
   const actions: AdminSurfaceAction[] = [];
   for (const [index, action] of value.entries()) {
-    const parsed = parseAction(action, `${at}.actions[${index}]`);
+    const parsed = parseAction(action, `${at}.actions[${index}]`, diagnostics);
     if (typeof parsed === 'string') return parsed;
     if (actions.some((seen) => seen.name === parsed.name)) return `${at}.actions[${index}].name '${parsed.name}' is declared twice`;
     actions.push(parsed);
@@ -192,7 +197,7 @@ function parseActions(value: unknown, at: string): Parsed<readonly AdminSurfaceA
   return actions;
 }
 
-function parseAction(action: unknown, at: string): Parsed<AdminSurfaceAction> {
+function parseAction(action: unknown, at: string, diagnostics: string[]): Parsed<AdminSurfaceAction> {
   if (!isPlainObject(action)) return `${at} must be an object`;
   if (!isId(action.name)) return `${at}.name must be a lowercase hyphenated id`;
   const effect = action.effect === undefined ? 'write' : action.effect;
@@ -201,19 +206,22 @@ function parseAction(action: unknown, at: string): Parsed<AdminSurfaceAction> {
   if (error !== null) return `${at}.input ${error}`;
   const input = action.input as AdminSurfaceActionSchema;
   const contract = { name: action.name, effect, input } as const;
-  return parseActionMetadata(action, contract, at);
+  return parseActionMetadata(action, contract, at, diagnostics);
 }
 
-function parseActionMetadata(action: Entry, contract: AdminSurfaceAction, at: string): Parsed<AdminSurfaceAction> {
-  const { inputExample } = action;
-  if (inputExample !== undefined && validateAdminSurfaceActionValue({ schema: contract.input, value: inputExample }) !== null) {
-    return `${at}.inputExample must satisfy the input schema`;
-  }
-  const parsed = { ...contract, ...(inputExample === undefined ? {} : { inputExample: inputExample as JsonValue }) };
+function parseActionMetadata(action: Entry, contract: AdminSurfaceAction, at: string, diagnostics: string[]): Parsed<AdminSurfaceAction> {
+  const parsed = withCheckedActionExample(action.inputExample, contract, at, diagnostics);
   if (action.result === undefined) return parsed;
   const result = checkAdminSurfaceActionSchema({ schema: action.result });
   if (result !== null) return `${at}.result ${result}`;
   return { ...parsed, result: action.result as AdminSurfaceActionSchema };
+}
+
+function withCheckedActionExample(value: unknown, contract: AdminSurfaceAction, at: string, diagnostics: string[]): AdminSurfaceAction {
+  if (value === undefined) return contract;
+  if (validateAdminSurfaceActionValue({ schema: contract.input, value }) === null) return { ...contract, inputExample: value as JsonValue };
+  diagnostics.push(ignoredInputExample({ id: `${at} '${contract.name}'`, reason: 'does not match the input schema' }));
+  return contract;
 }
 
 function parseCsp(value: unknown, at: string): Parsed<AdminSurfaceDescriptor['csp']> {

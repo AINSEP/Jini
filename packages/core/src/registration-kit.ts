@@ -30,6 +30,11 @@ import { ToolInputError, type ToolDescriptor, type ToolExecutionOptions, type To
 import type { Result } from "./primitives/index.js";
 import type { AgentToolSideEffect, AgentToolDefinition } from "./agent-tools.js";
 import { toolMetadataFor, type ToolMetadata } from "./tool-metadata.js";
+import { orFallbackSync } from './errors/idioms.js';
+import { createConsoleLogger } from './primitives/logger.js';
+import { ignoredInputExample } from './primitives/tool-example-diagnostic.js';
+
+const registrationLogger = createConsoleLogger({ prefix: '' });
 
 /**
  * Catalog entries use the kernel's AgentToolDefinition. The distinct deletion classification
@@ -534,16 +539,48 @@ function actionVariantEnum(
   return field.value.enum;
 }
 
-function assertPilotMetadata(
+function checkedPilotMetadata(
   { id, schema, metadata }: { id: string; schema: Readonly<Record<string, unknown>>; metadata: ToolMetadata | undefined },
   { validateExample }: DomainRegistrationOptions,
-): void {
+): ToolMetadata | undefined {
   if (metadata?.actionVariants) assertActionVariants({ id, schema, variants: metadata.actionVariants });
-  if (metadata?.example === undefined) return;
-  if (!validateExample) throw new Error(`tool-registrations: '${id}' requires a schema validator for its example`);
-  if (validateExample({ schema, example: metadata.example }) !== true) {
-    throw new Error(`tool-registrations: '${id}' example does not satisfy its input schema`);
-  }
+  if (!metadata) return undefined;
+  const reason = pilotExampleIssue({ metadata, schema, validateExample });
+  if (reason === undefined) return metadata;
+  reportRegistrationExample({ id, reason });
+  // A failed getter must not run a second time while copying the remaining metadata.
+  const fields = Object.getOwnPropertyDescriptors(metadata);
+  Reflect.deleteProperty(fields, 'example');
+  return Object.defineProperties({}, fields);
+}
+
+function pilotExampleIssue({ metadata, schema, validateExample }: {
+  metadata: ToolMetadata; schema: Readonly<Record<string, unknown>>; validateExample: DomainRegistrationOptions['validateExample'];
+}): string | undefined {
+  return orFallbackSync({
+    work: () => {
+      const { example } = metadata;
+      if (example === undefined) return undefined;
+      if (!validateExample) return 'no input schema validator was supplied';
+      return orFallbackSync({
+        work: () => validateExample({ schema, example }) === true ? undefined : 'does not match the input schema',
+        fallback: 'input validator failed while checking the example', step: 'Validate optional registration example',
+      });
+    },
+    fallback: 'could not be read', step: 'Read optional registration example',
+  });
+}
+
+function reportRegistrationExample({ id, reason }: { id: string; reason: string }): void {
+  const message = ignoredInputExample({ id, reason });
+  orFallbackSync({ work: () => registrationLogger.warn({ message }),
+    fallback: undefined, step: 'Report ignored registration example' });
+}
+
+function readCatalogExample({ id, catalogEntry }: { id: string; catalogEntry: AgentToolDefinition }) {
+  return orFallbackSync({ work: () => catalogEntry.inputExample, fallback: undefined, step: 'Read optional catalog example' }, {
+    observe: () => reportRegistrationExample({ id, reason: 'could not be read' }),
+  });
 }
 
 /** One wired tool: every build-time gate first, then the descriptor/handler/policy triple. */
@@ -561,15 +598,17 @@ function registrationFor(
       `tool-registrations: wired tool '${id}' publishes no inputSchema — add one to its entry in ${spec.catalogModule} so the model gets a contract, or leave the tool unwired`,
     );
   }
-  const metadata = catalogEntry.metadata ?? toolMetadataFor({ toolId: id, metadata: spec.metadata });
-  assertPilotMetadata({ id, schema: catalogEntry.inputSchema, metadata }, optional);
+  const metadata = checkedPilotMetadata({ id, schema: catalogEntry.inputSchema,
+    metadata: catalogEntry.metadata ?? toolMetadataFor({ toolId: id, metadata: spec.metadata }),
+  }, optional);
+  const inputExample = readCatalogExample({ id, catalogEntry });
   const normalizeInput = spec.inputNormalizers?.[id];
   return {
     descriptor: {
       id,
       description: catalogEntry.description,
       inputSchema: catalogEntry.inputSchema,
-      ...(catalogEntry.inputExample === undefined ? {} : { inputExample: catalogEntry.inputExample }),
+      ...(inputExample === undefined ? {} : { inputExample }),
       ...(catalogEntry.usageNotes === undefined ? {} : { usageNotes: catalogEntry.usageNotes }),
       ...(catalogEntry.outputSchema === undefined ? {} : { outputSchema: catalogEntry.outputSchema }),
       ...(metadata ? { metadata } : {}),

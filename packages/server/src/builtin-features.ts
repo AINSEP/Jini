@@ -216,10 +216,9 @@ function describeLocalToolCatalogEntry({ context, db, id }: {
   context: FeatureBuildContext; db: ReturnType<typeof requireSqlite>['connection']; id: string;
 }) {
   const entry = getToolCatalogEntry({ db, id });
-  const descriptor = context.kernel.registry.list({}).find(tool => tool.id === id);
-  if (!entry || !descriptor) return entry;
-  const { inputExample, usageNotes, unavailableReason } = descriptor;
-  return { ...entry, ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }), ...(unavailableReason === undefined ? {} : { unavailableReason }) };
+  if (entry === null) return null;
+  const registeredDescriptor = context.kernel.registry.list({}).find(tool => tool.id === id);
+  return registeredDescriptor === undefined ? entry : { ...entry, registeredDescriptor };
 }
 
 /**

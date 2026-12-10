@@ -169,18 +169,27 @@ it('searches and calls local commands that lack an authored ID, URL, or money ex
   expect(dispatch).toHaveBeenCalledTimes(4);
 });
 
-it('lists only quarantined entries from the current live snapshot without calling admission', () => {
-  const broken = { ...open, example: { title: 42 } };
+it('lists only real schema failures in a live snapshot without calling admission', async () => {
+  const broken = { ...open, input: { ...open.input, examples: [{ title: 42 }] } };
+  const badSchema = { ...open, id: 'stories.bad-schema', input: 'not an input schema' };
   const hidden = { ...broken, id: 'stories.internal', metadata: { callerScope: 'host-only' } };
-  let snapshot = { revision: 1, commands: [broken, hidden] as readonly mcp.CommandDefinition[] };
+  let snapshot = { revision: 1, commands: [broken, hidden, badSchema] as readonly mcp.CommandDefinition[] };
   const admit = vi.fn(() => false);
   const surface = mcp.createCommandSurface({ commands: () => snapshot, admit, dispatch: vi.fn() });
   expect(surface.listUnavailableTools()).toEqual([{
-    id: open.id, source: 'local', reason: 'Command "stories.open" is unavailable because its input example does not match field "/title".',
+    id: badSchema.id, source: 'local', reason: 'Command "stories.bad-schema" is unavailable because its input schema cannot be checked (invalid schema definition).',
   }]);
   snapshot = { revision: 2, commands: [open, hidden] };
   expect(surface.listUnavailableTools()).toEqual([]);
   expect(admit).not.toHaveBeenCalled();
+  const dispatch = vi.fn(() => ({ opened: true }));
+  const callable = mcp.createCommandSurface({ commands: [broken], dispatch });
+  const description = JSON.parse(textOf(await callable.call({ name: mcp.META_TOOLS.describe, input: { id: broken.id } })));
+  expect(description).toMatchObject({ callAs: 'gateway' });
+  expect(description.inputSchema).toEqual(open.input);
+  expect(description).not.toHaveProperty('inputExample');
+  expect(await callable.call(mcp.scriptedCall(broken.id, { title: 'Read this' }))).not.toHaveProperty('isError');
+  expect(dispatch).toHaveBeenCalledOnce();
 });
 
 it('reuses a function snapshot until its reported revision changes', async () => {
@@ -366,7 +375,7 @@ it('pages ranked hits and stops admitting commands as soon as the visible limit 
 });
 
 it('omits an unavailable command ranked by the host catalog', async () => {
-  const unavailable = { ...open, id: 'stories.unavailable', example: {} };
+  const unavailable = { ...open, id: 'stories.unavailable', input: 'not an input schema' };
   const rows = [unavailable, open].map(({ id }) => ({ id, description: 'Ignored catalog text', score: 1, source: 'fts' }));
   const surface = mcp.createCommandSurface({ commands: [unavailable, open],
     catalog: { search: (_query, { limit = 10 } = {}) => rows.slice(0, limit), describe: () => null }, dispatch: vi.fn() });

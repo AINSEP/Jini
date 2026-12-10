@@ -89,6 +89,8 @@ export interface McpToolContext {
    * not published, so the caller can tell the model to use the gateway instead of promising a tool that is not there.
    */
   readonly publishTool?: (required: { descriptor: ToolDescriptor }, optional?: Record<string, never>) => Promise<ToolPublication>;
+  /** Report ignored discovery metadata to the host, without blocking publication. */
+  readonly reportIgnoredExample?: (required: { descriptor: ToolDescriptor; reason: string }) => void;
   /** Host registration metadata, supplied outside model-controlled arguments. */
   readonly diagnosticToolIds?: readonly string[];
   /** The resolved daemon HTTP base URL (no trailing slash), fixed for the lifetime of one server run. */
@@ -167,13 +169,15 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
   if (!projected) return undefined;
   const { descriptor } = required.registration;
   const { id, description } = descriptor;
-  const inputSchema = parseMcpToolInputSchema({ toolId: id, inputSchema: projected.inputSchema });
-  const inspection = inspectCommand({ ...descriptor, inputSchema: projected.inputSchema });
+  const inspection = inspectCommand(descriptor);
+  const schema = inspection.descriptor.inputSchema;
+  const inputSchema = parseMcpToolInputSchema({ toolId: id, inputSchema: schema });
   return {
     name: id,
     description: description ?? id,
     // Keep the registered schema intact after validating its MCP shape.
-    inputSchema: projected.inputSchema as typeof inputSchema,
+    // The inspected schema keeps extensions and checked examples, but not invalid annotations.
+    inputSchema: schema as typeof inputSchema,
     commandDescriptor: inspection.descriptor,
     ...('reason' in inspection ? { unavailableReason: inspection.reason } : {}),
     argumentNormalization: { schemaInput: true },

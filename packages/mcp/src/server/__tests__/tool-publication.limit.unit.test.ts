@@ -69,22 +69,39 @@ describe('describe_tool and the published tool set (characterization: a skipped 
     expect((await h.capture.list()).tools.map(entry => entry.name)).not.toContain(invalid.id);
   });
 
-  it('records a lazy example validation failure and refuses subsequent gateway calls to that ID', async () => {
+  it('logs a lazy example failure once without publishing it or refusing gateway calls', async () => {
     const invalid = { ...tool('bad_example', { inputExample: { id: 5 } }), source: 'local-catalog' };
     const h = await host({ catalog: [invalid], delegatedTools: { runId: 'run' },
       tools: [...TOOL_CATALOG_TOOLS, createExecuteDelegatedToolTool({ runId: 'run' })] });
     const first = await h.describe(invalid.id);
-    expect(first.result.isError).toBe(true);
-    expect(first.text).toContain(invalid.id);
-    expect(first.text).toContain('input example');
-    expect(first.text).toContain('id');
-    expect(h.reports[0]?.error).toHaveProperty('message', `${first.text} Source: local-catalog.`);
+    expect(first.result.isError).toBeUndefined();
+    expect(first.parsed).toMatchObject({ id: invalid.id, inputSchema: SCHEMA, callAs: 'direct' });
+    expect(first.parsed).not.toHaveProperty('inputExample');
+    expect(first.parsed).not.toHaveProperty('unavailableReason');
+    expect(h.reports[0]?.error).toHaveProperty('message', `${invalid.id}: input example ignored — does not match field "/id" Source: local-catalog.`);
     expect((await h.describe(invalid.id)).text).toBe(first.text);
     expect(h.reports).toHaveLength(1);
     expect((await h.capture.call('execute_delegated_tool', { toolId: invalid.id, input: { id: 'correct' } })).content)
-      .toEqual([{ type: 'text', text: first.text }]);
-    expect(h.delegatedBodies).toHaveLength(0);
-    expect(h.notified).not.toHaveBeenCalled();
+      .toEqual([{ type: 'text', text: 'ran' }]);
+    expect(h.delegatedBodies).toHaveLength(1);
+    expect(h.notified).toHaveBeenCalledOnce();
+  });
+
+  it('keeps valid annotations on startup and lazy tools/list without charging the contract budget', async () => {
+    const examples = [{ id: 'first' }, { id: 'second' }];
+    const inputSchema = { ...SCHEMA, examples };
+    const initial = tool('startup_example', { inputSchema });
+    const lazy = tool('lazy_example', { inputSchema });
+    const invalid = tool('mixed_example', { inputSchema: { ...SCHEMA, examples: [...examples, { id: 123 }] } });
+    const h = await host({ catalog: [lazy, invalid], delegatedTools: { runId: 'run', initialTools: [initial],
+      maxSchemaBytes: 3 * Buffer.byteLength(JSON.stringify(SCHEMA)),
+    } });
+    expect((await h.describe(lazy.id)).parsed).toMatchObject({ callAs: 'direct' });
+    expect((await h.describe(invalid.id)).parsed).toMatchObject({ callAs: 'direct' });
+    const { tools } = await h.capture.list();
+    expect(tools.find(entry => entry.name === initial.id)?.inputSchema).toEqual(inputSchema);
+    expect(tools.find(entry => entry.name === lazy.id)?.inputSchema).toEqual(inputSchema);
+    expect(tools.find(entry => entry.name === invalid.id)?.inputSchema).toEqual(SCHEMA);
   });
 
   it('a third tool past maxTools describes normally, is not published, sends no tools/list_changed and its result says to use the gateway', async () => {

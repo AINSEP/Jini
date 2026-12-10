@@ -19,10 +19,11 @@ export function isStaticSource(source: Source): source is readonly SurfaceComman
 }
 
 function descriptorOf(command: CommandDefinition, schema: CommandSchema): ToolDescriptor {
-  const { id, description, input, example, readOnly, usageNotes } = command;
-  return { id, description, inputSchema: schema(input),
-    ...(example === undefined ? {} : { inputExample: example }), ...(readOnly === undefined ? {} : { readOnly }),
+  const { id, description, input, readOnly, usageNotes } = command;
+  const descriptor = { id, description, inputSchema: schema(input), ...(readOnly === undefined ? {} : { readOnly }),
     ...(usageNotes === undefined ? {} : { usageNotes }) };
+  // Read optional metadata inside core's example check, never inside schema conversion.
+  return Object.defineProperty(descriptor, 'inputExample', { get: () => command.example, enumerable: true });
 }
 
 function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
@@ -89,10 +90,13 @@ function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSch
   const index = createDefaultIndex(rows);
   const unavailable: UnavailableTool[] = [];
   for (const [id, { original, availability }] of byId) {
-    if (!('reason' in availability)) continue;
-    const source = commandSource(original);
-    report(id, availability.reason, source);
-    unavailable.push(Object.freeze({ id, source, reason: availability.reason }));
+    if ('reason' in availability) {
+      const source = commandSource(original);
+      report(id, availability.reason, source);
+      unavailable.push(Object.freeze({ id, source, reason: availability.reason }));
+    } else if (availability.exampleDiagnostic !== undefined) {
+      report(id, availability.exampleDiagnostic, commandSource(original));
+    }
   }
   return { byId, index, unavailable: Object.freeze(unavailable) };
 }

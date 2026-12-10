@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createToolRegistry } from '@jini-ai/core';
 import { createInMemoryServer, denyAllOrigins } from '@jini-ai/core/contracts/server/testing';
-import { fakeDaemonRouteHost } from './fakes/route-host.js';
+import { createToolExecutor } from '../../tool-executor.js';
+import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
 import { describeRoutes } from '../route-table.js';
 import {
   toolCatalogRoutes,
@@ -79,7 +81,7 @@ it('describes an ordered batch through one authenticated view and returns no par
   expect(describe).toHaveBeenCalledTimes(before);
 });
 
-it('keeps healthy descriptors when a command in the batch has an unusable input example', async () => {
+it('returns the schema and logs once when batch and single describe see an unusable example', async () => {
   const broken = { ...ENTRY, id: 'fixture.broken', inputExample: { pageId: 17 } };
   const last = { ...ENTRY, id: 'fixture.last', inputExample: { pageId: 'last' } };
   const describe = ({ id }: { id: string }) => [ENTRY, broken, last].find(entry => entry.id === id) ?? null;
@@ -92,12 +94,64 @@ it('keeps healthy descriptors when a command in the batch has an unusable input 
   const { descriptors } = await response.json() as { descriptors: ToolCatalogEntry[] };
   expect(descriptors.map(({ id }: ToolCatalogEntry) => id)).toEqual([ENTRY.id, broken.id, last.id]);
   expect(descriptors[0]).toMatchObject({ ...ENTRY, inputExample: {} });
-  const reason = /fixture\.broken.*input example.*\/pageId/i;
-  expect(descriptors[1]).toMatchObject({ id: broken.id, unavailableReason: expect.stringMatching(reason) });
+  expect(descriptors[1]).toMatchObject({ id: broken.id, inputSchema: broken.inputSchema });
+  expect(descriptors[1]).not.toHaveProperty('unavailableReason');
   expect(descriptors[1]).not.toHaveProperty('inputExample');
   expect(descriptors[2]).toEqual(last);
+  const single = await fetch(new Request(`http://local/api/tools/${broken.id}`));
+  expect(await single.json()).toEqual(descriptors[1]);
   expect(host.reports).toHaveLength(1);
-  expect(host.reports[0]?.report.error).toMatchObject({ message: expect.stringMatching(reason) });
+  expect(host.reports[0]?.report.error).toMatchObject({ message: `${broken.id}: input example ignored — does not match field "/pageId"` });
+});
+
+it('reuses registry inspection for fresh catalog rows without replacing a dropped example', async () => {
+  const registry = createToolRegistry({});
+  const { errors, reporter, reports } = createRouteTestErrors();
+  const executor = createToolExecutor({ registry }, { failureReporting: { reporter } });
+  const { id, description, source } = ENTRY;
+  const inputSchema = { type: 'object', required: ['pageId'], additionalProperties: false,
+    properties: { pageId: { enum: ['sample'] } } };
+  registry.register({ descriptor: { id, inputSchema, inputExample: { pageId: 17 } },
+    policy: { authorize: () => 'allow' }, handler: async () => 'opened' });
+  const [registeredDescriptor] = registry.list({});
+  const deps = makeDeps({ describe: () => ({ id, description, source, inputSchema: structuredClone(inputSchema), registeredDescriptor: registeredDescriptor! }) });
+  const host = fakeDaemonRouteHost();
+  const { server, fetch } = createInMemoryServer();
+  for (const route of toolCatalogRoutes({ deps, host: { ...host, context: { ...host.context, errors } } })) server.route(route);
+
+  const single = await fetch(new Request(`http://local/api/tools/${id}`));
+  const batch = await fetch(new Request('http://local/api/tools/describe-batch', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [id] }),
+  }));
+  const expected = { id, source, description, inputSchema };
+  expect([single.status, await single.json()]).toEqual([200, expected]);
+  expect([batch.status, await batch.json()]).toEqual([200, { descriptors: [expected] }]);
+  const invocation = { principal: { id: 'owner' }, run: { id: 'run' }, toolId: id };
+  await expect(executor.execute({ ...invocation, input: { pageId: 17 } }, { validateCommandInput: true }))
+    .resolves.toMatchObject({ status: 'failed', errorKind: 'validation' });
+  await expect(executor.execute({ ...invocation, input: { pageId: 'sample' } }, { validateCommandInput: true }))
+    .resolves.toMatchObject({ status: 'completed', output: 'opened' });
+  expect(reports.map(({ error }) => (error as Error).message)).toEqual([`${id}: input example ignored — does not match field "/pageId"`]);
+});
+
+it('publishes a checked empty example for a registered no-input command in single and batch describe', async () => {
+  const registry = createToolRegistry({});
+  createToolExecutor({ registry });
+  const { id, description, source } = ENTRY;
+  registry.register({ descriptor: { id }, policy: { authorize: () => 'allow' }, handler: async () => null });
+  const [registeredDescriptor] = registry.list({});
+  const inputSchema = { type: 'object', properties: {}, additionalProperties: false };
+  const { fetch } = serve(makeDeps({ describe: () => ({
+    id, description, source, inputSchema, registeredDescriptor: registeredDescriptor!,
+  }) }));
+
+  const single = await fetch(new Request(`http://local/api/tools/${id}`));
+  const batch = await fetch(new Request('http://local/api/tools/describe-batch', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [id] }),
+  }));
+  const expected = { id, description, source, inputSchema, inputExample: {} };
+  expect([single.status, await single.json()]).toEqual([200, expected]);
+  expect([batch.status, await batch.json()]).toEqual([200, { descriptors: [expected] }]);
 });
 
 describe('toolCatalogSearchRoute', () => {
