@@ -6,6 +6,7 @@ import { supportsMessageRelay } from './message-relay.js';
 import type { AcpMcpServerInput } from '../ports/agent-runtime-sessions.js';
 import type { AgentRuntimeStrategies } from '../ports/agent-runtime.js';
 import type { McpBridgeMechanism, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { JINI_MCP_SERVER_KEY, type McpJsonServerEntry } from './mcp-json-file.js';
 import type {
@@ -282,7 +283,7 @@ export async function writeMcpJsonIfNeeded({ input, deps }: { readonly input: { 
   const writer = deps.mcpConfigFile;
   if (!delivery || !writer || deps.mcpJsonInjection === undefined) return undefined;
   try {
-    return await writer.write({ cwd: input.cwd, delivery, options: deps.mcpJsonInjection, serverName: JINI_MCP_SERVER_KEY }, { inheritUserConfig: input.nativeToolAccess !== false && input.nativeCapabilities?.userMcp !== false });
+    return await writer.write({ cwd: input.cwd, delivery, options: deps.mcpJsonInjection, serverName: JINI_MCP_SERVER_KEY }, { inheritUserConfig: !personalMcpExplicitlyOff(input) });
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(

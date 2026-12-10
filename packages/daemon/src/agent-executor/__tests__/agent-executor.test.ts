@@ -5004,8 +5004,8 @@ describe('Claude personal MCP with blank setting sources', () => {
       if (scenario === 'missing') throw Object.assign(new Error('not found'), { code: 'ENOENT' });
       return '{ not valid json';
     });
-    // A host that has verified strict isolation can admit the denied run without a consent prompt.
-    const def = { ...getAgentDef({ id: 'claude' })!, mcpIsolation: { perRun: 'fixture@2026-11-05' } };
+    // Claude's own verified per-run isolation claim admits the denied run without a consent prompt.
+    const def = getAgentDef({ id: 'claude' })!;
     const { lifecycle, executor, child, spawnCalls } = createHarness({ def,
       hostEnv: { CLAUDE_CONFIG_DIR: '/fixture/config' }, mcpJsonInjection: { ...bridge, readFile, prepareHttp: async () => endpoint } });
     const { run } = await lifecycle.start({ contextRef: 'unavailable-personal-mcp' });

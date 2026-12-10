@@ -1,4 +1,5 @@
-/** @file Native tool policy vocabulary: capability dimensions, the run's policy input and the launch plan. Types only. */
+/** @file Native tool policy vocabulary: capability dimensions, the run's policy input and the launch plan,
+ * plus the one pure predicate every launch stage shares for the personal-MCP switch. */
 /** Independent native CLI dimensions; hosts own identity, defaults and persistence. */
 export interface NativeCapabilities {
   shell: boolean;
@@ -45,4 +46,15 @@ export interface RunPlanHost {
   auth?: 'ok' | 'missing' | 'unknown';
   locked?: string;
   isolationBlocked?: boolean;
+}
+
+/** True when the host turned personal MCP off for this run: the master switch is off, or `userMcp` is
+ * explicitly false. Unset is NOT off (owner decision 2026-11-30: unset inherits personal MCP).
+ * The single source shared by the run planner, a definition's argument builder and the daemon's MCP
+ * config stagers, so a per-run isolation claim cannot drift from what the launch really does
+ * (security review C, 2026-11-16). Pure, O(1). */
+export function personalMcpExplicitlyOff({ nativeToolAccess, nativeCapabilities }: {
+  readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities> | undefined;
+}, _optional: Record<string, never> = {}): boolean {
+  return nativeToolAccess === false || nativeCapabilities?.userMcp === false;
 }

@@ -2,6 +2,7 @@ import { promises as fsPromises } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PreparedAgentLogFile, PreparedPromptFile, RuntimeAgentDef, RuntimeContext } from '@jini-ai/core/contracts/agents';
+import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { AgentRuntimeStrategies, PreparedRunHome } from '../ports/agent-runtime.js';
@@ -192,6 +193,17 @@ export function computeRuntimeContext({ preparedPromptFile, preparedLogFile, mcp
  * therefore only ever reach the 7 defs whose `buildArgs` reads its first argument at all — the
  * other 17 declare it `_prompt` and discard it, which is exactly how the overlay used to go missing.
  */
+/** The launch must match the plan: a per-run isolation claim let `planRun` skip the personal-MCP
+ * consent when that switch is off, so the final argv must really isolate. The definition owns the
+ * CLI-specific check; this stays CLI-agnostic. Throws (refusing the spawn) on a mismatch. Pure, O(n). */
+export function assertPerRunMcpIsolation({ def, options, argv }: {
+  def: Pick<RuntimeAgentDef, 'id' | 'mcpIsolation'>; options: Parameters<typeof personalMcpExplicitlyOff>[0]; argv: readonly string[];
+}, _optional: Record<string, never> = {}): void {
+  const claim = def.mcpIsolation;
+  if (typeof claim !== 'object' || !personalMcpExplicitlyOff(options)) return;
+  if (!claim.isolatedArgs(argv)) throw new Error(`personal MCP is off but the launch arguments for "${def.id}" do not isolate MCP`);
+}
+
 export async function buildRunArgs({ input, deps }: { readonly input: {
     readonly runId: string;
     readonly def: RuntimeAgentDef;
@@ -216,7 +228,9 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
     );
     // Native argv flags/config overrides must be accepted after buildArgs' arguments (including
     // Codex's resume session id). Env overrides are applied later when the spawn env is finalized.
-    return [...args, ...delivery.extraArgs];
+    const argv = [...args, ...delivery.extraArgs];
+    assertPerRunMcpIsolation({ def: input.def, options, argv });
+    return argv;
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(

@@ -323,8 +323,10 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   /** This adapter enforces nativeToolAccess and emits normalized shell/edit tool_use events.
    * A host requesting the policy must fail closed when this capability is absent. */
   supportsNativeToolAccess?: boolean;
-  /** Missing/unknown isolation needs consent. A per-run claim must identify a verified CLI version and date. */
-  mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string };
+  /** Missing/unknown isolation needs consent. A per-run claim must identify a verified CLI version and date
+   * (`<cli>@<version>@<date>`) and carry `isolatedArgs`, which the daemon runs on the final argv of every
+   * launch with personal MCP off: a false answer refuses the spawn (security review C, 2026-11-16). */
+  mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string; readonly isolatedArgs: (args: readonly string[]) => boolean };
   /** Native tools cannot be limited per run; the host must obtain explicit consent. */
   fullCliAccessOnly?: boolean;
   /** Translation key explaining this runtime’s full-access requirement to the user. */

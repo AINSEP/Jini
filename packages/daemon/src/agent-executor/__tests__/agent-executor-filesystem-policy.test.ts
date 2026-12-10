@@ -76,7 +76,8 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
       let runtimeTempMode: number | undefined;
       let runtimeTempRealpath: string | undefined;
       let capturedEnv: NodeJS.ProcessEnv | undefined;
-      const def: RuntimeAgentDef = { ...actualDef, ...(scenario === 'codex' ? {} : { mcpIsolation: { perRun: 'fixture@2026-11-05' } }), buildArgs: (required, optional) => {
+      // Claude carries its own verified per-run isolation claim (2026-12-10); no fixture claim is needed.
+      const def: RuntimeAgentDef = { ...actualDef, buildArgs: (required, optional) => {
         buildOptions = optional?.options;
         return actualDef.buildArgs(required, optional);
       } };
@@ -249,7 +250,7 @@ function scratchHarness({ failSecondSpawn = false }: { failSecondSpawn?: boolean
         else child.emit('spawn');
       });
       return child;
-    }) as unknown as typeof spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => ({ ...claudeAgentDef, mcpIsolation: { perRun: 'fixture@2026-11-05' } }), resolveModelForLaunch: fixtureLaunchModel, resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
+    }) as unknown as typeof spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => claudeAgentDef, resolveModelForLaunch: fixtureLaunchModel, resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
       launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: async () => true }) });
   return { children, environments, policies, lifecycle, stopProcesses,
     reply: async ({ index }: { index: number }, _options = {}) => {

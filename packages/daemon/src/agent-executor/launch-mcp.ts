@@ -1,4 +1,5 @@
 import type { RuntimeAgentDef, RuntimeContext } from '@jini-ai/core/contracts/agents';
+import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { AgentRuntimePort, AgentRuntimeStrategies } from '../ports/agent-runtime.js';
 import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
@@ -58,7 +59,7 @@ async function prepareRunHttpMcp({ input, def, deps }: { input: AgentExecutorRun
     return await prepareHttpMcpForRun({
       runId: input.runId, cwd: input.cwd, def, lifecycle: deps.lifecycle,
       mcpConfigFile: deps.agentRuntime.strategies.for({ def }).mcpConfigFile,
-      injection: deps.mcpJsonInjection, inheritUserMcp: input.nativeToolAccess !== false && input.nativeCapabilities?.userMcp !== false,
+      injection: deps.mcpJsonInjection, inheritUserMcp: !personalMcpExplicitlyOff(input),
     }, options);
   } catch {
     await deps.cleanupStagedFiles();
@@ -88,7 +89,9 @@ export async function prepareLaunchMcp({ input, def, resources, deps }: {
   const personal = bound.mcpConfigFile?.personal;
   const injection = deps.mcpJsonInjection;
   const io = injection?.readFile ? { readFile: injection.readFile } : {};
-  const personalServers = await personal?.read({ cwd: input.cwd, hostEnv: deps.hostEnv, options: input }, { ...io, logger: deps.logger });
+  // Personal MCP off is enforced here too, not only inside each runtime's reader.
+  const personalServers = personalMcpExplicitlyOff(input) ? undefined
+    : await personal?.read({ cwd: input.cwd, hostEnv: deps.hostEnv, options: input }, { ...io, logger: deps.logger });
   resources.preparedHttpMcp = await prepareRunHttpMcp({ input, def, deps }, personalServers ? { personalServers } : {});
   if (resources.preparedHttpMcp) return null;
   const mcpBridge = await resolveMcpBridgeForRun({

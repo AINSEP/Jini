@@ -307,7 +307,7 @@ it.each(['complete', 'manifest', 'oversized', 'staging-failure', 'subagents-deni
   const child = createFakeChild(4399);
   const calls: SpawnRecord[] = [];
   const context = { ids: scenario === 'manifest' ? Array.from({ length: 120 }, (_, i) => `approved-plugin-${i}-${'x'.repeat(32)}`) : ['approved-plugin'], instructions: scenario === 'oversized' ? 'x'.repeat(2000) : 'Call load_agent_plugin for every parent plugin; honor approvals.' };
-  const def = createDef({ ...getAgentDef({ id: 'claude' })!, ...fixtureModelDiscovery, mcpIsolation: { perRun: 'fixture@2026-11-05' },
+  const def = createDef({ ...getAgentDef({ id: 'claude' })!, ...fixtureModelDiscovery,
     id: scenario === 'adapter-no-hook' ? 'claude' : 'hook-fixture', subagentStartHook: scenario !== 'adapter-no-hook', supportsSubagents: scenario !== 'unsupported-subagents' });
   let directory = '';
   const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: recordingSpawn(child, calls) }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: () => ({ ...fixedLaunch(), launchPath: process.execPath }), resolveModelForLaunch: fixtureLaunchModel, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: async () => true }) }, { promptAugmenter: { contextKinds: () => [], augmentUserRequest: ({ basePrompt }) => basePrompt, systemOverlay: () => {
@@ -317,7 +317,7 @@ it.each(['complete', 'manifest', 'oversized', 'staging-failure', 'subagents-deni
     } } });
   const { run } = await lifecycle.start({ contextRef: scenario });
   const launch = executor.run({ runId: run.id, agentId: def.id, prompt: 'hello', cwd: site }, {
-    filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { subagents: scenario !== 'subagents-denied' }, permissionMode: 'bypass',
+    filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { subagents: scenario !== 'subagents-denied', userMcp: false }, permissionMode: 'bypass',
     ...(scenario === 'no-context' ? {} : { subagentStartContext: context }),
     settings: JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'stop-hook' }] }] } }),
   });

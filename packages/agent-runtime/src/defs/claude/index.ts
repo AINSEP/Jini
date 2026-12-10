@@ -13,7 +13,7 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  * hosts must stage attachments inside that root (owner boundary introduced 2026-10-23).
  */
 import { addDirArgs, permissionModeArgs, resolveCapabilities, sessionArgs } from '../claude-compatible-args.js';
-import { buildClaudeMcpConfigArgs, DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
+import { buildClaudeMcpConfigArgs, claudeArgsIsolateMcp, DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type {
   RuntimeAgentDef,
   RuntimeBuildOptions,
@@ -168,6 +168,13 @@ export const claudeAgentDef = {
     id: 'claude',
   subagentStartHook: true,
     supportsNativeToolAccess: true,
+    // Per-run MCP isolation, verified 2026-12-10 on Claude Code 2.1.341: with `--strict-mcp-config` the
+    // stream-json init event lists no servers (8 without it: plugins, user, claude.ai connectors), and with
+    // `--strict-mcp-config --mcp-config <bridge>` only the bridge. The planner, `buildClaudeMcpConfigArgs`
+    // and the daemon's config stagers all read `personalMcpExplicitlyOff`, so "off" is one value everywhere;
+    // unset still inherits personal MCP and asks. `mcp-isolation-claim.unit.test.ts` checks the claim
+    // against built argv across the whole option matrix.
+    mcpIsolation: { perRun: 'claude-code@2.1.341@2026-12-10', isolatedArgs: claudeArgsIsolateMcp },
     // Native Task/Agent subagent tool (see `native-tool-policy.ts`'s `subagents` dimension).
     supportsSubagents: true,
     // `--chrome`/`--no-chrome` via `RuntimeBuildOptions.chromeIntegration` (see `claudeChromeArgs`).
