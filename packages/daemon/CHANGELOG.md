@@ -1,3 +1,7 @@
+## 0.7.13
+
+- Refuse to spawn an agent when personal MCP is off and its final launch arguments do not isolate MCP. Never read personal MCP servers when they are off.
+
 ## Unreleased
 
 - **Behavior change.** Completed `ToolExecutionResult.output` contains the handler payload, with input repair notes only in `normalizationNotes`. BYOK and delegated MCP content still show the notes to the model.

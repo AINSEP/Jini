@@ -1,3 +1,7 @@
+## 0.7.13
+
+- Claude Code runs when personal MCP is turned off. The Claude definition claims per-run MCP isolation (verified on CLI 2.1.341) instead of asking to turn personal MCP back on. Unset personal MCP still asks.
+
 ## 0.7.7
 
 ### Changes

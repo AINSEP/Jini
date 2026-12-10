@@ -1,3 +1,7 @@
+## 0.7.13
+
+- Add `personalMcpExplicitlyOff`, the one shared check for "personal MCP is off". `mcpIsolation.perRun` claims now carry an `isolatedArgs` verifier.
+
 ## Unreleased
 
 - Weight ID, description, keywords and usage notes separately in enriched in-memory tool catalogs while preserving legacy ID-and-description scoring.
