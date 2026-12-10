@@ -69,6 +69,8 @@ describe('model-discovery policy import isolation', () => {
       // 1945f053c moved the agent vocabulary (RuntimeSelectionError, model catalog) to core/contracts/agents.
       'packages/core/src/contracts/agents/index.ts',
       'packages/core/src/contracts/agents/model-catalog.ts',
+      // 1a5965e6e: the barrel re-exports personalMcpExplicitlyOff, a pure leaf with no imports.
+      'packages/core/src/contracts/agents/native-tool-policy.ts',
       // Model discovery measures queue, probe and cache work, without loading the runtime barrel.
       'packages/core/src/contracts/runtime/startup-timing.ts',
       'packages/core/src/errors/idioms.ts',
