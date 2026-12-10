@@ -825,6 +825,31 @@ describe('MessageRow', () => {
     });
   });
 
+  describe('fork action', () => {
+    it('renders no fork button when the host passes no handler', () => {
+      render(<MessageRow message={{ id: 'a20', role: 'assistant', content: 'Reply', runStatus: 'succeeded' }} runSucceeded />);
+      expect(screen.queryByRole('button', { name: 'Start a new chat that remembers this one' })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['user', { id: 'u20', role: 'user', content: 'question' } as ChatMessage],
+      ['assistant', { id: 'a21', role: 'assistant', content: 'answer', runStatus: 'succeeded' } as ChatMessage],
+    ])('puts the fork button right after Copy on a %s message and reports that message', async (_role, message) => {
+      const onFork = vi.fn();
+      render(<MessageRow message={message} runSucceeded onFork={onFork} />);
+      const fork = screen.getByRole('button', { name: 'Start a new chat that remembers this one' });
+      expect(fork).toHaveAttribute('title', 'Start a new chat that remembers this one');
+      expect(screen.getByRole('button', { name: 'Copy message' }).nextElementSibling?.nextElementSibling).toBe(fork);
+      await userEvent.click(fork);
+      expect(onFork).toHaveBeenCalledExactlyOnceWith({ messageId: message.id });
+    });
+
+    it('withholds the fork button with the rest of the action row while a run is in progress', () => {
+      render(<MessageRow message={{ id: 'a22', role: 'assistant', content: 'partial', runStatus: 'running' }} runStreaming onFork={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: 'Start a new chat that remembers this one' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('interleaved edge cases', () => {
     afterEach(() => clearExtEventRenderers());
 

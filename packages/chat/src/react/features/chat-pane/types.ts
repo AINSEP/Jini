@@ -402,6 +402,9 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   showThinking?: boolean;
   /** Render host controls beside Copy in each visible message action row. */
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
+  /** Shows a split-arrow "fork" button beside Copy on each message. The host opens a new chat seeded
+   * with a short summary and a link back to this one. Omit it and no button renders. */
+  onForkFromMessage?: ((input: { messageId: string; sessionId: string }) => void) | undefined;
   /** Host-owned live approval cards and receipts, keyed by assistant message ID. */
   approvalCardsByMessageId?: MessageListProps['approvalCardsByMessageId'];
   /** Hide prior automatic-usage chips immediately when the host selects Off. Loading policy stays server-owned. */

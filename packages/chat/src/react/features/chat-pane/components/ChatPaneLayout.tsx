@@ -91,10 +91,17 @@ export function useChatPaneTranscriptProps(
   return { pendingPrompts, projectFileNameSet };
 }
 
+/** Binds the host's fork handler to this conversation; no handler, or no saved conversation yet, means no button. */
+function bindFork({ onForkFromMessage, sessionId }: { onForkFromMessage: ChatPaneProps['onForkFromMessage']; sessionId: string | null | undefined }) {
+  if (!onForkFromMessage || !sessionId) return undefined;
+  return ({ messageId }: { messageId: string }) => onForkFromMessage({ messageId, sessionId });
+}
+
 interface ChatPaneTranscriptProps {
   pane: UseChatPaneResult;
   sendingLabel: ChatPaneProps['sendingLabel'];
   renderMessageActions: ChatPaneProps['renderMessageActions'];
+  onForkFromMessage: ChatPaneProps['onForkFromMessage'];
   approvalCardsByMessageId: ChatPaneProps['approvalCardsByMessageId'];
   emptyState: ReactNode;
   embed: boolean;
@@ -110,7 +117,7 @@ interface ChatPaneTranscriptProps {
 
 function ChatPaneTranscript({
   pane,
-  sendingLabel, renderMessageActions, approvalCardsByMessageId,
+  sendingLabel, renderMessageActions, onForkFromMessage, approvalCardsByMessageId,
   emptyState,
   embed,
   suggestions,
@@ -133,7 +140,7 @@ function ChatPaneTranscript({
   return (
     <MessageList
       messages={pane.conversation.messages}
-      {...definedProps({ source: { sendingLabel, renderMessageActions, approvalCardsByMessageId } })}
+      {...definedProps({ source: { sendingLabel, renderMessageActions, approvalCardsByMessageId, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
       isStreaming={pane.conversation.isStreaming}
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
@@ -180,7 +187,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
-          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} t={t} />
+          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} onForkFromMessage={p.onForkFromMessage} t={t} />
         <ChatPaneControls p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base}
           unavailable={unavailable} fileDrop={fileDrop} inventory={inventory} t={t} slots={slots}
           composerPlaceholder={composerPlaceholder} selectSuggestion={selectSuggestion} controlsRef={controlsRef} />

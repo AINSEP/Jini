@@ -70,6 +70,7 @@ import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
 import { SentAttachmentButton } from './SentAttachment.js';
 import { useAttachmentGallery } from './AttachmentGallery.hooks.js';
 import { CopyMessageButton } from './CopyMessageButton.js';
+import { ForkMessageButton, type ForkMessageHandler } from './ForkMessageButton.js';
 import { applyToolCallDisplay, toolRowsForDisplay, type ToolCallDisplay } from '../tool-call-display.js';
 import { useAssistantMessageRenderers } from './MessageRow.hooks.js';
 import { ApprovalCard, type ApprovalCardProps } from './ApprovalCard.js';
@@ -114,6 +115,9 @@ export interface MessageRowProps {
   /** Host-supplied renderer for a `ChatAttachment` chip. Falls back to a plain filename chip. */
   renderAttachment?: (attachment: ChatAttachment) => ReactNode;
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
+  /** Shows a fork button beside Copy; omit it and no button renders. Bound to the conversation by
+   * the caller (`ChatPane`'s `onForkFromMessage` adds the session id). */
+  onFork?: ForkMessageHandler | undefined;
 }
 
 /**
@@ -237,10 +241,10 @@ function terminalNoticeClassName(runStatus: ChatMessage['runStatus']): string {
 }
 
 export function AssistantMessageFooter(
-  { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, renderMessageActions, useTHook = useT }: {
+  { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, renderMessageActions, onFork, useTHook = useT }: {
     message: ChatMessage; usageEvent: ChatUsageSummary | undefined; showUsageTotal: boolean; terminalNotice: string | null;
     pending: boolean; runInProgress: boolean; runStreaming?: boolean; runSending: boolean; visibleContent: string; isAnsweredCard: IsAnsweredCard;
-    sendingLabel: string | undefined; renderMessageActions?: MessageRowProps['renderMessageActions'];
+    sendingLabel: string | undefined; renderMessageActions?: MessageRowProps['renderMessageActions']; onFork?: MessageRowProps['onFork'];
   } & { useTHook?: typeof useT },
 ) {
   const t = useTHook();
@@ -248,11 +252,11 @@ export function AssistantMessageFooter(
       {!pending && !runInProgress ? (
         <div className="jini-message-actions jini-message-actions--assistant">
           <CopyMessageButton text={visibleContent} label={t('Copy message')} />
-          {/* Extension seam: branch/thumbs-up/thumbs-down join here next, as siblings after copy,
+          <ForkMessageButton messageId={message.id} onFork={onFork} />
+          {/* Extension seam: thumbs-up/thumbs-down join here next, as siblings after copy and fork,
               same .jini-message-action-btn ghost icon-button shape and fixed left-to-right order
-              (copy, branch, thumbs-up, thumbs-down) — the built-in controls are left unbuilt per
-              this task's module doc above until their backends (conversation branching, feedback
-              storage) exist. Hosts can supply their own controls without depending on those backends. */}
+              (copy, fork, thumbs-up, thumbs-down). Fork is host-wired: the host opens the new chat.
+              Feedback stays unbuilt until its storage exists; hosts can add their own controls here. */}
           {renderMessageActions?.(message)}
         </div>
       ) : null}
@@ -311,7 +315,7 @@ function resolveDisplayProps(props: MessageRowProps, _options = {}): ResolvedMes
 const defaultUserMessageRowHooks = { useT, useAttachmentGallery };
 type UserMessageRowHooks = typeof defaultUserMessageRowHooks;
 
-function UserMessageRow({ message, renderAttachment, renderMessageActions, hooks = defaultUserMessageRowHooks }: Pick<MessageRowProps, 'message' | 'renderAttachment' | 'renderMessageActions'> & { hooks?: UserMessageRowHooks | undefined }) {
+function UserMessageRow({ message, renderAttachment, renderMessageActions, onFork, hooks = defaultUserMessageRowHooks }: Pick<MessageRowProps, 'message' | 'renderAttachment' | 'renderMessageActions' | 'onFork'> & { hooks?: UserMessageRowHooks | undefined }) {
   const t = hooks.useT();
   // Which attachment chip (if any) this row's preview modal is open for. Row-local, not
   // module-level: two attachments in the same message can never be "open" at once, but two
@@ -337,7 +341,8 @@ function UserMessageRow({ message, renderAttachment, renderMessageActions, hooks
       ) : null}
       <div className="jini-message-content">{message.content}</div>
       <div className="jini-message-actions jini-message-actions--user">
-        <CopyMessageButton text={message.content} label={t('Copy message')} />{renderMessageActions?.(message)}
+        <CopyMessageButton text={message.content} label={t('Copy message')} />
+        <ForkMessageButton messageId={message.id} onFork={onFork} />{renderMessageActions?.(message)}
       </div>
       {gallery.opened ? (
         <AttachmentPreviewModal attachment={gallery.opened} onClose={gallery.close} navigation={gallery.navigation} />
@@ -383,7 +388,7 @@ function AssistantMessageRow({
   questionFormSubmittedAnswers,
   onQuestionFormSubmit,
   projectFileNames,
-  onRequestOpenFile, renderMessageActions, hooks = defaultAssistantMessageRowHooks, report,
+  onRequestOpenFile, renderMessageActions, onFork, hooks = defaultAssistantMessageRowHooks, report,
 }: ResolvedMessageRowProps & { hooks?: AssistantMessageRowHooks | undefined }) {
   const registry = hooks.useExtEventRendererRegistry();
   const messageUsage = hooks.useMessageUsage({ message, ...(usageSummary === undefined ? {} : { summary: usageSummary }) });
@@ -417,7 +422,7 @@ function AssistantMessageRow({
     toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive,
     questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal,
     lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel,
-    visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions,
+    visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,
   }, { report });
   // The lossless fallback keeps the host's text intact; user receipts still own separate rows,
   // in their original receipt order, outside the assistant's actions and usage footer.

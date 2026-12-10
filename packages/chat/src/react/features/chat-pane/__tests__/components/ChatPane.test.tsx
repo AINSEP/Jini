@@ -43,6 +43,18 @@ describe('ChatPane', () => {
     }
   });
 
+  it('binds the host fork handler to this conversation and hides it until the conversation exists', async () => {
+    const onForkFromMessage = vi.fn();
+    const { rerender } = renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      initialMessages={[welcome]} conversationId={null} onForkFromMessage={onForkFromMessage} />);
+    expect(screen.queryByRole('button', { name: 'Start a new chat that remembers this one' })).not.toBeInTheDocument();
+
+    rerender(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      initialMessages={[welcome]} conversationId="chat-7" onForkFromMessage={onForkFromMessage} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Start a new chat that remembers this one' }));
+    expect(onForkFromMessage).toHaveBeenCalledExactlyOnceWith({ messageId: 'welcome', sessionId: 'chat-7' });
+  });
+
   it('keeps message actions alongside an actionable approval card', async () => {
     const onAnswer = vi.fn(async () => true);
     renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} agents={agents}

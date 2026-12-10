@@ -35,7 +35,7 @@ type AssistantRendererInputs = {
   usage: ReturnType<typeof usageLayout>; showUsageLine: boolean; showUsageTotal: boolean; lastFinishedReply: number;
   extGroups: ExtEventGroup[]; footerUsage: ReturnType<typeof usageLayout>['footer']; terminalNotice: string | null; pending: boolean; runSending: boolean;
   sendingLabel: string | undefined; visibleContent: string; fallback: { tools: { rows: readonly ToolTimelineRow[]; key: string }[]; extGroups: ExtEventGroup[] } | undefined;
-  renderMessageActions: MessageRowProps['renderMessageActions'];
+  renderMessageActions: MessageRowProps['renderMessageActions']; onFork: MessageRowProps['onFork'];
   UsageSummary: typeof UsageSummaryComponent; ThinkingBlock: typeof ThinkingBlockComponent; AssistantMessageFooter: typeof AssistantMessageFooterComponent;
 };
 
@@ -175,10 +175,10 @@ function createTextRenderer({
 }
 
 function createSectionRenderer({
-  input: { message, footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, answeredCards, fallback, AssistantMessageFooter, renderMessageActions },
+  input: { message, footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, answeredCards, fallback, AssistantMessageFooter, renderMessageActions, onFork },
   renderers: { renderBlock, renderExtGroup, renderTextSegments, renderTools },
 }: {
-  input: Pick<AssistantRendererInputs, 'message' | 'footerUsage' | 'showUsageTotal' | 'terminalNotice' | 'pending' | 'runInProgress' | 'runStreaming' | 'runSending' | 'sendingLabel' | 'visibleContent' | 'answeredCards' | 'fallback' | 'AssistantMessageFooter' | 'renderMessageActions'>;
+  input: Pick<AssistantRendererInputs, 'message' | 'footerUsage' | 'showUsageTotal' | 'terminalNotice' | 'pending' | 'runInProgress' | 'runStreaming' | 'runSending' | 'sendingLabel' | 'visibleContent' | 'answeredCards' | 'fallback' | 'AssistantMessageFooter' | 'renderMessageActions' | 'onFork'>;
   renderers: Pick<AssistantMessageRenderers, 'renderBlock' | 'renderExtGroup'> & { renderTextSegments: RenderTextSegments; renderTools: RenderTools };
 }): AssistantMessageRenderers['renderAssistantSection'] {
   // The live footer follows the run as transcript sections split; its clock must not remount.
@@ -202,7 +202,7 @@ function createSectionRenderer({
             {fallback && fallback.extGroups.length > 0 ? <div className="jini-message-ext-events">{fallback.extGroups.map(renderExtGroup)}</div> : null}
           </>
         )}
-      {footer && <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, renderMessageActions, isAnsweredCard: answeredCards.isAnsweredCard }} />}
+      {footer && <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, renderMessageActions, onFork, isAnsweredCard: answeredCards.isAnsweredCard }} />}
     </div>
   );
 }
