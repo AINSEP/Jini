@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { testBundledPackage } from '../../__tests__/test-bundled-skill-plugin.mjs';
 
-const bundle = testBundledPackage({ url: import.meta.url, name: 'software-engineering', version: '0.4.0' });
+const bundle = testBundledPackage({ url: import.meta.url, name: 'software-engineering', version: '0.4.1' });
 
 test('the always-on core keeps the portable Orc-BASH slot and no platform activation keywords', async () => {
   const { manifest, names, router, read } = await bundle();

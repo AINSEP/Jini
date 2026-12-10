@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- `systematic-debugging` now requires a 5 Whys chain to a structural root cause, with evidence and the owning layer, before any bug fix; `role-code-inspection` rejects bug-fix diffs without it.
+
 ## 0.4.0
 
 - Kept general engineering, specs, reuse checks, architecture, the portable Orc-BASH slot, testing, review, debugging, security, and documentation.

@@ -51,6 +51,7 @@ Assess correctness beyond green tests: spec alignment, architecture adherence, c
 5. If diff includes frontend components: review against the `frontend-accessibility` skill in the `ui-ux-design` plugin (when that plugin is enabled) WCAG 2.1 AA checklist. Flag violations as Required (Critical/Serious axe-core severity) or Recommended (Moderate severity).
 6. If diff includes API changes: run OpenAPI backward compatibility diff and consumer-driven contract checks (if applicable), then review style-specific concerns such as pagination, error model, lifecycle, and webhook semantics against `api-design`.
 7. If diff includes website UX/content/tracking/account flows: apply `web-compliance` checks and classify findings as Required or Recommended based on risk.
+7a. If the diff is a bug fix: Required — reject it unless the bug report has the 5 Whys chain with `Root:` and `Layer:` and the fix commit has a `Root:` line, per step 6 of Phase 1 in the `systematic-debugging` skill.
 
 ## Output Format
 

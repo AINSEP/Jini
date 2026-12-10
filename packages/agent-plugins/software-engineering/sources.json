@@ -1,7 +1,7 @@
 {
   "ads": {
-    "commit": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f",
-    "ref": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f"
+    "commit": "8a1e1b55fa2fcc5a1d8a8743244d4927c58eb67c",
+    "ref": "8a1e1b55fa2fcc5a1d8a8743244d4927c58eb67c"
   },
   "schema_version": 1,
   "skills": {
@@ -296,7 +296,7 @@
     },
     "role-code-inspection": {
       "files": {
-        "SKILL.md": "11a3fd36de66c80cc2a6f36c89a371ab1d240d7d5be41f6d4d9211ac8d49f7df"
+        "SKILL.md": "45f59bd09524dc698a1417c2bad5139cdfc0508e0286f47d9aed86c3ea066661"
       },
       "origin": "ads-agent",
       "rewrites": 19,
@@ -633,7 +633,7 @@
         "CREATION-LOG.md"
       ],
       "files": {
-        "SKILL.md": "0e48fbc047021b2df383d156598d538178a19cb76ed9eab309607575efc72dbb",
+        "SKILL.md": "601ae4df83e24ae401174aa26c600d5f8041ad7c0d99a3763693a60327e9bc01",
         "condition-based-waiting-example.ts": "40ae5ebe497fdf310200e43fe986552546d0a22837c0d39e855db1cfd33eb88e",
         "condition-based-waiting.md": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26",
         "defense-in-depth.md": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7",

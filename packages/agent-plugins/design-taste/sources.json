@@ -1,7 +1,7 @@
 {
   "ads": {
-    "commit": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f",
-    "ref": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f"
+    "commit": "8a1e1b55fa2fcc5a1d8a8743244d4927c58eb67c",
+    "ref": "8a1e1b55fa2fcc5a1d8a8743244d4927c58eb67c"
   },
   "schema_version": 1,
   "skills": {
@@ -16,7 +16,7 @@
     },
     "design-taste": {
       "files": {
-        "SKILL.md": "285e01bb66b3c024d4bc89cd51f1b03338e6ed39ca8ac8cd0ecef071b7a28111"
+        "SKILL.md": "7a5ef92f8b94ccd1a615be008a6f6ea01cc4c60d0c26957e541dc751ad87d24a"
       },
       "origin": "router",
       "rewrites": 0,
@@ -184,6 +184,20 @@
       "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/minimalist-skill",
       "stripped_blocks": 0
     },
+    "nano-banana-parallax": {
+      "files": {
+        "SKILL.md": "371fbf3253e50abd6fff43b7c2107c69c27ac1c8196a3ff5969cea38c46f2403",
+        "references/prompt-recipes.md": "215d40060f6d434c3fdae485f59ec2dfda3b6fdd45a19503a09715b3f1014e05",
+        "scripts/layer_pipeline.mjs": "79e0523248b845f4506e8655f5b26f980064973e994a1c4d431dc5da10366b72",
+        "scripts/package-lock.json": "c709e4dd47c43712b132ff80859e61d0b2426351cd68fad6dc3e1efb57f6c691",
+        "scripts/package.json": "a4763bfef781ab5dea974e83a35be4d519ae79b220509734f27224c13c554524",
+        "scripts/qa_capture.mjs": "0c970ecb012fe1fed848acd726d7f274237d2aee38e962ec6d643097535bda29"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/google-gemini/demolab@482f4ef68d6faf4daca4443aca7a63d073f8f21d:skills/nano-banana-parallax",
+      "stripped_blocks": 0
+    },
     "redesign-existing-projects": {
       "files": {
         "SKILL.md": "98ad3e5b051bfb71b2795f7e8a6aa0d32b51ee095606c098a4b2822ac07926c9"
@@ -227,6 +241,17 @@
       ],
       "repo": "https://github.com/Leonxlnx/taste-skill",
       "sha": "e988add20dab0fa97d7a76781c48961c8184288e"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "license_source": "LICENSE",
+      "notice_sha256": {},
+      "paths": [
+        "skills/nano-banana-parallax"
+      ],
+      "repo": "https://github.com/google-gemini/demolab",
+      "sha": "482f4ef68d6faf4daca4443aca7a63d073f8f21d"
     },
     {
       "license": "Apache-2.0",
