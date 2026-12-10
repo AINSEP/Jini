@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import * as mcp from '../../index.js';
+import { commandSnapshots } from '../command-surface-snapshot.js';
 import { buildToolIndex, handleToolCall } from '../tool-protocol.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
@@ -23,6 +24,37 @@ function textOf(result: { content: unknown }): string {
   const blocks = result.content as Array<{ text: string }>;
   return blocks[0]!.text;
 }
+
+it('indexes only authored notes at their own weight and keeps search previews compact', async () => {
+  const command = { ...open, usageNotes: 'Use the stackroom for archived stories.' };
+  const surface = mcp.createCommandSurface({ commands: [command], dispatch: vi.fn() });
+  const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'stackroom' } });
+  expect(JSON.parse(textOf(result))).toEqual([{
+    id: open.id, description: open.description, score: 0.5, source: 'command', inputSignature: 'title: string', readOnly: true,
+  }]);
+  const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } });
+  expect(JSON.parse(textOf(described)).usageNotes).toContain(command.usageNotes);
+  expect(textOf(described)).not.toContain('bibliography');
+  const generated = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'placeholders' } });
+  expect(JSON.parse(textOf(generated))).toEqual([]);
+});
+
+it('skips empty and tokenless default queries without intercepting host catalog searches', async () => {
+  const { index } = commandSnapshots([open], input => input, vi.fn(), 'read_tool_result')();
+  expect(index.search({ query: '' })).toEqual([]);
+  expect(index.search({ query: ' \t' })).toEqual([]);
+  const query = '...';
+  const commands = [{ ...open, description: 'Read a story...' }];
+  const surface = mcp.createCommandSurface({ commands, dispatch: vi.fn() });
+  const request = { name: mcp.META_TOOLS.search, input: { query } };
+  const missed = await surface.call(request);
+  expect(JSON.parse(textOf(missed))).toEqual([]);
+  expect(missed.structuredContent).toMatchObject({ matched: false, nearest: [] });
+  const search = vi.fn(() => [{ id: open.id, description: 'Host result', source: 'host', score: 1 }]);
+  const override = mcp.createCommandSurface({ commands, catalog: { search, describe: () => null }, dispatch: vi.fn() });
+  expect(JSON.parse(textOf(await override.call(request)))[0].id).toBe(open.id);
+  expect(search).toHaveBeenCalledExactlyOnceWith({ query }, { limit: 10 });
+});
 
 it.each(['static', 'live'])('rejects read_tool_result in the initial %s snapshot even without a paging scope', source => {
   const commands = [{ ...open, id: 'read_tool_result' }];

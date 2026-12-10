@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Weight ID, description, keywords and usage notes separately in enriched in-memory tool catalogs while preserving legacy ID-and-description scoring.
+
 - Preserve required single-call fields in discovery signatures for JSON-serialized batch schemas, regardless of schema alternative order.
 
 - Fix command validation so a missing example never disables a tool with a valid input schema. Invalid host-authored examples still quarantine the tool. Invalid calls report field problems in plain words before dispatch.

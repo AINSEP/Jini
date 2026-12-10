@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Rank default command search with separate authored keyword and usage-note weights, omit candidates for tokenless queries, and add `scoreCommandSearch` to `@jini-ai/mcp/testing`.
+
 - Fix missing examples blocking callable tools, including federated MCP tools with required URLs, IDs, recipients, or amounts. Describe shows the schema and any short argument signature without inventing values. Hosts can inspect quarantines and rejected live revisions through `surface.listUnavailableTools()`.
 - If a command's input validator throws, the tool stays callable but each call fails safely without dispatching.
 

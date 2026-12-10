@@ -154,6 +154,8 @@ wire its host to run the full behavior and dispatch-count assertions. For a pre-
 build one fixture with `createCommandSurfaceFixture({ context })`, mount with `fixture.host`, and
 pass `{ fixture }` as the second argument to run those same assertions.
 
+Use `scoreCommandSearch({ cases, search })` from the same entry to measure top-1, top-3 and top-5 counts and inspect per-phrase ranks. Adapt explicit no-matches to `[]` and let transport errors reject.
+
 #### Migrating from 0.7.9
 
 - **Admission is shared.** Replace the execute-only `admit(call)` taking model arguments with

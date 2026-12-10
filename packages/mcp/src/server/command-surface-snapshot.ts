@@ -1,6 +1,6 @@
 import { isNonArrayRecord, toolRegistryRevision, type ToolDescriptor } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { createMemoryCatalog, createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
+import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
 import { inspectCommand } from './command-validation.js';
 import type { CommandDefinition, CommandSurfaceHost, LiveCommands, SurfaceCommand, UnavailableTool } from './command-surface-types.js';
@@ -36,19 +36,28 @@ function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
     unavailableReason: `Command "${id}" is unavailable because its input schema could not be read.` });
 }
 
-function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }, enricher: ReturnType<typeof createSearchEnricher>) {
+function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }) {
   const { id, description = id, inputSchema } = descriptor;
   const keywords = isStructuralCommand(original) ? original.keywords?.join(' ') : original.metadata?.search?.keywords;
-  const metadata = keywords ? { search: { keywords } } : undefined;
+  // The empty-string defaults deliberately opt all surface rows into weighted search.
+  // Leaving both fields undefined would select legacy substring scoring.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
-    description: enricher.indexedDescription({ id, description, ...(metadata ? { metadata } : {}) }, { includeDoc2query: false }) };
+    description, keywords: keywords ?? '', usageNotes: original.usageNotes ?? '' };
+}
+
+function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[]) {
+  const { search, describe } = createMemoryCatalog(rows);
+  // Blank input would return the whole memory catalog, and punctuation can match incidental separators.
+  // Neither is evidence for a command match.
+  return { describe, search: (request: Parameters<typeof search>[0], options?: Parameters<typeof search>[1]) =>
+    /[\p{L}\p{N}]/u.test(request.query) ? search(request, options) : [] };
 }
 
 type SnapshotEntries = Map<string, { original: SurfaceCommand; availability: ReturnType<typeof inspectCommand> }>;
 
-function prepareRow({ original, schema, byId, enricher, reservedId }: {
+function prepareRow({ original, schema, byId, reservedId }: {
   original: SurfaceCommand; schema: CommandSchema; byId: SnapshotEntries;
-  enricher: ReturnType<typeof createSearchEnricher>; reservedId: string;
+  reservedId: string;
 }) {
   const { id } = original;
   if (id === reservedId) throw new SnapshotCommandError(id, 'reserved');
@@ -58,7 +67,7 @@ function prepareRow({ original, schema, byId, enricher, reservedId }: {
     const availability = prepareCommand(original, schema);
     byId.set(id, { original, availability });
     if ('reason' in availability) return [];
-    return [indexedRow({ original, descriptor: availability.descriptor }, enricher)];
+    return [indexedRow({ original, descriptor: availability.descriptor })];
   } catch (cause) {
     throw new SnapshotCommandError(id, 'prepare', { cause });
   }
@@ -66,10 +75,9 @@ function prepareRow({ original, schema, byId, enricher, reservedId }: {
 
 function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSchema, report: Report, reservedId: string, live = false) {
   const byId: SnapshotEntries = new Map();
-  const enricher = createSearchEnricher({ marker: '\n[search vocabulary]\n', keywords: {}, questions: {} });
   const rejected = new Map<string, UnavailableTool>();
   const rows = commands.flatMap(original => {
-    try { return prepareRow({ original, schema, byId, enricher, reservedId }); }
+    try { return prepareRow({ original, schema, byId, reservedId }); }
     catch (error) {
       if (!live || !(error instanceof SnapshotCommandError)) throw error;
       if (!rejected.has(error.commandId)) rejected.set(error.commandId, commandRejection(error, original));
@@ -78,7 +86,7 @@ function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSch
   });
   // Collect live faults in one pass for CI, but never publish a partial revision.
   if (rejected.size) throw new RejectedRevisionError([...rejected.values()]);
-  const index = createMemoryCatalog(rows);
+  const index = createDefaultIndex(rows);
   const unavailable: UnavailableTool[] = [];
   for (const [id, { original, availability }] of byId) {
     if (!('reason' in availability)) continue;

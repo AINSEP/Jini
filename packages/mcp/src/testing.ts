@@ -6,6 +6,34 @@ import { createCommandSurface, type CommandSurfaceHost } from './server/command-
 
 type Awaitable<T> = T | Promise<T>;
 
+type CommandSearchCase = { readonly phrase: string; readonly expectedId: string };
+type CommandSearchEvidence = CommandSearchCase & { readonly rank: number | null; readonly ids: readonly string[] };
+
+/** Count cases found at ranks 1, 3 and 5 using the caller's ranked search. Adapt explicit no-matches
+ * to empty hit arrays, and let transport failures reject so they cannot be mistaken for misses. */
+export async function scoreCommandSearch({ cases, search }: {
+  readonly cases: readonly CommandSearchCase[];
+  readonly search: (required: { query: string }, options: { limit: 5 }) => Awaitable<readonly { readonly id: string }[]>;
+}) {
+  const evidence: CommandSearchEvidence[] = [];
+  let top1 = 0, top3 = 0, top5 = 0;
+  for (const { phrase, expectedId } of cases) {
+    const hits = await search({ query: phrase }, { limit: 5 });
+    assert.ok(Array.isArray(hits), 'Command search must return an array of hits.');
+    const ids = Array.from(hits, (hit: unknown) => {
+      const { id } = asRecord(hit, 'Command search hit');
+      assert.ok(typeof id === 'string' && id.length > 0, 'Each command search hit must have a non-empty string id.');
+      return id;
+    });
+    const position = ids.indexOf(expectedId) + 1;
+    if (position === 1) top1++;
+    if (position > 0 && position <= 3) top3++;
+    if (position > 0 && position <= 5) top5++;
+    evidence.push({ phrase, expectedId, rank: position || null, ids });
+  }
+  return { total: evidence.length, top1, top3, top5, cases: evidence };
+}
+
 export interface CommandSurfaceFixtureRequest {
   readonly name: string;
   readonly input?: Record<string, unknown>;
