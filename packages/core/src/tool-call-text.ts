@@ -131,9 +131,10 @@ function serializedBatchRequirements(schema: Schema): string[] {
   if (!Array.isArray(schema.allOf)) return [];
   for (const constraint of schema.allOf) {
     if (!isSchema(constraint) || !Array.isArray(constraint.anyOf) || constraint.anyOf.length !== 2) continue;
-    const [batch, single]: unknown[] = constraint.anyOf;
-    const [field, ...others] = stringRequirements(batch);
-    if (field === 'items' && others.length === 0) return stringRequirements(single);
+    // 5 Whys Root — JSON drops the batch metadata, and example synthesis puts single-call fields first.
+    const arms = constraint.anyOf.map(stringRequirements);
+    const batch = arms.findIndex(fields => fields.length === 1 && fields[0] === 'items');
+    if (batch !== -1) return arms[1 - batch]!;
   }
   return [];
 }
