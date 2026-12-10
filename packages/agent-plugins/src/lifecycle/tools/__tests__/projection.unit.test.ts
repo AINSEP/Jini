@@ -62,12 +62,14 @@ describe('schema compilation', () => {
       .toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its input schema is invalid (Invalid JSON Schema definition.)"]);
   });
 
-  test('does not publish an authored example that fails the command schema', () => {
+  test('diagnoses an invalid manifest example without refusing the plugin tool', () => {
     const { registry, held } = fakeRegistry();
     const inputSchema = { type: 'object', properties: { n: { type: 'integer' } }, examples: [{ n: 'wrong' }] };
     const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
-    expect(result.refusals).toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its input example does not match field \"/n\""]);
-    expect(held.get('acme-office')).toBeUndefined();
+    expect(result.refusals).toEqual(['p_acme-office__list_rows: input example ignored — does not match field "/n"']);
+    const published = held.get('acme-office')!.tools[0]!;
+    expect(published.inputSchema).toEqual({ type: 'object', properties: { n: { type: 'integer' } } });
+    expect(published).not.toHaveProperty('inputExample');
   });
 
   test('shares the manifest validator with the published schema and exposes the example only as metadata', () => {
@@ -96,6 +98,19 @@ describe('schema compilation', () => {
 });
 
 describe('generations', () => {
+  test('ignores unreadable annotations when comparing a refreshed tool with its held generation', () => {
+    const { registry, calls, held } = fakeRegistry();
+    const projection = projectionWith(registry);
+    const tool = loaded();
+    projection.sync({ loaded: [tool], refusals: [] });
+    const first = held.get('acme-office');
+    const inputSchema = { ...tool.descriptor.inputSchema, examples: [{ n: 1n }] };
+    const result = projection.sync({ loaded: [{ ...tool, descriptor: { ...tool.descriptor, inputSchema } }], refusals: [] });
+    expect(result.refusals).toEqual(['p_acme-office__list_rows: input example ignored — could not be read as JSON']);
+    expect(calls.replace).toBe(1);
+    expect(held.get('acme-office')).toBe(first);
+  });
+
   test('an unchanged reload keeps the same generation and does not replace it', () => {
     const { registry, calls, held } = fakeRegistry();
     const projection = projectionWith(registry);

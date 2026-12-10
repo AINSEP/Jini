@@ -1,5 +1,21 @@
 ## Unreleased
 
+- Rank default command search with separate authored keyword and usage-note weights, omit candidates for tokenless queries, and add `scoreCommandSearch` to `@jini-ai/mcp/testing`.
+
+- Fix missing or invalid examples blocking callable tools, including federated MCP tools with required URLs, IDs, recipients, or amounts. Describe shows the schema and any short argument signature without inventing values. Valid input examples stay in discovery metadata, outside the `tools/list` schema. Invalid examples are omitted and logged to the host. `surface.listUnavailableTools()` only reports unavailable commands and rejected live revisions.
+- If a command's input validator throws, the tool stays callable but each call fails safely without dispatching.
+
+- Give `search_tools` short description previews so long tool descriptions do not crowd out a default results page. `describe_tool` still returns the full description.
+
+- Carry trusted repair notes in process on a private symbol. As in 0.7.11, drop host result-level `_meta` from MCP envelopes. Host metadata in failed-batch evidence remains ordinary data and cannot supply repair notes.
+- Page oversized results through the standard four-tool HTTP mount, with `read_tool_result` behind the read-only gateway and pages scoped to the authenticated caller and run. Always reserve that command ID and name it in rejected live revisions.
+- Keep unavailable commands out of search and run host input normalization before command validation.
+- Add a native Node HTTP adapter for the Fetch command handler. Pass its optional `reporter` to record failures without exposing private diagnostics.
+- Bound saved pages to 32 scopes, 32 pages and 2 million characters per scope, and 8 million characters in total. If a page is unavailable, use a narrower read-only command without repeating a write.
+- **Behavior change.** `toolsFor` pages oversized replies only with an explicit `resultScope`. Without one, replies stay inline. Bound `stdioFor` sessions still page.
+- **Behavior change.** MCP writes trusted repairs to `_meta['jini/normalizationNotes']` and adds one `normalized:` text block at the render edge. `handleToolCall(..., { renderNotes: false })` keeps trusted notes on the symbol, which JSON drops. `executeTool` exposes them separately as `notes`.
+- Tell models to use real tool names and widen a search before concluding a command is missing.
+
 - Bind run-scoped browser bridge tools to the existing catalog, federation admission and delegated execution gateways.
 - Bind staged catalog search and describe to a caller-scoped catalog and the host's execution instruction without publishing discovered tools.
 - Preserve host operation IDs and completed, pending or denied receipts through the delegated gateway.

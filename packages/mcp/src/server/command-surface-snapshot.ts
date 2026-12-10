@@ -1,12 +1,14 @@
 import { isNonArrayRecord, toolRegistryRevision, type ToolDescriptor } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { createMemoryCatalog, createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
+import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
 import { inspectCommand } from './command-validation.js';
-import type { CommandDefinition, CommandSurfaceHost, LiveCommands, SurfaceCommand } from './command-surface-types.js';
+import type { CommandDefinition, CommandSurfaceHost, LiveCommands, SurfaceCommand, UnavailableTool } from './command-surface-types.js';
+import { commandSource } from './tools/tool-catalog-tools.js';
 
 export type CommandSchema = (input: unknown) => unknown;
 type Source = CommandSurfaceHost['commands'];
+type Report = (id: string, reason: string, source?: string) => void;
 
 export function isStructuralCommand(command: SurfaceCommand): command is CommandDefinition {
   return 'input' in command;
@@ -17,10 +19,11 @@ export function isStaticSource(source: Source): source is readonly SurfaceComman
 }
 
 function descriptorOf(command: CommandDefinition, schema: CommandSchema): ToolDescriptor {
-  const { id, description, input, example, readOnly, usageNotes } = command;
-  return { id, description, inputSchema: schema(input),
-    ...(example === undefined ? {} : { inputExample: example }), ...(readOnly === undefined ? {} : { readOnly }),
+  const { id, description, input, readOnly, usageNotes } = command;
+  const descriptor = { id, description, inputSchema: schema(input), ...(readOnly === undefined ? {} : { readOnly }),
     ...(usageNotes === undefined ? {} : { usageNotes }) };
+  // Read optional metadata inside core's example check, never inside schema conversion.
+  return Object.defineProperty(descriptor, 'inputExample', { get: () => command.example, enumerable: true });
 }
 
 function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
@@ -34,37 +37,74 @@ function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
     unavailableReason: `Command "${id}" is unavailable because its input schema could not be read.` });
 }
 
-function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }, enricher: ReturnType<typeof createSearchEnricher>) {
+function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }) {
   const { id, description = id, inputSchema } = descriptor;
   const keywords = isStructuralCommand(original) ? original.keywords?.join(' ') : original.metadata?.search?.keywords;
-  const metadata = keywords ? { search: { keywords } } : undefined;
+  // The empty-string defaults deliberately opt all surface rows into weighted search.
+  // Leaving both fields undefined would select legacy substring scoring.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
-    description: enricher.indexedDescription({ id, description, ...(metadata ? { metadata } : {}) }, { includeDoc2query: false }) };
+    description, keywords: keywords ?? '', usageNotes: original.usageNotes ?? '' };
 }
 
-function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSchema, report: (id: string, reason: string) => void) {
-  const byId = new Map<string, { original: SurfaceCommand; availability: ReturnType<typeof inspectCommand> }>();
-  const enricher = createSearchEnricher({ marker: '\n[search vocabulary]\n', keywords: {}, questions: {} });
+function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[]) {
+  const { search, describe } = createMemoryCatalog(rows);
+  // Blank input would return the whole memory catalog, and punctuation can match incidental separators.
+  // Neither is evidence for a command match.
+  return { describe, search: (request: Parameters<typeof search>[0], options?: Parameters<typeof search>[1]) =>
+    /[\p{L}\p{N}]/u.test(request.query) ? search(request, options) : [] };
+}
+
+type SnapshotEntries = Map<string, { original: SurfaceCommand; availability: ReturnType<typeof inspectCommand> }>;
+
+function prepareRow({ original, schema, byId, reservedId }: {
+  original: SurfaceCommand; schema: CommandSchema; byId: SnapshotEntries;
+  reservedId: string;
+}) {
+  const { id } = original;
+  if (id === reservedId) throw new SnapshotCommandError(id, 'reserved');
+  if (byId.has(id)) throw new SnapshotCommandError(id, 'duplicate');
+  try {
+    if (!isPublicCommand(original)) return [];
+    const availability = prepareCommand(original, schema);
+    byId.set(id, { original, availability });
+    if ('reason' in availability) return [];
+    return [indexedRow({ original, descriptor: availability.descriptor })];
+  } catch (cause) {
+    throw new SnapshotCommandError(id, 'prepare', { cause });
+  }
+}
+
+function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSchema, report: Report, reservedId: string, live = false) {
+  const byId: SnapshotEntries = new Map();
+  const rejected = new Map<string, UnavailableTool>();
   const rows = commands.flatMap(original => {
-    const { id } = original;
-    if (byId.has(id)) throw new SnapshotCommandError(id, 'duplicate');
-    try {
-      if (!isPublicCommand(original)) return [];
-      const availability = prepareCommand(original, schema);
-      byId.set(id, { original, availability });
-      return [indexedRow({ original, descriptor: availability.descriptor }, enricher)];
-    } catch (cause) {
-      throw new SnapshotCommandError(id, 'prepare', { cause });
+    try { return prepareRow({ original, schema, byId, reservedId }); }
+    catch (error) {
+      if (!live || !(error instanceof SnapshotCommandError)) throw error;
+      if (!rejected.has(error.commandId)) rejected.set(error.commandId, commandRejection(error, original));
+      return [];
     }
   });
-  const index = createMemoryCatalog(rows);
-  for (const [id, { availability }] of byId) if ('reason' in availability) report(id, availability.reason);
-  return { byId, index };
+  // Collect live faults in one pass for CI, but never publish a partial revision.
+  if (rejected.size) throw new RejectedRevisionError([...rejected.values()]);
+  const index = createDefaultIndex(rows);
+  const unavailable: UnavailableTool[] = [];
+  for (const [id, { original, availability }] of byId) {
+    if ('reason' in availability) {
+      const source = commandSource(original);
+      report(id, availability.reason, source);
+      unavailable.push(Object.freeze({ id, source, reason: availability.reason }));
+    } else if (availability.exampleDiagnostic !== undefined) {
+      report(id, availability.exampleDiagnostic, commandSource(original));
+    }
+  }
+  return { byId, index, unavailable: Object.freeze(unavailable) };
 }
 
-type CommandPreparationFault = 'duplicate' | 'prepare';
+type CommandPreparationFault = 'duplicate' | 'prepare' | 'reserved';
 
 function commandPreparationMessage(id: string, fault: CommandPreparationFault): string {
+  if (fault === 'reserved') return `Command ${id} is reserved for tool result paging.`;
   return fault === 'duplicate' ? `Duplicate command ${id}.` : `Could not prepare command ${id}.`;
 }
 
@@ -72,6 +112,17 @@ class SnapshotCommandError extends Error {
   constructor(readonly commandId: string, readonly fault: CommandPreparationFault, options?: ErrorOptions) {
     super(commandPreparationMessage(commandId, fault), options);
   }
+}
+
+class RejectedRevisionError extends Error {
+  constructor(readonly tools: readonly UnavailableTool[]) {
+    super('Could not prepare the command registry revision.');
+  }
+}
+
+function commandRejection(error: SnapshotCommandError, original: SurfaceCommand): UnavailableTool {
+  const source = orFallbackSync({ work: () => commandSource(original), fallback: 'registry', step: 'Read rejected command source' });
+  return Object.freeze({ id: error.commandId, source, reason: `${commandPreparationMessage(error.commandId, error.fault)} Keeping the last good commands.` });
 }
 
 function isPublicCommand(command: SurfaceCommand): boolean {
@@ -82,8 +133,8 @@ function isPublicCommand(command: SurfaceCommand): boolean {
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
 
 /** Capture one immutable index per registry revision, with no permissions cached across calls. */
-export function commandSnapshots(source: Source, schema: CommandSchema, report: (id: string, reason: string) => void) {
-  const prepare = (commands: readonly SurfaceCommand[]) => prepareSnapshot(commands, schema, report);
+export function commandSnapshots(source: Source, schema: CommandSchema, report: Report, reservedId: string) {
+  const prepare = (commands: readonly SurfaceCommand[], live?: boolean) => prepareSnapshot(commands, schema, report, reservedId, live);
   if (isStaticSource(source)) {
     const snapshot = prepare(source);
     return () => snapshot;
@@ -92,43 +143,47 @@ export function commandSnapshots(source: Source, schema: CommandSchema, report: 
 }
 
 function liveSnapshots({ source, prepare, report }: {
-  source: LiveCommands; prepare: (commands: readonly SurfaceCommand[]) => PreparedSnapshot;
-  report: (id: string, reason: string) => void;
+  source: LiveCommands; prepare: (commands: readonly SurfaceCommand[], live?: boolean) => PreparedSnapshot;
+  report: Report;
 }) {
   // Validate and index the initial revision before advertising the surface.
   const first = readRevision(source);
   let cached = prepare(first.list());
+  let latest = cached;
   let accepted = first.revision;
   let attempted = first.revision;
-  let unreadable = false;
+  let unreadable: PreparedSnapshot | undefined;
   return () => {
     const next = orFallbackSync({ work: () => readRevision(source), fallback: undefined, step: 'Read live command registry revision' });
     if (!next) {
-      if (!unreadable) report('registry', 'Could not read the command registry revision. Keeping the last good commands.');
-      unreadable = true;
-      return cached;
+      return unreadable ??= withRejections(latest, [registryRejection('read')], report);
     }
-    unreadable = false;
-    if (Object.is(next.revision, attempted)) return cached;
+    unreadable = undefined;
+    if (Object.is(next.revision, attempted)) return latest;
     attempted = next.revision;
-    if (Object.is(next.revision, accepted)) return cached;
-    const prepared = orFallbackSync({ work: () => prepare(next.list()), fallback: undefined, step: 'Prepare live command registry revision' },
-      { observe: ({ error }) => reportRejectedSnapshot(error, report) });
+    if (Object.is(next.revision, accepted)) return latest = cached;
+    const prepared = orFallbackSync({ work: () => prepare(next.list(), true), fallback: undefined, step: 'Prepare live command registry revision' },
+      { observe: ({ error }) => { latest = withRejections(cached, revisionRejections(error), report); } });
     if (prepared) {
       accepted = next.revision;
       cached = prepared;
+      latest = cached;
     }
-    return cached;
+    return latest;
   };
 }
 
-function reportRejectedSnapshot(error: unknown, report: (id: string, reason: string) => void): void {
-  if (error instanceof SnapshotCommandError) {
-    const { commandId, fault } = error;
-    report(commandId, `${commandPreparationMessage(commandId, fault)} Keeping the last good commands.`);
-  } else {
-    report('registry', 'Could not prepare the command registry revision. Keeping the last good commands.');
-  }
+function registryRejection(step: 'read' | 'prepare'): UnavailableTool {
+  return Object.freeze({ id: 'registry', source: 'registry', reason: `Could not ${step} the command registry revision. Keeping the last good commands.` });
+}
+
+function revisionRejections(error: unknown): readonly UnavailableTool[] {
+  return error instanceof RejectedRevisionError ? error.tools : [registryRejection('prepare')];
+}
+
+function withRejections(snapshot: PreparedSnapshot, rejected: readonly UnavailableTool[], report: Report): PreparedSnapshot {
+  for (const { id, source, reason } of rejected) report(id, reason, source);
+  return { ...snapshot, unavailable: Object.freeze([...snapshot.unavailable, ...rejected]) };
 }
 
 function readRevision(source: LiveCommands) {

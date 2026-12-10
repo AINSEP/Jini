@@ -15,10 +15,10 @@ export { createToolCatalogTools, searchToolsTool, describeToolTool, TOOL_CATALOG
 export { createCommandSurface, type CommandSurfaceHost } from './server/command-surface.js';
 export type { CommandSurface } from './server/command-surface.js';
 export { defineCommand } from './server/command-surface-types.js';
-export type { CommandDefinition, CommandAdmission, CommandDispatch, CommandObservation, CommandSurfaceRequest, LiveCommands } from './server/command-surface-types.js';
+export type { CommandDefinition, CommandAdmission, CommandDispatch, CommandObservation, CommandSurfaceRequest, LiveCommands, UnavailableTool } from './server/command-surface-types.js';
 export { META_TOOLS, COMMAND_SURFACE_GUIDANCE, scriptedCall } from './server/command-meta.js';
 export { CommandRefusal } from './server/command-refusal.js';
-export { createMcpHttpHandler } from './server/adapters/mcp-http-handler.js';
+export { createMcpHttpHandler, createNodeMcpHttpHandler } from './server/adapters/mcp-http-handler.js';
 export type { McpHttpCommandSurface, McpHttpHandlerOptions } from './server/adapters/mcp-http-handler.js';
 export { bindBrowserBridgeTools, type BrowserBridgeTools, type BrowserBridgeToolsInput } from './server/tools/browser-bridge-tools.js';
 export { searchComponentsTool, describeComponentTool, COMPONENT_CATALOG_TOOLS } from './server/tools/component-catalog-tools.js';

@@ -15,23 +15,25 @@
  */
 import { getDaemonJson, postDaemonJson, safeDiagnostic } from '../daemon-client.js';
 import { isNonArrayRecord, ToolInputError, type ToolDescriptor, type ToolMetadata } from '@jini-ai/core';
-import { discoveryInputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
+import { discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { META_TOOLS } from '../command-meta.js';
+import type { SurfaceCommand, UnavailableTool } from '../command-surface-types.js';
+import { inspectCommand } from '../command-validation.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
 /** Project the daemon descriptor after the handler has checked its shape and identity.
  * Unknown risk remains unclassified and therefore cannot claim a read-only annotation.
  * @complexity O(1); no effects. The schema is checked by the publication boundary.
  */
-function describedDescriptor({ id, data }: { id: string; data: Record<string, unknown> }): ToolDescriptor {
-  const example = { value: data.inputExample };
+function describedDescriptor({ id, data }: { id: string; data: Record<string, unknown> }): ToolDescriptor & { readonly source?: string } {
   return {
     id,
     ...(typeof data.description === 'string' ? { description: data.description } : {}),
+    ...(typeof data.source === 'string' ? { source: data.source } : {}),
     ...(typeof data.readOnly === 'boolean' ? { readOnly: data.readOnly } : {}),
     ...(data.inputSchema === undefined ? {} : { inputSchema: data.inputSchema }),
-    ...(isNonArrayRecord(example) ? { inputExample: example.value as NonNullable<ToolDescriptor['inputExample']> } : {}),
+    ...(data.inputExample === undefined ? {} : { inputExample: data.inputExample as NonNullable<ToolDescriptor['inputExample']> }),
     ...(typeof data.usageNotes === 'string' ? { usageNotes: data.usageNotes } : {}),
     ...(typeof data.unavailableReason === 'string' ? { unavailableReason: data.unavailableReason } : {}),
   };
@@ -131,18 +133,19 @@ function explainsSearchHit({ hit, terms }: { hit: ToolCatalogHit; terms: readonl
   return terms.length > 0 && terms.every(term => text.includes(term));
 }
 
-function searchResult({ query, hits }: { query: string; hits: readonly ToolCatalogHit[] }): readonly ToolCatalogHit[] | CallToolResult {
+function searchResult({ query, hits, previews }: { query: string; hits: readonly ToolCatalogHit[]; previews: readonly ToolCatalogHit[] }): readonly ToolCatalogHit[] | CallToolResult {
   const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  if (hits.some(hit => explainsSearchHit({ hit, terms }))) return hits;
-  const guidance = { matched: false, nearest: hits.slice(0, 3).map(({ id }) => ({ id })), hint: NO_MATCH_HINT };
+  // Truncation is presentation only: a weak hit may still match text beyond its preview.
+  if (hits.some(hit => explainsSearchHit({ hit, terms }))) return previews;
+  const guidance = { matched: false, nearest: previews.slice(0, 3).map(({ id }) => ({ id })), hint: NO_MATCH_HINT };
   // Keep the legacy hits array as the first content block. The extra text also reaches clients
   // that only show the model MCP content, while structuredContent gives hosts a typed signal.
-  return { content: [{ type: 'text', text: JSON.stringify(hits) }, { type: 'text', text: JSON.stringify(guidance) }],
+  return { content: [{ type: 'text', text: JSON.stringify(previews) }, { type: 'text', text: JSON.stringify(guidance) }],
     structuredContent: guidance };
 }
 
 function searchDescription(instruction: string): string {
-  return `Search the durable tool catalog. Ranked hits include inputSignature, not full schemas. Supply all required arguments on the first call. If the signature is unclear, call describe_tool ${instruction}. If matched is false, the nearest ids are alternatives, not matches. Follow the stop hint. Otherwise, if nothing fits, try a higher limit or different phrasing.`;
+  return `Search the durable tool catalog. Ranked hits include short descriptions and inputSignature, not full schemas. Supply all required arguments on the first call. For full details or an unclear signature, call describe_tool ${instruction}. If matched is false, the nearest ids are alternatives, not matches. Follow the stop hint. Otherwise, if nothing fits, try a higher limit or different phrasing.`;
 }
 
 /** `search_tools` -> `GET /api/tools/search` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogSearchRoute`). */
@@ -214,7 +217,7 @@ const daemonSearchTool: McpToolDef = {
     const params = new URLSearchParams({ q: query });
     if (typeof args.limit === 'number') params.set('limit', String(args.limit));
     const data = await getDaemonJson<ToolCatalogSearchResponse>({ baseUrl: ctx.baseUrl, route: `/api/tools/search?${params.toString()}` }, daemonCallOptions({ ctx }));
-    return searchResult({ query, hits: data.hits.map(hit => projectCatalogHit({ hit })) });
+    return searchResult({ query, hits: data.hits, previews: data.hits.map(hit => projectCatalogHit({ hit })) });
   },
 };
 
@@ -245,6 +248,33 @@ function describeDescription(fallback = ''): string {
 /** Retain an owner-visible reason without exposing a rejected schema or example. */
 export function unavailableCommandDescription({ id, reason, ctx }: { id: string; reason: string; ctx: McpToolContext }) {
   return { id, callAs: 'none', unavailableReason: safeDiagnostic({ text: reason }, daemonCallOptions({ ctx })) };
+}
+
+export function commandSource(command: SurfaceCommand): string {
+  if ('input' in command) return 'local';
+  if ('source' in command && typeof command.source === 'string') return command.source;
+  return command.metadata?.mcpSource?.id ?? 'registry';
+}
+
+export function unavailableCommandLogText({ id, source, reason }: UnavailableTool): string {
+  return `${reason.includes(id) ? reason : `Command ${id}. ${reason}`} Source: ${source}.`;
+}
+
+function describeFields(data: Record<string, unknown>, callable: boolean) {
+  const { inputSignature: _preview, ...descriptor } = data;
+  const signature = callable ? inputSignature({ inputSchema: descriptor.inputSchema }) : undefined;
+  return signature === undefined || signature.includes(META_TOOLS.describe)
+    ? descriptor
+    : { ...descriptor, inputSignature: signature };
+}
+
+function describeCallableFields({ data, descriptor, ctx }: { data: Record<string, unknown>; descriptor: ToolDescriptor; ctx: McpToolContext }) {
+  const { inputExample: _discarded, ...fields } = data;
+  const inspection = inspectCommand(descriptor, { generateExample: false });
+  if ('reason' in inspection) return describeFields(fields, true);
+  if (inspection.exampleDiagnostic !== undefined) ctx.reportIgnoredExample?.({ descriptor, reason: inspection.exampleDiagnostic });
+  const { inputSchema, inputExample } = inspection.descriptor;
+  return describeFields({ ...fields, inputSchema, ...(inputExample === undefined ? {} : { inputExample }) }, true);
 }
 
 /** `describe_tool` -> `GET /api/tools/:id` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogDescribeRoute`). */
@@ -279,7 +309,9 @@ const daemonDescribeTool: McpToolDef = {
       await ctx.publishTool?.({ descriptor });
       return unavailableCommandDescription({ id, reason: descriptor.unavailableReason, ctx });
     }
-    return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx, mode })) };
+    const instructions = await callInstructions({ descriptor, ctx, mode });
+    const fields = mode === 'none' ? describeFields(checked, false) : describeCallableFields({ data: checked, descriptor, ctx });
+    return { ...fields, ...instructions };
   },
 };
 
@@ -299,7 +331,7 @@ function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; op
       const query = requireString({ value: args.query, name: 'query' });
       const hits = await binding.search({ query }, typeof args.limit === 'number' ? { limit: args.limit } : {});
       if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'The caller has no available tool catalog.' });
-      return searchResult({ query, hits: await Promise.all(hits.map(async hit => projectCatalogHit({ hit,
+      return searchResult({ query, hits, previews: await Promise.all(hits.map(async hit => projectCatalogHit({ hit,
         inputSchema: hit.inputSchema ?? (boundedSignature(hit) === undefined ? (await binding.describe({ id: hit.id }))?.inputSchema : undefined),
       }))) });
     },
@@ -309,17 +341,32 @@ function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; op
 /** Search previews stay schema-free even if a host store retains schemas on each hit. */
 function boundedSignature({ inputSignature, signature }: ToolCatalogHit): string | undefined {
   const value = inputSignature ?? signature;
-  return typeof value === 'string' && value.length && Buffer.byteLength(value, 'utf8') <= MAX_SIGNATURE_BYTES ? value : undefined;
+  return isBoundedSignature(value) ? value : undefined;
+}
+
+function isBoundedSignature(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && Buffer.byteLength(value, 'utf8') <= MAX_SIGNATURE_BYTES;
+}
+
+// Reuse the signature's preview allowance. Paging measures characters, not UTF-8 bytes.
+const MAX_DESCRIPTION_CHARS = MAX_SIGNATURE_BYTES;
+
+function descriptionPreview(description: string): string {
+  if (description.length <= MAX_DESCRIPTION_CHARS) return description;
+  const prefix = description.slice(0, MAX_DESCRIPTION_CHARS - 1);
+  const firstSentence = prefix.match(/^.*?[.!?](?=\s)/s)?.[0];
+  // A hard cut can leave half of a supplementary Unicode character at the end.
+  return firstSentence ?? `${prefix.replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…`;
 }
 
 function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSchema?: unknown }): ToolCatalogHit {
   const { id, description, source, score, readOnly, sideEffects, signature, metadata } = hit;
   return {
-    id, description, source, score,
+    id, description: descriptionPreview(description), source, score,
     inputSignature: boundedSignature(hit) ?? discoveryInputSignature({ inputSchema: inputSchema ?? hit.inputSchema }),
     ...(readOnly === undefined ? {} : { readOnly }),
     ...(sideEffects === undefined ? {} : { sideEffects }),
-    ...(signature === undefined ? {} : { signature }),
+    ...(isBoundedSignature(signature) ? { signature } : {}),
     ...(metadata === undefined ? {} : { metadata }),
   };
 }
@@ -333,10 +380,11 @@ function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; 
       const data = await bindingFor(ctx).describe({ id });
       if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' is unavailable for this caller` });
       if (data.unavailableReason !== undefined) return unavailableCommandDescription({ id, reason: data.unavailableReason, ctx });
-      if (data.inputSchema == null) return { ...data, callAs: 'none' };
+      if (data.inputSchema == null) return { ...describeFields(data, false), callAs: 'none' };
       const { sideEffects, ...descriptor } = data;
       const effect = sideEffects === undefined || sideEffects === 'unknown' ? {} : { sideEffects };
-      return { ...data, callAs: 'gateway', call: options.executeInstruction({ descriptor: { ...descriptor, ...effect } }) };
+      return { ...describeFields(data, true),
+        callAs: 'gateway', call: options.executeInstruction({ descriptor: { ...descriptor, ...effect } }) };
     },
   };
 }

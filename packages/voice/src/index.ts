@@ -17,6 +17,7 @@ export {
   type PushToTalkStatus,
 } from "./core/push-to-talk-state.js";
 export { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "./core/space-hold-config.js";
+export { voiceCaptureFailureCopy } from "./core/voice-capture-failures.js";
 export {
   resolveSpaceHoldKeyDown,
   resolveSpaceHoldKeyUp,

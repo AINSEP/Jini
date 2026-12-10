@@ -22,6 +22,9 @@ importers:
 
   .:
     devDependencies:
+      '@cfworker/json-schema':
+        specifier: ^4.1.1
+        version: 4.1.1
       '@changesets/cli':
         specifier: ^2.31.1
         version: 2.31.1(@types/node@24.13.3)
@@ -1588,7 +1591,7 @@ importers:
         specifier: workspace:^
         version: link:../cookie-consent
       '@jini-ai/core':
-        specifier: ^0.7.11
+        specifier: ^0.7.12
         version: link:../core
       '@jini-ai/diagnostics':
         specifier: workspace:^
@@ -1600,7 +1603,7 @@ importers:
         specifier: workspace:^
         version: link:../plugins
       '@jini-ai/protocol':
-        specifier: ^0.7.11
+        specifier: ^0.7.12
         version: link:../protocol
       '@jini-ai/ui':
         specifier: workspace:^

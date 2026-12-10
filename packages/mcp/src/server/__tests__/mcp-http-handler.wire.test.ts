@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createServer, IncomingMessage, ServerResponse } from 'node:http';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { Socket } from 'node:net';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
-import { createMcpHttpHandler, type McpHttpHandlerOptions } from '../../index.js';
+import { createCommandSurface, createMcpHttpHandler, createNodeMcpHttpHandler, META_TOOLS, type McpHttpHandlerOptions } from '../../index.js';
 
 const ENDPOINT = 'https://fixture.test/mcp';
 const PROTOCOL_VERSION = '2025-11-25';
@@ -174,4 +177,186 @@ describe('Fetch MCP HTTP command handler', () => {
     expect(resolveContext).toHaveBeenCalledTimes(1);
     expect(call).not.toHaveBeenCalled();
   });
+});
+
+it('mounts the Fetch handler on a native Node server and forwards request and response data', async () => {
+  const { handler, call } = fixture();
+  const server = createServer(createNodeMcpHttpHandler(handler));
+  server.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    if (address === null || typeof address === 'string') throw new Error('Expected a TCP listener');
+    const url = `http://127.0.0.1:${address.port}/mcp`;
+    const send = async (request: Request) => fetch(url, { method: request.method, headers: request.headers, body: await request.text() });
+    const denied = await send(post('{}'));
+    expect([denied.status, denied.headers.get('www-authenticate'), await denied.text()])
+      .toEqual([401, 'Bearer', 'Authenticate first.']);
+    const response = await send(rpc({ method: 'tools/call', id: 7, params: {
+      name: 'records.open', arguments: { id: 'record-1' },
+    } }, { 'x-fixture-principal': 'alice' }));
+    expect([response.status, response.headers.get('cache-control'), await response.json()]).toEqual([
+      200, 'no-store', { jsonrpc: '2.0', id: 7, result: { content: [{ type: 'text', text: 'record opened' }] } },
+    ]);
+    expect(call).toHaveBeenCalledExactlyOnceWith(
+      { name: 'records.open', input: { id: 'record-1' }, signal: expect.any(AbortSignal) },
+      { context: { principal: 'alice', ownerOnly: 'credential-for-alice' } },
+    );
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+it('bridges a native Node request and preserves the response headers without owning a listener', async () => {
+  const req = new IncomingMessage(new Socket());
+  req.method = 'POST';
+  req.url = '/api/mcp?workspace=sample';
+  req.headers = { host: 'fixture.test', 'content-type': 'application/json' };
+  req.push(Buffer.from('{"jsonrpc":"2.0"}'));
+  req.push(null);
+  const res = new ServerResponse(req);
+  const handle = vi.fn(async (request: Request) => {
+    expect([request.method, request.url, request.headers.get('content-type'), await request.json()])
+      .toEqual(['POST', 'http://fixture.test/api/mcp?workspace=sample', 'application/json', { jsonrpc: '2.0' }]);
+    const headers = new Headers();
+    headers.append('Set-Cookie', 'first=1');
+    headers.append('Set-Cookie', 'second=2');
+    return new Response(null, { status: 204, headers });
+  });
+  await createNodeMcpHttpHandler(handle)(req, res);
+  expect(handle).toHaveBeenCalledTimes(1);
+  expect(res.statusCode).toBe(204);
+  expect(res.getHeader('set-cookie')).toEqual(['first=1', 'second=2']);
+  expect(res.writableEnded).toBe(true);
+});
+
+it('reports a native Node listener failure and returns a safe 500 with the same reference', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const server = createServer(createNodeMcpHttpHandler(() => { throw new Error('private Node handler diagnostics'); }));
+  server.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    if (address === null || typeof address === 'string') throw new Error('Expected a TCP listener');
+    const response = await fetch(`http://127.0.0.1:${address.port}/mcp`);
+    const message = await response.text();
+    const reference = message.match(/ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}/u)?.[0];
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(reference).toEqual(expect.any(String));
+    expect(message).toBe(`The tool server could not handle this connection. (error ${reference})`);
+    expect(warn.mock.calls).toEqual([[`[mcp] Handle MCP Node HTTP connection (error ${reference})`]]);
+  } finally {
+    warn.mockRestore();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+it('records native Node failures through the supplied reporter', async () => {
+  const req = new IncomingMessage(new Socket());
+  const res = new ServerResponse(req);
+  const end = vi.spyOn(res, 'end');
+  const error = new Error('private Node handler diagnostics');
+  const errorId = 'ERR-0011-2233-4455-6677';
+  const record = vi.fn((_incident: { error: unknown; step: string; operation: string }) => ({ errorId }));
+  const listener = createNodeMcpHttpHandler(() => { throw error; }, { reporter: { record } });
+  await listener(req, res);
+  expect(record).toHaveBeenCalledTimes(1);
+  expect(record.mock.calls[0]?.[0]).toEqual({
+    error, step: 'Handle MCP Node HTTP connection', operation: 'mcp.http.node',
+  });
+  expect(res.statusCode).toBe(500);
+  expect(end).toHaveBeenCalledExactlyOnceWith(`The tool server could not handle this connection. (error ${errorId})`);
+});
+
+it('does not record or log an actual client abort after the response is destroyed', async () => {
+  const req = new IncomingMessage(new Socket());
+  const res = new ServerResponse(req);
+  const handler = vi.fn((request: Request) => {
+    res.destroy();
+    res.emit('close');
+    request.signal.throwIfAborted();
+    return new Response();
+  });
+  const record = vi.fn(() => ({ errorId: 'ERR-0011-2233-4455-6677' }));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    await createNodeMcpHttpHandler(handler, { reporter: { record } })(req, res);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(res.destroyed).toBe(true);
+    expect(res.headersSent).toBe(false);
+    expect(record).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('records a real handler error raised after a client disconnect without writing to the response', async () => {
+  const req = new IncomingMessage(new Socket());
+  const res = new ServerResponse(req);
+  const end = vi.spyOn(res, 'end');
+  const error = new Error('private handler bug');
+  const record = vi.fn(() => ({ errorId: 'ERR-0011-2233-4455-6677' }));
+  const listener = createNodeMcpHttpHandler(async request => {
+    await new Promise<void>(resolve => request.signal.addEventListener('abort', () => resolve(), { once: true }));
+    throw error;
+  }, { reporter: { record } });
+  const handling = listener(req, res);
+  res.destroy();
+  res.emit('close');
+  await handling;
+  expect(record).toHaveBeenCalledExactlyOnceWith({
+    error, step: 'Handle MCP Node HTTP connection', operation: 'mcp.http.node',
+  });
+  expect(res.headersSent).toBe(false);
+  expect(end).not.toHaveBeenCalled();
+});
+
+it('pages a large reply through the same four tools, only for its authenticated caller and run', async () => {
+  const payload = 'x'.repeat(64 * 1024);
+  const dispatch = vi.fn(() => payload);
+  const surface = createCommandSurface({
+    commands: [{ id: 'records.large', description: 'Read a large record.', input: { type: 'object' }, readOnly: true }],
+    dispatch, resultScope: (context: Context & { runId: string }) => JSON.stringify([context.principal, context.runId]),
+  });
+  const handler = createMcpHttpHandler(surface, { resolveContext: request => {
+    const principal = request.headers.get('x-fixture-principal');
+    return principal === null ? new Response(null, { status: 401 })
+      : { principal, ownerOnly: 'fixture', runId: request.headers.get('x-fixture-run') ?? 'first' };
+  } });
+  const send = (method: string, params: Record<string, unknown>, principal: string, runId = 'first') =>
+    handler(rpc({ method, id: 1, params }, { 'x-fixture-principal': principal, 'x-fixture-run': runId }));
+  const listed = await (await send('tools/list', {}, 'alice')).json();
+  expect(listed.result.tools.map(({ name }: { name: string }) => name)).toEqual(Object.values(META_TOOLS));
+  const read = async (toolId: string, input: Record<string, unknown>, principal = 'alice', runId = 'first') => {
+    const response = await send('tools/call', { name: META_TOOLS.executeReadonly, arguments: { toolId, input } }, principal, runId);
+    return (await response.json()).result;
+  };
+  const large = await read('records.large', {});
+  const pointer = large.content[0].text.match(/"resultId":"([^"]+)"/u);
+  expect(large.content[0].text.length).toBeLessThan(1_000);
+  expect(pointer?.[1]).toBeDefined();
+  const resultId = pointer![1];
+  expect(await read('read_tool_result', { resultId }, 'bob')).toMatchObject({ isError: true });
+  expect(await read('read_tool_result', { resultId }, 'alice', 'second')).toMatchObject({ isError: true });
+  const denied = await handler(rpc({ method: 'tools/call', id: 2, params: {
+    name: META_TOOLS.executeReadonly, arguments: { toolId: 'read_tool_result', input: { resultId } },
+  } }));
+  expect(denied.status).toBe(401);
+  let reconstructed = '';
+  let nextOffset: number | null = 0;
+  while (nextOffset !== null && reconstructed.length <= payload.length) {
+    const page = await read('read_tool_result', { resultId, offset: nextOffset, limit: 8000 });
+    const text: string = page.content[0].text;
+    const newline = text.indexOf('\n');
+    const cursor = JSON.parse(text.slice(0, newline));
+    expect(cursor).toMatchObject({ resultId, offset: nextOffset, totalChars: payload.length });
+    expect(cursor.nextOffset === null || cursor.nextOffset > nextOffset).toBe(true);
+    nextOffset = cursor.nextOffset;
+    reconstructed += text.slice(newline + 1);
+  }
+  expect(reconstructed).toBe(payload);
+  expect(nextOffset).toBeNull();
+  expect(dispatch).toHaveBeenCalledTimes(1);
 });

@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/file-processor",
-  "version": "0.7.11",
+  "version": "0.7.12",
   "description": "Guarded file and conversation attachment reading with opt-in document extractors and exporters.",
   "license": "Apache-2.0",
   "repository": {

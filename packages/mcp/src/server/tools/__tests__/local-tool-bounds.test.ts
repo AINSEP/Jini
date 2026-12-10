@@ -37,9 +37,12 @@ describe('MCP-local tools opt in to clamp: out-of-range page controls are repair
 
   it.each([['limit', 26], ['max_results', 26], ['limit', '26'], ['max_results', '26']])('search_tools %s %j runs with 25 and says so once', async (key, value) => {
     const result = await call({ tool: searchToolsTool, args: { query: 'q', [key]: value } });
+    const note = 'limit was lowered to its maximum, 25';
     expect(result.isError).toBeUndefined();
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://daemon.example/api/tools/search?q=q&limit=25');
-    expect(JSON.stringify(result).match(/limit was lowered to its maximum, 25/g)).toHaveLength(1);
+    expect(result.content.filter(block => block.type === 'text' && block.text.startsWith('normalized:')))
+      .toEqual([{ type: 'text', text: `normalized: ${note}` }]);
+    expect(result._meta).toEqual({ 'jini/normalizationNotes': [note] });
   });
 
   it.each([['limit', 0], ['max_results', 0]])('search_tools %s %j is raised to 1 with the note', async (key, value) => {

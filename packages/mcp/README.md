@@ -98,34 +98,56 @@ need only the bound tool definitions. For BYOK or a provider loop, pass `surface
 `surface.executeTool({ name, input }, { context })` with the caller from your app. The Fetch mount
 handles stateless Streamable HTTP per POST and does not authenticate users. Its `resolveContext`
 may return an app-generated `Response` to deny or challenge the request before MCP runs.
+For a native Node HTTP mount, use `createServer(createNodeMcpHttpHandler(handler))` with the Fetch handler.
+Routing and authentication must not trust the host portion of `request.url` in the Node adapter because it comes from the client's `Host` header.
+
+Oversized delegated text and structured results are saved within a `stdioFor` binding, or when
+the host provides `resultScope(context)` with a stable key for the authenticated caller and run.
+Use that key to read pages across requests, including when calling `toolsFor` per request.
+Without a paging scope, results stay inline. Follow the returned result ID with
+`execute_readonly_delegated_tool`, setting `toolId` to `read_tool_result`, until `nextOffset` is null.
+`read_tool_result` is always reserved and cannot be registered as a host command.
+Pages are private to their scope. The cache evicts the least recently used scope when it fills.
 
 Build the surface once. For live commands pass `{ revision: () => revision, list: () => commands }`
 or `() => ({ revision, commands })`. Increment or replace the revision after registration changes.
-Jini compiles the schemas and builds the memory index once per revision, not per call. It evaluates
+Jini caches the compiled schemas and memory index by revision, not per call. It evaluates
 `admit` with the out-of-band context so hidden commands are absent from search and indistinguishable
 from unknown commands in describe and execute. `admit` checks command-level visibility. Keep
 input-dependent authorization inside `dispatch`, where the input has already been validated.
-If a later revision cannot be indexed, Jini logs the reason once and serves the last good snapshot.
+To accept legacy host arguments, pass an effect-free `normalizeInput` to run after admission and
+before Jini validates the published schema.
+If a later revision cannot be indexed, Jini logs each rejection once and serves the last good snapshot.
 
 Declared `keywords` are indexed but never shown to the model. The default catalog is in-memory
 JavaScript. An app may supply `catalog` for ranking with its existing SQLite FTS5 index. Jini still
 filters results by admission and projects only the matching registered command fields. It reads
 ranked pages until it has enough visible results, without admitting commands beyond that point.
 
-An authored `example` wins and must validate. Jini can generate and label ordinary required fields,
-but does not invent values for required money, URL, identifier, or contact fields. Supply an authored example
-when schema declarations are insufficient. An invalid or missing example makes only that command
-unavailable, with a reason in describe and execute. Pass `usageNotes` when an example uses a
-placeholder that must be replaced with a real workspace value.
+An authored `example` is shown only if it validates. Jini can generate examples for ordinary required
+fields, but never invents money, URLs, identifiers, or contact information. When no valid example is
+available, the command stays callable and `describe_tool` shows its schema and a short argument
+signature when one fits.
+For direct and delegated MCP tools, `tools/list` omits top-level schema `examples`. The first schema
+example, when valid, can appear separately as `inputExample` in `describe_tool`.
+An invalid example is dropped. Jini logs `<id>: input example ignored — <reason>` to the host,
+without putting it in `surface.listUnavailableTools()`. Apps can assert that list is empty at
+startup or in CI. It returns `{ id, source, reason }` records for unavailable commands in the
+active snapshot and commands that caused the current live revision to be rejected, without
+caller admission checks.
+If the registry cannot be read or fails before a tool can be identified, the diagnostic uses
+`registry` as its ID. Pass `usageNotes` when an example value must be replaced with one from the workspace.
 
 A correct first execute does not require describe. Invalid nested input returns
-`invalid_command_arguments` with the schema, example, and JSON Pointer field fixes. The outer
+`invalid_command_arguments` with plain-language field fixes, the schema, and an example if available. The outer
 wrapper is checked separately as `invalid_envelope`. The read-only gateway refuses writes before
 dispatch. Throw `new CommandRefusal({ code, message, userAction })` to refuse deliberately. The message
 and optional action should be safe for the model and tell the user what to do. Returning plain
 `{ ok: false }` remains ordinary data. Mixed-success batches are reported as errors with the
 item evidence intact. `observe({ call, result, ok, durationMs })` also sees invalid calls, refusals,
 and unknown names. It runs without delaying results. Observer failures are logged separately.
+Both `observe` and `observeCall` see the unrendered result before Jini adds repair notes at the wire edge.
+Use `handleToolCall(..., { renderNotes: false })` only if the result passes through a Jini edge before serialization, since JSON drops the private notes.
 
 Use `META_TOOLS` for the four canonical names, `COMMAND_SURFACE_GUIDANCE` for model instructions,
 and `scriptedCall(commandId, input)` for scripted tests. The `@jini-ai/mcp/testing` entry's
@@ -134,6 +156,8 @@ to assert it exposes exactly the four canonical tools. A mount factory receives 
 wire its host to run the full behavior and dispatch-count assertions. For a pre-mounted surface,
 build one fixture with `createCommandSurfaceFixture({ context })`, mount with `fixture.host`, and
 pass `{ fixture }` as the second argument to run those same assertions.
+
+Use `scoreCommandSearch({ cases, search })` from the same entry to measure top-1, top-3 and top-5 counts and inspect per-phrase ranks. Adapt explicit no-matches to `[]` and let transport errors reject.
 
 #### Migrating from 0.7.9
 
@@ -153,15 +177,15 @@ pass `{ fixture }` as the second argument to run those same assertions.
 - **Schema-less registrations are now zero-argument commands on model gateways.** In 0.7.9,
   schema-less tools accepted any arguments. Model gateways now use `EMPTY_COMMAND_INPUT_SCHEMA`
   (`additionalProperties: false`) for registrations without an `inputSchema` and reject any supplied
-  field with `invalid_command_arguments`. To accept arguments, declare an `inputSchema` and provide
-  an authored `inputExample` when arguments include IDs, URLs, money, or contact information.
+  field with `invalid_command_arguments`. To accept arguments, declare an `inputSchema`. An authored
+  `inputExample` can illustrate IDs, URLs, money, or contact information, but is optional.
 - **Terminal and database tools are host-only by default.** `terminal.create` and `daemon.db.*` do not
   appear in model catalogs unless the host explicitly binds them with `exposeToModel: true` and
   supplies the appropriate command policy.
 - **Example generation has one policy.** `inspectCommand` accepts `{ generateExample?: boolean }`
   from `@jini-ai/core/tool-command-validation`. Remove any `generationPolicy` option from pre-release
-  integrations. Register authored examples for fields that Jini will not synthesize. Registrations
-  marked unavailable no longer reach automatic model-facing publication.
+  integrations. Register authored examples if useful for fields that Jini will not synthesize.
+  Registrations marked unavailable no longer reach automatic model-facing publication.
 - **Imports.** Move `createSearchEnricher` from `@jini-ai/registry/tool-catalog-builder` to
   `@jini-ai/core/tool-catalog-memory`. `createMcpHttpHandler` stays at `@jini-ai/mcp` alongside the
   command surface. Import the Zod variant from `@jini-ai/mcp/zod` and conformance helpers from

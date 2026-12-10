@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolExecutionContext } from '@jini-ai/core';
+import { expectAuthoredExamples } from '../../../../../../scripts/testing/authored-examples.mjs';
 import type { ChatHistoryStore, ChatHistoryReader } from '../../ports.js';
 import { assistantHistoryDerivedRisk, buildAssistantHistoryRegistrations, HISTORY_TOTAL_CHAR_CAP, HISTORY_MESSAGE_CHAR_CAP } from '../history-tools.js';
 
@@ -317,4 +318,9 @@ it('refuses an overfull host page when trimming cannot decrease the requested li
     name: 'ToolInputError', message: 'Chat list exceeds its response size limit.',
   });
   expect(requests).toEqual([[{}, { limit: 1 }]]);
+});
+
+it('publishes a schema-valid chat-history read example', () => {
+  const { tools } = harness({});
+  expectAuthoredExamples(tools.map(({ descriptor }) => descriptor), ['assistant_chat_read']);
 });

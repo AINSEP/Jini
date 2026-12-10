@@ -9,13 +9,14 @@ type Entry = NonNullable<ReturnType<PreparedSnapshot['byId']['get']>>;
 
 export const UNAVAILABLE_COMMAND = 'This command is unavailable for this caller.';
 
-const DISCOVERY_FIELDS = ['description', 'readOnly', 'inputSchema', 'inputExample', 'usageNotes', 'unavailableReason'] as const;
+const DISCOVERY_FIELDS = ['description', 'readOnly', 'inputSchema', 'usageNotes', 'unavailableReason'] as const;
 
-function publicDescriptor(descriptor: ToolCatalogDescriptor): ToolDescriptor {
+function publicDescriptor(descriptor: ToolCatalogDescriptor, { checkedExample = false } = {}): ToolDescriptor {
   const fields = DISCOVERY_FIELDS.flatMap(key => descriptor[key] === undefined ? [] : [[key, descriptor[key]]]);
   const { sideEffects } = descriptor;
   const effect = sideEffects === undefined || sideEffects === 'unknown' ? {} : { sideEffects };
-  return { ...Object.fromEntries(fields), id: descriptor.id, ...effect };
+  const inputExample = checkedExample ? descriptor.inputExample : undefined;
+  return { ...Object.fromEntries(fields), id: descriptor.id, ...effect, ...(inputExample === undefined ? {} : { inputExample }) };
 }
 
 export function createCommandScope<Ctx>({ snapshot, host, context, signal, legacy }: {
@@ -38,10 +39,12 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
   async function describe({ id }: { id: string }): Promise<ToolDescriptor | null> {
     const entry = await allowed(id);
     if (!entry) return null;
-    const descriptor = publicDescriptor(entry.availability.descriptor);
+    const descriptor = publicDescriptor(entry.availability.descriptor, { checkedExample: true });
     if (!legacy || !host.catalog) return descriptor;
     const bound = await host.catalog.describe({ id });
     if (bound?.id !== id) return null;
+    // Ranking adapters do not author the command contract. In particular, absence of a checked
+    // example must not expose a conflicting or unvalidated catalog example.
     return { ...publicDescriptor(bound), ...descriptor, ...(bound.readOnly === false ? { readOnly: false } : {}) };
   }
   async function search({ query }: { query: string }, { limit = 10 } = {}): Promise<Hits> {
@@ -50,7 +53,7 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
     return collectRankedHits({ catalog: host.catalog ?? snapshot.index, query, limit, project: async ({ id, score, source }) => {
       const entry = await allowed(id);
       const indexed = snapshot.index.describe({ id });
-      if (!entry || !indexed) return undefined;
+      if (!entry || 'reason' in entry.availability || !indexed) return undefined;
       const { description = id, readOnly } = entry.availability.descriptor;
       return { id, description, score, source, inputSignature: indexed.inputSignature,
         ...(readOnly === undefined ? {} : { readOnly }) };

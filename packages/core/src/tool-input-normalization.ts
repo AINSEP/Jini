@@ -270,13 +270,3 @@ async function normalizeWithinGate(
   const clamped = clampDeclaredBounds({ input: final, inputSchema: schema });
   return { input: clamped.input, notes: [...notes, ...clamped.notes] };
 }
-
-/** Keep result shapes intact and make rewrite notes visible in plain and MCP tool results. */
-export function withNormalizationNotes({ output, notes }: { output: unknown; notes: readonly string[] }, _options: Record<string, never> = {}): unknown {
-  if (!notes.length) return output;
-  const text = `normalized: ${notes.join('; ')}`;
-  if (typeof output === 'string') return `${output}\n${text}`;
-  if (object(output)) return { ...output, normalizationNotes: notes,
-    ...(Array.isArray(output.content) ? { content: [...output.content, { type: 'text', text }] } : {}) };
-  return { result: output, normalizationNotes: notes };
-}

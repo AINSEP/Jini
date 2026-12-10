@@ -16,7 +16,7 @@
 import { Validator, type Schema } from '@cfworker/json-schema';
 import { requireInputRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { createCommandValidation, type ToolSchemaValidator } from '@jini-ai/core/tool-command-validation';
+import { createCommandValidation, ignoredInputExample, type ToolSchemaValidator } from '@jini-ai/core/tool-command-validation';
 import { openCapabilitySession, openCredentialScan, REVOKED_MESSAGE, runInCapabilitySession, type AgentPluginCredentialScan, type AgentPluginToolCapabilitiesPort,
   type IssuedTokenMemories, type IssuedTokenMemory } from './capabilities.js';
 import type { LoadedAgentPluginTool } from './definition.js';
@@ -72,6 +72,7 @@ export interface AgentPluginToolProjectionPorts {
 interface AdmittedToolInput {
   readonly inputSchema: AgentPluginContractTool['inputSchema'];
   readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
+  readonly exampleIssue?: string;
   readonly validator: ToolSchemaValidator;
 }
 const { inspectAuthoredToolInput } = createCommandValidation(schema => new Validator(schema as Schema, '2020-12', false));
@@ -124,8 +125,12 @@ function admitAll(loaded: readonly LoadedAgentPluginTool[], refusals: string[], 
   const admitted: AdmittedTool[] = [];
   for (const entry of loaded) {
     const result = admitOne(entry, toolIdFor);
-    if (typeof result === 'string') refusals.push(`agent tool '${entry.descriptor.name}' from '${entry.pluginId}' was not loaded: ${result}`);
-    else admitted.push(result);
+    if (typeof result === 'string') {
+      refusals.push(`agent tool '${entry.descriptor.name}' from '${entry.pluginId}' was not loaded: ${result}`);
+      continue;
+    }
+    admitted.push(result);
+    if (result.exampleIssue !== undefined) refusals.push(ignoredInputExample({ id: result.toolId, reason: result.exampleIssue }));
   }
   const claimants = new Map<string, Set<string>>();
   for (const tool of admitted) claimants.set(tool.toolId, (claimants.get(tool.toolId) ?? new Set()).add(tool.loaded.pluginId));
@@ -166,7 +171,12 @@ function sameTools(previous: ProjectedPlugin | undefined, next: readonly Admitte
   if (!previous || previous.tools.length !== next.length || previous.additional.length !== additional.length
     || !previous.additional.every((tool, index) => tool === additional[index])) return false;
   return previous.tools.every((tool, index) => tool.loaded.module === next[index]!.loaded.module
-    && JSON.stringify(tool.loaded.descriptor) === JSON.stringify(next[index]!.loaded.descriptor));
+    && projectedDeclaration(tool) === projectedDeclaration(next[index]!));
+}
+
+function projectedDeclaration(tool: AdmittedTool): string {
+  // Compare checked schemas, so a discarded example cannot throw or force a generation replacement.
+  return JSON.stringify({ ...tool.loaded.descriptor, inputSchema: tool.inputSchema });
 }
 
 /**

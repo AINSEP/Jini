@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "8ef891aad093",
+      "reason": "Valid top-level examples now belong in tools/list as well as command discovery. The replacement comment explains why only schema compilation excludes all examples."
+    },
+    {
+      "id": "ebc7fec0a3a5",
+      "reason": "The manifest schema check no longer returns only a reason or undefined. It returns the schema with any oversized example omitted, and the caller no longer copies the raw schema."
+    },
+    {
       "id": "fd3cc6d419db",
       "reason": "ActionFailureReporter no longer accepts a tracker. The replacement comment documents the current record and describe capabilities."
     },
@@ -2056,6 +2064,46 @@
     {
       "id": "a63616387a70",
       "reason": "The old Space-hold comment treated pre-existing whitespace as an empty draft. Only an empty draft now arms the hold, which tolerates the space inserted by its own keydown."
+    },
+    {
+      "id": "044cce038906",
+      "reason": "0.7.12 page-store redesign: createToolResultPages has new options, so the old @param/@returns/@complexity tags are obsolete. The why sentences (no CLI spill file outside the sandbox; text paged losslessly, images and error flags pass through) are kept word for word above the function."
+    },
+    {
+      "id": "48ff69ed6dc3",
+      "reason": "0.7.12 page-store redesign: limits are no longer per run (per-scope buckets plus one total cap). The comments above createPageStore and save describe the current eviction rules."
+    },
+    {
+      "id": "e8585d923d33",
+      "reason": "The weak slots and their GC behavior no longer exist — the strong scope LRU retains at most 32 scopes and accounts only for pages still in the store."
+    },
+    {
+      "id": "514e13319f81",
+      "reason": "Batch item classification no longer formats notes — it retains the existing array as metadata in constant time. The comment about preserving error payloads and notes remains on batchItemResult."
+    },
+    {
+      "id": "5a4b0f58f885",
+      "reason": "Stale since 0.7.12: the native binding keys the helper cache by the Swift source hash, so manual cache removal after a source edit is no longer needed (Opus review of 4030f40a5, note 5)."
+    },
+    {
+      "id": "3c054e979e01",
+      "reason": "Stale since 0.7.12: the source-hash directory replaces host-side per-protocol-version caches (Opus review of 4030f40a5, note 5)."
+    },
+    {
+      "id": "c9ad76b4b45d",
+      "reason": "Skill summaries no longer fold into an aggregate description. The same parser supplies summaries to the guidance response."
+    },
+    {
+      "id": "81f7713e7da4",
+      "reason": "Index skill names through search metadata instead of repeating every skill summary. Keep the live-test rationale for leading with an imperative and document where discovery vocabulary now lives."
+    },
+    {
+      "id": "96933c9fd62f",
+      "reason": "The default-skill fallback reason is included in the descriptor, not in every default-path handler response. The revised doc states the actual contract."
+    },
+    {
+      "id": "ee03e6d410e4",
+      "reason": "The catalog no longer indexes the prose of all skill summaries. Full guidance remains callable by skill name and the availability list still shows short summaries."
     }
   ]
 }

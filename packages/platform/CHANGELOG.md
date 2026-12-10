@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Publish authored examples for email template commands and the web page reader.
+
 - The package installs `parse5` and its HTML-to-Markdown libraries. Only the parsing entries load them.
 
 ## 0.7.6

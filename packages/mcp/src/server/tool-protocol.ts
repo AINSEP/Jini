@@ -45,9 +45,9 @@
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
-import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, withNormalizationNotes, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
+import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
+import { clampDeclaredBounds, formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
 import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
@@ -89,6 +89,8 @@ export interface McpToolContext {
    * not published, so the caller can tell the model to use the gateway instead of promising a tool that is not there.
    */
   readonly publishTool?: (required: { descriptor: ToolDescriptor }, optional?: Record<string, never>) => Promise<ToolPublication>;
+  /** Report ignored discovery metadata to the host, without blocking publication. */
+  readonly reportIgnoredExample?: (required: { descriptor: ToolDescriptor; reason: string }) => void;
   /** Host registration metadata, supplied outside model-controlled arguments. */
   readonly diagnosticToolIds?: readonly string[];
   /** The resolved daemon HTTP base URL (no trailing slash), fixed for the lifetime of one server run. */
@@ -167,13 +169,15 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
   if (!projected) return undefined;
   const { descriptor } = required.registration;
   const { id, description } = descriptor;
-  const inputSchema = parseMcpToolInputSchema({ toolId: id, inputSchema: projected.inputSchema });
-  const inspection = inspectCommand({ ...descriptor, inputSchema: projected.inputSchema });
+  const inspection = inspectCommand(descriptor);
+  const schema = inspection.descriptor.inputSchema;
+  const inputSchema = parseMcpToolInputSchema({ toolId: id, inputSchema: schema });
   return {
     name: id,
     description: description ?? id,
     // Keep the registered schema intact after validating its MCP shape.
-    inputSchema: projected.inputSchema as typeof inputSchema,
+    // Command inspection has already separated discovery metadata from the input contract.
+    inputSchema: schema as typeof inputSchema,
     commandDescriptor: inspection.descriptor,
     ...('reason' in inspection ? { unavailableReason: inspection.reason } : {}),
     argumentNormalization: { schemaInput: true },
@@ -191,7 +195,7 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
  * convention `@jini-ai/daemon`'s `tool-result-media.ts`/`tool-result-surfaces.ts` already apply to
  * this identical envelope shape one layer up, kept consistent here rather than reinvented.
  */
-function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown } {
+function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown; _meta?: unknown } {
   const checked = { value: payload };
   if (!isNonArrayRecord(checked)) return false;
   const content = checked.value['content'];
@@ -220,16 +224,55 @@ function isErrorPayload({ payload }: { payload: unknown }, _optional = {}): bool
  */
 export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
+  const notes = normalizationNotesFor(payload);
   if (isMcpContentEnvelope(payload)) {
-    return { content: payload.content as CallToolResult['content'],
+    return appendNormalizationNotes({ content: payload.content as CallToolResult['content'],
       ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
-      ...(isError ? { isError: true } : {}) };
+      ...(isError ? { isError: true } : {}) }, notes);
   }
   // Compact on the wire: indentation made nested results ~2.5x larger for the model to read. A view
   // that shows a result to a person re-indents it at render time (`@jini-ai/chat`'s
   // `formatToolOutputForDisplay`).
   const text = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  return { content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) };
+  return appendNormalizationNotes({ content: text === undefined ? [] : [{ type: 'text', text }],
+    ...(isError ? { isError: true } : {}) }, notes);
+}
+
+// Trusted repairs ride on an enumerable private symbol. Paging and marker spreads keep it,
+// JSON drops it, and a host's string-keyed wire metadata is never a source of repairs.
+const trustedNotes = Symbol('normalization notes');
+type WithNormalizationNotes = { [trustedNotes]?: readonly string[] };
+const NORMALIZATION_NOTES = 'jini/normalizationNotes';
+
+export function readNormalizationNotes(value: unknown): readonly string[] {
+  return Array.isArray(value) && value.every(note => typeof note === 'string') ? value : [];
+}
+
+export function normalizationNotesFor(result: unknown): readonly string[] {
+  const checked = { value: result };
+  return isNonArrayRecord(checked) ? (checked.value as WithNormalizationNotes)[trustedNotes] ?? [] : [];
+}
+
+/** Internal carrier for repairs from Jini's argument normalizers or the daemon response. */
+export function appendNormalizationNotes<Result extends object>(result: Result, notes: readonly string[]): Result {
+  return notes.length ? { ...result, [trustedNotes]: [...normalizationNotesFor(result), ...notes] } : result;
+}
+
+function withoutWireNormalizationNotes<Result extends { _meta?: unknown }>(result: Result): Result {
+  const meta = { value: result._meta };
+  if (!isNonArrayRecord(meta) || !(NORMALIZATION_NOTES in meta.value)) return result;
+  const { [NORMALIZATION_NOTES]: _discarded, ...other } = meta.value;
+  const { _meta: _original, ...payload } = result;
+  return (Object.keys(other).length ? { ...payload, _meta: other } : payload) as Result;
+}
+
+/** Materialize wire metadata and render once. Provider callers read the private carrier instead. */
+export function renderNormalizationNotes(result: CallToolResult): CallToolResult {
+  const { [trustedNotes]: notes = [], ...wire } = result as CallToolResult & WithNormalizationNotes;
+  const text = formatNormalizationNotes(notes);
+  const clean = withoutWireNormalizationNotes(wire);
+  return text === undefined ? clean : { ...clean, _meta: { ...clean._meta, [NORMALIZATION_NOTES]: notes },
+    content: [...clean.content, { type: 'text', text }] };
 }
 
 /** Wraps a tool failure as an MCP `isError` result. */
@@ -353,10 +396,13 @@ function validationErrorResult({ tool, errors, diagnosticToolIds }: {
  * rather than rejecting, matching MCP's convention that tool failures are protocol-level results,
  * not JSON-RPC errors. Schema validation runs before every handler. Declared refusals retain
  * bounded guidance. Unexpected handler errors carry fixed copy and an incident reference.
+ * Set `renderNotes: false` when the result still has to pass through another tool or a renderer.
  */
 export async function handleToolCall(
   { name, tools, ctx }: { name: string; tools: ReadonlyMap<string, McpToolDef>; ctx: McpToolContext },
-  { rawArgs, observeUnknownCall }: { rawArgs?: Record<string, unknown> | undefined; observeUnknownCall?: McpToolDef['observeCall'] } = {},
+  { rawArgs, observeUnknownCall, renderNotes = true }: {
+    rawArgs?: Record<string, unknown> | undefined; observeUnknownCall?: McpToolDef['observeCall']; renderNotes?: boolean;
+  } = {},
 ): Promise<CallToolResult> {
   const diagnosticToolIds = [...tools.keys(), ...(ctx.diagnosticToolIds ?? [])];
   ctx = { ...ctx, diagnosticToolIds };
@@ -369,7 +415,7 @@ export async function handleToolCall(
     void bestEffort({ work: () => observer({ name: tool?.name ?? name, ctx, input: rawArgs, result, durationMs: performance.now() - started }),
       step: 'Observe command call', logger: observerLogger });
   }
-  return result;
+  return renderNotes ? renderNormalizationNotes(result) : result;
 }
 
 async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
@@ -391,7 +437,9 @@ async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
   }
   try {
     const result = await tool.handler({ args: validatedArgs, ctx: ctx });
-    return okResult({ payload: withNormalizationNotes({ output: result, notes: normalizationNotes }) });
+    const wrapped = okResult({ payload: result });
+    // callLocalTool can return an already-normalized result. Keep its inner repairs before ours.
+    return appendNormalizationNotes(wrapped, normalizationNotes);
   } catch (err) {
     return toolCallFailure({ error: reclassifyToolError({ err, rules: tool.modelFacingErrors ?? [] }), ctx });
   }

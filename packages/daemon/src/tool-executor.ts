@@ -47,7 +47,7 @@
  */
 import type { CreateToolExecutorOptions, ToolExecutor } from './tool-executor-types.js';
 import { prepareToolRegistry } from '@jini-ai/core/composition';
-import { inspectCommand } from './tool-command-validation.js';
+import { inspectCommand, reportIgnoredCommandExample } from './tool-command-validation.js';
 import { createExecutionState, createExecutionRetireAudit, createExecutionAppendEvent, createExecutionOpenAudit } from './tool-executor-audit.js';
 import { createExecutionApprovalStateChange, createExecutionApprovalRefusal, createExecutionRequestConfirmation, createExecutionResumeConfirmation, createExecutionCancel, createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { createExecutionAuthorize, createExecutionAuthorizationFailure, createExecutionAdmitAuthorized } from './tool-executor-authorization.js';
@@ -76,7 +76,11 @@ import { createExecutionExecute } from './tool-executor-invocation.js';
 export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation"> = {}): ToolExecutor {
   const options: CreateToolExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers, cancelledConfirmations } = createExecutionState(options);
-  prepareToolRegistry({ registry, inspect: inspectCommand });
+  prepareToolRegistry({ registry, inspect: descriptor => {
+    const inspection = inspectCommand(descriptor);
+    reportIgnoredCommandExample({ inspection, reporter: options.failureReporting?.reporter });
+    return inspection;
+  } });
   const approvalStateChange = createExecutionApprovalStateChange({ approvalWaits });
   const retireAudit = createExecutionRetireAudit({ finishedAudits, maxAuditRecords, audits });
   const appendEvent = createExecutionAppendEvent({ audits, now, retireAudit });

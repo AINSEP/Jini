@@ -7,6 +7,7 @@
 import type { ToolResultContentBlock } from "@jini-ai/core/contracts/tool-result-block";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { commandRecoveryText, projectFailedBatch } from "@jini-ai/core";
+import { formatNormalizationNotes } from "@jini-ai/core/tool-input-repairs";
 // Meta-tool argument bags are model output: a model can emit anything, including `null` or a bare
 // string, and every read below has to survive that — hence the non-array record guard.
 import type { ToolExecutor } from "./tool-executor-types.js";
@@ -125,13 +126,20 @@ function completedResult({ output }: { output: unknown }): ByokMetaToolResult {
   return { content: blocks || ok({ output: batch.output }).content, isError: true };
 }
 
+function withRepairText(result: ByokMetaToolResult, notes: readonly string[] | undefined): ByokMetaToolResult {
+  const text = formatNormalizationNotes(notes);
+  if (text === undefined) return result;
+  const { content } = result;
+  return { ...result, content: typeof content === "string" ? `${content}\n${text}` : [...content, { type: "text", text }] };
+}
+
 /** Maps one `ToolExecutor.execute` outcome onto the meta-tool result shape — split out of
  *  `runExecuteDelegatedTool` so its per-case branching does not also count against that
  *  function's own complexity. */
 export function mapToolExecutionResult({ result, toolId }: { result: Awaited<ReturnType<ToolExecutor["execute"]>>; toolId: string }, _optional = {}): ByokMetaToolResult {
   switch (result.status) {
     case "completed":
-      return completedResult({ output: result.output });
+      return withRepairText(completedResult({ output: result.output }), result.normalizationNotes);
     case "denied":
       return err({ content: `tool "${toolId}" was denied for this caller` });
     case "confirmation-denied":

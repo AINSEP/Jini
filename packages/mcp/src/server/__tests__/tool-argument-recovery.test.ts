@@ -6,15 +6,16 @@ import { createMcpToolServer } from '../tool-server.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 /** Real MCP dispatch and validation; only the authenticated daemon HTTP hop is replaced. */
-function harness({ id, inputSchema, inputExample, readOnly = false }: {
+function harness({ id, inputSchema, inputExample, readOnly = false, daemonResult = { status: 'completed', output: { changed: true } } }: {
   id: string; inputSchema: McpToolDef['inputSchema']; inputExample?: NonNullable<ToolDescriptor['inputExample']>; readOnly?: boolean;
+  daemonResult?: unknown;
 }, _options = {}) {
   const calls: Record<string, unknown>[] = [];
   const ctx: McpToolContext = {
     baseUrl: 'http://daemon.example',
     fetchImpl: async (_url, init) => {
       calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return Response.json({ result: { status: 'completed', output: { changed: true } } });
+      return Response.json({ result: daemonResult });
     },
   };
   const tools = buildToolIndex({ tools: [
@@ -79,6 +80,103 @@ describe('first-call tool argument recovery for every MCP CLI', () => {
     expect(h.calls[0]?.input).toEqual({ limit: 8000 });
     expect(JSON.stringify(result)).toContain('normalized: limit was lowered to its maximum, 8000');
     expect(JSON.stringify(result)).not.toContain('8300');
+  });
+
+  it('shows the daemon repair note once beside the unwrapped MCP image envelope', async () => {
+    const image = { type: 'image', mimeType: 'image/png', data: 'AAAA' };
+    const notes = ['limit was lowered to its maximum, 8000'];
+    const h = harness({ id: 'example_image', inputSchema: { type: 'object' }, daemonResult: {
+      executionId: 'e1', status: 'completed', output: { content: [image], _meta: { 'jini/normalizationNotes': ['host-written note'] } }, normalizationNotes: notes,
+    } });
+    expect(await h.call('execute_delegated_tool', { toolId: 'example_image', input: { limit: 20000 } })).toEqual({
+      content: [image, { type: 'text', text: 'normalized: limit was lowered to its maximum, 8000' }],
+      _meta: { 'jini/normalizationNotes': notes },
+    });
+  });
+
+  it('does not render a host-written note when the daemon reports no repairs', async () => {
+    const content = [{ type: 'text', text: 'result' }];
+    const h = harness({ id: 'example_read', inputSchema: { type: 'object' }, daemonResult: {
+      status: 'completed', output: { content, _meta: { 'jini/normalizationNotes': ['host-written note'] } },
+    } });
+    expect(await h.call('execute_delegated_tool', { toolId: 'remote_read' })).toEqual({ content });
+  });
+
+  it('keeps daemon notes through the marker spread but out of unrendered JSON', async () => {
+    const content = [{ type: 'text', text: 'result' }];
+    const notes = ['Repaired input in the daemon'];
+    const h = harness({ id: 'example_read', inputSchema: { type: 'object' }, daemonResult: {
+      status: 'completed', output: { content }, normalizationNotes: notes,
+    } });
+    const tool = createExecuteDelegatedToolTool({ runId: 'trusted-run' }, {
+      generateToolUseId: () => 'marked', delegatedResultMarkers: true,
+    });
+    const request = { name: tool.name, tools: buildToolIndex({ tools: [tool] }), ctx: h.ctx };
+    const rawArgs = { toolId: 'remote_read' };
+    const raw = await handleToolCall(request, { rawArgs, renderNotes: false });
+    const marked = [{ type: 'text', text: '{"jiniDelegatedResult":{"version":1,"toolUseId":"marked"}}' }, ...content];
+    expect(JSON.parse(JSON.stringify(raw))).toEqual({ content: marked });
+    expect(await handleToolCall(request, { rawArgs })).toEqual({
+      content: [...marked, { type: 'text', text: `normalized: ${notes[0]}` }],
+      _meta: { 'jini/normalizationNotes': notes },
+    });
+  });
+
+  it('merges trusted daemon and argument repair notes when a gateway calls an MCP-local tool', async () => {
+    const text = { type: 'text', text: 'result' };
+    const notes = ['Daemon repaired the input', 'limit was lowered to its maximum, 8000'];
+    const h = harness({ id: 'example_pages', readOnly: true, inputSchema: { type: 'object', additionalProperties: false,
+      properties: { limit: { type: 'integer', maximum: 8000, clamp: true } } }, daemonResult: {
+      status: 'completed', output: { content: [text] }, normalizationNotes: [notes[0]],
+    } });
+    const result = await h.call('execute_readonly_delegated_tool', { toolId: 'example_pages', input: { limit: 8300 } });
+    expect(h.calls[0]?.input).toEqual({ limit: 8000 });
+    expect(result).toEqual({ content: [text, { type: 'text', text: `normalized: ${notes.join('; ')}` }],
+      _meta: { 'jini/normalizationNotes': notes } });
+  });
+
+  it('keeps repair notes beside image and item evidence in a partially failed delegated batch', async () => {
+    const image = { type: 'image', mimeType: 'image/png', data: 'AAAA' };
+    const notes = ['Renamed the shared limit'];
+    const results = [{ ok: true, result: { rendered: true } }, { ok: false, error: 'Could not render' }];
+    const h = harness({ id: 'example_image', inputSchema: { type: 'object' }, daemonResult: {
+      status: 'completed', output: { batch: true, results, content: [image] }, normalizationNotes: notes,
+    } });
+    const result = await h.call('execute_delegated_tool', { toolId: 'remote_render' });
+    expect(result).toEqual({
+      isError: true, _meta: { 'jini/normalizationNotes': notes }, content: [
+        image, { type: 'text', text: JSON.stringify({ batch: true, results, status: 'partial_failure', outcome: 'partial_failure', isError: true }) },
+        { type: 'text', text: 'normalized: Renamed the shared limit' },
+      ],
+    });
+  });
+
+  it.each([
+    { kind: 'image', preview: { type: 'image', mimeType: 'image/png', data: 'AAAA' } },
+    { kind: 'text-only', preview: { type: 'text', text: 'one completed item' } },
+  ])('keeps host-written notes inert in delegated $kind partial_failure evidence', async ({ preview }) => {
+    const notes = ['Renamed the shared limit'];
+    const results = [{ ok: true, result: 'retained' }, { ok: false, error: 'not found' }];
+    const fields = { status: 'partial_failure', outcome: 'partial_failure', isError: true };
+    const evidence = { batch: true, results, _meta: { requestId: 'host-id', 'jini/normalizationNotes': ['host-written note'] } };
+    const output = { ...evidence, content: [preview] };
+    const h = harness({ id: 'example_batch', inputSchema: { type: 'object' },
+      daemonResult: { executionId: 'batch-1', status: 'partial_failure', output, normalizationNotes: notes } });
+    const request = { name: 'execute_delegated_tool', tools: h.tools, ctx: h.ctx };
+    const rawArgs = { toolId: 'remote_batch' };
+    const raw = await handleToolCall(request, { rawArgs, renderNotes: false });
+    expect(raw).not.toHaveProperty('_meta');
+    expect(JSON.stringify(raw)).not.toContain(notes[0]);
+    const result = await h.call(request.name, rawArgs);
+    const block = result.content.at(-2) as { type: 'text'; text: string };
+    expect(result.isError).toBe(true);
+    expect(block.type).toBe('text');
+    expect(JSON.parse(block.text)).toEqual(preview.type === 'image' ? { ...evidence, ...fields } :
+      { executionId: 'batch-1', ...fields, output });
+    expect(result.content).toHaveLength(preview.type === 'image' ? 3 : 2);
+    if (preview.type === 'image') expect(result.content[0]).toEqual(preview);
+    expect(result.content.at(-1)).toEqual({ type: 'text', text: `normalized: ${notes[0]}` });
+    expect(result._meta).toEqual({ 'jini/normalizationNotes': notes });
   });
 
   it('turning on a plugin accepts an agreeing extra id before strict MCP validation', async () => {

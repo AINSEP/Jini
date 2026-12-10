@@ -2,6 +2,8 @@
  * withSiteConsentDefaultCss: the default banner style that fills an empty Custom CSS. */
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { expectAuthoredExamples } from '../../../../../scripts/testing/authored-examples.mjs';
+import { consentAgentToolCatalog } from '../tool-registrations.js';
 import { compileConsentCss } from '../../render/index.js';
 import { SITE_CONSENT_DEFAULT_CSS, SITE_CONSENT_DEFAULTS, siteConsentLinkProblem, withSiteConsentDefaultCss } from '../config.js';
 
@@ -59,4 +61,8 @@ test('an unset or blank Custom CSS gets the default style; the owner\'s own CSS 
 
 test('new sites default to a corner card, not a full-width bar', () => {
   assert.equal(SITE_CONSENT_DEFAULTS.placement, 'bottom-right');
+});
+
+test('publishes schema-valid examples for conflict-safe draft save and publish', () => {
+  expectAuthoredExamples(consentAgentToolCatalog, ['consent_update_settings', 'consent_publish_settings']);
 });

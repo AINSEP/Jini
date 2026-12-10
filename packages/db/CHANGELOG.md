@@ -1,3 +1,8 @@
+## Unreleased
+
+- Add a lazy builtin SQLite overload to `openSqliteConnection` while preserving host-injected handles.
+- Publish an authored example for running a prepared database transfer.
+
 ## 0.7.6
 
 ### Changes

@@ -69,8 +69,19 @@ export function commandInputRecovery({ descriptor, inputExample, issues }: {
   return { stage: 'invalid_command_arguments', command: describeCommandInput({ descriptor, inputExample }), issues };
 }
 
+function issueText({ path, kind }: CommandInputIssue): string {
+  const name = path === '' ? 'The input' : `Field ${JSON.stringify(path)}`;
+  switch (kind) {
+    case 'missing': return `Missing required field ${JSON.stringify(path)}.`;
+    case 'unknown': return `${name} is not accepted.`;
+    case 'wrong_type': return `${name} has the wrong type.`;
+    case 'invalid': return `${name} does not meet the input requirements.`;
+  }
+}
+
 export function commandRecoveryText({ recovery }: { recovery: CommandInputRecovery }): string {
-  return `[jini:invalid_command_arguments] Correct the nested input and retry.\n${JSON.stringify(recovery)}`;
+  const summary = recovery.issues.slice(0, 3).map(issueText).join(' ');
+  return `[jini:invalid_command_arguments] Correct the nested input and retry. ${summary}\n${JSON.stringify(recovery)}`;
 }
 
 /** Accept only the Jini-owned recovery shape, not arbitrary error details. */

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { expectAuthoredExamples } from '../../../../../scripts/testing/authored-examples.mjs';
 import { createEmailTemplatesAgentToolCatalog } from '../email-template-agent-tools.js';
 
 const catalog = createEmailTemplatesAgentToolCatalog({ copy: { editHtmlPermission: 'host.edit_html' } });
@@ -69,4 +70,8 @@ describe('createEmailTemplatesAgentToolCatalog pin', () => {
     expect(JSON.stringify(catalog)).not.toContain('sk-fixture-secret-0001');
     expect(JSON.stringify(catalog.map((tool) => tool.inputSchema))).not.toMatch(/"(password|secret|token|apiKey|accessToken)"/i);
   });
+});
+
+it('publishes schema-valid examples for create, get, and versioned edit', () => {
+  expectAuthoredExamples(catalog, ['email_template_create', 'email_template_get', 'email_template_edit']);
 });

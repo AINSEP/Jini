@@ -1,6 +1,10 @@
 import Database from 'better-sqlite3';
 import { batchDescriptorFor } from '@jini-ai/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { openSqliteConnection } from '@jini-ai/db/sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { buildToolCatalogQuery } from '../../tool-catalog-builder/index.js';
 import { createSqliteCatalogStoreFactory } from '../../tool-catalog-builder/sqlite.js';
 import {
@@ -35,17 +39,38 @@ const ENTRIES: readonly ToolCatalogEntry[] = [
   },
 ];
 
-function openTestDb() {
-  const db = new Database(':memory:');
-  ensureToolCatalogTables({ db });
-  return db;
+const drivers = [
+  { name: 'node:sqlite', open: (filePath: string) => openSqliteConnection({ filePath }) },
+  { name: 'better-sqlite3', open: (filePath: string) => new Database(filePath) },
+];
+
+function seedLegacyCatalog(db: ReturnType<(typeof drivers)[number]['open']>) {
+  db.exec(`
+    CREATE TABLE host_settings (value TEXT);
+    INSERT INTO host_settings VALUES ('untouched');
+    CREATE TABLE tool_catalog (
+      id TEXT NOT NULL PRIMARY KEY,
+      description TEXT NOT NULL,
+      input_schema_json TEXT CHECK (input_schema_json IS NULL OR json_valid(input_schema_json)),
+      source TEXT NOT NULL DEFAULT 'first-party',
+      updated_at INTEGER NOT NULL
+    );
+    CREATE VIRTUAL TABLE tool_catalog_fts USING fts5(
+      id, description, content='tool_catalog', content_rowid='rowid'
+    );
+    INSERT INTO tool_catalog VALUES ('old.tool', 'Find archives', NULL, 'plugin', 42);
+    INSERT INTO tool_catalog_fts(tool_catalog_fts) VALUES ('rebuild');
+  `);
 }
 
-describe('tool-catalog', () => {
-  let db: Database.Database;
+describe.each(drivers)('tool-catalog with $name', ({ open }) => {
+  let db: ReturnType<typeof open>;
 
   beforeEach(() => {
-    db = openTestDb();
+    const current = open(':memory:');
+    db = current;
+    onTestFinished(() => { current.close(); });
+    ensureToolCatalogTables({ db });
   });
 
   it('ensureToolCatalogTables is idempotent', () => {
@@ -152,5 +177,111 @@ describe('tool-catalog', () => {
     reseedToolCatalog({ db, entries: [] });
     expect(getToolCatalogEntry({ db, id: 'page.navigate' })).toBeNull();
     expect(searchToolCatalog({ db, query: 'navigate' })).toEqual([]);
+  });
+
+  it('reopens and upgrades an on-disk catalog without losing old rows or unrelated tables', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jini-legacy-catalog-'));
+    try {
+      const path = join(dir, 'catalog.sqlite');
+      const legacy = open(path);
+      try { seedLegacyCatalog(legacy); } finally { legacy.close(); }
+      const reopened = open(path);
+      try {
+        ensureToolCatalogTables({ db: reopened });
+        ensureToolCatalogTables({ db: reopened });
+        expect(getToolCatalogEntry({ db: reopened, id: 'old.tool' }))
+          .toEqual({ id: 'old.tool', description: 'Find archives', source: 'plugin' });
+        expect(reopened.prepare('SELECT updated_at FROM tool_catalog').get()).toEqual({ updated_at: 42 });
+        expect(reopened.prepare('SELECT value FROM host_settings').get()).toEqual({ value: 'untouched' });
+        expect(searchToolCatalog({ db: reopened, query: 'archives' }).map(hit => hit.id)).toEqual(['old.tool']);
+        reseedToolCatalog({ db: reopened, entries: [{ ...ENTRIES[0]!, keywords: 'reopened' }] });
+        expect(searchToolCatalog({ db: reopened, query: 'reopened' }).map(hit => hit.id)).toEqual(['page.navigate']);
+      } finally { reopened.close(); }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('ranks matches in all four columns without adding index text to public hits', () => {
+    const entry = { description: 'plain', keywords: 'ordinary', usageNotes: 'generic', source: 'first-party' };
+    reseedToolCatalog({ db, entries: [
+      { ...entry, id: 'match.a' },
+      { ...entry, id: 'tool.b', keywords: 'match' },
+      { ...entry, id: 'tool.c', description: 'match' },
+      { ...entry, id: 'tool.d', usageNotes: 'match' },
+    ] });
+    const hits = searchToolCatalog({ db, query: 'match' });
+    expect(hits.map(({ id }) => id)).toEqual(['match.a', 'tool.b', 'tool.c', 'tool.d']);
+    expect(hits[1]).toEqual({
+      id: 'tool.b', description: 'plain', source: 'first-party',
+      score: expect.any(Number), inputSignature: 'call describe_tool for the arguments',
+    });
+  });
+
+  it('boosts phrase over NEAR over distant terms, wins before LIMIT, and leaves single-term ties stable', () => {
+    const source = 'first-party';
+    reseedToolCatalog({ db, entries: [
+      { source, id: 'c.tool', description: 'mango lime one two three four five' },
+      { source, id: 'b.tool', description: 'lime one two three four mango five' },
+      { source, id: 'a.tool', description: 'mango one two three four five lime' },
+    ] });
+    const [phrase, near, far] = searchToolCatalog({ db, query: 'mango lime' });
+    expect([phrase?.id, near?.id, far?.id]).toEqual(['c.tool', 'b.tool', 'a.tool']);
+    expect(phrase!.score / far!.score).toBeCloseTo(1.5);
+    expect(near!.score / far!.score).toBeCloseTo(1.35);
+    expect(searchToolCatalog({ db, query: 'mango lime' }, { limit: 1 })).toEqual([phrase]);
+    const single = searchToolCatalog({ db, query: 'mango' });
+    expect(single.map(({ id }) => id)).toEqual(['a.tool', 'b.tool', 'c.tool']);
+    expect(new Set(single.map(({ score }) => score)).size).toBe(1);
+    expect(single[0]!.score).toBeCloseTo(far!.score / 2, 12);
+  });
+
+  it('treats operator text as literal and bounds the number of MATCH tokens', () => {
+    reseedToolCatalog({ db, entries: [{ id: 'test.tool', description: 'literal near', source: 'plugin' }] });
+    expect(searchToolCatalog({ db, query: 'NEAR("unused", 4) NOT title:*' }).map(hit => hit.id))
+      .toEqual(['test.tool']);
+    const misses = Array.from({ length: 16 }, (_, i) => `missing${i}`);
+    expect(searchToolCatalog({ db, query: [...misses.slice(1), 'literal'].join(' ') }).map(hit => hit.id))
+      .toEqual(['test.tool']);
+    expect(searchToolCatalog({ db, query: [...misses, 'literal'].join(' ') })).toEqual([]);
+  });
+
+  it('does not let repeated words crowd a distinct match out of the OR query', () => {
+    reseedToolCatalog({ db, entries: [{ id: 'test.tool', description: 'literal near', source: 'plugin' }] });
+    expect(searchToolCatalog({ db, query: `${'missing '.repeat(1000)}literal` }))
+      .toEqual(searchToolCatalog({ db, query: 'literal' }));
+  });
+
+  it('rolls back a failed reseed without committing or rolling back the host transaction', () => {
+    reseedToolCatalog({ db, entries: ENTRIES });
+    const previous = searchToolCatalog({ db, query: 'navigate' });
+    db.exec('CREATE TABLE host_events (value TEXT); BEGIN; INSERT INTO host_events VALUES (\'outer\')');
+    const duplicate = { id: 'new.tool', description: 'candidate', source: 'plugin' };
+    expect(() => reseedToolCatalog({ db, entries: [duplicate, duplicate] })).toThrow(/UNIQUE constraint/);
+    expect(getToolCatalogEntry({ db, id: duplicate.id })).toBeNull();
+    expect(getToolCatalogEntry({ db, id: 'page.navigate' })).toEqual(ENTRIES[0]);
+    expect(searchToolCatalog({ db, query: 'navigate' })).toEqual(previous);
+    expect(searchToolCatalog({ db, query: 'candidate' })).toEqual([]);
+    expect(db.prepare('SELECT value FROM host_events').all()).toEqual([{ value: 'outer' }]);
+    db.exec('ROLLBACK');
+    expect(db.prepare('SELECT value FROM host_events').all()).toEqual([]);
+  });
+
+  it('restores the old FTS index when releasing the savepoint fails after a rebuild', () => {
+    reseedToolCatalog({ db, entries: ENTRIES });
+    const previous = searchToolCatalog({ db, query: 'navigate' });
+    db.exec(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE host_parent (id INTEGER PRIMARY KEY);
+      CREATE TABLE host_events (id INTEGER REFERENCES host_parent(id) DEFERRABLE INITIALLY DEFERRED);
+      CREATE TRIGGER missing_parent AFTER INSERT ON tool_catalog WHEN NEW.id = 'new.tool' BEGIN
+        INSERT INTO host_events VALUES (1);
+      END;
+    `);
+    // Deferred constraints fail at RELEASE, after both the canonical table and FTS were replaced.
+    const candidate = { id: 'new.tool', description: 'candidate', source: 'plugin' };
+    expect(() => reseedToolCatalog({ db, entries: [candidate] })).toThrow(/FOREIGN KEY constraint/);
+    expect(searchToolCatalog({ db, query: 'navigate' })).toEqual(previous);
+    expect(searchToolCatalog({ db, query: 'candidate' })).toEqual([]);
+    expect(db.prepare('SELECT * FROM host_events').all()).toEqual([]);
+    db.exec('BEGIN; ROLLBACK'); // A failed top-level savepoint must not leave a transaction open.
   });
 });

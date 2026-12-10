@@ -140,6 +140,22 @@ function exampleCandidate(value: unknown, context: CandidateContext): unknown {
   return nestedCandidate({ schema, context: { ...context, consequential } });
 }
 
+/** An arm can constrain a property declared by the parent or a sibling. */
+function allOfProperties(schema: Record<string, unknown>, arms: unknown[]): Record<string, unknown> {
+  const properties: Record<string, unknown> = Object.assign(Object.create(null), record(schema.properties));
+  for (const arm of arms) {
+    for (const [key, property] of Object.entries(record(record(arm).properties))) {
+      properties[key] = mergePropertySchema(properties[key], property);
+    }
+  }
+  return properties;
+}
+
+function mergePropertySchema(previous: unknown, property: unknown): unknown {
+  if (previous === false || property === false) return false;
+  return previous === undefined ? property : { ...record(previous), ...record(property) };
+}
+
 function nestedCandidate({ schema, context }: { schema: Record<string, unknown>; context: CandidateContext }): unknown {
   const { type, $ref: reference, anyOf, oneOf, allOf } = schema;
   const next: ChildCandidate = (child, slot) => exampleCandidate(child, {
@@ -156,8 +172,13 @@ function nestedCandidate({ schema, context }: { schema: Record<string, unknown>;
       required: [...requiredNames(schema.required), ...requiredNames(arm.required)],
     });
   }
-  if (Array.isArray(allOf)) {
-    const parts = allOf.map(arm => next(arm));
+  if (Array.isArray(allOf) && allOf.length > 0) {
+    const base = { ...schema, allOf: undefined, properties: allOfProperties(schema, allOf) };
+    const parts = allOf.map(value => {
+      const arm = record(value);
+      return next({ ...base, ...arm, properties: base.properties,
+        required: [...requiredNames(schema.required), ...requiredNames(arm.required)] });
+    });
     if (parts.includes(undefined)) return undefined;
     return Object.assign(Object.create(null), ...parts);
   }

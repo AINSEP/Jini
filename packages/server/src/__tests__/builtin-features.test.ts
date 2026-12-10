@@ -210,7 +210,7 @@ describe('agents', () => {
 });
 
 describe('toolCatalog', () => {
-  it('keeps a registry-quarantined command unavailable in both single and batch describe', async () => {
+  it('describes a registered command in single and batch without its invalid input example', async () => {
     const invalidId = 'content.broken';
     const validId = 'content.available';
     const inputSchema = { type: 'object', required: ['recordId'], additionalProperties: false,
@@ -225,8 +225,10 @@ describe('toolCatalog', () => {
           handler: async () => null, policy: { authorize: () => 'allow' } },
       ],
     });
-    const reason = kernel.base.registry.list({}).find(({ id }) => id === invalidId)?.unavailableReason;
-    expect(reason).toBe('Command "content.broken" is unavailable because its input example does not match field "/recordId".');
+    const registered = kernel.base.registry.list({}).find(({ id }) => id === invalidId);
+    expect(registered).toMatchObject({ id: invalidId, inputSchema });
+    expect(registered).not.toHaveProperty('unavailableReason');
+    expect(registered).not.toHaveProperty('inputExample');
 
     const single = await fetch(`${url}/api/tools/${invalidId}`);
     const batch = await fetch(`${url}/api/tools/describe-batch`, {
@@ -237,7 +239,8 @@ describe('toolCatalog', () => {
     const { descriptors: [invalid, valid] } = await batch.json() as { descriptors: ToolDescriptor[] };
     const described = await single.json() as ToolDescriptor;
     expect(invalid).toEqual(described);
-    expect(described).toMatchObject({ id: invalidId, inputSchema, unavailableReason: reason });
+    expect(described).toMatchObject({ id: invalidId, inputSchema });
+    expect(described).not.toHaveProperty('unavailableReason');
     expect(described).not.toHaveProperty('inputExample');
     expect(valid).toMatchObject({ id: validId, inputExample: { recordId: 'entry-a' } });
     expect(valid).not.toHaveProperty('unavailableReason');

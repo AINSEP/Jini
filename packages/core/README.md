@@ -149,6 +149,7 @@ class and factory identities.
 | `./approval-batch-chain` | `createChainedBatchHandler({ prepare, run, targetKey, successor }, { maxItems, targetNoun })`; direct batch whose same-target items apply in order, each pinned to the version the batch's own previous write reported (`run` returns `{ output, committed }`; `successor` is synchronous, no I/O). |
 | `./model-facing-tool-errors` | `forbiddenRule`, `reclassifyToolError`, `withModelFacingErrors`, `withModelFacingRegistrationErrors`, `callerSafeErrorMessage`; callers own ordered error allowlists and fallback wording. |
 | `./tool-call-text` | `unknownToolSentence`, `toolFamilySentence`, `toolCallText`; the one wording of an unknown-tool answer, of a group-of-tools answer, and of how to call a tool (wire name or gateway form), shared by the daemon route and the MCP host. |
+| `./tool-command-validation` | The input schema is the call contract. Missing examples never block calls, and invalid examples are dropped from discovery with a separate host diagnostic. |
 | `./tool-input-repairs` | `clampDeclaredBounds`, `assertRepairKeywords`, `missingArgumentGuidance`; opt-in `clamp: true` on a bounded numeric property (applied by `normalizeToolInput` on every registry path); `obtainFrom: "<tool id>"` on a required property (read by the typed MCP validator and the delegated-tool routes). |
 | `./contribution-registry` | `createContributionRegistry({ keyOf })`; instance-owned replacement by key, with detached array snapshots. |
 | `./naming` | `deriveAvailableName`, `deriveDuplicateName`, `MAX_SUFFIX_ATTEMPTS`; required collision predicate, suffix formatter and exhaustion message policy. |
@@ -248,6 +249,11 @@ keeps its existing policy; the telemetry redactor additionally masks PII.
 `@jini-ai/core/text` also exports `formatByteSize({ bytes }, { locale?, megabyteLabel? })`: 1024-based, whole B/KB and one decimal from MB up.
 
 `redactSecrets` and `redactSecretsWithCounts` cover the core, CLI and provider rule union.
+For JSON tool results, use `redactValue({ value }, { redactPii, exactSecrets })` from
+`@jini-ai/core/redaction` before emitting the result. It redacts keys and strings in the value's
+JSON form, including custom `toJSON` output and ISO Date strings, without overwriting entries when
+redacted keys collide. BigInt values become decimal strings and cycles become `[Circular]`.
+A root value with no JSON representation returns `null`. If conversion throws, the payload is replaced with `[Unserializable]`.
 Exact secrets are literal strings (including regex metacharacters), applied longest first;
 null/undefined/empty entries are ignored. Extra patterns are `{ name, regex }` entries, cloned
 and made global so caller `lastIndex` state is unchanged. `SECRET_SHAPE_PATTERNS` exports

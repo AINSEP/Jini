@@ -11,7 +11,7 @@ describe('published batch requirements', () => {
     const batched = batchDescriptorFor({ descriptor, tool: { toolId: descriptor.id } });
 
     expect(batched.inputSchema).toMatchObject({
-      allOf: [{ anyOf: [{ required: ['items'] }, { required: ['entryId', 'expectedVersion'] }] }],
+      allOf: [{ anyOf: [{ required: ['entryId', 'expectedVersion'] }, { required: ['items'] }] }],
       additionalProperties: false,
       properties: { expectedVersion: { type: 'integer', minimum: 0 } },
     });
@@ -31,7 +31,7 @@ describe('published batch requirements', () => {
     const batched = batchDescriptorFor({ descriptor, tool: { toolId: descriptor.id } });
 
     expect(batched.inputSchema).toMatchObject({
-      allOf: [...allOf, { anyOf: [{ required: ['items'] }, { required: ['id'] }] }],
+      allOf: [...allOf, { anyOf: [{ required: ['id'] }, { required: ['items'] }] }],
       anyOf, [metadata]: 'retained',
     });
     expect(descriptor.inputSchema.allOf).toEqual([{ properties: { title: { maxLength: 40 } } }]);

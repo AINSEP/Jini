@@ -103,6 +103,19 @@ describe("asynchronous native helper compilation", () => {
     expect(await compiling).toEqual({ ok: false, error: "compiler failed: syntax error" });
   });
 
+  it("reports unavailable when the configured helper cache directory cannot be created", async () => {
+    const { deps, execFileAsync } = fixture();
+    deps.binaryPath = "/unwritable-override/helper";
+    vi.mocked(deps.fs.mkdirSync).mockImplementation(() => {
+      throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+    });
+    await expect(checkAvailability(deps)).resolves.toEqual({
+      available: false, reason: "compiler failed: Could not create the speech helper cache folder.",
+    });
+    expect(deps.fs.mkdirSync).toHaveBeenCalledWith({ path: "/unwritable-override" }, { recursive: true });
+    expect(execFileAsync).not.toHaveBeenCalled();
+  });
+
   it("skips the compiler when a completed binary is cached", async () => {
     const { deps, files, execFileAsync } = fixture();
     files.add(deps.binaryPath);

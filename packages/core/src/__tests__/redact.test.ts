@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { createPrivateKeyLineRedactor } from '../secret-shapes.js';
 import { redactSecrets, redactSecretsWithCounts } from '../redact.js';
+import { redactValue } from '../redaction.js';
+import * as core from '../index.js';
+import * as redaction from '../redaction.js';
 
 describe('private-key line redaction', () => {
   it('suppresses an open block, ignores a mismatched footer, and preserves following prose', () => {
@@ -423,4 +426,127 @@ it('aggressive redaction preserves diagnostic codes and exact registered tool id
   expect(result).not.toContain(jwt);
   expect(result).not.toContain('api_key=TOOL_OPERATION_DENIED');
   expect(result).not.toContain('Bearer DEFINITION_NOT_FOUND');
+});
+
+it('redacts nested JSON string values without touching names, numbers, or delimiters', () => {
+  const secret = 'example"credential\nwith a newline';
+  const input = { example: [null, true, 20261209010101, { text: `before ${secret} after` }], untouched: 'plain text' };
+  const result = redactValue({ value: input }, { exactSecrets: [secret], policy: 'exact-only', marker: 'masked "value"' });
+  expect(JSON.parse(JSON.stringify(result))).toEqual({
+    example: [null, true, 20261209010101, { text: 'before masked "value" after' }], untouched: 'plain text',
+  });
+  expect(input.example[3]).toEqual({ text: `before ${secret} after` });
+});
+
+it('keeps recognized credential field names while masking their string values', () => {
+  const input = { account: { password: 'example credential', label: 'Example account' } };
+  expect(redactValue({ value: input })).toEqual({
+    account: { password: '[REDACTED:labeled_secret]', label: 'Example account' },
+  });
+  expect(redactValue({ value: input }, { policy: 'exact-only' })).toEqual(input);
+});
+
+it('masks only non-empty string and number leaves under credential labels', () => {
+  const input = { token: { value: 'abc', history: [123, '', null, false] }, password: 1234,
+    entries: [{ password: null }, { password: '' }], bearer: true, retries: 2 };
+  const mask = '[REDACTED:labeled_secret]';
+  expect(redactValue({ value: input })).toEqual({ token: { value: mask, history: [mask, '', null, false] },
+    password: mask, entries: [{ password: null }, { password: '' }], bearer: true, retries: 2 });
+});
+
+it('preserves authorization permissions and cookie consent settings without unmasking scalar credentials', () => {
+  const config = { authorization: { permission: 'cms.edit' }, cookie: { name: 'consent', maxAge: 30, sameSite: 'lax' } };
+  const credentials = { authorization: 'Basic ordinary-value', cookie: 'session=ordinary-value' };
+  expect(redactValue({ value: config })).toEqual(config);
+  expect(redactValue({ value: credentials })).toEqual({
+    authorization: '[REDACTED:labeled_secret]', cookie: '[REDACTED:labeled_secret]',
+  });
+});
+
+it('masks Basic credentials in an authorization object without revealing unlabeled fields', () => {
+  const input = { authorization: { scheme: 'Basic', credentials: 'dXNlcjpwYXNz' } };
+  expect(redactValue({ value: input })).toEqual({
+    authorization: { scheme: '[REDACTED:labeled_secret]', credentials: '[REDACTED:labeled_secret]' },
+  });
+});
+
+it('masks a cookie sid even when the object also contains allowed settings keys', () => {
+  const input = { cookie: { name: 'session', sid: 's%3Aabc.def' } };
+  expect(redactValue({ value: input })).toEqual({
+    cookie: { name: '[REDACTED:labeled_secret]', sid: '[REDACTED:labeled_secret]' },
+  });
+});
+
+it('does not exempt credentials nested under an allowlisted settings key', () => {
+  const input = { cookie: { path: { sid: 's%3Aabc.def' } } };
+  expect(redactValue({ value: input })).toEqual({
+    cookie: { path: { sid: '[REDACTED:labeled_secret]' } },
+  });
+});
+
+it('redacts exact secrets in JSON object keys under either policy', () => {
+  const secret = 'known-private-value';
+  const input = { nested: { [secret]: true, unrelated: false } };
+  expect(redactValue({ value: input }, { exactSecrets: [secret] })).toEqual({
+    nested: { '[REDACTED:exact_secret]': true, unrelated: false },
+  });
+  expect(redactValue({ value: input }, { policy: 'exact-only', marker: '<hidden>', exactSecrets: [secret] })).toEqual({
+    nested: { '<hidden>': true, unrelated: false },
+  });
+});
+
+it('uses pattern redaction on keys and suffixes collisions without dropping literal keys', () => {
+  const mask = '[REDACTED:github_token]';
+  const input = { [`ghp_${'a'.repeat(36)}`]: 1, [`ghp_${'b'.repeat(36)}`]: 2, [`${mask}#2`]: 3 };
+  expect(redactValue({ value: input })).toEqual({ [mask]: 1, [`${mask}#3`]: 2, [`${mask}#2`]: 3 });
+  expect(redactValue({ value: input }, { policy: 'exact-only' })).toEqual(input);
+});
+
+it('redacts a JSON tool value through the public API before serialization', () => {
+  const secret = 'host"secret\nwith a newline';
+  const value = { records: [{ 'password=synthetic': [secret, false, null], 'reader@example.test': 'keep' }] };
+  const exactSecrets = [secret];
+  expect(JSON.parse(JSON.stringify(redactValue({ value }, { exactSecrets })))).toEqual({ records: [
+    { 'password=[REDACTED:labeled_secret]': ['[REDACTED:exact_secret]', false, null], '[REDACTED:email]': 'keep' },
+  ] });
+  expect(redactValue({ value }, { redactPii: false, exactSecrets })).toEqual({ records: [
+    { 'password=[REDACTED:labeled_secret]': ['[REDACTED:exact_secret]', false, null], 'reader@example.test': 'keep' },
+  ] });
+});
+
+it('exposes one public entry point for structural redaction', () => {
+  expect(core.redactValue).toBe(redactValue);
+  expect(core).not.toHaveProperty('redactJsonSecrets');
+  expect(redaction).not.toHaveProperty('redactJsonSecrets');
+});
+
+it('redacts the JSON form of Dates and nested custom toJSON results', () => {
+  const value = { at: new Date('2026-12-09T00:00:00Z'), records: [{
+    toJSON(key: string) { return { index: key, token: 'synthetic-secret' }; },
+  }] };
+  expect(redactValue({ value })).toEqual({
+    at: '2026-12-09T00:00:00.000Z',
+    records: [{ index: '0', token: '[REDACTED:labeled_secret]' }],
+  });
+});
+
+it('converts BigInt tool results to decimal strings and redacts them like other strings', () => {
+  expect(redactValue({ value: 9007199254740993n })).toBe('9007199254740993');
+  expect(redactValue({ value: { counts: [3n, 4n], token: 123n } })).toEqual({
+    counts: ['3', '4'], token: '[REDACTED:labeled_secret]',
+  });
+});
+
+it('replaces cycles without discarding repeated references or skipping redaction', () => {
+  const shared = { token: 'private' };
+  const children: unknown[] = [shared];
+  const value = { shared, children };
+  children.push(value, children);
+  const masked = { token: '[REDACTED:labeled_secret]' };
+  expect(redactValue({ value })).toEqual({ shared: masked, children: [masked, '[Circular]', '[Circular]'] });
+});
+
+it('omits the payload when a tool result throws during JSON conversion', () => {
+  const value = { toJSON() { throw new Error('raw diagnostic'); } };
+  expect(redactValue({ value })).toBe('[Unserializable]');
 });

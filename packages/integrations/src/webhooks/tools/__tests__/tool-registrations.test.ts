@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { expectAuthoredExamples } from "../../../../../../scripts/testing/authored-examples.mjs";
 
 import { ToolInputError, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
@@ -373,4 +374,11 @@ test("a subscription made through the agent tool is recorded as agent-created, s
   assert.equal(stored?.createdByKind, "agent");
   // The model-facing view stays free of attribution internals.
   assert.equal("createdByKind" in created.subscription, false);
+});
+
+test("publishes schema-valid examples for webhook writes and reading deliveries", () => {
+  expectAuthoredExamples(getWebhooksAgentToolCatalog(), [
+    "webhooks_create_subscription", "webhooks_update_subscription", "webhooks_get_deliveries",
+    "webhooks_pause_subscription", "webhooks_delete_subscription",
+  ]);
 });

@@ -20,7 +20,7 @@ describe('safe command example generation', () => {
     { key: 'value', hint: { type: 'string', obtainFrom: 'list_orders' } },
     ...['bid', 'cpc', 'cpm', 'credit', 'deposit', 'payout', 'salary', 'wage', 'revenue', 'spend']
       .map(key => ({ key, hint: { type: 'number' } })),
-    ...['phone', 'domain', 'recipient', 'to']
+    ...['phone', 'domain', 'recipient', 'to', 'project_id', 'message_id']
       .map(key => ({ key, hint: { type: 'string' } })),
   ])('does not invent a required $key with $hint', ({ key, hint }) => {
     expect(safe({ schema: { type: 'object', required: [key], properties: { [key]: hint } } })).toBeUndefined();
@@ -70,4 +70,27 @@ describe('safe command example generation', () => {
     expect(validatedExampleCandidate({ ...options, schema: { ...schema, examples: [authored] } })).toEqual(authored);
     expect(validatedExampleCandidate(options)).toEqual({ ...approved, price: 42 });
   });
+});
+
+it('fills parent properties required by an allOf branch of a batch-shaped object', () => {
+  const schema = { type: 'object', additionalProperties: false, properties: {
+    locale: { type: 'string', const: 'en' },
+    items: { type: 'array', minItems: 1, items: { type: 'object' } },
+    title: { type: 'string' },
+  }, required: ['locale'], allOf: [{ anyOf: [{ required: ['items'] }, { required: ['title'] }] }] };
+  expect(safe({ schema })).toEqual({ locale: 'en', items: [{}] });
+});
+
+it('keeps required properties defined by sibling allOf arms', () => {
+  const schema = { type: 'object', allOf: [
+    { required: ['title'] }, { properties: { title: { type: 'string' } } },
+  ] };
+  expect(safe({ schema })).toEqual({ title: 'example' });
+});
+
+it('preserves the parent property type and uses the sibling allOf constraint', () => {
+  const schema = { type: 'object', properties: { title: { type: 'string' } }, allOf: [
+    { required: ['title'] }, { properties: { title: { maxLength: 4 } } },
+  ] };
+  expect(safe({ schema })).toEqual({ title: 'exam' });
 });

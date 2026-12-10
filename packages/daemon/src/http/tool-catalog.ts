@@ -20,8 +20,8 @@
  */
 import type { AgentToolSideEffect, ToolDescriptor, ToolMetadata } from '@jini-ai/core';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
-import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
-import { inspectCommand } from '../tool-command-validation.js';
+import { compactCommandDescription, EMPTY_COMMAND_INPUT_SCHEMA } from '@jini-ai/core/tool-command-validation';
+import { inspectCommand, reportIgnoredCommandExample } from '../tool-command-validation.js';
 import { createApiError } from '@jini-ai/protocol';
 import { defineJsonRoute, err, ok, type JsonRoutePorts, type Result } from '@jini-ai/core/contracts/server';
 import { parseCatalogBatchInput, parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
@@ -71,10 +71,15 @@ export interface ToolCatalogDescribeOptions {
   readonly visibleToolIds?: ReadonlySet<string>;
 }
 
+type ToolCatalogDescribeEntry = ToolCatalogEntry & {
+  /** Keep the registry's descriptor identity so discovery reuses its inspection. Never sent on the wire. */
+  readonly registeredDescriptor?: ToolDescriptor;
+};
+
 /** Structurally identical to `@jini-ai/registry/tool-catalog/sqlite`'s `searchToolCatalog`/`getToolCatalogEntry` — defined locally so this package incurs no `better-sqlite3` dependency. */
 export interface ToolCatalogQuery {
   readonly search: ({ query }: { readonly query: string }, optionalArgs?: { readonly limit?: number | undefined }) => readonly ToolCatalogSearchHit[];
-  readonly describe: ({ id }: { readonly id: string }, optional?: ToolCatalogDescribeOptions) => ToolCatalogEntry | null;
+  readonly describe: ({ id }: { readonly id: string }, optional?: ToolCatalogDescribeOptions) => ToolCatalogDescribeEntry | null;
 }
 
 /**
@@ -151,7 +156,12 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
     if (!context) return missingCatalogView();
     const entry = context.describe({ id: input.id });
     if (!entry) return missingEntry({ id: input.id });
-    return ok({ value: compactCommandDescription({ descriptor: describedEntry({ entry, reporter }) }) });
+    const descriptor = describedEntry({ entry, reporter });
+    // Like batch describe, publish the registry's validated example, including {} for no arguments.
+    if (entry.registeredDescriptor !== undefined) return ok({ value: descriptor });
+    return ok({ value: compactCommandDescription({
+      descriptor: descriptor.inputSchema == null ? { ...descriptor, inputSchema: EMPTY_COMMAND_INPUT_SCHEMA } : descriptor,
+    }) });
   },
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 
@@ -159,12 +169,31 @@ function missingEntry({ id }: { id: string }, _optional: Record<string, never> =
   return err({ error: createApiError({ code: 'NOT_FOUND', message: `no catalog entry for tool id "${id}"` }) });
 }
 
-function describedEntry({ entry, reporter }: { entry: ToolCatalogEntry; reporter: Pick<ErrorReporter, 'record'> | undefined }): ToolCatalogEntry {
+function inspectDescribedCommand<D extends ToolCatalogEntry | ToolDescriptor>(descriptor: D, reporter: Pick<ErrorReporter, 'record'> | undefined) {
+  const inspection = inspectCommand(descriptor);
+  if ('reason' in inspection) reporter?.record({ error: new Error(inspection.reason), step: 'Describe command contract', operation: 'tool.catalog.describe' });
+  else reportIgnoredCommandExample({ inspection, reporter });
+  return inspection.descriptor;
+}
+
+function projectRegisteredCommand({ entry, descriptor }: { entry: ToolCatalogDescribeEntry; descriptor: ToolDescriptor }): ToolCatalogEntry {
+  const { registeredDescriptor: _registered, inputSchema: _schema, inputExample: _example,
+    usageNotes: _notes, unavailableReason: _reason, ...catalogFields } = entry;
+  const { inputSchema, inputExample, usageNotes, unavailableReason } = descriptor;
+  return { ...catalogFields, ...(inputSchema === undefined ? {} : { inputSchema }),
+    ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }),
+    ...(unavailableReason === undefined ? {} : { unavailableReason }) };
+}
+
+function describedEntry({ entry, reporter }: { entry: ToolCatalogDescribeEntry; reporter: Pick<ErrorReporter, 'record'> | undefined }): ToolCatalogEntry {
+  if (entry.registeredDescriptor !== undefined) {
+    // Inspect before projecting onto the row. Re-inspecting the merged row could regenerate an
+    // example that the registry deliberately dropped and would lose diagnostic deduplication.
+    return projectRegisteredCommand({ entry, descriptor: inspectDescribedCommand(entry.registeredDescriptor, reporter) });
+  }
   // An informational catalog row has no input schema and can never be delegated as a command.
   if (entry.inputSchema == null && entry.unavailableReason === undefined) return entry;
-  const inspection = inspectCommand(entry);
-  if ('reason' in inspection) reporter?.record({ error: new Error(inspection.reason), step: 'Describe command contract', operation: 'tool.catalog.describe' });
-  return inspection.descriptor;
+  return inspectDescribedCommand(entry, reporter);
 }
 
 function describeBatch({ input, context, reporter }: {

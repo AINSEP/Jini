@@ -39,10 +39,11 @@ it('every built-in tool declares the aliases and explicitly named arguments its 
 
 describe('proxy argument recovery', () => {
   it('search_tools accepts max_results through strict dispatch and forwards its limit', async () => {
-    fetchImpl.mockImplementation(async () => Response.json({ hits: [{ id: 'post.read' }] }));
+    const hit = { id: 'post.read', description: 'Read posts', source: 'fixture', score: 1 };
+    fetchImpl.mockImplementation(async () => Response.json({ hits: [hit] }));
     const result = await call({ tool: searchToolsTool, args: { query: 'read posts', max_results: 3 } });
     expect(result.isError).toBeUndefined();
-    expect(result.content).toEqual([{ type: 'text', text: '[{"id":"post.read","inputSignature":"call describe_tool for the arguments"}]' }]);
+    expect(result.content).toEqual([{ type: 'text', text: JSON.stringify([{ ...hit, inputSignature: 'call describe_tool for the arguments' }]) }]);
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://daemon.example/api/tools/search?q=read+posts&limit=3');
     expect(searchToolsTool.inputSchema.properties).toHaveProperty('max_results');
   });
@@ -87,6 +88,16 @@ describe('proxy argument recovery', () => {
     expect(describeToolTool.inputSchema.properties).toHaveProperty(alias);
     expect(describeToolTool.description).toContain(alias);
     expect(describeToolTool.inputSchema.additionalProperties).toBe(false);
+  });
+
+  it('keeps the full describe schema without a circular signature for long required arguments', async () => {
+    const name = 'longArgumentName'.repeat(32);
+    const inputSchema = { type: 'object', properties: { [name]: { type: 'string' } }, required: [name] };
+    fetchImpl.mockImplementation(async () => Response.json({ id: 'page.read', inputSchema, inputSignature: 'call describe_tool for the arguments' }));
+    const result = await call({ tool: describeToolTool, args: { id: 'page.read' } });
+    const described = JSON.parse((result.content[0] as { text: string }).text);
+    expect(described).toMatchObject({ id: 'page.read', inputSchema, callAs: 'gateway' });
+    expect(described).not.toHaveProperty('inputSignature');
   });
 
   it('refuses ambiguous aliases with a precise rename instruction', async () => {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish authored examples for saving and publishing consent settings.
+
 - Declare the served browser script exports as packed assets.
 
 ## 0.7.6

@@ -32,7 +32,8 @@
  * - Luhn algorithm (credit cards): https://en.wikipedia.org/wiki/Luhn_algorithm
  */
 
-import type { SecretRedactionOptions } from './redaction-patterns.js';
+import type { JsonValue } from './primitives/json.js';
+import { CATEGORY, STRUCTURED_SECRET_FIELD_RE, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectSpans } from './redaction-collectors.js';
 import { mergeSpans } from './redaction-spans.js';
 
@@ -51,6 +52,76 @@ import { mergeSpans } from './redaction-spans.js';
  */
 export function redactSecrets({ input }: { input: string }, options: SecretRedactionOptions = {}): string {
   return redactSecretsWithCounts({ input }, options).redacted;
+}
+
+/** Scrub keys and strings in the value's JSON form, including the output of toJSON. */
+export function redactValue({ value }: { value: unknown }, options: SecretRedactionOptions = {}): JsonValue {
+  try {
+    return redactJsonValue(JSON.parse(jsonForRedaction(value) ?? 'null') as JsonValue, options, false);
+  } catch {
+    // Result hooks can throw with sensitive details. Never return the raw value or error.
+    return '[Unserializable]';
+  }
+}
+
+function jsonForRedaction(value: unknown): string | undefined {
+  const ancestors: object[] = [];
+  const active = new Set<object>();
+  // JSON calls toJSON first and supplies the holder as `this`. Track only that branch so
+  // a shared reference in two fields is redacted twice, not mistaken for a cycle.
+  return JSON.stringify(value, function (this: object, _key, entry: unknown) {
+    if (typeof entry === 'bigint') return entry.toString();
+    if (entry === null || typeof entry !== 'object') return entry;
+    while (ancestors.length && ancestors.at(-1) !== this) active.delete(ancestors.pop()!);
+    if (active.has(entry)) return '[Circular]';
+    active.add(entry);
+    ancestors.push(entry);
+    return entry;
+  });
+}
+
+const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;
+const AUTHORIZATION_SETTINGS: ReadonlySet<string> = new Set(['permission']);
+const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
+
+function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean): JsonValue {
+  if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : redactSecrets({ input }, options);
+  if (typeof input === 'number') return labeled ? LABELED_MASK : input;
+  if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled));
+  if (input === null || typeof input !== 'object') return input;
+  return redactJsonObject(input, options, labeled);
+}
+
+function redactJsonObject(input: Record<string, JsonValue>, options: SecretRedactionOptions, labeled: boolean): JsonValue {
+  const entries = new Map<string, JsonValue>();
+  const suffixes = new Map<string, number>();
+  for (const [key, value] of Object.entries(input)) {
+    const masked = redactSecrets({ input: key }, options);
+    const outputKey = masked === key ? key : uniqueMaskedKey(masked, input, entries, suffixes);
+    entries.set(outputKey, redactJsonValue(value, options, labeled || isLabeledValue(key, value, options)));
+  }
+  return Object.fromEntries(entries);
+}
+
+function isLabeledValue(key: string, value: JsonValue, options: SecretRedactionOptions): boolean {
+  return options.policy !== 'exact-only' && STRUCTURED_SECRET_FIELD_RE.test(key) && !isCredentialSettings(key, value);
+}
+
+function isCredentialSettings(key: string, value: JsonValue): boolean {
+  // Authorization descriptors and cookie consent settings use these same labels for records.
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const label = key.toLowerCase();
+  const allowed = label === 'authorization' ? AUTHORIZATION_SETTINGS : label === 'cookie' ? COOKIE_SETTINGS : undefined;
+  return allowed !== undefined && Object.entries(value).every(([name, setting]) =>
+    allowed.has(name) && (setting === null || typeof setting !== 'object'));
+}
+
+function uniqueMaskedKey(key: string, input: Record<string, JsonValue>, entries: ReadonlyMap<string, JsonValue>, suffixes: Map<string, number>): string {
+  if (!Object.hasOwn(input, key) && !entries.has(key)) return key;
+  let suffix = suffixes.get(key) ?? 2;
+  while (Object.hasOwn(input, `${key}#${suffix}`) || entries.has(`${key}#${suffix}`)) suffix++;
+  suffixes.set(key, suffix + 1);
+  return `${key}#${suffix}`;
 }
 
 /**

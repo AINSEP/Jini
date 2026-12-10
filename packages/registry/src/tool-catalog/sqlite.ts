@@ -22,32 +22,78 @@
  * rebuilt wholesale on every reseed rather than kept in sync via triggers, since `reseedToolCatalog`
  * already replaces the entire table in one transaction. Column weights (id 6x description, matching
  * the asymmetry `examples/nlweb-demo`'s keyword-scoring spike measured) are passed to `bm25()` at
- * query time, not baked into the index.
+ * query time, not baked into the index. Keywords count more than prose, while usage notes count
+ * less so boilerplate cannot outweigh authored vocabulary.
  */
-import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
 
 import type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
 export type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
 
-/** Idempotent. Safe to call repeatedly (`IF NOT EXISTS`), matching `migrate()`'s own convention. */
-export function ensureToolCatalogTables({ db }: { db: SqliteDb }, _optional: Record<string, never> = {}): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS tool_catalog (
-      id                TEXT NOT NULL PRIMARY KEY,
-      description       TEXT NOT NULL,
-      input_schema_json TEXT CHECK (input_schema_json IS NULL OR json_valid(input_schema_json)),
-      source            TEXT NOT NULL DEFAULT 'first-party',
-      updated_at        INTEGER NOT NULL
-    );
+/** Borrowed, positional SQL only. The catalog never opens or closes the driver's handle. */
+export interface ToolCatalogSqliteDb {
+  exec(sql: string): void;
+  prepare(sql: string): {
+    // Driver declarations differ on named bindings. The catalog only calls these positionally.
+    all(...bindings: unknown[]): readonly unknown[];
+    get(...bindings: unknown[]): unknown;
+    run(...bindings: unknown[]): unknown;
+  };
+}
 
-    CREATE VIRTUAL TABLE IF NOT EXISTS tool_catalog_fts USING fts5(
-      id,
-      description,
-      content='tool_catalog',
-      content_rowid='rowid'
-    );
-  `);
+function withCatalogSavepoint(db: ToolCatalogSqliteDb, write: () => void): void {
+  // A savepoint works both on a bare handle and inside a host-owned transaction.
+  db.exec('SAVEPOINT jini_tool_catalog_write');
+  try {
+    write();
+    db.exec('RELEASE SAVEPOINT jini_tool_catalog_write');
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK TO SAVEPOINT jini_tool_catalog_write; RELEASE SAVEPOINT jini_tool_catalog_write');
+    } catch {
+      // Do not mask the write error or release a savepoint whose rollback failed.
+    }
+    throw error;
+  }
+}
+
+function columnNames(db: ToolCatalogSqliteDb, pragma: string): ReadonlySet<string> {
+  const rows = db.prepare(pragma).all() as readonly { name: string }[];
+  return new Set(rows.map(({ name }) => name));
+}
+
+const REBUILD_FTS = "INSERT INTO tool_catalog_fts(tool_catalog_fts) VALUES('rebuild')";
+
+/** Idempotent. Safe to call repeatedly (`IF NOT EXISTS`), matching `migrate()`'s own convention. */
+export function ensureToolCatalogTables({ db }: { db: ToolCatalogSqliteDb }, _optional: Record<string, never> = {}): void {
+  withCatalogSavepoint(db, () => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS tool_catalog (
+        id                TEXT NOT NULL PRIMARY KEY,
+        description       TEXT NOT NULL,
+        input_schema_json TEXT CHECK (input_schema_json IS NULL OR json_valid(input_schema_json)),
+        source            TEXT NOT NULL DEFAULT 'first-party',
+        updated_at        INTEGER NOT NULL,
+        keywords          TEXT,
+        usage_notes       TEXT
+      );
+    `);
+    const columns = columnNames(db, 'PRAGMA table_info(tool_catalog)');
+    if (!columns.has('keywords')) db.exec('ALTER TABLE tool_catalog ADD COLUMN keywords TEXT');
+    if (!columns.has('usage_notes')) db.exec('ALTER TABLE tool_catalog ADD COLUMN usage_notes TEXT');
+
+    const ftsColumns = columnNames(db, 'PRAGMA table_info(tool_catalog_fts)');
+    if (ftsColumns.has('keywords') && ftsColumns.has('usage_notes')) return;
+    // FTS5 cannot add columns in place. Swap only the derived index and rebuild from canonical rows.
+    db.exec(`
+      DROP TABLE IF EXISTS tool_catalog_fts;
+      CREATE VIRTUAL TABLE tool_catalog_fts USING fts5(
+        id, description, keywords, usage_notes,
+        content='tool_catalog', content_rowid='rowid'
+      );
+    `);
+    db.exec(REBUILD_FTS);
+  });
 }
 
 /**
@@ -63,30 +109,31 @@ export function ensureToolCatalogTables({ db }: { db: SqliteDb }, _optional: Rec
  * already replaces 100% of the rows in the same transaction.
  */
 export function reseedToolCatalog(
-  { db, entries }: { db: SqliteDb; entries: readonly ToolCatalogEntry[] },
+  { db, entries }: { db: ToolCatalogSqliteDb; entries: readonly ToolCatalogEntry[] },
   { now = Date.now() }: { now?: number } = {},
 ): void {
-  const replace = db.transaction((rows: readonly ToolCatalogEntry[]) => {
+  withCatalogSavepoint(db, () => {
     db.prepare('DELETE FROM tool_catalog').run();
     const insert = db.prepare(`
-      INSERT INTO tool_catalog (id, description, input_schema_json, source, updated_at)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO tool_catalog (id, description, input_schema_json, source, updated_at, keywords, usage_notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
-    for (const entry of rows) {
+    for (const entry of entries) {
       insert.run(
         entry.id,
         entry.description,
         entry.inputSchema === undefined ? null : JSON.stringify(entry.inputSchema),
         entry.source,
         now,
+        entry.keywords ?? null,
+        entry.usageNotes ?? null,
       );
     }
-    db.exec(`INSERT INTO tool_catalog_fts(tool_catalog_fts) VALUES('rebuild')`);
+    db.exec(REBUILD_FTS);
   });
-  replace(entries);
 }
 
-export function getToolCatalogEntry({ db, id }: { db: SqliteDb; id: string }, _optional: Record<string, never> = {}): ToolCatalogEntry | null {
+export function getToolCatalogEntry({ db, id }: { db: ToolCatalogSqliteDb; id: string }, _optional: Record<string, never> = {}): ToolCatalogEntry | null {
   const row = db.prepare('SELECT id, description, input_schema_json, source FROM tool_catalog WHERE id = ?').get(id) as
     | { id: string; description: string; input_schema_json: string | null; source: string }
     | undefined;
@@ -99,10 +146,29 @@ export function getToolCatalogEntry({ db, id }: { db: SqliteDb; id: string }, _o
   };
 }
 
+const MAX_MATCH_TERMS = 16;
+
 /** Alphanumeric tokens only — deliberate: an FTS5 MATCH string built from these can never contain FTS5 query-syntax operators (`"`, `*`, `NOT`, `NEAR`, column filters), so a query string is never treated as anything but plain terms. */
-function tokenize(text: string): string[] {
-  return text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+function tokenize(text: string): { proximityTerms: string[]; orTerms: Set<string> } {
+  const proximityTerms: string[] = [];
+  const orTerms = new Set<string>();
+  for (const [term] of text.toLowerCase().matchAll(/[a-z0-9]+/g)) {
+    // Keep repetitions for proximity, but do not let them displace distinct OR terms.
+    if (proximityTerms.length < MAX_MATCH_TERMS) proximityTerms.push(term);
+    orTerms.add(term);
+    if (orTerms.size === MAX_MATCH_TERMS) break; // Bound the work SQLite does for OR, phrase and NEAR.
+  }
+  return { proximityTerms, orTerms };
 }
+
+// CASE makes phrase and NEAR mutually exclusive. Only the query shape is interpolated into SQL.
+// A 1.5× phrase boost rewards word order without letting incidental prose outrank strong ID matches.
+const PROXIMITY_BOOST = `CASE
+  WHEN tc.rowid IN (SELECT rowid FROM tool_catalog_fts WHERE tool_catalog_fts MATCH ?) THEN 1.5
+  WHEN tc.rowid IN (SELECT rowid FROM tool_catalog_fts WHERE tool_catalog_fts MATCH ?) THEN 1.35
+  ELSE 1.0 END`;
+
+const quoteTerm = (term: string) => `"${term}"`;
 
 /**
  * `PROP` §6.1's `search_tools`: candidates only. Matched rows' schemas are read internally to
@@ -113,28 +179,33 @@ function tokenize(text: string): string[] {
  * any-term-scores scorer would give, but ranked by real BM25 instead of a hand-tuned weight sum.
  */
 export function searchToolCatalog(
-  { db, query }: { db: SqliteDb; query: string },
+  { db, query }: { db: ToolCatalogSqliteDb; query: string },
   { limit = 10 }: { limit?: number | undefined } = {},
 ): readonly ToolCatalogSearchHit[] {
-  const terms = tokenize(query);
+  const { proximityTerms: terms, orTerms } = tokenize(query);
   if (terms.length === 0) return [];
 
-  const matchExpr = terms.join(' OR ');
+  const quoted = terms.map(quoteTerm);
+  const boost = terms.length > 1 ? PROXIMITY_BOOST : '1.0';
+  const boostBindings = terms.length > 1 ? [`"${terms.join(' ')}"`, `NEAR(${quoted.join(' ')}, 4)`] : [];
+  // bm25() returns a cost (smaller/more-negative = better match); invert to a positive score so
+  // callers see "higher is better", matching every other ranked-result convention in this repo.
   const rows = db
     .prepare(
-      `SELECT tc.id, tc.description, tc.source, tc.input_schema_json, bm25(tool_catalog_fts, 6.0, 1.0) AS rank
+      `SELECT tc.id, tc.description, tc.source, tc.input_schema_json,
+              -bm25(tool_catalog_fts, 6.0, 1.0, 4.0, 0.5) * (${boost}) AS score
        FROM tool_catalog_fts
        JOIN tool_catalog tc ON tc.rowid = tool_catalog_fts.rowid
        WHERE tool_catalog_fts MATCH ?
-       ORDER BY rank
+       ORDER BY score DESC, tc.id
        LIMIT ?`,
     )
-    .all(matchExpr, limit) as Array<{ id: string; description: string; source: string; rank: number; input_schema_json: string | null }>;
+    .all(...boostBindings, Array.from(orTerms, quoteTerm).join(' OR '), limit) as readonly {
+      id: string; description: string; source: string; score: number; input_schema_json: string | null;
+    }[];
 
-  // bm25() returns a cost (smaller/more-negative = better match); invert to a positive score so
-  // callers see "higher is better", matching every other ranked-result convention in this repo.
   return rows.map((row) => ({
-    id: row.id, description: row.description, source: row.source, score: -row.rank,
+    id: row.id, description: row.description, source: row.source, score: row.score,
     inputSignature: discoveryInputSignature({ inputSchema: row.input_schema_json === null ? undefined : JSON.parse(row.input_schema_json) as unknown }),
   }));
 }

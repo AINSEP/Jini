@@ -1,25 +1,26 @@
 import { buildCommandRecovery } from '@jini-ai/core/tool-command-validation';
-import { commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError } from '@jini-ai/core';
+import { commandInputIssue, commandInputRecovery, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectFailedBatch, ToolInputError } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
-import { buildToolIndex, commandRecoveryResult, handleToolCall, type McpToolContext, type McpToolDef } from './tool-protocol.js';
+import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, renderNormalizationNotes, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 import { safeDiagnostic } from './daemon-client.js';
-import { createScopedToolCatalogTools } from './tools/tool-catalog-tools.js';
+import { createScopedToolCatalogTools, unavailableCommandLogText } from './tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, type BoundCommandCall } from './tools/delegated-tool.js';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import { commandSnapshots, isStaticSource, isStructuralCommand, type CommandSchema } from './command-surface-snapshot.js';
 import { createCommandScope, UNAVAILABLE_COMMAND } from './command-scope.js';
-import type { CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest } from './command-surface-types.js';
+import { createToolResultPages } from './tool-result-pages.js';
+import type { CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest, UnavailableTool } from './command-surface-types.js';
 
 export type { CommandSurfaceHost } from './command-surface-types.js';
 
 const ownerLogger = createConsoleLogger({ prefix: 'mcp' });
 
-function reportUnavailableCommand(id: string, reason: string): void {
-  const message = safeDiagnostic({ text: reason }, { diagnosticToolIds: [id] });
-  orFallbackSync({ work: () => ownerLogger.warn({ message }), fallback: undefined, step: 'Report unavailable MCP command' });
+function reportCommandDiagnostic(id: string, reason: string, source = 'registry'): void {
+  const message = safeDiagnostic({ text: unavailableCommandLogText({ id, source, reason }) }, { diagnosticToolIds: [id] });
+  orFallbackSync({ work: () => ownerLogger.warn({ message }), fallback: undefined, step: 'Report MCP command diagnostic' });
 }
 
 async function commandForCall<Ctx>({ call, scope }: {
@@ -40,11 +41,19 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   legacy: boolean; parseInput: CommandInputParser | undefined;
 }) {
   const { entry, descriptor, command } = await commandForCall({ call, scope });
-  const { input } = await normalizeToolInput({ input: call.input, registration: { descriptor } }, { deferUnknownFields: true });
-  const issues = command.validate(input);
-  if (issues.length) return commandRecoveryResult({ recovery: buildCommandRecovery({ command, issues }) });
+  const admission = scope.admission(entry);
+  const normalize = host.normalizeInput;
+  const registration = { descriptor, ...(normalize === undefined ? {} : {
+    normalizeInput: ({ input }: { input: Readonly<Record<string, unknown>> }) => normalize({ ...admission, input }),
+  }) };
+  const { input, notes } = await normalizeToolInput({ input: call.input, registration }, { deferUnknownFields: true });
   const checked = { value: input };
-  if (!isNonArrayRecord(checked)) throw new ToolInputError({ message: 'Command input must be a JSON object.' });
+  if (!isNonArrayRecord(checked)) return commandRecoveryResult({ recovery: commandInputRecovery({
+    descriptor, inputExample: descriptor.inputExample,
+    issues: [commandInputIssue({ path: [], kind: 'wrong_type', schema: descriptor.inputSchema })],
+  }) });
+  const issues = command.validate(checked.value);
+  if (issues.length) return commandRecoveryResult({ recovery: buildCommandRecovery({ command, issues }) });
   const parsed = await parseInput?.({ command: entry.original, input: checked.value, inputSchema: descriptor.inputSchema });
   if (parsed?.ok === false) return commandRecoveryResult({ recovery: commandInputRecovery({
     descriptor, inputExample: descriptor.inputExample, issues: [...parsed.issues],
@@ -52,12 +61,10 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   // Only the optional schema adapter can return non-record output. Its own dispatch type follows that output.
   const dispatch = { ...call, input: parsed ? parsed.input as Record<string, unknown> : checked.value };
   // Old descriptor arrays bound to a catalog retain their operation-ID contract while migrating.
-  const admission = scope.admission(entry);
-  if (legacy && admission.context === undefined) {
-    const legacyDispatch = host.dispatch as (call: CommandDispatch<Ctx>) => unknown;
-    return boundCommandResult(await legacyDispatch.call(host, dispatch as CommandDispatch<Ctx>));
-  }
-  return boundCommandResult(await host.dispatch({ ...dispatch, ...admission }, admission.context));
+  const output = legacy && admission.context === undefined
+    ? await (host.dispatch as (call: CommandDispatch<Ctx>) => unknown).call(host, dispatch as CommandDispatch<Ctx>)
+    : await host.dispatch({ ...dispatch, ...admission }, admission.context);
+  return appendNormalizationNotes(okResult({ payload: boundCommandResult(output) }), notes);
 }
 
 type ContextOptions<Ctx> = { readonly context: Ctx };
@@ -71,14 +78,30 @@ export function createCommandSurface<Ctx = undefined>(host: CommandSurfaceHost<C
 /** Internal schema port used by the optional Zod entry. */
 export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx>, schema: CommandSchema, parseInput?: CommandInputParser) {
   const legacy = host.catalog !== undefined && isStaticSource(host.commands) && host.commands.length > 0 && !host.commands.some(isStructuralCommand);
-  const snapshot = commandSnapshots(host.commands, schema, reportUnavailableCommand);
   // A private symbol carries middleware context through the MCP handler without adding a model field.
   const contextKey: unique symbol = Symbol('command surface context');
-  type HostContext = McpToolContext & { [contextKey]?: Ctx };
+  const boundScopeKey: unique symbol = Symbol('command surface bound paging scope');
+  type HostContext = McpToolContext & { [contextKey]?: Ctx; [boundScopeKey]?: object | undefined };
   const contextOf = (ctx: HostContext) => ctx[contextKey] as Ctx;
   const observer = commandObserver(host.observe, contextOf);
-  const scopeOf = (ctx: McpToolContext) => createCommandScope({ snapshot: snapshot(), host, context: contextOf(ctx), signal: ctx.signal, legacy });
-  const options = { dispatch: (call: BoundCommandCall, ctx: McpToolContext) => dispatchCommand({ call, scope: scopeOf(ctx), host, legacy, parseInput }) };
+  const pages = createToolResultPages({}, {
+    scopeOf: (ctx: HostContext) => host.resultScope?.(contextOf(ctx)) ?? ctx[boundScopeKey],
+    delegated: true,
+  });
+  const snapshot = commandSnapshots(host.commands, schema, reportCommandDiagnostic, pages.tool.name);
+  const scopeOf = (ctx: HostContext) => createCommandScope({
+    snapshot: snapshot(),
+    host, context: contextOf(ctx), signal: ctx.signal, legacy,
+  });
+  const pageTools = buildToolIndex({ tools: [pages.tool] });
+  const options = { dispatch: async (call: BoundCommandCall, ctx: HostContext) => {
+    const canPage = host.resultScope !== undefined || ctx[boundScopeKey] !== undefined;
+    if (canPage && call.toolId === pages.tool.name) {
+      return handleToolCall({ name: pages.tool.name, tools: pageTools, ctx }, { rawArgs: call.input as Record<string, unknown>, renderNotes: false });
+    }
+    const result = await dispatchCommand({ call, scope: scopeOf(ctx), host, legacy, parseInput });
+    return pages.project({ result, ctx });
+  } };
   const tools = [
     ...createScopedToolCatalogTools(scopeOf, { unavailableReason: UNAVAILABLE_COMMAND,
       executeInstruction: ({ descriptor }) => toolCallText({ toolId: descriptor.id }, { readOnly: isReadOnlyTool({ descriptor }) }),
@@ -87,19 +110,24 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     commandGateway(createExecuteReadonlyDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: true }),
   ].map(tool => observer === undefined ? tool : { ...tool, observeCall: observer });
   const index = buildToolIndex({ tools });
-  const call = (request: CommandSurfaceRequest, ...[chosen]: ContextArgs<Ctx>): Promise<CallToolResult> => {
+  const callResult = (request: CommandSurfaceRequest, ...[chosen]: ContextArgs<Ctx>): Promise<CallToolResult> => {
     const { name, input, signal } = request;
     const ctx = { baseUrl: '', fetchImpl: fetch, [contextKey]: chosen?.context, ...(signal === undefined ? {} : { signal }) };
-    return handleToolCall({ name, tools: index, ctx }, { rawArgs: input as Record<string, unknown>, observeUnknownCall: observer });
+    return handleToolCall({ name, tools: index, ctx }, { rawArgs: input as Record<string, unknown>, observeUnknownCall: observer, renderNotes: false });
   };
+  const call = async (request: CommandSurfaceRequest, ...context: ContextArgs<Ctx>) => renderNormalizationNotes(await callResult(request, ...context));
   const providerTools = tools.map(({ name, description, inputSchema }) => ({ id: name, description, inputSchema }));
-  const executeTool = async (request: CommandSurfaceRequest, ...context: ContextArgs<Ctx>) => providerResult(await call(request, ...context));
-  const bindCaller = ({ context }: ContextOptions<Ctx>) => (ctx: McpToolContext): HostContext => ({ ...ctx, [contextKey]: context });
+  const executeTool = async (request: CommandSurfaceRequest, ...context: ContextArgs<Ctx>) => providerResult(await callResult(request, ...context));
+  const bindCaller = ({ context }: ContextOptions<Ctx>, scope?: object) =>
+    (ctx: McpToolContext): HostContext => ({ ...ctx, [contextKey]: context, [boundScopeKey]: scope });
   const toolsFor = (caller: ContextOptions<Ctx>) => tools.map(tool => bindContext(tool, bindCaller(caller)));
-  const stdioFor = (caller: ContextOptions<Ctx>) => ({ tools: toolsFor(caller),
-    ...(observer === undefined ? {} : { observeUnknownCall: bindObserver(observer, bindCaller(caller)) }),
-  });
-  return { tools: tools.map(toolMetadata), toolsFor, stdioFor, call, providerTools, executeTool };
+  const stdioFor = (caller: ContextOptions<Ctx>) => {
+    const bind = bindCaller(caller, {});
+    return { tools: tools.map(tool => bindContext(tool, bind)),
+      ...(observer === undefined ? {} : { observeUnknownCall: bindObserver(observer, bind) }) };
+  };
+  const listUnavailableTools = (): readonly UnavailableTool[] => snapshot().unavailable;
+  return { tools: tools.map(toolMetadata), toolsFor, stdioFor, call, providerTools, executeTool, listUnavailableTools };
 }
 
 export type CommandSurface<Ctx = undefined> = ReturnType<typeof createCommandSurface<Ctx>>;
@@ -130,20 +158,28 @@ function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolea
   if (legacy) return tool;
   const { operationId: _operation, ...properties } = tool.inputSchema.properties ?? {};
   const description = readOnly ? 'Run a read-only command by toolId. Send its arguments under input. This tool cannot run writes.'
-    : 'Run a command by toolId. Send its arguments under input. Use search_tools and describe_tool to find its schema and example.';
+    : 'Run a command by toolId. Send its arguments under input. Use search_tools and describe_tool to find its schema and any example.';
   return { ...tool, description, inputSchema: { ...tool.inputSchema, properties } };
 }
 
 function boundCommandResult(output: unknown): unknown {
   const failed = projectFailedBatch({ output });
   if (!failed) return output;
-  return { ...failed.fields, content: failed.imageContent ?? [{ type: 'text', text: JSON.stringify(failed.output) }] };
+  return appendNormalizationNotes({
+    ...failed.fields, content: failed.imageContent ?? [{ type: 'text', text: JSON.stringify(failed.output) }],
+  }, normalizationNotesFor(output));
 }
 
-function providerResult({ content, isError, structuredContent }: CallToolResult): {
-  content: string | ToolResultContentBlock[]; isError?: boolean; structuredContent?: Record<string, unknown>;
+function providerResult(result: CallToolResult): {
+  content: string | ToolResultContentBlock[]; isError?: boolean; structuredContent?: Record<string, unknown>; notes?: readonly string[];
 } {
-  const blocks = content.filter((block): block is ToolResultContentBlock => block.type === 'text' || block.type === 'image');
-  const modelContent = blocks.some(block => block.type === 'image') ? blocks : blocks.map(block => block.type === 'text' ? block.text : '').join('\n');
-  return { content: modelContent, ...(isError === undefined ? {} : { isError }), ...(structuredContent === undefined ? {} : { structuredContent }) };
+  const { content, isError, structuredContent } = result;
+  const notes = normalizationNotesFor(result);
+  const blocks = content.filter(block => block.type === 'text' || block.type === 'image');
+  return { content: providerContent(blocks), ...(notes.length ? { notes } : {}),
+    ...(isError === undefined ? {} : { isError }), ...(structuredContent === undefined ? {} : { structuredContent }) };
+}
+
+function providerContent(blocks: ToolResultContentBlock[]): string | ToolResultContentBlock[] {
+  return blocks.some(block => block.type === 'image') ? blocks : blocks.map(block => block.type === 'text' ? block.text : '').join('\n');
 }

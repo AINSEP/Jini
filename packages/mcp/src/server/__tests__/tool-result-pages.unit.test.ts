@@ -52,22 +52,104 @@ it('saved results stay isolated to one run and become unavailable after cleanup'
   expect((await read(first)).isError).toBe(true);
 });
 
-it('many saved results evict the oldest with an explicit reread instruction', async () => {
+it('many saved results evict the oldest with read-only guidance that never asks to repeat a write', async () => {
   let id = 0;
   const pages = createToolResultPages({}, { generateId: () => `saved-${++id}` });
   for (let n = 0; n < 33; n++) pages.project({ result: { content: [{ type: 'text', text: 'x'.repeat(15000) }] } });
   const read = async (resultId: string) => handleToolCall({ name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]),
     ctx: { baseUrl: 'http://unused', fetchImpl: fetch } }, { rawArgs: { resultId } });
   expect((await read('saved-1')).isError).toBe(true);
-  expect(text(await read('saved-1'))).toContain('Repeat the original tool call with a narrower query');
+  expect(text(await read('saved-1'))).toContain('Do not repeat a write. Use a narrower read-only command.');
   expect((await read('saved-33')).isError).not.toBe(true);
+});
+
+it.each([[15_000, 3], [250_001, 28]])('evicts only within the caller scope for %i-character pages (oldest surviving ID %i)', async (size, firstKept) => {
+  let id = 0;
+  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, scopeOf: ctx => ctx.baseUrl });
+  const alice = { baseUrl: 'alice', fetchImpl: fetch };
+  const bob = { baseUrl: 'bob', fetchImpl: fetch };
+  const result = { content: [{ type: 'text' as const, text: 'x'.repeat(size) }] };
+  pages.project({ result, ctx: alice });
+  for (let n = 0; n < 33; n++) pages.project({ result, ctx: bob });
+  const read = (ctx: typeof alice, resultId: string) => handleToolCall({
+    name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx,
+  }, { rawArgs: { resultId, limit: 4 } });
+  expect(text(await read(alice, 'saved-1'))).toBe(`${JSON.stringify({ resultId: 'saved-1', offset: 0, nextOffset: 4, totalChars: size })}\nxxxx`);
+  expect((await read(bob, 'saved-1')).isError).toBe(true);
+  expect((await read(bob, 'saved-2')).isError).toBe(true);
+  expect((await read(bob, `saved-${firstKept - 1}`)).isError).toBe(true);
+  expect((await read(bob, `saved-${firstKept}`)).isError).toBeUndefined();
+  expect((await read(bob, 'saved-34')).isError).toBeUndefined();
+});
+
+it('keeps scope A readable after a large save and an oversized refusal in scope B', async () => {
+  let id = 0;
+  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, scopeOf: ctx => ctx.baseUrl });
+  const ctx = (baseUrl: string) => ({ baseUrl, fetchImpl: fetch });
+  const save = (scope: string, size: number) => pages.project({
+    ctx: ctx(scope), result: { content: [{ type: 'text', text: 'x'.repeat(size) }] },
+  });
+  save('A', 200_000);
+  expect(text(save('B', 2_000_000))).toContain('"resultId":"saved-2"');
+  expect(save('B', 7_900_000).isError).toBe(true);
+  const read = (scope: string, resultId: string) => handleToolCall({
+    name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx: ctx(scope),
+  }, { rawArgs: { resultId, limit: 1 } });
+  expect(text(await read('A', 'saved-1'))).toBe('{"resultId":"saved-1","offset":0,"nextOffset":1,"totalChars":200000}\nx');
+  expect(text(await read('B', 'saved-2'))).toBe('{"resultId":"saved-2","offset":0,"nextOffset":1,"totalChars":2000000}\nx');
+});
+
+it('enforces the 8M global character cap by evicting the whole least recently used scope', async () => {
+  let id = 0;
+  const bound = {};
+  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, scopeOf: ctx => ctx.baseUrl === 'bound' ? bound : ctx.baseUrl });
+  const scope = (baseUrl: string) => ({ baseUrl, fetchImpl: fetch });
+  const save = (name: string, size: number) => pages.project({ ctx: scope(name), result: { content: [{ type: 'text', text: 'x'.repeat(size) }] } });
+  const read = (name: string, resultId: string) => handleToolCall({
+    name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx: scope(name),
+  }, { rawArgs: { resultId, limit: 1 } });
+  save('bound', 2_000_000);
+  save('named', 1_000_000);
+  save('named', 1_000_000);
+  expect((await read('bound', 'saved-1')).isError).toBeUndefined();
+  save('retained', 2_000_000);
+  save('incoming', 2_000_000);
+  expect((await read('named', 'saved-2')).isError).toBeUndefined();
+  expect((await read('bound', 'saved-1')).isError).toBeUndefined();
+  expect((await read('retained', 'saved-4')).isError).toBeUndefined();
+  expect((await read('incoming', 'saved-5')).isError).toBeUndefined();
+  save('overflow', 12_001);
+  expect((await read('named', 'saved-2')).isError).toBe(true);
+  expect((await read('named', 'saved-3')).isError).toBe(true);
+  expect((await read('bound', 'saved-1')).isError).toBeUndefined();
+  expect((await read('retained', 'saved-4')).isError).toBeUndefined();
+  expect((await read('incoming', 'saved-5')).isError).toBeUndefined();
+  expect((await read('overflow', 'saved-6')).isError).toBeUndefined();
+});
+
+it.each(['named', 'mixed'])('keeps only the most recently used scopes below the character cap (%s keys)', async kind => {
+  let id = 0;
+  const contexts = Array.from({ length: 33 }, (_, index) => ({ baseUrl: `caller-${index + 1}`, fetchImpl: fetch }));
+  const objectScopes = new Map(contexts.filter((_, index) => index % 2 === 1).map(context => [context.baseUrl, {}]));
+  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`,
+    scopeOf: ctx => (kind === 'mixed' ? objectScopes.get(ctx.baseUrl) : undefined) ?? ctx.baseUrl });
+  const ctx = (n: number) => contexts[n - 1]!;
+  const save = (n: number) => pages.project({ ctx: ctx(n), result: { content: [{ type: 'text', text: 'x'.repeat(12_001) }] } });
+  const read = (n: number) => handleToolCall({ name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx: ctx(n) },
+    { rawArgs: { resultId: `saved-${n}`, limit: 1 } });
+  for (let n = 1; n <= 32; n++) save(n);
+  expect((await read(1)).isError).toBeUndefined();
+  save(33);
+  expect((await read(2)).isError).toBe(true);
+  expect((await read(1)).isError).toBeUndefined();
+  expect((await read(33)).isError).toBeUndefined();
 });
 
 it('a result larger than the cache budget fails explicitly without publishing unreadable IDs', () => {
   const pages = createToolResultPages({});
   const result = pages.project({ result: { content: Array.from({ length: 33 }, () => ({ type: 'text' as const, text: 'x'.repeat(15000) })) } });
   expect(result.isError).toBe(true);
-  expect(text(result)).toContain('Repeat the original tool call with a narrower query');
+  expect(text(result)).toContain('Do not repeat a write. Use a narrower read-only command.');
   expect(text(result)).not.toContain('resultId');
 });
 
@@ -104,8 +186,23 @@ it('several medium text blocks are paged before their combined result spills, wh
 it('a single response beyond the retained character budget is an explicit error', () => {
   const pages = createToolResultPages({});
   const result = pages.project({ result: { content: [
-    { type: 'text', text: 'a'.repeat(4_000_001) }, { type: 'text', text: 'b'.repeat(4_000_001) }] } });
+    { type: 'text', text: 'a'.repeat(1_000_000) }, { type: 'text', text: 'b'.repeat(1_000_001) }] } });
   expect(result.isError).toBe(true);
   expect(text(result)).toContain('saved-result limit');
   expect(text(result)).not.toContain('resultId');
+});
+
+it('pages a large structured result instead of leaving the JSON body inline', async () => {
+  const pages = createToolResultPages({}, { generateId: () => 'saved-json' });
+  const structuredContent = { records: ['x'.repeat(15000)] };
+  const projected = pages.project({ result: { content: [{ type: 'text', text: 'Record list' }], structuredContent } });
+  expect(projected).not.toHaveProperty('structuredContent');
+  expect(projected.content[0]).toEqual({ type: 'text', text: 'Record list' });
+  expect(projected.content[1]).toMatchObject({ text: expect.stringContaining('"resultId":"saved-json"') });
+  const ctx = { baseUrl: '', fetchImpl: fetch };
+  const page = (offset: number) => handleToolCall({ name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx },
+    { rawArgs: { resultId: 'saved-json', offset, limit: 8000 } });
+  const first = text(await page(0));
+  const second = text(await page(8000));
+  expect(JSON.parse(first.slice(first.indexOf('\n') + 1) + second.slice(second.indexOf('\n') + 1))).toEqual(structuredContent);
 });

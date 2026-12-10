@@ -1,4 +1,4 @@
-import type { CommandInputIssue, ToolDescriptor } from '@jini-ai/core';
+import type { CommandInputIssue, ToolDescriptor, ToolInputNormalizer } from '@jini-ai/core';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { BoundCommandCall } from './tools/delegated-tool.js';
 import type { ToolCatalogBinding } from './tools/tool-catalog-tools.js';
@@ -49,6 +49,12 @@ export interface CommandSurfaceRequest {
   readonly signal?: AbortSignal;
 }
 
+/** Host-only diagnostics for unavailable contracts or a rejected live revision. */
+export type UnavailableTool = Pick<ToolDescriptor, 'id'> & {
+  readonly source: string;
+  readonly reason: string;
+};
+
 export type CommandObservation<Ctx> = {
   readonly call: CommandSurfaceRequest & { readonly context: Ctx };
   readonly result: CallToolResult;
@@ -57,7 +63,8 @@ export type CommandObservation<Ctx> = {
 };
 
 export interface CommandSurfaceHost<Ctx = undefined> {
-  /** The scoped view is the registry snapshot for this caller. App bindings validate examples before advertising tools. */
+  /** The scoped view is the registry snapshot for this caller. App bindings validate examples before advertising tools.
+   * Commands do not need an example to be advertised. */
   readonly commands: readonly SurfaceCommand[] | LiveCommands;
   /** Search and describe must be scoped to the same caller as dispatch.
    * An optional ranked index never grants discovery or execution permission. */
@@ -65,6 +72,10 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   /** The same authorization/approval/audit/undo/idempotency path the host already uses.
    * The host also owns input-dependent authorization. */
   readonly dispatch: (call: CommandDispatch<Ctx>, context: Ctx) => unknown | Promise<unknown>;
+  /** Effect-free host normalization, after admission and before published input validation. */
+  readonly normalizeInput?: (call: CommandAdmission<Ctx> & { input: Readonly<Record<string, unknown>> }) => ReturnType<ToolInputNormalizer>;
+  /** Stable authenticated caller/run key for paging. Without it, only a stdioFor binding pages results. */
+  readonly resultScope?: (context: Ctx) => string;
   /** Per-caller command visibility and execution admission. This predicate is effect-free. */
   readonly admit?: (call: CommandAdmission<Ctx>) => boolean | Promise<boolean>;
   readonly observe?: (event: CommandObservation<Ctx>) => void | Promise<void>;

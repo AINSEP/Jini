@@ -1,7 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { createCommandSurface, META_TOOLS } from '../index.js';
 import { createMcpHttpHandler } from '../index.js';
-import { assertCommandSurface, createCommandSurfaceFixture, type CommandSurfaceFixture } from '../testing.js';
+import { assertCommandSurface, createCommandSurfaceFixture, scoreCommandSearch, type CommandSurfaceFixture } from '../testing.js';
+
+describe('scoreCommandSearch', () => {
+  const cases = [{ phrase: 'find a report', expectedId: 'a' }, { phrase: 'read a report', expectedId: 'c' },
+    { phrase: 'share a report', expectedId: 'e' }, { phrase: 'print a report', expectedId: 'x' }] as const;
+
+  it('asks for five hits per phrase and reports the ordered IDs, boundary ranks and misses', async () => {
+    const ids = ['a', 'b', 'c', 'd', 'e'];
+    const calls: unknown[] = [];
+    const result = await scoreCommandSearch({ cases, search: async (query, options) => {
+      calls.push([query, options]);
+      return ids.map(id => ({ id }));
+    } });
+    expect(calls).toEqual(cases.map(({ phrase }) => [{ query: phrase }, { limit: 5 }]));
+    expect(result).toEqual({ total: 4, top1: 1, top3: 2, top5: 3,
+      cases: cases.map((entry, i) => ({ ...entry, ids, rank: [1, 3, 5, null][i] })) });
+  });
+
+  it('accepts synchronous empty hits and does not search an empty case list', async () => {
+    const search = () => { throw new Error('Unexpected search'); };
+    await expect(scoreCommandSearch({ cases: [], search })).resolves.toEqual({ total: 0, top1: 0, top3: 0, top5: 0, cases: [] });
+    await expect(scoreCommandSearch({ cases: [cases[0]], search: () => [] })).resolves.toMatchObject({
+      total: 1, top1: 0, top3: 0, top5: 0, cases: [{ ...cases[0], ids: [], rank: null }],
+    });
+  });
+
+  it('fails on malformed results and transport errors instead of counting misses', async () => {
+    for (const [hits, message] of [
+      [{ isError: true }, 'Command search must return an array of hits.'],
+      [[{ id: 42 }], 'Each command search hit must have a non-empty string id.'],
+      [Array(1), 'Command search hit must be an object.'],
+    ] as const) {
+      await expect(scoreCommandSearch({ cases, search: () => hits as readonly { id: string }[] })).rejects.toThrow(message);
+    }
+    const error = new Error('connection lost');
+    await expect(scoreCommandSearch({ cases, search: () => Promise.reject(error) })).rejects.toBe(error);
+  });
+});
 
 function mount({ host }: CommandSurfaceFixture) {
   const surface = createCommandSurface(host);
@@ -30,7 +67,7 @@ describe('assertCommandSurface', () => {
       const surface = createCommandSurface(host);
       return { listTools: () => surface.tools, call: surface.call };
     }, { fixture })).resolves.toBeUndefined();
-    expect(fixture.dispatches.map(call => call.context)).toEqual([context, context, context, context]);
+    expect(fixture.dispatches.map(call => call.context)).toEqual([context, context, context, context, context]);
     expect(fixture.dispatches.every(call => call.context === context)).toBe(true);
   });
 
@@ -48,7 +85,7 @@ describe('assertCommandSurface', () => {
     const fixture = createCommandSurfaceFixture();
     await expect(assertCommandSurface(createCommandSurface(fixture.host), { fixture })).resolves.toBeUndefined();
     expect(fixture.dispatches.map(({ toolId }) => toolId)).toEqual([
-      'fixture.read', 'fixture.write', 'fixture.refusal', 'fixture.batch',
+      'fixture.read', 'fixture.bad-example', 'fixture.write', 'fixture.refusal', 'fixture.batch',
     ]);
   });
 

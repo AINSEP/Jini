@@ -8,7 +8,7 @@ import type {
 } from './server/command-surface-types.js';
 
 export { defineCommand } from './server/command-surface-types.js';
-export type { CommandDefinition, CommandAdmission } from './server/command-surface-types.js';
+export type { CommandDefinition, CommandAdmission, UnavailableTool } from './server/command-surface-types.js';
 
 type ZodSchema = z.core.$ZodType;
 type PublishedInput = Record<string, unknown>;

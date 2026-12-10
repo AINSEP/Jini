@@ -21,13 +21,14 @@ const definition = {
   },
 } as const satisfies AgentToolDefinition;
 
-function build(entry: AgentToolDefinition): ToolRegistration {
+const validateExample = ({ schema, example }: { schema: unknown; example: Readonly<Record<string, unknown>> }) =>
+  schema === inputSchema && example.action === 'restart';
+
+function build(entry: AgentToolDefinition, options: Parameters<typeof buildDomainRegistrations>[1] = { validateExample }): ToolRegistration {
   return buildDomainRegistrations({
     domain: 'sites', catalogModule: 'sites/tools', catalog: new Map([[entry.name, entry]]),
     handlers: { [entry.name]: handler }, derivedRisk: new Map([[entry.name, 'mutates-durable-state']]),
-  }, {
-    validateExample: ({ schema, example }) => schema === inputSchema && example.action === 'restart',
-  })[0]!;
+  }, options)[0]!;
 }
 
 it('refuses a missing action variant before a registration can be projected', () => {
@@ -35,9 +36,33 @@ it('refuses a missing action variant before a registration can be projected', ()
   expect(() => build({ ...definition, metadata: { ...definition.metadata, actionVariants } })).toThrow(/site_power.*restart/);
 });
 
-it('refuses an invalid example using the injected schema validator', () => {
-  const example = { action: 'reboot' };
-  expect(() => build({ ...definition, metadata: { ...definition.metadata, example } })).toThrow(/site_power.*example/);
+it.each([
+  ['does not match the input schema', { example: { action: 'reboot' }, validateExample }],
+  ['no input schema validator was supplied', { example: { action: 'restart' } }],
+  ['input validator failed while checking the example', { example: { action: 'restart' }, validateExample: () => { throw new Error('private validator details'); } }],
+  ['could not be read', { get example(): typeof definition.metadata.example { throw new Error('private getter details'); }, validateExample }],
+] as const)('keeps the tool and reports the example issue once (%s)', (reason, fixture) => {
+  const { example: _removed, ...expectedMetadata } = definition.metadata;
+  const metadata = Object.defineProperty({ ...expectedMetadata }, 'example', Object.getOwnPropertyDescriptor(fixture, 'example')!);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const registration = build({ ...definition, metadata }, 'validateExample' in fixture ? { validateExample: fixture.validateExample } : {});
+    expect(registration.descriptor).toMatchObject({ id: definition.name, metadata: expectedMetadata, inputSchema });
+    expect(registration.descriptor.metadata).not.toHaveProperty('example');
+    expect(registration.handler).toBe(handler);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(`site_power: input example ignored — ${reason}`);
+  } finally { warn.mockRestore(); }
+});
+
+it('does not invoke an unreadable descriptor example while building a registration', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const registration = build({ ...definition, get inputExample(): never { throw new Error('private catalog example details'); } });
+    expect(registration.descriptor).not.toHaveProperty('inputExample');
+    expect(registration.descriptor.metadata).toBe(definition.metadata);
+    expect(registration.handler).toBe(handler);
+    expect(warn).toHaveBeenCalledExactlyOnceWith('site_power: input example ignored — could not be read');
+  } finally { warn.mockRestore(); }
 });
 
 it('refuses a flipped risk declaration even with complete metadata', () => {

@@ -17,6 +17,8 @@ name: Publish to npm
 # publisher: the run skips it with a warning instead of failing. The job summary lists what was
 # published, what was already on npm, and what was skipped as never published.
 #
+# Run Release candidate successfully on the exact commit before publishing it.
+#
 # Already-published versions are skipped (scripts/publish-pending.ts), so re-running after a partial
 # failure is safe. `pnpm exec tsx scripts/publish-pending.ts --plan` prints, read-only, what a run
 # would publish.
@@ -39,11 +41,24 @@ permissions:
   contents: read
 
 jobs:
-  full-suites:
-    uses: ./.github/workflows/nightly.yml
+  release-candidate:
+    permissions:
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a successful release candidate
+        run: |
+          candidate=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/release-candidate.yml/runs" -f "head_sha=$GITHUB_SHA" -f status=success -f per_page=1 --jq '.workflow_runs[].html_url')
+          if [[ -z "$candidate" ]]; then
+            echo "::error::No successful Release candidate run for $GITHUB_SHA. Run Release candidate on that commit and try again."
+            exit 1
+          fi
+          echo "Release candidate for $GITHUB_SHA: $candidate"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   publish:
-    needs: full-suites
+    needs: release-candidate
     permissions:
       contents: read
       id-token: write

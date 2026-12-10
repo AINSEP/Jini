@@ -48,7 +48,7 @@ export function initialPushToTalkSnapshot(source: VoiceInputSource | null): Push
   };
 }
 
-function microphoneFailure(error: unknown): string {
+export function microphoneFailure(error: unknown): string {
   // DOM exceptions can come from an iframe or another realm; match only the known error names.
   const name = error !== null && typeof error === "object" && "name" in error ? error.name : undefined;
   if (name === "NotAllowedError") {
@@ -57,7 +57,7 @@ function microphoneFailure(error: unknown): string {
   if (name === "NotFoundError") {
     return "No microphone was found. Connect a microphone and try again.";
   }
-  return "Could not open the microphone. Check your microphone settings and try again.";
+  return voiceCaptureFailureCopy(error) ?? "Could not open the microphone. Check your microphone settings and try again.";
 }
 
 async function checkAvailability(source: VoiceInputSource): Promise<TranscriptionAvailability> {

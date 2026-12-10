@@ -1,5 +1,18 @@
 ## Unreleased
 
+- Weight ID, description, keywords and usage notes separately in enriched in-memory tool catalogs while preserving legacy ID-and-description scoring.
+
+- Preserve required single-call fields in discovery signatures for JSON-serialized batch schemas, regardless of schema alternative order.
+
+- Fix command validation and pilot registrations so missing or invalid examples never disable a tool with a valid input schema. Invalid examples are dropped with a host diagnostic. Invalid calls still report field problems in plain words before dispatch.
+
+- Allow tool registrations to declare literal capability names for catalog lookup.
+
+- Export `redactValue({ value }, options)` as the single structural redactor for tool results. It honors `toJSON`, converts BigInt to strings, and replaces circular references without dropping repeated non-circular values.
+- Generate command examples using shared property types and constraints across JSON Schema composition arms.
+- Redact string values and exact secrets in JSON keys. Under credential labels, preserve structure and mask non-empty strings and numbers, except in recognized authorization and cookie settings.
+- **Behavior change.** Batch items report input repair notes in an optional `notes` field beside their unchanged result or error.
+
 - Add optional post-render selection acknowledgement and host operation identity to shared page and tool contracts.
 
 ## 0.7.6

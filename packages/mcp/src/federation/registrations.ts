@@ -244,11 +244,13 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
 
 /** The published descriptor: provenance metadata, the remote's untrusted schema, and the operator's read-only marker. */
 function federatedToolDescriptor({ tool, config }: { tool: AdmittedFederatedTool; config: FederatedMcpConnectionConfig }): ToolRegistration["descriptor"] {
+  // Remote annotations are untrusted and are never published as examples.
+  const { examples: _remoteExamples, ...inputSchema } = tool.inputSchema;
   return {
     id: tool.toolId,
     metadata: { mcpSource: { id: config.connectionId, host: config.sourceHost ?? "unknown", ...(config.provisionedByPluginId ? { pluginId: config.provisionedByPluginId } : {}) } },
     description: tool.description,
-    inputSchema: tool.inputSchema,
+    inputSchema,
     ...(isOperatorDeclaredReadOnly({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, readList: config.readOnlyRemoteNames }) ? { readOnly: true } : {}),
   };
 }

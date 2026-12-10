@@ -1,4 +1,5 @@
 import { type ToolRegistry, ToolInputError, type Principal, type RunRef, ToolInputNormalizationError } from '@jini-ai/core';
+import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { toolCandidates } from './core/tool-candidates.js';
 import type { ExecutionDelegate, ToolExecutionResult, AllowedInvocation } from './tool-executor-types.js';
 import { authorizeToolInvocation, type ToolInvocationAuthorization } from '@jini-ai/core/composition';
@@ -61,7 +62,7 @@ export function createExecutionAdmitAuthorized({ terminal, appendEvent, approval
     if (signal?.aborted) return { refusal: terminal({ executionId, status: 'cancelled' }) };
     if (resolved.decision !== 'allow') return { refusal: terminal({ executionId, status: 'denied' }) };
     const { normalizationNotes } = resolved;
-    appendEvent(executionId, 'authorized', normalizationNotes.length ? `normalized: ${normalizationNotes.join('; ')}` : undefined);
+    appendEvent(executionId, 'authorized', formatNormalizationNotes(normalizationNotes));
     // Check after authorization awaits: an approval may have opened while this policy was pending.
     const refusal = approvalRefusal({ executionId, run, descriptor: resolved.descriptor });
     if (refusal) return { refusal };

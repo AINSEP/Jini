@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 import type { ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
+import { createMemoryCatalog, createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
 import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
 import { createAgentPluginLifecycle } from '../../index.js';
 import { createAgentPluginLayout } from '../../layout.js';
@@ -94,6 +95,44 @@ test('summarizes the first prose line and gives a readable name for an otherwise
     .toBe('Long Form guidance and reference material.');
 });
 
+test('25 skills do not expand the tool description or outrank app tools, and the last skill is still searchable', async () => {
+  const f = await fixture();
+  try {
+    const [small] = await loadInstalledAgentPluginToolSources({ workspaceId, ports: f.ports });
+    const extraSkills = Array.from({ length: 23 }, (_, index) => {
+      const name = index === 22 ? 'archive-watermark' : `studio-topic-${index}`;
+      return { name, skillPath: `skills/${name}/SKILL.md` };
+    });
+    for (const { skillPath } of extraSkills) {
+      const target = path.join(f.installed.packageRoot, skillPath);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, '# Studio topic\n\n' + 'How to list apps when preparing sample documentation. '.repeat(8));
+    }
+    f.setIndexed([{ ...f.installed, skills: [...f.installed.skills, ...extraSkills] }]);
+    const sources = await loadInstalledAgentPluginToolSources({ workspaceId, ports: f.ports });
+    const [registration] = buildAgentPluginToolRegistrations({ sources, ports: f.ports,
+      gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration });
+    const descriptor = registration!.descriptor;
+    const enricher = createSearchEnricher({ marker: ' | vocab: ', keywords: {}, questions: {} });
+    const indexed = { id: descriptor.id, description: enricher.indexedDescription(
+      { id: descriptor.id, description: descriptor.description!, ...(descriptor.metadata ? { metadata: descriptor.metadata } : {}) },
+      { includeDoc2query: false }) };
+    const appTools = [
+      { id: 'apps.list', description: 'List installed apps.' },
+      { id: 'workspace.apps.list', description: 'List workspace apps with their IDs.' },
+      { id: 'team.apps.list', description: 'List apps in the team workspace.' },
+    ];
+    const catalog = createMemoryCatalog([indexed, ...appTools]);
+    expect(catalog.search({ query: 'list apps' }, { limit: 3 }).map(hit => hit.id)).toEqual(appTools.map(tool => tool.id));
+    expect(catalog.search({ query: 'archive-watermark' }).map(hit => hit.id)).toEqual([toolId]);
+    expect(descriptor.description).toBe(small!.description);
+    expect(descriptor.description!.length).toBeLessThan(300);
+    expect(descriptor.description).not.toContain('archive-watermark');
+    expect(descriptor.metadata?.search?.names).toContain('archive-watermark');
+    expect(descriptor.inputSchema).toMatchObject({ properties: { skill: { enum: [...f.installed.skills, ...extraSkills].map(skill => skill.name) } } });
+  } finally { await f.close(); }
+});
+
 test('boot registers real guidance with eponymous selection, contained file reads and a live activation-and-digest gate', async () => {
   const f = await fixture();
   try {
@@ -109,9 +148,9 @@ test('boot registers real guidance with eponymous selection, contained file read
     expect([...registered.keys()]).toEqual([toolId, toolId + '__memory_read', toolId + '__memory_write']);
     const reg = registered.get(toolId)!;
     expect(reg.descriptor.description).toContain("returns this plugin's own eponymous 'studio-docs' skill");
-    expect(reg.descriptor.description).toContain('Citation Format (citation-format) — Use short citations');
+    expect(reg.descriptor.description).not.toContain('Use short citations');
     expect(reg.descriptor.description).toContain('Use the Workspace panel for installation.');
-    expect(reg.descriptor.description).toContain('studio/docs writers cap:document');
+    expect(reg.descriptor.metadata?.search?.keywords).toBe('studio/docs writers cap:document citation-format studio-docs');
     const authorize = () => reg.policy.authorize({ ...call(undefined), tool: reg.descriptor });
     expect(await authorize()).toBe('allow');
     const guidance = await reg.handler(call(undefined));
@@ -227,14 +266,14 @@ test.each([
 });
 
 test('host discovery metadata survives skill registration and a safe unknown name gets precise recovery', async () => {
-  const metadata = { search: { keywords: 'write a project brief' } };
+  const metadata = { title: 'Studio guidance', search: { keywords: 'write a project brief', queries: ['How do I draft?'] } };
   const [reg] = buildAgentPluginToolRegistrations({
     sources: [{ id: toolId, pluginId, archiveDigest: 'digest', description: 'Read docs', defaultSkillName: 'draft',
       skills: [{ name: 'draft', summary: 'Draft a brief', markdown: 'Start with an outline.' }] }],
     ports: { permissions: { use: 'read', enable: 'write' }, metadata: { [toolId]: metadata } },
     gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration,
   });
-  expect(reg!.descriptor.metadata).toEqual(metadata);
+  expect(reg!.descriptor.metadata).toEqual({ ...metadata, search: { ...metadata.search, keywords: 'write a project brief draft', names: ['draft'] } });
   await expect(reg!.handler(call({ skill: 'missing' }))).resolves.toEqual({
     pluginId, skillName: 'draft', guidance: 'Start with an outline.', files: [], availableSkills: [],
     note: "Unrecognized skill 'missing' for the 'studio-docs' plugin — showing the default skill 'draft' instead. Valid values: draft.",
@@ -266,10 +305,10 @@ test('tool source failures use safe default diagnostics and a valid singleton ne
     f.setIndexed([{ ...f.installed, skills: f.installed.skills.filter(skill => skill.name === pluginId) }]);
     const sources = await loadInstalledAgentPluginToolSources({ workspaceId, ports });
     expect(sources.map(source => source.pluginId)).toEqual([pluginId]);
-    expect(sources[0]!.description).toContain('covering 1 skill: Studio Docs (studio-docs)');
+    expect(sources[0]!.description).toContain("returns this plugin's own eponymous 'studio-docs' skill");
     expect(sources[0]!.description).not.toContain('Workspace panel');
     expect(sources[0]!.description).not.toContain('undefined');
-    expect(sources[0]!.description).toContain('Plugin discovery: studio/docs writers cap:document.');
+    expect(sources[0]!.searchKeywords).toEqual(['studio/docs', 'writers', 'cap:document']);
   } finally { warn.mockRestore(); await f.close(); }
 });
 

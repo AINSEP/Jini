@@ -42,6 +42,7 @@
     "check:errors": "node ./scripts/check-error-gate.mjs"
   },
   "devDependencies": {
+    "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/devops": "workspace:^",
     "@jini-ai/plugins": "workspace:^",

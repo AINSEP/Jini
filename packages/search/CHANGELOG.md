@@ -1,3 +1,7 @@
+## Unreleased
+
+- Publish an authored example for selecting the built-in search provider.
+
 # @jini-ai/search
 
 ## 0.7.6
