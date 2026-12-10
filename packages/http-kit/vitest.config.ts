@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
@@ -14,6 +14,7 @@ export default defineConfig({
     { find: /^@jini-ai\/http-kit\/(health|node-bridge|node-listener|observability|rate-limit|request-id)$/, replacement: fileURLToPath(new URL('./src/$1.ts', import.meta.url)) },
   ] },
   test: {
+    exclude: [...configDefaults.exclude, '**/dist/**'],
     coverage: {
       provider: 'v8',
       // The v8 text table silently drops rows once there are many files —

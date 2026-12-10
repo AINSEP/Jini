@@ -74,8 +74,10 @@ describe('host-injected command validation', () => {
 
   it('shares one compiled validator for the same schema across adapters and descriptors', () => {
     const schema = { type: 'object', required: ['field'], properties: { field: { type: 'string' } } };
-    const compiler = vi.fn(() => ({ validate: () => ({ valid: true, errors: [] }) }));
-    const otherCompiler = vi.fn(compiler);
+    const compile = () => ({ validate: () => ({ valid: true, errors: [] }) });
+    // vi.fn(mock) reuses that mock in Vitest 4; these must be two independent observers.
+    const compiler = vi.fn(compile);
+    const otherCompiler = vi.fn(compile);
     const gateway = createCommandValidation(compiler);
     const projection = createCommandValidation(otherCompiler);
     const first = gateway.compileToolSchema({ schema });

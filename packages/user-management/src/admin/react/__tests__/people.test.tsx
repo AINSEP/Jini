@@ -9,6 +9,7 @@ import { KitProvider, Button, createKit } from '@jini-ai/ui-kit/react';
 import type { ResolvedKit, ConfirmViewProps } from '@jini-ai/ui-kit/react';
 import { users, members, auth } from '../index.js';
 import type { UsersApiPort, MembersApiPort, AuthApiPort } from '../../ports.js';
+import type { AuthPageProps } from '../hooks/AuthBinding.hooks.js';
 import { createMemoryUsersSafety } from '../../adapters/memory.js';
 import { fixtures, memberApi, authApi, deferred } from '../../__tests__/people.fixtures.js';
 async function settle(content: ReactElement) {
@@ -33,7 +34,7 @@ async function mountMembers({ permissions = ['member.manage'], api, kit }: { per
   const { Page, tabs } = feature.react.pages.members;
   return { ...await settle(<KitProvider needs={[feature.kitNeeds]} guard="off" {...(kit ? { kit } : {})}><feature.react.Provider admin={admin}><Suspense fallback="Loading…"><Page tabs={tabs} description={admin.describe().pages[0]!}/></Suspense></feature.react.Provider></KitProvider>), api: port, admin };
 }
-async function mountAuth({ api = authApi(), onLogin = vi.fn() }: { api?: AuthApiPort; onLogin?: ReturnType<typeof vi.fn> } = {}) {
+async function mountAuth({ api = authApi(), onLogin = vi.fn() }: { api?: AuthApiPort; onLogin?: AuthPageProps['onLogin'] } = {}) {
   const feature = auth({}), admin = createAdmin({ modules: [feature], ports: { authApi: api } });
   const { Page, tabs } = feature.react.pages.auth;
   return { ...await settle(<KitProvider needs={[feature.kitNeeds]} guard="off"><feature.react.Provider admin={admin}><Suspense fallback="Loading…"><Page tabs={tabs} description={admin.describe().pages[0]!} onLogin={onLogin}/></Suspense></feature.react.Provider></KitProvider>), api, onLogin, admin };

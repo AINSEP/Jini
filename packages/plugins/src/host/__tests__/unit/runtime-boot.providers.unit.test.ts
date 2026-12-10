@@ -1,6 +1,6 @@
 /** Provider-plugin admission through the runtime core: which plugins load ahead of application work,
  * the bounded wait, failure isolation, and the boot re-attach skip for providers. */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { withFileLock } from '@jini-ai/platform/fs/file-lock';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -56,7 +56,7 @@ function host(plugins: Array<{ id: string; provides: boolean; enabled: boolean |
   return { runtime, importModule, repo };
 }
 
-let warn: ReturnType<typeof vi.spyOn>;
+let warn: MockInstance<typeof console.warn>;
 afterEach(() => { warn?.mockRestore(); });
 const quietWarn = () => { warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined); return warn; };
 

@@ -1,7 +1,8 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    exclude: [...configDefaults.exclude, '**/dist/**'],
     // The stock Canvas adapter owns the stylesheet. Vite has to transform that import in jump tests.
     server: { deps: { inline: [/@jini-ai\/canvas/, /packages[\\/]canvas[\\/]/] } },
     // Dates render in the runtime's zone unless a caller injects one (media upload dates, 2026-11-25): pin it so
@@ -23,7 +24,22 @@ export default defineConfig({
     // other three layers, which is the one thing this config exists to hold. `packages/ui`'s
     // config is the same mechanism pointed the other way (jsdom default, `node` by glob for its
     // framework-free tree).
-    environmentMatchGlobs: [['src/**/react/**', 'jsdom']],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node', environment: 'node',
+          exclude: [...configDefaults.exclude, '**/dist/**', 'src/**/react/**'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'jsdom', environment: 'jsdom',
+          include: ['src/**/react/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
+        },
+      },
+    ],
     // Loaded for every suite in the package, not just the React one — see the file's own comment
     // for why that does not weaken the no-DOM boundary above.
     setupFiles: ['./vitest.setup.ts'],

@@ -1,17 +1,16 @@
 import { expect, it, vi } from 'vitest';
+import * as root from '../../../index.js';
+import * as core from '../../../core.js';
+import * as media from '../index.js';
+import * as execution from '../../execution/index.js';
 
 // Any attempt to evaluate the optional vendor peer fails, even when workspace links exist.
 vi.mock('@jini-ai/integrations/media-providers/catalog', () => {
   throw new Error('The host did not install the optional integrations peer');
 });
 
-it('imports generic UI root, core and feature entries without the integrations peer', async () => {
-  const [root, core, media, execution] = await Promise.all([
-    import('../../../index.js'),
-    import('../../../core.js'),
-    import('../index.js'),
-    import('../../execution/index.js'),
-  ]);
+// Static imports still fail collection if the peer is evaluated, without timing cold transforms.
+it('imports generic UI root, core and feature entries without the integrations peer', () => {
   expect(root.MediaProvidersTab).toBe(media.MediaProvidersTab);
   expect(root.ExecutionTab).toBe(execution.ExecutionTab);
   expect(media.isEntryPresent({ entry: { apiKeyConfigured: true } })).toBe(true);

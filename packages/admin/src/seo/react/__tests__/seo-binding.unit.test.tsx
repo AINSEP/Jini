@@ -2,7 +2,7 @@ import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { reactModuleUi } from '../../../core/react/module-ui.js';
 import { Suspense, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '../../../__tests__/fetch-query-support.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { FetchQueryProvider } from '@jini-ai/ui/fetch-query';
 import { createAdmin } from '../../../core/module/index.js';
 import type { MediaAsset, MediaPickerPort } from '../../../contracts/media-picker.js';
@@ -102,7 +102,7 @@ describe('seo wired hooks', () => {
   });
 });
 
-function slotProps(): SeoMediaPickerSlotProps & { onSelect: ReturnType<typeof vi.fn>; onCancel: ReturnType<typeof vi.fn> } {
+function slotProps(): SeoMediaPickerSlotProps & { onSelect: Mock<SeoMediaPickerSlotProps['onSelect']>; onCancel: Mock<SeoMediaPickerSlotProps['onCancel']> } {
   return { onSelect: vi.fn(), onCancel: vi.fn() };
 }
 

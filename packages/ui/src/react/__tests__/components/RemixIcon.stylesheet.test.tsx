@@ -272,9 +272,10 @@ describe('font recovery wiring for marked stylesheets', () => {
 
 describe('default stylesheet resolution failures', () => {
   it('injects nothing and warns when the module URL cannot be resolved at all', async () => {
+    // The module runner needs URL during import; only the component's resolution should fail.
+    const { RemixIcon } = await loadFresh();
     vi.stubGlobal('URL', class { constructor() { throw new TypeError('Invalid URL'); } });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { RemixIcon } = await loadFresh();
     render(<RemixIcon name="settings-line" />);
     expect(markedElements()).toHaveLength(0);
     expect(warn).toHaveBeenCalledTimes(1);

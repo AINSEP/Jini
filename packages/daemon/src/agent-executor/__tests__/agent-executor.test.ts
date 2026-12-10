@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import {
   AGENT_DEFS,
@@ -57,6 +57,7 @@ import {
   resolveSystemPromptOverlayDelivery,
   translateAgentRuntimeEvent,
   type AgentExecutor,
+  type AgentCleanupFailureContext,
   type AgentExecutorErrorCode,
   type ClassifyFailure,
   type ClaudeConfigDirIsolationOptions,
@@ -411,7 +412,7 @@ interface Harness {
   child: FakeChild;
   spawnCalls: SpawnCall[];
   stopProcessesCalls: Array<Array<number | null | undefined>>;
-  onCleanupFailure: ReturnType<typeof vi.fn>;
+  onCleanupFailure: Mock<(context: AgentCleanupFailureContext) => void>;
 }
 
 /** Builds a real in-memory `RunLifecycle` (matching run-lifecycle.test.ts's precedent) plus an `AgentExecutor` wired entirely to injected fakes — no real subprocess, filesystem, or PATH lookup. */
@@ -1658,12 +1659,12 @@ interface AcpHarness {
   executor: AgentExecutor;
   child: FakeChild;
   attachCalls: FakeAcpAttachCall[];
-  abort: ReturnType<typeof vi.fn>;
+  abort: Mock<() => void>;
   stopProcessesCalls: Array<Array<number | null | undefined>>;
-  onCleanupFailure: ReturnType<typeof vi.fn>;
+  onCleanupFailure: Mock<(context: AgentCleanupFailureContext) => void>;
 }
 
-function createFakeAttachAcpSession({ options, attachCalls, abort }: { options: AcpHarnessOptions; attachCalls: FakeAcpAttachCall[]; abort: ReturnType<typeof vi.fn> }): typeof attachAcpSession {
+function createFakeAttachAcpSession({ options, attachCalls, abort }: { options: AcpHarnessOptions; attachCalls: FakeAcpAttachCall[]; abort: Mock<() => void> }): typeof attachAcpSession {
   return ((requiredAttachOptions: {
     prompt: string;
     cwd: string;
@@ -1711,7 +1712,7 @@ function createFakeAttachAcpSession({ options, attachCalls, abort }: { options: 
   }) as unknown as typeof attachAcpSession;
 }
 
-function createAcpExecutor({ options, lifecycle, def, child, attachAcpSession: fakeAttachAcpSession, stopProcessesCalls, onCleanupFailure }: { options: AcpHarnessOptions; lifecycle: RunLifecycle; def: ReturnType<typeof createFakeDef>; child: FakeChild; attachAcpSession: typeof attachAcpSession; stopProcessesCalls: Array<Array<number | null | undefined>>; onCleanupFailure: ReturnType<typeof vi.fn> }): AgentExecutor {
+function createAcpExecutor({ options, lifecycle, def, child, attachAcpSession: fakeAttachAcpSession, stopProcessesCalls, onCleanupFailure }: { options: AcpHarnessOptions; lifecycle: RunLifecycle; def: ReturnType<typeof createFakeDef>; child: FakeChild; attachAcpSession: typeof attachAcpSession; stopProcessesCalls: Array<Array<number | null | undefined>>; onCleanupFailure: Mock<(context: AgentCleanupFailureContext) => void> }): AgentExecutor {
   const fakeSpawn = (() => {
     queueMicrotask(() => child.emit('spawn'));
     return child as unknown as ChildProcess;
@@ -2141,9 +2142,9 @@ interface PiRpcHarness {
   executor: AgentExecutor;
   child: FakeChild;
   attachCalls: FakePiRpcAttachCall[];
-  abort: ReturnType<typeof vi.fn>;
+  abort: Mock<() => void>;
   stopProcessesCalls: Array<Array<number | null | undefined>>;
-  onCleanupFailure: ReturnType<typeof vi.fn>;
+  onCleanupFailure: Mock<(context: AgentCleanupFailureContext) => void>;
 }
 
 /** Builds an `AgentExecutor` wired to a `pi-rpc` def and a fully fake `attachPiRpcSession` — no real pi handshake, matching `createAcpHarness`'s precedent above. */

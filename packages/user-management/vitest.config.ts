@@ -1,14 +1,28 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    // Vitest 2 otherwise derives a CPU-based minimum that conflicts with --maxWorkers=1.
-    minWorkers: 1,
+    exclude: [...configDefaults.exclude, '**/dist/**'],
     // Keep real DOM interaction suites within the shared runner's CPU budget.
     // This changes scheduling only; assertions and the 5-second per-test deadline stay intact.
     maxWorkers: 1,
     environment: 'node',
-    environmentMatchGlobs: [['src/react/**', 'jsdom'], ['src/admin/react/**', 'jsdom']],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node', environment: 'node',
+          exclude: [...configDefaults.exclude, '**/dist/**', 'src/react/**', 'src/admin/react/**'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'jsdom', environment: 'jsdom',
+          include: ['src/react/**/*.{test,spec}.?(c|m)[jt]s?(x)','src/admin/react/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
+        },
+      },
+    ],
     setupFiles: ['./test-setup.ts'],
     coverage: {
       provider: 'v8',

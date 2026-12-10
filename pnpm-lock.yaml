@@ -353,6 +353,9 @@ importers:
 
   packages/admin:
     devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
       '@jini-ai/agent-plugins':
         specifier: workspace:^
         version: link:../agent-plugins
@@ -1024,6 +1027,9 @@ importers:
         specifier: ^4.6.6
         version: 4.6.7
     devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
       '@electric-sql/pglite':
         specifier: 0.5.8
         version: 0.5.8
@@ -1902,6 +1908,9 @@ importers:
         specifier: ^2.6.0
         version: 2.6.1
     devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
       '@dnd-kit/core':
         specifier: 6.3.1
         version: 6.3.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -2097,6 +2106,9 @@ importers:
         specifier: ^7.3.0 || ^8.0.1
         version: 8.0.1
     devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform

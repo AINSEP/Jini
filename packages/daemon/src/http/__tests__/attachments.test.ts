@@ -37,7 +37,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import express from 'express';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createLocalTestOrigin } from './fixtures/local-origin.js';
 import type { ChatAttachment } from '@jini-ai/chat';
 import { ATTACHMENTS_ROUTE_PATH, handleAttachmentUpload, sanitizeAttachmentName, type AttachmentsHttpDeps } from '../attachments.js';
@@ -132,10 +132,10 @@ async function harness(
   overrides: Partial<AttachmentsHttpDeps> & {
     store?: AttachmentStore;
     /** Told of every incident the host's injected reporter takes; a fresh recorder by default. */
-    recordIncident?: ReturnType<typeof vi.fn>;
+    recordIncident?: Mock<(incident: never) => void>;
     errors?: RouteErrorPorts;
   } = {},
-): Promise<Harness & { store: AttachmentStore; recordIncident: ReturnType<typeof vi.fn> }> {
+): Promise<Harness & { store: AttachmentStore; recordIncident: Mock<(incident: never) => void> }> {
   const { errors, recordIncident = vi.fn(), ...depOverrides } = overrides;
   const store = overrides.store ?? (await diskStore()).store;
   const deps: AttachmentsHttpDeps = {

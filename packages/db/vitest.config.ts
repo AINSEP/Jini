@@ -4,7 +4,7 @@ export default defineConfig({
   esbuild: { jsx: "automatic" },
   test: {
     environment: 'node',
-    exclude: [...configDefaults.exclude, '**/*.postgres.test.ts'],
+    exclude: [...configDefaults.exclude, '**/*.postgres.test.ts', '**/dist/**'],
     // PGlite opens take seconds (WASM start-up, initdb on a new data dir).
     testTimeout: 60_000,
     hookTimeout: 120_000,

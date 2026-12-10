@@ -17,7 +17,7 @@
     // enforcement that `"jsx"` alone provides — a stray `.tsx` under `src/core/` would be caught by
     // the no-jsdom runtime guard in `vitest.config.ts` the moment it touched the DOM.
     "jsx": "react-jsx",
-    "types": ["@testing-library/jest-dom"]
+    "types": ["@testing-library/jest-dom", "node"]
   },
   "include": ["src"]
 }

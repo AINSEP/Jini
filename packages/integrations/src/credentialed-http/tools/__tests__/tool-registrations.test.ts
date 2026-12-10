@@ -176,7 +176,7 @@ describe('credential write-files tool', () => {
     const { f, byId } = tools();
     f.sourceControlWrite.build.mockResolvedValueOnce({ ok: false, message: 'no provider', refusals: [] });
     await expect(byId(ids.writeFiles)(ctx(input))).rejects.toThrow('write failed: no provider');
-    const failure = { ok: false, code: 'branch-not-found', message: 'no branch' };
+    const failure = { ok: false, code: 'branch-not-found', message: 'no branch' } as const;
     f.sourceControlWrite.planFileWrite.mockResolvedValueOnce(failure);
     await expect(byId(ids.writeFiles)(ctx(input))).rejects.toThrow('write failed: no branch');
     expect(f.diagnostics.writeFailure).toHaveBeenCalledWith({ phase: 'plan', failure });
@@ -187,7 +187,7 @@ describe('credential write-files tool', () => {
     const ac = new AbortController(); ac.abort();
     expect(await byId(ids.writeFiles)(ctx(input, ac.signal))).toEqual({ executed: false, cancelled: false, reason: 'abandoned' });
     expect(f.sourceControlWrite.commitFiles).not.toHaveBeenCalled();
-    const failure = { ok: false, code: 'diverged', message: 'branch moved' };
+    const failure = { ok: false, code: 'diverged', message: 'branch moved' } as const;
     f.sourceControlWrite.commitFiles.mockResolvedValueOnce(failure);
     expect(await byId(ids.writeFiles)(ctx(input))).toEqual({ executed: false, cancelled: false, reason: 'error', message: 'branch moved' });
     expect(f.diagnostics.writeFailure).toHaveBeenCalledWith({ phase: 'commit', failure });

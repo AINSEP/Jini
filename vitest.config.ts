@@ -21,6 +21,6 @@ export default defineConfig({
       'packages/devops/test/package-lock-cli.test.mjs',
       // Agent plugin content suites are node:test files; test:agent-plugins:content runs them.
       'packages/agent-plugins/**/__tests__/**/*.mjs',
-    ],
+    , '**/dist/**'],
   },
 });

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { coverageConfigDefaults, defineConfig } from 'vitest/config';
+import { configDefaults, coverageConfigDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
@@ -7,6 +7,7 @@ export default defineConfig({
     alias: [{ find: /^@jini-ai\/agent-runtime$/, replacement: fileURLToPath(new URL('../agent-runtime/src/index.ts', import.meta.url)) }],
   },
   test: {
+    exclude: [...configDefaults.exclude, '**/dist/**'],
     // Vitest 3 fakes every timer API by default, performance included, which drops getEntriesByType from
     // the boot-timing tests. Keep Vitest 2's default set.
     fakeTimers: { toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'Date'] },
@@ -29,10 +30,21 @@ export default defineConfig({
     // `src/__tests__/index.test.ts` (the package's own pre-existing root
     // barrel test) — that one imports feature barrels that re-export React
     // components, so it needs jsdom same as always.
-    environmentMatchGlobs: [
-      ['src/__tests__/features/**', 'node'],
-      ['src/__tests__/utils/**', 'node'],
-      ['src/__tests__/rules.test.ts', 'node'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'jsdom', environment: 'jsdom',
+          exclude: [...configDefaults.exclude, '**/dist/**', 'src/__tests__/features/**', 'src/__tests__/utils/**', 'src/__tests__/rules.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'node', environment: 'node',
+          include: ['src/__tests__/features/**/*.{test,spec}.?(c|m)[jt]s?(x)','src/__tests__/utils/**/*.{test,spec}.?(c|m)[jt]s?(x)','src/__tests__/rules.test.ts'],
+        },
+      },
     ],
     setupFiles: ['./vitest.setup.ts'],
     coverage: {

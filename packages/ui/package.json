@@ -336,6 +336,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@types/node": "^24.0.0",
     "@jini-ai/agent-runtime": "workspace:^",
     "@jini-ai/agentic": "workspace:^",
     "@jini-ai/core": "workspace:^",

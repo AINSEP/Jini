@@ -1,8 +1,8 @@
 /** Injected fakes for tool-registrations tests: every port records its exact call. */
-import { vi } from 'vitest';
+import { vi, type Mock, type Mocked } from 'vitest';
 import { createApprovalHandler, indexCatalogById, type AgentToolDefinition, type ApprovalAnswer, type LegacyToolAuthorizeFn, type ToolExecutionContext } from '@jini-ai/core';
 import type { SecretCardForm, SurfaceCardSecretRun } from '@jini-ai/core/contracts/cards';
-import type { CredentialSetSummary, CredentialedRequestPort, PluginCredentialCard, SourceControlWritePort } from '@jini-ai/core/contracts/credentials';
+import type { CredentialSetSummary, CredentialedRequestPort, PluginCredentialCard, SourceControlFileWriter, SourceControlWritePort } from '@jini-ai/core/contracts/credentials';
 import type { CredentialToolOperations } from '../credential-tool-operations.js';
 import type { CustomCredentialSecretCards, CustomCredentialToolHost } from '../credential-tool-host.js';
 
@@ -34,8 +34,8 @@ export function makeOperations(answers: { approval?: ApprovalAnswer } = {}) {
   const sets = { list: vi.fn(async () => [row]), describe: vi.fn(async (): Promise<CredentialSetSummary | null> => row), byLabel: vi.fn(async (): Promise<CredentialSetSummary | null> => row),
     resolve: vi.fn(async (): Promise<{ baseUrl: string; connection: { token: string; username?: string } } | null> => ({ baseUrl: row.baseUrl, connection: { token: 'tok-a' } })),
     setUsername: vi.fn(async () => ({ ...row, username: 'bob' })), replace: vi.fn(async () => row), create: vi.fn(async (_input: unknown) => row) };
-  const diagnostics = { describeError: vi.fn(() => 'Err'), createFailure: vi.fn(), rotateFailure: vi.fn(), writeFailure: vi.fn() };
-  const invalidate = vi.fn();
+  const diagnostics = { describeError: vi.fn(() => 'Err'), createFailure: vi.fn<CredentialToolOperations['diagnostics']['createFailure']>(), rotateFailure: vi.fn<CredentialToolOperations['diagnostics']['rotateFailure']>(), writeFailure: vi.fn<CredentialToolOperations['diagnostics']['writeFailure']>() };
+  const invalidate: Mock<() => void> = vi.fn();
   const operations: CredentialToolOperations = {
     ids, derivedRisk: new Map([ids.list, ids.verify, ids.setUsername, ids.makeRequest, ids.writeFiles].map(id => [id, 'none' as const])), modelFacingErrors: [], formErrors: [], sets, diagnostics,
     approval: { handler: steps => createApprovalHandler(steps), askHuman: vi.fn(async (): Promise<ApprovalAnswer> => answers.approval ?? { confirmed: true }), describeDelete: (p) => ({ toolId: ids.makeRequest, errorCode: 'DEL', title: `delete ${p.label} ${p.host}${p.path}`, confirmLabel: 'Yes', details: [] }) },
@@ -55,11 +55,11 @@ export function makePorts() {
   const credentialedRequest = { request: vi.fn(async () => ({ executed: true as const, status: 200, headers: {}, bodyText: 'ok' })),
     resolveTarget: vi.fn(async ({ label, url }: { label: string; url: string }) => ({ label, url: new URL(url) })),
     verify: vi.fn(async () => ({ status: 'ok' as const, message: 'fine', checkedAt: 'now' })), probe: vi.fn(async () => 'ok' as const),
-    classifyError: vi.fn(({ error }: { error: unknown }) => ({ category: 'unknown' as const, error })) } as unknown as CredentialedRequestPort & Record<keyof CredentialedRequestPort, ReturnType<typeof vi.fn>>;
-  const provider = { planFileWrite: vi.fn(), commitFiles: vi.fn() };
+    classifyError: vi.fn(({ error }: { error: unknown }) => ({ category: 'unknown' as const, error })) } as unknown as Mocked<CredentialedRequestPort>;
+  const provider = { planFileWrite: vi.fn<SourceControlFileWriter['planFileWrite']>(), commitFiles: vi.fn<SourceControlFileWriter['commitFiles']>() };
   const plan = { parentCommitSha: 'p1', baseTreeSha: 't1', fileStates: [] };
   const sourceControlWrite = { build: vi.fn(async () => ({ ok: true as const, provider })), validateTarget: vi.fn(({ target }) => ({ owner: String(target.owner), repo: String(target.repo) })),
-    planFileWrite: vi.fn(async () => ({ ok: true as const, plan })), commitFiles: vi.fn(async () => ({ ok: true as const, commitSha: 'c1', commitUrl: 'https://git.test/c1' })) } as unknown as SourceControlWritePort & Record<keyof SourceControlWritePort, ReturnType<typeof vi.fn>>;
+    planFileWrite: vi.fn(async () => ({ ok: true as const, plan })), commitFiles: vi.fn(async () => ({ ok: true as const, commitSha: 'c1', commitUrl: 'https://git.test/c1' })) } as unknown as Mocked<SourceControlWritePort>;
   return { credentialedRequest, sourceControlWrite, provider, plan };
 }
 

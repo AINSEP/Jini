@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook as originalRenderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { createElement, type DragEvent, type ReactNode } from "react";
 import { folderPathsFromDataTransfer } from "@jini-ai/ui/core";
 import { useSerialWrites, useSettlementGeneration } from "@jini-ai/ui/panel-kit";
@@ -44,7 +44,7 @@ function KitScope({ children }: { children: ReactNode }) {
 const renderHook: typeof originalRenderHook = (callback, options) => originalRenderHook(callback, { ...options, wrapper: KitScope });
 
 /** The composer handle members these tests observe. */
-type ComposerSpy = { insertText: ReturnType<typeof vi.fn>; addFolders: ReturnType<typeof vi.fn> };
+type ComposerSpy = { insertText: Mock<(text: string) => void>; addFolders: Mock<NonNullable<UseFolderDropInput["composerHandle"]["current"]>["addFolders"]> };
 
 /** A manually-resolved/rejected promise, for pinning exact settlement order across overlapping
  *  drops — never a timer. */

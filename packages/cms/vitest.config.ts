@@ -1,10 +1,26 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    exclude: [...configDefaults.exclude, '**/dist/**'],
     // The browser surface (`src/react`) is the one place a DOM exists; every other layer stays node.
     environment: 'node',
-    environmentMatchGlobs: [['src/react/**', 'jsdom']],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node', environment: 'node',
+          exclude: [...configDefaults.exclude, '**/dist/**', 'src/react/**'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'jsdom', environment: 'jsdom',
+          include: ['src/react/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
+        },
+      },
+    ],
     setupFiles: ['./test-setup.ts'],
     // Deliberately NO `environment: 'jsdom'`, matching `@jini-ai/admin`'s core layer. Neither
     // the core nor Node-bound domain adapters may touch the DOM: core is universal, adapters are Node-bound.

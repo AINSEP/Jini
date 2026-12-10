@@ -29,9 +29,9 @@ export function mountSurface(html: string, beforeScript?: (doc: Document) => voi
           calls.push({ tool, params, resolve, reject });
         }),
     ),
-    notify: vi.fn(),
-    openLink: vi.fn(),
-    requestTeardown: vi.fn(),
+    notify: vi.fn<(...args: unknown[]) => void>(),
+    openLink: vi.fn<(...args: unknown[]) => unknown>(),
+    requestTeardown: vi.fn<() => void>(),
     whenReady: vi.fn((fn: () => void) => fn()),
     hostContext: () => null,
     isReady: () => true,

@@ -4,14 +4,14 @@
  * redaction are the daemon's own behaviour and stay tested there. The recording `res` mirrors what that route writes
  * (status, content type, one frame per event, end), so a registration's tests assert on the same observable shape.
  */
-import { vi } from 'vitest';
+import { vi, type Mock } from 'vitest';
 import { runAnthropicToolTurn, runAzureToolTurn, runGoogleToolTurn, runOllamaToolTurn, runOpenAiToolTurn } from '@jini-ai/agent-runtime';
-import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
+import type { ProxyProviderRegistration, ProxyRunSharedOptions } from '@jini-ai/core/contracts/agents/proxy-provider';
 
 /** The real provider tool-turn runners, bound the way the host binds them (the transport is still faked through `fetchImpl`). */
 const toolTurns = { anthropic: runAnthropicToolTurn, openai: runOpenAiToolTurn, azure: runAzureToolTurn, google: runGoogleToolTurn, ollama: runOllamaToolTurn };
 
-export const injectedFetch = vi.fn();
+export const injectedFetch: Mock<NonNullable<ProxyRunSharedOptions['fetchImpl']>> = vi.fn();
 
 // The transport is fake, but the real SSRF guard still resolves hostnames before invoking it.
 // Supply a fixed public address through the DNS port so tests exercise the provider path without

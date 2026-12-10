@@ -22,7 +22,22 @@ export default defineConfig({
     // `src/react/**` is routed to jsdom by GLOB rather than per-file pragma, same reasoning as
     // admin's own config: React Testing Library needs a DOM for every test in that tree without
     // exception, so a pragma there protects nothing and only creates a way to forget.
-    environmentMatchGlobs: [['src/react/**', 'jsdom'], ['src/embed-widget/react/**', 'jsdom'], ['src/embed-widget/vanilla/**', 'jsdom']],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node', environment: 'node',
+          exclude: [...["**/node_modules/**", "**/dist/**", "**/*.postgres.test.ts"], '**/dist/**', 'src/react/**', 'src/embed-widget/react/**', 'src/embed-widget/vanilla/**'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'jsdom', environment: 'jsdom',
+          include: ['src/react/**/*.{test,spec}.?(c|m)[jt]s?(x)','src/embed-widget/react/**/*.{test,spec}.?(c|m)[jt]s?(x)','src/embed-widget/vanilla/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
+        },
+      },
+    ],
     setupFiles: ['./vitest.setup.ts'],
     coverage: {
       provider: 'v8',

@@ -375,7 +375,7 @@ describe('pollDueOperations — per-row verdicts and bookkeeping', () => {
         }, requiredKeys: ["id", "providerId", "routeKey", "ownerRef", "maxAttempts", "deadlineAt"] }));
         await store.update({ id, patch: { status: 'polling' } });
     }
-    function poll(store: AsyncOperationStore, fetchImpl: ReturnType<typeof vi.fn>, over: { adapters?: () => PollingVendorAdapter | undefined; limit?: number; clock?: () => number } = {}) {
+    function poll(store: AsyncOperationStore, fetchImpl: Parameters<typeof testHttpClient>[0], over: { adapters?: () => PollingVendorAdapter | undefined; limit?: number; clock?: () => number } = {}) {
         return pollDueOperations(...partitionArgs({ value: {
             store,
             signer,

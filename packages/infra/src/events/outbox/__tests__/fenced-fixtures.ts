@@ -35,7 +35,7 @@ export async function fencedFixture() {
     beginDispatch: vi.fn(store.beginDispatch.bind(store)), complete: vi.fn(store.complete.bind(store)),
   };
   const args = { scope: 'scope-a', outbox, clock: { nowMs: () => now }, scheduler: manual.scheduler, random: vi.fn(() => 0),
-    logger: { error: vi.fn() }, authorize: vi.fn(async (_input: { claim: FencedClaim<TestEvent> }, _options: Empty = {}) => true),
+    logger: { error: vi.fn<(error: unknown) => void>() }, authorize: vi.fn(async (_input: { claim: FencedClaim<TestEvent> }, _options: Empty = {}) => true),
     dispatch: vi.fn(async (_input: { claim: FencedClaim<TestEvent> }, _options: Empty = {}): Promise<DispatchResult> => ({ kind: 'delivered' })) };
   return { store, args, outbox, manual, id, advance(ms: number) { now += ms; },
     stored() { return store.rows.get(id)!; } };

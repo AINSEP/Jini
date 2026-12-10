@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { KeyAttachments } from '@jini-ai/core/contracts/site/project-key-attachments';
 import type { VaultRecord, VaultRepoPort } from '@jini-ai/core/contracts/vault';
-import { attachedOnlyVault } from '../attached-vault.js';
+import { attachedOnlyVault, type AttachedVaultFailure } from '../attached-vault.js';
 
 it('ungranted label never reads the owner vault', async () => {
   const vault: VaultRepoPort = { find: vi.fn(), list: vi.fn(), put: vi.fn(), patchMeta: vi.fn(), delete: vi.fn() };
@@ -21,7 +21,7 @@ const row = (id: string, extra: Partial<VaultRecord> = {}): VaultRecord => ({
   meta: {}, createdAt: '', updatedAt: '', ...extra,
 });
 
-function grantedView({ rows, granted, report = vi.fn(), withLabel = true }: { rows: VaultRecord[]; granted: string[]; report?: ReturnType<typeof vi.fn>; withLabel?: boolean }) {
+function grantedView({ rows, granted, report = vi.fn(), withLabel = true }: { rows: VaultRecord[]; granted: string[]; report?: (required: AttachedVaultFailure, optional?: Record<string, never>) => void; withLabel?: boolean }) {
   const vault: VaultRepoPort = {
     find: vi.fn(async ({ id }: { id: string }) => rows.find(r => r.id === id) ?? null),
     list: vi.fn(), put: vi.fn(), patchMeta: vi.fn(), delete: vi.fn(),

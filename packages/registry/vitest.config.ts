@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 // Offline fixtures use installed host peers; production imports retain public subpaths.
@@ -15,6 +15,7 @@ export default defineConfig({
     ...['better-sqlite3', 'kysely', '@electric-sql/pglite', 'pg'].map(name => ({ find: name, replacement: peer(name) })),
   ] },
   test: {
+    exclude: [...configDefaults.exclude, '**/dist/**'],
     coverage: {
       provider: 'v8',
       // The v8 text table silently drops rows once there are many files —

@@ -1,9 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { expect, vi } from 'vitest';
+import { expect, vi, type Mock } from 'vitest';
 import type { ChatMessage } from '../../../core/messages.js';
 import type { AssistantConversation } from '../../../core/assistant-client/messages.js';
 import { createAssistantChatsClient } from '../assistant-chats.js';
-import type { AssistantChatsPort } from '../assistant-chats-contracts.js';
+import type { AssistantChatsPort, AssistantChatsClientPorts } from '../assistant-chats-contracts.js';
 import type { LastConversationStore } from '../last-conversation-store.js';
 
 /**
@@ -65,7 +65,7 @@ export type FakePort = ReturnType<typeof createFakePort>['port'];
 
 export function makeClient() {
   const sleep = vi.fn(async (_required: { delayMs: number }, _o: Record<string, never>) => {});
-  const reportPermanent = vi.fn();
+  const reportPermanent: Mock<AssistantChatsClientPorts['reportPermanent']> = vi.fn();
   const client = createAssistantChatsClient({ ports: {
     statusOf: ({ error }) => (error instanceof StatusError ? error.status : undefined),
     sleep,

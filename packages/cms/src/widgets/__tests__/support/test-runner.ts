@@ -18,7 +18,7 @@ export default function test(name: string, options: Options, body: Body): void;
 export default function test(name: string, bodyOrOptions: Body | Options, optionalBody?: Body): void {
   const body = typeof bodyOrOptions === "function" ? bodyOrOptions : optionalBody!;
   const options = typeof bodyOrOptions === "function" ? {} : bodyOrOptions;
-  vitest(name, async () => {
+  vitest(name, options, async () => {
     const cleanups: Array<() => void | Promise<void>> = [];
     onTestFinished(async () => { for (const cleanup of cleanups.reverse()) await cleanup(); });
     await body({
@@ -38,5 +38,5 @@ export default function test(name: string, bodyOrOptions: Body | Options, option
         },
       },
     });
-  }, options);
+  });
 }

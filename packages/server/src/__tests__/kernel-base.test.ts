@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { mkdir, readFile, readdir, readlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import * as SqliteModule from '@jini-ai/daemon/store/event-log/sqlite';
 import * as AgentRuntime from '@jini-ai/agent-runtime';
 import { createAgentRuntimeBindings } from '@jini-ai/agent-runtime';
@@ -47,7 +47,7 @@ afterEach(() => {
  */
 function spyOnEventLogs(failingFile: string | null) {
   const original = SqliteModule.openSqliteEventLog;
-  const closes = new Map<string, ReturnType<typeof vi.fn>>();
+  const closes = new Map<string, Mock<ReturnType<typeof SqliteModule.openSqliteEventLog>['close']>>();
   const spy = vi
     .spyOn(SqliteModule, 'openSqliteEventLog')
     .mockImplementation((...args: Parameters<typeof original>) => {
@@ -265,7 +265,7 @@ it.each([false, true])('preserves a feature-connection boot error while closing 
   const { spy, closes } = spyOnEventLogs(null);
   const bootError = new Error('feature pragma failure');
   let opens = 0;
-  let featureClose: ReturnType<typeof vi.fn> | undefined;
+  let featureClose: Mock<() => void> | undefined;
   try {
     await expect(createJiniKernelBase({ osPorts: nodeOsPorts, storage: { kind: 'sqlite', dataDir,
       open: (file, settings) => {

@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { vi, type Mock } from 'vitest';
 import { createPublishJobStore, type DeployPublishResult } from '../../../index.js';
 import { firstExportFailure } from '../../../../core/export-failure-summary.js';
 import { createDeployHostKit } from '../../deploy-targets/host-kit.js';
@@ -11,7 +11,7 @@ export function publishFixture() {
   function unexpected(): never { throw new Error('unexpected provider call'); }
   const url = 'https://studio.example.test/docs/';
   const kit = createDeployHostKit({ fetchFn: unexpected, createReachability: unexpected, createSigV4Client: unexpected, now: () => 0, sleep: unexpected });
-  const setOutcome = vi.fn();
+  const setOutcome: Mock<(outcome: unknown) => void> = vi.fn();
   const trace: Tracker['trace'] = async <T, Outcome>({ run }: { name: string; run: (span: TrackerSpan<Outcome>) => T | Promise<T> }): Promise<T> => run({ setOutcome });
   const tracker: Tracker = { trace, capture: vi.fn(), error: vi.fn(), metric: vi.fn() };
   const publish = vi.fn<HostDeployTarget['publish']>().mockResolvedValue({ targetId: 'host', url, status: 'ready' } satisfies DeployPublishResult);
@@ -30,7 +30,7 @@ export function publishFixture() {
   const resolve = vi.fn<PublishCredentialSource['resolve']>().mockResolvedValue({ ok: true, token: 'fixture-token-93481', basis: { kind: 'env' } });
   const isConfigured = vi.fn<PublishCredentialSource['isConfigured']>().mockResolvedValue({ configured: true, basis: { kind: 'env' } });
   const rmSync = vi.fn<StaticPublishDeps['rmSync']>();
-  const warn = vi.fn();
+  const warn: Mock<StaticPublishDeps['warn']> = vi.fn();
   const issueCredentialSetup = vi.fn<StaticPublishDeps['issueCredentialSetup']>(required => required);
   const deps: StaticPublishDeps = {
     publishJobs: createPublishJobStore({}), loadDeployTargets, credentialSource: { resolve, isConfigured }, rmSync, warn, issueCredentialSetup,

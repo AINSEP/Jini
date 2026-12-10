@@ -35,7 +35,7 @@ export function ports(path = '/') {
   const sessionPort: AdminShellSessionPort = {
     read: vi.fn(async () => operator), logout: vi.fn(async () => {}), onUnauthenticated: vi.fn(() => () => {}),
   };
-  const themePreferenceStore = { read: vi.fn(() => null), write: vi.fn() };
+  const themePreferenceStore = { read: vi.fn(() => null), write: vi.fn<NonNullable<AdminShellBaseProps['themePreferenceStore']>['write']>() };
   return { navigation, sessionPort, themePreferenceStore, go: (next: string) => navigation.navigate({ base: '/console', routePath: next }) };
 }
 

@@ -95,7 +95,7 @@ function fixturePorts() {
     allowPersonalMcpSetup: input.agentId === 'agent-b',
   }));
   const controller = new AbortController();
-  const dispose = vi.fn();
+  const dispose: Mock<() => void> = vi.fn();
   const deadline = vi.fn<Required['shutdown']['deadline']>(() => ({ signal: controller.signal, dispose }));
   return { eventLog, ensureDirectory, prepareMcp, readSignals, plan, controller, dispose, deadline };
 }
