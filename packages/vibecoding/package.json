@@ -96,7 +96,7 @@
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "typescript": "^5.9.2",
-    "vitest": "^3.2.6",
+    "vitest": "^4.1.12",
     "@jini-ai/core": "workspace:*",
     "@jini-ai/platform": "workspace:^"
   },

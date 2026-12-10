@@ -167,7 +167,7 @@
     "@testing-library/jest-dom": "^6.0.0",
     "jsdom": "^26.0.0",
     "tsx": "^4.20.0",
-    "vitest": "^3.2.6",
+    "vitest": "^4.1.12",
     "@jini-ai/cms": "workspace:*",
     "@jini-ai/core": "workspace:^",
     "@vitest/coverage-v8": "^3.2.6"

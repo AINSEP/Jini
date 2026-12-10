@@ -113,7 +113,7 @@
     "pdf-lib": "1.17.1",
     "pptxgenjs": "4.0.1",
     "unpdf": "1.9.1",
-    "vitest": "^3.2.6"
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "docx": "^9.5.1",
