@@ -1,7 +1,10 @@
 # Jini — Directory Guide (agent entry point)
 
-## Shared gotchas (TEMPORARY cross-product link, owner 2026-12-05; remove later)
-Before debugging a CI, Codex, Jini-package, packaging or database problem, search the shared gotchas file for the symptom (don't read it whole): `rg -n "<error text>" /Users/la/Programming/Tovu/docs/gotchas.md`. When you hit something other apps' agents will likely hit, add an entry there in its format. This local path links products together on purpose for now; it is scheduled to be replaced, so don't build on it.
+## Shared bugs, gotchas and 5 Whys (`ADS-memory/shared-lessons/`, local only)
+`ADS-memory/shared-lessons/` is a private, local-only folder (the rest of ADS-memory is tracked; this folder is not) excluded from git via `.git/info/exclude`: never `git add -f` it or copy its contents into tracked files. It holds the bug pool every app built on Jini reports into, and this repo's agents own triage and Jini-layer fixes. Read `ADS-memory/shared-lessons/README.md` for the format and the steward role.
+- Before debugging a CI, Codex, Jini-package, packaging or database problem, search for the symptom (don't read the files whole): `rg -n "<error text>" ADS-memory/shared-lessons/`.
+- Root-cause every AI-test failure, repeat bug or cross-app bug with 5 Whys (`ADS-memory/shared-lessons/ai-app-template.md` §12b). Fix commits carry a `Root: …` line.
+- Log new bugs at the end of `ADS-memory/shared-lessons/inbox.md`, and workarounds or silenced errors in `ADS-memory/shared-lessons/ignored-errors.md`.
 
 > **MANDATORY STARTUP — do this before anything else (blocking):**
 > 1. Read **`AI-Dev-Shop/AGENTS.md`** and activate the AI Dev Shop multi-agent pipeline. It defines the agents, skills, and delivery workflow used to build this repo — do not proceed without loading it.
