@@ -97,7 +97,7 @@ function commandPreparationMessage(id: string, fault: CommandPreparationFault): 
 }
 
 class SnapshotCommandError extends Error {
-  constructor(readonly commandId: string, fault: CommandPreparationFault, options?: ErrorOptions) {
+  constructor(readonly commandId: string, readonly fault: CommandPreparationFault, options?: ErrorOptions) {
     super(commandPreparationMessage(commandId, fault), options);
   }
 }
@@ -110,7 +110,7 @@ class RejectedRevisionError extends Error {
 
 function commandRejection(error: SnapshotCommandError, original: SurfaceCommand): UnavailableTool {
   const source = orFallbackSync({ work: () => commandSource(original), fallback: 'registry', step: 'Read rejected command source' });
-  return Object.freeze({ id: error.commandId, source, reason: `${error.message} Keeping the last good commands.` });
+  return Object.freeze({ id: error.commandId, source, reason: `${commandPreparationMessage(error.commandId, error.fault)} Keeping the last good commands.` });
 }
 
 function isPublicCommand(command: SurfaceCommand): boolean {
