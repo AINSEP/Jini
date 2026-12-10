@@ -120,6 +120,21 @@ You MUST complete each phase before proceeding to the next.
    - Keep tracing up until you find the source
    - Fix at source, not at symptom
 
+6. **5 Whys to a Structural Root (required before any fix)**
+
+   **Required for:** every AI or agent test failure, every repeat or same-class bug, and every bug seen in more than one app.
+   - Start at the symptom and keep asking "why?" until the answer is a structural cause: a missing shared piece, a copy, or a wrong contract. Back each why with evidence: a log line, a tool call, or `file:line`.
+   - "The model or agent made a mistake" is never a root. Ask why the system let it happen.
+   - Name the layer the root lives in (app, shared library, template) and fix it at that layer, once.
+   - **Output:** put the chain plus `Root:` and `Layer:` in the bug report, and one `Root: …` line in the fix commit message. A reviewer rejects a bug-fix diff that lacks them.
+
+   **Example:**
+   - Tests failed because the commands failed.
+   - The commands failed because the arguments were wrong.
+   - The arguments were wrong because the model never saw the input schema.
+   - It never saw the schema because each app hand-rolled its own tool surface, which returned summaries.
+   - **Root:** there is no shared standard tool surface. **Layer:** shared library. **Fix:** build that surface once, in the shared library.
+
 ### Phase 2: Pattern Analysis
 
 **Find the pattern before fixing:**

@@ -29,7 +29,7 @@
       "skills/llm-operations/references/routing-and-fallbacks.md": "sha256-74df8676e2bc2a4725f8c7003632f3dd40f51c714d113f254c80a0359434f1b5",
       "skills/rag-ai-integration/SKILL.md": "sha256-4c98897807a3c3ca221bd8b98f614d4515b65d94d94dc95140aa68d8ae92d8f6",
       "skills/tool-design/SKILL.md": "sha256-4094f9d39fe97152d04eb140736b71b5ae1a407a390466c93d9ef88b58edf3d5",
-      "sources.json": "sha256-37b683956c296a6a4e4461712c9f73513df0325470916495b201769d06299a34"
+      "sources.json": "sha256-43b70c7e114bad36b323d7e1715690aa26871b3be48be7832fcbb6cfffdfe917"
     }
   },
   {
@@ -430,13 +430,13 @@
       "skills/supabase-upstream/SKILL.md": "sha256-967f9b6db46cea4c737482cd7b9fb4e809352568ec2315f78dd5d65c102591e6",
       "skills/supabase-upstream/assets/feedback-issue-template.md": "sha256-ea211aa174c5a096fe76461f25143b8bc23f3bde3adc9e727cda38218cc8c282",
       "skills/supabase-upstream/references/skill-feedback.md": "sha256-09ad94c0291735dfc04c92557c8734fa259ec39e1d56bf2bd5c6a6529d838717",
-      "sources.json": "sha256-bdcbde0b8dae15b7809f5614991e1afd6597fb920a8b8f973cf898c508657e45"
+      "sources.json": "sha256-a50e5dd55f3127367ba1fee9a0dbeba2c5fb6e53bb47bd1bf426901a41a8df16"
     }
   },
   {
     "kind": "agent",
     "path": "design-taste",
-    "pluginVersion": "0.1.0",
+    "pluginVersion": "0.2.0",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -447,16 +447,16 @@
     "version": "0.7.5",
     "description": "Opt-in opinionated aesthetic guidance. Use only when the user asks for a style or taste direction.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-58c1958def2efd35eb1c7b0b266edaefa5aea7145bd9c8beea9678db679efab6",
+      "CHANGELOG.md": "sha256-cf5a644f00ab3447426058ba33adcce6792e119590aa5b1ce2ea3b3794cfffa6",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-c78838e6326288d5ad998695e5998b72ef1850fa3130f9732966ad64e2f4f52a",
       "README.md": "sha256-6bc1576c61cf2c1e86859cf7b38a346ca42521461214e9ddef0868b866233976",
-      "THIRD_PARTY_NOTICES.md": "sha256-adfadc791af62ad799670122f7b6e994504b3ab9253775ad45ed2d8cb331d65f",
-      "plugin.json": "sha256-7403da1e802bcc771d9026b0acf0803764f911d377ba62cf91636f49d540583d",
+      "THIRD_PARTY_NOTICES.md": "sha256-e8577b9d617859cc606f3cf810b291fb58beafe4c97b469de951def132e01b25",
+      "plugin.json": "sha256-83a63094ff6c15c80037406e368c0589cce0da230c118f031b3d5be1d9645461",
       "skills/brandkit/SKILL.md": "sha256-b0c4837e1bd140ca816ae54948754ddd2ac1e2a4d3619363777a80caf00b2ede",
       "skills/design-taste-frontend-v1/SKILL.md": "sha256-033d45af1ed23832730642f95f40ab49db7fb5222848489a6c5656144bfc6dae",
       "skills/design-taste-frontend/SKILL.md": "sha256-aa194351b246b8b4799099d4ed7b033d29eab6e6e3d58d8d2172978be7b3ec89",
-      "skills/design-taste/SKILL.md": "sha256-285e01bb66b3c024d4bc89cd51f1b03338e6ed39ca8ac8cd0ecef071b7a28111",
+      "skills/design-taste/SKILL.md": "sha256-7a5ef92f8b94ccd1a615be008a6f6ea01cc4c60d0c26957e541dc751ad87d24a",
       "skills/full-output-enforcement/SKILL.md": "sha256-e5bf48b1ae561511439cf71672209a10a88cee0968cc925909ff861dfa0a96a7",
       "skills/gpt-taste/SKILL.md": "sha256-2e64c269953f2656c21bf5a0fa6b4568e82fe0c72b36e8f84758e090349966a5",
       "skills/high-end-visual-design/SKILL.md": "sha256-e1e32f5e2d420872c6c7332b53d5ff7721946766b78c4822b424c2d512c8fdbc",
@@ -528,10 +528,16 @@
       "skills/impeccable/scripts/modern-screenshot.umd.js": "sha256-bb36665889124a0b6e15f16045265737449c3bdcf2712cdb08af3cfa01563e2b",
       "skills/industrial-brutalist-ui/SKILL.md": "sha256-fffbaac8597f07679e9d87145533567658aedba3b5eca6f16a7075a333048caa",
       "skills/minimalist-ui/SKILL.md": "sha256-36bc7328f085405f43b476938e62460fa573bf7e984e949e072bcf014831a44c",
+      "skills/nano-banana-parallax/SKILL.md": "sha256-371fbf3253e50abd6fff43b7c2107c69c27ac1c8196a3ff5969cea38c46f2403",
+      "skills/nano-banana-parallax/references/prompt-recipes.md": "sha256-215d40060f6d434c3fdae485f59ec2dfda3b6fdd45a19503a09715b3f1014e05",
+      "skills/nano-banana-parallax/scripts/layer_pipeline.mjs": "sha256-79e0523248b845f4506e8655f5b26f980064973e994a1c4d431dc5da10366b72",
+      "skills/nano-banana-parallax/scripts/package-lock.json": "sha256-c709e4dd47c43712b132ff80859e61d0b2426351cd68fad6dc3e1efb57f6c691",
+      "skills/nano-banana-parallax/scripts/package.json": "sha256-a4763bfef781ab5dea974e83a35be4d519ae79b220509734f27224c13c554524",
+      "skills/nano-banana-parallax/scripts/qa_capture.mjs": "sha256-0c970ecb012fe1fed848acd726d7f274237d2aee38e962ec6d643097535bda29",
       "skills/redesign-existing-projects/SKILL.md": "sha256-98ad3e5b051bfb71b2795f7e8a6aa0d32b51ee095606c098a4b2822ac07926c9",
       "skills/stitch-design-taste/DESIGN.md": "sha256-0ab6740c4ebb1966dbceddb823a66d4bf027e960efbd73faca56cbf8370ae2ad",
       "skills/stitch-design-taste/SKILL.md": "sha256-46bdb08fee2dded38b6ba0a051230a502d6ac6e4044afd47592cb40c256028b5",
-      "sources.json": "sha256-779b48555e882b6b165745f289f7f03d85cd48ec02465e790d21d5fb693c4a92"
+      "sources.json": "sha256-9eadad4d73ad1608f7bb14ddbfe53cfb746d24aeecc4f37a80296a1a96a9ef08"
     }
   },
   {
@@ -717,7 +723,7 @@
       "skills/vercel-react-native-skills/rules/ui-safe-area-scroll.md": "sha256-3dd776caef2344d73529010940b50042861d06d31a192122a4df64bc06aed0e8",
       "skills/vercel-react-native-skills/rules/ui-scrollview-content-inset.md": "sha256-89e4bbe5e9a602660f4155e9d4c0dee09db1adf21c73f47213cd67ec896e5a13",
       "skills/vercel-react-native-skills/rules/ui-styling.md": "sha256-cdef4d8b1a097b844e5992ab78e66a2dc604faf1e90f8d325a0eb116e8ef6a7e",
-      "sources.json": "sha256-bef7858ed9b0fb055a3018687ddeeb9ed278ae4dbdf9c9db6ac433f94adcb195"
+      "sources.json": "sha256-b9af54daccfda786fbea60bc17e4f4296a8356a8c874c51c2aa06c9c260757b8"
     }
   },
   {
@@ -1286,7 +1292,7 @@
       "skills/observability-implementation/references/sre-golden-signals.md": "sha256-f2120d2c53e4dfc0287aade57167b6fa4b836c3ecb09983c03ac1de9956bd0d1",
       "skills/operations/SKILL.md": "sha256-5b6f1d16d40f60c2eb408f38a0fd6db9aff18677e93dc9ebf4b2db6da3bbba6e",
       "skills/role-devops/SKILL.md": "sha256-ef5a6a0162c3f61a1e0c8104d3e00100ecf06b5eb7021e784f2a7307c957e1c8",
-      "sources.json": "sha256-a0cdd3307c000bb02b6e461422845d23072fae8355ac51805974b93453aab851"
+      "sources.json": "sha256-63bcbbc99dafae68a7805b1a6edc8a660ae440d8f1b6cb08371ddeab46181ba1"
     }
   },
   {
@@ -1501,7 +1507,7 @@
       "skills/vercel-react-best-practices/rules/server-serialization.md": "sha256-f4c7d68b29c82381baad059c4a7f09e868e71ec9c3115a26ad3ae7d24c0dfe1f",
       "skills/web-performance/SKILL.md": "sha256-dbf7cc16ac2bfb1c47a56843543709b2e9e73a77a222c1c950f6f9d25779098d",
       "skills/web-performance/references/web-performance-targets.md": "sha256-5fe5bce162ab3c03e1f216d4cbc4e66bc4f2fa70a2d2ae9de24ae99a3ab99a35",
-      "sources.json": "sha256-b42493ec6743bbba88e897db22d25232361220e663bcf8c7e8c57c7af56e1c26"
+      "sources.json": "sha256-58dde9e56dcba20686443189700440bc62cbbcee5037a8076f84a7c625867fa1"
     }
   },
   {
@@ -1721,7 +1727,7 @@
   {
     "kind": "agent",
     "path": "software-engineering",
-    "pluginVersion": "0.4.0",
+    "pluginVersion": "0.4.1",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1732,12 +1738,12 @@
     "version": "0.7.5",
     "description": "Plan, implement, debug, test and review software changes with explicit boundaries and honest verification.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-aedbf49ba1c5b4861178230df5f7ebbd0a8eba361a27d955adde57387ea06f22",
+      "CHANGELOG.md": "sha256-9b5b3e264c0a7dd4baa598df7d3b3be500f56172087d034f96d622c41c8ec032",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-20d9dd552320585e536b56dccef5f58e22f70edad7966d889b03b345cb559fb4",
       "README.md": "sha256-e1fb4131c256b8aee257182b0709746999d5ab40e9dac8c582bb342b5023fed8",
       "THIRD_PARTY_NOTICES.md": "sha256-455804c03bff37f06e377520fc1d055b70170629b3c0b540193ee492d12e0ffd",
-      "plugin.json": "sha256-9117664dab2d842a1e268ec23e945e438aa9a7066273aed77127fd90b34956c8",
+      "plugin.json": "sha256-dac846fcb66de8582f81f3c22e615a0b3eb22ed3c745d9766346637b6f6b9808",
       "skills/adversarial-test-design/SKILL.md": "sha256-684a91d16af88e8ccad1f3774f1bbfb1336f325b3ac2a45f33ed6504741527aa",
       "skills/adversarial-test-design/references/testing-mistakes.md": "sha256-5f705d802c10dbd721500f68aad31b0194d2efbfac120d5a69045322ba6f9fff",
       "skills/api-contracts/SKILL.md": "sha256-fa0005b294c3b614223d62ca15cbc93a3f96dabd506e47967431148ccc631dca",
@@ -1826,7 +1832,7 @@
       "skills/reverse-spec/references/pass-3-boundaries.md": "sha256-adcc9ad856d2e9e4de2322d48d2bbca862fc353d141b9d127423796d701d9762",
       "skills/reverse-spec/references/pass-4-external.md": "sha256-b8425ffc3726bbb61e13b61acc8c96a1bee0bfeef4087fc45b782c4da7fc7e8f",
       "skills/reverse-spec/references/pass-5-synthesis.md": "sha256-245eaf508fdc3045116b4edd404b3247b74ef740a6753b231a511f15f4a68015",
-      "skills/role-code-inspection/SKILL.md": "sha256-11a3fd36de66c80cc2a6f36c89a371ab1d240d7d5be41f6d4d9211ac8d49f7df",
+      "skills/role-code-inspection/SKILL.md": "sha256-45f59bd09524dc698a1417c2bad5139cdfc0508e0286f47d9aed86c3ea066661",
       "skills/role-docs/SKILL.md": "sha256-a8c25f394397451cc08acf507c45dd6a47a18caa333bd42f10ee4954482571ca",
       "skills/role-programmer/SKILL.md": "sha256-9bb93a0e76dc469e868ff0bfe66b37008643e10a27e9a7d831fdf388c32c0189",
       "skills/role-qa-e2e/SKILL.md": "sha256-7f5430396e1fb792d7d77c8a06e7ad725972b2fa94596001a57917218470c0bf",
@@ -1879,7 +1885,7 @@
       "skills/system-design/references/distributed-systems-patterns.md": "sha256-93149bc7e6756d40298bce87b23607476a81bd7dff667a8b8e8939f971c1e274",
       "skills/system-design/references/operational-depth-patterns.md": "sha256-203a998af1e88d496d5ad4450677e3a252d2444c3fffbaa27b4a4e31b4091bab",
       "skills/system-design/references/requirements-and-capacity.md": "sha256-4a62c3eafb0d9e6d04dad75ba0f327ef4d4ab7a2c0111ccb6faf4ed0275ed8a2",
-      "skills/systematic-debugging/SKILL.md": "sha256-0e48fbc047021b2df383d156598d538178a19cb76ed9eab309607575efc72dbb",
+      "skills/systematic-debugging/SKILL.md": "sha256-601ae4df83e24ae401174aa26c600d5f8041ad7c0d99a3763693a60327e9bc01",
       "skills/systematic-debugging/condition-based-waiting-example.ts": "sha256-40ae5ebe497fdf310200e43fe986552546d0a22837c0d39e855db1cfd33eb88e",
       "skills/systematic-debugging/condition-based-waiting.md": "sha256-e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26",
       "skills/systematic-debugging/defense-in-depth.md": "sha256-1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7",
@@ -1899,7 +1905,7 @@
       "skills/testable-design-patterns/references/testability-patterns-example.md": "sha256-b5243fd28c0e579c93baa93651cb3ec9777c195aab3a6389964f4813e8aba72e",
       "skills/vibe-coding/SKILL.md": "sha256-1ac26120cb480fda96613be239d787a8b24c5ddeab771873e1e7b5840b995a66",
       "skills/vibe-coding/references/product-validation.md": "sha256-896fb9173b1d0d631946a7712709bc7e03dac1acf4f31b70a14c4547a337d5bc",
-      "sources.json": "sha256-27a1610d3601289c6d06ce23970c3fd7a2053f794fad0aa114c39d9f86568253"
+      "sources.json": "sha256-6707a50269affc5e881e9d4ff3acc740258f43e8dd7536671a83299a4ee4c5f5"
     }
   },
   {

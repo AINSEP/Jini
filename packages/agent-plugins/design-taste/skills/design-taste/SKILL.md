@@ -10,6 +10,6 @@ This is an opinionated aesthetic layer. Use it only when the user asks for a sty
 ## Route the work
 
 - Directions: choose the aesthetic the user requested — `design-taste-frontend`, `design-taste-frontend-v1`, `gpt-taste`, `high-end-visual-design`, `industrial-brutalist-ui`, `minimalist-ui`, `stitch-design-taste`, `brandkit`
-- Execution: turn a direction into a screen or refinement — `image-to-code`, `imagegen-frontend-mobile`, `imagegen-frontend-web`, `redesign-existing-projects`, `full-output-enforcement`, `impeccable`
+- Execution: turn a direction into a screen or refinement — `image-to-code`, `imagegen-frontend-mobile`, `imagegen-frontend-web`, `nano-banana-parallax`, `redesign-existing-projects`, `full-output-enforcement`, `impeccable`
 
 Choose one coherent direction and treat the references as presets, not requirements. Preserve the product's constraints, usability and accessibility.
