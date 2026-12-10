@@ -1,3 +1,7 @@
+## 0.7.13
+
+- Pins provider-plugins 0.7.13 digests.
+
 ## 0.7.7
 
 ### Changes

@@ -1,3 +1,7 @@
+## 0.7.13
+
+- Rebuilt against @jini-ai/core 0.7.13 (bundled).
+
 ## 0.7.6
 
 ### Changes
