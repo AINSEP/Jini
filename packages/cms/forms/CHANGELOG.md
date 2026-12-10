@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.12
+
+### Changes
+
+- Version aligned with the 0.7.12 release.
+
 ## 0.7.11
 
 ### Changes
