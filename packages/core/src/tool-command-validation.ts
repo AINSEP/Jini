@@ -1,4 +1,4 @@
-import { commandInputIssue, commandInputPath, commandInputRecovery, commandValueAt, type CommandInputIssue } from './tool-command-contract.js';
+import { commandInputIssue, commandInputRecovery, commandValueAt, type CommandInputIssue } from './tool-command-contract.js';
 import type { ToolDescriptor } from './tool-registry.js';
 import { scopeNestedSchemaRefs } from './tool-schema-refs.js';
 import { generateExampleCandidate } from './tool-command-examples.js';
@@ -24,7 +24,7 @@ export type ToolSchemaCompiler = (schema: unknown) => ToolSchemaValidator;
 type Example = NonNullable<ToolDescriptor['inputExample']>;
 type ExampleCheck = Example | string | undefined;
 type SchemaDescriptor = Pick<ToolDescriptor, 'id' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'unavailableReason'>;
-type CheckedDescriptor<D> = D & { readonly inputSchema: unknown; readonly inputExample: Example };
+type CheckedDescriptor<D> = D & { readonly inputSchema: unknown } & Pick<SchemaDescriptor, 'inputExample'>;
 const GENERATED_EXAMPLE_NOTE = 'Example values illustrate the input shape. Replace placeholders with values from the current app.';
 export const EMPTY_COMMAND_INPUT_SCHEMA = Object.freeze({ type: 'object', properties: Object.freeze({}), additionalProperties: false } as const);
 
@@ -114,40 +114,16 @@ function authoredExample({ inputSchema, inputExample }: Pick<SchemaDescriptor, '
   });
 }
 
-function missingExample(path: string): string {
-  return path.length === 0 ? 'it needs a valid input example' : `it needs a valid input example for field ${JSON.stringify(path)}`;
-}
-
-function generatedWireExample(schema: unknown): ExampleCheck {
-  const { candidate, blockedField } = generateExampleCandidate({ schema });
-  if (blockedField === undefined) return wireExample(candidate);
-  return missingExample(commandInputPath(blockedField));
-}
-
-function generatedExample(schema: unknown, validator: ToolSchemaValidator): ExampleCheck {
-  const candidate = orFallbackSync<ExampleCheck>({
-    work: () => generatedWireExample(schema),
-    fallback: 'its input example could not be generated',
-    step: 'generate command example',
-  });
-  if (typeof candidate === 'string' || candidate === undefined) return candidate;
-  return orFallbackSync<ExampleCheck>({
-    work: () => validator.validate(candidate).valid ? candidate : undefined,
-    fallback: 'its input validator failed while checking a generated example',
-    step: 'validate generated command example',
-  });
-}
-
-function checkEmptyInput(schema: unknown, validator: ToolSchemaValidator): Example | string {
-  return orFallbackSync<Example | string>({
+function generatedExample(schema: unknown, validator: ToolSchemaValidator): Example | undefined {
+  return orFallbackSync<Example | undefined>({
     work: () => {
-      const result = validator.validate({});
-      if (schema === EMPTY_COMMAND_INPUT_SCHEMA && result.valid) return {};
-      const field = commandIssues(result.errors, schema).find(issue => issue.path !== '');
-      return missingExample(field?.path ?? '');
+      const { candidate, blockedField } = generateExampleCandidate({ schema });
+      if (blockedField !== undefined) return undefined;
+      const wire = wireExample(candidate);
+      return wire !== undefined && validator.validate(wire).valid ? wire : undefined;
     },
-    fallback: 'its input validator failed while checking empty input',
-    step: 'probe empty command input',
+    fallback: undefined,
+    step: 'generate and validate optional command example',
   });
 }
 
@@ -173,18 +149,24 @@ export function compactCommandDescription<D extends SchemaDescriptor>({ descript
   return { ...rest, ...(notes === undefined ? {} : { usageNotes: notes }) };
 }
 
-function checkedExample<D extends SchemaDescriptor>(descriptor: D, validator: ToolSchemaValidator, options: Required<CommandValidationOptions>): CheckedDescriptor<D> | string {
-  const { inputSchema, usageNotes } = descriptor;
+function checkedExample<D extends SchemaDescriptor>(descriptor: CheckedDescriptor<D>, validator: ToolSchemaValidator, options: Required<CommandValidationOptions>): CheckedDescriptor<D> | string {
+  const { inputSchema } = descriptor;
   const authored = authoredExample(descriptor, validator);
   if (typeof authored === 'string') return authored;
   if (authored !== undefined) return { ...descriptor, inputSchema, inputExample: authored };
-  if (options.generateExample && inputSchema !== EMPTY_COMMAND_INPUT_SCHEMA) {
-    const generated = generatedExample(inputSchema, validator);
-    if (typeof generated === 'string') return generated;
-    if (generated !== undefined) return derivedExample({ descriptor, inputSchema, inputExample: generated, notes: generatedNotes(usageNotes) });
-  }
-  const empty = checkEmptyInput(inputSchema, validator);
-  return typeof empty === 'string' ? empty : derivedExample({ descriptor, inputSchema, inputExample: empty, notes: usageNotes });
+  return withOptionalExample({ descriptor, validator, generate: options.generateExample });
+}
+
+function withOptionalExample<D extends SchemaDescriptor>({ descriptor, validator, generate }: {
+  descriptor: CheckedDescriptor<D>; validator: ToolSchemaValidator; generate: boolean;
+}): CheckedDescriptor<D> {
+  const { inputSchema, usageNotes } = descriptor;
+  const noArguments = inputSchema === EMPTY_COMMAND_INPUT_SCHEMA;
+  if (!generate && !noArguments) return descriptor;
+  // A generator can abstain on URLs, identifiers, or money. Call validation still owns admission.
+  const inputExample = generatedExample(inputSchema, validator);
+  if (inputExample === undefined) return descriptor;
+  return derivedExample({ descriptor, inputSchema, inputExample, notes: noArguments ? usageNotes : generatedNotes(usageNotes) });
 }
 
 function unavailable<D extends SchemaDescriptor>(descriptor: D, issue: string, { completeReason = false } = {}): CommandInspection<D> {
@@ -193,7 +175,8 @@ function unavailable<D extends SchemaDescriptor>(descriptor: D, issue: string, {
   return { descriptor: { ...publicDescriptor, unavailableReason: reason }, reason };
 }
 
-/** Compiles and checks a command as one contract. Failure makes it unavailable, never unchecked. */
+/** Compiles and checks a command as one contract. Failure makes it unavailable, never unchecked.
+ * Optional example generation is not part of that contract check. */
 function prepareCommand<D extends SchemaDescriptor>(descriptor: D, compile: ToolSchemaCompiler, options: Required<CommandValidationOptions>): CommandInspection<D> {
   if (descriptor.unavailableReason !== undefined) return unavailable(descriptor, descriptor.unavailableReason, { completeReason: true });
   const inputSchema = descriptor.inputSchema ?? EMPTY_COMMAND_INPUT_SCHEMA;

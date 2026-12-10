@@ -24,7 +24,7 @@ import { startCallProgress, type CallProgressExtra, type CallProgressScheduler }
 import { buildResourceIndex, handleResourceRead, resourcesToList, type McpResourceDef } from './resource-protocol.js';
 import { buildToolIndex, daemonCallOptions, handleToolCall, mcpFailureReference, renderNormalizationNotes, toolsToList, type McpToolContext, type McpToolDef, type ToolPublication } from './tool-protocol.js';
 import { createTypedDelegatedToolTool, type CreateExecuteDelegatedToolToolOptions } from './tools/delegated-tool.js';
-import { unavailableCommandDescription } from './tools/tool-catalog-tools.js';
+import { commandSource, unavailableCommandDescription, unavailableCommandLogText } from './tools/tool-catalog-tools.js';
 import { inspectCommand } from './command-validation.js';
 import { safeDiagnostic } from './daemon-client.js';
 import { resolveMcpToolName } from './tool-arguments.js';
@@ -219,14 +219,18 @@ const startupLogger = createConsoleLogger({ prefix: 'mcp' });
 /** A rejected descriptor consumes neither a tool slot nor a schema byte. Keep only its safe reason. */
 function createUnavailableCommands({ ctx, logger = startupLogger }: { ctx: McpToolContext; logger?: Logger | undefined }) {
   const reasons = new Map<string, string>();
-  const remember = ({ id, reason }: { id: string; reason: string }): string => {
+  const remember = ({ descriptor, reason }: { descriptor: ToolDescriptor; reason: string }): string => {
+    const { id } = descriptor;
     const recorded = reasons.get(id);
     if (recorded !== undefined) return recorded;
-    const text = safeDiagnostic({ text: reason }, { ...daemonCallOptions({ ctx }), diagnosticToolIds: [id] });
+    const options = { ...daemonCallOptions({ ctx }), diagnosticToolIds: [id] };
+    const text = safeDiagnostic({ text: reason }, options);
     reasons.set(id, text);
-    const errorId = mcpFailureReference({ error: new Error(text), step: 'Check MCP command registration', operation: 'mcp.command.admission', ctx });
+    const source = commandSource(descriptor);
+    const message = safeDiagnostic({ text: unavailableCommandLogText({ id, source, reason }) }, options);
+    const errorId = mcpFailureReference({ error: new Error(message), step: 'Check MCP command registration', operation: 'mcp.command.admission', ctx });
     if (errorId === UNAVAILABLE_ERROR_ID) orFallbackSync({
-      work: () => logger.warn({ message: text }), fallback: undefined, step: 'Report unavailable MCP command',
+      work: () => logger.warn({ message }), fallback: undefined, step: 'Report unavailable MCP command',
     });
     return text;
   };
@@ -238,7 +242,7 @@ function startupDescriptor({ descriptor, remember }: { descriptor: ToolDescripto
   if (!canPublishGlobally({ descriptor })) return [];
   const availability = inspectCommand(descriptor);
   if ('reason' in availability) {
-    remember({ id: descriptor.id, reason: availability.reason });
+    remember({ descriptor, reason: availability.reason });
     return [];
   }
   const parsed = orFallbackSync({
@@ -246,7 +250,7 @@ function startupDescriptor({ descriptor, remember }: { descriptor: ToolDescripto
     fallback: undefined, step: 'check MCP command input schema',
   });
   if (parsed !== undefined) return [availability.descriptor];
-  remember({ id: descriptor.id, reason: invalidSchemaReason({ id: descriptor.id }) });
+  remember({ descriptor, reason: invalidSchemaReason({ id: descriptor.id }) });
   return [];
 }
 
@@ -267,9 +271,9 @@ function validatePublication({ descriptor, remember }: {
     work: () => parseMcpToolInputSchema({ inputSchema: descriptor.inputSchema, toolId: id }),
     fallback: undefined, step: 'check MCP command input schema',
   });
-  if (parsed === undefined) throw new ToolInputError({ message: remember({ id, reason: invalidSchemaReason({ id }) }) });
+  if (parsed === undefined) throw new ToolInputError({ message: remember({ descriptor, reason: invalidSchemaReason({ id }) }) });
   const availability = inspectCommand(descriptor);
-  if ('reason' in availability) throw new ToolInputError({ message: remember({ id, reason: availability.reason }) });
+  if ('reason' in availability) throw new ToolInputError({ message: remember({ descriptor, reason: availability.reason }) });
   return availability.descriptor;
 }
 
@@ -330,7 +334,7 @@ function createToolPublisher({ index, server, options, ctx, logger }: {
   return async ({ descriptor }, _optional = {}) => {
     if (!canPublishGlobally({ descriptor })) return { skipped: 'not-found' };
     if (descriptor.unavailableReason !== undefined) {
-      remember({ id: descriptor.id, reason: descriptor.unavailableReason });
+      remember({ descriptor, reason: descriptor.unavailableReason });
       return { skipped: 'not-found' };
     }
     // Validate before promotion: malformed descriptors must not consume a pinned name or budget.

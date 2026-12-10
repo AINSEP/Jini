@@ -44,12 +44,18 @@ describe('published registry command conformance', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('does not dispatch without a valid generated or authored example, even when the caller has valid input', async () => {
+  it('still validates and invokes a registry command with no generated or authored example', async () => {
     const inputSchema = { type: 'object', properties: { key: { type: 'string', pattern: '^(?=.{101}$)[A-Z]+$' } }, required: ['key'] };
-    const { handler, invoke, onConfirm } = command({ inputSchema, inputExample: undefined });
-    expect(await invoke({ key: 'A'.repeat(101) })).toMatchObject({ status: 'failed', errorKind: 'validation', error: expect.stringMatching(/preview.*input example/i) });
+    const { handler, invoke, onConfirm, registry } = command({ inputSchema, inputExample: undefined });
+    expect(registry.list({})[0]).not.toHaveProperty('inputExample');
+    expect(await invoke({ key: 'short' })).toMatchObject({ status: 'failed', errorKind: 'validation', inputRecovery: {
+      command: { inputSchema }, issues: [{ path: '/key', kind: 'invalid' }],
+    } });
     expect(onConfirm).not.toHaveBeenCalled();
     expect(handler).not.toHaveBeenCalled();
+    expect(await invoke({ key: 'A'.repeat(101) })).toMatchObject({ status: 'completed', output: 'preview' });
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledOnce();
   });
 
   it('checks a schema-less operation as a zero-argument command on the model gateway', async () => {

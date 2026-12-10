@@ -42,7 +42,10 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
     if (!legacy || !host.catalog) return descriptor;
     const bound = await host.catalog.describe({ id });
     if (bound?.id !== id) return null;
-    return { ...publicDescriptor(bound), ...descriptor, ...(bound.readOnly === false ? { readOnly: false } : {}) };
+    // Ranking adapters do not author the command contract. In particular, absence of a checked
+    // example must not expose a conflicting or unvalidated catalog example.
+    const { inputExample: _unchecked, ...catalogDescriptor } = publicDescriptor(bound);
+    return { ...catalogDescriptor, ...descriptor, ...(bound.readOnly === false ? { readOnly: false } : {}) };
   }
   async function search({ query }: { query: string }, { limit = 10 } = {}): Promise<Hits> {
     // Rank before projecting so denied high-ranked rows cannot consume the visible limit.

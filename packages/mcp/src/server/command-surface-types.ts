@@ -49,6 +49,12 @@ export interface CommandSurfaceRequest {
   readonly signal?: AbortSignal;
 }
 
+/** Host-only diagnostics from snapshot quarantines or a rejected live revision. */
+export type UnavailableTool = Pick<ToolDescriptor, 'id'> & {
+  readonly source: string;
+  readonly reason: string;
+};
+
 export type CommandObservation<Ctx> = {
   readonly call: CommandSurfaceRequest & { readonly context: Ctx };
   readonly result: CallToolResult;
@@ -57,7 +63,8 @@ export type CommandObservation<Ctx> = {
 };
 
 export interface CommandSurfaceHost<Ctx = undefined> {
-  /** The scoped view is the registry snapshot for this caller. App bindings validate examples before advertising tools. */
+  /** The scoped view is the registry snapshot for this caller. App bindings validate examples before advertising tools.
+   * Commands do not need an example to be advertised. */
   readonly commands: readonly SurfaceCommand[] | LiveCommands;
   /** Search and describe must be scoped to the same caller as dispatch.
    * An optional ranked index never grants discovery or execution permission. */

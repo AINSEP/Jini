@@ -63,14 +63,14 @@ describe('describe_tool and the published tool set (characterization: a skipped 
       type: 'text', text: 'Command invalid is unavailable because its input schema is invalid.',
     }]);
     expect(h.reports.map(report => report.context.incidentId)).toEqual([schemaErrorId]);
-    expect(h.reports[0]?.error).toHaveProperty('message', refused.text);
+    expect(h.reports[0]?.error).toHaveProperty('message', `${refused.text} Source: registry.`);
     expect(h.notified).not.toHaveBeenCalled();
     expect((await h.describe(valid.id)).parsed).toMatchObject({ callAs: 'direct', call: valid.id });
     expect((await h.capture.list()).tools.map(entry => entry.name)).not.toContain(invalid.id);
   });
 
   it('records a lazy example validation failure and refuses subsequent gateway calls to that ID', async () => {
-    const invalid = tool('bad_example', { inputExample: { id: 5 } });
+    const invalid = { ...tool('bad_example', { inputExample: { id: 5 } }), source: 'local-catalog' };
     const h = await host({ catalog: [invalid], delegatedTools: { runId: 'run' },
       tools: [...TOOL_CATALOG_TOOLS, createExecuteDelegatedToolTool({ runId: 'run' })] });
     const first = await h.describe(invalid.id);
@@ -78,7 +78,7 @@ describe('describe_tool and the published tool set (characterization: a skipped 
     expect(first.text).toContain(invalid.id);
     expect(first.text).toContain('input example');
     expect(first.text).toContain('id');
-    expect(h.reports[0]?.error).toHaveProperty('message', first.text);
+    expect(h.reports[0]?.error).toHaveProperty('message', `${first.text} Source: local-catalog.`);
     expect((await h.describe(invalid.id)).text).toBe(first.text);
     expect(h.reports).toHaveLength(1);
     expect((await h.capture.call('execute_delegated_tool', { toolId: invalid.id, input: { id: 'correct' } })).content)
@@ -92,7 +92,8 @@ describe('describe_tool and the published tool set (characterization: a skipped 
     const h = await host({ catalog: [third], delegatedTools: { runId: 'run', maxTools: 2, initialTools: [tool('first_tool'), tool('second_tool')] } });
     const described = await h.describe('third_tool');
     expect(described.result.isError).toBeUndefined();
-    expect(described.parsed).toEqual({ ...third, callAs: 'gateway', call: 'execute_readonly_delegated_tool({"toolId":"third_tool","input":{}})' });
+    expect(described.parsed).toEqual({ ...third, inputSignature: 'id?: string',
+      callAs: 'gateway', call: 'execute_readonly_delegated_tool({"toolId":"third_tool","input":{}})' });
     const names = (await h.capture.list()).tools.map(entry => entry.name);
     expect(names).toEqual(expect.arrayContaining(['first_tool', 'second_tool']));
     expect(names).not.toContain('third_tool');

@@ -15,7 +15,7 @@ export { createToolCatalogTools, searchToolsTool, describeToolTool, TOOL_CATALOG
 export { createCommandSurface, type CommandSurfaceHost } from './server/command-surface.js';
 export type { CommandSurface } from './server/command-surface.js';
 export { defineCommand } from './server/command-surface-types.js';
-export type { CommandDefinition, CommandAdmission, CommandDispatch, CommandObservation, CommandSurfaceRequest, LiveCommands } from './server/command-surface-types.js';
+export type { CommandDefinition, CommandAdmission, CommandDispatch, CommandObservation, CommandSurfaceRequest, LiveCommands, UnavailableTool } from './server/command-surface-types.js';
 export { META_TOOLS, COMMAND_SURFACE_GUIDANCE, scriptedCall } from './server/command-meta.js';
 export { CommandRefusal } from './server/command-refusal.js';
 export { createMcpHttpHandler, createNodeMcpHttpHandler } from './server/adapters/mcp-http-handler.js';

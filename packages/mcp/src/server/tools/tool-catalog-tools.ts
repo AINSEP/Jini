@@ -15,20 +15,22 @@
  */
 import { getDaemonJson, postDaemonJson, safeDiagnostic } from '../daemon-client.js';
 import { isNonArrayRecord, ToolInputError, type ToolDescriptor, type ToolMetadata } from '@jini-ai/core';
-import { discoveryInputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
+import { discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { META_TOOLS } from '../command-meta.js';
+import type { SurfaceCommand, UnavailableTool } from '../command-surface-types.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
 /** Project the daemon descriptor after the handler has checked its shape and identity.
  * Unknown risk remains unclassified and therefore cannot claim a read-only annotation.
  * @complexity O(1); no effects. The schema is checked by the publication boundary.
  */
-function describedDescriptor({ id, data }: { id: string; data: Record<string, unknown> }): ToolDescriptor {
+function describedDescriptor({ id, data }: { id: string; data: Record<string, unknown> }): ToolDescriptor & { readonly source?: string } {
   const example = { value: data.inputExample };
   return {
     id,
     ...(typeof data.description === 'string' ? { description: data.description } : {}),
+    ...(typeof data.source === 'string' ? { source: data.source } : {}),
     ...(typeof data.readOnly === 'boolean' ? { readOnly: data.readOnly } : {}),
     ...(data.inputSchema === undefined ? {} : { inputSchema: data.inputSchema }),
     ...(isNonArrayRecord(example) ? { inputExample: example.value as NonNullable<ToolDescriptor['inputExample']> } : {}),
@@ -248,6 +250,24 @@ export function unavailableCommandDescription({ id, reason, ctx }: { id: string;
   return { id, callAs: 'none', unavailableReason: safeDiagnostic({ text: reason }, daemonCallOptions({ ctx })) };
 }
 
+export function commandSource(command: SurfaceCommand): string {
+  if ('input' in command) return 'local';
+  if ('source' in command && typeof command.source === 'string') return command.source;
+  return command.metadata?.mcpSource?.id ?? 'registry';
+}
+
+export function unavailableCommandLogText({ id, source, reason }: UnavailableTool): string {
+  return `${reason.includes(id) ? reason : `Command ${id}. ${reason}`} Source: ${source}.`;
+}
+
+function describeFields(data: Record<string, unknown>, callable: boolean) {
+  const { inputSignature: _preview, ...descriptor } = data;
+  const signature = callable ? inputSignature({ inputSchema: descriptor.inputSchema }) : undefined;
+  return signature === undefined || signature.includes(META_TOOLS.describe)
+    ? descriptor
+    : { ...descriptor, inputSignature: signature };
+}
+
 /** `describe_tool` -> `GET /api/tools/:id` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogDescribeRoute`). */
 const daemonDescribeTool: McpToolDef = {
   name: META_TOOLS.describe,
@@ -280,7 +300,8 @@ const daemonDescribeTool: McpToolDef = {
       await ctx.publishTool?.({ descriptor });
       return unavailableCommandDescription({ id, reason: descriptor.unavailableReason, ctx });
     }
-    return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx, mode })) };
+    return { ...describeFields(checked, mode !== 'none'),
+      ...(await callInstructions({ descriptor, ctx, mode })) };
   },
 };
 
@@ -349,10 +370,11 @@ function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; 
       const data = await bindingFor(ctx).describe({ id });
       if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' is unavailable for this caller` });
       if (data.unavailableReason !== undefined) return unavailableCommandDescription({ id, reason: data.unavailableReason, ctx });
-      if (data.inputSchema == null) return { ...data, callAs: 'none' };
+      if (data.inputSchema == null) return { ...describeFields(data, false), callAs: 'none' };
       const { sideEffects, ...descriptor } = data;
       const effect = sideEffects === undefined || sideEffects === 'unknown' ? {} : { sideEffects };
-      return { ...data, callAs: 'gateway', call: options.executeInstruction({ descriptor: { ...descriptor, ...effect } }) };
+      return { ...describeFields(data, true),
+        callAs: 'gateway', call: options.executeInstruction({ descriptor: { ...descriptor, ...effect } }) };
     },
   };
 }

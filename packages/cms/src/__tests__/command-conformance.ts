@@ -20,6 +20,10 @@ export function expectCommandConformance(registrations: readonly ToolRegistratio
       problems.push({ id: descriptor.id, error: inspection.reason });
       continue;
     }
+    if (inspection.descriptor.inputExample === undefined) {
+      problems.push({ id: descriptor.id, error: 'needs a valid input example for CMS conformance' });
+      continue;
+    }
     const wireValue: unknown = JSON.parse(JSON.stringify(inspection.descriptor.inputExample));
     const issues = inspection.command.validate(wireValue);
     if (issues.length !== 0) problems.push({ id: descriptor.id, issues });

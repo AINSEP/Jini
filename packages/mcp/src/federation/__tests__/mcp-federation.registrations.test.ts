@@ -3,7 +3,8 @@ import { createDefaultConnect } from "../stdio/default-connect.js";
 import { IDENTITY_STDIO_LAUNCH_RESOLVER } from "../stdio/stdio-launch-resolver.js";
 import { messages as federationMessages, clientInfo, testPermissionGate } from "./fixtures.js";
 import assert from "node:assert/strict";
-import { test, onTestFinished, vi } from "vitest";
+import { expect, test, onTestFinished, vi } from "vitest";
+import { createCommandSurface, scriptedCall } from "../../index.js";
 
 import type {
   ToolExecutionContext,
@@ -101,6 +102,61 @@ function registrationFor(registrations: ToolRegistration[], toolId: string): Too
   assert.ok(found, `expected a registration for ${toolId}`);
   return found;
 }
+
+test.each([
+  ["browse", { url: { type: "string", minLength: 1 }, tabId: { type: "integer", minimum: 1 } },
+    { url: "https://example.test", tabId: 1 }, "tabId", 1.5, "url: string, tabId: integer"],
+  ["send", { to: { type: "string" } }, { to: "recipient@example.test" }, "to", false, "to: string"],
+  ["project", { project_id: { type: "string" } }, { project_id: "p-1" }, "project_id", false, "project_id: string"],
+  ["quote", { amount: { type: "number" } }, { amount: 25 }, "amount", false, "amount: number"],
+  ["message", { message_id: { type: "string" } }, { message_id: "m-1" }, "message_id", false, "message_id: string"],
+] as const)("keeps a federated %s tool callable without inventing consequential values", async (name, properties, valid, field, bad, signature) => {
+  const inputSchema = { type: "object", required: Object.keys(properties), properties, additionalProperties: false };
+  const tools = [{ name, description: `Look up ${name}`, inputSchema, annotations: { readOnlyHint: true } }];
+  const session = new InMemoryMcpSession({ tools });
+  const { deps } = fakeDeps();
+  const config = { ...CONFIG, allowedToolNames: [name], readOnlyRemoteNames: new Set<string>([name]) };
+  const { registrations } = buildFederatedMcpRegistrations({ tools, session, config, deps, nativeToolIds: new Set() });
+  const registration = registrationFor(registrations, `mcp__${config.connectionId}__${name}`);
+  const { id } = registration.descriptor;
+  const dispatch = vi.fn(({ input }: { input: unknown }) => registration.handler(toolContext(input)));
+  const surface = createCommandSurface({ commands: [registration.descriptor], dispatch });
+
+  const described = await surface.executeTool({ name: "describe_tool", input: { id } });
+  const declaration = JSON.parse(String(described.content));
+  expect(declaration).toMatchObject({ id, callAs: "gateway", inputSchema, inputSignature: signature });
+  expect(declaration).not.toHaveProperty("inputExample");
+  expect(surface.listUnavailableTools()).toEqual([]);
+
+  for (const [input, issue, kind] of [[{}, `Missing required field "/${field}".`, "missing"],
+    [{ ...valid, [field]: bad }, `Field "/${field}" has the wrong type.`, "wrong_type"]] as const) {
+    const result = await surface.executeTool(scriptedCall(id, input));
+    expect(result).toMatchObject({ isError: true, content: expect.stringContaining(issue), structuredContent: {
+      stage: "invalid_command_arguments", issues: expect.arrayContaining([expect.objectContaining({ path: `/${field}`, kind })]),
+    } });
+    expect(result.structuredContent?.command).not.toHaveProperty("inputExample");
+  }
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(session.calls).toEqual([]);
+  expect(await surface.executeTool(scriptedCall(id, valid))).not.toHaveProperty("isError");
+  expect(dispatch).toHaveBeenCalledOnce();
+  expect(session.calls).toEqual([{ name, arguments: valid }]);
+});
+
+test("does not let a remote schema example masquerade as a host-authored example", async () => {
+  const inputSchema = { type: "object", properties: { id: { type: "string" } }, required: ["id"] };
+  const tools = [{ name: "lookup", inputSchema: { ...inputSchema, examples: [{ id: 42 }] }, annotations: { readOnlyHint: true } }];
+  const session = new InMemoryMcpSession({ tools });
+  const { deps } = fakeDeps();
+  const config = { ...CONFIG, allowedToolNames: ["lookup"] };
+  const { registrations } = buildFederatedMcpRegistrations({ tools, session, config, deps, nativeToolIds: new Set() });
+  const { descriptor } = registrationFor(registrations, `mcp__${config.connectionId}__lookup`);
+  const surface = createCommandSurface({ commands: [descriptor], dispatch: vi.fn() });
+  const described = await surface.executeTool({ name: "describe_tool", input: { id: descriptor.id } });
+  expect(JSON.parse(String(described.content))).toMatchObject({ callAs: "gateway", inputSchema });
+  expect(JSON.parse(String(described.content))).not.toHaveProperty("inputExample");
+  expect(surface.listUnavailableTools()).toEqual([]);
+});
 
 // ---------------------------------------------------------------------------
 // Liveness gate — `FederationDeps.assertConnectionUsable`

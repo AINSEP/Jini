@@ -432,21 +432,35 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(handler.mock.calls[0]?.[0].input).toEqual({ limit: 1 });
   });
 
-  it('reports an identifier-bearing legacy command as unavailable rather than inventing an ID', async () => {
-    const descriptor = operation({ inputSchema: concreteSchema });
-    const handler = vi.fn<ToolRegistration['handler']>(async () => 'never');
+  it.each([
+    { shape: 'id', schema: concreteSchema, valid: { id: 'published-id' }, invalid: {}, missing: 'id', signature: 'id: string' },
+    { shape: 'url and tabId', schema: {
+      type: 'object', properties: { url: { type: 'string', minLength: 1 }, tabId: { type: 'integer', minimum: 1 } },
+      required: ['url', 'tabId'], additionalProperties: false,
+    }, valid: { url: 'https://example.test', tabId: 1 }, invalid: { url: 'https://example.test' },
+      missing: 'tabId', signature: 'url: string, tabId: integer' },
+  ])('publishes a legacy command requiring $shape without inventing input values', async ({ schema, valid, invalid, missing, signature }) => {
+    const descriptor = operation({ inputSchema: schema });
+    const handler = vi.fn<ToolRegistration['handler']>(async () => 'opened');
     const fixture = await daemonFixture([{ descriptor, policy: { authorize: () => 'allow' }, handler }]);
     const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, delegatedTools: { runId: fixture.run.id } });
     const described = await client.callTool({ name: 'describe_tool', arguments: { id: descriptor.id } });
-    const reason = 'Command "content.read" is unavailable because it needs a valid input example for field "/id".';
     expect(described.isError).toBeUndefined();
-    expect(JSON.parse((described.content as { text: string }[])[0]!.text)).toEqual({ id: descriptor.id, callAs: 'none', unavailableReason: reason });
-    expect((await client.listTools()).tools.some(tool => tool.annotations?.title === descriptor.id)).toBe(false);
-    const denied = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: descriptor.id, input: { id: 'published-id' } } });
+    const declaration = JSON.parse((described.content as { text: string }[])[0]!.text);
+    expect(declaration).toMatchObject({ id: descriptor.id, callAs: 'direct', inputSchema: schema, inputSignature: signature });
+    expect(declaration).not.toHaveProperty('inputExample');
+    const typed = (await client.listTools()).tools.find(tool => tool.annotations?.title === descriptor.id)!;
+    expect(typed.inputSchema).toEqual(schema);
+    const denied = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: descriptor.id, input: invalid } });
     expect(denied.isError).toBe(true);
-    expect(JSON.stringify(denied.content)).toContain('/id');
-    expect(denied.structuredContent).toBeUndefined();
+    expect((denied.content as { text: string }[])[0]?.text).toContain(`Missing required field "/${missing}".`);
+    expect(denied.structuredContent).toMatchObject({ command: { inputSchema: schema }, issues: [{ path: `/${missing}`, kind: 'missing' }] });
+    expect(denied.structuredContent).not.toHaveProperty('command.inputExample');
     expect(handler).not.toHaveBeenCalled();
+    const invoked = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: descriptor.id, input: valid } });
+    expect(invoked.isError).toBeUndefined();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0].input).toEqual(valid);
   });
 
   it.each(['execute_delegated_tool', 'execute_readonly_delegated_tool'])('repairs a first %s call in the same result before confirmation or dispatch', async name => {
@@ -579,9 +593,9 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
       const malformed = await call();
       expect(malformed.isError).toBe(true);
       expect(malformed.content).toEqual([{ type: 'text', text: reason }]);
-      expect(reports[1]?.error).toHaveProperty('message', reason);
+      expect(reports[1]?.error).toHaveProperty('message', `${reason} Source: registry.`);
     }
-    response = Response.json({ hits: [{ id: 'content.read', score: 1 }] });
+    response = Response.json({ hits: [{ id: 'content.read', description: 'Read content', source: 'fixture', score: 1 }] });
     expect((await client.callTool({ name: 'search_tools', arguments: { query: 'read content' } })).isError).toBeUndefined();
     expect((await client.listTools()).tools).toHaveLength(2);
     expect(notified).not.toHaveBeenCalled();
@@ -627,7 +641,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     }
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(reports).toHaveLength(1);
-    expect(reports[0]?.error).toHaveProperty('message', description.unavailableReason);
+    expect(reports[0]?.error).toHaveProperty('message', `${description.unavailableReason} Source: registry.`);
   });
 
   it('refuses typed MCP publication for an authenticated frontend registration', async () => {

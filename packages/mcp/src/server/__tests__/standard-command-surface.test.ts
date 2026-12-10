@@ -113,25 +113,42 @@ it('keeps legacy descriptor and catalog internals out of public descriptions', a
   expect(textOf(result)).not.toMatch(/host-vocabulary|private-handler-key|private-catalog-key/);
 });
 
-it('quarantines commands that need an authored ID, URL, or money example while healthy peers stay callable', async () => {
+it('searches and calls local commands that lack an authored ID, URL, or money example', async () => {
   const fields = ['articleId', 'websiteUrl', 'priceCents'] as const;
-  const commands = fields.map(field => ({ id: `needs.${field}`, description: 'Requires an authored example', input: {
+  const commands = fields.map(field => ({ id: `needs.${field}`, description: 'Find a published reference', input: {
     type: 'object', properties: { [field]: { type: 'string' } }, required: [field], additionalProperties: false,
   } }));
   const dispatch = vi.fn(() => ({ opened: true }));
   const surface = mcp.createCommandSurface<Context>({ commands: [...commands, open], dispatch });
-  const search = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'Requires an authored example' } }, member);
-  expect(JSON.parse(textOf(search))).toEqual([]);
+  const search = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'Find a published reference', limit: fields.length } }, member);
+  expect(JSON.parse(textOf(search)).map(({ id }: { id: string }) => id).sort()).toEqual(commands.map(({ id }) => id).sort());
   for (const [position, command] of commands.entries()) {
     const describe = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: command.id } }, member);
-    const reason = JSON.parse(textOf(describe)).unavailableReason;
-    expect(reason).toContain(command.id);
-    expect(reason).toContain(fields[position]);
-    expect(await surface.call(mcp.scriptedCall(command.id, { [fields[position]!]: 'provided' }), member)).toMatchObject({ isError: true });
+    const declaration = JSON.parse(textOf(describe));
+    expect(declaration).toMatchObject({ callAs: 'gateway', inputSchema: command.input, inputSignature: `${fields[position]}: string` });
+    expect(declaration).not.toHaveProperty('inputExample');
+    expect(await surface.call(mcp.scriptedCall(command.id, {}), member)).toMatchObject({ isError: true });
   }
   expect(dispatch).not.toHaveBeenCalled();
+  for (const [position, command] of commands.entries()) {
+    expect(await surface.call(mcp.scriptedCall(command.id, { [fields[position]!]: 'provided' }), member)).not.toHaveProperty('isError');
+  }
   expect(await surface.call(mcp.scriptedCall(open.id, { title: 'Read this' }), member)).not.toHaveProperty('isError');
-  expect(dispatch).toHaveBeenCalledOnce();
+  expect(dispatch).toHaveBeenCalledTimes(4);
+});
+
+it('lists only quarantined entries from the current live snapshot without calling admission', () => {
+  const broken = { ...open, example: { title: 42 } };
+  const hidden = { ...broken, id: 'stories.internal', metadata: { callerScope: 'host-only' } };
+  let snapshot = { revision: 1, commands: [broken, hidden] as readonly mcp.CommandDefinition[] };
+  const admit = vi.fn(() => false);
+  const surface = mcp.createCommandSurface({ commands: () => snapshot, admit, dispatch: vi.fn() });
+  expect(surface.listUnavailableTools()).toEqual([{
+    id: open.id, source: 'local', reason: 'Command "stories.open" is unavailable because its input example does not match field "/title".',
+  }]);
+  snapshot = { revision: 2, commands: [open, hidden] };
+  expect(surface.listUnavailableTools()).toEqual([]);
+  expect(admit).not.toHaveBeenCalled();
 });
 
 it('reuses a function snapshot until its reported revision changes', async () => {
@@ -233,25 +250,41 @@ it('names rejected commands and keeps the last good revision', async () => {
   try {
     const surface = mcp.createCommandSurface<Context>({ commands: read, dispatch: () => 'last good', resultScope: () => 'caller' });
     const call = () => surface.call(mcp.scriptedCall(open.id, { title: 'Read' }), member);
-    for (const [next, invalid] of [
-      ['duplicate', [open, open]],
-      ['throws', [{ ...open, id: 'broken.keywords', get keywords(): readonly string[] { throw new Error('internal data'); } }]],
-      ['reserved', [{ ...open, id: 'read_tool_result' }]],
-      [undefined, []],
+    const broken = { ...open, id: 'broken.keywords', get keywords(): readonly string[] { throw new Error('internal data'); } };
+    const reserved = { ...open, id: 'read_tool_result' };
+    const duplicateReason = `Duplicate command ${open.id}.`;
+    const prepareReason = 'Could not prepare command broken.keywords.';
+    const reservedReason = 'Command read_tool_result is reserved for tool result paging.';
+    const rejected = [
+      { id: open.id, source: 'local', reason: `${duplicateReason} Keeping the last good commands.` },
+      { id: broken.id, source: 'local', reason: `${prepareReason} Keeping the last good commands.` },
+      { id: reserved.id, source: 'local', reason: `${reservedReason} Keeping the last good commands.` },
+    ];
+    expect(surface.listUnavailableTools()).toEqual([]);
+    for (const [next, invalid, diagnostics] of [
+      ['rejected', [open, open, open, broken, reserved, write], rejected],
+      ['reserved', [reserved], [rejected[2]]],
+      [undefined, [], [rejected[2], { id: 'registry', source: 'registry', reason: 'Could not read the command registry revision. Keeping the last good commands.' }]],
+      ['reserved', [reserved], [rejected[2]]],
+      ['good', [open], []],
     ] as const) {
       revision = next;
       commands = invalid;
+      expect(surface.listUnavailableTools()).toEqual(diagnostics);
+      expect(surface.listUnavailableTools()).toEqual(diagnostics);
       expect(textOf(await call())).toContain('last good');
       expect(textOf(await call())).toContain('last good');
+      expect(await surface.call(mcp.scriptedCall(write.id, { title: 'Read' }), member)).toMatchObject({ isError: true });
     }
-    expect(warn).toHaveBeenCalledTimes(4);
-    expect(warn.mock.calls[0]?.[0]).toContain(`Duplicate command ${open.id}.`);
-    expect(warn.mock.calls[1]?.[0]).toContain('Could not prepare command broken.keywords.');
+    expect(warn).toHaveBeenCalledTimes(5);
+    expect(warn.mock.calls[0]?.[0]).toContain(duplicateReason);
+    expect(warn.mock.calls[1]?.[0]).toContain(prepareReason);
     expect(warn.mock.calls[1]?.[0]).not.toContain('internal data');
     expect(warn.mock.calls[2]?.[0]).toContain('Command read_tool_result is reserved for tool result paging. Keeping the last good commands.');
-    expect(warn.mock.calls[3]?.[0]).toMatch(/revision/i);
+    expect(warn.mock.calls[4]?.[0]).toMatch(/revision/i);
     revision = 'recovered';
     commands = [write];
+    expect(surface.listUnavailableTools()).toEqual([]);
     expect(await call()).toMatchObject({ isError: true });
     expect(await surface.call(mcp.scriptedCall(write.id, { title: 'Read' }), member)).not.toHaveProperty('isError');
   } finally { warn.mockRestore(); }

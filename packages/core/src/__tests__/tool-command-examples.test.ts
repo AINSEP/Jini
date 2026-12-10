@@ -20,7 +20,7 @@ describe('safe command example generation', () => {
     { key: 'value', hint: { type: 'string', obtainFrom: 'list_orders' } },
     ...['bid', 'cpc', 'cpm', 'credit', 'deposit', 'payout', 'salary', 'wage', 'revenue', 'spend']
       .map(key => ({ key, hint: { type: 'number' } })),
-    ...['phone', 'domain', 'recipient', 'to']
+    ...['phone', 'domain', 'recipient', 'to', 'project_id', 'message_id']
       .map(key => ({ key, hint: { type: 'string' } })),
   ])('does not invent a required $key with $hint', ({ key, hint }) => {
     expect(safe({ schema: { type: 'object', required: [key], properties: { [key]: hint } } })).toBeUndefined();

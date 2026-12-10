@@ -117,21 +117,26 @@ from unknown commands in describe and execute. `admit` checks command-level visi
 input-dependent authorization inside `dispatch`, where the input has already been validated.
 To accept legacy host arguments, pass an effect-free `normalizeInput` to run after admission and
 before Jini validates the published schema.
-If a later revision cannot be indexed, Jini logs the reason once and serves the last good snapshot.
+If a later revision cannot be indexed, Jini logs each rejection once and serves the last good snapshot.
 
 Declared `keywords` are indexed but never shown to the model. The default catalog is in-memory
 JavaScript. An app may supply `catalog` for ranking with its existing SQLite FTS5 index. Jini still
 filters results by admission and projects only the matching registered command fields. It reads
 ranked pages until it has enough visible results, without admitting commands beyond that point.
 
-An authored `example` wins and must validate. The surface generates and validates examples internally through `inspectCommand`. It can fill ordinary required fields,
-but does not invent values for required money, URL, identifier, or contact fields. Supply an authored example
-when schema declarations are insufficient. An invalid or missing example makes only that command
-unavailable and excludes it from search, with a reason in describe and execute. Pass `usageNotes` when an example uses a
-placeholder that must be replaced with a real workspace value.
+An authored `example` wins and must validate. Jini can generate examples for ordinary required
+fields, but never invents money, URLs, identifiers, or contact information. When no valid example is
+available, the command stays callable and `describe_tool` shows its schema and a short argument
+signature when one fits.
+An invalid host-authored example quarantines only that command and logs the tool ID, source, and
+reason. Apps can assert that `surface.listUnavailableTools()` is empty at startup or in CI. It
+returns `{ id, source, reason }` records for quarantined commands in the active snapshot and for
+commands that caused the current live revision to be rejected, without caller admission checks.
+If the registry cannot be read or fails before a tool can be identified, the diagnostic uses
+`registry` as its ID. Pass `usageNotes` when an example value must be replaced with one from the workspace.
 
 A correct first execute does not require describe. Invalid nested input returns
-`invalid_command_arguments` with the schema, example, and JSON Pointer field fixes. The outer
+`invalid_command_arguments` with plain-language field fixes, the schema, and an example if available. The outer
 wrapper is checked separately as `invalid_envelope`. The read-only gateway refuses writes before
 dispatch. Throw `new CommandRefusal({ code, message, userAction })` to refuse deliberately. The message
 and optional action should be safe for the model and tell the user what to do. Returning plain
@@ -167,15 +172,15 @@ pass `{ fixture }` as the second argument to run those same assertions.
 - **Schema-less registrations are now zero-argument commands on model gateways.** In 0.7.9,
   schema-less tools accepted any arguments. Model gateways now use `EMPTY_COMMAND_INPUT_SCHEMA`
   (`additionalProperties: false`) for registrations without an `inputSchema` and reject any supplied
-  field with `invalid_command_arguments`. To accept arguments, declare an `inputSchema` and provide
-  an authored `inputExample` when arguments include IDs, URLs, money, or contact information.
+  field with `invalid_command_arguments`. To accept arguments, declare an `inputSchema`. An authored
+  `inputExample` can illustrate IDs, URLs, money, or contact information, but is optional.
 - **Terminal and database tools are host-only by default.** `terminal.create` and `daemon.db.*` do not
   appear in model catalogs unless the host explicitly binds them with `exposeToModel: true` and
   supplies the appropriate command policy.
 - **Example generation has one policy.** `inspectCommand` accepts `{ generateExample?: boolean }`
   from `@jini-ai/core/tool-command-validation`. Remove any `generationPolicy` option from pre-release
-  integrations. Register authored examples for fields that Jini will not synthesize. Registrations
-  marked unavailable no longer reach automatic model-facing publication.
+  integrations. Register authored examples if useful for fields that Jini will not synthesize.
+  Registrations marked unavailable no longer reach automatic model-facing publication.
 - **Imports.** Move `createSearchEnricher` from `@jini-ai/registry/tool-catalog-builder` to
   `@jini-ai/core/tool-catalog-memory`. `createMcpHttpHandler` stays at `@jini-ai/mcp` alongside the
   command surface. Import the Zod variant from `@jini-ai/mcp/zod` and conformance helpers from

@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Fix command validation so a missing example never disables a tool with a valid input schema. Invalid host-authored examples still quarantine the tool. Invalid calls report field problems in plain words before dispatch.
+
 - Allow tool registrations to declare literal capability names for catalog lookup.
 
 - Export `redactValue({ value }, options)` as the single structural redactor for tool results. It honors `toJSON`, converts BigInt to strings, and replaces circular references without dropping repeated non-circular values.

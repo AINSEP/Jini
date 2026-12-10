@@ -6,20 +6,20 @@ import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
 import { appendNormalizationNotes, buildToolIndex, commandRecoveryResult, handleToolCall, normalizationNotesFor, okResult, renderNormalizationNotes, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 import { safeDiagnostic } from './daemon-client.js';
-import { createScopedToolCatalogTools } from './tools/tool-catalog-tools.js';
+import { createScopedToolCatalogTools, unavailableCommandLogText } from './tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, type BoundCommandCall } from './tools/delegated-tool.js';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import { commandSnapshots, isStaticSource, isStructuralCommand, type CommandSchema } from './command-surface-snapshot.js';
 import { createCommandScope, UNAVAILABLE_COMMAND } from './command-scope.js';
 import { createToolResultPages } from './tool-result-pages.js';
-import type { CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest } from './command-surface-types.js';
+import type { CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest, UnavailableTool } from './command-surface-types.js';
 
 export type { CommandSurfaceHost } from './command-surface-types.js';
 
 const ownerLogger = createConsoleLogger({ prefix: 'mcp' });
 
-function reportUnavailableCommand(id: string, reason: string): void {
-  const message = safeDiagnostic({ text: reason }, { diagnosticToolIds: [id] });
+function reportUnavailableCommand(id: string, reason: string, source = 'registry'): void {
+  const message = safeDiagnostic({ text: unavailableCommandLogText({ id, source, reason }) }, { diagnosticToolIds: [id] });
   orFallbackSync({ work: () => ownerLogger.warn({ message }), fallback: undefined, step: 'Report unavailable MCP command' });
 }
 
@@ -126,7 +126,8 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     return { tools: tools.map(tool => bindContext(tool, bind)),
       ...(observer === undefined ? {} : { observeUnknownCall: bindObserver(observer, bind) }) };
   };
-  return { tools: tools.map(toolMetadata), toolsFor, stdioFor, call, providerTools, executeTool };
+  const listUnavailableTools = (): readonly UnavailableTool[] => snapshot().unavailable;
+  return { tools: tools.map(toolMetadata), toolsFor, stdioFor, call, providerTools, executeTool, listUnavailableTools };
 }
 
 export type CommandSurface<Ctx = undefined> = ReturnType<typeof createCommandSurface<Ctx>>;
@@ -157,7 +158,7 @@ function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolea
   if (legacy) return tool;
   const { operationId: _operation, ...properties } = tool.inputSchema.properties ?? {};
   const description = readOnly ? 'Run a read-only command by toolId. Send its arguments under input. This tool cannot run writes.'
-    : 'Run a command by toolId. Send its arguments under input. Use search_tools and describe_tool to find its schema and example.';
+    : 'Run a command by toolId. Send its arguments under input. Use search_tools and describe_tool to find its schema and any example.';
   return { ...tool, description, inputSchema: { ...tool.inputSchema, properties } };
 }
 
