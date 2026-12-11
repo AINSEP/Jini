@@ -98,3 +98,20 @@ it('does not arm a clean site from a removed plugin tag', () => {
   } });
   expect([result.html, result.hasHeldItems]).toEqual(['', false]);
 });
+
+it('classifies a replay bootstrap that supplies the protocol separately', () => {
+  const script = '<script>window["_fs_script"]="edge.fullstory.com/s/fs.js";</script>';
+  expect(prepareConsentHtml({ html: script })).toEqual({
+    html: '<template data-jini-held-script="analytics">' + script + '</template>',
+    trackers: [{ host: 'edge.fullstory.com', vendor: 'FullStory', category: 'analytics', decision: 'ask' }],
+    hasHeldItems: true,
+  });
+});
+
+it('resolves every dedicated host and its subdomains to its catalog entry', () => {
+  expect(new Set(KNOWN_TRACKERS.map(entry => entry.host)).size).toBe(27);
+  for (const entry of KNOWN_TRACKERS) {
+    expect(matchKnownTracker({ host: entry.host })).toEqual(entry);
+    expect(matchKnownTracker({ host: 'sub.' + entry.host })).toEqual(entry);
+  }
+});

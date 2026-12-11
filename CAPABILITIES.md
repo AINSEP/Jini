@@ -489,7 +489,7 @@ commerce · [README](packages/commerce/README.md) · [source map](packages/comme
 |---|---|---|---|---|
 | `@jini-ai/cookie-consent/site/runtime` | Shared publication, document assets, public consent routes, receipts and collectors through injected host ports. | `createSiteConsentRuntime` | universal | Tovu: website |
 | `@jini-ai/cookie-consent/site/settings` | Auto-arms site consent from injected held-item evidence after removals and honors explicit owner choices. | `resolveSiteConsentActivation`, `createSiteConsentConfig` | universal | none yet |
-| `@jini-ai/cookie-consent/site/trackers` | Classifies dedicated tracker hosts by consent category. | `KNOWN_TRACKERS`, `matchKnownTracker` | universal | none yet |
+| `@jini-ai/cookie-consent/site/trackers` | Classifies 27 dedicated tracker hosts and their subdomains by consent category. | `KNOWN_TRACKERS`, `matchKnownTracker` | universal | none yet |
 | `@jini-ai/cookie-consent/site/managed-html` | Prepares authored tracker elements and video embeds for consent-controlled delivery. | `prepareConsentHtml` | universal | none yet |
 | `@jini-ai/cookie-consent/site/host-policy` | Records versioned host-to-category choices for delivery and declaration evidence. | `parseTrackerHostPolicy`, `resolveTrackerHost`, `withTrackerHostDecision` | universal | none yet |
 | `@jini-ai/cookie-consent/site/cookie-list` | Builds structured disclosure rows and renders HTML or Markdown from a consent inventory. | `buildConsentCookieList`, `renderConsentCookieList` | universal | none yet |

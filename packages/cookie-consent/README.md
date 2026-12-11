@@ -163,6 +163,7 @@ A removed plugin tag contributes no held item.
 `KNOWN_TRACKERS` and `matchKnownTracker({ host })` from `./site/trackers` classify dedicated
 tracker hosts by category. The matcher accepts subdomains on DNS label boundaries. Shared hosts
 such as `s.pinimg.com` and `c.bing.com` need additional evidence.
+Inline bootstrap signatures cover common split URLs without executing the script.
 
 Supply authored markup as `html` to `siteConsentDocumentAssets` at document construction and serve
 the returned `html` with its head and body contributions. For a host-owned construction path,

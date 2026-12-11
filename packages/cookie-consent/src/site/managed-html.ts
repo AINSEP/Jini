@@ -22,6 +22,7 @@ const SCRIPT_TYPES = new Set(['', 'module', 'text/javascript', 'application/java
 
 // Some vendor snippets put initialization in a second script without a URL, or build the URL in pieces.
 const INLINE_TAGS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/['"]edge\.fullstory\.com\/s\/fs\.js/i, 'edge.fullstory.com'],
   [/\bgtag\s*\(\s*['"](?:config|event)['"]|['"]\.google-analytics\.com\/ga\.js/i, 'google-analytics.com'],
   [/\bfbq\s*\(\s*['"](?:init|track|trackCustom)['"]/, 'connect.facebook.net'],
   [/\bttq\.(?:load|page|track)\s*\(/, 'analytics.tiktok.com'],
