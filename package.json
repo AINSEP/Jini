@@ -84,7 +84,8 @@
       "e2b>undici8": "npm:undici@8.12.2",
       "vitest>vite": "^6.4.4",
       "vite-node>vite": "^6.4.4",
-      "@vitest/mocker>vite": "^6.4.4"
+      "@vitest/mocker>vite": "^6.4.4",
+      "pptxgenjs@4.0.1>image-size": "2.0.3"
     }
   }
 }
