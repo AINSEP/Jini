@@ -71,7 +71,7 @@ describe('readTraceTimeline', () => {
     expect(runKeys(timeline)).toEqual([['run-1', 'trace-1', null]]);
     expect(eventKeys(timeline)).toEqual(expectedEvents);
     expect(timeline.events.map(event => event.span_kind)).toEqual([undefined, undefined, undefined, 'operation', undefined]);
-    expect(timeline.message).toBeUndefined();
+    expect(timeline.notice).toBeUndefined();
   });
 
   it('follows resumed segments from either end within the same tag set', async () => {
@@ -95,7 +95,7 @@ describe('readTraceTimeline', () => {
 
   it('returns only the error row for an incident outside a traced run', async () => {
     expect(await readTraceTimeline({ db, by: { incidentId: outsideId } })).toEqual({
-      traces: [], run: [], message: 'This incident was recorded outside a traced run.',
+      traces: [], run: [], notice: 'This incident was recorded outside a traced run.',
       events: [{ kind: 'error', app: 'jini', scenario: 'checkout', commit: 'abc123', error_id: outsideId,
         operation: 'boot', label: null, level: null, trace_id: null, span_id: null, message: 'config missing',
         stack: null, attributes: '{}', occurred_at: 40 }],
@@ -122,7 +122,7 @@ describe('readTraceTimeline', () => {
     await db.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, run_id, started_at)
       VALUES ('jini', 'checkout', 'abc123', 'trace-disconnected', 'run-1', 150);` });
     expect(await readTraceTimeline({ db, by: { runId: 'run-1' } })).toEqual({
-      traces: [], run: [], events: [], message: 'The run ID matches disconnected traces. Use a trace or incident ID.',
+      traces: [], run: [], events: [], notice: 'The run ID matches disconnected traces. Use a trace or incident ID.',
     });
   });
 
@@ -130,9 +130,9 @@ describe('readTraceTimeline', () => {
     ['incident ID', { incidentId: "missing' OR 1=1 --" }],
     ['run ID', { runId: 'missing' }],
     ['trace ID', { traceId: 'missing' }],
-  ] satisfies [string, TraceTimelineSelector][])('returns a message and no rows for an unknown %s', async (_label, by) => {
+  ] satisfies [string, TraceTimelineSelector][])('returns a notice and no rows for an unknown %s', async (_label, by) => {
     expect(await readTraceTimeline({ db, by })).toEqual({
-      traces: [], run: [], events: [], message: 'No matching incident, run, or trace was found.',
+      traces: [], run: [], events: [], notice: 'No matching incident, run, or trace was found.',
     });
   });
 
@@ -141,7 +141,7 @@ describe('readTraceTimeline', () => {
       VALUES ('jini', 'checkout', 'other', 'trace-1', 'unrelated-turn', 80);` });
     const by = { traceId: 'trace-1' };
     expect(await readTraceTimeline({ db, by })).toEqual({
-      traces: [], run: [], events: [], message: 'The ID matches multiple tag sets. Narrow the lookup by app, scenario, or commit.',
+      traces: [], run: [], events: [], notice: 'The ID matches multiple tag sets. Narrow the lookup by app, scenario, or commit.',
     });
     const timeline = await readTraceTimeline({ db, by }, { app: 'jini', scenario: 'checkout', commit: 'abc123' });
     expect(timeline.traces).toEqual(['trace-1']);
