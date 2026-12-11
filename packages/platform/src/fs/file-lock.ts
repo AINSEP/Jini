@@ -191,7 +191,7 @@ function writeOwnershipSync({ raw, filesystem, options }: LockContext<FileLockSy
     offset += written;
   }
 }
-const LINK_UNSUPPORTED = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"]);
+const LINK_UNSUPPORTED: ReadonlySet<string> = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"]);
 type LinkOutcome = "linked" | "busy" | "unsupported";
 /** Classifies a failed link: contention loses the race; a filesystem without hard links
  * (FAT, some network shares) is not contention and falls back to an in-place exclusive create. */
