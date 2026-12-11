@@ -1,3 +1,9 @@
+## 0.7.16
+
+- Adds the shared approval card contract: target preconditions and retry.
+- AI traces carry the host request trace as correlation.
+- Clearer tool-routing hints in descriptions; adds agent navigation types over the host route table.
+
 ## 0.7.15
 
 - Raises `APPROVAL_WAIT_TIMEOUT_MS` to 30 minutes.

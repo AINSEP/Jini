@@ -1,3 +1,7 @@
+## 0.7.16
+
+- Adds agent navigation over the host route table and clearer tool-routing hints.
+
 ## 0.7.15
 
 - The `token` and `routing` credential guards match whole name segments, so names like `tokenCount` are no longer denied.
