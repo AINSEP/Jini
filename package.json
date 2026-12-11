@@ -85,7 +85,8 @@
       "vitest>vite": "^6.4.4",
       "vite-node>vite": "^6.4.4",
       "@vitest/mocker>vite": "^6.4.4",
-      "pptxgenjs@4.0.1>image-size": "2.0.3"
+      "pptxgenjs@4.0.1>image-size": "2.0.3",
+      "@excalidraw/mermaid-to-excalidraw@2.2.2>nanoid": "5.1.16"
     }
   }
 }
