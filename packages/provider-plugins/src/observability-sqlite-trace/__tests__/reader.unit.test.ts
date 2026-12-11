@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SqliteTraceDatabase } from '../contract.js';
 import { readTraceTimeline, type TraceTimeline, type TraceTimelineSelector } from '../reader.js';
 import { migrate } from '../schema.js';
-import { openMemoryTraceDatabase } from './memory-database.js';
+import { openTestTraceDatabase } from './trace-database.js';
 
 const incidentId = 'ERR-0123-4567-89AB-CDEF';
 const outsideId = 'ERR-0000-0000-0000-0001';
@@ -54,7 +54,7 @@ describe('readTraceTimeline', () => {
   let db: SqliteTraceDatabase;
 
   beforeEach(async () => {
-    db = openMemoryTraceDatabase().db;
+    db = openTestTraceDatabase().db;
     await migrate({ db });
     await db.exec({ sql: traceFixture });
   });
