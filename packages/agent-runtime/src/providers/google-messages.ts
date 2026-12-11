@@ -224,7 +224,7 @@ export interface GoogleTurnOptions {
   readonly onSchemaFallback?: (event: ProviderSchemaFallback) => void;
   readonly temperature?: number;
   readonly maxOutputTokens?: number;
-  /** Same bound and rationale as `AnthropicTurnOptions.maxToolTurns`. Defaults to 8. */
+  /** Same bound and rationale as `AnthropicTurnOptions.maxToolTurns`. Defaults to 100. */
   readonly maxToolTurns?: number;
   readonly executeTool?: GoogleToolExecutor;
   readonly onEvent: (event: GoogleTurnEvent) => void;
@@ -243,7 +243,7 @@ export interface GoogleTurnResult {
 }
 
 const DEFAULT_GOOGLE_BASE_URL = 'https://generativelanguage.googleapis.com';
-const DEFAULT_MAX_TOOL_TURNS = 8;
+const DEFAULT_MAX_TOOL_TURNS = 100;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

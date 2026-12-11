@@ -201,7 +201,7 @@ export interface OllamaTurnOptions {
   readonly tools?: readonly OllamaFunctionToolDef[];
   readonly temperature?: number;
   readonly maxTokens?: number;
-  /** Same bound and rationale as `AnthropicTurnOptions.maxToolTurns`. Defaults to 8. */
+  /** Same bound and rationale as `AnthropicTurnOptions.maxToolTurns`. Defaults to 100. */
   readonly maxToolTurns?: number;
   readonly executeTool?: OllamaToolExecutor;
   readonly onEvent: (event: OllamaTurnEvent) => void;
@@ -220,7 +220,7 @@ export interface OllamaTurnResult {
 }
 
 const DEFAULT_OLLAMA_BASE_URL = 'https://ollama.com';
-const DEFAULT_MAX_TOOL_TURNS = 8;
+const DEFAULT_MAX_TOOL_TURNS = 100;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

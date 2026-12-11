@@ -82,7 +82,7 @@ export interface OpenAiTurnOptions {
   readonly temperature?: number;
   /** Defaults to {@link DEFAULT_OPENAI_MAX_TOKENS} (8192) when omitted or not a positive number — a token limit is always sent, matching OD's real behavior (see module doc). */
   readonly maxTokens?: number;
-  /** Same bound and rationale as `AnthropicTurnOptions.maxToolTurns`. Defaults to 8. */
+  /** Same bound and rationale as `AnthropicTurnOptions.maxToolTurns`. Defaults to 100. */
   readonly maxToolTurns?: number;
   readonly executeTool?: OpenAiToolExecutor;
   readonly onEvent: (event: OpenAiTurnEvent) => void;
