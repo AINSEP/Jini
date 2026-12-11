@@ -25,17 +25,45 @@ const DENIED_AUTOCOMPLETE: ReadonlySet<string> = new Set([
 /**
  * Substrings in `name`/`id` that indicate a secret even when type/autocomplete are unset.
  *
- * Matched against {@link squashSeparators}'d text, so the multi-word entries catch the separator
+ * Matched against {@link squashSeparators}'d text (except `token`/`routing`, see {@link hasSensitiveSegments}), so the multi-word entries catch the separator
  * spellings people actually use. `api_key`, `api-key` and `apiKey` are all the same field; a
  * literal-substring match sees only the last one, which is the least common of the three.
  */
 const SUSPICIOUS_NAME_PATTERNS: readonly RegExp[] = [
-  /(?:password|passwd|passphrase|secret|token|csrf|xsrf|otp|mfa)/i,
-  /(?:cvv|cvc|ssn|creditcard|cardnumber|ccnumber|cardnum|accountnumber|routing|iban|sortcode|securitycode)/i,
+  /(?:password|passwd|passphrase|secret|csrf|xsrf|otp|mfa)/i,
+  /(?:cvv|cvc|ssn|creditcard|cardnumber|ccnumber|cardnum|accountnumber|iban|sortcode|securitycode)/i,
   /(?:apikey|privatekey|clientsecret|accesskey|secretkey|recoverycode|backupcode)/i,
 ];
+
+/** Words that, next to `routing`, make it a bank routing number rather than e.g. a routing rule. */
+const ROUTING_QUALIFIERS: ReadonlySet<string> = new Set(['number', 'num', 'no', 'nr', 'code', 'transit']);
+/** `token` followed by one of these still names the credential itself (`token_value`), unlike `token_count`. */
+const TOKEN_VALUE_FOLLOWERS: ReadonlySet<string> = new Set(['value', 'secret', 'key', 'string', 'hash']);
+/** `routingnumber` etc. as one lowercase run (no separator or case boundary left to split on). */
+const FUSED_ROUTING_RE = /^(?:routing(?:number|num|no|nr|code|transit)|transitrouting)$/;
+
+/**
+ * `token` and `routing` are common ordinary words ("design tokens", "routing rules"), so unlike
+ * the other trigger words they are matched on whole segments, not as substrings of the squashed
+ * text. `token` denies only as a whole segment that ends the name or is followed by a value word
+ * (`token`, `csrf_token`, `accessToken`, `token_value`; not `tokens`, `design_tokens`, `tokenizer`,
+ * `tokenCount`); `routing` denies only beside a qualifier (`routingNumber`,
+ * `routing_no`; not `routingRules`).
+ */
+function hasSensitiveSegments(text: string): boolean {
+  const segments = segmentName(text);
+  return segments.some((segment, index) =>
+    (segment === 'token' && (index === segments.length - 1 || TOKEN_VALUE_FOLLOWERS.has(segments[index + 1] ?? '')))
+    || FUSED_ROUTING_RE.test(segment)
+    || (segment === 'routing'
+      && (ROUTING_QUALIFIERS.has(segments[index + 1] ?? '') || ROUTING_QUALIFIERS.has(segments[index - 1] ?? ''))));
+}
+
 /** Whether any suspicious-name pattern occurs in `text` (split only to keep each pattern readable). */
-const isSuspiciousName = (text: string): boolean => SUSPICIOUS_NAME_PATTERNS.some((pattern) => pattern.test(text));
+const isSuspiciousName = (text: string): boolean => {
+  const squashed = squashSeparators(text);
+  return SUSPICIOUS_NAME_PATTERNS.some((pattern) => pattern.test(squashed)) || hasSensitiveSegments(text);
+};
 
 // Deliberately NOT added as bare substrings, even though both are real PCI/banking terms
 // ("pin", "PAN" — Primary Account Number): they collide with ordinary field names once
@@ -66,9 +94,21 @@ const isSuspiciousName = (text: string): boolean => SUSPICIOUS_NAME_PATTERNS.som
  * deliberately not built here; see the "known limit" test in guards.test.ts for the concrete gap.
  */
 function squashSeparators(value: string): string {
-  const foldedWidth = value.normalize('NFKC');
-  const withoutMarks = foldedWidth.normalize('NFD').replace(/\p{M}/gu, '');
-  return withoutMarks.replace(/[^a-z0-9]/gi, '');
+  return foldLookalikes(value).replace(/[^a-z0-9]/gi, '');
+}
+
+function foldLookalikes(value: string): string {
+  return value.normalize('NFKC').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+/** Lowercased word segments: split on non-alphanumerics and on camelCase boundaries (`APIToken` -> api, token). */
+function segmentName(value: string): string[] {
+  return foldLookalikes(value)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((segment) => segment !== '');
 }
 
 /**
@@ -141,8 +181,8 @@ function hasSuspiciousFieldName(
   _optional: Record<string, never> = {},
 ): boolean {
   return (
-    isSuspiciousName(squashSeparators(field.name ?? ''))
-    || isSuspiciousName(squashSeparators(field.id ?? ''))
+    isSuspiciousName(field.name ?? '')
+    || isSuspiciousName(field.id ?? '')
     // `name`/`id` are the *machine* names; a form builder or CMS that emits `name="field_47"`
     // next to a visible "Card number" label left the guard nothing to judge until this existed.
     //
@@ -150,7 +190,7 @@ function hasSuspiciousFieldName(
     // deletes the separators, so a join would let two innocuous labels form a trigger word across
     // their boundary ("Address" + "Snapshot" -> "addresssnapshot", which contains "ssn"). This
     // guard is deliberately over-inclusive, but not at the cost of matching text no page wrote.
-    || (field.accessibleLabels ?? []).some((label) => isSuspiciousName(squashSeparators(label)))
+    || (field.accessibleLabels ?? []).some((label) => isSuspiciousName(label))
   );
 }
 
