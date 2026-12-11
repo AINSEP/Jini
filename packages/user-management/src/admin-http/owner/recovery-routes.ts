@@ -59,20 +59,15 @@ type Action = 'issue' | 'recover' | 'reset';
 type Scope = { readonly raw: RawRouteInputContext; readonly deps: OwnerRecoveryRouteDeps; readonly header: string };
 const ROOT = '/api/admin/v1/auth';
 
-const RECOVERY_REFUSAL_COPY: Record<Action, string> = {
-  issue: "Check your password and authenticator code before creating recovery codes.",
-  recover: "The recovery code was not accepted. Check the code and the new password, then try again.",
-  reset: "Choose a valid new password and try resetting it again.",
-};
-
 /** Map only known safe validation messages from the recovery catalog; raw exception details may contain SQL or credentials.
  * @complexity O(1), one response; never logs request input.
  */
 function recoveryFailure({ error, action }: { error: unknown; action: Action }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Response {
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   const status = error instanceof OwnerRequiredError ? 403 : expected ? 400 : 503;
-  const copy = status === 403 ? "Sign in as the site owner to use this recovery action. On desktop, reopen the site to restore your owner session." : expected ? RECOVERY_REFUSAL_COPY[action] : "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database.";
-  const message = recordFailureCopy({ error, step: `Recover owner (${action})`, operation: "owner.recovery", message: copy }, { reporter });
+  // A typed refusal answers with its own message and records nothing; only the unexpected 503 gets fixed copy and an id.
+  const message = expected ? error.message : recordFailureCopy({ error, step: `Recover owner (${action})`, operation: "owner.recovery",
+    message: "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database." }, { reporter });
   return jsonReply({ status, body: {
     error: message,
     code: expected ? 'RECOVERY_REFUSED' : 'RECOVERY_UNAVAILABLE',

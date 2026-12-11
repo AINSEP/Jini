@@ -14,7 +14,7 @@ export function memberAuthRefusal({ error }: { error: unknown }, options: { rese
     return { status: 401, body: { error: "sign in again to set a password", code: "REAUTHENTICATION_REQUIRED" } };
   }
   if (error instanceof MemberAuthError) return { status: 401, body: { error: "invalid credentials", code: "INVALID_CREDENTIALS" } };
-  if (options.reset && error instanceof MemberValidationError) return { status: 400, body: { error: recordFailureCopy({ error, step: "Reset member password", operation: "member.password.reset", message: "Check the new password and try resetting it again." }, { reporter: options.reporter }) } };
+  if (options.reset && error instanceof MemberValidationError) return { status: 400, body: { error: error.message } };
   return undefined;
 }
 
@@ -29,7 +29,7 @@ export function memberSignInRefusal({ error, isSenderNotConfigured, senderNotCon
   if (isSenderNotConfigured({ error })) {
     return { status: 503, body: { error: senderNotConfiguredMessage, code: "MEMBER_SIGN_IN_UNAVAILABLE" } };
   }
-  if (error instanceof MemberValidationError) return { status: 400, body: { error: recordFailureCopy({ error, step: "Validate member sign-in", operation: "member.sign-in", message: "Check your sign-in details and try again." }, { reporter }) } };
+  if (error instanceof MemberValidationError) return { status: 400, body: { error: error.message } };
   return undefined;
 }
 
