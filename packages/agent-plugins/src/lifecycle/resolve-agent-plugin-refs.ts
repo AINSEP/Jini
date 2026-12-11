@@ -76,6 +76,8 @@ export type CheckAgentPluginEnablement<Scope> = (required: Scope & { pluginId: s
 export interface AgentPluginGuidanceSelectionOptions extends AgentPluginSkillRequest {
   deliveryMode?: AgentPluginDeliveryMode;
   allowInactiveGuidance?: boolean;
+  /** Read raw SKILL.md for a run-start overlay, with activation, trust and manifest rechecked. */
+  alwaysLoadedOnly?: boolean;
   /** Uses the host's enablement store. Package identity and bundled-digest checks still apply. */
   isEnabled?: CheckAgentPluginEnablement<{ workspaceRoot: string }>;
   /** An explicit skill never falls back. Otherwise prefer the eponymous skill, then the first declared skill. */
@@ -88,6 +90,7 @@ export type { AgentPluginDeliveryMode } from "./types.js";
 export type ResolveAgentPluginRefsResult =
   | { readonly ok: true; readonly promptPrefix: string }
   | { readonly ok: false; readonly reason: string; readonly code?: 'untrusted' };
+type ResolvedPluginSection = { readonly ok: true; readonly section: string } | Extract<ResolveAgentPluginRefsResult, { ok: false }>;
 
 /** Reads the delivery mode for this process. An unset or unrecognised value is `inject` — an A/B
  *  affordance must never be able to change production behaviour by typo. */
@@ -140,13 +143,14 @@ async function resolveAgentPluginSelection(
   if (pluginRefIds.length === 0) return { ok: true, promptPrefix: "" };
 
   const bundledDigests = await createBundledDigestsModule(ports).readBundledAgentPluginDigests(workspaceLayout.root);
+  const allowInactive = allowInactiveGuidance && !request.alwaysLoadedOnly;
 
   const sections: string[] = [];
   for (const pluginRefId of pluginRefIds) {
 
     const activation = await readGuidanceActivation({ ports, workspaceRoot: workspaceLayout.root, pluginId: pluginRefId }, { isEnabled });
-    const inactiveRead = allowInactiveGuidance && activation.verdict === 'inactive';
-    const refusal = activationRefusal({ ports, pluginRefId, verdict: activation }, { allowInactiveGuidance });
+    const inactiveRead = allowInactive && activation.verdict === 'inactive';
+    const refusal = activationRefusal({ ports, pluginRefId, verdict: activation }, { allowInactiveGuidance: allowInactive });
     if (refusal !== undefined) return { ok: false, reason: refusal };
 
     const resolved = await resolveOnePluginRef({ ports, pluginRefId, packagesDir: workspaceLayout.root, deliveryMode, bundledDigests }, { request });
@@ -281,8 +285,8 @@ async function resolveOnePluginRef({ ports, pluginRefId, packagesDir, deliveryMo
   deliveryMode: AgentPluginDeliveryMode;
   bundledDigests: BundledAgentPluginDigests;
 }, { request = {} }: {
-  request?: Pick<AgentPluginGuidanceSelectionOptions, 'skill' | 'file' | 'useFirstDeclaredSkill'>;
-} = {}): Promise<{ readonly ok: true; readonly section: string } | Extract<ResolveAgentPluginRefsResult, { ok: false }>> {
+  request?: Pick<AgentPluginGuidanceSelectionOptions, 'skill' | 'file' | 'useFirstDeclaredSkill' | 'alwaysLoadedOnly'>;
+} = {}): Promise<ResolvedPluginSection> {
 
   const installed = createBundledDigestsModule(ports).preferBundledAgentPluginDigests(await listInstalledPlugins({ ports, workspaceRoot: packagesDir }), bundledDigests);
   const matches = installed.filter((plugin) => plugin.pluginId === pluginRefId);
@@ -310,8 +314,24 @@ async function resolveOnePluginRef({ ports, pluginRefId, packagesDir, deliveryMo
   if (shippedDigest !== undefined && shippedDigest !== plugin.archiveDigest) {
     return { ok: false, code: 'untrusted', reason: `Agent Plugin '${pluginRefId}' was not loaded: only plugins shipped with ${ports.productName} may add agent guidance under a bundled id (installed digest ${plugin.archiveDigest.slice(0, 12)} is not the one this build shipped)` };
   }
+  if (request.alwaysLoadedOnly) return readAlwaysLoadedSkill({ ports, plugin }, { useFirstDeclaredSkill: request.useFirstDeclaredSkill });
   if (deliveryMode === "pointer" && request.skill === undefined && request.file === undefined) return buildPointerSection({ ports, pluginRefId, plugin });
   return buildInjectedSection(ports, { pluginRefId, packagesDir, plugin }, request);
+}
+
+/** Only the contained manifest-selected skill can enter the overlay. User notes retain their normal delivery path. */
+async function readAlwaysLoadedSkill(
+  { ports, plugin }: { ports: AgentPluginLifecyclePorts; plugin: InstalledAgentPlugin },
+  { useFirstDeclaredSkill = false }: { useFirstDeclaredSkill?: boolean | undefined } = {},
+): Promise<ResolvedPluginSection> {
+  if (!plugin.alwaysLoaded) return { ok: false, reason: 'The installed plugin did not request always-loaded guidance.' };
+  const selected = selectGuidanceSkill({ plugin, preferred: plugin.pluginId }, { fallback: useFirstDeclaredSkill });
+  if (!selected) return { ok: false, reason: 'No installed SKILL.md for the always-loaded plugin.' };
+  return orFallback<ResolvedPluginSection>({
+    work: async () => ({ ok: true, section: await createCapabilityProjectionModule(ports).readInstalledSkillMarkdown(plugin.packageRoot, selected.skillPath) }),
+    fallback: { ok: false, reason: 'Could not read the installed SKILL.md for the always-loaded plugin.' },
+    step: 'Read always-loaded skill',
+  });
 }
 
 /** Reference reads omit user notes; an explicit SKILL.md read remains identical to the default. */

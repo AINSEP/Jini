@@ -1,4 +1,5 @@
 import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { createAutomaticAgentPluginUse, readChatAgentPluginState, AutomaticAgentPluginPorts, ChatAgentPluginState, ChatAgentPlugins } from '../lifecycle/index.js';
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, optionalString, ToolInputError, type AgentToolDefinition, type Principal, type SurfaceEmitter, type ToolHandler } from '@jini-ai/core';
 import type { AgentPluginGuidanceAttempt, AgentPluginGuidanceOffer, PrepareToolGuidance } from '@jini-ai/core/contracts/site/daemon';
@@ -7,6 +8,7 @@ import type { PluginMaturity } from '../lifecycle/host-tools/index.js';
 import type { AgentPluginPreferencesPort } from './service-ports.js';
 import type { AgentPluginWorkspaceLayout } from '@jini-ai/core/contracts/headless/plugin-host';
 import type { AgentPluginGuidanceSelectionOptions } from '../lifecycle/resolve-agent-plugin-refs.js';
+import { draftAlwaysLoadedSkills, type AlwaysLoadedSkillDraft } from './always-loaded-skills.js';
 
 export interface AutomaticPluginDeps {
   createAutomaticAgentPluginUse: typeof createAutomaticAgentPluginUse;
@@ -17,6 +19,9 @@ export interface AutomaticPluginDeps {
   list: (required: Record<string, never>, optional?: Record<string, never>) => Promise<readonly (Awaited<ReturnType<AutomaticAgentPluginPorts['list']>>[number] & { maturity?: PluginMaturity | undefined })[]>;
   rank: (required: Parameters<AutomaticAgentPluginPorts['rank']>[0], optional: { automatic: true }) => ReturnType<AutomaticAgentPluginPorts['rank']>;
   resolve: AutomaticAgentPluginPorts['resolve'];
+  /** Explicit admission for system guidance in this principal's workspace. Wire prepareAlwaysLoadedSkills
+   * into the executor when supplying this policy, so launch can deliver what preflight excludes. */
+  allowAlwaysLoaded?: (required: { pluginId: string; workspaceId: string; principal: Principal }, optional?: Record<string, never>) => boolean | Promise<boolean>;
   formatPluginToolPointer: NonNullable<AutomaticAgentPluginPorts['formatPluginToolPointer']>;
   catalog: readonly AgentToolDefinition[];
   metadata: NonNullable<Parameters<typeof buildDomainRegistrations>[0]['metadata']>;
@@ -56,7 +61,7 @@ export interface AutomaticPluginRun {
   maxPromptArgBytes?: number | undefined;
   publish(input: { conversationId: string; state: ChatAgentPluginState; plugins: readonly { id: string; name: string }[] }): Promise<void>;
 }
-type Entry = { turnId: string; controller: ReturnType<typeof createAutomaticAgentPluginUse>; context: AutomaticPluginRun; abort: AbortController; pending: boolean; preflight?: Promise<string> | undefined; attempts: Set<string>; offerIds: Map<string, string>; maturities: Map<string, PluginMaturity | undefined> };
+type Entry = { turnId: string; controller: ReturnType<typeof createAutomaticAgentPluginUse>; context: AutomaticPluginRun; abort: AbortController; pending: boolean; preflight?: Promise<string> | undefined; attempts: Set<string>; offerIds: Map<string, string>; maturities: Map<string, PluginMaturity | undefined>; mode: ChatAgentPlugins; resolve: AutomaticPluginDeps['resolve']; skillDrafts: Map<string, Promise<AlwaysLoadedSkillDraft | undefined>> };
 
   const chatKey = (context: AutomaticPluginRun) => JSON.stringify([context.principal.id, context.conversationId]);
 
@@ -66,8 +71,9 @@ type Entry = { turnId: string; controller: ReturnType<typeof createAutomaticAgen
   }
 
   /** Keep the successful turn snapshot across attempts; failed preparation remains retryable. */
-  function preflight({ entry }: { entry: Entry }, _options = {}): Promise<string> {
+  function preflight({ entry, alwaysLoaded }: { entry: Entry; alwaysLoaded: AlwaysLoadedSkillDraft | undefined }, _options = {}): Promise<string> {
     entry.preflight ??= entry.controller.prepare({ query: entry.context.query, loaded: entry.context.pinned,
+      ...(alwaysLoaded === undefined ? {} : { alwaysLoaded: alwaysLoaded.pluginIds }),
       ...(entry.context.maxPromptArgBytes !== undefined && { maxPromptArgBytes: entry.context.maxPromptArgBytes }) })
       .catch(error => { entry.preflight = undefined; throw error; });
     return entry.preflight;
@@ -83,9 +89,10 @@ type Entry = { turnId: string; controller: ReturnType<typeof createAutomaticAgen
 
   /** Attach a restarted attempt to its live turn's controller; refuses another principal, chat or turn.
    * @throws Error('Agent Plugin run is unavailable') on any identity mismatch. @complexity O(1). */
-  function rejoin({ existing, runId, messageId, context }: { existing: Entry; runId: string; messageId?: string; context: AutomaticPluginRun }, { runs }: { runs: Map<string, Entry> }): Entry {
+  function rejoin({ existing, runId, messageId, context, mode }: { existing: Entry; runId: string; messageId?: string; context: AutomaticPluginRun; mode: ChatAgentPlugins }, { runs }: { runs: Map<string, Entry> }): Entry {
     if (existing.context.principal.id !== context.principal.id || existing.context.conversationId !== context.conversationId || (messageId !== undefined && existing.turnId !== messageId)) throw new Error('Agent Plugin run is unavailable');
     existing.context = context;
+    existing.mode = mode;
     existing.attempts.add(runId);
     runs.set(runId, existing);
     return existing;
@@ -133,12 +140,12 @@ function createPluginChoiceAsk({ deps, askAgentPluginChoice, context, abort }: P
  * authorization or delivery. O(1) plus one resolver read.
  */
 export function bindAutomaticGuidanceResolver<Layout extends Pick<AgentPluginWorkspaceLayout, 'packages' | 'root'>>(
-  { workspaceLayout, resolveGuidance }: { workspaceLayout: Layout; resolveGuidance: (required: { pluginRefIds: readonly string[]; workspaceLayout: Layout }, optional: HostGuidanceOptions & Omit<Parameters<AutomaticAgentPluginPorts['resolve']>[0], 'pluginId'> & { deliveryMode: 'inject'; allowInactiveGuidance: boolean }) => ReturnType<AutomaticAgentPluginPorts['resolve']> },
+  { workspaceLayout, resolveGuidance }: { workspaceLayout: Layout; resolveGuidance: (required: { pluginRefIds: readonly string[]; workspaceLayout: Layout }, optional: HostGuidanceOptions & Omit<Parameters<AutomaticAgentPluginPorts['resolve']>[0], 'pluginId'> & { deliveryMode: 'inject'; allowInactiveGuidance: boolean; alwaysLoadedOnly?: boolean }) => ReturnType<AutomaticAgentPluginPorts['resolve']> },
   options: HostGuidanceOptions = {},
 ): AutomaticAgentPluginPorts['resolve'] {
-  return ({ pluginId, ...request }, { allowInactiveGuidance = false } = {}) => resolveGuidance(
+  return ({ pluginId, ...request }, { allowInactiveGuidance = false, ...selection } = {}) => resolveGuidance(
     { pluginRefIds: [pluginId], workspaceLayout },
-    { ...options, ...request, deliveryMode: 'inject', allowInactiveGuidance },
+    { ...options, ...request, ...selection, deliveryMode: 'inject', allowInactiveGuidance },
   );
 }
 
@@ -148,6 +155,7 @@ type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled'
   function createEntry({ mode, context, turnId, runId }: { mode: ChatAgentPlugins; context: AutomaticPluginRun; turnId: string; runId: string }, { deps, askAgentPluginChoice, lateAnswers }: Pick<ScopedRunState, 'deps' | 'askAgentPluginChoice' | 'lateAnswers'>): Entry {
     const abort = new AbortController();
     const maturities = new Map<string, PluginMaturity | undefined>();
+    const resolve = deps.resolveForEntry({ workspaceId: deps.workspaceId });
     let approvedPreferenceRevisionSeq: number | undefined;
     let entry: Entry;
     const controller = deps.createAutomaticAgentPluginUse({ mode, state: deps.readChatAgentPluginState({ value: context.state }), ports: {
@@ -159,7 +167,7 @@ type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled'
         return candidates;
       },
       rank: (input) => deps.rank({ query: input.query.slice(0, 16000), candidates: input.candidates, limit: input.limit }, { automatic: true }),
-      resolve: deps.resolveForEntry({ workspaceId: deps.workspaceId }),
+      resolve,
       ask: createPluginChoiceAsk({ deps, askAgentPluginChoice, context, abort }, { getEntry: () => entry, approve: revisionSeq => { approvedPreferenceRevisionSeq = revisionSeq; } }),
       saveAuto: () => deps.preferences.saveAuto({ workspaceId: deps.workspaceId, principalId: context.principal.id,
         ...(approvedPreferenceRevisionSeq !== undefined && { expectedRevisionSeq: approvedPreferenceRevisionSeq }) }),
@@ -169,7 +177,7 @@ type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled'
         await entry.context.publish({ conversationId: context.conversationId, ...value });
       },
     } });
-    entry = { turnId, controller, context, abort, pending: false, attempts: new Set([runId]), maturities, offerIds: new Map() };
+    entry = { turnId, controller, context, abort, pending: false, attempts: new Set([runId]), maturities, offerIds: new Map(), mode, resolve, skillDrafts: new Map() };
     return entry;
   }
   // Existing per-plugin tools read their boot-time source, not the run's consent/exclusion owner.
@@ -217,7 +225,7 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
     // Check after setup awaits so simultaneous starts cannot replace one another's controller.
     const turnId = messageId ?? runId;
     const existing = runs.get(runId) ?? turns.get(turnId);
-    if (existing) return rejoin({ existing, runId, ...(messageId === undefined ? {} : { messageId }), context }, { runs });
+    if (existing) return rejoin({ existing, runId, ...(messageId === undefined ? {} : { messageId }), context, mode }, { runs });
     const current = withLateAnswer({ context }, lateAnswers);
     const entry = createEntry({ mode, context: current, turnId, runId }, { deps, askAgentPluginChoice, lateAnswers });
     turns.set(turnId, entry);
@@ -234,8 +242,44 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
     const { turns } = state;
     const entry = await bind({ runId, messageId, context }, state);
     if (!entry) return '';
-    try { return await preflight({ entry }); }
+    try {
+      const draft = readSkillDraft({ entry, runId, deps: state.deps });
+      return await preflight({ entry, alwaysLoaded: draft ? await draft : undefined });
+    }
     finally { releaseDetached(entry, turns); }
+  }
+
+  function readSkillDraft({ entry, runId, deps }: { entry: Entry; runId: string; deps: ScopedRunDeps }, _optional = {}): Promise<AlwaysLoadedSkillDraft | undefined> | undefined {
+    // Open question: should Ask-mode consent ever allow an always-loaded skill in the system overlay?
+    if (entry.mode !== 'auto' || deps.allowAlwaysLoaded === undefined) return undefined;
+    const existing = entry.skillDrafts.get(runId);
+    if (existing) return existing;
+    const draft = prepareSkillDraft({ entry, deps });
+    entry.skillDrafts.set(runId, draft);
+    return draft;
+  }
+
+  function prepareSkillDraft({ entry, deps }: { entry: Entry; deps: ScopedRunDeps }, _optional = {}): Promise<AlwaysLoadedSkillDraft | undefined> {
+    return orFallback({
+      work: () => draftAlwaysLoadedSkills({ deps, context: entry.context, resolve: entry.resolve }),
+      fallback: undefined, step: 'Prepare run-start plugin skills',
+    });
+  }
+
+  /** Only the daemon's overlay delivery marks the selected full skills as loaded. */
+  async function prepareAlwaysLoadedSkills({ runId }: { runId: string }, { runs, deps }: ScopedRunState) {
+    const entry = runs.get(runId);
+    if (!entry || deps.allowAlwaysLoaded === undefined) return undefined;
+    // Preferences and workspace activation can change between preflight and launch.
+    const mode = await deps.preferences.mode({ workspaceId: deps.workspaceId, principalId: entry.context.principal.id });
+    const draft = mode === 'auto' ? await prepareSkillDraft({ entry, deps }) : undefined;
+    if (runs.get(runId) !== entry || entry.context.signal.aborted) return undefined;
+    return {
+      text: draft?.text ?? '',
+      markInlined: (_required: Record<string, never>, _optional = {}) => {
+        if (runs.get(runId) === entry && !entry.context.signal.aborted) entry.controller.markInlinedSkills({ pluginIds: draft?.pluginIds ?? [] });
+      },
+    };
   }
 
   /** Draft guidance for one live attempt without recording delivery. Ownership (principal, chat,
@@ -250,7 +294,12 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
     if (!entry) throw new Error('Agent Plugin preparation was cancelled');
     const key = attemptKey(scope);
     try {
-      const drafted = await entry.controller.offer({ scope, offerId: entry.offerIds.get(key) ?? offerId, isAttemptLive, input: { query: context.query, loaded: context.pinned, signal: context.signal } });
+      const skillDraft = readSkillDraft({ entry, runId, deps: state.deps });
+      const alwaysLoaded = skillDraft ? await skillDraft : undefined;
+      const drafted = await entry.controller.offer({ scope, offerId: entry.offerIds.get(key) ?? offerId, isAttemptLive, input: {
+        query: context.query, loaded: context.pinned, signal: context.signal,
+        ...(alwaysLoaded === undefined ? {} : { alwaysLoaded: alwaysLoaded.pluginIds }),
+      } });
       entry.offerIds.set(key, drafted.offerId);
       return drafted;
     } finally { releaseDetached(entry, turns); }
@@ -288,6 +337,7 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
     if (!entry) return;
     runs.delete(runId);
     entry.attempts.delete(runId);
+    entry.skillDrafts.delete(runId);
     if (entry.attempts.size || (preservePending && entry.pending)) return;
     entry.abort.abort();
     if (turns.get(entry.turnId) === entry) turns.delete(entry.turnId);
@@ -296,6 +346,7 @@ type ScopedRunState = { deps: ScopedRunDeps; askAgentPluginChoice: BoundConsent;
   turns: Map<string, Entry>; lateAnswers: Map<string, ChatAgentPluginState> };
 type ScopedPluginRuns = {
   start(input: Parameters<typeof start>[0], optional?: Record<string, never>): ReturnType<typeof start>;
+  prepareAlwaysLoadedSkills(input: Parameters<typeof prepareAlwaysLoadedSkills>[0], optional?: Record<string, never>): ReturnType<typeof prepareAlwaysLoadedSkills>;
   offer(input: Parameters<typeof offer>[0], optional?: Record<string, never>): ReturnType<typeof offer>;
   commit(input: Parameters<typeof commit>[0], optional?: Parameters<typeof commit>[1]): ReturnType<typeof commit>;
   prepareGuidance: PrepareToolGuidance;
@@ -319,6 +370,7 @@ export function createScopedAutomaticPluginRuns(input: ScopedRunInput, _options 
   if (loadRegistration === undefined) throw new Error('Agent Plugin guidance has no load tool registration');
   return {
     start: (input: Parameters<typeof start>[0], _optional = {}) => start(input, state),
+    prepareAlwaysLoadedSkills: (input: Parameters<typeof prepareAlwaysLoadedSkills>[0], _optional = {}) => prepareAlwaysLoadedSkills(input, state),
     offer: (input: Parameters<typeof offer>[0], _optional = {}) => offer(input, state),
     commit: (input: Parameters<typeof commit>[0], optional: Parameters<typeof commit>[1] = {}) => commit(input, optional, state),
     prepareGuidance: (input: Parameters<PrepareToolGuidance>[0]) => prepareGuidance(input, state),

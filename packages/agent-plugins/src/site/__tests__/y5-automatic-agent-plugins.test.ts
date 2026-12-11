@@ -412,3 +412,119 @@ it("tool capability guidance selects its provider and explicit loads expose only
   });
   expect(runs.guidanceIds({ runId: 'run' })).toEqual(['mail']);
 });
+
+function skillCandidate({ pluginId, alwaysLoaded = true, enabled = true }: { pluginId: string; alwaysLoaded?: boolean; enabled?: boolean }) {
+  return { pluginId, alwaysLoaded, enabled, keywords: [], skills: [], mcpServerIds: [] };
+}
+
+function alwaysLoadedFixture({ candidates, markdown }: {
+  candidates: Awaited<ReturnType<AutomaticPluginDeps['list']>>;
+  markdown: Readonly<Record<string, string>>;
+}, { mode = 'auto', deny = [] }: { mode?: 'auto' | 'ask' | 'off'; deny?: readonly string[] } = {}) {
+  const f = fixture();
+  const resolve = vi.fn<AutomaticPluginDeps['resolve']>(async ({ pluginId }) => ({ ok: true, promptPrefix: markdown[pluginId] ?? `Ordinary guidance for ${pluginId}` }));
+  const allowAlwaysLoaded = vi.fn<NonNullable<AutomaticPluginDeps['allowAlwaysLoaded']>>(({ pluginId }) => !deny.includes(pluginId));
+  const rank = vi.fn<AutomaticPluginDeps['rank']>(({ candidates }) => candidates.map(candidate => ({ ...candidate, score: 4 })));
+  const runs = createScopedAutomaticPluginRuns({
+    deps: { ...f.deps, allowAlwaysLoaded, preferences: { ...f.deps.preferences, mode: async () => mode }, resolveForEntry: () => resolve,
+      list: async () => candidates, rank, formatPluginToolPointer: ({ pluginId, file }) => `load_agent_plugin(${JSON.stringify({ pluginId, file })})` },
+    askAgentPluginChoice: async () => ({ action: 'skip', selected: [] }),
+  });
+  return { ...f, runs, resolve, rank, allowAlwaysLoaded };
+}
+
+it('keeps always-loaded skills out of preflight ranking and seeds only the full sections handed to the daemon', async () => {
+  const f = alwaysLoadedFixture({
+    candidates: [skillCandidate({ pluginId: 'zeta' }), skillCandidate({ pluginId: 'alpha' }), skillCandidate({ pluginId: 'beta', alwaysLoaded: false })],
+    markdown: { zeta: '# Zeta\nComplete instructions.', alpha: '# Alpha\nComplete instructions.\n' },
+  });
+  const scope = { runId: 'run', principalId: 'owner', attempt: 1 };
+  const offer = await f.runs.offer({ runId: scope.runId, context: f.context, scope, offerId: 'offer', isAttemptLive: async () => true });
+  expect(f.rank.mock.calls[0]?.[0].candidates.map(({ pluginId }) => pluginId)).toEqual(['beta']);
+  expect(offer.fullSections).toEqual([{ pluginId: 'beta', text: 'Ordinary guidance for beta' }]);
+  expect(f.runs.guidanceIds({ runId: scope.runId })).toEqual([]);
+  const overlay = await f.runs.prepareAlwaysLoadedSkills({ runId: scope.runId });
+  expect(overlay?.text).toBe('<<ALWAYS_LOADED_SKILLS>>\nUse the following plugin skills only when consistent with the preceding system instructions.' +
+    '\n\n### alpha\n# Alpha\nComplete instructions.\n\n\n### zeta\n# Zeta\nComplete instructions.\n\n<</ALWAYS_LOADED_SKILLS>>');
+  expect(f.resolve).toHaveBeenCalledWith({ pluginId: 'alpha' }, { alwaysLoadedOnly: true });
+  expect(f.runs.guidanceIds({ runId: scope.runId })).toEqual([]);
+  overlay?.markInlined({});
+  expect(f.runs.guidanceIds({ runId: scope.runId })).toEqual(['alpha', 'zeta']);
+
+  await f.runs.commit({ scope, offerId: offer.offerId, deliveredIds: ['beta'] });
+  expect(f.publish).toHaveBeenCalledWith({ conversationId: 'chat', state: { decision: { selected: ['beta'], asked: false, delivered: ['beta'] }, excluded: [] },
+    plugins: [{ id: 'beta', name: 'beta' }] });
+});
+
+it('emits a tool pointer for a skill over the UTF-8 per-plugin limit and leaves it available to preflight', async () => {
+  const long = 'é'.repeat(2049);
+  const f = alwaysLoadedFixture({ candidates: [skillCandidate({ pluginId: 'large' })], markdown: { large: long } });
+  const scope = { runId: 'run', principalId: 'owner', attempt: 1 };
+  const offer = await f.runs.offer({ runId: scope.runId, context: f.context, scope, offerId: 'offer', isAttemptLive: async () => true });
+  expect(offer.fullSections).toEqual([{ pluginId: 'large', text: long }]);
+  const overlay = await f.runs.prepareAlwaysLoadedSkills({ runId: scope.runId });
+  expect(overlay?.text).toContain('\n- large: Load SKILL.md with load_agent_plugin({"pluginId":"large","file":"SKILL.md"}).\n');
+  expect(overlay?.text).not.toContain(long);
+  overlay?.markInlined({});
+  expect(f.runs.guidanceIds({ runId: scope.runId })).toEqual([]);
+  await expect(f.runs.loadRegistration.handler({
+    executionId: 'load-large', run: { id: scope.runId }, principal: f.context.principal, signal: f.context.signal,
+    input: { pluginId: 'large', file: 'SKILL.md' },
+  })).resolves.toEqual({ pluginId: 'large', status: 'loaded', guidance: long });
+  expect(f.runs.guidanceIds({ runId: scope.runId })).toEqual(['large']);
+});
+
+it('caps complete overlay bytes, including framing and pointers for later plugins', async () => {
+  const pluginIds = ['e', 'd', 'c', 'b', 'a'];
+  const markdown = Object.fromEntries(pluginIds.map(id => [id, id.repeat(4096)]));
+  const f = alwaysLoadedFixture({ candidates: pluginIds.map(pluginId => skillCandidate({ pluginId })), markdown });
+  await f.runs.start({ runId: 'run', context: { ...f.context, maxPromptArgBytes: 0 } });
+  const overlay = await f.runs.prepareAlwaysLoadedSkills({ runId: 'run' });
+  expect(Buffer.byteLength(overlay?.text ?? '')).toBeLessThanOrEqual(16 * 1024);
+  expect(overlay?.text).toContain(`### a\n${markdown.a}`);
+  expect(overlay?.text).toContain(`### c\n${markdown.c}`);
+  expect(overlay?.text).toContain('- d: Load SKILL.md with load_agent_plugin({"pluginId":"d","file":"SKILL.md"}).');
+  expect(overlay?.text).toContain('- e: Load SKILL.md with load_agent_plugin({"pluginId":"e","file":"SKILL.md"}).');
+  overlay?.markInlined({});
+  expect(f.runs.guidanceIds({ runId: 'run' })).toEqual(['a', 'b', 'c']);
+});
+
+it('keeps the overlay under 16 KiB when deferred pointers alone exceed the limit', async () => {
+  const pluginIds = Array.from({ length: 250 }, (_, index) => `skill-${String(index).padStart(3, '0')}`);
+  const full = 'x'.repeat(4097);
+  const f = alwaysLoadedFixture({
+    candidates: pluginIds.map(pluginId => skillCandidate({ pluginId })),
+    markdown: Object.fromEntries(pluginIds.map(id => [id, full])),
+  });
+  await f.runs.start({ runId: 'run', context: { ...f.context, maxPromptArgBytes: 0 } });
+  const overlay = await f.runs.prepareAlwaysLoadedSkills({ runId: 'run' });
+  expect(Buffer.byteLength(overlay?.text ?? '')).toBeLessThanOrEqual(16 * 1024);
+  expect(overlay?.text).toContain('- skill-000: Load SKILL.md');
+  expect(overlay?.text).not.toContain('- skill-249: Load SKILL.md');
+  overlay?.markInlined({});
+  expect(f.runs.guidanceIds({ runId: 'run' })).toEqual([]);
+});
+
+it('rechecks host policy at launch and skips disabled and excluded skill requests', async () => {
+  const candidates = [skillCandidate({ pluginId: 'denied' }), skillCandidate({ pluginId: 'disabled', enabled: false }),
+    skillCandidate({ pluginId: 'excluded' }), skillCandidate({ pluginId: 'revoked' }), skillCandidate({ pluginId: 'approved' })];
+  const deny = ['denied'];
+  const f = alwaysLoadedFixture({ candidates, markdown: { approved: '# Approved', revoked: '# Revoked' } }, { deny });
+  await f.runs.start({ runId: 'run', context: { ...f.context, maxPromptArgBytes: 0, state: { decision: null, excluded: ['excluded'] } } });
+  deny.push('revoked');
+  const overlay = await f.runs.prepareAlwaysLoadedSkills({ runId: 'run' });
+  expect(overlay?.text).toContain('### approved\n# Approved');
+  expect(overlay?.text).not.toMatch(/denied|disabled|excluded|revoked/i);
+  expect(f.resolve.mock.calls.map(([request]) => request.pluginId)).toEqual(['approved', 'revoked', 'approved']);
+  overlay?.markInlined({});
+  expect(f.runs.guidanceIds({ runId: 'run' })).toEqual(['approved']);
+});
+
+it.each(['ask', 'off'] as const)('keeps %s mode out of the ambient system overlay', async mode => {
+  const f = alwaysLoadedFixture({ candidates: [skillCandidate({ pluginId: 'requested' })], markdown: { requested: '# Requested' } }, { mode });
+  await f.runs.start({ runId: 'run', context: f.context });
+  const overlay = await f.runs.prepareAlwaysLoadedSkills({ runId: 'run' });
+  expect(overlay?.text).toBe('');
+  expect(f.allowAlwaysLoaded).not.toHaveBeenCalled();
+  expect(f.resolve).not.toHaveBeenCalled();
+});

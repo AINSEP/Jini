@@ -55,7 +55,7 @@ export interface AutomaticAgentPluginPorts {
   list(input: Record<string, never>, options?: Record<string, never>): Promise<readonly AgentPluginSearchCandidate[]>;
   rank(input: { query: string; candidates: readonly AgentPluginSearchCandidate[]; limit: number }, options?: Record<string, never>): readonly AgentPluginSearchMatch[];
   /** Must recheck activation/trust and return real guidance, never a pointer to unopened guidance. */
-  resolve(input: { pluginId: string } & AgentPluginSkillRequest, options?: { allowInactiveGuidance?: boolean }): Promise<ResolveAgentPluginRefsResult>;
+  resolve(input: { pluginId: string } & AgentPluginSkillRequest, options?: { allowInactiveGuidance?: boolean; alwaysLoadedOnly?: boolean }): Promise<ResolveAgentPluginRefsResult>;
   /** Only a principal-bound human exchange may return action=auto. */
   ask(input: { matches: readonly AutomaticAgentPluginMatch[]; signal?: AbortSignal }, options?: Record<string, never>): Promise<{ action: 'use' | 'skip' | 'auto'; selected: readonly string[] }>;
   saveAuto(input: Record<string, never>, options?: Record<string, never>): Promise<void>;
@@ -67,7 +67,8 @@ type PrepareInput = {
   query?: string;
   capabilities?: readonly string[];
   loaded?: readonly string[];
-  /** Loaded IDs that do not count toward the one-shot query preflight gate. */
+  /** Loaded IDs that do not count toward the one-shot query preflight gate.
+   * A launch draft can supply these IDs before delivery without seeding alreadyLoaded. */
   alwaysLoaded?: readonly string[];
   signal?: AbortSignal;
 };
@@ -128,6 +129,8 @@ interface UseContext {
   readonly ports: AutomaticAgentPluginPorts;
   readonly delivered: Map<string, string>;
   readonly alreadyLoaded: Set<string>;
+  /** These deliveries belong to this launch and must not survive in browser chat state. */
+  readonly inlineOnly: Set<string>;
   publishedSize: number | undefined;
   queue: Promise<unknown>;
   /** The one current guidance offer of this logical turn; a newer attempt replaces it. */
@@ -226,10 +229,27 @@ async function resolveGuidance({ ctx, matches }: {
 }
 /** Persist actual deliveries separately from consent, using the existing chat decision. */
 function rememberDelivery(ctx: UseContext, ): void {
-  if (!ctx.alreadyLoaded.size && !ctx.delivered.size) return;
+  const durableLoaded = [...ctx.alreadyLoaded].filter(id => !ctx.inlineOnly.has(id));
+  if (!durableLoaded.length && !ctx.delivered.size) return;
   const { decision } = ctx.state;
   ctx.state = { ...ctx.state, decision: { selected: [...new Set([...(decision?.selected ?? []), ...(ctx.mode === 'auto' ? ctx.delivered.keys() : [])])],
-    asked: decision?.asked ?? false, delivered: [...new Set([...(decision?.delivered ?? []), ...ctx.alreadyLoaded, ...ctx.delivered.keys()])] } };
+    asked: decision?.asked ?? false, delivered: [...new Set([...(decision?.delivered ?? []), ...durableLoaded, ...ctx.delivered.keys()])] } };
+}
+function rememberPinnedGuidance({ ctx, loaded = [] }: { ctx: UseContext; loaded?: readonly string[] | undefined }, _optional = {}): void {
+  for (const id of loaded) {
+    ctx.inlineOnly.delete(id);
+    ctx.alreadyLoaded.add(id);
+  }
+}
+
+function markInlinedSkills({ ctx, pluginIds }: { ctx: UseContext; pluginIds: readonly string[] }, _optional = {}): void {
+  for (const id of ctx.inlineOnly) ctx.alreadyLoaded.delete(id);
+  ctx.inlineOnly.clear();
+  for (const id of pluginIds) {
+    if (ctx.alreadyLoaded.has(id)) continue;
+    ctx.inlineOnly.add(id);
+    ctx.alreadyLoaded.add(id);
+  }
 }
 /** Initialize usage after a decision (including Skip), then publish only loaded-set changes.
  * Empty discovery must not consume that initial publication: a later Ask answer must persist.
@@ -247,7 +267,7 @@ async function publishUsage(ctx: UseContext, ): Promise<void> {
  * Effects serialize with loads so a suggestion never consumes a backstop's delivery.
  */
 async function prepare({ ctx, input }: { ctx: UseContext; input: PrepareInput }): Promise<string> {
-  for (const id of input.loaded ?? []) ctx.alreadyLoaded.add(id);
+  rememberPinnedGuidance({ ctx, loaded: input.loaded });
   if (ctx.mode === 'off' || input.signal?.aborted) return '';
   const { installed, candidates } = await admittedCatalog(ctx);
   pruneUnavailablePins({ ctx, pinned: ctx.alreadyLoaded, candidates });
@@ -284,7 +304,8 @@ function withPluginNotes({ ctx, input, installed, candidates, result, drafted }:
   // Preflight never resolves off packages implicitly. A catalog line offers an explicit read;
   // its setup guidance may explain whether enabling or credentials are needed.
   const off = offPluginNote(ctx, { catalog: installed, input });
-  const catalog = input.query !== undefined && !input.capabilities?.length ? enabledPluginCatalog({ ctx, candidates: candidates.filter(plugin => !input.loaded?.includes(plugin.pluginId)), drafted }) : '';
+  const available = withoutInlineSkills({ candidates, input });
+  const catalog = input.query !== undefined && !input.capabilities?.length ? enabledPluginCatalog({ ctx, candidates: available.filter(plugin => !input.loaded?.includes(plugin.pluginId)), drafted }) : '';
   return [result, catalog, off].filter(Boolean).join('\n\n');
 }
 /** Rank enabled candidates, drop plugins this run already has, then apply the person's consent. */
@@ -294,13 +315,18 @@ async function consentedMatches({ ctx, candidates, input, pinned }: {
   input: PrepareInput;
   pinned: ReadonlySet<string>;
 }): Promise<AgentPluginSearchMatch[]> {
-  const ranked = rankCandidates({ candidates, input, ports: ctx.ports });
+  const available = withoutInlineSkills({ candidates, input });
+  const ranked = rankCandidates({ candidates: available, input, ports: ctx.ports });
   // Owner decision 2026-10-18: no per-chat plugin count; the relevance threshold and vendor gate decide.
-  const planned = input.capabilities ? ranked : withRequiredProviders({ ranked, candidates });
+  const planned = input.capabilities ? ranked : withRequiredProviders({ ranked, candidates: available });
   const relevant = planned.filter(plugin => !ctx.delivered.has(plugin.pluginId) && !input.loaded?.includes(plugin.pluginId) && (!pinned.has(plugin.pluginId) || !!input.query));
   const consented = await applyConsent({ ctx, matches: relevant }, { signal: input.signal });
   const topAccepted = consented.some(plugin => plugin.pluginId === ranked[0]?.pluginId);
   return consented.filter(plugin => topAccepted || !ranked[0]?.companions?.includes(plugin.pluginId) || ranked.some(match => match.pluginId === plugin.pluginId));
+}
+function withoutInlineSkills({ candidates, input }: { candidates: readonly AgentPluginSearchCandidate[]; input: PrepareInput }, _optional = {}): readonly AgentPluginSearchCandidate[] {
+  const { alwaysLoaded } = input;
+  return alwaysLoaded ? candidates.filter(plugin => !alwaysLoaded.includes(plugin.pluginId)) : candidates;
 }
 /** Capability calls resolve every match; a query resolves the top and required providers. */
 async function preparedGuidance({ ctx, matches, input, pinned }: {
@@ -368,7 +394,7 @@ async function loadPermitted(ctx: UseContext, { plugin, ...request }: { plugin: 
   await publishUsage(ctx);
   return result;
 }
-type OfferInput = { query: string; loaded?: readonly string[]; signal?: AbortSignal };
+type OfferInput = { query: string } & Pick<PrepareInput, 'loaded' | 'alwaysLoaded' | 'signal'>;
 type OfferRequired = { scope: AgentPluginGuidanceAttempt; offerId: string; input: OfferInput; isAttemptLive: GuidanceAttemptLiveness };
 type CommitRequired = { scope: AgentPluginGuidanceAttempt; offerId: string; deliveredIds: readonly string[] };
 type OfferDraft = Pick<StoredGuidanceOffer, 'offer' | 'offered' | 'loaded'>;
@@ -398,7 +424,7 @@ async function draftOffer(ctx: UseContext, { input }: { input: OfferInput }): Pr
   const { installed, candidates } = await admittedCatalog(ctx);
   const pinned = new Set([...ctx.alreadyLoaded, ...loaded]);
   pruneUnavailablePins({ ctx, pinned, candidates });
-  const query: PrepareInput = { query: input.query, ...(input.loaded ? { loaded: input.loaded } : {}), ...(input.signal ? { signal: input.signal } : {}) };
+  const query: PrepareInput = input;
   const matches = await consentedMatches({ ctx, candidates, input: query, pinned });
   const sections = await preparedGuidance({ ctx, matches, input: query, pinned });
   // Obtaining consent and resolving bytes do not prove full guidance was selected for delivery;
@@ -424,7 +450,7 @@ async function commit(ctx: UseContext, { scope, offerId, deliveredIds }: CommitR
   assertOfferedChoice({ stored, deliveredIds });
   const { candidates, selected } = await recheckAdmission(ctx, { deliveredIds, signal });
   await assertAttemptLive({ stored, signal });
-  for (const id of stored.loaded) ctx.alreadyLoaded.add(id);
+  rememberPinnedGuidance({ ctx, loaded: stored.loaded });
   if (ctx.mode !== 'off') pruneUnavailablePins({ ctx, pinned: ctx.alreadyLoaded, candidates });
   for (const plugin of selected) recordDelivery({ ctx, plugin, result: { status: 'loaded', guidance: '' } });
   rememberDelivery(ctx);
@@ -465,9 +491,11 @@ export function createAutomaticAgentPluginUse(
   const ctx: UseContext = {
     mode, state, ports, delivered: new Map<string, string>(), publishedSize: undefined, queue: Promise.resolve(), offer: undefined, retired: new Set<string>(),
     alreadyLoaded: new Set(mode === 'off' ? [] : state.decision?.delivered?.filter(id => !state.excluded.includes(id))),
+    inlineOnly: new Set<string>(),
   };
   return {
     guidanceIds: (_required: Record<string, never>, _options = {}) => currentGuidanceIds(ctx),
+    markInlinedSkills: ({ pluginIds }: { pluginIds: readonly string[] }, _options = {}) => markInlinedSkills({ ctx, pluginIds }),
     /** Suggest relevant metadata for a query; capability calls load only their providers. */
     prepare: (input: PrepareInput, _options = {}) => enqueue({ ctx, operation: () => prepare({ ctx, input }) }),
     /** Resolve one active, permitted id and publish usage only after real guidance is read.

@@ -15,6 +15,8 @@ import { installAgentPlugin } from "../test-support.js";
 import { resolveAgentPluginDeliveryMode, resolveAgentPluginRefs } from "../test-support.js";
 import { ports } from "../test-support.js";
 import { createResolveAgentPluginRefsModule } from "../../resolve-agent-plugin-refs.js";
+import { createAgentPluginLifecycle } from "../../index.js";
+import { loadAgentPluginSearchCandidates } from "../../host-tools/search-tool.js";
 import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
 /**
@@ -122,6 +124,44 @@ test("resolves a real, genuinely installed plugin's SKILL.md content verbatim in
     const independentRead = await readFile(path.join(layout.pluginPackagesDir({ pluginId: "ui-ux-design" }), digest as string, "skills/ui-ux-design/SKILL.md"), "utf8");
     assert.equal(independentRead, REAL_SKILL_MARKDOWN);
     assert.ok(result.promptPrefix.includes(independentRead));
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
+test('projects an installed manifest request and reads only its full policy-admitted SKILL.md for an overlay', async () => {
+  const { cwd, layout } = await freshLayout();
+  try {
+    const pluginId = 'run-skills';
+    const pluginJson = JSON.stringify({ ...JSON.parse(manifest(pluginId)), extensions: { jini: { alwaysLoaded: true } } });
+    const archive = Buffer.from('always-loaded-installed-fixture');
+    const workspaceLayout = resolveAgentPluginLayout({ cwd, env: {} });
+    await installAgentPlugin({
+      archive, expectedSha256: createHash('sha256').update(archive).digest('hex'),
+      archiveReader: reader([fileEntry('plugin.json', pluginJson), fileEntry(`skills/${pluginId}/SKILL.md`, REAL_SKILL_MARKDOWN)]),
+      layout: workspaceLayout, workspaceId: WORKSPACE_ID,
+    });
+    await installRealPackage(cwd, 'ordinary', '# Ordinary guidance', 'ordinary-installed-fixture');
+
+    const lifecycle = createAgentPluginLifecycle(ports);
+    const catalog = await loadAgentPluginSearchCandidates({ workspaceId: WORKSPACE_ID, ports: {
+      lifecycle, activations: lifecycle, layout: workspaceLayout,
+      memory: { pluginMemory: () => { throw new Error('Unexpected memory read'); }, appendNotes: async () => '' },
+      permissions: { use: 'plugin.read', enable: 'plugin.enable' }, readFrontmatterField: () => undefined,
+    } });
+    assert.equal(catalog.find(candidate => candidate.pluginId === pluginId)?.alwaysLoaded, true);
+    assert.equal(catalog.find(candidate => candidate.pluginId === 'ordinary')?.alwaysLoaded, undefined);
+
+    const resolver = createResolveAgentPluginRefsModule(ports).resolveAgentPluginSelection;
+    const input = { pluginRefIds: [pluginId], workspaceLayout: layout };
+    const options = { alwaysLoadedOnly: true, deliveryMode: 'pointer' as const };
+    const [digest] = await readdir(layout.pluginPackagesDir({ pluginId }));
+    const installed = await readFile(path.join(layout.pluginPackagesDir({ pluginId }), digest as string, `skills/${pluginId}/SKILL.md`), 'utf8');
+    assert.deepEqual(await resolver(input, options), { ok: true, promptPrefix: installed });
+    assert.deepEqual(await resolver({ ...input, pluginRefIds: ['ordinary'] }, options),
+      { ok: false, reason: 'The installed plugin did not request always-loaded guidance.' });
+    const denied = await resolver(input, { ...options, allowInactiveGuidance: true, isEnabled: async () => false });
+    assert.equal(denied.ok, false);
   } finally {
     await forceRemove(cwd);
   }

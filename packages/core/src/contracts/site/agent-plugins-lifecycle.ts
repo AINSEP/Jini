@@ -30,6 +30,8 @@ export interface InstalledAgentPlugin extends AgentPluginExportMetadata {
   readonly requires?: readonly string[] | undefined;
   readonly companions?: readonly string[] | undefined;
   readonly hostRange?: string | undefined;
+  /** Manifest request for run-start skill injection, subject to host and workspace policy. */
+  readonly alwaysLoaded?: boolean | undefined;
   readonly pluginId: string;
   readonly version?: (string) | undefined;
 

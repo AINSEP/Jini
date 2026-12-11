@@ -84,6 +84,7 @@ export interface AgentPluginSearchCandidate {
   /** Whether this workspace currently has the plugin enabled — reflects `activation.ts`'s
    *  absent-means-active default, same as everywhere else this codebase reads activation state. */
   readonly enabled: boolean;
+  readonly alwaysLoaded?: boolean | undefined;
   readonly skills: readonly AgentPluginSearchSkill[];
 
   /** Server ids only, from the package's own `mcp.json` — never transport config (`command`/`args`/

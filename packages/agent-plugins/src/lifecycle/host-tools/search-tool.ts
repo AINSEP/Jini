@@ -361,7 +361,7 @@ async function resolveSkillsForSearchTolerant(plugin: {
   return skills;
 }
 
-function optionalPluginFields({ plugin }: { plugin: InstalledAgentPlugin }, _optional: Record<string, never> = {}): Pick<IdentifiedAgentPluginSearchCandidate, "displayName" | "summary" | "version" | "description" | "requires" | "companions"> {
+function optionalPluginFields({ plugin }: { plugin: InstalledAgentPlugin }, _optional: Record<string, never> = {}): Pick<IdentifiedAgentPluginSearchCandidate, "displayName" | "summary" | "version" | "description" | "requires" | "companions" | "alwaysLoaded"> {
   return {
     ...(plugin.displayName !== undefined ? { displayName: plugin.displayName } : {}),
     ...(plugin.summary !== undefined ? { summary: plugin.summary } : {}),
@@ -369,6 +369,7 @@ function optionalPluginFields({ plugin }: { plugin: InstalledAgentPlugin }, _opt
     ...(plugin.description !== undefined ? { description: plugin.description } : {}),
     ...(plugin.requires !== undefined ? { requires: plugin.requires } : {}),
     ...(plugin.companions !== undefined ? { companions: plugin.companions } : {}),
+    ...(plugin.alwaysLoaded !== undefined ? { alwaysLoaded: plugin.alwaysLoaded } : {}),
   };
 }
 
