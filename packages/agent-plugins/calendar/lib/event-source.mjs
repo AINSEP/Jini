@@ -1,0 +1,68 @@
+import { bounds } from './range.mjs';
+import { expandOccurrences } from './recurrence.mjs';
+import { normalizeEvent, span } from './schemas.mjs';
+import { check } from './validate.mjs';
+
+function publicFields(event) {
+  const { id, title, start, end, allDay, timeZone, location, notes } = event;
+  check(typeof id === 'string' && id.length && typeof allDay === 'boolean');
+  span(event);
+  const fields = { title, start, end, allDay };
+  if (timeZone !== undefined) fields.timeZone = timeZone;
+  if (location !== undefined) fields.location = location;
+  if (notes !== undefined) fields.notes = notes;
+  return { id, ...normalizeEvent(fields) };
+}
+
+export function createCalendarEventSource({ store, onOmitted }) {
+  return Object.freeze({
+    id: 'workspace-calendar',
+    async list({ start, end, timeZone, signal }) {
+      const range = bounds({ start, end, timeZone });
+      signal.throwIfAborted();
+      const events = await store.listByRange({ ...range, signal });
+      const result = [];
+      for (const event of events) {
+        signal.throwIfAborted();
+        try {
+          publicFields(event);
+          const rows = expandOccurrences({ event, range, signal }).map(publicFields);
+          result.push(...rows);
+        } catch {
+          signal.throwIfAborted();
+          onOmitted?.({ reason: 'INVALID_EVENT' });
+        }
+      }
+      return result;
+    },
+  });
+}
+
+// The host supplies the existing contribution owner so the plugin never imports
+// executable files on its own or reaches into another workspace's registry.
+export function calendarSourceContribution({ defineProviderContribution, store, onOmitted }) {
+  return defineProviderContribution({
+    contract: 'calendar.event-source',
+    filename: 'jini-calendar-sources.json',
+    parse({ raw }) {
+      const { schemaVersion, sources } = JSON.parse(raw);
+      const valid =
+        schemaVersion === 1 &&
+        Array.isArray(sources) &&
+        sources.every(
+          (item) =>
+            item.id === 'workspace-calendar' &&
+            item.module === 'providers/event-source.mjs' &&
+            typeof item.label === 'string'
+        );
+      return valid ? { ok: true, descriptors: sources } : { ok: false, reason: 'Invalid calendar sources' };
+    },
+    validate({ exported }) {
+      if (typeof exported !== 'function') return 'Invalid calendar provider';
+      const source = exported({ store, onOmitted });
+      return source?.id === 'workspace-calendar' && typeof source.list === 'function'
+        ? Object.freeze({ id: source.id, list: source.list.bind(source) })
+        : 'Invalid calendar source';
+    },
+  });
+}

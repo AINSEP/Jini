@@ -47,3 +47,32 @@ export function eventTime(value) {
   check(timeKind(value) !== 'wall', 'INVALID_TIME');
   return value;
 }
+
+// A module URL can be shared by multiple workspaces. Bind the store on the
+// loaded contribution before projection, never in process-global state.
+export function calendarTool(run, describeAffectedResources) {
+  function withWorkspace(workspace) {
+    return {
+      ...(describeAffectedResources ? { describeAffectedResources } : {}),
+      async invoke({ input, signal, capabilities }) {
+        try {
+          signal?.throwIfAborted();
+          const context = workspace ?? capabilities?.calendar;
+          check(context?.store, 'CALENDAR_UNAVAILABLE');
+          const zone = context.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+          return await run({ ...context, zone, input, signal });
+        } catch (error) {
+          if (signal?.aborted) return { error: 'ABORTED' };
+          return { error: error instanceof CalendarRefusal ? error.code : 'CALENDAR_UNAVAILABLE' };
+        }
+      },
+    };
+  }
+  return { ...withWorkspace(), withWorkspace };
+}
+
+export function target(input, allowed, write = false) {
+  keys(input, allowed);
+  check(typeof input.eventId === 'string' && input.eventId.length);
+  if (write) check(typeof input.etag === 'string' && input.etag.length);
+}

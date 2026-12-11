@@ -1,0 +1,452 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "calendar_list_events",
+      "description": "List occurrences in a half-open timestamp range up to 50 days, defaulting to today. Search titles, locations and notes. Supply timeZone for floating dates.",
+      "effect": "read",
+      "module": "tools/list-events.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "end": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "timeZone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": ["start", "end"],
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 8192
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "limit": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendar_get_event",
+      "description": "Get a master event or one occurrence by its original start.",
+      "effect": "read",
+      "module": "tools/get-event.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "occurrenceStart": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["eventId"],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "eventId": "event-12"
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendar_create_event",
+      "description": "Create a local event. Use dates with exclusive end for all-day, or wall times with a zone or offset timestamps. Defaults to one day or one hour.",
+      "effect": "write",
+      "module": "tools/create-event.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "start": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "end": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "allDay": {
+            "type": "boolean"
+          },
+          "location": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 8192
+          },
+          "recurrence": {
+            "type": "object",
+            "properties": {
+              "timeZone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "timing": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "once"
+                      },
+                      "at": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      }
+                    },
+                    "required": ["kind", "at"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "cron"
+                      },
+                      "expression": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      }
+                    },
+                    "required": ["kind", "expression"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "hourly"
+                      },
+                      "minute": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 59
+                      }
+                    },
+                    "required": ["kind", "minute"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "daily"
+                      },
+                      "time": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      }
+                    },
+                    "required": ["kind", "time"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "weekdays"
+                      },
+                      "time": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      }
+                    },
+                    "required": ["kind", "time"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "weekly"
+                      },
+                      "time": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      "weekday": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 6
+                      }
+                    },
+                    "required": ["kind", "time", "weekday"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": ["timeZone", "timing"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["title", "start"],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "title": "Team lunch",
+            "start": "2026-08-17T12:00",
+            "timeZone": "Europe/London"
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendar_update_event",
+      "description": "Edit an event or entire series using the current etag. Start alone preserves duration. Set recurrence to null to remove it.",
+      "effect": "write",
+      "module": "tools/update-event.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "etag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "start": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "end": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "allDay": {
+            "type": "boolean"
+          },
+          "location": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 8192
+          },
+          "recurrence": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "timeZone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "timing": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "once"
+                          },
+                          "at": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          }
+                        },
+                        "required": ["kind", "at"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "cron"
+                          },
+                          "expression": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1024
+                          }
+                        },
+                        "required": ["kind", "expression"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "hourly"
+                          },
+                          "minute": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 59
+                          }
+                        },
+                        "required": ["kind", "minute"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "daily"
+                          },
+                          "time": {
+                            "type": "string",
+                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                          }
+                        },
+                        "required": ["kind", "time"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "weekdays"
+                          },
+                          "time": {
+                            "type": "string",
+                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                          }
+                        },
+                        "required": ["kind", "time"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "weekly"
+                          },
+                          "time": {
+                            "type": "string",
+                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                          },
+                          "weekday": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 6
+                          }
+                        },
+                        "required": ["kind", "time", "weekday"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": ["timeZone", "timing"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["eventId", "etag"],
+        "additionalProperties": false,
+        "minProperties": 3,
+        "examples": [
+          {
+            "eventId": "event-12",
+            "etag": "1",
+            "title": "Revised meeting"
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendar_delete_event",
+      "description": "Permanently delete an event or entire series after confirming its current etag.",
+      "effect": "destructive",
+      "module": "tools/delete-event.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "etag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["eventId", "etag"],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "eventId": "event-12",
+            "etag": "1"
+          }
+        ]
+      }
+    }
+  ]
+}
