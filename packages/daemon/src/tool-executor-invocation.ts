@@ -4,7 +4,7 @@ import type { createExecutionFailureResult, createExecutionTerminal } from './to
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { type createExecutionAuthorize, type createExecutionAuthorizationFailure, type createExecutionAdmitAuthorized, assertKnownTool } from './tool-executor-authorization.js';
 import type { createExecutionRunHandler } from './tool-executor-handler.js';
-import type { AdmittedCall, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
+import type { AdmittedCall, AllowedInvocation, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
 import { commandFailure } from './tool-command-validation.js';
 
 function needsConfirmation({ descriptor, requireConfirmation }: {
@@ -36,6 +36,27 @@ async function confirmAndRun(
   const result = await runHandler(call, { emitSurface });
   cleanupCancellation();
   return result;
+}
+
+function prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation }: {
+  admitted: AllowedInvocation;
+  executionId: string;
+  appendEvent: ReturnType<typeof createExecutionAppendEvent>;
+  validateCommandInput: true | undefined;
+  requireConfirmation: true | undefined;
+}): { input: unknown } | { failure: ToolExecutionResult } {
+  const { input, descriptor, commandContract } = admitted;
+  const failure = commandFailure({ executionId: () => executionId, commandContract, input,
+    toolId: descriptor.id, validateCommandInput });
+  if (failure) {
+    appendEvent(executionId, 'failed', failure.error);
+    return { failure };
+  }
+  if (admitted.summarizeApproval && needsConfirmation({ descriptor, requireConfirmation })) {
+    // The rendered formatter output and the approved effect must describe the same arguments.
+    return { input: structuredClone(input) };
+  }
+  return { input };
 }
 
 export function createExecutionExecute({ registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
@@ -100,26 +121,19 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
       return gate.refusal;
     }
     const admitted = gate.allowed;
-    let failed: ToolExecutionResult | undefined;
-    let boundInput = admitted.input;
+    let prepared: ReturnType<typeof prepareAdmittedInput>;
     try {
-      failed = commandFailure({ executionId: () => executionId, commandContract: admitted.commandContract, input: admitted.input,
-        toolId: admitted.descriptor.id, validateCommandInput });
-      if (failed) appendEvent(executionId, 'failed', failed.error);
-      else if (admitted.summarizeApproval && needsConfirmation({ descriptor: admitted.descriptor, requireConfirmation })) {
-        // The rendered formatter output and the approved effect must describe the same arguments.
-        boundInput = structuredClone(admitted.input);
-      }
+      prepared = prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation });
     } catch (err) {
       cleanupCancellation();
       return failureResult({ executionId, err, timedOut: false, aborted: false });
     }
-    if (failed) {
+    if ('failure' in prepared) {
       cleanupCancellation();
-      return failed;
+      return prepared.failure;
     }
     return confirmAndRun({
-      call: { executionId, controller, principal, run, toolId, input: boundInput, descriptor: admitted.descriptor, handler: admitted.handler,
+      call: { executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
         summarizeApproval: admitted.summarizeApproval, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId },
       confirmGate, runHandler, cleanupCancellation,
     }, { requireConfirmation, emitSurface });
