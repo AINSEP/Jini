@@ -26,7 +26,17 @@ interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string }
 type FailureReporter = (required: { readonly error: unknown }) => void;
 
 // A synchronous driver can wait for locks while another connection's migration awaits a microtask.
-let pendingMigrations = Promise.resolve();
+// The serializer is owned by the host-supplied `open` driver, not by the module: the ai_trace and
+// observability providers of one host share one driver and one trace file, so they must share one
+// chain, while two hosts with their own drivers never wait on each other. A WeakMap lets a driver
+// that is dropped take its chain with it.
+const migrationChains = new WeakMap<OpenSqliteTraceDatabase, { pending: Promise<void> }>();
+
+function migrationChain({ open }: { open: OpenSqliteTraceDatabase }): { pending: Promise<void> } {
+  let chain = migrationChains.get(open);
+  if (!chain) { chain = { pending: Promise.resolve() }; migrationChains.set(open, chain); }
+  return chain;
+}
 
 function closeDatabase({ db, report }: { db: SqliteTraceDatabase; report: FailureReporter }): Promise<void> {
   return orFallback({ work: () => db.close({}), fallback: undefined, step: 'sqlite-trace.close' }, { observe: report });
@@ -44,8 +54,9 @@ async function openDatabase({ options, report }: { options: DatabaseOptions; rep
 }
 
 function scheduleOpen({ options, report }: { options: DatabaseOptions; report: FailureReporter }): Promise<SqliteTraceDatabase> {
-  const next = pendingMigrations.then(() => openDatabase({ options, report }));
-  pendingMigrations = next.then(() => undefined, () => undefined);
+  const chain = migrationChain({ open: options.open });
+  const next = chain.pending.then(() => openDatabase({ options, report }));
+  chain.pending = next.then(() => undefined, () => undefined);
   return next;
 }
 
