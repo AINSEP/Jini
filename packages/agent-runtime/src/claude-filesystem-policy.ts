@@ -125,6 +125,13 @@ export function claudeFilesystemRuntimePaths(required: { launchPath: string }, _
   return [...new Set([resolve(required.launchPath), assets, realpathSync(process.execPath)])];
 }
 
+/** Both access levels require object settings so host hooks and denies can be merged. */
+function parseHostFilesystemSettings({ options }: { options: RuntimeBuildOptions }, _optional = {}): Record<string, unknown> {
+  const parsed = options.settings ? JSON.parse(options.settings) as Record<string, unknown> : {};
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Host settings must be a JSON object');
+  return parsed;
+}
+
 /** Host settings override widening fields even when a Full CLI grant is enabled.
  * Personal/project layers are excluded separately. Preserve host hooks and secret denies.
  * Phase 1 leaves network policy unconfigured; the CLI's sandbox network defaults still apply.
@@ -138,8 +145,7 @@ export function claudeFilesystemSettings(required: { options: RuntimeBuildOption
 }: { platform?: NodeJS.Platform; homeDir?: string; tempDir?: string; uid?: number | null | undefined; realpath?: (path: string) => string } = {}): string {
   const { options } = required;
   const runtimeTempPaths = claudeRuntimeTempPaths({ options, platform }, { uid, realpath });
-  const settings = options.settings ? JSON.parse(options.settings) as Record<string, unknown> : {};
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('Host settings must be a JSON object');
+  const settings = parseHostFilesystemSettings({ options });
   const permissions = settings.permissions as Record<string, unknown> | undefined;
   if (options.filesystemAccess === 'local-full') {
     return JSON.stringify(localFullSettings({ options, settings, writeProtectedPaths: required.writeProtectedPaths ?? [],

@@ -357,6 +357,20 @@ async function stageIsolatedLaunchConfiguration({ scope, prepared }: { scope: Ex
   );
 }
 
+/** Give the local-full filesystem policy the config paths it must protect. */
+function withLocalFullConfigPaths({ runtimeContext, def, resources, sourceConfigDir }: {
+  runtimeContext: RuntimeContext | undefined;
+  def: RuntimeAgentDef;
+  resources: Pick<PreparedLaunch['resources'], 'preparedClaudeConfigDir'>;
+  sourceConfigDir: string | undefined;
+}, _optional: NoOptions = {}): RuntimeContext {
+  return {
+    ...runtimeContext,
+    ...(resources.preparedClaudeConfigDir ? { stagedConfigDir: resources.preparedClaudeConfigDir.path } : {}),
+    ...(sourceConfigDir && def.id === 'claude' ? { sourceConfigDir } : {}),
+  };
+}
+
 export async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorScope; prepared: PreparedLaunch }, _optional: NoOptions = {}) {
   const { admitted: { input, def, imageDelivery, spawnEnv, overlay: { systemPromptOverlay, overlayDelivery } }, resources, mcpBridge, runtimeContext, lock: { releaseStagedResources } } = prepared;
 
@@ -375,11 +389,7 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   if (localFull) await stageIsolatedLaunchConfiguration({ scope, prepared });
   const sourceConfigDir = scope.hostEnv.CLAUDE_CONFIG_DIR?.trim();
   const policyRuntimeContext = localFull
-    ? {
-        ...runtimeContext,
-        ...(resources.preparedClaudeConfigDir ? { stagedConfigDir: resources.preparedClaudeConfigDir.path } : {}),
-        ...(sourceConfigDir && def.id === 'claude' ? { sourceConfigDir } : {}),
-      }
+    ? withLocalFullConfigPaths({ runtimeContext, def, resources, sourceConfigDir })
     : runtimeContext;
   const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext: policyRuntimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
 

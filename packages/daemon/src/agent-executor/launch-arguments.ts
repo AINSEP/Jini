@@ -16,17 +16,22 @@ function nativeBuildOptions({ input, permissionMode }: { input: AgentBuildInput;
   };
 }
 
-/** Forward only supplied confinement paths; empty restriction arrays remain meaningful.
- * Keeps executor-resolved filesystem facts through the definition's second settings merge. Pure, O(1).
- */
-function filesystemBuildOptions({ input }: { input: AgentBuildInput }, _options = {}): RuntimeBuildOptions {
+/** Keep the executor's scratch and runtime paths through the definition's second settings merge. */
+function filesystemRuntimeBuildOptions({ input }: { input: AgentBuildInput }, _options = {}): RuntimeBuildOptions {
   return {
-    ...(input.filesystemRoot !== undefined ? { filesystemRoot: input.filesystemRoot } : {}),
-    ...(input.filesystemRoot !== undefined && input.filesystemAccess ? { filesystemAccess: input.filesystemAccess } : {}),
     ...(input.filesystemSharedTempRoots ? { filesystemSharedTempRoots: input.filesystemSharedTempRoots } : {}),
     ...(input.filesystemTempDir ? { filesystemTempDir: input.filesystemTempDir } : {}),
     ...(input.filesystemRuntimeReadPaths ? { filesystemRuntimeReadPaths: input.filesystemRuntimeReadPaths } : {}),
     ...(input.filesystemRuntimeTempBase !== undefined ? { filesystemRuntimeTempBase: input.filesystemRuntimeTempBase } : {}),
+  };
+}
+
+/** Forward only supplied confinement paths and preserve empty runtime path arrays. */
+function filesystemBuildOptions({ input }: { input: AgentBuildInput }, _options = {}): RuntimeBuildOptions {
+  return {
+    ...(input.filesystemRoot !== undefined ? { filesystemRoot: input.filesystemRoot } : {}),
+    ...(input.filesystemRoot !== undefined && input.filesystemAccess ? { filesystemAccess: input.filesystemAccess } : {}),
+    ...filesystemRuntimeBuildOptions({ input }),
     // Only while a folder limit applies: an unconfined CLI gets no extra grant, read-only or otherwise.
     ...(input.filesystemRoot !== undefined && input.readOnlyExtraDirs?.length ? { filesystemReadOnlyDirs: input.readOnlyExtraDirs } : {}),
   };

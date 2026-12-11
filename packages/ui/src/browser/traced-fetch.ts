@@ -19,6 +19,13 @@ function defaultCreateIds(_required: Record<string, never>): TraceIdsLike {
   return { traceId: hex.slice(0, 32), spanId: hex.slice(32) };
 }
 
+/** A Request supplies defaults for the method and headers as well as its URL. */
+function resolveFetchInput({ input }: { input: Parameters<typeof fetch>[0] }, _optional = {}) {
+  const request = typeof input === 'object' && 'url' in input ? input : undefined;
+  if (typeof input === 'string') return { request, url: input };
+  return { request, url: 'url' in input ? input.url : input.href };
+}
+
 /**
  * Adds W3C trace context to the effective request headers. An explicit
  * traceparent takes precedence. Records the response status or transport error.
@@ -28,8 +35,7 @@ export function createTracedFetch(
   _optional: Record<string, never> = {},
 ): typeof fetch {
   return async (input, init = {}) => {
-    const request = typeof input === 'object' && 'url' in input ? input : undefined;
-    const url = typeof input === 'string' ? input : 'url' in input ? input.url : input.href;
+    const { request, url } = resolveFetchInput({ input });
     const method = init.method ?? request?.method ?? 'GET';
     const headers = new Headers(init.headers ?? request?.headers);
     const tracker = startTrackedLifecycle({ start: () => observability.trackOutboundCall({ method, url }) }, { requireScope: true });

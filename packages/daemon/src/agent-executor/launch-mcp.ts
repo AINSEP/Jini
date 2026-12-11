@@ -81,14 +81,22 @@ async function stagePrivatePersonalMcp({ input, mcpBridge, personal, personalSer
   }
 }
 
-/** Route personal servers through the private MCP file regardless of which host transport wins. */
-export async function prepareLaunchMcp({ input, def, resources, deps }: {
-  input: AgentExecutorRunInput; def: RuntimeAgentDef; resources: LaunchMcpResources; deps: LaunchMcpDeps;
-}): Promise<McpBridgeDelivery | null> {
+/** Reuse the bound personal MCP slot and read override when reading and staging selected servers. */
+function launchMcpDeliveryInputs({ def, deps }: {
+  def: RuntimeAgentDef; deps: Pick<LaunchMcpDeps, 'agentRuntime' | 'mcpJsonInjection'>;
+}, _optional = {}) {
   const bound = mcpDeliveryDep({ agentRuntime: deps.agentRuntime, def });
   const personal = bound.mcpConfigFile?.personal;
   const injection = deps.mcpJsonInjection;
   const io = injection?.readFile ? { readFile: injection.readFile } : {};
+  return { bound, personal, injection, io };
+}
+
+/** Route personal servers through the private MCP file regardless of which host transport wins. */
+export async function prepareLaunchMcp({ input, def, resources, deps }: {
+  input: AgentExecutorRunInput; def: RuntimeAgentDef; resources: LaunchMcpResources; deps: LaunchMcpDeps;
+}): Promise<McpBridgeDelivery | null> {
+  const { bound, personal, injection, io } = launchMcpDeliveryInputs({ def, deps });
   // Personal MCP off is enforced here too, not only inside each runtime's reader.
   const personalServers = personalMcpExplicitlyOff(input) ? undefined
     : await personal?.read({ cwd: input.cwd, hostEnv: deps.hostEnv, options: input }, { ...io, logger: deps.logger });
