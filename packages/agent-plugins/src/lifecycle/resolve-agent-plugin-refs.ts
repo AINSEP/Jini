@@ -149,19 +149,26 @@ async function resolveAgentPluginSelection(
   for (const pluginRefId of pluginRefIds) {
 
     const activation = await readGuidanceActivation({ ports, workspaceRoot: workspaceLayout.root, pluginId: pluginRefId }, { isEnabled });
-    const inactiveRead = allowInactive && activation.verdict === 'inactive';
+    const note = inactiveGuidanceNote({ pluginRefId, activation, allowInactive });
     const refusal = activationRefusal({ ports, pluginRefId, verdict: activation }, { allowInactiveGuidance: allowInactive });
     if (refusal !== undefined) return { ok: false, reason: refusal };
 
     const resolved = await resolveOnePluginRef({ ports, pluginRefId, packagesDir: workspaceLayout.root, deliveryMode, bundledDigests }, { request });
     if (!resolved.ok) return resolved;
-    const note = inactiveRead ? `Agent Plugin '${pluginRefId}' is installed, off. Read-only guidance follows; its tools are unavailable until enabled through the existing approval flow.\n\n` : '';
     sections.push(note + resolved.section);
   }
   return { ok: true, promptPrefix: sections.join("\n\n") };
 }
 
 type GuidanceActivationVerdict = AgentPluginActivationVerdict | { readonly verdict: 'host-undetermined' };
+
+function inactiveGuidanceNote({ pluginRefId, activation, allowInactive }: {
+  pluginRefId: string; activation: GuidanceActivationVerdict; allowInactive: boolean;
+}): string {
+  return allowInactive && activation.verdict === 'inactive'
+    ? `Agent Plugin '${pluginRefId}' is installed, off. Read-only guidance follows; its tools are unavailable until enabled through the existing approval flow.\n\n`
+    : '';
+}
 
 async function readGuidanceActivation({ ports, workspaceRoot, pluginId }: {
   ports: AgentPluginLifecyclePorts; workspaceRoot: string; pluginId: string;
@@ -315,8 +322,14 @@ async function resolveOnePluginRef({ ports, pluginRefId, packagesDir, deliveryMo
     return { ok: false, code: 'untrusted', reason: `Agent Plugin '${pluginRefId}' was not loaded: only plugins shipped with ${ports.productName} may add agent guidance under a bundled id (installed digest ${plugin.archiveDigest.slice(0, 12)} is not the one this build shipped)` };
   }
   if (request.alwaysLoadedOnly) return readAlwaysLoadedSkill({ ports, plugin }, { useFirstDeclaredSkill: request.useFirstDeclaredSkill });
-  if (deliveryMode === "pointer" && request.skill === undefined && request.file === undefined) return buildPointerSection({ ports, pluginRefId, plugin });
+  if (usesPointerDelivery({ deliveryMode, request })) return buildPointerSection({ ports, pluginRefId, plugin });
   return buildInjectedSection(ports, { pluginRefId, packagesDir, plugin }, request);
+}
+
+function usesPointerDelivery({ deliveryMode, request }: {
+  deliveryMode: AgentPluginDeliveryMode; request: AgentPluginSkillRequest;
+}): boolean {
+  return deliveryMode === "pointer" && request.skill === undefined && request.file === undefined;
 }
 
 /** Only the contained manifest-selected skill can enter the overlay. User notes retain their normal delivery path. */
