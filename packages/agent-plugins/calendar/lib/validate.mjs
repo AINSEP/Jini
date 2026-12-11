@@ -48,6 +48,18 @@ export function eventTime(value) {
   return value;
 }
 
+// Installed modules and a host-created store can load different copies of
+// CalendarRefusal. Share only reviewed codes across that boundary.
+const publicCodes = new Set([
+  'NOT_FOUND', 'CHANGED', 'INVALID_INPUT', 'INVALID_TIME_ZONE', 'INVALID_TIME',
+  'INVALID_SPAN', 'INVALID_RANGE', 'TIME_GAP', 'TIME_AMBIGUOUS', 'INVALID_RECURRENCE',
+  'DUPLICATE_EXCEPTION', 'UNSUPPORTED_RECURRENCE',
+]);
+
+function safeCode(error) {
+  return error?.name === 'CalendarRefusal' && publicCodes.has(error.code) ? error.code : 'CALENDAR_UNAVAILABLE';
+}
+
 // A module URL can be shared by multiple workspaces. Bind the store on the
 // loaded contribution before projection, never in process-global state.
 export function calendarTool(run, describeAffectedResources) {
@@ -63,7 +75,7 @@ export function calendarTool(run, describeAffectedResources) {
           return await run({ ...context, zone, input, signal });
         } catch (error) {
           if (signal?.aborted) return { error: 'ABORTED' };
-          return { error: error instanceof CalendarRefusal ? error.code : 'CALENDAR_UNAVAILABLE' };
+          return { error: safeCode(error) };
         }
       },
     };

@@ -21,7 +21,7 @@ on construction. The host closes the database.
    `{defineProviderContribution,store,onOmitted}` with the lifecycle owner and
    an optional safe diagnostic callback. Load that definition through the
    lifecycle and pass the result to `contributeProviders` for the workspace's
-   calendar.event-source registry. The source has only id and list.
+   calendar.event-source registry. The registry key is `workspace_calendar` because registry keys exclude hyphens. The source keeps id `workspace-calendar` and exposes only id and list.
 3. Read the host's own route extension. Obtain the active, bundled verdict with
    `findTrustedPluginPackages` using `requireActive:true` and the manifest
    filename. Pass its original trusted object as plugin to

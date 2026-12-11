@@ -55,7 +55,9 @@ export function calendarSourceContribution({ defineProviderContribution, store, 
             item.module === 'providers/event-source.mjs' &&
             typeof item.label === 'string'
         );
-      return valid ? { ok: true, descriptors: sources } : { ok: false, reason: 'Invalid calendar sources' };
+      // Registry keys allow underscores only. Preserve the portable id on the source.
+      const descriptors = valid ? sources.map((item) => ({ ...item, id: 'workspace_calendar' })) : [];
+      return valid ? { ok: true, descriptors } : { ok: false, reason: 'Invalid calendar sources' };
     },
     validate({ exported }) {
       if (typeof exported !== 'function') return 'Invalid calendar provider';
