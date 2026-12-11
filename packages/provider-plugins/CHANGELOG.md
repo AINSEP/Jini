@@ -1,3 +1,8 @@
+## 0.7.16
+
+- Adds `@jini-ai/provider-plugins/observability-sqlite-trace`: a SQLite trace plugin with a host-supplied open factory, a timeline reader and the `trace-run` CLI.
+- Re-bundles core and protocol 0.7.16; peers `^0.7.16`.
+
 ## 0.7.15
 
 - Re-bundles core and protocol 0.7.15; peers `^0.7.15`.
