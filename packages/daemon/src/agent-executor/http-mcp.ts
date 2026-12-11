@@ -73,6 +73,13 @@ function stdioFallback(injection: McpJsonInjectionOptions | undefined, reason: s
   return null;
 }
 
+function hasHttpMcpInjection(
+  injection: McpJsonInjectionOptions | undefined,
+  def: RuntimeAgentDef,
+): injection is McpJsonInjectionOptions & { prepareHttp: NonNullable<McpJsonInjectionOptions['prepareHttp']> } {
+  return Boolean(injection?.prepareHttp && def.externalMcpInjection);
+}
+
 /** Prepare HTTP before launch; optional HTTP falls back only before work is dispatched.
  * @returns Null for stdio, otherwise a run-owned endpoint and optional private Claude config.
  * @throws Configuration staging errors after closing the endpoint; never retries dispatched work.
@@ -82,7 +89,7 @@ export async function prepareHttpMcpForRun({ runId, cwd, def, lifecycle, injecti
   runId: string; cwd: string; def: RuntimeAgentDef; lifecycle: RunLifecycle; mcpConfigFile?: AgentRuntimeStrategies['mcpConfigFile'];
   injection: McpJsonInjectionOptions | undefined; inheritUserMcp?: boolean;
 }, { personalServers }: { personalServers?: Readonly<Record<string, unknown>> } = {}): Promise<PreparedHttpMcp | null> {
-  if (!injection?.prepareHttp || !def.externalMcpInjection) return stdioFallback(injection, 'HTTP preparation is unavailable');
+  if (!hasHttpMcpInjection(injection, def)) return stdioFallback(injection, 'HTTP preparation is unavailable');
   if (def.mcpHttp !== true) {
     const fallback = stdioFallback(injection, `${def.name} does not support HTTP MCP`);
     console.warn('[agent-executor] MCP HTTP unsupported for this agent; using stdio');
