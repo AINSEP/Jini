@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EntityNotLiveError } from "../../../../core/entity-liveness.js";
 import { redirectUpdateRoute } from "../update.js";
 import { fakeRule, makeWriteDeps, manageRule, PRINCIPAL, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
 
