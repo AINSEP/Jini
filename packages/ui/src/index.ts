@@ -103,6 +103,9 @@ export * from './react/hooks/usePersistedDisclosure.js';
 export * from './browser/useModalWindowDragGuard.js';
 
 export * from './browser/index.js';
+export { ObservabilityProvider, useObservability, type ObservabilityProviderProps } from './react/observability/context.js';
+export { TracedErrorBoundary, type TracedErrorBoundaryProps, type TracedIncident } from './react/observability/traced-error-boundary.js';
+export { useRouteChangeTiming, type UseRouteChangeTimingOptions } from './react/observability/use-route-change-timing.js';
 
 // Named (not `export *`): Icon.tsx also exports `ICON_RENDERERS`, a test
 // seam for asserting the name -> renderer lookup table directly. It must

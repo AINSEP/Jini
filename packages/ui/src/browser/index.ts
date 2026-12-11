@@ -12,3 +12,5 @@ export { mountRenderer, type MountRendererDeps, type MountRendererOptions, type 
 export { mountRecoveringRenderer } from './mount-recovering-renderer.js';
 export { menuFocusIndex, useMenuKeyboard, type DocumentFocus } from './useMenuKeyboard.js';
 export { settingsControlHandlers, useDismissibleDropdown, type DismissibleDropdown, type SettingsControlHandlers } from './useDismissibleDropdown.js';
+export { createTracedFetch, type CreateTracedFetchOptions, type TracedObservabilityPort } from './traced-fetch.js';
+export { formatTraceparent, parseTraceparent, type TraceIdsLike } from './trace-context.js';
