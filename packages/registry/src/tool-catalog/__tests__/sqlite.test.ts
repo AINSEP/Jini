@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { buildToolCatalogQuery } from '../../tool-catalog-builder/index.js';
 import { createSqliteCatalogStoreFactory } from '../../tool-catalog-builder/sqlite.js';
 import {
+  createSqliteToolSearchEngine,
   ensureToolCatalogTables,
   getToolCatalogEntry,
   reseedToolCatalog,
@@ -107,6 +108,26 @@ describe.each(drivers)('tool-catalog with $name', ({ open }) => {
     reseedToolCatalog({ db, entries: ENTRIES });
     const hits = searchToolCatalog({ db, query: 'navigate' });
     expect(hits[0]?.id).toBe('page.navigate');
+  });
+
+  it('keeps FTS5 rank and scores through the engine and reports matched terms per hit', () => {
+    const engine = createSqliteToolSearchEngine({ db });
+    engine.index([
+      { id: 'fruit.log', description: 'Lime', keywords: 'Mángo', usageNotes: 'pear', source: 'first-party' },
+      { id: 'lime.log', description: 'Mangosteen', source: 'first-party' },
+    ]);
+    const query = 'mango mango lime pear missing';
+    const [first, second] = searchToolCatalog({ db, query });
+    expect([first?.id, second?.id]).toEqual(['fruit.log', 'lime.log']);
+    expect(engine.search(query, { limit: 2 })).toEqual([
+      { id: 'fruit.log', score: first!.score, matchedTerms: ['mango', 'lime', 'pear'] },
+      { id: 'lime.log', score: second!.score, matchedTerms: ['lime'] },
+    ]);
+    expect(engine.search(query, { limit: 1 })).toEqual([
+      { id: 'fruit.log', score: first!.score, matchedTerms: ['mango', 'lime', 'pear'] },
+    ]);
+    engine.index([]);
+    expect(engine.search(query, { limit: 2 })).toEqual([]);
   });
 
   it('derives a bounded signature directly from the stored schema without returning the schema', () => {

@@ -27,8 +27,8 @@
  */
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
 
-import type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
-export type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
+import type { ToolCatalogEntry, ToolCatalogSearchHit, ToolSearchEngine } from './index.js';
+export type { ToolCatalogEntry, ToolCatalogSearchHit, ToolSearchEngine, ToolSearchHit } from './index.js';
 
 /** Borrowed, positional SQL only. The catalog never opens or closes the driver's handle. */
 export interface ToolCatalogSqliteDb {
@@ -182,8 +182,24 @@ export function searchToolCatalog(
   { db, query }: { db: ToolCatalogSqliteDb; query: string },
   { limit = 10 }: { limit?: number | undefined } = {},
 ): readonly ToolCatalogSearchHit[] {
+  return rankToolCatalog({ db, query, limit }).rows.map((row) => ({
+    id: row.id, description: row.description, source: row.source, score: row.score,
+    inputSignature: discoveryInputSignature({ inputSchema: row.input_schema_json === null ? undefined : JSON.parse(row.input_schema_json) as unknown }),
+  }));
+}
+
+interface RankedCatalogRow {
+  readonly rowid: number | bigint;
+  readonly id: string;
+  readonly description: string;
+  readonly source: string;
+  readonly score: number;
+  readonly input_schema_json: string | null;
+}
+
+function rankToolCatalog({ db, query, limit }: { db: ToolCatalogSqliteDb; query: string; limit: number }) {
   const { proximityTerms: terms, orTerms } = tokenize(query);
-  if (terms.length === 0) return [];
+  if (terms.length === 0) return { rows: [], orTerms };
 
   const quoted = terms.map(quoteTerm);
   const boost = terms.length > 1 ? PROXIMITY_BOOST : '1.0';
@@ -192,7 +208,7 @@ export function searchToolCatalog(
   // callers see "higher is better", matching every other ranked-result convention in this repo.
   const rows = db
     .prepare(
-      `SELECT tc.id, tc.description, tc.source, tc.input_schema_json,
+      `SELECT tc.rowid, tc.id, tc.description, tc.source, tc.input_schema_json,
               -bm25(tool_catalog_fts, 6.0, 1.0, 4.0, 0.5) * (${boost}) AS score
        FROM tool_catalog_fts
        JOIN tool_catalog tc ON tc.rowid = tool_catalog_fts.rowid
@@ -200,12 +216,27 @@ export function searchToolCatalog(
        ORDER BY score DESC, tc.id
        LIMIT ?`,
     )
-    .all(...boostBindings, Array.from(orTerms, quoteTerm).join(' OR '), limit) as readonly {
-      id: string; description: string; source: string; score: number; input_schema_json: string | null;
-    }[];
+    .all(...boostBindings, Array.from(orTerms, quoteTerm).join(' OR '), limit) as readonly RankedCatalogRow[];
 
-  return rows.map((row) => ({
-    id: row.id, description: row.description, source: row.source, score: row.score,
-    inputSignature: discoveryInputSignature({ inputSchema: row.input_schema_json === null ? undefined : JSON.parse(row.input_schema_json) as unknown }),
-  }));
+  return { rows, orTerms };
+}
+
+/** Wraps the existing FTS5 index on a borrowed connection. */
+export function createSqliteToolSearchEngine({ db }: { db: ToolCatalogSqliteDb }, _optional: Record<string, never> = {}): ToolSearchEngine {
+  return {
+    index(entries) {
+      ensureToolCatalogTables({ db });
+      reseedToolCatalog({ db, entries });
+    },
+    search(query, { limit }) {
+      const { rows, orTerms } = rankToolCatalog({ db, query, limit });
+      if (rows.length === 0) return [];
+      // Reuse FTS5's tokenizer for evidence, including its diacritic folding and hidden index columns.
+      const match = db.prepare('SELECT 1 FROM tool_catalog_fts WHERE rowid = ? AND tool_catalog_fts MATCH ?');
+      const terms = [...orTerms];
+      return rows.map(({ rowid, id, score }) => ({
+        id, score, matchedTerms: terms.filter(term => match.get(rowid, quoteTerm(term)) !== undefined),
+      }));
+    },
+  };
 }

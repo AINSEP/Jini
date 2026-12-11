@@ -18,3 +18,18 @@ export interface ToolCatalogSearchHit {
   readonly score: number;
   readonly inputSignature: string;
 }
+
+export interface ToolSearchHit {
+  readonly id: string;
+  /** Higher scores indicate stronger matches. */
+  readonly score: number;
+  readonly matchedTerms: readonly string[];
+}
+
+/** Ranking over a host-supplied snapshot. The host owns descriptor lookup and visibility. */
+export interface ToolSearchEngine {
+  /** Replace the full snapshot, including removing ids absent from entries. */
+  index(entries: readonly ToolCatalogEntry[]): void;
+  /** Return at most limit hits in rank order from the indexed snapshot. */
+  search(query: string, options: { readonly limit: number }): readonly ToolSearchHit[];
+}
