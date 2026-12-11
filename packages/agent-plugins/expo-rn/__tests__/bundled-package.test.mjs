@@ -15,3 +15,12 @@ test('Expo stands alone and defaults to iOS, with Android supported', async () =
   for (const name of ['eas-app-stores', 'eas-update', 'expo-module', 'vercel-react-native-skills']) assert.ok(names.includes(name), name);
   assert.ok(!names.includes('vercel-react-best-practices'));
 });
+
+test('Expo routes first-time account and device setup to the bundled onboarding skill', async () => {
+  const { manifest, names, router, read } = await bundle();
+  assert.deepEqual(manifest.extensions.jini.provides, ['expo-rn', 'expo-onboarding']);
+  assert.ok(names.includes('expo-onboarding'));
+  assert.ok(router.includes('- First Expo account, Expo Go sign-in or first phone preview — `expo-onboarding`'));
+  const overview = await read('skills/expo-overview/SKILL.md');
+  assert.ok(overview.includes('- `expo-onboarding` — understand Expo and Expo Services, create an Expo account, sign in, and open a project in Expo Go'));
+});

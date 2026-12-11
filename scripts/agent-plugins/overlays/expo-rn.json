@@ -5,8 +5,12 @@
       "displayName": "Expo and React Native",
       "summary": "Develop standalone native phone apps with iPhone-first testing.",
       "provides": [
-        "expo-rn"
+        "expo-rn",
+        "expo-onboarding"
       ]
     }
-  }
+  },
+  "host_skills": [
+    "expo-onboarding"
+  ]
 }

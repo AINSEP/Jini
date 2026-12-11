@@ -9,6 +9,7 @@ Default device guidance to iOS. Start with Expo Go on an iPhone for supported AP
 
 ## Route the work
 
+- First Expo account, Expo Go sign-in or first phone preview — `expo-onboarding`
 - Start here: project structure, versions and migration — `expo-overview`, `expo-project-structure`, `expo-examples`, `expo-upgrade`, `expo-web-to-native`, `expo-brownfield`
 - App features: UI, routing, data and native bridges — `expo-router`, `expo-ui`, `expo-native-ui`, `expo-design-system`, `expo-animation`, `expo-data-fetching`, `expo-app-clip`, `expo-dom`, `expo-module`, `vercel-react-native-skills`
 - Build and release: device testing, native builds, delivery and updates — `expo-dev-client`, `eas-simulator`, `eas-workflows`, `eas-app-stores`, `eas-hosting`, `eas-update`, `eas-update-insights`, `eas-observe`

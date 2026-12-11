@@ -1,0 +1,4 @@
+interface:
+  display_name: "Expo Onboarding"
+  short_description: "Create an Expo account and open your first project in Expo Go"
+  default_prompt: "Use $expo-onboarding to explain Expo, guide me through account setup, and help me open my project in Expo Go."

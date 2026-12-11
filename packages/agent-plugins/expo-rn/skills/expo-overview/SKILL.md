@@ -24,6 +24,9 @@ the filesystem but need different skills.
 
 Match the goal to a category, then the skill, then load that leaf's `SKILL.md`.
 
+**Get started**
+- `expo-onboarding` — understand Expo and Expo Services, create an Expo account, sign in, and open a project in Expo Go
+
 **Build the app**
 - `expo-project-structure` — folder layout for a **new** Expo Router project: where screens, components, and config live (never restructure an existing app to match)
 - `expo-native-ui` — screens, styling, semantic colors, native controls, SF Symbols, media, layout
@@ -65,6 +68,7 @@ Some everyday phrasings don't obviously map to a skill name — translate before
 - "It looks AI-generated" / "too generic, not native" → `expo-design-system` (named native-slop tells + audit), with `expo-native-ui` for the platform idioms.
 - "Ship it" / "get an .ipa or .apk" / "release to the stores" / "put my Swift app on TestFlight" → `eas-app-stores` (build + submit, TestFlight, versions, store metadata).
 - "I'm new / where do I start" → scaffold first (see Shared setup rules), then route by goal.
+- "What is Expo Go?" / "Help me set up my account" / "How do I open the app on my phone?" → `expo-onboarding`. Start with guidance and keep interactive sign-in in the user's hands.
 
 ## Shared setup rules
 

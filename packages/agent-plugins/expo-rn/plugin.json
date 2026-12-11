@@ -6,7 +6,8 @@
       "displayName": "Expo and React Native",
       "id": "jini/expo-rn",
       "provides": [
-        "expo-rn"
+        "expo-rn",
+        "expo-onboarding"
       ],
       "summary": "Develop standalone native phone apps with iPhone-first testing."
     }
