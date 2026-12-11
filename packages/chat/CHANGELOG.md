@@ -1,3 +1,7 @@
+## 0.7.16
+
+- Shared approval card with target preconditions and retry; approval-card claim consumption extracted.
+
 ## 0.7.15
 
 - Adds a Continue button when a turn hits the tool-turn cap (status event `code: "max_tool_turns"`).
