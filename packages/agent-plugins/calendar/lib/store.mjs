@@ -1,0 +1,86 @@
+import { bounds, dayBounds, overlaps } from './range.mjs';
+import { normalizeEvent } from './schemas.mjs';
+import { check } from './validate.mjs';
+
+// Both adapters complete a read/modify/write without yielding. A database shared
+// across processes must additionally compare the previous revision in the write.
+export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => globalThis.crypto.randomUUID() }) {
+  function current(id, etag) {
+    const event = rows.get(id);
+    check(event, 'NOT_FOUND');
+    check(event.etag === etag, 'CHANGED');
+    return event;
+  }
+
+  return {
+    async listByRange({ signal, ...range }) {
+      signal?.throwIfAborted();
+      bounds(range);
+      return rows.list(range, dayBounds(range));
+    },
+
+    async get({ id, signal }) {
+      signal?.throwIfAborted();
+      return rows.get(id);
+    },
+
+    async create({ event, signal }) {
+      signal?.throwIfAborted();
+      const timestamp = new Date(nowMs()).toISOString();
+      const created = {
+        ...normalizeEvent(event),
+        id: newId(),
+        etag: '1',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      rows.insert(created);
+      return created;
+    },
+
+    async update({ id, etag, event, signal }) {
+      signal?.throwIfAborted();
+      const previous = current(id, etag);
+      const updated = {
+        ...normalizeEvent(event, previous),
+        id,
+        etag: String(Number(etag) + 1),
+        createdAt: previous.createdAt,
+        updatedAt: new Date(nowMs()).toISOString(),
+      };
+      if (!rows.replace(updated, etag)) current(id, etag);
+      return updated;
+    },
+
+    async delete({ id, etag, signal }) {
+      signal?.throwIfAborted();
+      current(id, etag);
+      if (!rows.remove(id, etag)) current(id, etag);
+    },
+  };
+}
+
+export function createCalendarStore({ nowMs, newId } = {}) {
+  const events = new Map();
+  const rows = {
+    get: id => structuredClone(events.get(id)),
+    insert(event) {
+      check(!events.has(event.id), 'CHANGED');
+      events.set(event.id, structuredClone(event));
+    },
+    replace(event) {
+      events.set(event.id, structuredClone(event));
+      return true;
+    },
+    remove: id => events.delete(id),
+    list(range, days) {
+      return Array.from(events.values()).filter(event => {
+        if (!event.recurrence) return overlaps(event, range);
+        // An exception may move into the window even before the first occurrence.
+        if (event.exceptions?.length) return true;
+        return event.allDay ? event.start < days.end : Date.parse(event.start) < Date.parse(range.end);
+      }).map(event => structuredClone(event));
+    },
+  };
+  return bindCalendarStore({ rows, nowMs, newId });
+}
