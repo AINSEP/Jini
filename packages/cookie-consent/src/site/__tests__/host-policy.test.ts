@@ -61,3 +61,14 @@ it('applies Keep, Ask and Remove to whole elements and merges choices into decla
   expect(inventory.problems).toEqual([]);
   expect(prepareConsentHtml({ html: keep + remove, trackerPolicy }).hasHeldItems).toBe(false);
 });
+
+it('never applies or downgrades a future Keep decision during a v1 edit', () => {
+  const policy = JSON.parse('{"version":2,"hosts":{"bat.bing.com":{"category":"marketing","decision":"keep"}}}');
+  const host = 'bat.bing.com';
+  expect(resolveTrackerHost({ host, trackerPolicy: policy })).toEqual({
+    host, vendor: 'Microsoft Advertising', category: 'marketing', decision: 'ask',
+  });
+  expect(() => withTrackerHostDecision({ policy, host, choice: { category: 'marketing', decision: 'keep' } }))
+    .toThrow('Unsupported tracker policy version. Expected version 1.');
+  expect(policy.version).toBe(2);
+});

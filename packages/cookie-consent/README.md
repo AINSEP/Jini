@@ -187,6 +187,7 @@ the same policy object on a repeated choice. Save and publish changes through th
 revision checks, and serve the published policy to the document runtime. Legacy revisions can
 omit the field, and older settings editors preserve it when saving. Declaration readiness
 merges the policy into its tracker findings, which are advisory for site deployment.
+An unknown policy version cannot grant Keep. The v1 editor refuses to overwrite it.
 
 ## Privacy-page cookie list
 
