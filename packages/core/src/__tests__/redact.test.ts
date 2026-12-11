@@ -495,6 +495,11 @@ it('redacts exact secrets in JSON object keys under either policy', () => {
   });
 });
 
+it('keeps a structured key credential masked beside a readable schema diagnostic', () => {
+  const value = { key: 'abc123secret', message: 'Missing key: "extra"' };
+  expect(redactValue({ value })).toEqual({ key: '[REDACTED:labeled_secret]', message: value.message });
+});
+
 it('does not mangle words, masks whole tokens, preserves JSON primitives, and leaves key-name redaction intact', () => {
   const value = {
     password: 12345,
