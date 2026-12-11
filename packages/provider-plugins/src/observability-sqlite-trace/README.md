@@ -1,7 +1,7 @@
 # @jini-ai/provider-plugins/observability-sqlite-trace
 
 Development and test tracing into a **separate** SQLite file: the AI trace sink
-(`ai_trace/sqlite-trace`) and the observability port (`observability/sqlite-trace`).
+(`ai_trace/sqlite_trace`) and the observability port (`observability/sqlite_trace`).
 Full capture by default. Captured content and observability text pass through
 `@jini-ai/core` redaction for known secret formats and the host's exact secrets.
 
@@ -21,8 +21,8 @@ Pass the driver as a SQLite trace provider option when initializing each selecte
 const input = { path: tracePath, app: 'jini', scenario: 'dev', commit };
 const factoryOptions = { open, exactSecrets, onFailure: reportTraceFailure };
 
-const aiTrace = await providerHost.initialize({ contract: 'ai_trace', id: 'sqlite-trace', input }, { factoryOptions });
-const observability = await providerHost.initialize({ contract: 'observability', id: 'sqlite-trace', input }, { factoryOptions });
+const aiTrace = await providerHost.initialize({ contract: 'ai_trace', id: 'sqlite_trace', input }, { factoryOptions });
+const observability = await providerHost.initialize({ contract: 'observability', id: 'sqlite_trace', input }, { factoryOptions });
 ```
 
 `open({ path })` returns `{ exec, run, query, transaction, close }` (see `contract.ts`).
@@ -66,6 +66,48 @@ const open = ({ path }: { path: string }) => {
 The adapter uses explicit BEGIN and COMMIT because better-sqlite3's own
 `transaction()` rejects an async body. The store serializes writes for each
 connection and serializes migrations across the plugin's connections.
+
+### Adapter for Node's built-in `node:sqlite`
+
+Apps that use Node 24's `DatabaseSync` need no extra dependency. `run()` returns
+`{ changes, lastInsertRowid }` and `changes` is a number unless the database is
+opened with `readBigInts`, so the adapter converts it as the contract requires.
+`all()` returns row objects, and `isOpen` and `isTransaction` report the
+connection and transaction state.
+
+```ts
+import { DatabaseSync } from 'node:sqlite';
+
+type Binding = string | number | bigint | null | Uint8Array;
+type Statement = { sql: string; params?: readonly Binding[] };
+
+const open = ({ path }: { path: string }) => {
+  const db = new DatabaseSync(path);
+  return {
+    exec: ({ sql }: { sql: string }) => { db.exec(sql); },
+    run: ({ sql, params = [] }: Statement) => Number(db.prepare(sql).run(...params).changes),
+    query: ({ sql, params = [] }: Statement) => db.prepare(sql).all(...params),
+    transaction: async <T>({ work }: { work: () => T | Promise<T> }) => {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const value = await work();
+        db.exec('COMMIT');
+        return value;
+      } catch (error) {
+        if (db.isTransaction) {
+          try { db.exec('ROLLBACK'); }
+          catch (rollbackError) { throw new AggregateError([error, rollbackError], 'Could not roll back trace migration'); }
+        }
+        throw error;
+      }
+    },
+    close: () => { if (db.isOpen) db.close(); },
+  };
+};
+```
+
+Like the better-sqlite3 adapter, it issues BEGIN and COMMIT itself so the body can
+be async, and `close` is safe to call twice.
 
 ## Recording every incident
 
