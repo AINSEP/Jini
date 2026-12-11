@@ -186,8 +186,8 @@ export function batchDescriptorFor(
     maxItems,
     description:
       `Batch: up to ${maxItems} inputs run in ONE call, in order. Each item takes the same fields as a single call; ` +
-      `Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins.${needs}`,
-    items: { type: "object", description: "One item: the same fields as a single call of this tool." },
+      `Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins. Each item is validated and authorized individually.${needs}`,
+    items: { type: "object", description: "Each item takes the fields of a single call. Do not nest another items array." },
   };
   return {
     ...descriptor,
@@ -195,7 +195,7 @@ export function batchDescriptorFor(
       `${descriptor.description ?? ""}${BATCH_GUIDANCE_MARKER}to do several at once, pass items: [{...}, ...] (up to ${maxItems}) in ONE call instead of one call per item. ` +
       "Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. " +
       singleNeeds +
-      "Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] }; one item's failure does not stop the others.",
+      "Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] } in input order; one item's failure does not stop the others.",
     inputSchema: {
       ...rest, ...singleCallConstraints({ schema, requiredFields }),
       [BATCH_ITEM_REQUIRED_FIELDS]: [...requiredFields], properties: { ...properties, items },

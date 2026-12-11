@@ -20,7 +20,7 @@ export interface CredentialSaveAdapters {
   readonly providerSettings?: ToolHandler;
 }
 
-/** @agent-note The host supplies its exact product description, including examples and tool navigation. No default description is selected here. */
+/** @agent-note The host supplies its description, examples and tool navigation. The catalog adds shared guidance on selecting the credential kind. */
 export interface CredentialSaveMessages { readonly description: string; readonly oauthRefusal: string }
 
 const KINDS = ['api', 'media-provider', 'source-control', 'publish-host', 'agent-plugin-token', 'plugin-provider', 'provider-settings'] as const;
@@ -35,14 +35,14 @@ type CredentialKind = typeof KINDS[number];
 function buildCredentialSaveCatalog({ toolId, categories, description }: { toolId: string; categories: readonly string[]; description: string }): AgentToolDefinition[] {
   return [{
   name: toolId,
-  description: description,
+  description: `${description} Choose kind first to determine the credential domain, allowed fields and meaning of target.`,
   sideEffects: 'mutates-durable-state',
   authorization: { permission: 'resolved-per-kind' },
   inputSchema: {
     type: 'object', additionalProperties: false, required: ['kind'],
     properties: {
-      kind: { type: 'string', enum: [...KINDS] },
-      target: { type: 'string', minLength: 1, description: 'Existing API credential label to rotate, media/source-control/publish/plugin provider id, or installed plugin id.' },
+      kind: { type: 'string', enum: [...KINDS], description: 'Credential domain. Determines the accepted fields and whether a target is needed.' },
+      target: { type: 'string', minLength: 1, description: 'Existing API credential label to rotate, media/source-control/publish/plugin provider ID, or installed plugin ID, according to kind. For kind api, omit target to create a credential.' },
       label: { type: 'string', description: 'Optional new API or source-control credential label; never a secret.' },
       baseUrl: { type: 'string', description: 'API creation only: non-secret base URL prefill.' },
       worksFor: { type: "array", items: { type: "string" }, description: "API creation only: explicit host or vendor IDs to preselect in the secure form." },

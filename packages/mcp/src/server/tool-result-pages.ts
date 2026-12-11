@@ -66,7 +66,8 @@ function countChars(texts: Iterable<string>): number {
 /** `limit` opts in to the clamp repair: a page size above the maximum is read at the maximum, with a note. */
 const READ_TOOL_RESULT_INPUT_SCHEMA: McpToolDef['inputSchema'] = {
   type: 'object', required: ['resultId'], additionalProperties: false, properties: {
-    resultId: { type: 'string', minLength: 1 }, offset: { type: 'integer', minimum: 0 },
+    resultId: { type: 'string', minLength: 1, description: 'The saved result ID from the oversized tool response.' },
+    offset: { type: 'integer', minimum: 0, description: 'Zero-based character offset. Start at 0 and continue from the previous page’s nextOffset.' },
     limit: { type: 'integer', minimum: 1, maximum: 8000, clamp: true },
   },
 };
@@ -97,7 +98,7 @@ export function createToolResultPages(_required: Record<string, never>, {
 function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => string | undefined): McpToolDef {
   return {
     name: 'read_tool_result',
-    description: `Read a page of a saved oversized tool result in this run. Use resultId from the tool response, offset (default 0), and limit (default 4000, max 8000). Returns one text block: JSON cursor metadata on its first line, then exact result text. Follow nextOffset until null. Unknown or evicted IDs fail. ${READ_INSTEAD} Never read CLI spill files with Bash.`,
+    description: `Read a page of a saved oversized tool result in this run. Use resultId from the tool response, offset (default 0), and limit (default 4000, max 8000). Returns one text block with JSON cursor metadata ({ resultId, offset, nextOffset, totalChars }) on its first line, then exact result text. Follow nextOffset until null. Unknown or evicted IDs fail. ${READ_INSTEAD} Never read CLI spill files with Bash.`,
     inputSchema: READ_TOOL_RESULT_INPUT_SCHEMA,
     argumentNormalization: { clamp: true },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
