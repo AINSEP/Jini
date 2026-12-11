@@ -181,6 +181,13 @@
    "readCatalog": "function:abcb9d2e9b"
   }
  },
+ "./kysely/node-sqlite": {
+  "types": "./dist/kernel/sqlite/node-sqlite.d.ts",
+  "symbols": {
+   "NodeSqliteDialect": "class:54f212ed6e",
+   "NodeSqliteDialectOptions": "interface:d13e0e65e4"
+  }
+ },
  "./migrate": {
   "types": "./dist/migrate/index.d.ts",
   "symbols": {

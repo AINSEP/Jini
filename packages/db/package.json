@@ -61,6 +61,7 @@
       "./kernel/sqlite": "node",
       "./kernel/pglite": "node",
       "./kernel/postgres": "node",
+      "./kysely/node-sqlite": "node",
       "./migrate": "node",
       "./testing/pg-fixture": "node",
       "./package.json": "node",
@@ -128,6 +129,11 @@
       "types": "./dist/kernel/postgres/index.d.ts",
       "import": "./dist/kernel/postgres/index.js",
       "default": "./dist/kernel/postgres/index.js"
+    },
+    "./kysely/node-sqlite": {
+      "types": "./dist/kernel/sqlite/node-sqlite.d.ts",
+      "import": "./dist/kernel/sqlite/node-sqlite.js",
+      "default": "./dist/kernel/sqlite/node-sqlite.js"
     },
     "./migrate": {
       "types": "./dist/migrate/index.d.ts",
@@ -258,6 +264,9 @@
       ],
       "kernel/postgres": [
         "./dist/kernel/postgres/index.d.ts"
+      ],
+      "kysely/node-sqlite": [
+        "./dist/kernel/sqlite/node-sqlite.d.ts"
       ],
       "migrate": [
         "./dist/migrate/index.d.ts"
