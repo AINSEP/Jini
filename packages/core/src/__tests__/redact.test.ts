@@ -495,6 +495,23 @@ it('redacts exact secrets in JSON object keys under either policy', () => {
   });
 });
 
+it('does not mangle words or short numbers, masks whole tokens, and leaves key-name redaction intact', () => {
+  const value = {
+    password: 12345,
+    apiKey: 'abc',
+    note: 'I added hunter2 and needed need; order 12345, reference 12345678',
+  };
+  for (const policy of ['conservative', 'exact-only'] as const) {
+    expect(redactValue({ value }, {
+      policy, exactSecrets: ['add', 'hunter2', 'need', '12345', '12345678'],
+    })).toEqual({
+      password: policy === 'exact-only' ? 12345 : '[REDACTED:labeled_secret]',
+      apiKey: policy === 'exact-only' ? 'abc' : '[REDACTED:labeled_secret]',
+      note: 'I added [REDACTED:exact_secret] and needed [REDACTED:exact_secret]; order 12345, reference [REDACTED:exact_secret]',
+    });
+  }
+});
+
 it('uses pattern redaction on keys and suffixes collisions without dropping literal keys', () => {
   const mask = '[REDACTED:github_token]';
   const input = { [`ghp_${'a'.repeat(36)}`]: 1, [`ghp_${'b'.repeat(36)}`]: 2, [`${mask}#2`]: 3 };
