@@ -30,6 +30,7 @@
       "./observability-sentry": "node",
       "./observability-sentry/*": "node",
       "./observability-sqlite-trace": "node",
+      "./observability-sqlite-trace/reader": "node",
       "./observability-sqlite-trace/*": "node",
       "./payments-stripe": "node",
       "./payments-stripe/*": "node",
@@ -71,6 +72,10 @@
     "./observability-sentry": "./plugins/observability-sentry/0.7.15/jini.plugin.json",
     "./observability-sentry/*": "./plugins/observability-sentry/*",
     "./observability-sqlite-trace": "./plugins/observability-sqlite-trace/0.7.15/jini.plugin.json",
+    "./observability-sqlite-trace/reader": {
+      "types": "./dist/observability-sqlite-trace/reader.d.ts",
+      "import": "./dist/observability-sqlite-trace/reader.js"
+    },
     "./observability-sqlite-trace/*": "./plugins/observability-sqlite-trace/*",
     "./payments-stripe": "./plugins/payments-stripe/0.7.15/jini.plugin.json",
     "./payments-stripe/*": "./plugins/payments-stripe/*",
@@ -101,6 +106,7 @@
     "README.md",
     "catalog.json",
     "dist/observability-opentelemetry",
+    "dist/observability-sqlite-trace",
     "dist/xai",
     "dist/model-proxy-anthropic",
     "dist/model-proxy-azure",
