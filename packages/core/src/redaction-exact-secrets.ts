@@ -1,7 +1,7 @@
 import { CATEGORY, GENERATED_MARKER, MASK_AWARE_LABELED_SECRET_RE, URL_SECRET_PARAM_RE } from './redaction-patterns.js';
 import { collectMatches, mergeSpans, startsSeparateSpan, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 
-const MIN_SUBSTRING_NEEDLE_LENGTH = 12;
+const MIN_SUBSTRING_NEEDLE_LENGTH = 6;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /** Every non-empty caller-supplied value is eligible for exact-secret masking. */
@@ -21,20 +21,28 @@ function isWholeToken({ text, needle, start }: { text: string; needle: string; s
 }
 
 /** Each usable secret plus its JSON-escaped spelling (`ab"cd` echoed inside JSON as `ab\"cd`). */
-function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literalOnly = false): Set<string> {
-  const needles = new Set<string>();
+function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literalOnly = false): Map<string, boolean> {
+  const needles = new Map<string, boolean>();
   for (const secret of secrets) {
     if (typeof secret !== 'string' || !isUsableNeedle(secret)) continue;
-    needles.add(secret);
-    if (!literalOnly) needles.add(JSON.stringify(secret).slice(1, -1));
+    // Each Unicode code point occupies at most two UTF-16 units. Bound the temporary array.
+    const substring = Array.from(secret.slice(0, MIN_SUBSTRING_NEEDLE_LENGTH * 2)).length >= MIN_SUBSTRING_NEEDLE_LENGTH;
+    needles.set(secret, substring);
+    if (!literalOnly) {
+      const escaped = JSON.stringify(secret).slice(1, -1);
+      needles.set(escaped, substring || needles.get(escaped) === true);
+    }
   }
   return needles;
 }
 
 /** Caller-supplied secrets masked at whole-token occurrences, with overlapping matches included.
- * Needles of twelve or more characters also match as substrings so long real credentials cannot
+ * Needles of six or more characters also match as substrings so long real credentials cannot
  * leak merely because they were echoed against adjacent text. Shorter needles require token
- * boundaries so ordinary words are not mangled (for example, "I [REDACTED]ded"). Matching the
+ * boundaries so ordinary words are not mangled (for example, "I [REDACTED]ded"). The six-character
+ * cutoff protects common three-to-five-character fragments while masking embedded credentials
+ * as short as six characters. Count before JSON escaping so backslashes added
+ * by serialization cannot change the rule. Matching the
  * original text retains every value rule
  * while wholly contained syntax occurrences preserve labels, markers and URL prefixes. Occurrences arrive
  * in start order and each one either extends the current run or starts the next, so the runs are
@@ -45,13 +53,13 @@ export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets
   const needles = exactNeedles(secrets, options.literalOnly);
   if (needles.size === 0) return;
   const protectedSyntax = options.literalOnly ? [] : exactSyntaxRanges({ text });
-  for (const needle of needles) {
+  for (const [needle, substring] of needles) {
     const insideSyntax = syntaxContainment({ ranges: protectedSyntax });
     let runStart = -1;
     let runEnd = -1;
     forEachOccurrence({ text, needle, visit: (at) => {
       if (insideSyntax(at, at + needle.length)
-        || (needle.length < MIN_SUBSTRING_NEEDLE_LENGTH && !isWholeToken({ text, needle, start: at }))) return;
+        || (!substring && !isWholeToken({ text, needle, start: at }))) return;
       if (startsSeparateSpan({ start: at, end: runEnd, keepAdjacent: options.literalOnly === true })) {
         add(runStart, runEnd, CATEGORY.exactSecret);
         runStart = at;

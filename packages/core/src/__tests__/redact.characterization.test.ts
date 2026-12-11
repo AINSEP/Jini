@@ -70,10 +70,31 @@ describe('@jini-ai/core — redact — characterization pins', () => {
       .toBe('Rejected prefixabcdSuffix [REDACTED:exact_secret].');
   });
 
-  it('masks numeric secrets of any length only as whole tokens', () => {
-    expect(redactSecrets({ input: 'order 12345678 shipped in 2026; ref x12345678' }, {
+  it.each(['conservative', 'exact-only'] as const)('switches to substring matching at six characters under %s', policy => {
+    expect(redactSecretsWithCounts({ input: 'planted (plant) replanter' }, {
+      policy, exactSecrets: ['plant'],
+    })).toEqual({ redacted: 'planted ([REDACTED:exact_secret]) replanter', counts: { exact_secret: 1 } });
+    expect(redactSecretsWithCounts({ input: 'replanted' }, {
+      policy, exactSecrets: ['plante'],
+    })).toEqual({ redacted: 're[REDACTED:exact_secret]d', counts: { exact_secret: 1 } });
+  });
+
+  it('uses the supplied length even when JSON escaping adds a character', () => {
+    const secret = 'ab"cd';
+    const escaped = JSON.stringify(secret).slice(1, -1);
+    expect(redactSecrets({ input: `x${escaped}y ${escaped}` }, { exactSecrets: [secret] }))
+      .toBe(`x${escaped}y [REDACTED:exact_secret]`);
+  });
+
+  it('counts a supplementary letter once when applying the cutoff', () => {
+    expect(redactSecrets({ input: 'x𐐀abcd 𐐀abcd' }, { exactSecrets: ['𐐀abcd'] }))
+      .toBe('x𐐀abcd [REDACTED:exact_secret]');
+  });
+
+  it('masks long numeric substrings and requires whole tokens for short numbers', () => {
+    expect(redactSecrets({ input: 'order 12345678 shipped in 2026; ref x12345678 x2026' }, {
       exactSecrets: ['12345678', '2026'], redactPii: false,
-    })).toBe('order [REDACTED:exact_secret] shipped in [REDACTED:exact_secret]; ref x12345678');
+    })).toBe('order [REDACTED:exact_secret] shipped in [REDACTED:exact_secret]; ref x[REDACTED:exact_secret] x2026');
   });
 
   it('never splits an existing marker', () => {
