@@ -369,20 +369,12 @@ type RoutineFailureOptions = {
   reporter?: Pick<ErrorReporter, 'record'> | undefined;
 };
 
-const ROUTINE_REFUSAL_COPY: ReadonlyMap<string, string> = new Map([
-  ['ROUTINES_UNAVAILABLE', 'The routine scheduler is unavailable. Wait a moment and try again.'],
-  ['ROUTINES_LIMIT', 'Remove a routine before creating another one.'],
-  ['ROUTINE_CHANGED', 'This routine changed. Refresh it before trying again.'],
-  ['UNAUTHORIZED', 'Sign in as a trusted creator to create a routine.'],
-]);
-
 function clientFacingFailure(error: unknown, copy: RouteCopy, mapActive: boolean): RouteFailure | null {
   if (error instanceof ClientFacingError) {
     const reason = (error.apiError.details as { reason?: string } | undefined)?.reason;
-    const key = reason ?? error.apiError.code;
-    const message = (Object.hasOwn(copy, key) ? copy[key] : undefined)
-      ?? ROUTINE_REFUSAL_COPY.get(key) ?? 'Check the routine settings and its current status before trying again.';
-    return err({ error: { ...error.apiError, message } });
+    // The host-localized copy for this reason, else the typed error's own caller-safe message (never recorded).
+    const localized = reason !== undefined && Object.hasOwn(copy, reason) ? copy[reason] : undefined;
+    return err({ error: { ...error.apiError, message: localized ?? error.apiError.message } });
   }
   if (mapActive && error instanceof RoutineActiveError) return err({ error: { code: 'CONFLICT', message: copy.ROUTINE_RUN_ACTIVE ?? 'Routine already has an active run', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
   return null;
@@ -390,8 +382,11 @@ function clientFacingFailure(error: unknown, copy: RouteCopy, mapActive: boolean
 
 /** Shared catch-block mapping for every routine route: client-facing errors and SQLite busy/full become wire errors; anything else is rethrown. `mapActive` is set only by run-now, the one route that can surface `RoutineActiveError`. */
 function mapRoutineError(error: unknown, copy: RouteCopy, { mapActive = false, reporter }: RoutineFailureOptions = {}): RouteFailure {
-  const mapped = clientFacingFailure(error, copy, mapActive) ?? sqliteFailure(error, copy);
+  const refusal = clientFacingFailure(error, copy, mapActive);
+  if (refusal) return refusal;
+  const mapped = sqliteFailure(error, copy);
   if (!mapped || mapped.ok) throw error;
+  // Storage busy/full is an infrastructure fault: fixed copy plus an incident reference.
   const message = recordFailureCopy({ error, message: mapped.error.message, operation: 'routines.route', step: 'Read or change routine' }, { reporter });
   return err({ error: { ...mapped.error, message } });
 }
