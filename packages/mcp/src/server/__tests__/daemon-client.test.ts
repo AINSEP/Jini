@@ -45,10 +45,16 @@ describe('getDaemonJson / postDaemonJson', () => {
       headers: { Authorization: 'Bearer api_key' },
     })).rejects.toThrow('HTTP 401: denied api_key=[redacted]');
   });
-  it('a short credential header glued inside other text is still masked', async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse(401, { error: { message: 'Rejected prefixabcSuffix' } }));
-    await expect(getDaemonJson({ baseUrl: 'http://d.example', route: '/api/x' }, { fetchImpl,
+  it('leaves a short credential inside a word intact but masks a glued 12-character credential', async () => {
+    // Owner order #11 (2026-12-09: redaction must not mask parts of words).
+    const shortFetch = vi.fn(async () => jsonResponse(401, { error: { message: 'Rejected prefixabcSuffix' } }));
+    await expect(getDaemonJson({ baseUrl: 'http://d.example', route: '/api/x' }, { fetchImpl: shortFetch,
       headers: { Authorization: 'Bearer abc' },
+    })).rejects.toThrow('HTTP 401: Rejected prefixabcSuffix');
+    const longSecret = 'abcdefghijkl';
+    const longFetch = vi.fn(async () => jsonResponse(401, { error: { message: `Rejected prefix${longSecret}Suffix` } }));
+    await expect(getDaemonJson({ baseUrl: 'http://d.example', route: '/api/x' }, { fetchImpl: longFetch,
+      headers: { Authorization: `Bearer ${longSecret}` },
     })).rejects.toThrow('HTTP 401: Rejected prefix[redacted]Suffix');
   });
   it('defaults fetchImpl to the global fetch when omitted', async () => {

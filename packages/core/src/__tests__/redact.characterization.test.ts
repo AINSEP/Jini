@@ -29,9 +29,9 @@ describe('@jini-ai/core — redact — characterization pins', () => {
     });
   });
 
-  it('skips exact secrets shorter than four characters, so the label rule still masks its value', () => {
+  it('masks short exact secrets at standalone whole-token occurrences', () => {
     expect(redactSecrets({ input: 'a; password=hunter2 pa' }, { exactSecrets: ['a', 'pa'] }))
-      .toBe('a; password=[REDACTED:labeled_secret] pa');
+      .toBe('[REDACTED:exact_secret]; password=[REDACTED:labeled_secret] [REDACTED:exact_secret]');
   });
 
   it('leaves an exact secret that is itself a label name to the label rule', () => {
@@ -47,10 +47,10 @@ describe('@jini-ai/core — redact — characterization pins', () => {
       .toBe('Rejected prefixabcdSuffix [REDACTED:exact_secret].');
   });
 
-  it('skips short numbers but masks an eight-digit number as a whole token', () => {
+  it('masks numeric secrets of any length only as whole tokens', () => {
     expect(redactSecrets({ input: 'order 12345678 shipped in 2026; ref x12345678' }, {
       exactSecrets: ['12345678', '2026'], redactPii: false,
-    })).toBe('order [REDACTED:exact_secret] shipped in 2026; ref x12345678');
+    })).toBe('order [REDACTED:exact_secret] shipped in [REDACTED:exact_secret]; ref x12345678');
   });
 
   it('never splits an existing marker', () => {

@@ -495,7 +495,7 @@ it('redacts exact secrets in JSON object keys under either policy', () => {
   });
 });
 
-it('does not mangle words or short numbers, masks whole tokens, and leaves key-name redaction intact', () => {
+it('does not mangle words, masks whole tokens, preserves JSON primitives, and leaves key-name redaction intact', () => {
   const value = {
     password: 12345,
     apiKey: 'abc',
@@ -507,7 +507,7 @@ it('does not mangle words or short numbers, masks whole tokens, and leaves key-n
     })).toEqual({
       password: policy === 'exact-only' ? 12345 : '[REDACTED:labeled_secret]',
       apiKey: policy === 'exact-only' ? 'abc' : '[REDACTED:labeled_secret]',
-      note: 'I added [REDACTED:exact_secret] and needed [REDACTED:exact_secret]; order 12345, reference [REDACTED:exact_secret]',
+      note: 'I added [REDACTED:exact_secret] and needed [REDACTED:exact_secret]; order [REDACTED:exact_secret], reference [REDACTED:exact_secret]',
     });
   }
 });

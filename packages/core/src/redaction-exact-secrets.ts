@@ -1,15 +1,12 @@
 import { CATEGORY, GENERATED_MARKER, MASK_AWARE_LABELED_SECRET_RE, URL_SECRET_PARAM_RE } from './redaction-patterns.js';
 import { collectMatches, mergeSpans, startsSeparateSpan, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 
-const MIN_EXACT_NEEDLE_LENGTH = 4;
-const MIN_NUMERIC_EXACT_NEEDLE_LENGTH = 8;
-const ALL_DIGITS = /^\d+$/;
+const MIN_SUBSTRING_NEEDLE_LENGTH = 12;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
-/** Short values are too likely to be ordinary fragments; numeric values need a stricter floor. */
+/** Every non-empty caller-supplied value is eligible for exact-secret masking. */
 function isUsableNeedle(secret: string): boolean {
-  return secret.length >= MIN_EXACT_NEEDLE_LENGTH
-    && (!ALL_DIGITS.test(secret) || secret.length >= MIN_NUMERIC_EXACT_NEEDLE_LENGTH);
+  return secret.length > 0;
 }
 
 /** A secret with an alphanumeric edge must not be glued to another letter or number. */
@@ -35,8 +32,9 @@ function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literal
 }
 
 /** Caller-supplied secrets masked at whole-token occurrences, with overlapping matches included.
- * Values shorter than four characters, and all-digit values shorter than eight, are skipped so
- * ordinary words and numbers are not mangled (for example, "I [REDACTED]ded"). Matching the
+ * Needles of twelve or more characters also match as substrings so long real credentials cannot
+ * leak merely because they were echoed against adjacent text. Shorter needles require token
+ * boundaries so ordinary words are not mangled (for example, "I [REDACTED]ded"). Matching the
  * original text retains every value rule
  * while wholly contained syntax occurrences preserve labels, markers and URL prefixes. Occurrences arrive
  * in start order and each one either extends the current run or starts the next, so the runs are
@@ -52,7 +50,8 @@ export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets
     let runStart = -1;
     let runEnd = -1;
     forEachOccurrence({ text, needle, visit: (at) => {
-      if (insideSyntax(at, at + needle.length) || !isWholeToken({ text, needle, start: at })) return;
+      if (insideSyntax(at, at + needle.length)
+        || (needle.length < MIN_SUBSTRING_NEEDLE_LENGTH && !isWholeToken({ text, needle, start: at }))) return;
       if (startsSeparateSpan({ start: at, end: runEnd, keepAdjacent: options.literalOnly === true })) {
         add(runStart, runEnd, CATEGORY.exactSecret);
         runStart = at;
