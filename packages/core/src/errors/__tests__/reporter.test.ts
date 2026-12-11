@@ -11,7 +11,7 @@ import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
-import { createErrorReporter, describeActionFailureCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, recordFailureOutcome, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
+import { createErrorReporter, describeActionFailureCopy, formatTypedIncidentCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, recordFailureOutcome, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
@@ -398,6 +398,19 @@ test('failure copy never shows the all-zero id: no reporter, a throwing one or a
   expect(recordFailureCopy(required)).toBe(fallback.message);
   expect(recordFailureCopy(required, { reporter: { record: () => ({ errorId: UNAVAILABLE_ERROR_ID }) } })).toBe(fallback.message);
   expect(recordFailureCopy(required)).not.toContain(UNAVAILABLE_ERROR_ID);
+});
+
+test('keeps the typed failure message and code and includes only a usable incident ID', () => {
+  const error = new ClientFacingError({ apiError: { code: 'SERVICE_UNAVAILABLE', message: 'The scheduler lease expired.' } });
+  const required = { error, ...error.apiError, step: 'Start scheduled run', operation: 'routine.run' };
+  const record = vi.fn(() => ({ errorId: ID }));
+  expect(recordFailureOutcome(required, { reporter: { record } })).toEqual({
+    copy: `The scheduler lease expired. (SERVICE_UNAVAILABLE, error ${ID})`, reference: ID,
+  });
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error, step: 'Start scheduled run', operation: 'routine.run' });
+  for (const reference of [undefined, UNAVAILABLE_ERROR_ID, UNAVAILABLE_ERROR_ID.toLowerCase(), 'invalid']) {
+    expect(formatTypedIncidentCopy({ ...error.apiError, reference })).toBe('The scheduler lease expired. (SERVICE_UNAVAILABLE)');
+  }
 });
 
 test('recordFailureOutcome records once and hands back the copy with the same reference, so a boundary need not record again', () => {

@@ -120,6 +120,12 @@ export function formatIncidentCopy({ message, reference }: { message: string; re
   return reference === undefined ? message : `${message} (error ${reference})`;
 }
 
+/** Keep the typed failure's code in copy that a caller can paste into an issue. */
+export function formatTypedIncidentCopy({ message, code, reference }: { message: string; code: string; reference: string | undefined }): string {
+  const usable = isIncidentId(reference) && reference.toUpperCase() !== UNAVAILABLE_ERROR_ID;
+  return `${message} (${code}${usable ? `, error ${reference}` : ''})`;
+}
+
 /**
  * Record a failure at a boundary that returns plain text, such as a job result or UI state.
  * Use this only for an unknown or unsafe failure: a typed, caller-safe refusal answers with its own
@@ -137,13 +143,15 @@ export function recordFailureCopy(
  * Record a failure once and return both the user copy and the reference, so a boundary that also
  * needs the reference (a structured field, a rethrown error) carries it instead of recording again.
  * `reference` is `undefined` when none could be obtained; the copy is then the plain message.
+ * Supply a code only when the message and code are approved for the caller.
  */
 export function recordFailureOutcome(
-  { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
+  { error, step, operation, message, code }: { error: unknown; step: string; operation: string; message: string; code?: string },
   { reporter }: { readonly reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
 ): { readonly copy: string; readonly reference: string | undefined } {
   const reference = tryRecordFailureReference({ error, step, operation }, { reporter });
-  return { copy: formatIncidentCopy({ message, reference }), reference };
+  const copy = code === undefined ? formatIncidentCopy({ message, reference }) : formatTypedIncidentCopy({ message, code, reference });
+  return { copy, reference };
 }
 
 /**
