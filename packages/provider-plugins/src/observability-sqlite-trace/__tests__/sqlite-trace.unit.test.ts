@@ -6,6 +6,12 @@ import plugin, { createSqliteTraceProvider } from '../index.js';
 import type { SqliteTraceDatabase, SqlValue } from '../contract.js';
 import type { AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import type { PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
+import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { createErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createFixedClock, createRecordingLogger, createSequenceIds } from '@jini-ai/core/errors/testing';
+import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
+import { openMemoryTraceDatabase } from './memory-database.js';
 
 interface Recorded { readonly sql: string; readonly params: readonly SqlValue[] }
 
@@ -179,5 +185,46 @@ describe('sqlite trace plugin', () => {
     plugin.definition.setup({ providers: { register: (entry: { contract?: string }) => { registered.push(entry); } } } as unknown as PluginSdk);
     expect(registered.map(entry => entry.contract)).toEqual(['ai_trace', 'observability']);
     expect(() => createSqliteTraceProvider({ path: 'trace.sqlite' })).toThrow(SqliteTraceProviderConfigError);
+  });
+});
+
+async function expectLinkedReporterIncident(wire: (sqlitePort: ObservabilityPort) => ObservabilityPort) {
+  using memory = openMemoryTraceDatabase();
+  const { db } = memory;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags });
+  const sqlitePort = createSqliteTraceObservabilityPort({ store });
+  const observability = wire(sqlitePort);
+  const operation = 'checkout.save';
+  const incidentId = 'ERR-0123-4567-89AB-CDEF';
+  const reporter = createErrorReporter({
+    observability,
+    ids: createSequenceIds({ ids: [incidentId] }),
+    clock: createFixedClock({ iso: '2026-02-21T12:00:00.000Z' }),
+    logger: createRecordingLogger().logger,
+    catalog: createErrorCatalog({ sentences: [], scopes: [] }),
+    versions: { app: 'test', jini: 'test' },
+  });
+  const tracker = observability.trackOperation({ name: operation });
+  const { traceId, spanId } = tracker.traceIds!()!;
+  const { errorId } = reporter.record({ error: new Error('write failed'), step: 'Save checkout', operation, tracker });
+  await store.flush({});
+
+  expect(errorId).toBe(incidentId);
+  expect(await db.query({ sql: 'SELECT error_id, trace_id, span_id FROM errors' })).toEqual([
+    { error_id: errorId, trace_id: traceId, span_id: spanId },
+  ]);
+  expect(await db.query({ sql: 'SELECT trace_id, span_id FROM spans' })).toEqual([{ trace_id: traceId, span_id: spanId }]);
+}
+
+describe('SQLite ErrorReporter wiring', () => {
+  it('stores the reporter incident ID with its SQLite operation trace and span', async () => {
+    await expectLinkedReporterIncident(sqlitePort => sqlitePort);
+  });
+
+  it('stores the same incident and trace link through observability fan-out', async () => {
+    const reportError = vi.fn(() => true);
+    const secondary: ObservabilityPort = { ...createNoopObservabilityPort({}), reportError };
+    await expectLinkedReporterIncident(sqlitePort => combineObservabilityPorts({ ports: [sqlitePort, secondary] }));
+    expect(reportError).toHaveBeenCalledTimes(1);
   });
 });
