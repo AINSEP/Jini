@@ -1136,7 +1136,7 @@ importers:
         version: link:../core
       electron:
         specifier: '>=30.0.0'
-        version: 43.2.0
+        version: 43.8.7
       parse5:
         specifier: 7.3.0
         version: 7.3.0
@@ -5991,11 +5991,6 @@ packages:
 
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
-
-  electron@43.2.0:
-    resolution: {integrity: sha512-80zvrgG7ZRXD+tD0IyLvrnN9n+veSxadMRsMaC9wKKP3iUbtC7rGM8+dVuCmOb0Rrwwv8ESW4awnUZh9Hbp1fA==}
-    engines: {node: '>= 22.12.0'}
-    hasBin: true
 
   electron@43.8.7:
     resolution: {integrity: sha512-F3Z7xEYlS62Re9Y2WCRhB8jFIkDwpUO7wjJ85l8NpPEgQ/CEyBvwtYEsNY2lioT7VOWi2vBrnMckCvXBkq+Cnw==}
@@ -12678,14 +12673,6 @@ snapshots:
       zrender: 6.1.0
 
   ee-first@1.1.1: {}
-
-  electron@43.2.0:
-    dependencies:
-      '@electron-internal/extract-zip': 1.0.4
-      '@electron/get': 5.0.0
-      '@types/node': 24.13.3
-    transitivePeerDependencies:
-      - supports-color
 
   electron@43.8.7:
     dependencies:
