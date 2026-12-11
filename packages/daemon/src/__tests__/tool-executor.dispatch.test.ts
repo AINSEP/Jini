@@ -118,7 +118,11 @@ describe('ToolExecutor.execute — confirmation gate', () => {
       return 'confirm';
     });
     const executor = createToolExecutor({ registry }, { delegate: { onConfirm: shown } });
-    expect(structuredClone(registry.list({}))).toEqual([registered.descriptor]);
+    expect(structuredClone(registry.list({}))).toEqual([{
+      ...registered.descriptor,
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      inputExample: {},
+    }]);
     await expect(executor.execute({ principal, run, toolId: 't', input: original })).resolves.toMatchObject({
       status: 'completed', output: { target: { id: 'draft' }, title: 'Untrusted wording' },
     });
