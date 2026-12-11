@@ -11,7 +11,7 @@ import { createToolExecutor } from '../tool-executor.js';
 
 /**
  * Characterization (S15 step 0a). Progress frames from the MCP host to the CLI are a transport
- * keepalive; they never reach this executor. These tests pin the 120 s human-approval window so
+ * keepalive; they never reach this executor. These tests pin the 30 min human-approval window so
  * that a later change to the transport cannot silently move it: an expired card stays expired and
  * a late answer has zero effects.
  */
@@ -56,29 +56,29 @@ function approvalTool({ confirmer, timeoutMs }: { confirmer: ReturnType<typeof c
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
-describe('S15 0a: the human-approval window is pinned at 120 000 ms', () => {
+describe('S15 0a: the human-approval window is pinned at 1 800 000 ms', () => {
   it('uses the shared constant', () => {
-    expect(APPROVAL_WAIT_TIMEOUT_MS).toBe(120_000);
+    expect(APPROVAL_WAIT_TIMEOUT_MS).toBe(1_800_000);
   });
 
-  it('1. a pending approval nobody answers ends at 120 000 ms as timed-out with zero effects', async () => {
+  it('1. a pending approval nobody answers ends at 1 800 000 ms as timed-out with zero effects', async () => {
     const confirmer = createFakeConfirmer();
     const { registry, effects } = approvalTool({ confirmer });
     let settled = false;
     const pending = createToolExecutor({ registry }).execute({ principal, run, toolId: 'page.publish', input: {} }).then(result => { settled = true; return result; });
-    await vi.advanceTimersByTimeAsync(119_999);
+    await vi.advanceTimersByTimeAsync(1_799_999);
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(await pending).toMatchObject({ status: 'timed-out' });
     expect(effects).toEqual([]);
   });
 
-  it('2. a confirmation delivered at 120 001 ms has zero effects and produces no second result', async () => {
+  it('2. a confirmation delivered at 1 800 001 ms has zero effects and produces no second result', async () => {
     const confirmer = createFakeConfirmer();
     const { registry, effects } = approvalTool({ confirmer });
     const executor = createToolExecutor({ registry });
     const pending = executor.execute({ principal, run, toolId: 'page.publish', input: {} });
-    await vi.advanceTimersByTimeAsync(120_000);
+    await vi.advanceTimersByTimeAsync(1_800_000);
     const result = await pending;
     const record = executor.getAuditRecord({ executionId: result.executionId });
     const eventsAtExpiry = record?.events.length;
@@ -103,11 +103,11 @@ describe('S15 0a: the human-approval window is pinned at 120 000 ms', () => {
     expect(effects).toEqual([]);
   });
 
-  it('control: an answer before 120 000 ms runs the effect once', async () => {
+  it('control: an answer before 1 800 000 ms runs the effect once', async () => {
     const confirmer = createFakeConfirmer();
     const { registry, effects } = approvalTool({ confirmer });
     const pending = createToolExecutor({ registry }).execute({ principal, run, toolId: 'page.publish', input: {} });
-    await vi.advanceTimersByTimeAsync(119_000);
+    await vi.advanceTimersByTimeAsync(1_799_000);
     confirmer.answer({ answer: 'confirmed' });
     expect(await pending).toMatchObject({ status: 'completed', output: 'published' });
     expect(effects).toEqual(['published']);

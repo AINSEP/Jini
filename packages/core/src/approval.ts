@@ -12,7 +12,7 @@ export interface ApprovalSchedulerPort {
 }
 
 /** Maximum human approval wait for one invocation, independent of execution time. */
-export const APPROVAL_WAIT_TIMEOUT_MS = 120_000;
+export const APPROVAL_WAIT_TIMEOUT_MS = 1_800_000;
 
 /** An exact access change. The host rechecks this revision and authority before applying it. */
 export interface AccessApprovalResource {
