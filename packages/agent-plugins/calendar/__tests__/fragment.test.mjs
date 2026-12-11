@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { JSDOM } from 'jsdom';
+import { renderCalendarFragment } from '../ui/fragment.mjs';
+import { visibleRange } from '../ui/pickers.mjs';
+
+const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
+const today = '2026-03-08';
+const timeZone = 'America/Los_Angeles';
+
+test('route names the text assets required by its inert, namespaced mount', async () => {
+  const manifest = JSON.parse(await read('plugin.json'));
+  const route = Object.values(manifest.extensions).find((ext) => ext.calendar).calendar;
+  assert.equal(route.html, 'ui/calendar.html');
+  const html = await read(route.html);
+  assert.doesNotMatch(
+    html,
+    /<(script|style|iframe|object|embed|link|meta)|\son\w+\s*=|javascript:|\sstyle=/i
+  );
+  const root = JSDOM.fragment(html).querySelector('.jini-calendar');
+  assert.deepEqual(root.dataset.assets.split(' '), route.assets);
+  assert.ok(route.assets.includes('ui/calendar.css'));
+  assert.ok(route.assets.includes('ui/calendar.mjs'));
+  for (const asset of route.assets) {
+    const source = await read(asset);
+    assert.doesNotMatch(source, /\0|\uFFFD/);
+    if (asset.endsWith('.css')) {
+      assert.doesNotMatch(source, /--(?!jini-)/);
+      assert.doesNotMatch(source, /--(?!jini-calendar-)[\w-]+\s*:/);
+    } else {
+      assert.doesNotMatch(source, /\son\w+\s*=/i);
+      for (const [, file] of source.matchAll(/from '\.\/(.+?)'/g)) {
+        assert.ok(route.assets.includes('ui/' + file));
+      }
+    }
+  }
+});
+
+test('nonempty fragment escapes all event fields and marks the selected event', () => {
+  const hostile = '"><img onerror=alert(1)></textarea><script>alert(1)</script>';
+  const event = {
+    id: 'a',
+    title: hostile,
+    location: hostile,
+    notes: hostile,
+    start: today,
+    end: '2026-03-09',
+    allDay: true,
+  };
+  for (const mode of ['details', 'edit']) {
+    const html = renderCalendarFragment({ today, timeZone, events: [event], selected: 'a', mode });
+    assert.doesNotMatch(html, /<(script|style|img)|\son\w+\s*=|javascript:|\sstyle=/i);
+    const fragment = JSDOM.fragment(html);
+    assert.equal(fragment.querySelector('[aria-pressed="true"]').textContent.trim(), 'All day ' + hostile);
+    assert.equal(fragment.querySelectorAll('.jini-calendar__event').length, 1);
+    if (mode === 'edit') {
+      for (const field of ['title', 'location', 'notes']) {
+        assert.equal(fragment.querySelector(`[name="${field}"]`).value, hostile);
+      }
+    } else {
+      for (const selector of ['h3', 'strong', '.jini-calendar__notes']) {
+        assert.equal(fragment.querySelector('aside ' + selector).textContent, hostile);
+      }
+    }
+    assert.equal(fragment.querySelector('[id]'), null);
+    for (const element of fragment.querySelectorAll('[class]')) {
+      for (const name of element.classList) assert.match(name, /^jini-calendar__/);
+    }
+  }
+});
+
+test('empty week contains a single today marker and seven local days', () => {
+  const fragment = JSDOM.fragment(renderCalendarFragment({ today, timeZone, view: 'week' }));
+  assert.equal(fragment.querySelectorAll('[data-view="week"] [data-day]').length, 7);
+  const marked = fragment.querySelectorAll('[data-today="true"]');
+  assert.equal(marked.length, 1);
+  assert.equal(marked[0].dataset.day, today);
+  assert.equal(fragment.querySelector('[role="status"]').textContent, 'No events in this range.');
+});
+
+test('day boundaries follow clock changes, and a month grid includes full weeks', () => {
+  for (const [date, hours] of [
+    [today, 23],
+    ['2026-11-01', 25],
+  ]) {
+    const { range } = visibleRange({ date, timeZone, view: 'day' });
+    assert.equal(Date.parse(range.end) - Date.parse(range.start), hours * 3_600_000);
+    assert.equal(range.timeZone, timeZone);
+  }
+  const { days } = visibleRange({ date: today, timeZone, view: 'month' });
+  assert.equal(days[0], '2026-02-23');
+  assert.equal(days.at(-1), '2026-04-05');
+});
+
+import { readAgentPluginHtmlFragment, readAgentPluginAsset } from '@jini-ai/agent-plugins/html-fragment';
+import { installedCalendar } from './calendar-harness.mjs';
+
+test('trusted lifecycle verdict serves only declared script and CSS URLs', async (t) => {
+  const { lifecycle, workspaceId } = await installedCalendar(t);
+  const query = { workspaceId, filename: 'plugin.json', contribution: 'pages', requireActive: true };
+  const [{ trusted: plugin }] = await lifecycle.findTrustedPluginPackages(query);
+  const entryPath = 'ui/calendar.html';
+  const { html, assets } = await readAgentPluginHtmlFragment({ plugin, entryPath });
+  assert.equal(html, await read(entryPath));
+  assert.equal(assets.length, 7);
+  for (const assetPath of assets) {
+    const { body, contentType, headers } = await readAgentPluginAsset({ plugin, assetPath });
+    assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+    assert.equal(headers['Cache-Control'], 'no-store');
+    assert.equal(
+      contentType,
+      assetPath.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8'
+    );
+    const text = new TextDecoder().decode(body);
+    assert.ok(text.length);
+    assert.doesNotMatch(text, /from ['"][^'"]*\.mjs/);
+  }
+  for (const assetPath of ['ui/calendar.mjs', '../secret.js', 'lib/store.js', 'plugin.json']) {
+    await assert.rejects(readAgentPluginAsset({ plugin, assetPath }), { message: 'Plugin page refused' });
+  }
+  const [{ trusted: dataOnly }] = await lifecycle.findTrustedPluginPackages({
+    ...query,
+    requireActive: false,
+  });
+  await assert.rejects(readAgentPluginHtmlFragment({ plugin: dataOnly, entryPath }));
+  await assert.rejects(readAgentPluginHtmlFragment({ plugin, entryPath, maxBytes: 1 }));
+});
+
+test('inert fragment grammar rejects active markup, escapes, excess bytes and native errors', async () => {
+  const entryPath = 'ui/test.html';
+  const forbidden = ['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'svg'].map(
+    (tag) => '<' + tag + '>'
+  );
+  for (const html of [
+    ...forbidden,
+    '<div onclick="x"></div>',
+    '<div ONERROR=x></div>',
+    '<section style="color:red"></section>',
+    '<div data-x="javascript:alert(1)"></div>',
+    '<div data-assets="../x.js"></div>',
+    '<div data-assets="x.json"></div>',
+    'é'.repeat(131073),
+  ]) {
+    await assert.rejects(
+      readAgentPluginHtmlFragment({ plugin: { readPageText: async () => html }, entryPath }),
+      { message: 'Plugin page refused' }
+    );
+  }
+  const plugin = {
+    async readPageText() {
+      throw new Error('/sensitive/path');
+    },
+  };
+  await assert.rejects(readAgentPluginHtmlFragment({ plugin, entryPath }), {
+    message: 'Plugin page refused',
+  });
+});

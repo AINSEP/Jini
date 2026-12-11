@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
+import { mountCalendar } from '../ui/calendar.mjs';
+
+const html = await readFile(new URL('../ui/calendar.html', import.meta.url), 'utf8');
+const item = {
+  id: 'event', title: '<button data-action="delete">Hello</button>',
+  start: '2026-03-03T09:00:00Z', end: '2026-03-03T10:00:00Z', allDay: false, etag: '42',
+};
+
+async function mount(t, reply = () => ({ events: [item] })) {
+  const { window } = new JSDOM(html);
+  const root = window.document.querySelector('.jini-calendar');
+  Object.assign(root.dataset, { today: '2026-03-03', view: 'week' });
+  const calls = [];
+  const app = mountCalendar({
+    root,
+    invoke(name, input) {
+      calls.push({ name, input });
+      return reply(name, input);
+    },
+  }, { timeZone: 'UTC' });
+  t.after(() => { app.destroy(); window.close(); });
+  await app.ready;
+  const find = (selector) => root.querySelector(selector);
+  const action = (key) => find(`[data-action="${key}"]`);
+  const fire = (target, type) => target.dispatchEvent(new window.Event(type, { bubbles: true, cancelable: true }));
+  return { app, root, window, calls, find, action, fire };
+}
+
+test('delegated clicks and keyboard commands navigate once each, unknown actions are inert', async (t) => {
+  const { app, calls, window, action } = await mount(t);
+  assert.equal(calls.length, 1);
+  action('prev').click();
+  await setImmediate();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].input.range.start, '2026-02-23T00:00:00.000Z');
+  action('next').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await setImmediate();
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls[2], calls[0]);
+  action('today').dataset.action = 'constructor';
+  action('constructor').click();
+  app.destroy();
+  action('next').click();
+  assert.equal(calls.length, 3);
+});
+
+test('drag cancellation leaves position unchanged and a drop updates by etag', async (t) => {
+  const { action, find, calls, fire } = await mount(t);
+  const entry = action('select');
+  const destination = find('[data-day="2026-03-04"]');
+  fire(entry, 'dragstart');
+  fire(entry, 'dragend');
+  fire(destination, 'drop');
+  assert.equal(calls.length, 1);
+  assert.equal(entry.closest('[data-day]').dataset.day, '2026-03-03');
+  fire(entry, 'dragstart');
+  fire(destination, 'drop');
+  assert.deepEqual(calls[1], {
+    name: 'calendar_update_event',
+    input: { eventId: 'event', etag: '42', start: '2026-03-04T09:00:00', timeZone: 'UTC' },
+  });
+});
+
+test('invalid resize is refused and valid resize updates the end only', async (t) => {
+  const { find, calls, fire } = await mount(t);
+  fire(find('[data-resize]'), 'dragstart');
+  fire(find('[data-day="2026-03-02"]'), 'drop');
+  assert.equal(calls.length, 1);
+  assert.equal(find('[role="status"]').textContent, 'Choose an end after the start.');
+  fire(find('[data-resize]'), 'dragstart');
+  fire(find('[data-day="2026-03-04"]'), 'drop');
+  assert.deepEqual(calls[1].input, { eventId: 'event', etag: '42', end: '2026-03-04T10:00:00', timeZone: 'UTC' });
+});
+
+test('the editor defaults to one hour, rejects bad spans, and saves exclusive all-day ends', async (t) => {
+  const { find, calls, fire } = await mount(t);
+  find('[data-date="2026-03-04"]').click();
+  const form = find('form');
+  const { title, start, end, allDay } = form.elements;
+  title.value = ' Planning ';
+  assert.equal(start.value, '2026-03-04T09:00');
+  assert.equal(end.value, '2026-03-04T10:00');
+  for (const value of [start.value, '2026-03-03T10:00']) {
+    end.value = value;
+    fire(form, 'submit');
+    assert.equal(calls.length, 1);
+  }
+  allDay.click();
+  assert.equal(start.value, '2026-03-04');
+  assert.equal(end.value, '2026-03-05');
+  fire(form, 'submit');
+  assert.deepEqual(calls[1], {
+    name: 'calendar_create_event',
+    input: { title: 'Planning', start: '2026-03-04', end: '2026-03-05', allDay: true, timeZone: 'UTC', location: '', notes: '' },
+  });
+});
+
+test('server text is inert and a stale edit leaves the draft intact', async (t) => {
+  const { action, calls, find, fire } = await mount(t, (name) =>
+    name === 'calendar_list_events' ? { events: [item] } : { error: 'CHANGED' });
+  assert.equal(action('delete'), null);
+  action('select').click();
+  assert.equal(find('aside h3').textContent, item.title);
+  action('edit').click();
+  const form = find('form');
+  form.elements.title.value = 'Changed title';
+  fire(form, 'submit');
+  await setImmediate();
+  assert.deepEqual(calls[1].input, {
+    title: 'Changed title', eventId: 'event', etag: '42', allDay: false, notes: '', location: '',
+  });
+  assert.match(find('[role="status"]').textContent, /event changed/i);
+  assert.equal(find('form').elements.title.value, 'Changed title');
+});
+
+test('delete needs an explicit confirmation and carries the selection revision', async (t) => {
+  const { calls, action } = await mount(t);
+  action('select').click();
+  action('delete').click();
+  assert.equal(calls.length, 1);
+  action('confirm-delete').click();
+  assert.deepEqual(calls[1], { name: 'calendar_delete_event', input: { eventId: item.id, etag: item.etag } });
+});
+
+test('slower range responses cannot replace the newest result', async (t) => {
+  const earlier = Promise.withResolvers();
+  const { action, find } = await mount(t, (_, { range }) =>
+    range.start.startsWith('2026-02') ? earlier.promise : { events: [item] });
+  action('prev').click();
+  action('next').click();
+  await setImmediate();
+  earlier.resolve({ events: [] });
+  await setImmediate();
+  assert.ok(find('[data-action="select"]').textContent.includes(item.title));
+});
+
+test('a real workspace round trip creates an event and selects its localized card', async (t) => {
+  const { createCalendarStore } = await import('../lib/store.mjs');
+  const list = await import('../tools/list-events.mjs');
+  const create = await import('../tools/create-event.mjs');
+  const store = createCalendarStore({ newId: () => 'created' });
+  const tools = new Map([
+    ['calendar_list_events', list.default.withWorkspace({ store })],
+    ['calendar_create_event', create.default.withWorkspace({ store })],
+  ]);
+  const { root, action, fire, find } = await mount(t, (name, input) => tools.get(name).invoke({ input }));
+  action('new').click();
+  find('form').elements.title.value = 'Weekly planning';
+  fire(find('form'), 'submit');
+  await setImmediate();
+  assert.equal(root.dataset.selected, 'created');
+  assert.equal(find('aside h3').textContent, 'Weekly planning');
+  assert.equal(find('[aria-pressed="true"]').closest('[data-day]').dataset.day, '2026-03-03');
+  assert.equal((await store.get({ id: 'created' })).start, '2026-03-03T09:00:00.000Z');
+});

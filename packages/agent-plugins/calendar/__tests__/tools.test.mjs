@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Validator } from '@cfworker/json-schema';
+import {
+  defineAgentPluginToolContribution,
+  parseAgentPluginToolsFile,
+} from '@jini-ai/agent-plugins/lifecycle/tools';
+import { readFile } from 'node:fs/promises';
+import { installedCalendar, workspace, range, zone } from './calendar-harness.mjs';
+import {
+  createAgentPluginToolProjection,
+  createIssuedTokenMemories,
+} from '@jini-ai/agent-plugins/lifecycle/tools';
+import { createCommandValidation } from '@jini-ai/core/tool-command-validation';
+import {
+  buildPluginContributionToolRegistrations,
+  createPluginContributionRegistry,
+  pluginToolIdFor,
+} from '@jini-ai/plugins/host';
+
+const declaration = JSON.parse(await readFile(new URL('../jini-agent-tools.json', import.meta.url), 'utf8'));
+const modules = new Map();
+for (const { name, module } of declaration.tools) modules.set(name, (await import('../' + module)).default);
+function bind(context = workspace()) {
+  return (name, input = {}) =>
+    modules
+      .get('calendar_' + name)
+      .withWorkspace(context)
+      .invoke({ input });
+}
+
+test('the real parser, schema validator and executable loader accept all five declarations', async (t) => {
+  const parsed = parseAgentPluginToolsFile({ raw: JSON.stringify(declaration) });
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(
+    parsed.descriptors.map((d) => d.effect),
+    ['read', 'read', 'write', 'write', 'destructive']
+  );
+  for (const { inputSchema: schema } of parsed.descriptors) {
+    assert.equal(schema.examples.length, 1);
+    assert.equal(new Validator(schema, '2020-12').validate(schema.examples[0]).valid, true);
+  }
+  const { lifecycle, workspaceId } = await installedCalendar(t);
+  const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
+  const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
+  assert.deepEqual(refusals, []);
+  assert.equal(items.length, 5);
+  const context = workspace();
+  for (const { module, descriptor } of items) {
+    const input = descriptor.inputSchema.examples[0];
+    if (descriptor.effect !== 'read') assert.equal(module.describeAffectedResources({ input }).length, 1);
+    const result = await module.withWorkspace(context).invoke({ input });
+    if (['calendar_update_event', 'calendar_delete_event'].includes(descriptor.name))
+      assert.equal(result.error, 'NOT_FOUND');
+    if (descriptor.effect === 'write' && descriptor.name === 'calendar_create_event')
+      assert.equal(result.event.title, input.title);
+  }
+});
+
+test('workspace today, list filter, moves, switches, etag conflicts and deletion', async () => {
+  const call = bind();
+  const { event } = await call('create_event', {
+    title: 'Review',
+    start: '2026-03-08T09:30',
+    location: 'Room A',
+  });
+  assert.equal(event.end, '2026-03-08T17:30:00.000Z');
+  assert.equal(event.timeZone, zone);
+  const day = await call('create_event', { title: 'Off', start: '2026-03-09' });
+  assert.equal(day.event.end, '2026-03-10');
+  assert.deepEqual((await call('list_events')).events, [event]);
+  assert.deepEqual((await bind()('list_events')).events, []);
+  assert.deepEqual((await call('list_events', { query: 'ROOM', limit: 1 })).events, [event]);
+  assert.deepEqual((await call('list_events', { query: 'unknown' })).events, []);
+  assert.equal(
+    (await call('list_events', { range: { ...range, end: '2026-04-28T08:00Z' } })).error,
+    'INVALID_RANGE'
+  );
+  const ref = { eventId: event.id, etag: event.etag };
+  const moved = await call('update_event', { ...ref, start: '2026-03-09T10:00' });
+  assert.equal(moved.event.end, '2026-03-09T18:00:00.000Z');
+  assert.equal((await call('update_event', { ...ref, title: 'stale' })).error, 'CHANGED');
+  const changed = await call('update_event', {
+    ...ref,
+    etag: moved.event.etag,
+    start: '2026-03-09',
+    end: '2026-03-10',
+    allDay: true,
+  });
+  assert.equal(changed.event.allDay, true);
+  assert.equal((await call('delete_event', { eventId: event.id })).error, 'INVALID_INPUT');
+  assert.deepEqual(await call('delete_event', { ...ref, etag: changed.event.etag }), { deleted: true });
+  assert.equal((await call('get_event', { eventId: event.id })).error, 'NOT_FOUND');
+});
+
+test('lookup uses original start and removal of recurrence leaves a single master', async () => {
+  const call = bind();
+  const recurrence = { timing: { kind: 'daily', time: '09:00' }, timeZone: zone };
+  const { event } = await call('create_event', { title: 'Daily', start: '2026-03-01T09:00', recurrence });
+  const eventId = event.id;
+  const occurrenceStart = '2026-03-08T16:00:00.000Z';
+  assert.equal((await call('get_event', { eventId, occurrenceStart })).event.originalStart, occurrenceStart);
+  assert.equal((await call('list_events')).events.length, 1);
+  assert.equal(
+    (await call('update_event', { eventId, etag: event.etag, recurrence: null })).event.recurrence,
+    undefined
+  );
+  assert.deepEqual((await call('list_events')).events, []);
+});
+
+test('native failures are withheld and no unbound tool can access another workspace', async () => {
+  const store = {
+    get() {
+      throw new Error('SQLITE_ERROR /private/file token');
+    },
+  };
+  const input = { eventId: '1' };
+  assert.deepEqual(await bind({ store })('get_event', input), { error: 'CALENDAR_UNAVAILABLE' });
+  assert.deepEqual(await modules.get('calendar_get_event').invoke({ input }), {
+    error: 'CALENDAR_UNAVAILABLE',
+  });
+});
+
+test('each projected calendar command preserves its validated example separately', async (t) => {
+  const { lifecycle, workspaceId } = await installedCalendar(t);
+  const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
+  const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
+  const context = workspace();
+  const loaded = items.map((item) => ({ ...item, module: item.module.withWorkspace(context) }));
+  const contributions = createPluginContributionRegistry({});
+  const projection = createAgentPluginToolProjection({
+    registry: contributions,
+    toolIdFor: pluginToolIdFor,
+    issuedTokens: createIssuedTokenMemories(),
+    capabilities: () => assert.fail('registration must not invoke tools'),
+  });
+  assert.deepEqual(projection.sync({ loaded, refusals }).refusals, []);
+  const registrations = buildPluginContributionToolRegistrations({
+    contributions,
+    metadata: {},
+    isEnabled: async () => true,
+    resolveAuth: async () => null,
+  });
+  assert.equal(registrations.length, 5);
+  const { compileCommandValidator } = createCommandValidation(
+    (schema) => new Validator(schema, '2020-12', false)
+  );
+  for (const { name, inputSchema } of declaration.tools) {
+    const id = pluginToolIdFor({ pluginId: 'calendar', name });
+    const { descriptor } = registrations.find((tool) => tool.descriptor.id === id);
+    const { examples, ...schema } = inputSchema;
+    assert.deepEqual(descriptor.inputSchema, schema);
+    assert.deepEqual(descriptor.inputExample, examples[0]);
+    assert.deepEqual(compileCommandValidator(descriptor).validate(examples[0]), []);
+  }
+});

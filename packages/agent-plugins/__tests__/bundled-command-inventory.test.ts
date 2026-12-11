@@ -15,5 +15,6 @@ it('accounts for every shipped executable tool manifest in the bundled command c
   }
   // google-workspace/__tests__/command-examples.test.mjs loads this manifest's real modules and
   // checks every projected registry descriptor. Changes to the inventory must add coverage there too.
-  expect(manifests.sort()).toEqual(['google-workspace/jini-agent-tools.json']);
+  // Calendar's installed modules and projected examples are covered by calendar/__tests__/tools.test.mjs.
+  expect(manifests.sort()).toEqual(['calendar/jini-agent-tools.json', 'google-workspace/jini-agent-tools.json']);
 });
