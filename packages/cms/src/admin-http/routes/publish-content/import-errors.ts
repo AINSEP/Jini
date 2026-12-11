@@ -12,8 +12,9 @@ export interface ImportErrorResponse {
 
 /**
  * The host's own classes behind the import refusals, injected because the gateway and plugin host are not the engine's.
- * `isStalePlan` is a plain boolean: a type predicate cannot name a destructured member, so the stale arm reads the
- * message only when the confirmed error is an `Error`.
+ * `isStalePlan` is a plain boolean: a type predicate cannot name a destructured member, so the stale arm used to read the
+ * message only when the confirmed error was an `Error`. The reporter accepted the original type. The reply used fixed copy.
+ * With caller-safe messages restored, the stale arm again checks for an `Error` before reading its message.
  */
 export interface ImportErrorHost {
   readForbiddenReason: (required: { error: unknown }) => { message: string; reasonCode: string } | undefined;
@@ -28,6 +29,8 @@ const typedMessage = ({ error }: { error: unknown }): string => (error instanceo
 /**
  * The typed arms of an import route's error mapping; `undefined` for anything the host would answer as the redacted 500.
  * A recognised error keeps its own message and records nothing; unknown failures never render exception text (it can quote a path, SQL or a credential).
+ * As before, this returns the typed message of a host-confirmed error; an unconfirmed value never renders.
+ * The typed recovery cases still use a fixed status and code. The private details belong to the incident for unknown failures.
  * @complexity O(1).
  */
 export function knownImportErrorResponse({ err, host }: { err: unknown; host: ImportErrorHost }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): ImportErrorResponse | undefined {

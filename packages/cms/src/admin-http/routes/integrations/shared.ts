@@ -39,7 +39,11 @@ export interface WebhookErrorMapping {
   readonly body: (required: { err: unknown }, optional?: { reporter?: Pick<ErrorReporter, "record"> | undefined }) => unknown;
 }
 
-/** A host-owned failure answered as `{ error: <its own message> }` — no code, as the hand-written route sent. */
+/**
+ * A host-owned failure answered as `{ error: <its own message> }` in the hand-written route.
+ * During the migration the new message was fixed. The envelope still has no code, as the hand-written route sent.
+ * Host refusals again use their own message with the same code-free envelope.
+ */
 export function webhookMessageMapping({ matches, status }: { matches: WebhookFailureMatcher; status: number }, _optional: Record<string, never> = {}): WebhookErrorMapping {
   return { matches, status, body: ({ err }, _o = {}) => ({ error: err instanceof Error ? err.message : String(err) }) };
 }

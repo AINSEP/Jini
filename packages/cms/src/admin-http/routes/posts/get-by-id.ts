@@ -28,7 +28,8 @@ export const postGetRoute = defineJsonRoute<{ idOrSlug: string }, { post: object
       const { post, everPublished } = await deps.readPost({ workspaceId: deps.workspaceId, idOrSlug: input.idOrSlug });
       return ok({ value: { post: { ...post, everPublished } } });
     } catch (err) {
-      // No code: the legacy shape this route has always answered. The copy is the host's outward wording of the not-found error.
+      // No code: the legacy shape this route has always answered. The copy is the host's outward wording of the not-found error
+      // on older hosts. This route briefly supplied fixed copy and a reference before restoring the host's wording.
       if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: err instanceof Error ? deps.outwardErrorMessage({ error: err }) : String(err) });
       throw err;
     }

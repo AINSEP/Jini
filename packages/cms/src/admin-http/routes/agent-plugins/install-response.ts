@@ -47,7 +47,12 @@ const INSTALL_ERROR_FALLBACK_MESSAGE = "This .zip contains files or links that p
 /** Every other install refusal is the file's fault (400). */
 const INSTALL_ERROR_STATUSES: Readonly<Partial<Record<string, number>>> = { ARCHIVE_TOO_LARGE: 413, PUBLISH_FAILED: 500 };
 
-/** Upload refusals with their own text; any other upload code answers with the refusal's own caller-safe message. */
+/**
+ * The old route used upload refusals with their own text; any other upload code answered with its
+ * own message only under that legacy policy. These responses used fixed copy in the interim.
+ * Upload refusals with their own text are listed below. Any other upload code answers with the
+ * refusal's own caller-safe message.
+ */
 const UPLOAD_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   PLUGIN_ID_TAKEN: "This plugin ID is already installed. Choose Replace existing version to upgrade it.",
   ARCHIVE_UNREADABLE: "This file is not a readable .zip.",
@@ -89,6 +94,10 @@ function installErrorRefusal({ code }: InstallHostErrorClass): InstallRefusal {
  * with the lifecycle owner's code and its own plain message, which never carries a host path.
  * The activation-record faults may name host paths, so they alone answer with fixed copy and an
  * incident reference; the lifecycle, upload and install refusals are caller-safe and record nothing.
+ *
+ * Previously conflicts answered with the lifecycle owner's code and fixed recovery copy. Host paths
+ * go to the incident reporter. The activation-record faults may name host paths, so their cause
+ * used to go only to the operator `warning`, never into `body`. Both now use the same fixed copy.
  * @complexity O(1).
  */
 export function knownInstallRefusal(
