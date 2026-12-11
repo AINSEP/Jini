@@ -15,6 +15,7 @@ export interface PreparedConsentHtml {
   hasHeldItems: boolean;
 }
 
+const LEGACY_CATEGORY = 'data-consent-category';
 const SCRIPT_TYPES = new Set(['', 'module', 'text/javascript', 'application/javascript', 'application/ecmascript', 'text/ecmascript',
   'application/x-javascript', 'application/x-ecmascript', 'text/javascript1.0', 'text/javascript1.1',
   'text/javascript1.2', 'text/javascript1.3', 'text/javascript1.4', 'text/javascript1.5',
@@ -41,10 +42,14 @@ function inlineHosts(text: string): string[] {
 function scriptHosts({ node, attrs, source }: { node: Element; attrs: Map<string, string>; source: string }): string[] {
   if (node.tagName !== 'script') return [];
   const type = (attrs.get('type') ?? '').trim().toLowerCase();
-  const legacy = type === 'text/plain' && attrs.has('data-consent-category');
+  const legacy = type === 'text/plain' && attrs.has(LEGACY_CATEGORY);
   if (!legacy && !SCRIPT_TYPES.has(type)) return [];
   const src = legacy ? attrs.get('data-src') : attrs.get('src') ?? attrs.get('href');
   if (src !== undefined) return [consentSourceHost({ src })].filter((host): host is string => host !== undefined);
+  return inlineScriptHosts(node, source);
+}
+
+function inlineScriptHosts(node: Element, source: string): string[] {
   const location = node.sourceCodeLocation;
   return location?.startTag ? inlineHosts(source.slice(location.startTag.endOffset, location.endTag?.startOffset ?? location.endOffset)) : [];
 }
@@ -61,7 +66,7 @@ function scriptEdit({ node, trackers, html }: { node: Element; trackers: readonl
   if (trackers.some(tracker => tracker.decision === 'remove')) return { start, end, replacement: '' };
   const ask = trackers.filter(tracker => tracker.decision === 'ask');
   if (!ask.length) return undefined;
-  const legacyCategory = node.attrs.find(attr => attr.name === 'data-consent-category')?.value;
+  const legacyCategory = node.attrs.find(attr => attr.name === LEGACY_CATEGORY)?.value;
   const categories = [...new Set([...ask.map(tracker => tracker.category), ...OPTIONAL.filter(category => category === legacyCategory)])];
   const template = heldScriptMarkup({ script: html.slice(start, end), categories });
   // The SVG description is an HTML integration point, so its template is inert even inside SVG.
@@ -70,13 +75,16 @@ function scriptEdit({ node, trackers, html }: { node: Element; trackers: readonl
 
 function videoEdit({ node, attrs }: { node: Element; attrs: Map<string, string> }): Edit | undefined {
   if (node.tagName !== 'iframe') return undefined;
-  const src = attrs.get('src');
+  // Lazy video markup needs the same managed activation path as an eager iframe.
+  const src = attrs.get('src') || (!attrs.has('data-jini-consent') && attrs.get('data-src'));
   const start = node.sourceCodeLocation?.startTag;
   if (!src || !start || !isVideoEmbed(src)) return undefined;
-  const retained = node.attrs.filter(attr => !['src', 'srcdoc', 'data-src', 'data-jini-consent', 'data-consent-category'].includes(attr.name));
+  const retained = node.attrs.filter(attr => !['src', 'srcdoc', 'data-src', 'data-jini-consent', LEGACY_CATEGORY].includes(attr.name));
   const attributes = retained.map(({ name, value }) => ` ${name}="${escapeHtml({ text: value })}"`).join('');
+  const legacy = attrs.get(LEGACY_CATEGORY);
+  const categories = ['functional', ...OPTIONAL.filter(category => category !== 'functional' && category === legacy)];
   return { start: start.startOffset, end: start.endOffset,
-    replacement: `<iframe${attributes} data-src="${escapeHtml({ text: src })}" data-jini-consent='["functional"]'>` };
+    replacement: `<iframe${attributes} data-src="${escapeHtml({ text: src })}" data-jini-consent='${JSON.stringify(categories)}'>` };
 }
 
 function isVideoEmbed(src: string): boolean {
@@ -88,7 +96,7 @@ function alreadyHeld({ node, attrs }: { node: Element; attrs: Map<string, string
   if (node.tagName === 'form') return true;
   if (node.tagName === 'iframe') return attrs.has('data-src') && attrs.has('data-jini-consent');
   if (node.tagName === 'template') return attrs.has('data-jini-held-script') || attrs.has('data-jini-consent-resource');
-  return node.tagName === 'script' && attrs.get('type') === 'text/plain' && OPTIONAL.some(category => category === attrs.get('data-consent-category'));
+  return node.tagName === 'script' && attrs.get('type') === 'text/plain' && OPTIONAL.some(category => category === attrs.get(LEGACY_CATEGORY));
 }
 
 function attributes(node: Element): Map<string, string> {
@@ -106,7 +114,8 @@ function heldScript(node: Element): Element | undefined {
   if (node.tagName !== 'template' || !('content' in node)) return undefined;
   const children = (node as DefaultTreeAdapterMap['template']).content.childNodes;
   const child = children[0];
-  return children.length === 1 && child && 'tagName' in child && child.tagName === 'script' ? child : undefined;
+  if (children.length !== 1 || !child || !('tagName' in child)) return undefined;
+  return child.tagName === 'script' ? child : undefined;
 }
 
 /** A cached template may predate the owner's choice. Reuse source offsets to preserve every byte. */
@@ -148,6 +157,16 @@ function* authoredElements(html: string): Generator<Element> {
   }
 }
 
+function prepareElement({ node, html, trackerPolicy }: {
+  node: Element; html: string; trackerPolicy: TrackerHostPolicy | undefined;
+}) {
+  const attrs = attributes(node);
+  const original = attrs.has('data-jini-held-script') ? heldScript(node) : undefined;
+  const matches = scriptFindings({ node: original ?? node, attrs: original ? attributes(original) : attrs, html, trackerPolicy });
+  const edit = original ? refreshHold({ node, original, matches, html }) : scriptTransform({ node, attrs, matches, html });
+  return { matches, edit, held: edit?.held ?? alreadyHeld({ node, attrs }) };
+}
+
 /** Prepare authored markup before serving it. Only known tracker elements and managed video tags
  * change delivery. @complexity O(HTML bytes + edits × log edits). */
 export function prepareConsentHtml({ html, trackerPolicy, scripts }: {
@@ -157,15 +176,12 @@ export function prepareConsentHtml({ html, trackerPolicy, scripts }: {
   const trackers = new Map<string, TrackerFinding>();
   let hasHeldItems = false;
   for (const node of authoredElements(html)) {
-    const attrs = attributes(node);
-    const original = attrs.has('data-jini-held-script') ? heldScript(node) : undefined;
-    const matches = scriptFindings({ node: original ?? node, attrs: original ? attributes(original) : attrs, html, trackerPolicy });
+    const { matches, edit, held } = prepareElement({ node, html, trackerPolicy });
     matches.forEach(tracker => trackers.set(tracker.host, tracker));
-    const edit = original ? refreshHold({ node, original, matches, html }) : scriptTransform({ node, attrs, matches, html });
     // Inventory includes removed elements for review. Only surviving holds can pause tracking.
     if (onHeldAuthoredTracker && edit?.replacement !== '') matches.filter(match => match.decision === 'ask').forEach(onHeldAuthoredTracker);
     if (edit) edits.push(edit);
-    hasHeldItems ||= edit?.held ?? alreadyHeld({ node, attrs });
+    hasHeldItems ||= held;
   }
   const heldDeclarations = addDeclaredEvidence({ scripts, trackerPolicy, trackers });
   return { html: applyEdits({ html, edits }), trackers: [...trackers.values()], hasHeldItems: hasHeldItems || heldDeclarations };

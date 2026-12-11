@@ -144,3 +144,22 @@ it('mounts through four bound ports with separate receipt and collector limits',
   expect(registration.mountReadiness).toHaveBeenCalledOnce();
   expect(registration.mountReadiness).toHaveBeenCalledWith({ handle: expect.any(Function) });
 });
+
+it('holds authored tracking and both eager and lazy video frames through a failed initial policy read', async () => {
+  const f = fixture({});
+  f.deps.policy = async () => { throw new Error('Publication unavailable'); };
+  f.runtime.applySiteCookieConsent({ registration: registration({ app: app({}) }), deps: f.deps, consent: f.deps.cookieConsent });
+  const tag = '<script src="//bat.bing.com/bat.js"></script>';
+  const html = tag + '<iframe src="https://player.vimeo.com/video/42"></iframe>'
+    + '<iframe data-src="//www.youtube.com/embed/abc" data-consent-category="marketing"></iframe>';
+  const input = { deps: f.deps, request: request({}), scripts: [{ src: 'https://bat.bing.com/other.js' }], html };
+  const expected = {
+    head: '', body: '',
+    html: '<template data-jini-held-script="marketing">' + tag + '</template>'
+      + `<iframe data-src="https://player.vimeo.com/video/42" data-jini-consent='["functional"]'></iframe>`
+      + `<iframe data-src="//www.youtube.com/embed/abc" data-jini-consent='["functional","marketing"]'></iframe>`,
+  };
+  expect(await f.runtime.siteConsentDocumentAssets(input)).toEqual(expected);
+  expect(await f.runtime.siteConsentDocumentAssets({ ...input, static: true })).toEqual(expected);
+  expect(f.deps.cookieConsent.embedConsentOff?.()).toBe(false);
+});
