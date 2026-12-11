@@ -25,7 +25,7 @@ export interface TraceTimeline {
   readonly traces: readonly string[];
   readonly run: readonly SqliteTraceRow[];
   readonly events: readonly TraceTimelineEvent[];
-  readonly message?: string;
+  readonly notice?: string;
 }
 
 const SAME_TAGS = 'app = ? AND scenario = ? AND "commit" = ?';
@@ -100,7 +100,7 @@ async function readChain({ db, match, matches }: { db: TraceQuery; match: Sqlite
   const traces = await traceChain({ db, traceId: match.trace_id as string, tags });
   const linked = new Set(traces);
   if (matches.some(row => !linked.has(row.trace_id as string))) {
-    return { traces: [], run: [], events: [], message: 'The run ID matches disconnected traces. Use a trace or incident ID.' };
+    return { traces: [], run: [], events: [], notice: 'The run ID matches disconnected traces. Use a trace or incident ID.' };
   }
   // Bind the id list as one value so long resume chains cannot hit SQLite's placeholder limit.
   const where = `WHERE ${SAME_TAGS} AND trace_id IN (SELECT value FROM json_each(?))`;
@@ -119,13 +119,13 @@ export async function readTraceTimeline({ db, by }: { readonly db: TraceQuery; r
   const matches = await findMatches({ db, by, filter });
   const [match] = matches;
   if (match === undefined) {
-    return { traces: [], run: [], events: [], message: 'No matching incident, run, or trace was found.' };
+    return { traces: [], run: [], events: [], notice: 'No matching incident, run, or trace was found.' };
   }
   if (!matches.every(row => sameScope(row, match))) {
-    return { traces: [], run: [], events: [], message: 'The ID matches multiple tag sets. Narrow the lookup by app, scenario, or commit.' };
+    return { traces: [], run: [], events: [], notice: 'The ID matches multiple tag sets. Narrow the lookup by app, scenario, or commit.' };
   }
   if (match.trace_id === null) {
-    return { traces: [], run: [], events: [asEvent(match, 'error')], message: 'This incident was recorded outside a traced run.' };
+    return { traces: [], run: [], events: [asEvent(match, 'error')], notice: 'This incident was recorded outside a traced run.' };
   }
   return readChain({ db, match, matches });
 }
