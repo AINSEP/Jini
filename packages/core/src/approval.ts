@@ -4,6 +4,7 @@ import type { ToolExecutionContext, ToolExecutionOptions, ToolHandler, ToolRegis
 import { describeErrorForLog } from './model-facing-tool-errors.js';
 import type { IdGenerator } from './primitives/ids.js';
 import { isNonArrayRecord } from './records.js';
+import type { ApprovalPrecondition, ApprovalPreconditionPort } from './approval-precondition.js';
 
 /** Host-supplied timer port so the approval wait never touches ambient timers. */
 export interface ApprovalSchedulerPort {
@@ -378,15 +379,20 @@ export function applyApprovalPolicy<TDescription>(
     askHuman: ApprovalSteps<string, TDescription>['askHuman'];
     notConfirmed: ApprovalSteps<string, TDescription>['notConfirmed'];
   },
-  optional: { remembered?: RememberedApprovalPort; context?: ApprovalContextPort } = {},
+  optional: { remembered?: RememberedApprovalPort; context?: ApprovalContextPort; precondition?: ApprovalPreconditionPort } = {},
 ): ToolRegistration {
-  type PreparedPolicy = { actionClass: string; ask: boolean; snapshot?: unknown };
+  type PreparedPolicy = { actionClass: string; ask: boolean; snapshot?: unknown; precondition?: ApprovalPrecondition | undefined };
+  const preconditionPort = optional.precondition;
   return { ...registration, handler: createApprovalHandler({
     prepare: async ({ ctx }): Promise<PreparedPolicy> => {
       const actionClass = classify({ input: ctx.input });
       const ask = asks({ class: actionClass });
-      if (!ask || !optional.context) return { actionClass, ask };
-      return { actionClass, ask, snapshot: await optional.context.capture({ ctx }) };
+      if (!ask) return { actionClass, ask };
+      const precondition = preconditionPort && await preconditionPort.capturePrecondition({ input: ctx.input, ctx });
+      if (preconditionPort && !precondition) throw new ToolInputError({ message: 'The action target could not be verified.' });
+      const binding = precondition && { ...precondition };
+      if (!optional.context) return { actionClass, ask, precondition: binding };
+      return { actionClass, ask, precondition: binding, snapshot: await optional.context.capture({ ctx }) };
     },
     describe: async ({ ctx, prepared }) => {
       const description = await describe({ ctx, class: prepared.actionClass });
@@ -397,8 +403,10 @@ export function applyApprovalPolicy<TDescription>(
     askHuman,
     notConfirmed: ({ reason, prepared }) => notConfirmed({ reason, prepared: prepared?.actionClass }),
     run: ({ ctx, prepared }, options) => {
-      if (!prepared.ask || !optional.context) return registration.handler(ctx, options);
-      const executionContext = optional.context.prepare({ ctx, snapshot: prepared.snapshot });
+      const executionContext = prepared.ask && optional.context ? optional.context.prepare({ ctx, snapshot: prepared.snapshot }) : ctx;
+      if (prepared.precondition && preconditionPort) {
+        return preconditionPort.execute({ ctx: executionContext, precondition: prepared.precondition, run: registration.handler }, options);
+      }
       return registration.handler(executionContext, options);
     },
   }, optional) };

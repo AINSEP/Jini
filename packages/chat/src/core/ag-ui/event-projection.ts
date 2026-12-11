@@ -13,7 +13,8 @@ import { confirmationInterrupt } from './resume.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 export { confirmationInterrupt, readConfirmationResume, createAgUiPauseStore } from './resume.js';
-export { readApprovalChoiceSchema, type AgUiApprovalCardAnswerer, type ApprovalCardRequest, type ApprovalCardAnswer } from './approval-cards.js';
+export { readApprovalChoiceSchema, type AgUiApprovalCardAnswerer, type ApprovalCardRequest,
+  type AgUiApprovalCardReopener, type ApprovalCardAnswer, type ApprovalCardReopenResult } from './approval-cards.js';
 
 export interface EventIdGenerator {
   next(args: { prefix: string; ordinal: number }): string;
