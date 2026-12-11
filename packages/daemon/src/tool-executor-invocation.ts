@@ -1,4 +1,4 @@
-import type { ToolRegistry, SurfaceEmitter } from '@jini-ai/core';
+import { describeToolApproval, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
 import type { createExecutionOpenAudit, createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionFailureResult, createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
@@ -7,6 +7,11 @@ import type { createExecutionRunHandler } from './tool-executor-handler.js';
 import type { AdmittedCall, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
 import { commandFailure } from './tool-command-validation.js';
 
+function needsConfirmation({ descriptor, requireConfirmation }: {
+  descriptor: AdmittedCall['descriptor']; requireConfirmation: true | undefined;
+}): boolean {
+  return descriptor.requiresConfirmation === true || requireConfirmation === true;
+}
 
 async function confirmAndRun(
   { call, confirmGate, runHandler, cleanupCancellation }: {
@@ -19,8 +24,10 @@ async function confirmAndRun(
 ): Promise<ToolExecutionResult> {
   const { executionId, principal, run, descriptor, input } = call;
   // Do not await a confirmation step on the ungated path; the handler must start on the same tick.
-  if (descriptor.requiresConfirmation || requireConfirmation) {
-    const declined = await confirmGate({ executionId, principal, run, tool: descriptor, input });
+  if (needsConfirmation({ descriptor, requireConfirmation })) {
+    const presentation = describeToolApproval({ descriptor, input, format: call.summarizeApproval });
+    const confirmationInput = call.summarizeApproval === undefined ? input : structuredClone(input);
+    const declined = await confirmGate({ executionId, principal, run, tool: descriptor, input: confirmationInput, presentation });
     if (declined) {
       cleanupCancellation();
       return declined;
@@ -94,10 +101,15 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
     }
     const admitted = gate.allowed;
     let failed: ToolExecutionResult | undefined;
+    let boundInput = admitted.input;
     try {
       failed = commandFailure({ executionId: () => executionId, commandContract: admitted.commandContract, input: admitted.input,
         toolId: admitted.descriptor.id, validateCommandInput });
       if (failed) appendEvent(executionId, 'failed', failed.error);
+      else if (admitted.summarizeApproval && needsConfirmation({ descriptor: admitted.descriptor, requireConfirmation })) {
+        // The rendered formatter output and the approved effect must describe the same arguments.
+        boundInput = structuredClone(admitted.input);
+      }
     } catch (err) {
       cleanupCancellation();
       return failureResult({ executionId, err, timedOut: false, aborted: false });
@@ -107,7 +119,8 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
       return failed;
     }
     return confirmAndRun({
-      call: { executionId, controller, principal, run, toolId, input: admitted.input, descriptor: admitted.descriptor, handler: admitted.handler, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId },
+      call: { executionId, controller, principal, run, toolId, input: boundInput, descriptor: admitted.descriptor, handler: admitted.handler,
+        summarizeApproval: admitted.summarizeApproval, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId },
       confirmGate, runHandler, cleanupCancellation,
     }, { requireConfirmation, emitSurface });
   }
