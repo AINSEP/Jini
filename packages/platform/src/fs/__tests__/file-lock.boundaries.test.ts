@@ -204,13 +204,15 @@ test("async createParent makes the private parent directory", async () => {
 test("stale removal tolerates a lock that vanished first and surfaces other removal failures", async () => {
   const plant = () => { const lockPath = target(); fs.writeFileSync(lockPath, "4242:dead"); return lockPath; };
   let lockPath = plant(); const realRm = fs.rmSync;
-  vi.spyOn(fs, "rmSync").mockImplementationOnce(((at: fs.PathLike) => { realRm(at); throw coded("ENOENT"); }) as typeof fs.rmSync);
+  // Only the stale lock's own removal is faulted: the contender's private temp holder is removed first and must not consume the fault.
+  vi.spyOn(fs, "rmSync").mockImplementation(((at: fs.PathLike, options?: fs.RmOptions) => { realRm(at, options); if (at === lockPath) throw coded("ENOENT"); }) as typeof fs.rmSync);
   const removed = vi.fn();
   expect(withFileLockSync({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 100, onStaleLockRemoved: removed })).toBe("won");
   expect(removed).not.toHaveBeenCalled();
   vi.restoreAllMocks();
   lockPath = plant();
-  vi.spyOn(fs, "rmSync").mockImplementationOnce(() => { throw coded("EACCES"); });
+  const realRmAgain = fs.rmSync;
+  vi.spyOn(fs, "rmSync").mockImplementation(((at: fs.PathLike, options?: fs.RmOptions) => { if (at === lockPath) throw coded("EACCES"); realRmAgain(at, options); }) as typeof fs.rmSync);
   expect(() => withFileLockSync({ lockPath, run: () => undefined }, deadOwner)).toThrow("EACCES");
   vi.restoreAllMocks();
   lockPath = plant();
@@ -272,4 +274,52 @@ test("async release: completed sections surface failures unless suppressed; fail
   vi.spyOn(fs, "rmSync").mockImplementation(() => { throw coded("EACCES"); });
   expect(withFileLockSync({ lockPath, run: () => "done" }, { suppressReleaseErrors: true })).toBe("done");
   expect(() => withFileLockSync({ lockPath: target(), run: () => { throw new Error("section failed"); } })).toThrow("section failed");
+});
+
+const unsupportedLink = (code: string) => coded(code);
+
+// REGRESSION: fails if a filesystem without hard links makes every acquisition throw instead of falling back to an exclusive in-place create.
+test.each(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"])("sync lock falls back to an exclusive in-place create when link fails with %s", code => {
+  const lockPath = target();
+  vi.spyOn(fs, "linkSync").mockImplementation(() => { throw unsupportedLink(code); });
+  const held = withFileLockSync({ lockPath, run: () => fs.readFileSync(lockPath, "utf8") }, { token: () => "abc", process: { pid: 9, isAlive: () => true } });
+  expect(JSON.parse(held)).toMatchObject({ pid: 9, token: "abc" });
+  expect(fs.existsSync(lockPath)).toBe(false);
+  expect(holderLeftovers(lockPath)).toEqual([]);
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, hostname: os.hostname(), token: "owner", acquiredAt: new Date().toISOString() }));
+  expect(() => withFileLockSync({ lockPath, run: () => undefined }, { timeoutMs: 0, staleMs: 60_000 })).toThrow(FileLockTimeoutError);
+});
+
+test.each(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"])("async lock falls back to an exclusive in-place create when link fails with %s", async code => {
+  const lockPath = target();
+  const filesystem = { ...asyncFs, link: async () => { throw unsupportedLink(code); } };
+  const held = await withFileLock({ lockPath, run: () => fs.readFileSync(lockPath, "utf8") }, { filesystem, token: () => "abc", process: { pid: 9, isAlive: () => true } });
+  expect(JSON.parse(held)).toMatchObject({ pid: 9, token: "abc" });
+  expect(fs.existsSync(lockPath)).toBe(false);
+  expect(holderLeftovers(lockPath)).toEqual([]);
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, hostname: os.hostname(), token: "owner", acquiredAt: new Date().toISOString() }));
+  await expect(withFileLock({ lockPath, run: () => undefined }, { filesystem, timeoutMs: 0, staleMs: 60_000 })).rejects.toThrow(FileLockTimeoutError);
+});
+
+test("an unexpected link failure still surfaces rather than silently falling back", async () => {
+  const lockPath = target();
+  vi.spyOn(fs, "linkSync").mockImplementation(() => { throw coded("EACCES"); });
+  expect(() => withFileLockSync({ lockPath, run: () => undefined })).toThrow("EACCES");
+  await expect(withFileLock({ lockPath, run: () => undefined }, { filesystem: { ...asyncFs, link: async () => { throw coded("EACCES"); } } })).rejects.toThrow("EACCES");
+});
+
+// REGRESSION: fails if a crashed attempt's temp holder is never swept.
+test("acquiring removes temp holders of dead or aged writers, keeps live young ones and the lock itself", async () => {
+  const lockPath = target(); const dir = path.dirname(lockPath); const base = path.basename(lockPath);
+  const plant = (name: string, ageMs = 0) => { const file = path.join(dir, name); fs.writeFileSync(file, "{"); const at = new Date(Date.now() - ageMs); fs.utimesSync(file, at, at); };
+  const alivePids = new Set([4001, 4003]);
+  const processPort = { pid: process.pid, isAlive: ({ pid }: { pid: number }) => alivePids.has(pid) };
+  const setup = () => { plant(`${base}.4001.young.holder`); plant(`${base}.4002.dead.holder`); plant(`${base}.4003.aged.holder`, 60_000); plant(`${base}.notes`); plant(`other.4002.dead.holder`); };
+  const expected = [`${base}.4001.young.holder`, `${base}.notes`, "other.4002.dead.holder"];
+  setup();
+  withFileLockSync({ lockPath, run: () => undefined }, { process: processPort, staleMs: 30_000 });
+  expect(fs.readdirSync(dir).sort()).toEqual(expected);
+  setup(); plant(`${base}.4002.dead.holder`);
+  await withFileLock({ lockPath, run: () => undefined }, { process: processPort, staleMs: 30_000 });
+  expect(fs.readdirSync(dir).sort()).toEqual(expected);
 });

@@ -29,8 +29,8 @@ import { errorCodeOf, fallbackIf } from "./errno.js";
 export { readBootIdentity } from "./boot-identity.js";
 export const DEFAULT_LOCK_TIMEOUT_MS = 15_000;
 export const DEFAULT_LOCK_STALE_AFTER_MS = 10_000;
-export type FileLockSyncFilesystem = Pick<typeof fs, "mkdirSync" | "openSync" | "linkSync" | "writeSync" | "fstatSync" | "readFileSync" | "statSync" | "closeSync" | "rmSync">;
-export type FileLockAsyncFilesystem = Pick<typeof asyncFs, "mkdir" | "open" | "link" | "stat" | "rm">;
+export type FileLockSyncFilesystem = Pick<typeof fs, "mkdirSync" | "readdirSync" | "openSync" | "linkSync" | "writeSync" | "fstatSync" | "readFileSync" | "statSync" | "closeSync" | "rmSync">;
+export type FileLockAsyncFilesystem = Pick<typeof asyncFs, "mkdir" | "readdir" | "open" | "link" | "stat" | "rm">;
 export interface FileLockOptions extends Omit<FileLockPortOptions, "filesystem"> {
   messages?: PlatformMessages;
 }
@@ -191,6 +191,26 @@ function writeOwnershipSync({ raw, filesystem, options }: LockContext<FileLockSy
     offset += written;
   }
 }
+const LINK_UNSUPPORTED = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"]);
+type LinkOutcome = "linked" | "busy" | "unsupported";
+/** Classifies a failed link: contention loses the race; a filesystem without hard links
+ * (FAT, some network shares) is not contention and falls back to an in-place exclusive create. */
+function linkFailure(error: unknown): LinkOutcome {
+  if (isContended(error)) return "busy";
+  if (LINK_UNSUPPORTED.has(errorCodeOf({ error }) ?? "")) return "unsupported";
+  throw error;
+}
+/** The owner pid of a leftover `<lock>.<pid>.<token>.holder` sibling, or undefined for any other name. */
+function orphanCandidatePid({ name, lockPath }: { name: string; lockPath: string }, _options = {}): number | undefined {
+  const prefix = `${path.basename(lockPath)}.`;
+  if (!name.startsWith(prefix) || !name.endsWith(".holder")) return undefined;
+  const pid = Number(/^(\d+)\./.exec(name.slice(prefix.length))?.[1]);
+  return validPid(pid) ? pid : undefined;
+}
+/** A temp holder is an orphan once its writer is dead or it has outlived the stale threshold. */
+function holderOrphaned({ pid, mtimeMs }: { pid: number; mtimeMs: number }, s: Settings): boolean {
+  return !s.processPort.isAlive({ pid }) || s.clock.nowMs() - mtimeMs > s.staleMs;
+}
 /** Private holder file beside the lock, so the final link stays on one filesystem. */
 function holderFilePath({ lockPath, s }: { lockPath: string; s: Settings }): string {
   return `${lockPath}.${s.processPort.pid}.${s.token}.holder`;
@@ -198,9 +218,25 @@ function holderFilePath({ lockPath, s }: { lockPath: string; s: Settings }): str
 function discardHolderFileSync(filesystem: FileLockSyncFilesystem, holderPath: string): void {
   try { filesystem.rmSync(holderPath, { force: true }); } catch { /* the temp file is not the lock; preserve the creation outcome */ }
 }
-function linkHolderSync({ lockPath, filesystem }: LockContext<FileLockSyncFilesystem>, holderPath: string): boolean {
-  try { filesystem.linkSync(holderPath, lockPath); return true; }
-  catch (error) { return fallbackIf({ error, matches: isContended, fallback: false }); }
+function linkHolderSync({ lockPath, filesystem }: LockContext<FileLockSyncFilesystem>, holderPath: string): LinkOutcome {
+  try { filesystem.linkSync(holderPath, lockPath); return "linked"; }
+  catch (error) { return linkFailure(error); }
+}
+/** Exclusive create in the lock path itself, for filesystems that cannot hard-link. */
+function createInPlaceSync(ctx: LockContext<FileLockSyncFilesystem>): FileIdentity | undefined {
+  const { lockPath, filesystem } = ctx;
+  let descriptor: number;
+  try { descriptor = filesystem.openSync(lockPath, "wx", 0o600); }
+  catch (error) { return fallbackIf({ error, matches: isContended, fallback: undefined }); }
+  let identity: FileIdentity;
+  try {
+    identity = filesystem.fstatSync(descriptor);
+    writeOwnershipSync(ctx, descriptor);
+  } catch (error) {
+    try { if (sameFile(filesystem.fstatSync(descriptor), filesystem.statSync(lockPath))) filesystem.rmSync(lockPath, { force: true }); } catch { /* preserve creation failure */ }
+    throw error;
+  } finally { filesystem.closeSync(descriptor); }
+  return identity;
 }
 /** Exclusive create; undefined means another owner holds the path. The holder is complete before the
  * lock path appears: an unidentifiable lock would wedge writers until stale timeout, and a failed write
@@ -209,11 +245,25 @@ function tryCreateSync(ctx: LockContext<FileLockSyncFilesystem>): FileIdentity |
   const { filesystem } = ctx;
   const holderPath = holderFilePath(ctx);
   const descriptor = filesystem.openSync(holderPath, "wx", 0o600);
+  let outcome: LinkOutcome, identity: FileIdentity;
   try {
-    const identity = filesystem.fstatSync(descriptor);
+    identity = filesystem.fstatSync(descriptor);
     writeOwnershipSync(ctx, descriptor);
-    return linkHolderSync(ctx, holderPath) ? identity : undefined;
+    outcome = linkHolderSync(ctx, holderPath);
   } finally { filesystem.closeSync(descriptor); discardHolderFileSync(filesystem, holderPath); }
+  if (outcome === "unsupported") return createInPlaceSync(ctx);
+  return outcome === "linked" ? identity : undefined;
+}
+/** Removes temp holders a crashed attempt left beside the lock; never this attempt's own file. */
+function sweepOrphanHoldersSync(ctx: LockContext<FileLockSyncFilesystem>): void {
+  const { lockPath, filesystem, s } = ctx, own = path.basename(holderFilePath(ctx));
+  try {
+    for (const name of filesystem.readdirSync(path.dirname(lockPath))) {
+      const pid = name === own ? undefined : orphanCandidatePid({ name, lockPath });
+      const file = path.join(path.dirname(lockPath), name);
+      if (pid !== undefined && holderOrphaned({ pid, mtimeMs: filesystem.statSync(file).mtimeMs }, s)) filesystem.rmSync(file, { force: true });
+    }
+  } catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ }
 }
 function removeIfStaleSync(observed: LockSnapshot, { lockPath, filesystem, s, options }: LockContext<FileLockSyncFilesystem>): void {
   const current = inspectSync(lockPath, filesystem);
@@ -223,6 +273,7 @@ function removeIfStaleSync(observed: LockSnapshot, { lockPath, filesystem, s, op
   try { filesystem.rmSync(lockPath, { force: true }); options.onStaleLockRemoved?.({ holder: current.holder }); } catch (error) { rethrowUnlessMissing(error); }
 }
 function acquireSync(ctx: LockContext<FileLockSyncFilesystem>, start: number, sleep: (required: { durationMs: number }) => void): FileIdentity {
+  sweepOrphanHoldersSync(ctx);
   for (;;) {
     const identity = tryCreateSync(ctx);
     if (identity) return identity;
@@ -259,19 +310,47 @@ export function withFileLockSync<T>(
 async function discardHolderFileAsync(filesystem: FileLockAsyncFilesystem, holderPath: string): Promise<void> {
   try { await filesystem.rm(holderPath, { force: true }); } catch { /* the temp file is not the lock; preserve the creation outcome */ }
 }
-async function linkHolderAsync({ lockPath, filesystem }: LockContext<FileLockAsyncFilesystem>, holderPath: string): Promise<boolean> {
-  try { await filesystem.link(holderPath, lockPath); return true; }
-  catch (error) { return fallbackIf({ error, matches: isContended, fallback: false }); }
+async function linkHolderAsync({ lockPath, filesystem }: LockContext<FileLockAsyncFilesystem>, holderPath: string): Promise<LinkOutcome> {
+  try { await filesystem.link(holderPath, lockPath); return "linked"; }
+  catch (error) { return linkFailure(error); }
+}
+/** Exclusive create in the lock path itself, for filesystems that cannot hard-link. */
+async function createInPlaceAsync(ctx: LockContext<FileLockAsyncFilesystem>): Promise<FileIdentity | undefined> {
+  const { lockPath, filesystem } = ctx;
+  let handle: Awaited<ReturnType<FileLockAsyncFilesystem["open"]>>;
+  try { handle = await filesystem.open(lockPath, "wx", 0o600); }
+  catch (error) { return fallbackIf({ error, matches: isContended, fallback: undefined }); }
+  let identity: FileIdentity;
+  try { identity = await handle.stat(); await handle.writeFile(ctx.raw, "utf8"); }
+  catch (error) {
+    try { const current = await inspectAsync(lockPath, filesystem); if (current && sameFile(await handle.stat(), current)) await filesystem.rm(lockPath, { force: true }); } catch { /* preserve creation failure */ }
+    throw error;
+  } finally { await handle.close(); }
+  return identity;
 }
 /** Exclusive create; undefined means another owner holds the path. Same temp-file-then-link contract as the sync path. */
 async function tryCreateAsync(ctx: LockContext<FileLockAsyncFilesystem>): Promise<FileIdentity | undefined> {
   const holderPath = holderFilePath(ctx);
   const handle = await ctx.filesystem.open(holderPath, "wx", 0o600);
+  let outcome: LinkOutcome, identity: FileIdentity;
   try {
-    const identity = await handle.stat();
+    identity = await handle.stat();
     await handle.writeFile(ctx.raw, "utf8");
-    return await linkHolderAsync(ctx, holderPath) ? identity : undefined;
+    outcome = await linkHolderAsync(ctx, holderPath);
   } finally { await handle.close(); await discardHolderFileAsync(ctx.filesystem, holderPath); }
+  if (outcome === "unsupported") return createInPlaceAsync(ctx);
+  return outcome === "linked" ? identity : undefined;
+}
+/** Removes temp holders a crashed attempt left beside the lock; never this attempt's own file. */
+async function sweepOrphanHoldersAsync(ctx: LockContext<FileLockAsyncFilesystem>): Promise<void> {
+  const { lockPath, filesystem, s } = ctx, own = path.basename(holderFilePath(ctx)), directory = path.dirname(lockPath);
+  try {
+    for (const name of await filesystem.readdir(directory)) {
+      const pid = name === own ? undefined : orphanCandidatePid({ name, lockPath });
+      const file = path.join(directory, name);
+      if (pid !== undefined && holderOrphaned({ pid, mtimeMs: (await filesystem.stat(file)).mtimeMs }, s)) await filesystem.rm(file, { force: true });
+    }
+  } catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ }
 }
 async function removeIfStaleAsync(observed: LockSnapshot, { lockPath, filesystem, s, options }: LockContext<FileLockAsyncFilesystem>): Promise<void> {
   const current = await inspectAsync(lockPath, filesystem);
@@ -286,6 +365,7 @@ async function removeIfStaleAsync(observed: LockSnapshot, { lockPath, filesystem
   } catch (error) { rethrowUnlessMissing(error); }
 }
 async function acquireAsync(ctx: LockContext<FileLockAsyncFilesystem>, start: number, sleep: (required: { durationMs: number }) => void | Promise<void>): Promise<FileIdentity> {
+  await sweepOrphanHoldersAsync(ctx);
   for (;;) {
     const identity = await tryCreateAsync(ctx);
     if (identity) return identity;
