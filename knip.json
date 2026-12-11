@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@5.61.3/schema.json",
+  "$schema": "https://unpkg.com/knip@5.64.1/schema.json",
   "ignore": [
     "**/dist/**",
     "**/node_modules/**",
