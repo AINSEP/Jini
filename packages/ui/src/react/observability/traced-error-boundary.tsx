@@ -14,6 +14,8 @@ export interface TracedErrorBoundaryProps {
   readonly children: ReactNode;
   readonly retryLabel?: string;
   readonly onRetry?: (() => void) | undefined;
+  /** Injected for tests and hosts; defaults to the real hook. */
+  readonly useObservabilityHook?: typeof useObservability;
 }
 
 /**
@@ -21,8 +23,8 @@ export interface TracedErrorBoundaryProps {
  * The boundary's incident reporter owns the human-facing reference.
  * @complexity O(1) beyond the boundary's render.
  */
-export function TracedErrorBoundary({ title, incident, retryLabel, onRetry, children }: TracedErrorBoundaryProps): ReactNode {
-  const observability = useObservability({});
+export function TracedErrorBoundary({ title, incident, retryLabel, onRetry, children, useObservabilityHook = useObservability }: TracedErrorBoundaryProps): ReactNode {
+  const observability = useObservabilityHook({});
   return (
     <KitErrorBoundary
       title={title}
