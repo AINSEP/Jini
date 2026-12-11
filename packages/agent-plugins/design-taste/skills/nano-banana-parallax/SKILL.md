@@ -171,15 +171,43 @@ rather than adapting HTML, CSS, or layouts from prior builds.
 
 ## 3. Generate & Check `4K` Assets Layer-by-Layer
 
-Install the Node.js asset pipeline and Playwright QA dependencies once before
-generating:
+Install the asset pipeline and Playwright QA dependencies in a writable
+project tools directory. Run setup and the commands below from the project root.
 
 ```bash
-cd {skill_dir}/scripts && npm install && npx playwright install chromium
+mkdir -p .parallax
+cp "{skill_dir}/scripts/package.json" "{skill_dir}/scripts/package-lock.json" .parallax/
+(cd .parallax && npm ci && npx playwright install chromium)
 ```
 
-Use `{skill_dir}/scripts/layer_pipeline.mjs` alongside the Style Anchor examples
-and prompt recipes in [prompt recipes](references/prompt-recipes.md). Prefer
+Create `.parallax/layer_pipeline.mjs` to supply the project's image libraries.
+Replace `file:///path/to/skill` in both launchers with the absolute file URL
+of the installed `nano-banana-parallax` skill directory.
+
+```js
+import { GoogleGenAI } from '@google/genai';
+import sharp from 'sharp';
+import { runLayerPipeline } from 'file:///path/to/skill/scripts/layer_pipeline.mjs';
+
+await runLayerPipeline({
+  argv: process.argv.slice(2),
+  sharp,
+  createImageClient: options => new GoogleGenAI(options),
+});
+```
+
+Create `.parallax/qa_capture.mjs` for local browser capture.
+
+```js
+import { chromium } from 'playwright';
+import sharp from 'sharp';
+import { runQaCapture } from 'file:///path/to/skill/scripts/qa_capture.mjs';
+
+await runQaCapture({ argv: process.argv.slice(2), chromium, sharp });
+```
+
+Use `.parallax/layer_pipeline.mjs` with the Style Anchor examples and
+[prompt recipes](references/prompt-recipes.md). Prefer
 sequential `4K` generation calls (or at most `2` concurrent, falling back to
 sequential on rate-limit or HTTP errors) to stay within API rate limits and
 avoid 4K request timeouts.
@@ -193,7 +221,7 @@ static site makes zero runtime API calls and contains no keys):
 -   **Environment variable:** Export `GEMINI_API_KEY` (or `GOOGLE_API_KEY`),
     with optional `GEMINI_IMAGE_MODEL` (defaults to `gemini-nano-banana-3`). If
     you store your key in a local `.env` file outside the repository, pass
-    `node --env-file=.env {skill_dir}/scripts/layer_pipeline.mjs ...`. Keep keys
+    `node --env-file=.env .parallax/layer_pipeline.mjs ...`. Keep keys
     out of source code, CLI flags, repositories, and `dist/`. If no key is set,
     ask the user to export one before generating.
 
@@ -203,11 +231,11 @@ static site makes zero runtime API calls and contains no keys):
     `--background opaque` for opaque base plates:
 
     ```bash
-    node {skill_dir}/scripts/layer_pipeline.mjs generate \
+    node .parallax/layer_pipeline.mjs generate \
       --background opaque \
       --prompt "<Complete 4K scene encoding hero sightline + tall uncluttered copy pocket + simple corner/margin zones for z-mid and z-near>" \
       --out work/s1_scene_raw.png
-    node {skill_dir}/scripts/layer_pipeline.mjs export-base \
+    node .parallax/layer_pipeline.mjs export-base \
       --src work/s1_scene_raw.png \
       --out assets/layers/s1-scene-3840.webp
     ```
@@ -242,29 +270,29 @@ static site makes zero runtime API calls and contains no keys):
 
     ```bash
     # Midground grounded subject (z-mid)
-    node {skill_dir}/scripts/layer_pipeline.mjs generate \
+    node .parallax/layer_pipeline.mjs generate \
       --background transparent \
       --prompt "<Bottom-bled grounded midground subject in the confirmed open counter-balance zone>" \
       --ref work/s1_scene_raw.png \
       --out work/s1_mid_raw.png
-    node {skill_dir}/scripts/layer_pipeline.mjs clean-rgba \
+    node .parallax/layer_pipeline.mjs clean-rgba \
       --src work/s1_mid_raw.png \
       --bleed 12,16,14 \
       --out assets/layers/s1-mid-3840.webp
-    node {skill_dir}/scripts/layer_pipeline.mjs inspect-alpha \
+    node .parallax/layer_pipeline.mjs inspect-alpha \
       --src assets/layers/s1-mid-3840.webp
 
     # Near-lens edge frame or aperture shell (z-near)
-    node {skill_dir}/scripts/layer_pipeline.mjs generate \
+    node .parallax/layer_pipeline.mjs generate \
       --background transparent \
       --prompt "<Close-up outer-margin framing element or aperture shell anchored to opposite border(s)>" \
       --ref work/s1_scene_raw.png \
       --out work/s1_near_raw.png
-    node {skill_dir}/scripts/layer_pipeline.mjs clean-rgba \
+    node .parallax/layer_pipeline.mjs clean-rgba \
       --src work/s1_near_raw.png \
       --bleed 12,16,14 \
       --out assets/layers/s1-near-3840.webp
-    node {skill_dir}/scripts/layer_pipeline.mjs inspect-alpha \
+    node .parallax/layer_pipeline.mjs inspect-alpha \
       --src assets/layers/s1-near-3840.webp
     ```
 
@@ -331,7 +359,7 @@ static site makes zero runtime API calls and contains no keys):
 
 2.  **Run Playwright multi-viewport capture + automated pixel-contrast QA in one
     pass:** Start a local static preview server (e.g. `npx serve -l 8124 .` or
-    `python3 -m http.server 8124`) and run `{skill_dir}/scripts/qa_capture.mjs`.
+    `python3 -m http.server 8124`) and run `.parallax/qa_capture.mjs`.
     It captures `1440x900` (`16:10`), `1366x768` (short-height `16:9` laptop),
     `390x844` (mobile portrait for visual review), `?reducedMotion=1` (with
     `prefers-reduced-motion: reduce` emulated), and transition boundary frames
@@ -341,7 +369,7 @@ static site makes zero runtime API calls and contains no keys):
     `1366x768`):
 
     ```bash
-    node {skill_dir}/scripts/qa_capture.mjs \
+    node .parallax/qa_capture.mjs \
       --url "http://localhost:8124" \
       --out-dir "./qa-captures" \
       --chapters "0.00,0.06,0.22,0.44,0.66,0.88,0.98" \
@@ -356,7 +384,7 @@ static site makes zero runtime API calls and contains no keys):
     `--region "label|#HEX|x0,y0,x1,y1|font_px"`):
 
     ```bash
-    node {skill_dir}/scripts/layer_pipeline.mjs check-contrast \
+    node .parallax/layer_pipeline.mjs check-contrast \
       --image ./qa-captures/qa_169_p0_000.png \
       --boxes ./qa-captures/qa_169_p0_000_boxes.json
     ```

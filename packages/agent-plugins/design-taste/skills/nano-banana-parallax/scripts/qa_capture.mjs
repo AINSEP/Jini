@@ -14,7 +14,6 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright';
 import { checkPixelContrast, parseNum } from './layer_pipeline.mjs';
 
 const VIEWPORTS = [
@@ -255,8 +254,8 @@ async function captureFrame(context, summary, opts, {
   }
 }
 
-async function main() {
-  const opts = parseCli(process.argv.slice(2));
+async function main({ argv, chromium, sharp }) {
+  const opts = parseCli(argv);
   await fsp.mkdir(opts.outDir, { recursive: true });
 
   const browser = await chromium.launch({ headless: true });
@@ -291,7 +290,7 @@ async function main() {
               console.error(`  [FAIL] ${tag}: 0 visible text boxes found.`);
               summary.allPassed = false;
             } else {
-              const audit = await checkPixelContrast(outPng, boxes, { maxLumaStd: opts.maxLumaStd });
+              const audit = await checkPixelContrast({ sharp }, outPng, boxes, { maxLumaStd: opts.maxLumaStd });
               summary.contrastAudits.push({
                 tag, viewport: vpLabel, p: pNum, passed: audit.passed, regionCount: boxes.length,
               });
@@ -352,7 +351,11 @@ async function main() {
   if (!summary.allPassed) process.exit(1);
 }
 
-main().catch((err) => {
-  console.error(`QA runner error: ${err.message}`);
-  process.exit(1);
-});
+export async function runQaCapture({ argv, chromium, sharp }) {
+  try {
+    await main({ argv, chromium, sharp });
+  } catch (err) {
+    console.error(`QA runner error: ${err.message}`);
+    process.exit(1);
+  }
+}

@@ -8,14 +8,10 @@
  * Subcommands: generate, export-base, clean-rgba, inspect-alpha, check-contrast
  */
 
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { GoogleGenAI } from '@google/genai';
-import sharp from 'sharp';
 
 const DEFAULT_MODEL = 'gemini-nano-banana-3';
 const REQUEST_TIMEOUT_MS = 300_000;
@@ -93,6 +89,7 @@ function extractImageBuffer(interaction) {
 }
 
 export async function generateImage(
+  { createImageClient, sharp },
   prompt,
   outPath,
   refPaths = [],
@@ -117,7 +114,7 @@ export async function generateImage(
   }
 
   // v1beta enables response_format.mime_type="image/png" and native alpha transparency.
-  const ai = new GoogleGenAI({ apiVersion: 'v1beta' });
+  const ai = createImageClient({ apiVersion: 'v1beta' });
   const input = [];
   for (const refPath of refPaths) {
     const mime_type = MIME_BY_EXT[path.extname(refPath).toLowerCase()] || 'image/png';
@@ -195,7 +192,7 @@ export async function generateImage(
   return outPath;
 }
 
-export async function exportBasePlate(srcPath, outWebpPath, { canvasSize = CANVAS_4K, quality = 88 } = {}) {
+export async function exportBasePlate({ sharp }, srcPath, outWebpPath, { canvasSize = CANVAS_4K, quality = 88 } = {}) {
   const [w, h] = canvasSize;
   const meta = await sharp(srcPath).metadata();
   let pipe = sharp(srcPath).removeAlpha();
@@ -242,7 +239,7 @@ function boxSum2d(mask, width, height, radius) {
   return out;
 }
 
-async function writeRgbaWebp(rgbaBuf, width, height, outPath, quality) {
+async function writeRgbaWebp(sharp, rgbaBuf, width, height, outPath, quality) {
   await fsp.mkdir(path.dirname(path.resolve(outPath)), { recursive: true });
   await sharp(rgbaBuf, { raw: { width, height, channels: 4 } })
     .webp({ quality, effort: 4, alphaQuality: 100, exact: true })
@@ -250,6 +247,7 @@ async function writeRgbaWebp(rgbaBuf, width, height, outPath, quality) {
 }
 
 export async function cleanRgbaLayer(
+  { sharp },
   rawRgbaPath,
   outWebpPath,
   {
@@ -297,7 +295,7 @@ export async function cleanRgbaLayer(
     }
   }
 
-  await writeRgbaWebp(buf, width, height, outWebpPath, quality);
+  await writeRgbaWebp(sharp, buf, width, height, outWebpPath, quality);
 
   if (pngOutPath) {
     await fsp.mkdir(path.dirname(path.resolve(pngOutPath)), { recursive: true });
@@ -318,8 +316,8 @@ export async function cleanRgbaLayer(
         rightBuf[i] = br; rightBuf[i + 1] = bg; rightBuf[i + 2] = bb; rightBuf[i + 3] = 0;
       }
     }
-    await writeRgbaWebp(leftBuf, width, height, splitFlanksOut[0], quality);
-    await writeRgbaWebp(rightBuf, width, height, splitFlanksOut[1], quality);
+    await writeRgbaWebp(sharp, leftBuf, width, height, splitFlanksOut[0], quality);
+    await writeRgbaWebp(sharp, rightBuf, width, height, splitFlanksOut[1], quality);
     console.log(`Split paired foreground flanks -> ${splitFlanksOut[0]} & ${splitFlanksOut[1]}`);
   }
 
@@ -332,7 +330,7 @@ export async function cleanRgbaLayer(
   return outWebpPath;
 }
 
-export async function inspectAlphaBounds(rgbaPath) {
+export async function inspectAlphaBounds({ sharp }, rgbaPath) {
   const { data, info } = await sharp(rgbaPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width, height } = info;
   const colSolid = new Int32Array(width);
@@ -497,6 +495,7 @@ function patchBgStats(rgb, imgW, x0, y0, x1, y1, fgRgb, fgAlpha, fgLuma) {
 }
 
 export async function checkPixelContrast(
+  { sharp },
   imagePath,
   regions,
   { minRatioOverride = null, worstFactor = 0.85, maxLumaStd = 0.2, allowBusyBg = false } = {}
@@ -661,8 +660,8 @@ function requireVal(values, name) {
   return values[name];
 }
 
-async function main() {
-  const [cmd, ...rest] = process.argv.slice(2);
+async function main(argv, ports) {
+  const [cmd, ...rest] = argv;
   if (!cmd || cmd === '-h' || cmd === '--help') { printHelp(); return; }
   if (!CMD_FLAGS[cmd]) throw new Error(`Unknown subcommand: ${cmd}`);
 
@@ -671,7 +670,7 @@ async function main() {
   if (values.help) { printHelp(); return; }
 
   if (cmd === 'generate') {
-    await generateImage(requireVal(values, 'prompt'), requireVal(values, 'out'), values.ref || [], {
+    await generateImage(ports, requireVal(values, 'prompt'), requireVal(values, 'out'), values.ref || [], {
       model: values.model || process.env.GEMINI_IMAGE_MODEL || DEFAULT_MODEL,
       aspectRatio: values.ratio || '16:9',
       imageSize: values.size || '4K',
@@ -679,7 +678,7 @@ async function main() {
       background: values.background || 'auto',
     });
   } else if (cmd === 'export-base') {
-    await exportBasePlate(requireVal(values, 'src'), requireVal(values, 'out'));
+    await exportBasePlate(ports, requireVal(values, 'src'), requireVal(values, 'out'));
   } else if (cmd === 'clean-rgba') {
     const bleedParts = String(values.bleed ?? '8,22,32').split(',');
     if (bleedParts.length !== 3 || bleedParts.some((p) => !/^\d+$/.test(p.trim()))) {
@@ -689,14 +688,14 @@ async function main() {
     const hasL = values['split-left'] !== undefined;
     const hasR = values['split-right'] !== undefined;
     if (hasL !== hasR) throw new Error('Both --split-left and --split-right must be provided together.');
-    await cleanRgbaLayer(requireVal(values, 'src'), requireVal(values, 'out'), {
+    await cleanRgbaLayer(ports, requireVal(values, 'src'), requireVal(values, 'out'), {
       bleedRgb,
       flipX: Boolean(values['flip-x']),
       pngOutPath: values['png-out'] || null,
       splitFlanksOut: hasL ? [requireVal(values, 'split-left'), requireVal(values, 'split-right')] : null,
     });
   } else if (cmd === 'inspect-alpha') {
-    await inspectAlphaBounds(requireVal(values, 'src'));
+    await inspectAlphaBounds(ports, requireVal(values, 'src'));
   } else if (cmd === 'check-contrast') {
     const regions = [];
     for (const boxPath of values.boxes || []) {
@@ -721,7 +720,7 @@ async function main() {
       });
     }
     if (regions.length === 0) throw new Error('Provide at least one --boxes JSON file or --region spec.');
-    const { passed } = await checkPixelContrast(requireVal(values, 'image'), regions, {
+    const { passed } = await checkPixelContrast(ports, requireVal(values, 'image'), regions, {
       minRatioOverride: values['min-ratio'] !== undefined ? values['min-ratio'] : null,
       maxLumaStd: values['max-luma-std'] !== undefined ? values['max-luma-std'] : 0.2,
       allowBusyBg: Boolean(values['allow-busy-bg']),
@@ -730,14 +729,12 @@ async function main() {
   }
 }
 
-function realpathSafe(p) {
-  try { return fs.realpathSync(p); } catch { return path.resolve(p); }
-}
-
-if (process.argv[1] && realpathSafe(process.argv[1]) === realpathSafe(fileURLToPath(import.meta.url))) {
-  main().catch((err) => {
+export async function runLayerPipeline({ argv, sharp, createImageClient }) {
+  try {
+    await main(argv, { sharp, createImageClient });
+  } catch (err) {
     console.error(`Error: ${err.message}`);
     if (err?.cause) console.error(err.cause.stack || err.cause);
     process.exit(1);
-  });
+  }
 }

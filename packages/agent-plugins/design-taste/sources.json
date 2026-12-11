@@ -186,12 +186,12 @@
     },
     "nano-banana-parallax": {
       "files": {
-        "SKILL.md": "371fbf3253e50abd6fff43b7c2107c69c27ac1c8196a3ff5969cea38c46f2403",
+        "SKILL.md": "c55ffd9d20198dab98f3944d514028305a586c4e5fc6ae2d1dae78894904a52a",
         "references/prompt-recipes.md": "215d40060f6d434c3fdae485f59ec2dfda3b6fdd45a19503a09715b3f1014e05",
-        "scripts/layer_pipeline.mjs": "79e0523248b845f4506e8655f5b26f980064973e994a1c4d431dc5da10366b72",
+        "scripts/layer_pipeline.mjs": "5830cac113c3b2f3c9dcc6b655558d98f8e5c6c9fc5eed7f61cf4198994213a6",
         "scripts/package-lock.json": "c709e4dd47c43712b132ff80859e61d0b2426351cd68fad6dc3e1efb57f6c691",
         "scripts/package.json": "a4763bfef781ab5dea974e83a35be4d519ae79b220509734f27224c13c554524",
-        "scripts/qa_capture.mjs": "0c970ecb012fe1fed848acd726d7f274237d2aee38e962ec6d643097535bda29"
+        "scripts/qa_capture.mjs": "a50339993a15532ace8b5f94f7da086b96bacd4a13acb7211b599c08abc48f03"
       },
       "origin": "upstream",
       "rewrites": 0,
