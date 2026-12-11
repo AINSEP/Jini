@@ -2,13 +2,14 @@ import type { ConsentPluginContribution, SiteCookieConsentDeps } from '@jini-ai/
 import type { ConsentConfig, DeclaredScript, RawContribution } from '@jini-ai/core/contracts/site/cookie-consent';
 import type { ReceiptPorts } from '../server/receipt.js';
 import type { DocumentState } from './document-state.js';
+import type { KnownTracker } from './trackers.js';
 
 export interface ConsentDocumentDeps {
   cookieConsent?: SiteCookieConsentDeps;
   consentAdapters?: (required: { base: string }) => readonly ConsentPluginContribution[];
 }
-export interface ConsentDocumentAssets { head: string; body: string }
-export type ConsentAssetInput = { scripts: readonly DeclaredScript[]; static?: true };
+export interface ConsentDocumentAssets { head: string; body: string; html?: string; pausedTrackers?: readonly KnownTracker[] }
+export type ConsentAssetInput = { scripts: readonly DeclaredScript[]; static?: true; html?: string };
 export type ConsentClientAsset = NonNullable<DocumentState['client']>;
 export type ConsentLimiter = { check: (required: { key: string }) => Promise<{ allowed: boolean }> };
 export type ConsentHandler<Request, Response> = (required: { request: Request; response: Response; next: () => void }) => void | Promise<void>;

@@ -67,6 +67,8 @@
       "./site/revisions.repo": "node",
       "./site/document-state": "universal",
       "./site/document-assets": "universal",
+      "./site/managed-html": "universal",
+      "./site/trackers": "universal",
       "./contract": "universal",
       "./site/runtime": "universal"
     },
@@ -214,6 +216,16 @@
       "types": "./dist/site/document-assets.d.ts",
       "import": "./dist/site/document-assets.js",
       "default": "./dist/site/document-assets.js"
+    },
+    "./site/managed-html": {
+      "types": "./dist/site/managed-html.d.ts",
+      "import": "./dist/site/managed-html.js",
+      "default": "./dist/site/managed-html.js"
+    },
+    "./site/trackers": {
+      "types": "./dist/site/trackers.d.ts",
+      "import": "./dist/site/trackers.js",
+      "default": "./dist/site/trackers.js"
     },
     "./contract": {
       "types": "./dist/contract.d.ts",

@@ -16,6 +16,7 @@ export const CACHE_CONTROL_PRE_CONSENT_TRACKING = "private, no-store";
  * @complexity O(html length).
  */
 export function hasConsentGatedScripts({ html, configId }: { html: string; configId: string }, _optional = {}): boolean {
+  if (html.includes('<template data-jini-held-script="')) return true;
   const escapedConfigId = configId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = new RegExp(`<script type="application/json" id="${escapedConfigId}">([\\s\\S]*?)</script>`).exec(html);
   if (!match) return false;

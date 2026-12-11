@@ -3,6 +3,7 @@ import { BRIDGE_KIND, type ClientConfig, type ConsentState, type JiniConsentApi 
 import { bindBridges } from './bridges.js';
 import { declaredScripts } from './scripts.js';
 import { declaredFrames } from './dom.js';
+import { heldScripts } from './held-scripts.js';
 const installed = Symbol.for('jini-consent:features');
 
 export function installFeatures({ api, doc, config, reload }: { api: JiniConsentApi; doc: Document; config: ClientConfig; reload: () => void }, { bindBanner }: { bindBanner?: ((required: { api: JiniConsentApi; doc: Document }) => void) | undefined } = {}): void {
@@ -22,9 +23,11 @@ function declaredAssets({ doc, config, reload }: { doc: Document; config: Client
   const requestReload = () => { requested = true; };
   const scripts = declaredScripts({ doc, scripts: config.scripts ?? [], reload: requestReload });
   const frames = declaredFrames({ doc, reload: requestReload });
+  const trackers = heldScripts({ doc, reload: requestReload });
   return state => {
     frames(state);
     scripts(state);
+    trackers(state);
     if (!requested || reloaded) return;
     reloaded = true;
     reload();

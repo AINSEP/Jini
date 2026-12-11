@@ -148,3 +148,17 @@ evidence to resolve authoring and public settings. A site with held items arms a
 clean site serves no banner or loader. An explicit owner choice wins immediately and bypasses
 the evidence read. Existing published settings continue to apply. Before the first usable
 policy loads, the document serves no banner and optional assets and embeds stay inert.
+
+## Known trackers and managed video
+
+`KNOWN_TRACKERS` and `matchKnownTracker({ host })` from `./site/trackers` classify dedicated
+tracker hosts by category. The matcher accepts subdomains on DNS label boundaries. Shared hosts
+such as `s.pinimg.com` and `c.bing.com` need additional evidence.
+
+Supply authored markup as `html` to `siteConsentDocumentAssets` at document construction and serve
+the returned `html` with its head and body contributions. For a host-owned construction path,
+`prepareConsentHtml({ html })` from `./site/managed-html` provides the same markup and findings.
+Matching inline and external tags are stored whole in inert templates. The extension activates
+them after an affirmative visitor choice grants their categories, and reloads on withdrawal.
+Recognized video iframes use the managed functional placeholder. A disabled banner serves no
+loader and reports `pausedTrackers` so an owner UI can explain how to resume tracking.

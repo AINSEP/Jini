@@ -58,6 +58,37 @@ it('serves an enabled static shell with just the loader and emits nothing withou
   expect(input.plugins).not.toHaveBeenCalled();
 });
 
+it.each([undefined, true] as const)('exposes paused tracker hosts and emits no loader with the banner off (static=%s)', async staticDocument => {
+  const input = documentInput();
+  const tracker = '<script src="https://bat.bing.com/bat.js"></script>';
+  const declared = { src: 'https://www.google-analytics.com/analytics.js', consent: ['necessary'] as const };
+  const output = await siteConsentDocumentAssets({
+    ...input, ...(staticDocument && { static: staticDocument }), html: tracker,
+    readPolicy: async () => ({ ...policy, enabled: false }), scripts: [declared],
+  });
+  expect(output).toEqual({
+    html: '<template data-jini-held-script="marketing">' + tracker + '</template>',
+    head: '<script data-jini-declared-script src="/plugin.js" defer></script><script data-jini-declared-script src="/necessary.js" defer></script>',
+    body: '',
+    pausedTrackers: [
+      { host: 'bat.bing.com', vendor: 'Microsoft Advertising', category: 'marketing' },
+      { host: 'www.google-analytics.com', vendor: 'Google Analytics', category: 'analytics' },
+    ],
+  });
+  expect(input.plugins.mock.calls).toEqual([]);
+});
+
+it('holds a known tracker declaration even if it was declared necessary', async () => {
+  const output = await siteConsentDocumentAssets({
+    ...documentInput(), scripts: [{ src: 'https://bat.bing.com/bat.js', consent: ['necessary'] }],
+  });
+  expect(output.head.match(/<template[^>]+>[\s\S]*?<\/template>/)?.[0]).toBe(
+    '<template data-jini-held-script="necessary marketing"><script data-jini-declared-script src="https://bat.bing.com/bat.js" defer></script></template>',
+  );
+  expect(inspect(output).scripts).toEqual(['/necessary.js', '/consent/client.js', '/consent/extensions.js']);
+  expect(output.pausedTrackers).toBeUndefined();
+});
+
 it('uses durable evidence and context only live and leaves conditional scripts inert in both modes', async () => {
   const input = documentInput();
   const live = inspect(await siteConsentDocumentAssets(input));
