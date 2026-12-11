@@ -40,7 +40,7 @@ it('indexes only authored notes at their own weight and keeps search previews co
 });
 
 it('skips empty and tokenless default queries without intercepting host catalog searches', async () => {
-  const { index } = commandSnapshots([open], input => input, vi.fn(), 'read_tool_result')();
+  const { index } = commandSnapshots({ source: [open], schema: input => input, report: vi.fn(), reservedId: 'read_tool_result' })();
   expect(index.search({ query: '' })).toEqual([]);
   expect(index.search({ query: ' \t' })).toEqual([]);
   const query = '...';

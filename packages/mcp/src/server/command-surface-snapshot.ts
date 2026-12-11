@@ -74,7 +74,10 @@ function prepareRow({ original, schema, byId, reservedId }: {
   }
 }
 
-function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSchema, report: Report, reservedId: string, live = false) {
+function prepareSnapshot(
+  { commands, schema, report, reservedId, revision }: { commands: readonly SurfaceCommand[]; schema: CommandSchema; report: Report; reservedId: string; revision: string | number },
+  { live = false }: { live?: boolean } = {},
+) {
   const byId: SnapshotEntries = new Map();
   const rejected = new Map<string, UnavailableTool>();
   const rows = commands.flatMap(original => {
@@ -98,7 +101,7 @@ function prepareSnapshot(commands: readonly SurfaceCommand[], schema: CommandSch
       report(id, availability.exampleDiagnostic, commandSource(original));
     }
   }
-  return { byId, index, unavailable: Object.freeze(unavailable) };
+  return { byId, index, unavailable: Object.freeze(unavailable), revision };
 }
 
 type CommandPreparationFault = 'duplicate' | 'prepare' | 'reserved';
@@ -132,23 +135,27 @@ function isPublicCommand(command: SurfaceCommand): boolean {
 
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
 
-/** Capture one immutable index per registry revision, with no permissions cached across calls. */
-export function commandSnapshots(source: Source, schema: CommandSchema, report: Report, reservedId: string) {
-  const prepare = (commands: readonly SurfaceCommand[], live?: boolean) => prepareSnapshot(commands, schema, report, reservedId, live);
+/** Capture one index per accepted registry revision, with no permissions cached across calls. */
+export function commandSnapshots({ source, schema, report, reservedId }: { source: Source; schema: CommandSchema; report: Report; reservedId: string }) {
+  const prepare = (
+    { commands, revision }: { commands: readonly SurfaceCommand[]; revision: string | number },
+    options?: { live?: boolean },
+  ) => prepareSnapshot({ commands, schema, report, reservedId, revision }, options);
   if (isStaticSource(source)) {
-    const snapshot = prepare(source);
+    const snapshot = prepare({ commands: source, revision: 0 });
     return () => snapshot;
   }
   return liveSnapshots({ source, prepare, report });
 }
 
 function liveSnapshots({ source, prepare, report }: {
-  source: LiveCommands; prepare: (commands: readonly SurfaceCommand[], live?: boolean) => PreparedSnapshot;
+  source: LiveCommands;
+  prepare: (required: { commands: readonly SurfaceCommand[]; revision: string | number }, optional?: { live?: boolean }) => PreparedSnapshot;
   report: Report;
 }) {
   // Validate and index the initial revision before advertising the surface.
   const first = readRevision(source);
-  let cached = prepare(first.list());
+  let cached = prepare({ commands: first.list(), revision: first.revision });
   let latest = cached;
   let accepted = first.revision;
   let attempted = first.revision;
@@ -162,7 +169,7 @@ function liveSnapshots({ source, prepare, report }: {
     if (Object.is(next.revision, attempted)) return latest;
     attempted = next.revision;
     if (Object.is(next.revision, accepted)) return latest = cached;
-    const prepared = orFallbackSync({ work: () => prepare(next.list(), true), fallback: undefined, step: 'Prepare live command registry revision' },
+    const prepared = orFallbackSync({ work: () => prepare({ commands: next.list(), revision: next.revision }, { live: true }), fallback: undefined, step: 'Prepare live command registry revision' },
       { observe: ({ error }) => { latest = withRejections(cached, revisionRejections(error), report); } });
     if (prepared) {
       accepted = next.revision;
