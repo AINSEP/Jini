@@ -16,7 +16,7 @@ import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "./atomic-write.
 import { withFileLockSync } from "./file-lock.js";
 import type { FileLockOptions, JsonFileRead, QuarantineNotice } from "@jini-ai/core/contracts/site/fs-durable-json";
 export interface DurableJsonPorts {
-  filesystem: Pick<typeof nodeFs, "readFileSync" | "mkdirSync" | "openSync" | "writeFileSync" | "fsyncSync" | "closeSync" | "renameSync" | "rmSync" | "writeSync" | "statSync" | "fstatSync" | "lstatSync" | "chmodSync">;
+  filesystem: Pick<typeof nodeFs, "readFileSync" | "mkdirSync" | "openSync" | "writeFileSync" | "fsyncSync" | "closeSync" | "renameSync" | "rmSync" | "writeSync" | "statSync" | "fstatSync" | "lstatSync" | "chmodSync" | "linkSync" | "readdirSync">;
   clock: Clock;
   sleep: { sleep(required: { durationMs: number }): void };
   process: { pid: number; isAlive(required: { pid: number }): boolean; bootIdentity?: () => BootIdentity | undefined };
