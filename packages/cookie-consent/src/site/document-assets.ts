@@ -5,6 +5,7 @@ import { heldScriptMarkup, prepareConsentHtml } from './managed-html.js';
 import { resolveTrackerSource, type SiteConsentPolicy, type TrackerFinding, type TrackerHostPolicy } from './host-policy.js';
 import { validateScripts } from '../contracts/scripts.js';
 import type { ConsentAssetInput, ConsentDocumentAssets } from './runtime-ports.js';
+export type { ConsentAssetInput, ConsentDocumentAssets } from './runtime-ports.js';
 
 /** Document construction consumes data, never a completed response body. */
 export async function siteConsentDocumentAssets(required: ConsentAssetInput & {

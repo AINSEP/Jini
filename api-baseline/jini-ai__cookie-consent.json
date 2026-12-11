@@ -189,6 +189,27 @@
    "toSiteCookieConsent": "function:b38bba7957"
   }
  },
+ "./site/cookie-list": {
+  "types": "./dist/site/cookie-list.d.ts",
+  "symbols": {
+   "ConsentCookieInventory": "interface:e25abc2972",
+   "ConsentCookieListEntry": "interface:35ab6509af",
+   "InventoryCookie": "interface:443c297169",
+   "buildConsentCookieList": "function:1f9945607d",
+   "renderConsentCookieList": "function:d55f9023c4"
+  }
+ },
+ "./site/document-assets": {
+  "types": "./dist/site/document-assets.d.ts",
+  "symbols": {
+   "ConsentAssetInput": "type:65facfd0c5",
+   "ConsentDocumentAssets": "interface:d773277ada",
+   "documentPlugins": "function:86807d7973",
+   "siteConsentDocumentAssets": "function:876f9be85d",
+   "siteConsentExportAssets": "function:a92a8d8b6f",
+   "staticConsentLoaderScript": "function:0bd60a2294"
+  }
+ },
  "./site/ensure-privacy-defaults": {
   "types": "./dist/site/ensure-privacy-defaults.d.ts",
   "symbols": {
@@ -196,6 +217,19 @@
    "PrivacyPageCreateInput": "interface:1473e6fd13",
    "PrivacyPageRow": "interface:41a5448627",
    "ensureSitePrivacyDefaults": "function:3d8b4fc29b"
+  }
+ },
+ "./site/host-policy": {
+  "types": "./dist/site/host-policy.d.ts",
+  "symbols": {
+   "SiteConsentPolicy": "interface:f251d85f5f",
+   "TrackerFinding": "interface:a45bdbff7a",
+   "TrackerHostDecision": "interface:026aa9df30",
+   "TrackerHostPolicy": "interface:ffc31bc6a6",
+   "parseTrackerHostPolicy": "function:d3e1adc088",
+   "resolveTrackerHost": "function:65fe2ff27d",
+   "resolveTrackerSource": "function:52e58b3a8b",
+   "withTrackerHostDecision": "function:b0be7ba9bb"
   }
  },
  "./site/http": {
@@ -206,6 +240,14 @@
    "readVisitorConsent": "function:f75dc23bcc",
    "receiptAllowsAnalytics": "function:46daee7019",
    "analyticsProof": "function:7339a4303e"
+  }
+ },
+ "./site/managed-html": {
+  "types": "./dist/site/managed-html.d.ts",
+  "symbols": {
+   "PreparedConsentHtml": "interface:b2df988855",
+   "heldScriptMarkup": "function:eb403f3975",
+   "prepareConsentHtml": "function:893b9efa3f"
   }
  },
  "./site/pre-consent-cache": {
@@ -225,9 +267,9 @@
  "./site/readiness": {
   "types": "./dist/site/readiness.d.ts",
   "symbols": {
-   "ConsentDeclarationEvidence": "interface:f8e8f84595",
+   "ConsentDeclarationEvidence": "interface:e984351ed2",
    "ConsentWarning": "interface:eafd17454e",
-   "consentDeclarationReadiness": "function:bf08d93db2"
+   "consentDeclarationReadiness": "function:c61038e37d"
   }
  },
  "./site/region-plugins": {
@@ -256,7 +298,7 @@
   "types": "./dist/site/revisions.d.ts",
   "symbols": {
    "SiteConsentConflict": "class:3b7dd493bc",
-   "SiteConsentRevision": "interface:2723553d42",
+   "SiteConsentRevision": "interface:069a05b8fd",
    "SiteConsentState": "interface:0fe7545e5e",
    "SiteConsentStore": "interface:4e26baeea2"
   }
@@ -282,7 +324,7 @@
    "SITE_CONSENT_OFF": "variable:99ea80a3b4",
    "SiteConsentActivation": "type:ac6b1ea397",
    "SiteConsentPrivacyRepair": "type:ac7347ef4e",
-   "createSiteConsentConfig": "function:3b1aa824c3",
+   "createSiteConsentConfig": "function:36b7d5bc45",
    "createSiteConsentReadiness": "function:00798d1f4d",
    "ensureSiteConsentDefinitions": "function:a5ca395762",
    "readSiteConsentAuthoringSettings": "function:41ea6bbe92",
@@ -302,11 +344,21 @@
    "contributeConsentTools": "function:4142be697f"
   }
  },
+ "./site/trackers": {
+  "types": "./dist/site/trackers.d.ts",
+  "symbols": {
+   "KNOWN_TRACKERS": "variable:f344749182",
+   "KnownTracker": "interface:f6c2339081",
+   "consentSourceHost": "function:3ac2118947",
+   "matchKnownTracker": "function:56719745f7",
+   "normalizeConsentHost": "function:3cdd7003de"
+  }
+ },
  "./site/validation": {
   "types": "./dist/site/validation.d.ts",
   "symbols": {
    "consentConfigProblems": "function:0d20fccb05",
-   "parseConsentConfig": "function:27c887a93b"
+   "parseConsentConfig": "function:c4eaaafaca"
   }
  }
 }
