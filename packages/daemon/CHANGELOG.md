@@ -1,3 +1,7 @@
+## 0.7.14
+
+- Adds filesystemAccess to RuntimeBuildOptions / AgentExecutorRunInput.
+
 ## 0.7.13
 
 - Refuse to spawn an agent when personal MCP is off and its final launch arguments do not isolate MCP. Never read personal MCP servers when they are off.

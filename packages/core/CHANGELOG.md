@@ -1,3 +1,7 @@
+## 0.7.14
+
+- Adds filesystemAccess to RuntimeBuildOptions / AgentExecutorRunInput.
+
 ## 0.7.13
 
 - Add `personalMcpExplicitlyOff`, the one shared check for "personal MCP is off". `mcpIsolation.perRun` claims now carry an `isolatedArgs` verifier.

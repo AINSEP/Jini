@@ -1,8 +1,8 @@
 [
   {
     "kind": "provider",
-    "path": "plugins/ai-trace-langfuse/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/ai-trace-langfuse/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "ai_trace",
       "version": 1
@@ -10,7 +10,7 @@
     "id": "ai-trace-langfuse",
     "publisherIdentity": "jini/ai-trace-langfuse",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "Langfuse",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-bd2036b212f0dc0f28f651d9810531cfdc69b4dc89273ef2671f2479a1366795",
@@ -19,7 +19,7 @@
       "README.md": "sha256-a5e9d3d8dd1079cb2c9fc5150aed5540ac147de64d0417cb83dd7eb5363470b9",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "licenses/langfuse/LICENSE": "sha256-500dc50774b3a1b58900bf28e03f63906d6e910a56da147ef154cddb5c1619b3",
       "licenses/langfuse/LICENSE-SOURCE": "sha256-86e467e07d45cff307b1b33738dea99cf2ae2a22fbe5fb571ae3a03819d41f54",
       "licenses/langfuse/SOURCE": "sha256-7828b8d9c40401be34ccf1682306881431fd1ee6d86a3b5ad10f4104c217ce0a",
@@ -56,8 +56,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/analytics-posthog/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/analytics-posthog/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "product_analytics",
       "version": 1
@@ -65,7 +65,7 @@
     "id": "analytics-posthog",
     "publisherIdentity": "jini/analytics-posthog",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "PostHog",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-24133b66cc1aa98538cb8b5120843ba24d9f26a26fa7b133b3667672bfde4838",
@@ -74,7 +74,7 @@
       "README.md": "sha256-29145ac0713149d7656de515cdcdc18f8f0de399acbaaa0866bbf5c347f9042c",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "licenses/_posthog_core/LICENSE": "sha256-d3fb92ac01f0bef4078f89aac9f20f76da3383ad45becf6204abdf5495f43f8f",
       "licenses/_posthog_core/package-license.json": "sha256-51e1e60575cebc489313e9ffe4c5b9c08582bdefa071de03cf4c0772df66ccc5",
       "licenses/posthog-js/LICENSE": "sha256-a3f86c7ac54e89e50df3f0944fd14ec8bb23d4350721fc6f59db0558d0d160b0",
@@ -128,8 +128,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/charts-echarts/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/charts-echarts/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "browser-provider:chart",
       "version": 1
@@ -137,14 +137,14 @@
     "id": "charts-echarts",
     "publisherIdentity": "jini/charts-echarts",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "Apache ECharts",
     "expectedDigests": {
       "client/provider.js": "sha256-bf8cae1fec5d1cc75263d126bf700ccee27dde8b096011ab7edfd84a2bf15514",
       "client/styles.css": "sha256-be5e0483f8883b44bf2319beed8ceefc7f26f74c3f2389efafb4c09aaf901d08",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "licenses/echarts/LICENSE": "sha256-634293835b43a6dd2094fa39182a3d9a6b9ca43b7fdb9ac354e8037af2a3093a",
       "licenses/echarts/NOTICE": "sha256-d491d358344f842685c1b1585970999db65fe30ecf7ef3867af8814f4016c016",
       "licenses/echarts/package-license.json": "sha256-adef4e80c943177659d316c9b67cad6a7bacc06320d4b29984f3c0c1342ddd29",
@@ -175,8 +175,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/charts-recharts/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/charts-recharts/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "browser-provider:chart",
       "version": 1
@@ -184,14 +184,14 @@
     "id": "charts-recharts",
     "publisherIdentity": "jini/charts-recharts",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "Recharts",
     "expectedDigests": {
       "client/provider.js": "sha256-1ac616500dcd27252ddfd996516e461a694c2d035be0adacd9c4c0862930fe2c",
       "client/styles.css": "sha256-8bf7290ed757364db0ab99e55f2ab682647f572fbdda622f1c39937727e8eb3c",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "licenses/_reduxjs_toolkit/LICENSE": "sha256-49784961ec6c4941437b7a2c54d8977d0528076a9e7c73dd40f7d0942b8f106d",
       "licenses/_reduxjs_toolkit/package-license.json": "sha256-841f76ddac88a780f1d16a201f72ad529d0b50148fcba84d103a65a8689f95b0",
       "licenses/clsx/license": "sha256-9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97",
@@ -397,8 +397,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/formspree/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/formspree/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "form_collection",
       "version": 1
@@ -406,12 +406,12 @@
     "id": "formspree",
     "publisherIdentity": "jini/formspree",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "Formspree form collection",
     "expectedDigests": {
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "server/index.mjs": "sha256-26b9e32337e867a5fa69096c4f52d9f5ecda2ca952c098808fe0bfb2e0bf5808"
     }
   },
@@ -488,8 +488,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/google-forms/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/google-forms/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "form_collection",
       "version": 1
@@ -497,12 +497,12 @@
     "id": "google-forms",
     "publisherIdentity": "jini/google-forms",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "Google Forms collection",
     "expectedDigests": {
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "server/index.mjs": "sha256-4d2eddc17a0453489dada1936203d1320be1c9b8457707eb46d701defc067c72"
     }
   },
@@ -752,8 +752,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/observability-opentelemetry/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/observability-opentelemetry/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "observability",
       "version": 1
@@ -761,7 +761,7 @@
     "id": "observability-opentelemetry",
     "publisherIdentity": "jini/observability-opentelemetry",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "OpenTelemetry",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-d5d0c8f094fe3eb3358a9041fb043e5753b83674eb730ddf414a31ddc04110ff",
@@ -769,10 +769,10 @@
       "NOTICE": "sha256-4a7f0e18c512c3a2d50e3c5072e8dcee983e4a5a904f189194310b1e1db3edc7",
       "README.md": "sha256-03b24211e47f80fd38fcf4deb59edf6827c40bf443a5ef58d100a3cb26770b87",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-b39bfb2292ceb67f6dede5452a4dba1ff2cc220360a9f307af32c58005403a13",
+      "licenses/_jini-ai_core/package-license.json": "sha256-63cf56d8d73c2ce7645b71d7aa90736d02dea5765e838b0f3facfca6ab4661db",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "licenses/_opentelemetry_api/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_api/package-license.json": "sha256-1535b30eb72144f96b0f2f473308b5a6239bd81c6346d9c151842b2e9b3cd3d1",
       "licenses/_opentelemetry_api-logs/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
@@ -802,8 +802,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/observability-sentry/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/observability-sentry/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "observability",
       "version": 1
@@ -811,7 +811,7 @@
     "id": "observability-sentry",
     "publisherIdentity": "jini/observability-sentry",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "Sentry",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-32fc6ab34ab7c794f0117b266acfdf5583eaf08695252fafc203ce8ffa6a4d86",
@@ -819,10 +819,10 @@
       "NOTICE": "sha256-9b76d3e8027cefee5f9df2dbffd3f71e6d95d7b7c0a4f4e4e47a2eaae81b63d7",
       "README.md": "sha256-824739f2b8aadc2ebe7f6485536f40d15f75c9d0c5309851acee61ef57ae9eec",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-b39bfb2292ceb67f6dede5452a4dba1ff2cc220360a9f307af32c58005403a13",
+      "licenses/_jini-ai_core/package-license.json": "sha256-63cf56d8d73c2ce7645b71d7aa90736d02dea5765e838b0f3facfca6ab4661db",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "licenses/_opentelemetry_api/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_api/package-license.json": "sha256-1535b30eb72144f96b0f2f473308b5a6239bd81c6346d9c151842b2e9b3cd3d1",
       "licenses/_sentry_conventions/LICENSE": "sha256-6c459083310e285797954222cc75bb33a56c04512d4f07c8b1b80258f99b0278",
@@ -863,8 +863,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/payments-stripe/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/payments-stripe/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "payments",
       "version": 1
@@ -872,7 +872,7 @@
     "id": "payments-stripe",
     "publisherIdentity": "jini/payments-stripe",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "Stripe payments provider",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-bd2036b212f0dc0f28f651d9810531cfdc69b4dc89273ef2671f2479a1366795",
@@ -881,7 +881,7 @@
       "README.md": "sha256-61af4851370194e9b1a2e2c26227ccb43a3048416a683b348a6ed9ecf240ae13",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "server/index.mjs": "sha256-a274e2a6251c25971ab6f4979fa4283e914662f21fca81e6d6f38c57fd6b5cf2"
     }
   },
@@ -1313,8 +1313,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/xai/0.7.13",
-    "pluginVersion": "0.7.13",
+    "path": "plugins/xai/0.7.14",
+    "pluginVersion": "0.7.14",
     "contract": {
       "id": "xai_routes",
       "version": 1
@@ -1322,16 +1322,16 @@
     "id": "xai",
     "publisherIdentity": "jini/xai",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.13",
+    "version": "0.7.14",
     "description": "xAI provider",
     "expectedDigests": {
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-b39bfb2292ceb67f6dede5452a4dba1ff2cc220360a9f307af32c58005403a13",
+      "licenses/_jini-ai_core/package-license.json": "sha256-63cf56d8d73c2ce7645b71d7aa90736d02dea5765e838b0f3facfca6ab4661db",
       "licenses/_jini-ai_protocol/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_protocol/package-license.json": "sha256-05aef6f36ebe8501a815f41832554ff73819e642d644de9fe094cfe47c7008b8",
+      "licenses/_jini-ai_protocol/package-license.json": "sha256-3991fbbff15a8b0d98711b6b80466b34463d13e7d75938f9a65bfbc611141e3b",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-24ccf7e6b6e71e2dcccbb7ee045e626f0758b1105d696c5af430cdf14677b023",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f9e7a93eb17caa3d4a33a0a8ea307610a2b5d73a44b962ede06a4296ac2e0061",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
       "server/index.mjs": "sha256-71b25f3458af1755fec437e24c5d45a159d6b17861070c76c16f149759eaa114"
