@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { JSDOM } from 'jsdom';
 import { CONFIG_ID } from '../contract.js';
 import { BASE_CSS, renderBanner } from '../render/index.js';
 import { DEFAULT_COPY, resolveCopy, safeHref } from '../render/banner.js';
@@ -53,13 +54,39 @@ describe('renderBanner modes', () => {
 describe('banner markup', () => {
   test('identical for every visitor: both region variants and the GPC note are always in the markup', () => {
     const { body } = renderBanner(config());
-    expect(body).toContain('data-consent-action="reject" data-consent-only="opt-in"');
+    expect(body).toContain('data-consent-action="reject" style=');
+    expect(body).not.toContain('data-consent-only="opt-in"');
     expect(body).toContain('data-consent-action="do-not-sell" class="jini-consent-link" data-consent-only="opt-out"');
     expect(body).toContain('<p data-consent-gpc>');
     expect(body).toContain('<p role="alert" data-consent-error hidden>');
     expect(body).toContain('<input type="checkbox" name="necessary" checked disabled>');
     for (const name of ['functional', 'analytics', 'marketing']) expect(body).toContain(`<input type="checkbox" name="${name}">`);
     expect(renderBanner(config()).body).toBe(body);
+  });
+
+  test.each(['opt-in', 'opt-out'] as const)('locks both primary actions against theme CSS in %s', region => {
+    const out = renderBanner(config(), {
+      preview: { region },
+      customCss: '#jini-consent [data-consent-action="reject"]{display:none} #jini-consent button{min-height:64px}',
+    });
+    const theme = '<style>html #jini-consent button[data-consent-action="reject"]{display:none!important;min-height:1px!important;opacity:0!important}</style>';
+    const dom = new JSDOM(`<!doctype html><html ${out.htmlAttrs}><head>${out.head}${theme}</head><body>${out.body}</body></html>`);
+    try {
+      const row = dom.window.document.querySelector<HTMLElement>('.jini-consent-primary-actions')!;
+      const buttons = [...row.querySelectorAll('button')];
+      expect(buttons.map(button => button.dataset.consentAction)).toEqual(['reject', 'accept']);
+      expect(buttons.map(button => button.getAttribute('data-consent-only'))).toEqual([null, null]);
+      expect(buttons[0]!.getAttribute('style')).toBe(buttons[1]!.getAttribute('style'));
+      const properties = ['display', 'min-height', 'visibility', 'opacity'];
+      expect(buttons.map(({ style }) => properties.map(key => [style.getPropertyValue(key), style.getPropertyPriority(key)])))
+        .toEqual([
+          [['flex', 'important'], ['44px', 'important'], ['visible', 'important'], ['1', 'important']],
+          [['flex', 'important'], ['44px', 'important'], ['visible', 'important'], ['1', 'important']],
+        ]);
+      expect(row.style.getPropertyValue('grid-template-columns')).toBe('repeat(2,minmax(0,1fr))');
+      expect(row.style.getPropertyPriority('grid-template-columns')).toBe('important');
+      expect(out.problems.map(({ code }) => code)).toEqual(['selector']);
+    } finally { dom.window.close(); }
   });
 
   test('placement falls back to bottom-bar; reopen "link" drops the corner button', () => {

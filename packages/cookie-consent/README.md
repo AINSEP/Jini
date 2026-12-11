@@ -118,6 +118,12 @@ Some selectors are refused, so that Reject always looks like Accept:
 
 An engine parity block is always added after the owner's CSS. `compileConsentCss({ css, tokens })` (from `./render`) gives an editor the same result as the live page. The admin preview renders with `preview: { region }` and puts `htmlAttrs` on the preview iframe's `<html>`.
 
+### Reject parity
+
+Reject and Accept appear in the same equal-width row in both regions, including the admin
+preview. The engine applies the same locked layout, visibility and button sizing to both
+controls after owner CSS. The opt-out region also shows the separate Do not sell or share action.
+
 ## Size
 
 `dist/client.min.js` owns state and the live context request; `dist/extensions.min.js` owns the banner binding, declared-script loading and bridges. The extensions asset keeps a 4,608-byte gzip ceiling and the client asset 4,672 bytes (it also hands each adapter call the storage purge); the build prints both measured sizes. At this revision they are approximately 4.5 KB and 1.8 KB gzipped. Serve both for the built-in banner or declarations; a headless ESM host may import only the pieces it uses.

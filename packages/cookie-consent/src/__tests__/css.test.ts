@@ -157,6 +157,12 @@ describe('parityCss', () => {
     expect(css).not.toContain('--consent-bg:');
   });
 
+  test('ships the primary action geometry inside the standalone CSS lock', () => {
+    const css = parityCss({ colors: null });
+    expect(css).toContain('#jini-consent .jini-consent-primary-actions{all:revert!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important');
+    expect(css).toContain('#jini-consent .jini-consent-primary-actions>button{all:revert!important;display:flex!important;box-sizing:border-box!important;place-self:stretch!important');
+  });
+
   test('region and GPC variants are toggled from <html> attributes, unknown region = opt-in variant', () => {
     const css = parityCss({ colors: { background: '#000000', text: '#ffffff' } });
     expect(css).toContain('html[data-consent-region="opt-out"] #jini-consent [data-consent-only="opt-in"]');

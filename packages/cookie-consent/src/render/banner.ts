@@ -6,7 +6,7 @@ import { declaredScriptDelivery } from './scripts.js';
 import { BANNER_MODES, CONFIG_ID, type BannerMode, type Category, type ClientConfig, type Evidence, type RegionMode } from '../contract.js';
 import { CONSENT_PLACEMENTS } from '../contracts/placements.js';
 import { BASE_CSS } from './base-css.js';
-import { compileConsentCss, type ConsentAppearanceTokens, type ConsentCssProblem } from './css.js';
+import { ACTION_BUTTON_PARITY, ACTION_ROW_PARITY, compileConsentCss, type ConsentAppearanceTokens, type ConsentCssProblem } from './css.js';
 
 export type ConsentPlacement = typeof CONSENT_PLACEMENTS[number];
 
@@ -106,12 +106,13 @@ function categories(copy: BannerCopy): string {
 
 function markup({ copy, options, evidence }: { copy: BannerCopy; options: RenderBannerOptions; evidence: Evidence }): string {
   const b = (action: string, label: string, extra = '') => `<button type="button" data-consent-action="${action}"${extra}>${escapeHtml({ text: String(label) })}</button>`;
+  const primaryStyle = ` style="${ACTION_BUTTON_PARITY}"`;
   const placement = CONSENT_PLACEMENTS.includes(options.placement!) ? options.placement! : 'bottom-bar';
   const reopen = options.reopen === 'link' ? '' : `<button type="button" class="jini-consent-reopen" data-consent-open>${escapeHtml({ text: String(copy.reopenLabel) })}</button>`;
   return `<section id="jini-consent" class="jini-consent" role="dialog" aria-modal="false" aria-labelledby="jini-consent-title" data-placement="${placement}" data-evidence="${evidence.mode}"${options.preview ? ' data-preview' : ' hidden'}>
 <h2 id="jini-consent-title">${escapeHtml({ text: String(copy.title) })}</h2><p>${escapeHtml({ text: String(copy.message) })}</p>${links(copy)}
 <p data-consent-gpc>${escapeHtml({ text: String(copy.gpcNote) })}</p><p role="alert" data-consent-error hidden>${escapeHtml({ text: String(copy.errorMessage) })}</p>
-<div class="jini-consent-actions">${b('reject', copy.rejectLabel, ' data-consent-only="opt-in"')}${b('accept', copy.acceptLabel)}</div>
+<div class="jini-consent-actions jini-consent-primary-actions" style="${ACTION_ROW_PARITY}">${b('reject', copy.rejectLabel, primaryStyle)}${b('accept', copy.acceptLabel, primaryStyle)}</div>
 ${b('do-not-sell', copy.doNotSellLabel, ' class="jini-consent-link" data-consent-only="opt-out"')}
 <details${options.preview?.panel ? ' open' : ''}><summary>${escapeHtml({ text: String(copy.preferencesLabel) })}</summary><fieldset><legend>${escapeHtml({ text: String(copy.categoriesLegend) })}</legend>${categories(copy)}</fieldset>
 <div class="jini-consent-actions">${b('save', copy.saveLabel)}${b('reject', copy.rejectLabel)}</div></details>

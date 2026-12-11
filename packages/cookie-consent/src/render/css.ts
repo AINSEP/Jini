@@ -189,10 +189,26 @@ function finalColors(rules: readonly CheckedRule[]): Colors | null {
   return colors;
 }
 
+// Inline important properties carry the same geometry lock past page stylesheets. Reset author
+// styles first so individual buttons cannot regain visibility or sizing overrides via other properties.
+export const ACTION_ROW_PARITY = [
+  'all:revert', 'display:grid', 'grid-template-columns:repeat(2,minmax(0,1fr))', 'gap:8px',
+  'margin-top:10px', 'visibility:visible', 'opacity:1',
+].join('!important;') + '!important';
+export const ACTION_BUTTON_PARITY = [
+  'all:revert', 'display:flex', 'box-sizing:border-box', 'place-self:stretch', 'align-items:center',
+  'justify-content:center', 'min-width:0', 'min-height:44px', 'margin:0', 'padding:8px 12px',
+  'visibility:visible', 'opacity:1', 'white-space:normal', 'overflow-wrap:anywhere', 'font:inherit',
+  'font-size:max(16px,1em)', 'font-weight:600', 'text-align:center', 'cursor:pointer', 'color:inherit',
+  '--consent-button-bg:inherit', '--consent-button-border:inherit', 'background:var(--consent-button-bg)',
+  'border:1px solid var(--consent-button-border)', 'border-radius:8px',
+].join('!important;') + '!important';
+
 /** Engine-owned lock after all customization: the banner stays visible and on top, Reject and Accept share
  * one fill and border, controls inherit the root's validated colors, and the region/GPC variants are
  * CSS-toggled from <html> attributes so the markup is the same for every visitor. Unknown region = strict:
- * the opt-in variant (with Reject) shows unless the client has positively set opt-out. @complexity O(1). */
+ * the opt-in variant (with Reject) shows unless the client has positively set opt-out. @complexity O(1).
+ * Since 2026-12-09 both regions keep Reject and Accept in the same locked grid row. */
 export function parityCss({ colors }: { colors: Colors | null }, _optional: Record<string, never> = {}): string {
   const root = CONSENT_CSS_SCOPE;
   // Derived text and button fills must use the same validated palette as the root.
@@ -211,6 +227,8 @@ ${root} .jini-consent-actions button:hover{background:var(--consent-button-hover
 ${root} .jini-consent-link{background:transparent!important;border:0!important}
 ${root} button{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important}
 ${root} a{display:inline!important;text-decoration:underline!important}
+${root} .jini-consent-primary-actions{${ACTION_ROW_PARITY}}
+${root} .jini-consent-primary-actions>button{${ACTION_BUTTON_PARITY}}
 ${root} :focus-visible{outline:3px solid currentColor!important;outline-offset:2px!important}
 html[data-consent-region="opt-out"] ${root} [data-consent-only="opt-in"],html:not([data-consent-region="opt-out"]) ${root} [data-consent-only="opt-out"],html:not([data-consent-gpc]) ${root} [data-consent-gpc]{display:none!important}
 @media(max-width:640px){${root}{inset:auto 0 0!important;width:100%!important;max-width:100%!important;margin:0!important}}
