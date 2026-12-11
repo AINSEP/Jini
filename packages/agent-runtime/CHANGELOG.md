@@ -1,3 +1,7 @@
+## 0.7.16
+
+- Tightens the Claude filesystem policy launch arguments; internal complexity refactors with no behavior change.
+
 ## 0.7.15
 
 - Raises the default tool-turn cap from 8 to 100 in the anthropic, google, ollama and openai/azure chat loops.
