@@ -35,7 +35,7 @@ export const toolMetadata = {
   },
   "assistant_render_ui": {
     search: {
-      keywords: "render interactive UI inline in chat or on the screen's canvas, show results as a chart or graph, draw a table, display a dashboard",
+      keywords: "render interactive UI inline in chat or on the screen's canvas, show results as a chart or graph, draw a table, display a dashboard, put a chart here, show me a graph, build a dashboard, visualize, view results, embed inline in chat",
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
