@@ -120,15 +120,37 @@ export function formatIncidentCopy({ message, reference }: { message: string; re
   return reference === undefined ? message : `${message} (error ${reference})`;
 }
 
-/** Record a failure at a boundary that returns plain text, such as a job result or UI state. */
+/**
+ * Record a failure at a boundary that returns plain text, such as a job result or UI state.
+ * Use this only for an unknown or unsafe failure: a typed, caller-safe refusal answers with its own
+ * message and records nothing. With no usable reference the plain message is returned, never an
+ * all-zero id.
+ */
 export function recordFailureCopy(
   { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
   { reporter }: { readonly reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
 ): string {
-  return formatIncidentCopy({ message, reference: recordFailureReference({ error, step, operation }, { reporter }) });
+  return recordFailureOutcome({ error, step, operation, message }, { reporter }).copy;
 }
 
-/** Record a failure when the output has its own separate reference field. */
+/**
+ * Record a failure once and return both the user copy and the reference, so a boundary that also
+ * needs the reference (a structured field, a rethrown error) carries it instead of recording again.
+ * `reference` is `undefined` when none could be obtained; the copy is then the plain message.
+ */
+export function recordFailureOutcome(
+  { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
+  { reporter }: { readonly reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
+): { readonly copy: string; readonly reference: string | undefined } {
+  const reference = tryRecordFailureReference({ error, step, operation }, { reporter });
+  return { copy: formatIncidentCopy({ message, reference }), reference };
+}
+
+/**
+ * Record a failure when the output has its own separate reference field. Falls back to
+ * `UNAVAILABLE_ERROR_ID` because that field is required; never interpolate this value into user
+ * copy, use `recordFailureCopy` or `tryRecordFailureReference` there.
+ */
 export function recordFailureReference(
   { error, step, operation }: { error: unknown; step: string; operation: string },
   { reporter }: { readonly reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
