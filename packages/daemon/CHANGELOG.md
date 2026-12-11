@@ -1,3 +1,8 @@
+## 0.7.15
+
+- Stages the isolated config dir early only for `local-full` runs.
+- Surface-exchange idle and max lifetimes now derive from `APPROVAL_WAIT_TIMEOUT_MS`, so they outlast the 30-minute approval wait.
+
 ## 0.7.14
 
 - Adds filesystemAccess to RuntimeBuildOptions / AgentExecutorRunInput.

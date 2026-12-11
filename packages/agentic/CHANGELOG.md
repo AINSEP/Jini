@@ -1,3 +1,7 @@
+## 0.7.15
+
+- The `token` and `routing` credential guards match whole name segments, so names like `tokenCount` are no longer denied.
+
 ## Unreleased
 
 - The package installs `@jini-ai/protocol` for its public render adapter types. Host React remains optional.

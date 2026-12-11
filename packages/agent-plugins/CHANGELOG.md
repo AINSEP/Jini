@@ -1,3 +1,7 @@
+## 0.7.15
+
+- Plugin persistent-state and memory locks held by an owner of unknown liveness go stale after 30 seconds.
+
 ## Unreleased
 
 - Keep installed guidance tools' descriptions short regardless of the number of skills. Search still finds tools by skill name, and guidance responses still list the available skills.

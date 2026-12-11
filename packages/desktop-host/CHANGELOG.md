@@ -1,3 +1,7 @@
+## 0.7.15
+
+- Adds `isExternalSignInUrl` to the app-window policy so same-origin sign-in links open in the default browser.
+
 # @jini-ai/desktop-host
 
 ## 0.7.6

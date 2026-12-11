@@ -1,3 +1,8 @@
+## 0.7.15
+
+- Adds a Continue button when a turn hits the tool-turn cap (status event `code: "max_tool_turns"`).
+- Adds a "Continue in new chat" notice at 200k input tokens and every 50k after, using the host fork handler.
+
 ## 0.7.14
 
 - Fork a new chat from any message.

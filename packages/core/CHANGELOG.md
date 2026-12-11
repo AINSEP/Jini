@@ -1,3 +1,9 @@
+## 0.7.15
+
+- Raises `APPROVAL_WAIT_TIMEOUT_MS` to 30 minutes.
+- Caller-passed exact secrets are masked as whole tokens at any length; secrets of 12+ characters are also masked when glued into other text. Ordinary words are no longer mangled ("I [REDACTED]ded").
+- Adds frontend-control metadata for `page.scroll`, `press_key`, `go_back`, `wait_for` and `upload_file`.
+
 ## 0.7.14
 
 - Adds filesystemAccess to RuntimeBuildOptions / AgentExecutorRunInput.

@@ -1,3 +1,7 @@
+## 0.7.15
+
+- Re-bundles core and protocol 0.7.15; peers `^0.7.15`.
+
 ## 0.7.14
 
 - Rebuilt against @jini-ai/core 0.7.14 (bundled).

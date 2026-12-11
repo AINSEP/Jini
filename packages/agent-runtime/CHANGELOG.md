@@ -1,3 +1,7 @@
+## 0.7.15
+
+- Raises the default tool-turn cap from 8 to 100 in the anthropic, google, ollama and openai/azure chat loops.
+
 ## 0.7.14
 
 - Add `filesystemAccess: 'restricted' | 'local-full'` to the run options (also on the daemon's executor input). Omitted or `'restricted'` is the strict policy hosted runs keep. `'local-full'` is for owner-only local chats: Claude Code reads and writes anywhere, the network is not filtered, local ports can bind, and `open` and `osascript` work. Credential stores (`LOCAL_FULL_SECRET_PATHS`) stay unreadable and unwritable, and the agent's own settings and MCP config stay unwritable.

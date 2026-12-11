@@ -1,3 +1,7 @@
+## 0.7.15
+
+- Pins the provider-plugins 0.7.15 digests.
+
 ## 0.7.14
 
 - Pins provider-plugins 0.7.14 digests.

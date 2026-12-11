@@ -1,3 +1,7 @@
+## 0.7.15
+
+- Version aligned with core for the provider-plugins bundle; no API change.
+
 ## 0.7.14
 
 - Version-only release, kept in step with @jini-ai/core 0.7.14 so @jini-ai/provider-plugins 0.7.14 can declare a matching `^0.7.14` peer. No source changes since 0.7.13.
