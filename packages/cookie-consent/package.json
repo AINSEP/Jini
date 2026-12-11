@@ -69,6 +69,7 @@
       "./site/document-assets": "universal",
       "./site/managed-html": "universal",
       "./site/host-policy": "universal",
+      "./site/cookie-list": "universal",
       "./site/trackers": "universal",
       "./contract": "universal",
       "./site/runtime": "universal"
@@ -227,6 +228,11 @@
       "types": "./dist/site/host-policy.d.ts",
       "import": "./dist/site/host-policy.js",
       "default": "./dist/site/host-policy.js"
+    },
+    "./site/cookie-list": {
+      "types": "./dist/site/cookie-list.d.ts",
+      "import": "./dist/site/cookie-list.js",
+      "default": "./dist/site/cookie-list.js"
     },
     "./site/trackers": {
       "types": "./dist/site/trackers.d.ts",

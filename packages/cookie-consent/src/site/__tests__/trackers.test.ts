@@ -18,6 +18,17 @@ it('matches dedicated tracker hosts at DNS label boundaries and excludes shared 
   }
 });
 
+it.each([
+  { html: '<form action="/contact"></form>', scripts: [], held: true },
+  { html: '<script type="text/plain" data-consent-category="functional" data-src="/plugin.js"></script>', scripts: [], held: true },
+  { html: '', scripts: [{ src: '/stats.js', consent: ['analytics'] as const }], held: true },
+  { html: '<iframe data-src="https://www.youtube-nocookie.com/embed/abc" data-jini-consent=\'["functional"]\'></iframe>', scripts: [], held: true },
+  { html: '<script src="https://bat.bing.com/bat.js"></script>', scripts: [], held: true },
+  { html: '<p>Clean</p>', scripts: [{ src: '/base.js', consent: ['necessary'] as const }], held: false },
+])('reports held items from markup and declarations for $html $scripts', ({ html, scripts, held }) => {
+  expect(prepareConsentHtml({ html, scripts }).hasHeldItems).toBe(held);
+});
+
 it('holds whole inline and external tracking elements while preserving authored script bytes', () => {
   const theme = '<script>window.theme = "café";</script>';
   const external = "<SCRIPT SRC='//bat.bing.com/bat.js' defer integrity='sha256-abc'></SCRIPT>";

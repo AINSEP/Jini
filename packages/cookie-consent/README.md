@@ -148,6 +148,8 @@ evidence to resolve authoring and public settings. A site with held items arms a
 clean site serves no banner or loader. An explicit owner choice wins immediately and bypasses
 the evidence read. Existing published settings continue to apply. Before the first usable
 policy loads, the document serves no banner and optional assets and embeds stay inert.
+Aggregate `prepareConsentHtml({ html, scripts, trackerPolicy }).hasHeldItems` across the site's
+published markup and theme/plugin declarations when preparing that evidence.
 
 ## Known trackers and managed video
 
@@ -177,3 +179,12 @@ the same policy object on a repeated choice. Save and publish changes through th
 revision checks, and serve the published policy to the document runtime. Legacy revisions can
 omit the field, and older settings editors preserve it when saving. Declaration readiness
 merges the policy into its tracker findings, which are advisory for site deployment.
+
+## Privacy-page cookie list
+
+`buildConsentCookieList` from `./site/cookie-list` takes the inventory's `declarations` and
+`trackers`, plus cookie names and purposes explicitly supplied by the host. It combines
+duplicate entries and omits removed trackers. Script paths exclude credentials, query strings
+and fragments. The structured rows distinguish cookies, trackers and optional scripts.
+Pass the rows to `renderConsentCookieList({ entries, format: 'html' })` or use `'markdown'` for
+Markdown. Insert the generated section wherever the host renders its privacy page.

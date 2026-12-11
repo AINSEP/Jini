@@ -492,6 +492,7 @@ commerce · [README](packages/commerce/README.md) · [source map](packages/comme
 | `@jini-ai/cookie-consent/site/trackers` | Classifies dedicated tracker hosts by consent category. | `KNOWN_TRACKERS`, `matchKnownTracker` | universal | none yet |
 | `@jini-ai/cookie-consent/site/managed-html` | Prepares authored tracker elements and video embeds for consent-controlled delivery. | `prepareConsentHtml` | universal | none yet |
 | `@jini-ai/cookie-consent/site/host-policy` | Records versioned host-to-category choices for delivery and declaration evidence. | `parseTrackerHostPolicy`, `resolveTrackerHost`, `withTrackerHostDecision` | universal | none yet |
+| `@jini-ai/cookie-consent/site/cookie-list` | Builds structured disclosure rows and renders HTML or Markdown from a consent inventory. | `buildConsentCookieList`, `renderConsentCookieList` | universal | none yet |
 
 ## capability · `@jini-ai/devops`
 

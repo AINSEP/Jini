@@ -1,8 +1,10 @@
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { escapeHtml } from '@jini-ai/core/text';
-import { OPTIONAL, type Category } from '../contract.js';
+import { OPTIONAL, type Category, type DeclaredScript } from '../contract.js';
+import { DENIED } from '../contracts/policy.js';
+import { allows, validateScripts } from '../contracts/scripts.js';
 import { consentSourceHost } from './trackers.js';
-import { resolveTrackerHost, type TrackerFinding, type TrackerHostPolicy } from './host-policy.js';
+import { resolveTrackerHost, resolveTrackerSource, type TrackerFinding, type TrackerHostPolicy } from './host-policy.js';
 
 type Element = DefaultTreeAdapterMap['element'];
 type Edit = { start: number; end: number; replacement: string };
@@ -127,8 +129,8 @@ function* authoredElements(html: string): Generator<Element> {
 
 /** Prepare authored markup before serving it. Only known tracker elements and managed video tags
  * change delivery. @complexity O(HTML bytes + edits × log edits). */
-export function prepareConsentHtml({ html, trackerPolicy }: {
-  html: string; trackerPolicy?: TrackerHostPolicy | undefined;
+export function prepareConsentHtml({ html, trackerPolicy, scripts }: {
+  html: string; trackerPolicy?: TrackerHostPolicy | undefined; scripts?: readonly DeclaredScript[];
 }, _optional = {}): PreparedConsentHtml {
   const edits: Edit[] = [];
   const trackers = new Map<string, TrackerFinding>();
@@ -141,7 +143,22 @@ export function prepareConsentHtml({ html, trackerPolicy }: {
     if (edit) edits.push(edit);
     hasHeldItems ||= edit?.held === true || alreadyHeld({ node, attrs });
   }
-  return { html: applyEdits({ html, edits }), trackers: [...trackers.values()], hasHeldItems };
+  const heldDeclarations = addDeclaredEvidence({ scripts, trackerPolicy, trackers });
+  return { html: applyEdits({ html, edits }), trackers: [...trackers.values()], hasHeldItems: hasHeldItems || heldDeclarations };
+}
+
+/** Manifest and plugin scripts participate even when their tags have yet to be constructed. */
+function addDeclaredEvidence({ scripts, trackerPolicy, trackers }: {
+  scripts: readonly DeclaredScript[] | undefined; trackerPolicy: TrackerHostPolicy | undefined; trackers: Map<string, TrackerFinding>;
+}): boolean {
+  let held = false;
+  for (const script of validateScripts({ scripts }).scripts) {
+    const finding = resolveTrackerSource({ src: script.src, trackerPolicy });
+    if (finding) trackers.set(finding.host, finding);
+    if (finding?.decision === 'remove') continue;
+    held ||= finding?.decision === 'ask' || !allows({ state: { allowed: DENIED }, consent: script.consent });
+  }
+  return held;
 }
 
 function scriptTransform({ node, attrs, matches, html }: {

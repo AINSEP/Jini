@@ -4,7 +4,7 @@ import { consentCategoryRows } from '../contracts/policy.js';
 import { validateScripts } from '../contracts/scripts.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
-import { resolveTrackerSource, type TrackerFinding, type TrackerHostPolicy } from './host-policy.js';
+import type { TrackerFinding, TrackerHostPolicy } from './host-policy.js';
 import { prepareConsentHtml } from './managed-html.js';
 
 type Node = DefaultTreeAdapterMap['childNode'];
@@ -95,8 +95,6 @@ export function consentDeclarationReadiness({ html, scripts, runtimeSlot, tracke
 function declarationTrackers({ html, scripts, trackerPolicy, limit }: {
   html: string; scripts: readonly DeclaredScript[]; trackerPolicy?: TrackerHostPolicy | undefined; limit: number;
 }): { findings: TrackerFinding[]; truncated: boolean } {
-  const trackers = prepareConsentHtml({ html, trackerPolicy }).trackers;
-  const declared = scripts.flatMap(({ src }) => resolveTrackerSource({ src, trackerPolicy }) ?? []);
-  const byHost = new Map([...trackers, ...declared].map(finding => [finding.host, finding]));
-  return { findings: [...byHost.values()].slice(0, limit), truncated: byHost.size > limit };
+  const { trackers } = prepareConsentHtml({ html, scripts, trackerPolicy });
+  return { findings: trackers.slice(0, limit), truncated: trackers.length > limit };
 }
