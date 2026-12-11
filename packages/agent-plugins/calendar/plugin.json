@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "calendar",
+  "version": "0.1.0",
+  "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
+  "author": { "name": "Jini" },
+  "license": "Apache-2.0",
+  "keywords": ["calendar", "events", "appointments", "recurrence", "schedule"],
+  "extensions": {
+    "jini": {
+      "id": "jini/calendar",
+      "displayName": "Calendar",
+      "summary": "Keep events in this workspace and expand recurring ones.",
+      "provides": ["calendar", "calendar.event-source"]
+    },
+    "io.github.ainsep.openmarketing": {
+      "version": 1,
+      "calendar": {
+        "route": "/calendar",
+        "html": "ui/calendar.html",
+        "nav": { "label": "Calendar", "slot": "main", "order": 40, "icon": "calendar-line" },
+        "assets": ["ui/calendar.css", "ui/calendar.mjs", "ui/fragment.mjs", "ui/copy.mjs", "ui/actions.mjs", "ui/drag.mjs", "ui/pickers.mjs"]
+      }
+    }
+  }
+}
