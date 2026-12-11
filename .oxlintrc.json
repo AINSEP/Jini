@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "warn"
+  },
+  "rules": {
+    "no-debugger": "error",
+    "no-dupe-keys": "error",
+    "no-duplicate-case": "error"
+  },
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/out/**",
+    "**/.build/**",
+    "**/coverage/**",
+    "**/*.min.js",
+    "**/vendor/**",
+    "packages/provider-plugins/plugins/**",
+    "foundry/**",
+    "AI-Dev-Shop/**",
+    "ADS-memory/**",
+    ".claude/**",
+    ".understand-anything/**",
+    ".codebase-memory/**"
+  ]
+}
