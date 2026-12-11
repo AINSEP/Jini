@@ -18,7 +18,7 @@ describe('ContinueNotices', () => {
     const onFork = vi.fn();
     render(<ContinueNotices messages={[reply(200_000)]} onFork={onFork} />);
     const button = screen.getByRole('button', { name: /Continue in new chat/ });
-    expect(button).toHaveAttribute('title', expect.stringContaining('slower'));
+    expect(button).toHaveAttribute('title', 'Long chats cost more: every reply re-sends the whole conversation. A new chat starts fresh and can still read this one.');
     await userEvent.click(button);
     expect(onFork).toHaveBeenCalledWith({ messageId: 'a1' });
   });

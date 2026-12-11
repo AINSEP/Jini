@@ -28,7 +28,7 @@ export function ContinueNotices({ messages, onContinueRun, onFork, useTHook = us
   const showNewChat = onFork !== undefined && lastMessageId !== undefined && level > dismissedLevel;
   const showContinue = onContinueRun !== undefined && toolTurnCapMessageId({ messages }) !== null;
   if (!showNewChat && !showContinue) return null;
-  const why = t('Long chats get slower, cost more and are less accurate. A new chat starts fresh.');
+  const why = t('Long chats cost more: every reply re-sends the whole conversation. A new chat starts fresh and can still read this one.');
   return (
     <div className="jini-chat-pane__notice jini-continue-notices" role="status">
       {showContinue ? (
