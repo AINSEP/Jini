@@ -6,8 +6,9 @@ import { ToolInputError } from '@jini-ai/core';
 import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMENTS, SITE_CONSENT_REGION_MODES, type SiteConsentSettings } from './config.js';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
 import { invalidConsentCopy } from './copy-validation.js';
+import { parseTrackerHostPolicy, type SiteConsentPolicy } from './host-policy.js';
 
-const FIELDS = [...Object.keys(SITE_CONSENT_DEFAULTS), 'appearance', 'customCss', 'allowUnsafeEval', 'reopen', 'bannerMode'];
+const FIELDS = [...Object.keys(SITE_CONSENT_DEFAULTS), 'appearance', 'customCss', 'allowUnsafeEval', 'reopen', 'bannerMode', 'trackerPolicy'];
 
 /** Strict full configuration input; every host field is explicit, including the on/off choice.
  * Missing fields, unknown fields and type mismatches never reach persistence.
@@ -16,7 +17,7 @@ const FIELDS = [...Object.keys(SITE_CONSENT_DEFAULTS), 'appearance', 'customCss'
 export function parseConsentConfig(
   { value, bannerModeRefusal }: { value: unknown; bannerModeRefusal?: string | undefined },
   _options = {},
-): ConsentConfig {
+): SiteConsentPolicy {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new ToolInputError({ message: 'config must be a JSON object.' });
   const raw = value as Record<string, unknown>;
   if (Object.keys(raw).some(key => !FIELDS.includes(key))) throw new ToolInputError({ message: 'Unknown consent configuration field. Categories are fixed by the consent engine.' });
@@ -24,11 +25,16 @@ export function parseConsentConfig(
     if (!Object.prototype.hasOwnProperty.call(raw, key) || typeof raw[key] !== typeof fallback) throw new ToolInputError({ message: `Invalid consent field: ${key}.` });
   }
   validateConsentOptions({ raw, bannerModeRefusal });
-  const config = { ...raw } as SiteConsentSettings;
+  const config = { ...raw } as SiteConsentSettings & SiteConsentPolicy;
+  applyTrackerPolicy({ raw, config });
   validateConsentCopy({ config });
   validateConsentAppearanceShape({ raw });
   if (JSON.stringify(config).length > 32_768) throw new ToolInputError({ message: 'Consent configuration exceeds 32 KiB.' });
-  return config as ConsentConfig;
+  return config;
+}
+
+function applyTrackerPolicy({ raw, config }: { raw: Record<string, unknown>; config: SiteConsentPolicy }): void {
+  if ('trackerPolicy' in raw) config.trackerPolicy = parseTrackerHostPolicy({ value: raw.trackerPolicy });
 }
 
 /** Host copy has bounded plain text and fixed engine-supported presets; never trusted markup. */

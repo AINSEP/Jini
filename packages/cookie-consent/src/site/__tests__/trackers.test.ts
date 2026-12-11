@@ -29,8 +29,8 @@ it('holds whole inline and external tracking elements while preserving authored 
     html: theme + '<template data-jini-held-script="marketing">' + external + '</template>'
       + '<template data-jini-held-script="marketing">' + inline + '</template>' + shared + data,
     trackers: [
-      { host: 'bat.bing.com', vendor: 'Microsoft Advertising', category: 'marketing' },
-      { host: 'connect.facebook.net', vendor: 'Meta Pixel', category: 'marketing' },
+      { host: 'bat.bing.com', vendor: 'Microsoft Advertising', category: 'marketing', decision: 'ask' },
+      { host: 'connect.facebook.net', vendor: 'Meta Pixel', category: 'marketing', decision: 'ask' },
     ],
     hasHeldItems: true,
   });

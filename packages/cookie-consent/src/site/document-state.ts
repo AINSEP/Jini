@@ -1,12 +1,13 @@
 import type { SiteCookieConsentDeps } from "@jini-ai/core/contracts/headless/site-cookie-consent";
 import { siteBannerMode } from "./cookie-consent.js";
-import type { ConsentConfig, DeclaredScript } from '@jini-ai/core/contracts/site/cookie-consent';
+import type { DeclaredScript } from '@jini-ai/core/contracts/site/cookie-consent';
+import type { SiteConsentPolicy } from './host-policy.js';
 
 /** One published construction snapshot per site (per consent deps), shared by every app built over
  * them: an export, an inspection or a theme override never resets what live visitors are served.
  * Refreshed by publication. No per-page reads. */
 export type DocumentState = {
-  policy?: ConsentConfig;
+  policy?: SiteConsentPolicy;
   pending?: Promise<void> | undefined;
   scripts: Promise<readonly DeclaredScript[]>;
   client?: { body: Uint8Array; src: string } | undefined;
@@ -17,7 +18,7 @@ export type DocumentState = {
 };
 
 /** One read per minute per mounted site, including a retry after an unavailable publication. */
-export async function documentPolicy({ state }: { state: DocumentState | undefined }, _optional = {}): Promise<ConsentConfig | null> {
+export async function documentPolicy({ state }: { state: DocumentState | undefined }, _optional = {}): Promise<SiteConsentPolicy | null> {
   if (!state) return null;
   if (state.now() >= state.nextReadAt) {
     // The refresh logs its own failure; visitors keep the last good policy.
@@ -39,7 +40,7 @@ export async function briefPendingRead({ state }: { state: DocumentState }, _opt
 /** Read the policy and plugin declarations together. Each keeps its last good value on failure.
  * @complexity O(1): one policy read and one declaration load at a time. */
 export function refreshDocumentState({ state, readPolicy, readDeclarations, policyFailure, declarationFailure }: {
-  state: DocumentState; readPolicy: () => Promise<ConsentConfig>;
+  state: DocumentState; readPolicy: () => Promise<SiteConsentPolicy>;
   readDeclarations: () => Promise<{ scripts: readonly DeclaredScript[] }>;
   policyFailure: (error: unknown) => void; declarationFailure: () => void;
 }, _optional = {}): Promise<void> {
@@ -66,13 +67,13 @@ export function createSiteConsentDocumentOwner(required: {
 }, _optional = {}) {
   const documentStates = new WeakMap<SiteCookieConsentDeps, DocumentState>();
   return {
-    unavailableDocumentPolicy: ({ consent, config }: { consent: SiteCookieConsentDeps | undefined; config: ConsentConfig | null }) => Boolean(consent && documentStates.has(consent) && !config),
+    unavailableDocumentPolicy: ({ consent, config }: { consent: SiteCookieConsentDeps | undefined; config: SiteConsentPolicy | null }) => Boolean(consent && documentStates.has(consent) && !config),
     documentDeclarations: async ({ consent }: { consent: SiteCookieConsentDeps | undefined }) => consent ? await documentStates.get(consent)?.scripts ?? [] : [],
     documentPolicy: ({ consent }: { consent: SiteCookieConsentDeps | undefined }) => documentPolicy({ state: consent ? documentStates.get(consent) : undefined }),
     client: ({ consent }: { consent: SiteCookieConsentDeps | undefined }) => consent ? documentStates.get(consent)?.client : undefined,
     siteDocumentState: ({ consent, client, readPolicy, readDeclarations, policyFailure, declarationFailure, exportAssets, now }: {
       now: DocumentState['now']; consent: SiteCookieConsentDeps; client: () => DocumentState['client'];
-      readPolicy: () => Promise<ConsentConfig>; readDeclarations: () => Promise<{ scripts: readonly DeclaredScript[] }>;
+      readPolicy: () => Promise<SiteConsentPolicy>; readDeclarations: () => Promise<{ scripts: readonly DeclaredScript[] }>;
       policyFailure: (error: unknown) => void; declarationFailure: () => void; exportAssets: () => Promise<readonly string[]>;
     }): DocumentState => {
       const existing = documentStates.get(consent);

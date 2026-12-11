@@ -2,13 +2,13 @@ import type { ConsentConfig, DeclaredScript, RawContribution } from '@jini-ai/co
 import { renderBanner, renderScriptAssets } from '../render/index.js';
 import { siteBannerMode, toSiteCookieConsent } from './cookie-consent.js';
 import { heldScriptMarkup, prepareConsentHtml } from './managed-html.js';
-import { consentSourceHost, matchKnownTracker, type KnownTracker } from './trackers.js';
+import { resolveTrackerSource, type SiteConsentPolicy, type TrackerFinding, type TrackerHostPolicy } from './host-policy.js';
 import { validateScripts } from '../contracts/scripts.js';
 import type { ConsentAssetInput, ConsentDocumentAssets } from './runtime-ports.js';
 
 /** Document construction consumes data, never a completed response body. */
 export async function siteConsentDocumentAssets(required: ConsentAssetInput & {
-  readPolicy: () => Promise<ConsentConfig | null>;
+  readPolicy: () => Promise<SiteConsentPolicy | null>;
   readDeclarations: () => Promise<readonly DeclaredScript[]>;
   hasConsent: boolean;
   preview: () => boolean;
@@ -20,17 +20,32 @@ export async function siteConsentDocumentAssets(required: ConsentAssetInput & {
   endpoint: string;
 }, _optional = {}): Promise<ConsentDocumentAssets> {
   const config = await required.readPolicy();
-  const prepared = required.html === undefined ? undefined : prepareConsentHtml({ html: required.html });
+  const trackerPolicy = config?.trackerPolicy;
+  const prepared = required.html === undefined ? undefined : prepareConsentHtml({ html: required.html, trackerPolicy });
   const preview = required.preview();
   const off = Boolean(config && siteBannerMode({ config }) === 'off');
   const metadata = prepared ? { html: prepared.html } : {};
-  if (required.static && (!config || preview)) return { ...metadata, head: '', body: '' };
-  if (required.static && !off) return { ...metadata, head: `<script src="${required.loaderSrc}" defer data-jini-consent-loader></script>`, body: '' };
-  const delivery = declaredDelivery([...required.scripts, ...await required.readDeclarations()]);
+  const staticAssets = staticLoaderAssets({ required, config, preview, off });
+  if (staticAssets) return { ...metadata, ...staticAssets };
+  const delivery = declaredDelivery({ input: [...required.scripts, ...await required.readDeclarations()], trackerPolicy });
   const rendered = await renderDocumentAssets({ required, config, preview, off, delivery });
-  const paused = off ? [...prepared?.trackers ?? [], ...delivery.trackers.map(({ tracker }) => tracker)] : [];
+  return { ...metadata, ...rendered, ...(off && pausedTracking({ authored: prepared?.trackers ?? [], delivery })) };
+}
+
+function staticLoaderAssets({ required, config, preview, off }: {
+  required: Parameters<typeof siteConsentDocumentAssets>[0]; config: SiteConsentPolicy | null; preview: boolean; off: boolean;
+}): ConsentDocumentAssets | undefined {
+  if (!required.static) return undefined;
+  if (!config || preview || !required.hasConsent) return { head: '', body: '' };
+  return off ? undefined : { head: `<script src="${required.loaderSrc}" defer data-jini-consent-loader></script>`, body: '' };
+}
+
+function pausedTracking({ authored, delivery }: {
+  authored: readonly TrackerFinding[]; delivery: ReturnType<typeof declaredDelivery>;
+}): Pick<ConsentDocumentAssets, 'pausedTrackers'> {
+  const paused = [...authored, ...delivery.trackers.map(({ tracker }) => tracker)].filter(tracker => tracker.decision === 'ask');
   const pausedTrackers = [...new Map(paused.map(tracker => [tracker.host, tracker])).values()];
-  return { ...metadata, ...rendered, ...(pausedTrackers.length > 0 && { pausedTrackers }) };
+  return pausedTrackers.length ? { pausedTrackers } : {};
 }
 
 /** Static documents share managed shells' cached publication; off-mode declarations need no consent runtime.
@@ -51,13 +66,13 @@ async function renderDocumentAssets({ config, required, preview, off, delivery }
 }
 
 /** A declaration cannot turn a known tracker into a necessary asset or an opt-out region default. */
-function declaredDelivery(input: readonly DeclaredScript[]) {
+function declaredDelivery({ input, trackerPolicy }: { input: readonly DeclaredScript[]; trackerPolicy?: TrackerHostPolicy | undefined }) {
   const scripts: DeclaredScript[] = [];
-  const trackers: { script: DeclaredScript; tracker: KnownTracker }[] = [];
+  const trackers: { script: DeclaredScript; tracker: TrackerFinding }[] = [];
   for (const script of validateScripts({ scripts: input }).scripts) {
-    const host = consentSourceHost({ src: script.src });
-    const known = host && matchKnownTracker({ host });
-    if (host && known) trackers.push({ script, tracker: { ...known, host } });
+    const tracker = resolveTrackerSource({ src: script.src, trackerPolicy });
+    if (tracker?.decision === 'remove') continue;
+    if (tracker?.decision === 'ask') trackers.push({ script, tracker });
     else scripts.push(script);
   }
   return { scripts, trackers };

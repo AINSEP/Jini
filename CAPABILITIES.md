@@ -491,6 +491,7 @@ commerce · [README](packages/commerce/README.md) · [source map](packages/comme
 | `@jini-ai/cookie-consent/site/settings` | Auto-arms site consent from injected held-item evidence and honors explicit owner choices. | `resolveSiteConsentActivation`, `createSiteConsentConfig` | universal | none yet |
 | `@jini-ai/cookie-consent/site/trackers` | Classifies dedicated tracker hosts by consent category. | `KNOWN_TRACKERS`, `matchKnownTracker` | universal | none yet |
 | `@jini-ai/cookie-consent/site/managed-html` | Prepares authored tracker elements and video embeds for consent-controlled delivery. | `prepareConsentHtml` | universal | none yet |
+| `@jini-ai/cookie-consent/site/host-policy` | Records versioned host-to-category choices for delivery and declaration evidence. | `parseTrackerHostPolicy`, `resolveTrackerHost`, `withTrackerHostDecision` | universal | none yet |
 
 ## capability · `@jini-ai/devops`
 

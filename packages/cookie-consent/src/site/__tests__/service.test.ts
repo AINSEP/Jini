@@ -168,3 +168,20 @@ it('allows default-only and explicit off deployments but refuses invalid or unav
   });
   expect(h.ports.reportConsentFailure.mock.calls).toEqual([[{ message: 'The consent policy could not be verified; deployment remains blocked.', error }]]);
 });
+
+it('keeps tracker decisions in revisions through an older editor save and keeps findings out of deployment', async () => {
+  const h = site();
+  const trackerPolicy = { version: 1, hosts: { 'bat.bing.com': { decision: 'ask', category: 'analytics' } } };
+  await h.service.saveDraft({ ...editor, config: { ...config, trackerPolicy }, expectedDraftId: null });
+  const { revision } = await h.service.saveDraft({ ...editor, config: { ...config, title: 'Updated notice' }, expectedDraftId: 'revision-1' });
+  expect(revision.config.trackerPolicy).toEqual(trackerPolicy);
+  await h.service.publish({ ...editor, draftId: revision.id, expectedPublishedId: null });
+  h.ports.declarationEvidence.mockResolvedValue({ scripts: [{ src: 'https://bat.bing.com/bat.js' }], runtimeSlot: true });
+  expect(await h.service.deploymentCheck({ ...editor, permission: 'deployments.publish' })).toBeNull();
+  expect(h.ports.declarationEvidence.mock.calls).toEqual([]);
+  const readiness = await h.service.readiness(editor);
+  expect(readiness.trackers).toEqual([
+    { host: 'bat.bing.com', vendor: 'Microsoft Advertising', decision: 'ask', category: 'analytics' },
+  ]);
+  expect(readiness.blockingProblems).toEqual([]);
+});

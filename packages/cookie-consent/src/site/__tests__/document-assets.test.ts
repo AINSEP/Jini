@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { DeclaredScript } from '@jini-ai/core/contracts/site/cookie-consent';
 import { documentPlugins, siteConsentDocumentAssets, siteConsentExportAssets, staticConsentLoaderScript } from '../document-assets.js';
 import { SITE_CONSENT_DEFAULTS } from '../config.js';
+import { parseTrackerHostPolicy } from '../host-policy.js';
 
 const policy = { ...SITE_CONSENT_DEFAULTS, enabled: true, policyVersion: 'p42', regionMode: 'opt-in' as const };
 const declarations: DeclaredScript[] = [{ src: '/plugin.js', consent: ['analytics'] }, { src: '/necessary.js' }];
@@ -71,8 +72,8 @@ it.each([undefined, true] as const)('exposes paused tracker hosts and emits no l
     head: '<script data-jini-declared-script src="/plugin.js" defer></script><script data-jini-declared-script src="/necessary.js" defer></script>',
     body: '',
     pausedTrackers: [
-      { host: 'bat.bing.com', vendor: 'Microsoft Advertising', category: 'marketing' },
-      { host: 'www.google-analytics.com', vendor: 'Google Analytics', category: 'analytics' },
+      { host: 'bat.bing.com', vendor: 'Microsoft Advertising', category: 'marketing', decision: 'ask' },
+      { host: 'www.google-analytics.com', vendor: 'Google Analytics', category: 'analytics', decision: 'ask' },
     ],
   });
   expect(input.plugins.mock.calls).toEqual([]);
@@ -87,6 +88,18 @@ it('holds a known tracker declaration even if it was declared necessary', async 
   );
   expect(inspect(output).scripts).toEqual(['/necessary.js', '/consent/client.js', '/consent/extensions.js']);
   expect(output.pausedTrackers).toBeUndefined();
+});
+
+it('delivers a kept tracker with no banner and omits a removed tracker from both delivery paths', async () => {
+  const keep = '<script src="https://bat.bing.com/bat.js"></script>';
+  const remove = '<script src="https://www.clarity.ms/script.js"></script>';
+  const trackerPolicy = parseTrackerHostPolicy({ value: { version: 1, hosts: {
+    'bat.bing.com': { decision: 'keep', category: 'marketing' }, 'clarity.ms': { decision: 'remove', category: 'analytics' },
+  } } });
+  const output = await siteConsentDocumentAssets({ ...documentInput(), html: keep + remove,
+    readPolicy: async () => ({ ...policy, enabled: false, trackerPolicy }),
+    readDeclarations: async () => [{ src: 'https://www.clarity.ms/declared.js' }, { src: '/ordinary.js' }], scripts: [] });
+  expect(output).toEqual({ html: keep, head: '<script data-jini-declared-script src="/ordinary.js" defer></script>', body: '' });
 });
 
 it('uses durable evidence and context only live and leaves conditional scripts inert in both modes', async () => {

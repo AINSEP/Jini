@@ -3,6 +3,7 @@ import { SITE_CONSENT_DEFAULTS } from "../config.js";
 import { SiteConsentConflict } from "../revisions.js";
 import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, type RawBuilder } from "kysely";
 import { createSiteConsentStore } from "../revisions.repo.js";
+import { withTrackerHostDecision } from "../host-policy.js";
 
 it("competing publishes serialize and a public read never loads the draft", async () => {
   const db = new Kysely<unknown>({ dialect: {
@@ -99,6 +100,7 @@ it('keeps an immutable draft separate from the published head, and refuses stale
     expect(await store.readPublished({})).toBeNull();
     await store.publish({ draftId: 'rev-1', expectedPublishedId: null });
     const next = { ...revision, id: 'rev-2', config: { ...revision.config, policyVersion: 'p2' } };
+    const trackerPolicy = withTrackerHostDecision({ host: 'bat.bing.com', choice: { decision: 'keep', category: 'marketing' } });
     await expect(store.saveDraft({ revision: next, expectedDraftId: null })).rejects.toBeInstanceOf(SiteConsentConflict);
     await expect(store.saveDraft({ revision: { ...next, config: { ...next.config, customCss: 'x'.repeat(32_769) } }, expectedDraftId: 'rev-1' }))
       .rejects.toThrow('Consent configuration exceeds 32 KiB.');
@@ -108,6 +110,12 @@ it('keeps an immutable draft separate from the published head, and refuses stale
     await store.saveDraft({ revision: next, expectedDraftId: 'rev-1' });
     expect(await store.read({})).toEqual({ draft: next, published: revision });
     expect(writes).toEqual(['revision:rev-1', 'draft:rev-1', 'published:rev-1', 'revision:rev-2', 'draft:rev-2']);
+    const chosen = { ...next, id: 'rev-3', config: { ...next.config, trackerPolicy } };
+    await store.saveDraft({ revision: chosen, expectedDraftId: 'rev-2' });
+    expect(JSON.parse(revisions.get('rev-3')!.config_json)).toEqual(chosen.config);
+    expect(await store.readPublished({})).toEqual(revision);
+    await store.publish({ draftId: 'rev-3', expectedPublishedId: 'rev-1' });
+    expect(await store.readPublished({})).toEqual(chosen);
   } finally { await db.destroy(); }
 });
 

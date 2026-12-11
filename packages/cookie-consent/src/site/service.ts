@@ -13,6 +13,7 @@ import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULT_CSS, SITE_CONSENT_DEFAU
 import { consentDeclarationReadiness, type ConsentDeclarationEvidence } from './readiness.js';
 import { renderSiteConsentPreview } from './cookie-consent.js';
 import { invalidConsentCopy } from './copy-validation.js';
+import type { SiteConsentPolicy, TrackerHostPolicy } from './host-policy.js';
 
 const CONSENT_CSS_SELECTORS = ['#jini-consent', '.jini-consent', '.jini-consent-reopen'];
 
@@ -56,17 +57,20 @@ export interface ConsentServicePorts {
 }
 
 /** Missing declaration collection leaves readiness blocked. */
-async function declarationDiagnostics({ ports, path, html }: { ports: ConsentServicePorts; path: string; html: string }) {
+async function declarationDiagnostics({ ports, path, html, trackerPolicy }: {
+  ports: ConsentServicePorts; path: string; html: string; trackerPolicy?: TrackerHostPolicy | undefined;
+}) {
   if (!ports.declarationEvidence) return {
-    declarations: [], warnings: [], truncated: false, categories: consentCategoryRows({}),
+    declarations: [], trackers: [], warnings: [], truncated: false, categories: consentCategoryRows({}),
     problems: [{ code: 'DECLARATIONS_UNAVAILABLE', message: 'Script declarations could not be collected. Readiness cannot be established.' }],
   };
-  return consentDeclarationReadiness({ html, ...await ports.declarationEvidence({ path }) });
+  const evidence = await ports.declarationEvidence({ path });
+  return consentDeclarationReadiness({ html, ...evidence, trackerPolicy: trackerPolicy ?? evidence.trackerPolicy });
 }
 
 /** Unsaved input takes precedence over the draft, then the effective published/legacy policy.
  * An emptied Custom CSS previews the default style, exactly as the public site delivers it. */
-function sampleConsentConfig({ state, proposed, bannerModeRefusal }: { state: SiteConsentState & { effective: ConsentConfig }; proposed: unknown; bannerModeRefusal?: string | undefined }, _options = {}): ConsentConfig {
+function sampleConsentConfig({ state, proposed, bannerModeRefusal }: { state: SiteConsentState & { effective: ConsentConfig }; proposed: unknown; bannerModeRefusal?: string | undefined }, _options = {}): SiteConsentPolicy {
   return withSiteConsentDefaultCss({ config: parseConsentConfig({ value: proposed === undefined ? state.draft?.config ?? state.effective : proposed, bannerModeRefusal }) });
 }
 
@@ -126,14 +130,14 @@ function createConsentReadiness({ ports, read, problems }: { ports: ConsentServi
       const page = await ports.renderPage({ path });
       const completePage = page.ok && !page.truncated;
       if (!completePage) blockingProblems.push({ code: 'PAGE_UNAVAILABLE', message: 'The rendered page is unavailable or exceeds the 1 MB audit limit.' });
-      const dryRun = await declarationDiagnostics({ ports, path, html: page.html });
+      const dryRun = await declarationDiagnostics({ ports, path, html: page.html, trackerPolicy: config.trackerPolicy ?? state.draft?.config.trackerPolicy ?? state.effective.trackerPolicy });
       blockingProblems.push(...dryRun.problems);
-      return { ...metadata, ready: blockingProblems.length === 0, categories: dryRun.categories, declarations: dryRun.declarations, warnings: dryRun.warnings, truncated: dryRun.truncated || page.truncated,
+      return { ...metadata, ready: blockingProblems.length === 0, categories: dryRun.categories, declarations: dryRun.declarations, trackers: dryRun.trackers, warnings: dryRun.warnings, truncated: dryRun.truncated || page.truncated,
         limitations: ['One server-rendered page sample; dynamic requests, server cookies and legal compliance require separate review.'] };
     } catch (error) {
       ports.reportConsentFailure({ message: 'The page could not be rendered; readiness remains unavailable.', error });
       blockingProblems.push({ code: 'RENDER_FAILED', message: 'The page could not be rendered safely. Readiness cannot be established.' });
-      return { ...metadata, ready: false, categories: consentCategoryRows({}), declarations: [], warnings: [], truncated: false, limitations: ['Rendered evidence unavailable.'] };
+      return { ...metadata, ready: false, categories: consentCategoryRows({}), declarations: [], trackers: [], warnings: [], truncated: false, limitations: ['Rendered evidence unavailable.'] };
     }
   };
 }
@@ -149,6 +153,7 @@ function createConsentDeploymentCheck({ ports, problems }: { ports: ConsentServi
       const state = await ports.store.read({});
       // Default-only consent (no owner choice, nothing published) exports without the banner, as the
       // construction slot is empty for that default; the default is off live too (2026-11-02).
+      // Since auto-arm, the host's held-item evidence drives the default. Tracker findings never run on this path.
       if (!state.published && await ports.defaultOnly({})) return null;
       const effective = state.published?.config ?? await ports.readLegacy({});
       // Explicit OFF remains a rollback even when saved legacy copy exceeds today's editor limits.
@@ -164,6 +169,18 @@ function createConsentDeploymentCheck({ ports, problems }: { ports: ConsentServi
   };
 }
 
+
+/** Older settings editors omit tracker policy. Inherit it from the head protected by the draft CAS. */
+async function draftConfig({ store, value, bannerModeRefusal }: {
+  store: SiteConsentStore; value: unknown; bannerModeRefusal?: string | undefined;
+}): Promise<SiteConsentPolicy> {
+  const config = parseConsentConfig({ value, bannerModeRefusal });
+  if (config.trackerPolicy) return config;
+  const { draft, published } = await store.read({});
+  const trackerPolicy = draft?.config.trackerPolicy ?? published?.config.trackerPolicy;
+  if (!trackerPolicy) return config;
+  return parseConsentConfig({ value: { ...config, trackerPolicy }, bannerModeRefusal });
+}
 
 /** Creates one workspace's adapters over the engine and durable policy store.
  * Authorization remains in each operation so direct/tool callers cannot bypass the HTTP guard.
@@ -191,7 +208,7 @@ export function createSiteConsentService({ ports }: { ports: ConsentServicePorts
   /** Append an immutable draft; invalid CSS rules are diagnosed and dropped by the preview compiler. */
   const saveDraft = async ({ principalId, config: value, expectedDraftId, signal }: { principalId: string; config: unknown; expectedDraftId: string | null; signal?: AbortSignal }, _optional = {}) => {
     const store = await authorize({ principalId, write: true });
-    const config = parseConsentConfig({ value, bannerModeRefusal: ports.bannerModeRefusal });
+    const config = await draftConfig({ store, value, bannerModeRefusal: ports.bannerModeRefusal });
     const blockingProblems = await problems({ config });
     const revision = { id: ports.ids.newId(), config, actorId: principalId, createdAt: ports.clock.nowIso() };
     await store.saveDraft({ revision, expectedDraftId, signal });

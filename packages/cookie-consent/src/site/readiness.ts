@@ -4,10 +4,17 @@ import { consentCategoryRows } from '../contracts/policy.js';
 import { validateScripts } from '../contracts/scripts.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
+import { resolveTrackerSource, type TrackerFinding, type TrackerHostPolicy } from './host-policy.js';
+import { prepareConsentHtml } from './managed-html.js';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 export interface ConsentWarning extends ConsentProblem { source?: string | null; tag?: string; attributes?: string[] }
-export interface ConsentDeclarationEvidence { scripts: unknown; runtimeSlot: boolean; problems?: readonly (string | ConsentProblem)[] }
+export interface ConsentDeclarationEvidence {
+  scripts: unknown;
+  runtimeSlot: boolean;
+  problems?: readonly (string | ConsentProblem)[];
+  trackerPolicy?: TrackerHostPolicy | undefined;
+}
 const LIMIT = 200;
 
 /** Diagnostics never disclose URL credentials, query values, fragments or inline code. */
@@ -64,7 +71,7 @@ function limitDeclarations({ scripts, runtimeSlot }: Pick<ConsentDeclarationEvid
 
 /** Validate declarations and label gaps separately. No allowance simulation or page rewriting.
  * @complexity O(sample bytes + declarations), at most 1 MB and 200 returned diagnostic entries. */
-export function consentDeclarationReadiness({ html, scripts, runtimeSlot, problems: evidenceProblems = [] }: { html: string } & ConsentDeclarationEvidence, _options = {}) {
+export function consentDeclarationReadiness({ html, scripts, runtimeSlot, trackerPolicy, problems: evidenceProblems = [] }: { html: string } & ConsentDeclarationEvidence, _options = {}) {
   const { input, overflow } = limitDeclarations({ scripts, runtimeSlot });
   const checked = validateScripts({ scripts: input });
   const declarations: DeclaredScript[] = checked.scripts.map(script => {
@@ -74,11 +81,22 @@ export function consentDeclarationReadiness({ html, scripts, runtimeSlot, proble
   });
   const problems: ConsentProblem[] = [...evidenceProblems, ...checked.problems].map(problem => typeof problem === 'string' ? { code: 'INVALID_SCRIPT_DECLARATION', message: problem } : problem);
   const categories = consentCategoryRows({});
-  if (Buffer.byteLength(html, 'utf8') > 1_000_000) return { declarations, warnings: [] as ConsentWarning[], categories, truncated: true,
+  if (Buffer.byteLength(html, 'utf8') > 1_000_000) return { declarations, trackers: [] as TrackerFinding[], warnings: [] as ConsentWarning[], categories, truncated: true,
     problems: [...problems, { code: 'PAGE_UNAVAILABLE', message: 'The page exceeds the 1 MB audit limit.' }] };
   const inventory = unmanagedWarnings({ html, available: LIMIT - declarations.length - (runtimeSlot ? 0 : 1) });
   if (!runtimeSlot) inventory.warnings.unshift({ code: 'MISSING_RUNTIME_SLOT', message: 'This full-document page or theme has no supported runtime loading slot. Review its authoring before moving this site.' });
   const truncated = inventory.truncated || overflow;
   if (truncated) problems.push({ code: 'INVENTORY_TRUNCATED', message: 'More than 200 diagnostic entries. Inspect a smaller page sample.' });
-  return { declarations, warnings: inventory.warnings, categories, problems, truncated };
+  const trackers = declarationTrackers({ html, scripts: checked.scripts, trackerPolicy, limit: Math.max(0, LIMIT - declarations.length - inventory.warnings.length) });
+  return { declarations, trackers: trackers.findings, warnings: inventory.warnings, categories, problems, truncated: truncated || trackers.truncated };
+}
+
+/** Resolve findings separately from validation problems. Tracker findings never block readiness. */
+function declarationTrackers({ html, scripts, trackerPolicy, limit }: {
+  html: string; scripts: readonly DeclaredScript[]; trackerPolicy?: TrackerHostPolicy | undefined; limit: number;
+}): { findings: TrackerFinding[]; truncated: boolean } {
+  const trackers = prepareConsentHtml({ html, trackerPolicy }).trackers;
+  const declared = scripts.flatMap(({ src }) => resolveTrackerSource({ src, trackerPolicy }) ?? []);
+  const byHost = new Map([...trackers, ...declared].map(finding => [finding.host, finding]));
+  return { findings: [...byHost.values()].slice(0, limit), truncated: byHost.size > limit };
 }

@@ -68,6 +68,7 @@
       "./site/document-state": "universal",
       "./site/document-assets": "universal",
       "./site/managed-html": "universal",
+      "./site/host-policy": "universal",
       "./site/trackers": "universal",
       "./contract": "universal",
       "./site/runtime": "universal"
@@ -221,6 +222,11 @@
       "types": "./dist/site/managed-html.d.ts",
       "import": "./dist/site/managed-html.js",
       "default": "./dist/site/managed-html.js"
+    },
+    "./site/host-policy": {
+      "types": "./dist/site/host-policy.d.ts",
+      "import": "./dist/site/host-policy.js",
+      "default": "./dist/site/host-policy.js"
     },
     "./site/trackers": {
       "types": "./dist/site/trackers.d.ts",

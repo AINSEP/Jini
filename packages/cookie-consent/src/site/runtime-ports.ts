@@ -1,14 +1,14 @@
 import type { ConsentPluginContribution, SiteCookieConsentDeps } from '@jini-ai/core/contracts/headless/site-cookie-consent';
-import type { ConsentConfig, DeclaredScript, RawContribution } from '@jini-ai/core/contracts/site/cookie-consent';
+import type { DeclaredScript, RawContribution } from '@jini-ai/core/contracts/site/cookie-consent';
 import type { ReceiptPorts } from '../server/receipt.js';
 import type { DocumentState } from './document-state.js';
-import type { KnownTracker } from './trackers.js';
+import type { SiteConsentPolicy, TrackerFinding } from './host-policy.js';
 
 export interface ConsentDocumentDeps {
   cookieConsent?: SiteCookieConsentDeps;
   consentAdapters?: (required: { base: string }) => readonly ConsentPluginContribution[];
 }
-export interface ConsentDocumentAssets { head: string; body: string; html?: string; pausedTrackers?: readonly KnownTracker[] }
+export interface ConsentDocumentAssets { head: string; body: string; html?: string; pausedTrackers?: readonly TrackerFinding[] }
 export type ConsentAssetInput = { scripts: readonly DeclaredScript[]; static?: true; html?: string };
 export type ConsentClientAsset = NonNullable<DocumentState['client']>;
 export type ConsentLimiter = { check: (required: { key: string }) => Promise<{ allowed: boolean }> };
@@ -56,7 +56,7 @@ export interface SiteConsentRegistrationPorts<Request, Response> {
 /** All filesystem, framework, theme, diagnostics and scheduling choices belong to the host. */
 export interface SiteConsentRuntimeHost<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps = ConsentDocumentDeps> {
   schedule: (required: { run: () => void; delayMs: number }, optional?: Record<string, never>) => () => void;
-  readPolicy: (required: { deps: Deps }) => Promise<ConsentConfig>;
+  readPolicy: (required: { deps: Deps }) => Promise<SiteConsentPolicy>;
   nowMs: (required: { deps: Deps }) => number;
   openReceiptStore: (required: { deps: Deps }) => ReceiptPorts['store'];
   createLimiter: (required: { deps: Deps; purpose: 'receipt' | 'collector' }) => ConsentLimiter;

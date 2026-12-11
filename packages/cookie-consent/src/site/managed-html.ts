@@ -1,14 +1,15 @@
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { escapeHtml } from '@jini-ai/core/text';
 import { OPTIONAL, type Category } from '../contract.js';
-import { consentSourceHost, matchKnownTracker, type KnownTracker } from './trackers.js';
+import { consentSourceHost } from './trackers.js';
+import { resolveTrackerHost, type TrackerFinding, type TrackerHostPolicy } from './host-policy.js';
 
 type Element = DefaultTreeAdapterMap['element'];
 type Edit = { start: number; end: number; replacement: string };
 
 export interface PreparedConsentHtml {
   html: string;
-  trackers: KnownTracker[];
+  trackers: TrackerFinding[];
   hasHeldItems: boolean;
 }
 
@@ -48,11 +49,13 @@ export function heldScriptMarkup({ script, categories }: { script: string; categ
   return `<template data-jini-held-script="${categories.join(' ')}">${script}</template>`;
 }
 
-function scriptEdit({ node, trackers, html }: { node: Element; trackers: readonly KnownTracker[]; html: string }): Edit | undefined {
+function scriptEdit({ node, trackers, html }: { node: Element; trackers: readonly TrackerFinding[]; html: string }): Edit | undefined {
   const location = node.sourceCodeLocation;
-  if (!trackers.length || !location) return undefined;
+  if (!location) return undefined;
   const { startOffset: start, endOffset: end } = location;
-  const categories = [...new Set(trackers.map(tracker => tracker.category))];
+  if (trackers.some(tracker => tracker.decision === 'remove')) return { start, end, replacement: '' };
+  const categories = [...new Set(trackers.filter(tracker => tracker.decision === 'ask').map(tracker => tracker.category))];
+  if (!categories.length) return undefined;
   const template = heldScriptMarkup({ script: html.slice(start, end), categories });
   // The SVG description is an HTML integration point, so its template is inert even inside SVG.
   return { start, end, replacement: node.namespaceURI === 'http://www.w3.org/2000/svg' ? `<desc>${template}</desc>` : template };
@@ -81,6 +84,25 @@ function alreadyHeld({ node, attrs }: { node: Element; attrs: Map<string, string
   return node.tagName === 'script' && attrs.get('type') === 'text/plain' && OPTIONAL.some(category => category === attrs.get('data-consent-category'));
 }
 
+function attributes(node: Element): Map<string, string> {
+  return new Map(node.attrs.map(({ name, value }) => [name, value]));
+}
+
+function scriptFindings({ node, attrs, html, trackerPolicy }: {
+  node: Element; attrs: Map<string, string>; html: string; trackerPolicy?: TrackerHostPolicy | undefined;
+}): TrackerFinding[] {
+  return scriptHosts({ node, attrs, source: html }).flatMap(host => resolveTrackerHost({ host, trackerPolicy }) ?? []);
+}
+
+/** Read renderer-owned templates without traversing arbitrary authored templates. */
+function heldFindings({ node, html, trackerPolicy }: {
+  node: Element; html: string; trackerPolicy?: TrackerHostPolicy | undefined;
+}): TrackerFinding[] {
+  if (!('content' in node)) return [];
+  const template = node as DefaultTreeAdapterMap['template'];
+  return template.content.childNodes.flatMap(child => 'tagName' in child ? scriptFindings({ node: child, attrs: attributes(child), html, trackerPolicy }) : []);
+}
+
 /** Parsed locations mark the only edits. Sorting also handles nodes relocated by the HTML parser. */
 function applyEdits({ html, edits }: { html: string; edits: Edit[] }): string {
   let cursor = 0;
@@ -105,20 +127,26 @@ function* authoredElements(html: string): Generator<Element> {
 
 /** Prepare authored markup before serving it. Only known tracker elements and managed video tags
  * change delivery. @complexity O(HTML bytes + edits × log edits). */
-export function prepareConsentHtml({ html }: { html: string }, _optional = {}): PreparedConsentHtml {
+export function prepareConsentHtml({ html, trackerPolicy }: {
+  html: string; trackerPolicy?: TrackerHostPolicy | undefined;
+}, _optional = {}): PreparedConsentHtml {
   const edits: Edit[] = [];
-  const trackers = new Map<string, KnownTracker>();
+  const trackers = new Map<string, TrackerFinding>();
   let hasHeldItems = false;
   for (const node of authoredElements(html)) {
-    const attrs = new Map(node.attrs.map(({ name, value }) => [name, value]));
-    const matches = scriptHosts({ node, attrs, source: html }).flatMap(host => {
-      const tracker = matchKnownTracker({ host });
-      return tracker ? [{ ...tracker, host }] : [];
-    });
-    for (const tracker of matches) trackers.set(tracker.host, tracker);
-    const edit = scriptEdit({ node, trackers: matches, html }) ?? videoEdit({ node, attrs });
+    const attrs = attributes(node);
+    const matches = attrs.has('data-jini-held-script') ? heldFindings({ node, html, trackerPolicy }) : scriptFindings({ node, attrs, html, trackerPolicy });
+    matches.forEach(tracker => trackers.set(tracker.host, tracker));
+    const edit = scriptTransform({ node, attrs, matches, html });
     if (edit) edits.push(edit);
-    hasHeldItems ||= Boolean(edit) || alreadyHeld({ node, attrs });
+    hasHeldItems ||= edit?.held === true || alreadyHeld({ node, attrs });
   }
   return { html: applyEdits({ html, edits }), trackers: [...trackers.values()], hasHeldItems };
+}
+
+function scriptTransform({ node, attrs, matches, html }: {
+  node: Element; attrs: Map<string, string>; matches: TrackerFinding[]; html: string;
+}): (Edit & { held: boolean }) | undefined {
+  const edit = node.tagName === 'script' ? scriptEdit({ node, trackers: matches, html }) : videoEdit({ node, attrs });
+  return edit && { ...edit, held: edit.replacement !== '' };
 }

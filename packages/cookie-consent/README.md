@@ -162,3 +162,18 @@ Matching inline and external tags are stored whole in inert templates. The exten
 them after an affirmative visitor choice grants their categories, and reloads on withdrawal.
 Recognized video iframes use the managed functional placeholder. A disabled banner serves no
 loader and reports `pausedTrackers` so an owner UI can explain how to resume tracking.
+
+## Owner host decisions
+
+The optional `trackerPolicy: { version: 1, hosts: { ... } }` lives in the consent revision's
+configuration payload. Each normalized DNS key records a category and a `keep`, `ask`, or
+`remove` decision. Keep permits ordinary delivery, Ask requires an affirmative visitor choice,
+and Remove leaves the whole matching tag out of delivery. A specific host choice wins over the
+curated parent host. For a single inline tag referencing multiple hosts, Remove wins and each
+remaining Ask category must be granted.
+
+Use `withTrackerHostDecision` from `./site/host-policy` to record an actual choice. It returns
+the same policy object on a repeated choice. Save and publish changes through the existing
+revision checks, and serve the published policy to the document runtime. Legacy revisions can
+omit the field, and older settings editors preserve it when saving. Declaration readiness
+merges the policy into its tracker findings, which are advisory for site deployment.

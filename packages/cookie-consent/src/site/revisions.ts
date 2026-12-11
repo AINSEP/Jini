@@ -1,9 +1,9 @@
 /** @file Site policy snapshots; Jini owns enforcement, the host owns site publication state. */
-import type { ConsentConfig } from '../contract.js';
+import type { SiteConsentPolicy } from './host-policy.js';
 
 export interface SiteConsentRevision {
   id: string;
-  config: ConsentConfig;
+  config: SiteConsentPolicy;
   actorId: string;
   createdAt: string;
 }
