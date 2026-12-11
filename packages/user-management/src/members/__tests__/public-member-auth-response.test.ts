@@ -9,7 +9,7 @@ it("only reset requests expose the typed validation refusal, never unknown excep
   expect(memberAuthRefusal({ error: new MemberAuthError("private") })).toEqual({ status: 401, body: { error: "invalid credentials", code: "INVALID_CREDENTIALS" } });
   const isSenderNotConfigured = vi.fn(() => false);
   const unavailable = memberSignInRefusal({ error: new MemberSignInUnavailableError("safe unavailable"), isSenderNotConfigured, senderNotConfiguredMessage: "safe sender setup" });
-  expect(unavailable).toEqual({ status: 503, body: { error: "safe unavailable", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
+  expect(unavailable).toEqual({ status: 503, body: { error: "The site could not send the sign-in link. Ask the site owner to check mail settings.", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
   expect(isSenderNotConfigured).not.toHaveBeenCalled();
   expect(memberSignInRefusal({ error: new Error("private provider"), isSenderNotConfigured: () => true, senderNotConfiguredMessage: "safe sender setup" })).toEqual({ status: 503, body: { error: "safe sender setup", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
 });
