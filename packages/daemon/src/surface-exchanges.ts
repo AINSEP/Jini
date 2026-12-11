@@ -52,6 +52,7 @@
  *
  */
 import type { Clock, IdGenerator } from '@jini-ai/core/primitives';
+import { APPROVAL_WAIT_TIMEOUT_MS } from '@jini-ai/core';
 import type { ApprovalReceiptObserver, SurfaceEmission, SurfaceAnswerChannel, SurfaceExchangeBinding, SurfaceMessage, SurfaceExchangeConversation, SurfaceDeliverySpec, SurfaceExchangeStore } from '@jini-ai/core';
 export {
   SURFACE_EXCHANGE_ID_PARAM, SURFACE_DISMISSED_PARAM, SURFACE_TYPED_ANSWER_PARAM,
@@ -74,22 +75,20 @@ export * from './bound-confirmations.js';
  * away. Long enough to read a dialog and decide, short enough that an abandoned tab does not hold a
  * live agent subprocess open.
  */
-export const DEFAULT_SURFACE_IDLE_TTL_MS = 5 * 60 * 1000;
+export const DEFAULT_SURFACE_IDLE_TTL_MS = APPROVAL_WAIT_TIMEOUT_MS + 60 * 1000;
 /**
  * Hard ceiling on one exchange's total life, regardless of activity.
  * Applies only without an executor lifetime. The historical paired-transport rationale below
  * describes unleased callers; run-bound cards ignore both deadlines and end with their call.
  *
- * Exists because the idle deadline alone is unbounded in aggregate — a human answering every four
- * minutes could hold a call open indefinitely, and the call is not ours to hold: it is an HTTP
- * request from the spawned agent's MCP server, which gives up after 6 minutes (`@jini-ai/mcp`'s
- * delegated-tool deadline). Sized just inside that, so a stalled exchange returns an explicit result
- * the model can read rather than having the transport time out underneath it.
+ * Exists because the idle deadline alone is unbounded in aggregate. The defaults sit just beyond
+ * core's approval wait so an unleased approval card cannot expire here before its 30-minute human
+ * decision window. Transport owners must allow at least the same outer budget.
  *
- * **This, not the idle deadline, is what caps a multi-turn conversation today.** Raising it means
- * raising the transport deadline first; the two must move together or the ordering inverts.
+ * **This, not the idle deadline, is what caps an unleased multi-turn conversation today.** Leased
+ * run-bound exchanges instead end with their executor lifetime.
  */
-export const DEFAULT_SURFACE_MAX_LIFETIME_MS = 5.5 * 60 * 1000;
+export const DEFAULT_SURFACE_MAX_LIFETIME_MS = DEFAULT_SURFACE_IDLE_TTL_MS + 30 * 1000;
 interface Registered { binding: SurfaceExchangeBinding; accept: (params: Record<string, unknown>) => void }
 
 /** Distinguishes an ended exchange from an emitter failure without matching error text. */

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test, vi, onTestFinished } from "vitest";
 
-import type { SurfaceEmission } from "@jini-ai/core";
+import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmission } from "@jini-ai/core";
 import * as exchanges from "../surface-exchanges.js";
 
 import {
@@ -477,10 +477,9 @@ test("resolveConfirmationDecision: a declined answer classifies as declined, sam
   assert.deepEqual(await asked, { confirmed: false, reason: "declined" });
 });
 
-test("the deadlines are ordered so the exchange, not the transport, gives up first", () => {
-
-  assert.ok(DEFAULT_SURFACE_IDLE_TTL_MS <= DEFAULT_SURFACE_MAX_LIFETIME_MS);
-  assert.ok(DEFAULT_SURFACE_MAX_LIFETIME_MS < 6 * 60 * 1000);
+test("unleased surface deadlines outlive the approval wait and retain idle-before-lifetime ordering", () => {
+  assert.equal(DEFAULT_SURFACE_IDLE_TTL_MS, APPROVAL_WAIT_TIMEOUT_MS + 60 * 1000);
+  assert.equal(DEFAULT_SURFACE_MAX_LIFETIME_MS, DEFAULT_SURFACE_IDLE_TTL_MS + 30 * 1000);
 });
 
 test("findTypedAnswerTarget: resolves the one open exchange a typed answer could be meant for", () => {
