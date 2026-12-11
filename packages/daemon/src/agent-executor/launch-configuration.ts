@@ -369,13 +369,18 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   // staged files, so no later run of that def could ever acquire the lock either.
   // Staged before buildArgs so the filesystem policy can deny the per-run config dir (it may hold a
   // copied credential) and a relocated host config dir; neither staging step reads the built argv.
-  await stageIsolatedLaunchConfiguration({ scope, prepared });
+  // Only the 'local-full' policy consumes the staged/source config dirs, so only that level stages
+  // early and widens the context; a restricted run keeps its original order and exact context.
+  const localFull = input.filesystemAccess === 'local-full';
+  if (localFull) await stageIsolatedLaunchConfiguration({ scope, prepared });
   const sourceConfigDir = scope.hostEnv.CLAUDE_CONFIG_DIR?.trim();
-  const policyRuntimeContext = {
-    ...runtimeContext,
-    ...(resources.preparedClaudeConfigDir ? { stagedConfigDir: resources.preparedClaudeConfigDir.path } : {}),
-    ...(sourceConfigDir && def.id === 'claude' ? { sourceConfigDir } : {}),
-  };
+  const policyRuntimeContext = localFull
+    ? {
+        ...runtimeContext,
+        ...(resources.preparedClaudeConfigDir ? { stagedConfigDir: resources.preparedClaudeConfigDir.path } : {}),
+        ...(sourceConfigDir && def.id === 'claude' ? { sourceConfigDir } : {}),
+      }
+    : runtimeContext;
   const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext: policyRuntimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
 
   // Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
@@ -397,6 +402,7 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   const { mcpHome } = scope.agentRuntime.strategies.for({ def });
   resources.preparedRunHome = await prepareRunHomeIfNeeded({ input: { runId: input.runId, nativeToolAccess: input.nativeToolAccess, resumeSessionId: input.resumeSessionId, ...nativeCapabilityInput({ input }, {}), def, mcpBridge, ...homeHttpMcpInput({ mcpHome, preparedHttpMcp: resources.preparedHttpMcp }) }, deps: { mcpHome, mcpJsonInjection: scope.options.mcpJsonInjection, hostEnv: scope.hostEnv, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } },
     { ...(input.cliParity ? { cliParityEnv: spawnEnv } : {}), startupTrace: scope.startupTrace });
+  if (!localFull) await stageIsolatedLaunchConfiguration({ scope, prepared });
   // Computed only now, not right after `mcpBridge` resolution: mechanism 5's directory path is
   // not known until the staging step directly above actually runs `mkdtemp` (see
   // `McpBridgeDelivery`'s `'codex-toml'` variant doc for why it cannot be pre-computed the way

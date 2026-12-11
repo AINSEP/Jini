@@ -57,6 +57,33 @@ it('a synchronous spawn failure cleans each staged home once', async () => {
   dispatch.mockRestore();
 });
 
+it("a 'local-full' run stages the config dir before buildArgs, hands its path over, and cleans it once on spawn failure", async () => {
+  const order: string[] = [];
+  const cleanupConfig = vi.fn(async () => { order.push('cleanup-config'); });
+  const seen: Array<Record<string, unknown> | undefined> = [];
+  const def = createDef({ buildArgs: (_args, extra) => {
+    order.push('build-args');
+    seen.push(extra?.runtimeContext as Record<string, unknown> | undefined);
+    return [];
+  } });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const agentRuntime = agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
+    resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin' },
+    runtime: runtimeFixture({ spawn: () => { throw new Error('spawn failed'); } }),
+    agentRuntime: { ...agentRuntime, strategies: { for: () => ({
+      configDir: { envKey: 'FIXTURE_CONFIG', stage: async () => {
+        order.push('stage-config'); return { path: '/fake/config', cleanup: cleanupConfig };
+      } },
+    }) } },
+  }, { claudeConfigDirIsolationEnabled: true });
+  const { run } = await lifecycle.start({ contextRef: 'local-full' });
+  await expect(executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: '/work' }, { filesystemAccess: 'local-full' })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+  expect(order).toEqual(['stage-config', 'build-args', 'cleanup-config']);
+  expect(seen[0]).toMatchObject({ stagedConfigDir: '/fake/config' });
+  expect(cleanupConfig).toHaveBeenCalledTimes(1);
+});
+
 it('an immediate child exit cannot beat lifecycle registration', async () => {
   const child = createFakeChild(8400);
   const rig = createRig({ def: createDef(), spawn: () => {
