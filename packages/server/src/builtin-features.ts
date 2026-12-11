@@ -21,33 +21,29 @@ import { routineRoutes, remoteRunEventRoutes, type RoutineHttpDeps, type RemoteT
 import { statSync } from 'node:fs';
 
 import { definePack, type Principal, type ToolRegistration } from '@jini-ai/core';
-import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
-import { getAgentDef, type DetectedAgent } from '@jini-ai/agent-runtime';
+import type { DetectedAgent } from '@jini-ai/agent-runtime';
 import type { BaseUrlGuardPort, ProviderToolTurnPort } from '@jini-ai/core/contracts/agents';
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
 import {
   createDefaultRunStartHandler,
-  isAgentExecutorSupported,
   createTerminalSessionManager,
   createTerminalToolRegistrations,
   type ResolveRunInput,
   type TerminalSessionManager,
 } from '@jini-ai/daemon';
 import { buildTerminalService, type TerminalFeatureOptions } from './terminal-service.js';
-import {
-  createSqliteToolSearchEngine,
-  getToolCatalogEntry,
-  type ToolCatalogEntry,
-  type ToolSearchEngine,
-} from '@jini-ai/registry/tool-catalog/sqlite';
+import type { ToolSearchEngine } from '@jini-ai/registry/tool-catalog/sqlite';
+import { createLocalToolCatalog } from './builtin-tool-catalog.js';
+import { isExecutableDetectedAgent, projectDetectedAgent } from './builtin-agent-projection.js';
 import { inspectSqliteDatabase, verifySqliteIntegrity } from '@jini-ai/db/sqlite'; import type { SqliteDb } from '@jini-ai/core/contracts/storage';
-import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type ToolCatalogQuery, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
+import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
 
 import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes } from './builtin-feature-routes.js';
 import { packageVersion } from './route-host.js';
 import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
 
 export { resolveDelegatedToolPrincipal } from './builtin-feature-routes.js';
+export { projectDetectedAgent } from './builtin-agent-projection.js';
 
 /**
  * The identity every zero-config, `ToolExecutor`-gated tool this module registers (`terminal.create`,
@@ -158,112 +154,7 @@ export function buildDaemonDbOperations({ db, file }: { db: SqliteDb; file: stri
   };
 }
 
-/**
- * Whether the `agents` feature should advertise this probe result.
- *
- * Discovery scans every runtime definition, but `AgentExecutor` refuses to drive any def its
- * `assessAgentExecutorCompatibility` rejects — see `@jini-ai/daemon`'s own module doc. All currently
- * registered defs pass that check, but a future def may not. Advertising one that doesn't yields an
- * agent a user can select and then cannot run — so the executor's own compatibility answer is applied
- * here, at the surface that offers the choice.
- *
- * Assessed against the **full** `RuntimeAgentDef` resolved by id, not the `DetectedAgent` passed in:
- * the projected type omits `maxPromptArgBytes`, and the argv-bound defs (`aider`, `deepseek`) qualify
- * solely through it, so judging the projection would drop two working agents.
- *
- * An id with no registered def is **kept**, not dropped. A host supplying its own `detector` may
- * legitimately surface agents outside `AGENT_DEFS`, driven by something other than this executor;
- * there is nothing to assess, and refusing to advertise them would break that host on no evidence.
- *
- * @param agent - One probe result from the active detector.
- * @returns `true` when the agent should appear in `GET /api/agents`.
- * @complexity O(1) — one registry lookup plus fixed field checks.
- * @overallScore 100/100
- */
-function isExecutableDetectedAgent(agent: DetectedAgent): boolean {
-  const def = getAgentDef({ id: agent.id });
-  return def === null || isAgentExecutorSupported({ def });
-}
 
-function projectAgentDiagnostic(
-  { agent }: { agent: DetectedAgent },
-  _optional: Record<string, never> = {},
-): Pick<AgentSummary, 'diagnostic'> {
-  const diagnostic = agent.diagnostics?.[0]?.message;
-  return diagnostic ? { diagnostic } : {};
-}
-
-/** Projects a real `DetectedAgent` probe onto the HTTP summary shape. */
-export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
-  return {
-    id: agent.id,
-    name: agent.name,
-    available: agent.available,
-    ...(agent.version !== undefined ? { version: agent.version } : {}),
-    ...(agent.authStatus !== undefined ? { authStatus: agent.authStatus } : {}),
-    models: agent.models.map(({ id, label, identityKind, resolvedId, reasoning }) => ({ id, label, ...(identityKind ? { identityKind } : {}), ...(resolvedId ? { resolvedId } : {}), ...(reasoning ? { reasoning } : {}) })),
-    ...(agent.reasoningInModelId ? { reasoningInModelId: agent.reasoningInModelId } : {}),
-    ...(agent.modelCatalog ? { modelCatalog: agent.modelCatalog } : {}),
-    ...(agent.defaultModelResolution ? { defaultModelResolution: agent.defaultModelResolution } : {}),
-    ...(agent.supportsConcreteModelSelection !== undefined ? { supportsConcreteModelSelection: agent.supportsConcreteModelSelection } : {}),
-    ...(agent.reasoningOptions !== undefined
-      ? { reasoningOptions: agent.reasoningOptions.map(({ id, label }) => ({ id, label })) }
-      : {}),
-    modelsSource: agent.modelsSource,
-    ...(agent.supportsCustomModel !== undefined ? { supportsCustomModel: agent.supportsCustomModel } : {}),
-    ...projectAgentDiagnostic({ agent }),
-  };
-}
-
-function describeLocalToolCatalogEntry({ context, entry, id }: {
-  context: FeatureBuildContext; entry: ToolCatalogEntry | null; id: string;
-}) {
-  if (entry === null) return null;
-  const registeredDescriptor = context.kernel.registry.list({}).find(tool => tool.id === id);
-  return registeredDescriptor === undefined ? entry : { ...entry, registeredDescriptor };
-}
-
-function defaultToolSearch(context: FeatureBuildContext) {
-  const { connection: db } = requireSqlite(context, 'toolCatalog');
-  return { engine: createSqliteToolSearchEngine({ db }), readEntry: (id: string) => getToolCatalogEntry({ db, id }) };
-}
-
-function catalogEntries(context: FeatureBuildContext): ToolCatalogEntry[] {
-  return context.kernel.registry.list({}).flatMap(descriptor => descriptor.metadata?.callerScope === 'host-only' ? [] : [{
-    id: descriptor.id,
-    description: descriptor.description ?? descriptor.id,
-    source: 'first-party',
-    ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
-  }]);
-}
-
-function createLocalToolCatalog({ context, searchEngine }: {
-  context: FeatureBuildContext; searchEngine: ToolSearchEngine | undefined;
-}) {
-  let entries = new Map<string, ToolCatalogEntry>();
-  const { engine, readEntry } = searchEngine === undefined
-    ? defaultToolSearch(context)
-    : { engine: searchEngine, readEntry: (id: string) => entries.get(id) ?? null };
-  const catalog: ToolCatalogQuery = {
-    search: ({ query }, { limit = 10 } = {}) => engine.search(query, { limit }).flatMap(({ id, score }) => {
-      // The engine supplies rank. The seeded snapshot supplies visibility and the published fields.
-      // With FTS5, generate the preview from the persisted schema just as the direct SQLite query does.
-      const entry = readEntry(id);
-      if (entry === null) return [];
-      const { description, source, inputSchema } = entry;
-      return [{ id, description, source, score, inputSignature: discoveryInputSignature({ inputSchema }) }];
-    }),
-    describe: ({ id }) => describeLocalToolCatalogEntry({ context, entry: readEntry(id), id }),
-  };
-  return {
-    catalog,
-    index: () => {
-      const snapshot = catalogEntries(context);
-      engine.index(snapshot);
-      if (searchEngine !== undefined) entries = new Map(snapshot.map(entry => [entry.id, entry]));
-    },
-  };
-}
 
 /**
  * Builds the full built-in feature catalog with `options` closed over.
@@ -488,7 +379,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     id: 'toolCatalog',
     provides: ['tool:catalog'],
     compose: (context) => {
-      const { catalog, index } = createLocalToolCatalog({ context, searchEngine: options.toolCatalog?.searchEngine });
+      const { catalog, index } = createLocalToolCatalog({ context, searchEngine: options.toolCatalog?.searchEngine, sqlite: () => requireSqlite(context, 'toolCatalog') });
       return {
         pack: definePack({
           name: 'jini.toolCatalog',
