@@ -100,5 +100,5 @@ export const BODIES = {
   grantExceeds: { status: 403, body: { error: "exceeds issuer", code: "GRANT_EXCEEDS_ISSUER", details: { offendingPermissions: ["user.manage"] } } },
   ownerRequired: { status: 409, body: { error: "only an owner can modify an owner principal", code: "OWNER_REQUIRED" } },
   conflictOn: (field: string) => ({ status: 409, body: { error: "still referenced", code: "RESOURCE_CONFLICT", details: { field } } }),
-  permissionUnknownFor: (permission: unknown) => ({ status: 400, body: { error: "Choose a permission registered on this site. (error ERR-0000-0000-0000-0000)", code: "PERMISSION_UNKNOWN", details: { permission } } }),
+  permissionUnknownFor: (permission: unknown) => ({ status: 400, body: { error: "unknown permission", code: "PERMISSION_UNKNOWN", details: { permission } } }),
 } as const;
