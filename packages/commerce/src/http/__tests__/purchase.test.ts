@@ -39,15 +39,25 @@ it("pay retries pass the same owned order id and only pay can return the resumab
   expect(JSON.stringify(read)).not.toContain("intent");
 });
 
-it("keeps checkout validation actionable without returning the domain exception", async () => {
+it("answers a typed checkout validation refusal with its own text, no incident id, and records nothing", async () => {
+  const record = vi.fn(() => ({ errorId: "ERR-AAAA-AAAA-AAAA-0002" }));
   const deps = { ...write, requestOrigin: () => "https://shop", createOrder: async () => {
-    throw new CommerceCheckoutValidationError({ message: "PRIVATE_PARTNER_PAYLOAD" });
+    throw new CommerceCheckoutValidationError({ message: "order is not pending" });
   } };
-  const result = await createOrderRoute.handle({ input: { workspaceId: "w", body: { priceId: "p" } }, deps });
-  expect(result).toMatchObject({ value: { status: 400, body: {
-    error: "Check the item and quantity, then try again. (error ERR-0000-0000-0000-0000)", code: "CHECKOUT_INVALID",
-  } } });
+  const result = await createOrderRoute.handle({ input: { workspaceId: "w", body: { priceId: "p" } }, deps }, { reporter: { record } });
+  expect(result).toMatchObject({ value: { status: 400, body: { error: "order is not pending", code: "CHECKOUT_INVALID" } } });
+  expect(JSON.stringify(result)).not.toContain("ERR-");
+  expect(record).not.toHaveBeenCalled();
+});
+
+it("still answers an unmapped failure with fixed copy and a real incident id", async () => {
+  const record = vi.fn(() => ({ errorId: "ERR-AAAA-AAAA-AAAA-0003" }));
+  const deps = { ...write, requestOrigin: () => "https://shop", createOrder: async () => { throw new Error("PRIVATE_PARTNER_PAYLOAD"); } };
+  const result = await createOrderRoute.handle({ input: { workspaceId: "w", body: { priceId: "p" } }, deps }, { reporter: { record } });
+  expect(result).toMatchObject({ value: { status: 503, body: { code: "CHECKOUT_RETRY" } } });
+  expect(JSON.stringify(result)).toContain("(error ERR-AAAA-AAAA-AAAA-0003)");
   expect(JSON.stringify(result)).not.toContain("PRIVATE_PARTNER_PAYLOAD");
+  expect(record).toHaveBeenCalledTimes(1);
 });
 
 it.each([commerceReturnRoute, commerceCancelRoute])("renders a referenced buyer-page failure on $path", async (route) => {
