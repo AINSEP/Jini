@@ -62,13 +62,13 @@ describe('activation write lock', () => {
 });
 
 describe('persistent state lock', () => {
-  test('never ages out and creates its parent directory', async () => {
+  test('ages out unknown-liveness owners after 30s and creates its parent directory', async () => {
     const root = await tempRoot();
     const fileLock = fakeFileLock();
     const state = createPersistentStateModule({ ...baseline, fileLock });
     await state.withIdentityLock({ workspaceRoot: root, run: async () => undefined });
     expect(fileLock.calls.map(call => call.lockPath)).toEqual([path.join(root, '.publisher-identity.lock')]);
-    expect(fileLock.calls[0]?.options).toMatchObject({ staleMs: Infinity, createParent: true });
+    expect(fileLock.calls[0]?.options).toMatchObject({ staleMs: 30_000, createParent: true });
     expect((fileLock.calls[0]?.options as { filesystem?: unknown }).filesystem).toBe(baseline.filesystem);
   });
 });

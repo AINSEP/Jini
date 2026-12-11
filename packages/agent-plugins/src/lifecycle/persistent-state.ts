@@ -15,7 +15,7 @@ export function createPersistentStateModule(ports: AgentPluginLifecyclePorts, _o
       filesystem: ports.filesystem, clock: ports.clock, process: ports.process,
       hostname: () => ports.process.hostname({}), token: () => ports.ids.newId(),
       monotonicMs: () => ports.clock.monotonicMs(), sleep: ({ durationMs }) => ports.clock.sleep({ ms: durationMs }),
-      staleMs: Infinity, createParent: true,
+      staleMs: 30_000, createParent: true,
     }),
   };
   return {
