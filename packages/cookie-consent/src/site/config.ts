@@ -21,6 +21,8 @@ export const SITE_CONSENT_DEFAULTS = {
   // Off by default (owner, 2026-11-02: the banner kept causing problems) until the owner turns it
   // on. Explicit owner on/off choices and published policies still win (settings.ts), so a site
   // that already chose enabled:true keeps its banner.
+  // Owner decision, 2026-12-09: auto-arm when held items are present. This flag is the clean-site
+  // fallback; resolveSiteConsentActivation uses the site's held-item evidence and owner choice.
   enabled: false,
   // A configured trusted header resolves US opt-out; unknown stays strict (Reject shown).
   regionMode: 'auto' as SiteConsentRegionMode,

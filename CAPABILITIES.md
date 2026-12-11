@@ -488,6 +488,7 @@ commerce · [README](packages/commerce/README.md) · [source map](packages/comme
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/cookie-consent/site/runtime` | Shared publication, document assets, public consent routes, receipts and collectors through injected host ports. | `createSiteConsentRuntime` | universal | Tovu: website |
+| `@jini-ai/cookie-consent/site/settings` | Auto-arms site consent from injected held-item evidence and honors explicit owner choices. | `resolveSiteConsentActivation`, `createSiteConsentConfig` | universal | none yet |
 
 ## capability · `@jini-ai/devops`
 

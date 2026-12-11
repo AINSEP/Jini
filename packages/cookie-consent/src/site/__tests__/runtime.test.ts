@@ -27,6 +27,16 @@ it('two app mounts share one pending refresh and off-mode assets never read visi
   expect(f.createLimiter).toHaveBeenCalledTimes(4); expect(f.openReceiptStore).toHaveBeenCalledTimes(2);
 });
 
+it('leaves embeds and optional declarations inert during boot without a policy', async () => {
+  const f = fixture({});
+  f.deps.policy = async () => { throw new Error('Policy is still loading'); };
+  f.runtime.applySiteCookieConsent({ registration: registration({ app: app({}) }), deps: f.deps, consent: f.deps.cookieConsent });
+  expect(f.deps.cookieConsent.embedConsentOff?.()).toBe(false);
+  const input = { deps: f.deps, request: request({}), scripts: [{ src: '/optional.js', consent: ['analytics'] as const }] };
+  expect(await f.runtime.siteConsentDocumentAssets(input)).toEqual({ head: '', body: '' });
+  expect(await f.runtime.siteConsentDocumentAssets({ ...input, static: true })).toEqual({ head: '', body: '' });
+});
+
 it('mounts host-configured paths, attaches document assets after publication, and isolates sites', async () => {
   const f = fixture({}); const target = app({});
   f.runtime.applySiteCookieConsent({ registration: registration({ app: target }), deps: f.deps, consent: f.deps.cookieConsent });

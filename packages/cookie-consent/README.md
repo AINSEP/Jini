@@ -139,3 +139,12 @@ implementation, filesystem or diagnostics package enters this universal entry po
 Preserve laziness in request facts: an off-mode publication must not read the consent cookie.
 Only the readiness mount needs a host async-error adapter; the consent route handlers retain
 their existing refusals, cache headers, and correlated public failure responses.
+
+## Auto-arming a site
+
+Pass `hasHeldItems` with the site settings dependencies. It reports whether the site has a held
+form, plugin script, declared script, managed video or known tracker. Use the same site-wide
+evidence to resolve authoring and public settings. A site with held items arms automatically. A
+clean site serves no banner or loader. An explicit owner choice wins immediately and bypasses
+the evidence read. Existing published settings continue to apply. Before the first usable
+policy loads, the document serves no banner and optional assets and embeds stay inert.

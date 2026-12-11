@@ -81,6 +81,23 @@ test('honors explicit activation and preserves owner text while public delivery 
   expect(await readSiteConsentAuthoringSettings(h.input)).toMatchObject({ enabled: false, title: 'Owner cookie choices' });
 });
 
+test('auto-arms on held items and checks the owner choice before reading evidence', async () => {
+  const h = await configuredLedger();
+  const hasHeldItems = vi.fn(async () => false);
+  const input = { ...h.input, hasHeldItems };
+  expect(await resolveSiteConsentActivation(input)).toEqual({ enabled: false, source: 'default' });
+  hasHeldItems.mockResolvedValue(true);
+  expect(await resolveSiteConsentActivation(input)).toEqual({ enabled: true, source: 'default' });
+  expect(await createSiteConsentConfig(input).get()).toEqual({ ...SITE_CONSENT_DEFAULTS, enabled: true, reopen: 'link' });
+  expect(await readSiteConsentAuthoringSettings(input)).toEqual({ ...SITE_CONSENT_DEFAULTS, enabled: true });
+  expect(hasHeldItems.mock.calls).toEqual([[], [], [], []]);
+  await h.write('enabled', false);
+  expect(await resolveSiteConsentActivation(input)).toEqual({ enabled: false, source: 'owner' });
+  await h.write('enabled', true);
+  expect(await resolveSiteConsentActivation(input)).toEqual({ enabled: true, source: 'owner' });
+  expect(hasHeldItems.mock.calls).toEqual([[], [], [], []]);
+});
+
 test.each([
   { key: 'enabled', bad: 'yes', message: 'Invalid cookie consent setting: enabled.' },
   { key: 'title', bad: false, message: 'Invalid cookie consent setting: title.' },

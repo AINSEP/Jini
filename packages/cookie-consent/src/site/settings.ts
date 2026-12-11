@@ -12,6 +12,7 @@ export const SITE_CONSENT_OFF: SiteConsentSettings = { ...SITE_CONSENT_DEFAULTS,
  * which {@link resolveSiteConsentActivation} turns into the product default (off since 2026-11-02).
  * Keeping it unchanged also means no boot-time rewrite of existing sites' enabled ledgers.
  * The blank privacy ledger lets bootstrap choose an existing site page before saving its URL. */
+// Since 2026-12-09 the resolver auto-arms from held-item evidence; the ledger default stays unchanged.
 const LEDGER_DEFAULTS: SiteConsentSettings = { ...SITE_CONSENT_OFF, privacyPolicyUrl: '' };
 
 /** The shared registrar owns legacy scalar definitions and their ledger revisions.
@@ -51,7 +52,7 @@ export function createSiteConsentReadiness({ after, systemPrincipalId, ...requir
 /** Explicit owner on/off overrides the default for every site. */
 export type SiteConsentActivation = { enabled: boolean; source: 'owner' | 'default' };
 
-type Deps = { settingsRepo: SettingsRepoPort; workspaceId: string };
+type Deps = { settingsRepo: SettingsRepoPort; workspaceId: string; hasHeldItems?: () => boolean | Promise<boolean> };
 
 /** @complexity O(1), one ledger read. */
 async function readSetting({ settingsRepo, workspaceId }: Deps, key: keyof SiteConsentSettings) {
@@ -68,7 +69,7 @@ export async function resolveSiteConsentActivation(deps: Deps, _options = {}): P
     if (typeof enabled.value !== 'boolean') throw new Error('Invalid cookie consent setting: enabled.');
     return { enabled: enabled.value, source: 'owner' };
   }
-  return { enabled: SITE_CONSENT_DEFAULTS.enabled, source: 'default' };
+  return { enabled: await deps.hasHeldItems?.() ?? SITE_CONSENT_DEFAULTS.enabled, source: 'default' };
 }
 
 /** Read every non-flag value with type and length checks. @complexity O(1), twelve ledger reads. */
@@ -85,13 +86,13 @@ async function readValues(deps: Deps): Promise<Omit<SiteConsentSettings, 'enable
 
 /** Bind workspace settings to the mechanism. Missing definitions use the product default.
  * Malformed values throw rather than bypass an enabled policy. @complexity O(1), thirteen reads. */
-export function createSiteConsentConfig({ settingsRepo, workspaceId }: Deps, _options = {}) {
+export function createSiteConsentConfig(deps: Deps, _options = {}) {
   return {
     async get(_input: Record<string, never> = {}, _optional = {}): Promise<SiteConsentSettings> {
       // Disabling remains a working rollback even if another consent setting is malformed.
-      const activation = await resolveSiteConsentActivation({ settingsRepo, workspaceId });
+      const activation = await resolveSiteConsentActivation(deps);
       if (!activation.enabled) return { ...SITE_CONSENT_OFF, reopen: 'link' };
-      const values = await readValues({ settingsRepo, workspaceId });
+      const values = await readValues(deps);
       if (!SITE_CONSENT_REGION_MODES.includes(values.regionMode)) throw new Error('Choose automatic, opt-in, or opt-out cookie consent region mode.');
       if (!SITE_CONSENT_PLACEMENTS.includes(values.placement)) throw new Error(`Choose a cookie banner placement: ${SITE_CONSENT_PLACEMENTS.join(', ')}.`);
       if (!values.policyVersion.trim() || values.policyVersion.length > 128) throw new Error('Cookie consent policy version must contain 1–128 characters.');

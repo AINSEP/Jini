@@ -82,6 +82,7 @@ export function createSiteConsentDocumentOwner(required: {
       const refresh = () => refreshDocumentState({ state, readPolicy, readDeclarations, policyFailure, declarationFailure });
       consent.refresh = refresh;
       state.refresh = refresh;
+      // Embed renderers treat only true as a bypass. Before the first publication, keep their placeholders inert.
       consent.embedConsentOff = () => Boolean(state.policy && siteBannerMode({ config: state.policy }) === 'off');
       consent.exportAssets = exportAssets;
       // Answered for one export run, before it renders. A good policy is never cleared, so no later page
