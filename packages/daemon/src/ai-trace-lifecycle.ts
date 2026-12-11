@@ -19,6 +19,7 @@ import {
   type AiTraceRecorderOptions,
   type AiTraceSink,
 } from '@jini-ai/core/contracts/ai-trace';
+import type { ObservabilityPort, TraceIds } from '@jini-ai/core/contracts/observability';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
 
@@ -27,6 +28,8 @@ export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture'
   readonly providerOf?: (args: { agentId: string }) => string | null;
   /** Host session/chat id for a run's opaque `contextRef`. Default: the contextRef itself. */
   readonly sessionOf?: (args: { contextRef: string }) => string | null;
+  /** Reads the active request trace when a run starts. */
+  readonly observability?: Pick<ObservabilityPort, 'activeTraceIds'> | undefined;
 }
 
 export interface TracedRunLifecycle extends RunLifecycle {
@@ -89,7 +92,7 @@ function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; record
  */
 export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; sink: AiTraceSink }, options: AiTracingOptions = {}): TracedRunLifecycle {
   const recorders = new Map<string, TraceEntry>();
-  const { providerOf = ({ agentId }) => agentId, sessionOf = ({ contextRef }) => contextRef, ...recorderOptions } = options;
+  const { providerOf = ({ agentId }) => agentId, sessionOf = ({ contextRef }) => contextRef, observability, ...recorderOptions } = options;
   const teardown = new AbortController();
 
   const safely = ({ action }: { action: () => void }): void => containTraceFailure({ action, onSinkError: options.onSinkError });
@@ -104,7 +107,14 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
   }
 
   async function open({ runId, contextRef, agentId }: { runId: string; contextRef: string; agentId: string }): Promise<void> {
-    const recorder = createAiTraceRecorder({ sink, runId, agentId }, { ...recorderOptions, provider: providerOf({ agentId }), sessionId: sessionOf({ contextRef }) });
+    let parentTrace: TraceIds | undefined;
+    safely({ action: () => {
+      const active = observability?.activeTraceIds?.({});
+      if (active) parentTrace = { traceId: active.traceId, spanId: active.spanId };
+    } });
+    const recorder = createAiTraceRecorder({ sink, runId, agentId }, {
+      ...recorderOptions, provider: providerOf({ agentId }), sessionId: sessionOf({ contextRef }), parentTrace,
+    });
     const entry: TraceEntry = { recorder };
     recorders.set(runId, entry);
     recorder.start({});

@@ -133,10 +133,12 @@ export function classifyRunFailureForRetry(context: {
     context.sideEffects === undefined ? {} : { sideEffects: context.sideEffects });
 }
 
-function tracedIfConfigured(lifecycle: RunLifecycle, aiTrace: CreateJiniKernelBaseOptions['aiTrace']): { lifecycle: RunLifecycle; disposeTracing: () => void } {
+function tracedIfConfigured(
+  { lifecycle, aiTrace, errors }: { lifecycle: RunLifecycle; aiTrace: CreateJiniKernelBaseOptions['aiTrace']; errors: CreateJiniKernelBaseOptions['errors'] },
+): { lifecycle: RunLifecycle; disposeTracing: () => void } {
   if (!aiTrace) return { lifecycle, disposeTracing: () => {} };
   const { sink, ...options } = aiTrace;
-  const traced = withAiTracing({ lifecycle, sink }, options);
+  const traced = withAiTracing({ lifecycle, sink }, { ...options, observability: options.observability ?? errors?.observability });
   return { lifecycle: traced, disposeTracing: traced.dispose };
 }
 
@@ -267,7 +269,7 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
     }
 
     const journal = createRunByteJournal({ eventLog: journalEventLog });
-    const { lifecycle, disposeTracing } = tracedIfConfigured(createKernelLifecycle({ eventLog, options }), options.aiTrace);
+    const { lifecycle, disposeTracing } = tracedIfConfigured({ lifecycle: createKernelLifecycle({ eventLog, options }), aiTrace: options.aiTrace, errors: options.errors });
     await lifecycle.rehydrate({});
     return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite };
   } catch (error) {

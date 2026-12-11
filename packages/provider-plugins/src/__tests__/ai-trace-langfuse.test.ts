@@ -11,6 +11,17 @@ import { createLangfuseAiTraceSink, createLangfuseClient, toLangfuseCall, type L
 import plugin, { createLangfuseProvider } from '../ai-trace-langfuse/index.js';
 import { SCENARIO_EVENTS, steppingClock } from './ai-trace-scenario.js';
 
+it('maps the request trace to metadata and retains the AI run trace ID', () => {
+  const parentTrace = { traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) };
+  const sink = createRecordingAiTraceSink({});
+  const recorder = createAiTraceRecorder({ sink, runId: 'run-1', agentId: 'claude' }, { parentTrace });
+  recorder.start({});
+  expect(toLangfuseCall({ event: sink.events[0]! })).toMatchObject({
+    method: 'trace',
+    body: { id: 'run-1', metadata: { parentTraceId: parentTrace.traceId, parentSpanId: parentTrace.spanId } },
+  });
+});
+
 it('revoked Langfuse queued traces are dropped on shutdown while a fresh client still sends', async () => {
   const send = vi.spyOn(Langfuse.prototype, 'fetch').mockResolvedValue({ status: 200, text: async () => '{}', json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) });
   try {

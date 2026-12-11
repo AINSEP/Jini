@@ -13,6 +13,8 @@
  * Honesty rule: a field a provider stream cannot supply is `null`, never estimated in place.
  * Cost a host prices itself is marked `costSource: 'estimated'`.
  */
+import type { TraceIds } from '../observability.js';
+
 /** How much prompt/response/tool text leaves the process. `off`: none; `metadata`: char counts only; `full`: redacted text. */
 export type AiContentCapture = 'off' | 'metadata' | 'full';
 
@@ -56,6 +58,8 @@ export interface AiTraceRunStarted {
   readonly sessionId: string | null;
   readonly input: AiCapturedText | null;
   readonly tags: readonly string[];
+  /** Host request trace and span identifiers for correlation. */
+  readonly parentTrace?: TraceIds;
 }
 
 /** One explicit provider request, or a run-level window when the stream supplies no request boundaries. */

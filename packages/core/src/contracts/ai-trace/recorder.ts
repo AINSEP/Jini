@@ -19,7 +19,7 @@ import { captureText, stringifyForCapture, type CaptureTextOptions } from './cap
 import { classifyToolError, readToolInputFailureStage } from './classify.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
-import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceSink, AiTraceTotals } from './types.js';
+import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceRunStarted, AiTraceSink, AiTraceTotals } from './types.js';
 
 type Totals = { -readonly [K in keyof AiTraceTotals]: AiTraceTotals[K] };
 
@@ -56,6 +56,8 @@ export interface AiTraceRecorderOptions {
   readonly provider?: string | null;
   readonly model?: string | null;
   readonly sessionId?: string | null;
+  /** Correlates the run with its host request while keeping the run's own trace and turn IDs. */
+  readonly parentTrace?: AiTraceRunStarted['parentTrace'];
   readonly traceId?: string;
   readonly tags?: readonly string[];
   readonly capture?: AiContentCapture;
@@ -135,7 +137,10 @@ function startRun(c: RecorderCtx, { input = null }: { input?: string | null }): 
   c.runInput = input;
   c.lastBoundary = c.now();
   const { options } = c;
-  record(c, { kind: 'run_started', traceId: c.traceId, runId: c.runId, at: c.lastBoundary, agentId: c.agentId, provider: options.provider ?? null, model: c.model, sessionId: options.sessionId ?? null, input: capture({ c, text: input }), tags: options.tags ?? [] });
+  record(c, { kind: 'run_started', traceId: c.traceId, runId: c.runId, at: c.lastBoundary, agentId: c.agentId,
+    provider: options.provider ?? null, model: c.model, sessionId: options.sessionId ?? null,
+    input: capture({ c, text: input }), tags: options.tags ?? [],
+    ...(options.parentTrace === undefined ? {} : { parentTrace: options.parentTrace }) });
 }
 
 function noteRunInput(c: RecorderCtx, { input }: { input: string }): void {
