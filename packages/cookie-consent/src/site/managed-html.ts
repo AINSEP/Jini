@@ -102,12 +102,28 @@ function scriptFindings({ node, attrs, html, trackerPolicy }: {
 }
 
 /** Read renderer-owned templates without traversing arbitrary authored templates. */
-function heldFindings({ node, html, trackerPolicy }: {
-  node: Element; html: string; trackerPolicy?: TrackerHostPolicy | undefined;
-}): TrackerFinding[] {
-  if (!('content' in node)) return [];
-  const template = node as DefaultTreeAdapterMap['template'];
-  return template.content.childNodes.flatMap(child => 'tagName' in child ? scriptFindings({ node: child, attrs: attributes(child), html, trackerPolicy }) : []);
+function heldScript(node: Element): Element | undefined {
+  if (node.tagName !== 'template' || !('content' in node)) return undefined;
+  const children = (node as DefaultTreeAdapterMap['template']).content.childNodes;
+  const child = children[0];
+  return children.length === 1 && child && 'tagName' in child && child.tagName === 'script' ? child : undefined;
+}
+
+/** A cached template may predate the owner's choice. Reuse source offsets to preserve every byte. */
+function refreshHold({ node, original, matches, html }: {
+  node: Element; original: Element; matches: TrackerFinding[]; html: string;
+}): (Edit & { held: boolean }) | undefined {
+  const wrapper = node.sourceCodeLocation;
+  const source = original.sourceCodeLocation;
+  if (!wrapper || !source || !matches.length) return undefined;
+  const range = { start: wrapper.startOffset, end: wrapper.endOffset };
+  if (matches.some(match => match.decision === 'remove')) return { ...range, replacement: '', held: false };
+  const attrs = attributes(original);
+  // Generated declarations also carry manifest purposes. Only the declaration renderer can relax those.
+  if (attrs.has('data-jini-declared-script')) return undefined;
+  const edit = scriptEdit({ node: original, trackers: matches, html });
+  return { ...range, replacement: edit?.replacement ?? html.slice(source.startOffset, source.endOffset),
+    held: Boolean(edit) || alreadyHeld({ node: original, attrs }) };
 }
 
 /** Parsed locations mark the only edits. Sorting also handles nodes relocated by the HTML parser. */
@@ -136,15 +152,18 @@ function* authoredElements(html: string): Generator<Element> {
  * change delivery. @complexity O(HTML bytes + edits × log edits). */
 export function prepareConsentHtml({ html, trackerPolicy, scripts }: {
   html: string; trackerPolicy?: TrackerHostPolicy | undefined; scripts?: readonly DeclaredScript[];
-}, _optional = {}): PreparedConsentHtml {
+}, { onHeldAuthoredTracker }: { onHeldAuthoredTracker?: (finding: TrackerFinding) => void } = {}): PreparedConsentHtml {
   const edits: Edit[] = [];
   const trackers = new Map<string, TrackerFinding>();
   let hasHeldItems = false;
   for (const node of authoredElements(html)) {
     const attrs = attributes(node);
-    const matches = attrs.has('data-jini-held-script') ? heldFindings({ node, html, trackerPolicy }) : scriptFindings({ node, attrs, html, trackerPolicy });
+    const original = attrs.has('data-jini-held-script') ? heldScript(node) : undefined;
+    const matches = scriptFindings({ node: original ?? node, attrs: original ? attributes(original) : attrs, html, trackerPolicy });
     matches.forEach(tracker => trackers.set(tracker.host, tracker));
-    const edit = scriptTransform({ node, attrs, matches, html });
+    const edit = original ? refreshHold({ node, original, matches, html }) : scriptTransform({ node, attrs, matches, html });
+    // Inventory includes removed elements for review. Only surviving holds can pause tracking.
+    if (onHeldAuthoredTracker && edit?.replacement !== '') matches.filter(match => match.decision === 'ask').forEach(onHeldAuthoredTracker);
     if (edit) edits.push(edit);
     hasHeldItems ||= edit?.held ?? alreadyHeld({ node, attrs });
   }

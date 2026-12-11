@@ -168,3 +168,39 @@ it('combines live plugins with opt-in diagnostics but never reads plugins for an
   input.diagnosticsEnabled.mockResolvedValueOnce(true);
   expect(await documentPlugins({ ...input, live: true })).toEqual([adapter, bridge, diag]);
 });
+
+it.each([false, true])('updates a paused tag on policy changes without rewriting it (export=%s)', async exporting => {
+  const html = "<SCRIPT nonce='x'>\r\n fbq('init', 'abc');\r\n</SCRIPT>";
+  const input = { ...documentInput(), scripts: [], readDeclarations: async () => [], exporting: () => exporting,
+    ...(exporting ? { static: true as const } : {}) };
+  const off = { ...policy, bannerMode: 'off' as const };
+  const paused = await siteConsentDocumentAssets({ ...input, html: html + html, readPolicy: async () => off });
+  const held = '<template data-jini-held-script="marketing">' + html + '</template>';
+  expect(paused).toEqual({ html: held + held, head: '', body: '', pausedTrackers: [
+    { host: 'connect.facebook.net', vendor: 'Meta Pixel', category: 'marketing', decision: 'ask' },
+  ] });
+  const resumed = await siteConsentDocumentAssets({ ...input, html: paused.html! });
+  expect(resumed.pausedTrackers).toBeUndefined();
+  expect(resumed.html).toBe(held + held);
+  expect(inspect(resumed).scripts).toEqual(exporting ? ['/consent/loader.js'] : ['/consent/client.js', '/consent/extensions.js']);
+  for (const decision of ['keep', 'remove', 'ask'] as const) {
+    const trackerPolicy = parseTrackerHostPolicy({ value: { version: 1, hosts: {
+      'connect.facebook.net': { decision, category: 'analytics' },
+    } } });
+    const result = await siteConsentDocumentAssets({ ...input, html: paused.html!, readPolicy: async () => ({ ...off, trackerPolicy }) });
+    if (decision === 'ask') {
+      expect(result).toEqual({ head: '', body: '', html: (held + held).replaceAll('marketing', 'analytics'), pausedTrackers: [
+        { host: 'connect.facebook.net', vendor: 'Meta Pixel', category: 'analytics', decision: 'ask' },
+      ] });
+    } else expect(result).toEqual({ head: '', body: '', html: decision === 'keep' ? html + html : '' });
+  }
+});
+
+it('does not report a paused host when Remove discarded the entire multi-host tag', async () => {
+  const trackerPolicy = parseTrackerHostPolicy({ value: { version: 1, hosts: {
+    'bat.bing.com': { decision: 'remove', category: 'marketing' },
+  } } });
+  const html = '<script>/* https://bat.bing.com/tag https://www.clarity.ms/tag */</script>';
+  expect(await siteConsentDocumentAssets({ ...documentInput(), scripts: [], readDeclarations: async () => [],
+    readPolicy: async () => ({ ...policy, enabled: false, trackerPolicy }), html })).toEqual({ head: '', body: '', html: '' });
+});

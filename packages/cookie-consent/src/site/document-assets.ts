@@ -22,7 +22,8 @@ export async function siteConsentDocumentAssets(required: ConsentAssetInput & {
 }, _optional = {}): Promise<ConsentDocumentAssets> {
   const config = await required.readPolicy();
   const trackerPolicy = config?.trackerPolicy;
-  const prepared = required.html === undefined ? undefined : prepareConsentHtml({ html: required.html, trackerPolicy });
+  const authored: TrackerFinding[] = [];
+  const prepared = required.html === undefined ? undefined : prepareConsentHtml({ html: required.html, trackerPolicy }, { onHeldAuthoredTracker: finding => authored.push(finding) });
   const preview = required.preview();
   const off = Boolean(config && siteBannerMode({ config }) === 'off');
   const metadata = prepared ? { html: prepared.html } : {};
@@ -30,7 +31,7 @@ export async function siteConsentDocumentAssets(required: ConsentAssetInput & {
   if (staticAssets) return { ...metadata, ...staticAssets };
   const delivery = declaredDelivery({ input: [...required.scripts, ...await required.readDeclarations()], trackerPolicy });
   const rendered = await renderDocumentAssets({ required, config, preview, off, delivery });
-  return { ...metadata, ...rendered, ...(off && pausedTracking({ authored: prepared?.trackers ?? [], delivery })) };
+  return { ...metadata, ...rendered, ...(off && pausedTracking({ authored, delivery })) };
 }
 
 function staticLoaderAssets({ required, config, preview, off }: {

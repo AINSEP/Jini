@@ -199,3 +199,12 @@ It combines duplicate entries and omits removed trackers. Script paths exclude c
 and fragments. The structured rows distinguish cookies, trackers and optional scripts.
 Pass the rows to `renderConsentCookieList({ entries, format: 'html' })` or use `'markdown'` for
 Markdown. Insert the generated section wherever the host renders its privacy page.
+
+## Paused tracking while the banner is off
+
+Use `ConsentDocumentAssets.pausedTrackers` from `./site/document-assets` for the owner notice.
+Each paused host appears once, with its category and vendor. For example, when the array has
+entries, show “Tracking is paused until you choose Keep or turn the banner on”.
+Turning the banner on returns control to the visitor. Keep releases the matching authored
+tag on the next render. Remove drops it. Regenerate declarations from the manifest so their
+own consent requirements remain intact. The same rules apply to static exports.
