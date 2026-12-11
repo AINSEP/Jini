@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeContext } from '@jini-ai/core/contracts/agents';
-import { assertClaudeFilesystemSupport, claudeFilesystemRuntimePaths, createClaudeFilesystemSupportProbe, claudeFilesystemSettings, validateFilesystemLaunch } from '../../claude-filesystem-policy.js';
+import { assertClaudeFilesystemSupport, claudeFilesystemRuntimePaths, LOCAL_FULL_SECRET_PATHS, createClaudeFilesystemSupportProbe, claudeFilesystemSettings, validateFilesystemLaunch } from '../../claude-filesystem-policy.js';
 import { claudeAgentDef } from '../claude/index.js';
 
 // Owner decision 2026-10-23 / FS-REVIEW phase 1. Real filesystem canaries, no mocked containment.
@@ -359,5 +359,128 @@ describe('launch-boundary and settings refusals (F3 coverage)', () => {
   it.each(['[]', 'null', '"text"', '3'])('refuses host settings %s that are not a JSON object', settings => {
     expect(() => claudeFilesystemSettings({ options: { filesystemRoot: '/site', settings } }, { platform: 'linux', homeDir: '/h', tempDir: '/t' }))
       .toThrow('Host settings must be a JSON object');
+  });
+});
+
+describe('local-full filesystem access level', () => {
+  const home = '/home/owner';
+  const local = (extra: Record<string, unknown> = {}, more: Parameters<typeof claudeFilesystemSettings>[0] extends infer R ? Partial<R> : never = {}) =>
+    JSON.parse(claudeFilesystemSettings({ options: { filesystemRoot: '/site', filesystemAccess: 'local-full', ...extra }, ...more }, { platform: 'darwin', homeDir: home, tempDir: '/host/temp', uid: 501 }));
+
+  it('leaves the default and an explicit restricted level byte-for-byte identical', () => {
+    const base = { filesystemRoot: '/site' };
+    const run = (options: object) => claudeFilesystemSettings({ options }, { platform: 'darwin', homeDir: home, tempDir: '/host/temp', uid: 501 });
+    expect(run({ ...base, filesystemAccess: 'restricted' })).toBe(run(base));
+    expect(JSON.parse(run(base)).permissions.blockReadsOutsideWorkingDirectories).toBe(true);
+  });
+
+  it('lifts the read, write, network and Mac-control limits', () => {
+    const settings = local();
+    expect(settings.permissions.blockReadsOutsideWorkingDirectories).toBe(false);
+    expect(settings.sandbox.enabled).toBe(true);
+    expect(settings.sandbox.filesystem.allowWrite).toEqual(['/']);
+    expect(settings.sandbox.filesystem.allowRead).toBeUndefined();
+    expect(settings.sandbox.filesystem.denyRead).not.toContain(home);
+    expect(settings.sandbox.filesystem.denyRead).not.toContain('/tmp');
+    expect(settings.sandbox.network).toEqual({ allowLocalBinding: true });
+    expect(settings.sandbox.allowAppleEvents).toBe(true);
+    expect(settings.sandbox.excludedCommands).toEqual(['open']);
+    expect(settings.sandbox.filesystem.disabled).not.toBe(true);
+  });
+
+  it.each(LOCAL_FULL_SECRET_PATHS)('denies reading and writing %s in both layers', secret => {
+    const settings = local();
+    const path = resolve(home, secret);
+    expect(settings.sandbox.filesystem.denyRead).toContain(path);
+    expect(settings.sandbox.filesystem.denyWrite).toContain(path);
+    for (const tool of ['Read', 'Edit', 'Write']) {
+      expect(settings.permissions.deny).toEqual(expect.arrayContaining([`${tool}(/${path})`, `${tool}(/${path}/**)`]));
+    }
+  });
+
+  it('names every required credential store', () => {
+    for (const required of ['.ssh', '.aws', '.config/gcloud', '.azure', '.gnupg', '.okta', '.vault-token',
+      '.terraform.d/credentials.tfrc.json', '.claude/.credentials*', '.claude/.device-keys.json']) {
+      expect(LOCAL_FULL_SECRET_PATHS).toContain(required);
+    }
+  });
+
+  it('write-denies settings, managed settings and the generated MCP config but still allows reading them', () => {
+    const settings = local({}, { writeProtectedPaths: ['/site/.mcp.jini-run.json'] });
+    const protectedPaths = ['/home/owner/.claude/settings.json', '/home/owner/.claude/settings.local.json',
+      '/site/.claude/settings.json', '/site/.claude/settings.local.json', '/site/.mcp.json', '/site/.mcp.jini-run.json',
+      '/Library/Application Support/ClaudeCode', '/etc/claude-code'];
+    for (const path of protectedPaths) {
+      expect(settings.sandbox.filesystem.denyWrite).toContain(path);
+      expect(settings.permissions.deny).toEqual(expect.arrayContaining([`Edit(/${path})`, `Write(/${path})`]));
+      expect(settings.sandbox.filesystem.denyRead).not.toContain(path);
+      expect(settings.permissions.deny).not.toContain(`Read(/${path})`);
+    }
+  });
+
+  it('keeps honouring host deny rules and is stable when rebuilt from its own output', () => {
+    const host = JSON.stringify({ permissions: { deny: ['Read(//**/.host/**)'] } });
+    const once = local({ settings: host });
+    expect(once.permissions.deny).toContain('Read(//**/.host/**)');
+    const again = local({ settings: JSON.stringify(once) });
+    expect(again.permissions.deny).toEqual(once.permissions.deny);
+    expect(again.sandbox).toEqual(once.sandbox);
+  });
+
+  it('keeps the secret denies and the permission mode under bypass via buildArgs', () => {
+    const { site } = fixture();
+    const args = claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options: {
+      filesystemRoot: site, filesystemAccess: 'local-full', permissionMode: 'bypass', disallowedTools: ['Read(//**/.host/**)'],
+    }, runtimeContext: { cwd: site, mcpJsonPath: join(site, '.mcp.jini-run.json') } });
+    expect(args[args.indexOf('--permission-mode') + 1]).toBe('bypassPermissions');
+    expect(args).toContain('Read(//**/.host/**)');
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1]!);
+    expect(settings.permissions.deny).toContain(`Edit(/${join(site, '.mcp.jini-run.json')}/**)`);
+    expect(settings.permissions.blockReadsOutsideWorkingDirectories).toBe(false);
+  });
+
+  it('write-protects ~/.claude.json, which holds user-level MCP servers and allowed tools', () => {
+    const settings = local();
+    expect(settings.sandbox.filesystem.denyWrite).toContain('/home/owner/.claude.json');
+    expect(settings.permissions.deny).toEqual(expect.arrayContaining(['Edit(//home/owner/.claude.json)', 'Write(//home/owner/.claude.json)']));
+    expect(settings.sandbox.filesystem.denyRead).not.toContain('/home/owner/.claude.json');
+  });
+
+  it('denies the whole staged config dir for read and write in both layers', () => {
+    const staged = '/var/folders/x/jini-claude-config-run1-AbC123';
+    const settings = local({}, { stagedConfigDir: staged });
+    expect(settings.sandbox.filesystem.denyRead).toContain(staged);
+    expect(settings.sandbox.filesystem.denyWrite).toContain(staged);
+    for (const tool of ['Read', 'Edit', 'Write']) {
+      expect(settings.permissions.deny).toEqual(expect.arrayContaining([`${tool}(/${staged})`, `${tool}(/${staged}/**)`]));
+    }
+  });
+
+  it('protects a relocated source config dir: credentials read+write, settings write only', () => {
+    const settings = local({}, { sourceConfigDir: '/cfg/claude' });
+    for (const name of ['.credentials.json', '.credentials*', '.device-keys.json']) {
+      expect(settings.sandbox.filesystem.denyRead).toContain(`/cfg/claude/${name}`);
+      expect(settings.sandbox.filesystem.denyWrite).toContain(`/cfg/claude/${name}`);
+    }
+    for (const name of ['settings.json', 'settings.local.json', 'settings*.json', '.claude.json']) {
+      expect(settings.sandbox.filesystem.denyWrite).toContain(`/cfg/claude/${name}`);
+      expect(settings.sandbox.filesystem.denyRead).not.toContain(`/cfg/claude/${name}`);
+      expect(settings.permissions.deny).toContain(`Edit(//cfg/claude/${name})`);
+    }
+  });
+
+  it('threads the staged and source config dirs from the runtime context through buildArgs', () => {
+    const { site } = fixture();
+    const args = claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options: { filesystemRoot: site, filesystemAccess: 'local-full' },
+      runtimeContext: { cwd: site, stagedConfigDir: '/tmp-staged/jini-claude-config-r', sourceConfigDir: '/cfg/claude' } });
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1]!);
+    expect(settings.permissions.deny).toEqual(expect.arrayContaining(['Read(//tmp-staged/jini-claude-config-r/**)', 'Write(//cfg/claude/.credentials*)']));
+  });
+
+  it('adds no config-dir denies at the restricted level', () => {
+    const { site } = fixture();
+    const args = claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options: { filesystemRoot: site },
+      runtimeContext: { cwd: site, stagedConfigDir: '/tmp-staged/x' } });
+    expect(args[args.indexOf('--settings') + 1]).not.toContain('tmp-staged');
   });
 });

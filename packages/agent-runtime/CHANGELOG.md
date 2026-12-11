@@ -1,3 +1,7 @@
+## Unreleased
+
+- Add `filesystemAccess: 'restricted' | 'local-full'` to the run options (also on the daemon's executor input). Omitted or `'restricted'` is the strict policy hosted runs keep. `'local-full'` is for owner-only local chats: Claude Code reads and writes anywhere, the network is not filtered, local ports can bind, and `open` and `osascript` work. Credential stores (`LOCAL_FULL_SECRET_PATHS`) stay unreadable and unwritable, and the agent's own settings and MCP config stay unwritable.
+
 ## 0.7.13
 
 - Claude Code runs when personal MCP is turned off. The Claude definition claims per-run MCP isolation (verified on CLI 2.1.341) instead of asking to turn personal MCP back on. Unset personal MCP still asks.

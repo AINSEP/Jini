@@ -64,6 +64,11 @@ export type RuntimeBuildOptions = NativeToolPolicyInput & {
   filesystemSharedTempRoots?: readonly string[];
   /** Executor-resolved CLI/runtime files; read-only exceptions for sandboxed commands. */
   filesystemRuntimeReadPaths?: readonly string[];
+  /** Filesystem access level for a run with `filesystemRoot`. Omitted or `'restricted'` is the strict
+   * hosted policy. `'local-full'` is for owner-only local chats: reads and writes anywhere, unfiltered
+   * network, `open`/`osascript`, but credential stores stay denied and the agent's own settings and MCP
+   * config stay write-denied. Never use it for hosted or shared sessions. */
+  filesystemAccess?: 'restricted' | 'local-full';
   /** Host-validated owner-picked folders outside filesystemRoot: natively readable, never writable. */
   filesystemReadOnlyDirs?: readonly string[];
   /** Host-scoped capability flags; absent retains the published compatibility cache. */
@@ -125,6 +130,11 @@ export type RuntimeBuildOptions = NativeToolPolicyInput & {
 
 export type RuntimeContext = {
   cwd?: string;
+  /** Daemon-staged per-run CLI config directory. The `local-full` filesystem level denies the whole
+   * directory to the agent's tools (it may hold a copied credential); the CLI process itself still reads it. */
+  stagedConfigDir?: string;
+  /** The host's own CLI config directory when an env override points it away from the default home location. */
+  sourceConfigDir?: string;
   // True when the current chat run has at least one prior persisted
   // assistant message in the same conversation — i.e. this isn't the
   // first user turn. Plain-streaming adapters that support a "continue

@@ -7,7 +7,7 @@ export type ClaudeFilesystemRunInput = RuntimeBuildOptions & { filesystemRuntime
 /** The runtime port's filesystem policy members the supported branch reads. */
 export interface ClaudeFilesystemPolicy {
   runtimePaths(required: { launchPath: string }): readonly string[];
-  settings(required: { options: RuntimeBuildOptions }): string;
+  settings(required: { options: RuntimeBuildOptions; writeProtectedPaths?: readonly string[]; stagedConfigDir?: string; sourceConfigDir?: string }): string;
 }
 
 async function prepareClaudeRuntimeTemp({ input, spawnEnv, runtimeTemps }: { input: ClaudeFilesystemRunInput; spawnEnv: NodeJS.ProcessEnv; runtimeTemps: string[] }): Promise<void> {

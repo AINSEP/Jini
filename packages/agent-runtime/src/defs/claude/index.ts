@@ -157,7 +157,10 @@ function claudeLaunchPolicy({ options, caps, extraAllowedDirs, imagePaths, runti
     validateFilesystemLaunch({ filesystemRoot: options.filesystemRoot, cwd: runtimeContext.cwd ?? options.filesystemRoot,
       extraAllowedDirs, imagePaths }, {});
     validateReadOnlyExtraDirs({ filesystemRoot: options.filesystemRoot, dirs: options.filesystemReadOnlyDirs ?? [] }, {});
-    return { directoryArgs: [], settingsArgs: ['--settings', claudeFilesystemSettings({ options }, {})] };
+    return { directoryArgs: [], settingsArgs: ['--settings', claudeFilesystemSettings({ options,
+      writeProtectedPaths: runtimeContext.mcpJsonPath ? [runtimeContext.mcpJsonPath] : [],
+      ...(runtimeContext.stagedConfigDir ? { stagedConfigDir: runtimeContext.stagedConfigDir } : {}),
+      ...(runtimeContext.sourceConfigDir ? { sourceConfigDir: runtimeContext.sourceConfigDir } : {}) }, {})] };
   }
   return { directoryArgs: addDirArgs({ extraAllowedDirs, caps }),
     settingsArgs: options.settings ? ['--settings', options.settings] : [] };
