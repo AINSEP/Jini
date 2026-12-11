@@ -4,6 +4,7 @@ Machine-scannable registry of active cross-cutting rules. Implementation agents 
 
 | ID | Title | Enforcement | Scope Globs | Status | File |
 |---|---|---|---|---|---|
+| GOV-ADR-001 | Observability keeps one method per signal (no single `track({ type })`) | DEFAULT | `packages/core/src/contracts/observability.ts; packages/provider-plugins/src/observability-*/**; packages/diagnostics/src/observability/**` | ACCEPTED | `GOV-ADR-001-observability-per-signal-methods.md` |
 
 <!-- Add new entries above this line. Keep sorted by ID. -->
 
