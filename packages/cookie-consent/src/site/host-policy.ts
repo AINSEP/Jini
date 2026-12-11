@@ -65,7 +65,7 @@ export function withTrackerHostDecision({ policy, host, choice }: {
   host: string;
   choice: TrackerHostDecision;
 }, _optional = {}): TrackerHostPolicy {
-  const update = parseTrackerHostPolicy({ value: { version: 1, hosts: { [host]: choice } } });
+  const update = parseTrackerHostPolicy({ value: { version: policy ? policy.version : 1, hosts: { [host]: choice } } });
   const [key, entry] = Object.entries(update.hosts)[0]!;
   const prior = policy?.hosts[key];
   if (policy && prior?.decision === entry.decision && prior.category === entry.category) return policy;

@@ -35,10 +35,10 @@
         "src/server/region.ts",
         "src/server/receipt.ts",
         "src/site/revisions.ts",
-      "src/site/readiness.ts",
-      "src/site/trackers.ts",
-      "src/site/host-policy.ts",
-      "src/site/managed-html.ts"
+        "src/site/readiness.ts",
+        "src/site/trackers.ts",
+        "src/site/host-policy.ts",
+        "src/site/managed-html.ts"
       ]
     },
     "entries": {
