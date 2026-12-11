@@ -1,9 +1,21 @@
+import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import type { SqliteTraceDatabase } from './contract.js';
 import { readTraceTimeline, type TraceTimelineEvent, type TraceTimelineSelector } from './reader.js';
 
 const USAGE = 'Usage: node trace-run.mjs <trace.sqlite> (--incident <id> | --run <id> | --trace <id>) [--json]';
+
+/** The CLI's own usage failure: fixed copy a user can paste into an issue, kept apart from caught raw errors. */
+class TraceCliUsageError extends Error {
+  readonly usage: string;
+
+  constructor({ usage }: { usage: string }) {
+    super(usage);
+    this.usage = usage;
+  }
+}
 
 function parseInvocation() {
   const { values, positionals } = parseArgs({
@@ -23,7 +35,7 @@ function parseInvocation() {
   const [by] = selectors;
   const [path] = positionals;
   if (!path || positionals.length !== 1 || !by || selectors.length !== 1 || Object.values(by).includes('')) {
-    throw new Error(USAGE);
+    throw new TraceCliUsageError({ usage: USAGE });
   }
   return { path, by, json: values.json ?? false };
 }
@@ -57,6 +69,7 @@ function formatEvent(event: TraceTimelineEvent): string {
 }
 
 async function readFileTimeline(path: string, by: TraceTimelineSelector) {
+  if (!existsSync(path)) throw new TraceCliUsageError({ usage: `Trace file not found: ${path}` });
   const sqlite = new DatabaseSync(path, { readOnly: true });
   try {
     // Keep all of the reader's queries on one snapshot while the app can still write.
@@ -70,20 +83,29 @@ async function readFileTimeline(path: string, by: TraceTimelineSelector) {
   }
 }
 
+/** The CLI's own output channels: a CLI writes to its streams, not to a logger. */
+function printLine({ text }: { text: string }): void {
+  process.stdout.write(`${text}\n`);
+}
+
+function printFailure({ text }: { text: string }): void {
+  process.stderr.write(`${text}\n`);
+}
+
 async function main(): Promise<void> {
   const { path, by, json } = parseInvocation();
   const timeline = await readFileTimeline(path, by);
   if (json) {
-    console.log(JSON.stringify(timeline, null, 2));
+    printLine({ text: JSON.stringify(timeline, null, 2) });
     return;
   }
-  for (const event of timeline.events) console.log(formatEvent(event));
-  if (timeline.message !== undefined) console.log(timeline.message);
+  for (const event of timeline.events) printLine({ text: formatEvent(event) });
+  if (timeline.notice !== undefined) printLine({ text: timeline.notice });
 }
 
 try {
   await main();
 } catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+  printFailure({ text: error instanceof TraceCliUsageError ? error.usage : describeErrorForLog({ err: error }) });
   process.exitCode = 1;
 }
