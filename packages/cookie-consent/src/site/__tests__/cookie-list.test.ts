@@ -39,3 +39,14 @@ it('renders exact privacy table markup and escapes inventory text in HTML and Ma
   expect(renderConsentCookieList({ entries: [], format: 'html' })).toBe('');
   expect(renderConsentCookieList({ entries: [], format: 'markdown' })).toBe('');
 });
+
+it('combines tracker and declaration purposes without duplicating a disclosure', () => {
+  const host = 'metrics.example';
+  const entries = buildConsentCookieList({
+    trackers: [{ host, vendor: null, category: 'analytics', decision: 'ask' }],
+    declarations: [{ src: 'https://metrics.example/init.js', consent: ['marketing', 'analytics'] }],
+  });
+  expect(entries).toEqual([
+    { kind: 'tracker', name: host, host, categories: ['analytics', 'marketing'], purpose: null },
+  ]);
+});

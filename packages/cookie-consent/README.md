@@ -192,8 +192,9 @@ An unknown policy version cannot grant Keep. The v1 editor refuses to overwrite 
 ## Privacy-page cookie list
 
 `buildConsentCookieList` from `./site/cookie-list` takes the inventory's `declarations` and
-`trackers`, plus cookie names and purposes explicitly supplied by the host. It combines
-duplicate entries and omits removed trackers. Script paths exclude credentials, query strings
+`trackers`, plus cookie names and purposes explicitly supplied by the host.
+A tracker row includes any additional purposes declared on scripts from that host.
+It combines duplicate entries and omits removed trackers. Script paths exclude credentials, query strings
 and fragments. The structured rows distinguish cookies, trackers and optional scripts.
 Pass the rows to `renderConsentCookieList({ entries, format: 'html' })` or use `'markdown'` for
 Markdown. Insert the generated section wherever the host renders its privacy page.

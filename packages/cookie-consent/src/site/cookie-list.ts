@@ -34,18 +34,24 @@ function scriptLabel(src: string): string | undefined {
 }
 
 /** An optional script is shown as a script. The inventory cannot infer a cookie name from its URL. */
-function optionalScript(script: DeclaredScript, trackerHosts: ReadonlySet<string>): ConsentCookieListEntry[] {
+function optionalScript(script: DeclaredScript, trackerHosts: ReadonlyMap<string, TrackerFinding>): ConsentCookieListEntry[] {
   const categories = script.consent?.filter(category => OPTIONAL.some(optional => optional === category)) ?? [];
   if (!categories.length) return [];
   const host = consentSourceHost({ src: script.src }) ?? null;
-  if (host && trackerHosts.has(host)) return [];
+  const tracker = host && trackerHosts.get(host);
+  if (tracker) {
+    // Delivery requires both the host category and any extra purposes on the declaration.
+    return tracker.decision === 'remove' ? [] : [
+      { kind: 'tracker', name: tracker.vendor ?? tracker.host, host, categories, purpose: null },
+    ];
+  }
   const name = scriptLabel(script.src);
   return name ? [{ kind: 'script', name, host, categories, purpose: null }] : [];
 }
 
 /** Build disclosure rows from supplied inventory, excluding removals and redacting script URLs. */
 export function buildConsentCookieList({ cookies = [], trackers = [], declarations = [] }: ConsentCookieInventory, _optional = {}): ConsentCookieListEntry[] {
-  const trackerHosts = new Set(trackers.map(({ host }) => host));
+  const trackerHosts = new Map(trackers.map(tracker => [tracker.host, tracker]));
   const entries: ConsentCookieListEntry[] = [
     ...cookies.map(({ name, host, category, purpose }) => ({
       kind: 'cookie' as const, name, host: host ?? null, categories: [category], purpose: purpose ?? null,
@@ -71,7 +77,7 @@ function cells({ name, kind, host, categories, purpose }: ConsentCookieListEntry
 }
 
 function markdownCell(value: string): string {
-  return escapeHtml({ text: value.replace(/\s*\r?\n\s*/g, ' ') }).replace(/[\\|`*_~[\]!]/g, '\\$&');
+  return escapeHtml({ text: value.replace(/\s*[\r\n]\s*/g, ' ') }).replace(/[\\|`*_~[\]!]/g, '\\$&');
 }
 
 /** Render neutral privacy-page content. All inventory text is escaped at the output boundary. */
