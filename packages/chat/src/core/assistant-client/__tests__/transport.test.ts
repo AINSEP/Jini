@@ -221,7 +221,7 @@ describe('handleByokFrame', () => {
     const { internal } = harness();
     const { r, collected, finish, ctx } = frameCtx();
     createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'end', data: JSON.stringify({ reason: 'max_tool_turns' }) }, ctx }, {});
-    expect([r.events, collected, finish.mock.calls.length]).toEqual([[notices.toolStepLimit], [notices.toolStepLimit], 1]);
+    expect([r.events, collected, finish.mock.calls.length]).toEqual([[{ ...notices.toolStepLimit, code: 'max_tool_turns' }], [{ ...notices.toolStepLimit, code: 'max_tool_turns' }], 1]);
   });
 
   it('finishes without a notice on a plain end frame', () => {

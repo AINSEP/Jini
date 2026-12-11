@@ -40,6 +40,11 @@ export const toolMetadata = {
     search: { keywords: "open bring up show me go to navigate navigation admin UI screen panel page editor take me" },
     approval: { class: 'edit', confirmation: 'direct' },
   },
+  "page.scroll": { approval: { class: 'read', confirmation: 'direct' } },
+  "page.press_key": { approval: { class: 'edit', confirmation: 'direct' } },
+  "page.go_back": { approval: { class: 'read', confirmation: 'direct' } },
+  "page.wait_for": { approval: { class: 'read', confirmation: 'direct' } },
+  "page.upload_file": { approval: { class: 'edit', confirmation: 'direct' } },
   "chat.send_message": {
     approval: { class: 'edit', confirmation: 'direct' },
   },

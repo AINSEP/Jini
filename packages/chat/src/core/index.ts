@@ -18,6 +18,7 @@ export * from './todos.js';
 export * from './question-form.js';
 export * from './util/index.js';
 export * from './transcript.js';
+export * from './continue-notices.js';
 export * from './run-activity.js';
 export * from './surface-expiry.js';
 export { SURFACE_EXCHANGE_META } from './surface-recovery.js';

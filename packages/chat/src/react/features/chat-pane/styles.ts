@@ -351,6 +351,16 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-message-action-btn:hover { color: var(--jini-chat-muted); background: var(--jini-chat-subtle); }
 .jini-chat-pane .jini-message-action-btn:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
+.jini-chat-pane .jini-continue-notices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.jini-chat-pane .jini-continue-notices__btn {
+  padding: 3px 10px;
+  color: var(--jini-chat-text);
+  background: var(--jini-chat-subtle);
+  border: 1px solid var(--jini-chat-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.jini-chat-pane .jini-continue-notices__btn:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 /* Visually hidden but present in the DOM (never display:none) so the polite live region beside
    each copy button still gets announced — same clip-rect technique this package already uses for
    its other visually-hidden-but-functional controls. */

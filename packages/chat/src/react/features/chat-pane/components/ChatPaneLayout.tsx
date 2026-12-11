@@ -97,12 +97,16 @@ function bindFork({ onForkFromMessage, sessionId }: { onForkFromMessage: ChatPan
   return ({ messageId }: { messageId: string }) => onForkFromMessage({ messageId, sessionId });
 }
 
+/** The user message "Continue" sends after a run stopped at its tool-step budget. */
+const CONTINUE_PROMPT = 'Continue';
+
 interface ChatPaneTranscriptProps {
   pane: UseChatPaneResult;
   sendingLabel: ChatPaneProps['sendingLabel'];
   renderMessageActions: ChatPaneProps['renderMessageActions'];
   onForkFromMessage: ChatPaneProps['onForkFromMessage'];
   approvalCardsByMessageId: ChatPaneProps['approvalCardsByMessageId'];
+  onContinueRun: (() => void) | undefined;
   emptyState: ReactNode;
   embed: boolean;
   suggestions: readonly string[];
@@ -118,6 +122,7 @@ interface ChatPaneTranscriptProps {
 function ChatPaneTranscript({
   pane,
   sendingLabel, renderMessageActions, onForkFromMessage, approvalCardsByMessageId,
+  onContinueRun,
   emptyState,
   embed,
   suggestions,
@@ -145,6 +150,7 @@ function ChatPaneTranscript({
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
       pendingPrompts={pendingPrompts}
+      onContinueRun={onContinueRun}
       toolCallDisplay={toolCallDisplay}
       showUsageLine={showUsageLine}
       showThinking={showThinking}
@@ -170,6 +176,13 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
   const { pendingPrompts, projectFileNameSet } = useChatPaneTranscriptPropsHook(
     { pane }, definedProps({ source: { projectFileNames: p.projectFileNames } }),
   );
+  // "Continue" goes through the pane's own guarded send, never straight to the transport. No offer
+  // while sending is blocked (a run in flight, no agent, ...): the send would be refused.
+  const { sendPrompt, sendBlocker } = pane;
+  const onContinueRun = useMemo(
+    () => (sendBlocker === null ? () => { void sendPrompt(CONTINUE_PROMPT).catch(() => undefined); } : undefined),
+    [sendPrompt, sendBlocker],
+  );
   return (
     <section
       className={chatPaneClassName(p.variant, p.className)}
@@ -183,7 +196,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
       {p.header ?? defaultHeader(p.title, pane.reset, t)}
       {p.agentPluginsMode !== 'off' && <AgentPluginUsage conversationId={pane.conversation.conversationId} messages={pane.conversation.messages} />}
       <div className="jini-chat-pane__body">
-        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId}
+        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} onContinueRun={onContinueRun}
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}

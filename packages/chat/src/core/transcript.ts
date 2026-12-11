@@ -14,6 +14,7 @@ import { fencedCodeRanges } from './util/markdown-context.js';
  * transcript assembly, so they are generalized into caller-supplied hooks
  * (or dropped) below — see archived provenance ledger for the full accounting.
  */
+import { CONTEXT_CONTINUE_FIRST_TOKENS } from './continue-notices.js';
 import { redactUserMessage, type UserTextRedactionOptions } from './user-text-redaction.js';
 import type { ChatMessage } from './messages.js';
 import type { PersistedArtifactFileRef } from './util/strip.js';
@@ -21,7 +22,7 @@ import { summarizeArtifactsForTranscript } from './util/strip.js';
 
 const DEFAULT_MAX_TRANSCRIPT_MESSAGE_CHARS = 12_000;
 const DEFAULT_LARGE_TOOL_RESULT_CHARS = 8_000;
-const DEFAULT_HIGH_INPUT_TOKEN_WARNING_THRESHOLD = 200_000;
+const DEFAULT_HIGH_INPUT_TOKEN_WARNING_THRESHOLD = CONTEXT_CONTINUE_FIRST_TOKENS;
 
 /** The most recent `user`-authored message's content, or `''` if there isn't one. */
 export function latestUserPromptFromHistory({ history }: { history: ChatMessage[] }, options: UserTextRedactionOptions = {}): string {

@@ -240,9 +240,12 @@ export interface RunNotices {
  */
 
 
+/** The terminal `reason` of a run that hit its tool-step budget; also the `code` on its notice, so the pane can offer "Continue". */
+export const MAX_TOOL_TURNS_REASON = "max_tool_turns";
+
 /** A host notice for a run that used its tool-step budget. */
 export function terminalReasonNotice({ reason, notice }: { reason: string; notice: Extract<AgentEvent, { kind: "status" }> }, _options: Record<string, never> = {}): AgentEvent | null {
-  return reason === "max_tool_turns" ? { ...notice } : null;
+  return reason === MAX_TOOL_TURNS_REASON ? { ...notice, code: MAX_TOOL_TURNS_REASON } : null;
 }
 /**
  * Reads that classification off a raw `end` frame, or `null` when the run succeeded, sent nothing,

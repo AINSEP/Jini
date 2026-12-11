@@ -16,6 +16,7 @@ import { isTerminalRunStatus } from '../../core/index.js';
 import type { ChatUsageSummary } from '../../core/turn-usage.js';
 import { useT } from '../hooks/context.js';
 import { useMessageListAutoScroll, useConversationUsage } from './MessageList.hooks.js';
+import { ContinueNotices } from './ContinueNotices.js';
 import { MessageRow, type MessageRowProps } from './MessageRow.js';
 import { QueuedUserMessage, type PendingPrompt, type QueuedUserMessageProps } from './QueuedUserMessage.js';
 
@@ -36,10 +37,12 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
    */
   pendingPrompt?: PendingPrompt | null;
   pendingPrompts?: readonly PendingPrompt[];
+  /** Sends "Continue" after a run stopped at its tool-step budget. Absent: no Continue button. */
+  onContinueRun?: (() => void) | undefined;
 }
 
 type TranscriptRowProps = Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled'
-  | 'pendingPrompt' | 'pendingPrompts' | 'useTHook' | 'useAttachmentGalleryHook'>;
+  | 'pendingPrompt' | 'pendingPrompts' | 'onContinueRun' | 'useTHook' | 'useAttachmentGalleryHook'>;
 
 function renderMessageRow(
   { message, isLast, isStreaming, usageSummary, sending, showAccessNotice }: {
@@ -112,6 +115,7 @@ export const MessageList = memo(function MessageList({
   onScrolled,
   pendingPrompt,
   pendingPrompts,
+  onContinueRun,
   useTHook,
   useAttachmentGalleryHook,
   hooks = defaultMessageListHooks, ...rowProps
@@ -130,6 +134,7 @@ export const MessageList = memo(function MessageList({
       data-agent-label="The conversation transcript, oldest message first"
     >
       {renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps })}
+      <ContinueNotices messages={messages} onContinueRun={onContinueRun} onFork={rowProps.onFork} />
       {(pendingPrompts ?? (pendingPrompt ? [pendingPrompt] : [])).map((prompt, index) => (
         <QueuedUserMessage key={prompt.id ?? index} prompt={prompt} renderAttachment={rowProps.renderAttachment}
           legacyReceipt={pendingPrompts === undefined && prompt.onSendNow === undefined}
