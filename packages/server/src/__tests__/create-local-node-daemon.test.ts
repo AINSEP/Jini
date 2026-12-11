@@ -377,19 +377,20 @@ describe('createLocalNodeDaemon', () => {
 
     it('forwards the preset tool search engine to the catalog', async () => {
       const id = 'record.open';
+      const inputSchema = { type: 'object', properties: { recordId: { type: 'string' } }, required: ['recordId'], additionalProperties: false };
       const index = vi.fn();
       const search = vi.fn(() => [{ id, score: 42, matchedTerms: ['lookup'] }]);
       const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite,
         dataDir: makeTempDataDir(), packs: [], toolSearchEngine: { index, search },
-        toolRegistrations: [{ descriptor: { id }, handler: noopHandler, policy: allowAll }],
+        toolRegistrations: [{ descriptor: { id, inputSchema }, handler: noopHandler, policy: allowAll }],
       });
       daemonsToStop.push(daemon);
 
-      expect(index).toHaveBeenCalledExactlyOnceWith([{ id, description: id, source: 'first-party' }]);
+      expect(index).toHaveBeenCalledExactlyOnceWith([{ id, description: id, source: 'first-party', inputSchema }]);
       const response = await fetch(`${daemon.url}/api/tools/search?q=lookup`);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ hits: [{
-        id, description: id, source: 'first-party', score: 42, inputSignature: 'call describe_tool for the arguments',
+        id, description: id, source: 'first-party', score: 42, inputSignature: 'recordId: string',
       }] });
       expect(search).toHaveBeenCalledExactlyOnceWith('lookup', { limit: 10 });
     });
