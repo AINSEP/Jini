@@ -19,6 +19,8 @@ import { buildProviderPlugin } from '../../scripts/build.js';
 import { assertPluginPackageIsolation } from '../../../../scripts/check-plugin-isolation.js';
 import { ADAPTER_FILE, POSTHOG_BROWSER_VERSION, POSTHOG_SDK_INTEGRITY, SDK_FILE } from '../analytics-posthog/consent.js';
 import type { createPostHogProvider } from '../analytics-posthog/index.js';
+import { openTestTraceDatabase } from '../observability-sqlite-trace/__tests__/trace-database.js';
+import { migrate } from '../observability-sqlite-trace/schema.js';
 import { admitBrowserProviderAssets, previewSitePluginInstall, installSitePlugin, loadPlugin, snapshotPluginModuleGraph } from '@jini-ai/plugins/host/node';
 import { describeTelemetryFailure, hostScope } from './observability-host.js';
 import { openBuiltChart } from './browser-provider-dom.js';
@@ -80,6 +82,11 @@ const SPECS: Record<string, ServerSpec | BrowserSpec> = {
     context: observabilityProviderContract.context, standaloneOptions: STANDALONE_OBSERVABILITY_OPTIONS, factoryOptions: { scope: hostScope() } },
   'observability-sentry': { contract: 'observability', id: 'sentry', validate: port => observabilityProviderContract.validate({ provider: port }) === undefined,
     input: () => ({ dsn: 'https://public@sentry.invalid/1' }), context: observabilityProviderContract.context, standaloneOptions: STANDALONE_OBSERVABILITY_OPTIONS, factoryOptions: { scope: hostScope() } },
+  'observability-sqlite-trace': { contract: 'observability', id: 'sqlite-trace', validate: port => observabilityProviderContract.validate({ provider: port }) === undefined,
+    input: () => ({ path: 'trace.sqlite' }),
+    providers: [{ contract: 'ai_trace', id: 'sqlite-trace', contractVersion: 1 }, { contract: 'observability', id: 'sqlite-trace', contractVersion: 1 }],
+    standaloneOptions: `{ open() { throw new Error('trace file must be opened lazily'); } }`,
+    factoryOptions: { open() { throw new Error('trace file must be opened lazily'); } } },
   'charts-recharts': { browser: { id: 'plugin.recharts', kinds: ['bar', 'line', 'pie'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
   'charts-echarts': { browser: { id: 'plugin.echarts', kinds: ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
 };
@@ -131,6 +138,32 @@ it('packs every provider source as an independently loadable distribution payloa
   const { plugins } = await providerSourceDirs();
   expect([...artifacts.keys()]).toEqual(plugins);
   expect([...artifacts.keys()]).toEqual(Object.keys(SPECS).sort());
+});
+
+it('observability-sqlite-trace: runs the integrity-sealed CLI from the packed plugin', async () => {
+  const { artifact, installedPackage, packedPaths } = artifacts.get('observability-sqlite-trace')!;
+  const cli = path.join(artifact, 'trace-run.mjs');
+  const manifest = JSON.parse(await readFile(path.join(artifact, 'jini.plugin.json'), 'utf8')) as PluginManifest;
+  expect(packedPaths).toContain(path.relative(installedPackage, cli).split(path.sep).join('/'));
+  expect(manifest.integrity['trace-run.mjs']).toBe(`sha256-${createHash('sha256').update(await readFile(cli)).digest('hex')}`);
+
+  const sqlitePath = path.join(root, 'cli-trace.sqlite');
+  using database = openTestTraceDatabase(sqlitePath);
+  const { db } = database;
+  await migrate({ db });
+  const incidentId = 'ERR-0123-4567-89AB-CDEF';
+  await db.run({ sql: `INSERT INTO errors (app, scenario, "commit", error_id, trace_id, operation, message, occurred_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, params: ['jini', 'checkout', 'abc123', incidentId, 'trace-1', 'checkout.save', 'write failed', 100] });
+
+  const opts = { cwd: root, env: { ...process.env, NODE_PATH: '' } };
+  const args = [cli, sqlitePath, '--incident', incidentId];
+  const human = await exec(process.execPath, args, opts);
+  expect(human.stdout).toBe(`1970-01-01T00:00:00.100Z error checkout.save - [ERROR ${incidentId}] write failed\n`);
+  const json = await exec(process.execPath, [...args, '--json'], opts);
+  expect(JSON.parse(json.stdout)).toEqual({ traces: ['trace-1'], run: [], events: [
+    { kind: 'error', app: 'jini', scenario: 'checkout', commit: 'abc123', error_id: incidentId, trace_id: 'trace-1',
+      operation: 'checkout.save', message: 'write failed', occurred_at: 100, label: null, level: null, span_id: null, stack: null, attributes: '{}' },
+  ] });
 });
 
 it('publishes every host-library source as an emitted dist/ subpath, never as a plugin payload', async () => {
