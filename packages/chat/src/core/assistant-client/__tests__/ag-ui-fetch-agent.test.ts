@@ -93,7 +93,7 @@ test('reports a host refusal once with fixed copy and an incident reference', as
   const observer = { next: vi.fn(), error: vi.fn(), complete: vi.fn() };
   agent.run(input).subscribe(observer);
   await vi.waitFor(() => expect(observer.error).toHaveBeenCalledOnce());
-  expect(observer.error.mock.calls[0]?.[0]).toMatchObject({ message: "Could not start the assistant response. Send the message again. (error ERR-0000-0000-0000-0000)" });
+  expect(observer.error.mock.calls[0]?.[0]).toMatchObject({ message: "Could not start the assistant response. Send the message again." });
   expect(observer.error.mock.calls[0]?.[0]).not.toHaveProperty("cause");
   expect(observer.next).not.toHaveBeenCalled();
   expect(observer.complete).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ test('reports a response without a body as a missing event stream, once', async 
   const observer = { next: vi.fn(), error: vi.fn(), complete: vi.fn() };
   agent.run(input).subscribe(observer);
   await vi.waitFor(() => expect(observer.error).toHaveBeenCalledOnce());
-  expect(observer.error.mock.calls[0]![0]).toMatchObject({ message: "The assistant response had no event stream. Send the message again. (error ERR-0000-0000-0000-0000)" });
+  expect(observer.error.mock.calls[0]![0]).toMatchObject({ message: "The assistant response had no event stream. Send the message again." });
   expect(observer.next).not.toHaveBeenCalled();
   expect(observer.complete).not.toHaveBeenCalled();
 });

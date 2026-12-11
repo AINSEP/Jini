@@ -387,7 +387,7 @@ it("failed or superseded turns cannot retain an answer right", async () => {
   observers[0]!.next(wireInterrupt("ag-1", "late"));
   observers[1]!.error(new Error("pre-start failure"));
   // Log safety (log-safety-g.test.ts) forbids echoing the raw cause; the public copy is exact.
-  await expect(next).rejects.toEqual(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+  await expect(next).rejects.toEqual(new Error("The assistant connection stopped. Send the message again."));
   await expect(first).resolves.toEqual({ runId: "ag-1" });
   expect(client.approvals.answersExchange({ exchangeId: "late" })).toBe(false);
   expect(await client.approvals.answer({ exchangeId: "exchange", allow: true })).toBe(false);

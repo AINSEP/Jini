@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { PublishContentPeerTransportError } from '../../../publish/content/peer-transport-error.js';
 import { PublishContentPeerCredentialMissingError, PublishContentPeerNotFoundError, PublishContentPeerSecretStoreUnconfiguredError } from '../../../publish/content/peers.js';
 import { PublishTrustHandshakeError } from '../../../publish/trust/handshake-error.js';
@@ -212,13 +212,8 @@ export const PEER_ACTION_ERRORS: readonly MappedErrorClass[] = [
  *  @complexity O(t) in the table length. */
 export function knownPeerActionRefusal({ err }: { err: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusal | undefined {
   if (err instanceof PublishContentPeerTransportError) {
-    // 502: this instance is fine and the request was well-formed; the PEER (or the path to it) is
-    // what failed. A 500 here would send an operator looking in the wrong server's logs — and for
-    // `EGRESS_REFUSED` specifically, the message is the `devHostAllowlist` diagnosis, which is only
-    // actionable if it reaches them intact. The fixed copy points to the same control without echoing the address.
-    const message = err.code === "EGRESS_REFUSED" ? "The destination address is blocked. Check the allowed development hosts in publishing settings."
-      : "Could not complete the request to the destination. Check the destination and connection.";
-    const copy = recordFailureCopy({ error: err, message, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
+    // The peer transport authors and redacts its own operator diagnostics.
+    const { copy } = recordFailureOutcome({ error: err, message: err.message, code: err.code, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
     return { status: 502, body: { error: copy, code: err.code } };
   }
   return knownMappedErrorResponse({ err, table: PEER_ACTION_ERRORS }, { reporter });

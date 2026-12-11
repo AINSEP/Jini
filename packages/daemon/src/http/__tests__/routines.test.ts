@@ -347,7 +347,7 @@ describe('host-bound routine factories', () => {
     'maps %s without exposing driver text', async (code, expected, reason) => {
       const deps = makeDeps(); vi.spyOn(deps.store, 'list').mockRejectedValue(Object.assign(new Error('private path'), { code }));
       const spec = createRoutineListRoute({ path: '/admin/routines', copy: { [reason]: 'Unavailable' } });
-      expect(await spec.handle({ input: undefined, deps })).toEqual({ ok: false, error: { code: expected, message: 'Unavailable (error ERR-0000-0000-0000-0000)', details: { reason } } });
+      expect(await spec.handle({ input: undefined, deps })).toEqual({ ok: false, error: { code: expected, message: 'Unavailable', details: { reason } } });
     });
 });
 
@@ -369,12 +369,17 @@ describe('host-bound routine route behavior', () => {
   it('translates an active run and a caller-safe lease refusal without conflating them', async () => {
     const deps = makeDeps();
     const routine = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
-    vi.mocked(deps.scheduler.runNow).mockRejectedValueOnce(new RoutineActiveError()).mockRejectedValueOnce(new ClientFacingError({ apiError: {
+    const failure = new ClientFacingError({ apiError: {
       code: 'SERVICE_UNAVAILABLE', message: 'Routine lease lost', details: { reason: 'ROUTINES_UNAVAILABLE' },
-    } }));
+    } });
+    const record = vi.fn(() => ({ errorId: 'ERR-AAAA-AAAA-AAAA-0002' }));
+    vi.mocked(deps.scheduler.runNow).mockRejectedValueOnce(new RoutineActiveError()).mockRejectedValueOnce(failure);
     const run = createRoutineRunNowRoute({ path: path + '/run', copy });
     expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Wait for the current run.', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
-    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Wait for the scheduler.', details: { reason: 'ROUTINES_UNAVAILABLE' } } });
+    expect(await run.handle({ input: routine.id, deps }, { reporter: { record } })).toEqual({ ok: false, error: {
+      code: 'SERVICE_UNAVAILABLE', message: 'Routine lease lost (SERVICE_UNAVAILABLE, error ERR-AAAA-AAAA-AAAA-0002)', details: { reason: 'ROUTINES_UNAVAILABLE' },
+    } });
+    expect(record).toHaveBeenCalledExactlyOnceWith({ error: failure, step: 'Read or change routine', operation: 'routines.route' });
   });
 
   it('answers typed refusals with their own text and no incident, and a storage fault with fixed copy and a real id', async () => {
@@ -470,7 +475,7 @@ describe('host-bound routine route behavior', () => {
     const remove = createRoutineDeleteRoute({ path, copy });
     const parsed = create.parse({ params, query: {}, body: validCreateBody() });
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
-    const unavailable = { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Routine storage is unavailable (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINES_BUSY' } } };
+    const unavailable = { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Routine storage is unavailable', details: { reason: 'ROUTINES_BUSY' } } };
     expect(await create.handle({ input: parsed.value, deps: { ...deps, resolveCreator: async () => 'ana' } })).toEqual(unavailable);
     expect(await patch.handle({ input: { id: 'r', patch: { enabled: false } }, deps })).toEqual(unavailable);
     expect(await remove.handle({ input: { id: 'r' }, deps })).toEqual(unavailable);

@@ -107,19 +107,19 @@ describe("consent route specs", () => {
   });
 
   it("refuses malformed requests with the validation 400 (code first), after authorization", async () => {
-    const validation = () => ({ status: 400, body: { code: "CONSENT_VALIDATION_FAILED", error: "Check the cookie consent settings and try again. (error ERR-0000-0000-0000-0000)" } });
-    expect(await refusalOf(() => run(consentReadinessRoute, { query: { path: ["/a"] } }))).toEqual(validation());
-    expect(await refusalOf(() => run(consentDryRunRoute, { body: { path: 7 } }))).toEqual(validation());
-    expect(await refusalOf(() => run(consentPreviewRoute, { body: { path: 7 } }))).toEqual(validation());
-    expect(await refusalOf(() => run(consentDryRunRoute, { body: { confirm: true } }))).toEqual(validation());
-    expect(await refusalOf(() => run(consentPublishRoute, { body: { draftId: null, expectedPublishedId: null } }))).toEqual(validation());
+    const validation = (error: string) => ({ status: 400, body: { code: "CONSENT_VALIDATION_FAILED", error } });
+    expect(await refusalOf(() => run(consentReadinessRoute, { query: { path: ["/a"] } }))).toEqual(validation("path must be one local page path."));
+    expect(await refusalOf(() => run(consentDryRunRoute, { body: { path: 7 } }))).toEqual(validation("path must be one local page path."));
+    expect(await refusalOf(() => run(consentPreviewRoute, { body: { path: 7 } }))).toEqual(validation("path must be one local page path."));
+    expect(await refusalOf(() => run(consentDryRunRoute, { body: { confirm: true } }))).toEqual(validation("Unknown consent request field."));
+    expect(await refusalOf(() => run(consentPublishRoute, { body: { draftId: null, expectedPublishedId: null } }))).toEqual(validation("draftId must name a saved draft."));
     const refusal = await refusalOf(() => run(consentPreviewRoute, { body: { confirm: true } }));
     expect(Object.keys(refusal.body as object)).toEqual(["code", "error"]);
   });
 
   it("maps a revision conflict to 409 and a permission denial to the fixed 403 copy; rethrows anything else", async () => {
     const conflict = fakeDeps(() => { throw new ConflictFake("draft moved"); }).deps;
-    expect(await refusalOf(() => run(consentSettingsPutRoute, { deps: conflict, body: { config: {}, expectedDraftId: null } }))).toEqual({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: "Cookie consent settings changed. Reload the latest settings before trying again. (error ERR-0000-0000-0000-0000)" } });
+    expect(await refusalOf(() => run(consentSettingsPutRoute, { deps: conflict, body: { config: {}, expectedDraftId: null } }))).toEqual({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: "draft moved" } });
     const denied = fakeDeps(() => { throw new ToolPermissionDeniedError({ message: "secret reason" } as never); }).deps;
     expect(await refusalOf(() => run(consentSettingsGetRoute, { deps: denied }))).toEqual({ status: 403, body: { code: "FORBIDDEN", error: "Permission to access cookie consent was denied." } });
     const broken = fakeDeps(() => { throw new Error("disk gone"); }).deps;

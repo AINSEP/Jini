@@ -5,8 +5,8 @@ import { knownPublishCredentialListRefusal, listPublishCredentialsReply, registe
 it('maps typed credential list failures and leaves unknown failures to the host', () => {
   class StoreError extends Error {}
   const storeErrors = { validation: StoreError, duplicateLabel: StoreError, notFound: StoreError, secretStoreUnconfigured: StoreError };
-  expect(knownPublishCredentialListRefusal({ err: new ToolInputError({ message: 'in use' }), storeErrors })).toEqual({ status: 409, body: { error: 'KEY_IN_USE', detail: 'Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)' } });
-  expect(knownPublishCredentialListRefusal({ err: new StoreError('invalid'), storeErrors })).toEqual({ status: 400, body: { error: 'VALIDATION', detail: 'Check the credential settings and try again. (error ERR-0000-0000-0000-0000)' } });
+  expect(knownPublishCredentialListRefusal({ err: new ToolInputError({ message: 'in use' }), storeErrors })).toEqual({ status: 409, body: { error: 'KEY_IN_USE', detail: 'in use' } });
+  expect(knownPublishCredentialListRefusal({ err: new StoreError('invalid'), storeErrors })).toEqual({ status: 400, body: { error: 'VALIDATION', detail: 'invalid' } });
   expect(knownPublishCredentialListRefusal({ err: new Error('private'), storeErrors })).toBeUndefined();
 });
 
@@ -22,21 +22,24 @@ it('writes the credential list before triggering label healing', async () => {
   expect(order).toEqual(['list', 'json', 'heal']);
 });
 
+class Unconfigured extends Error {}
+
 it.each([
+  new Unconfigured("The site key is unavailable."),
   new ToolInputError({ message: "That key is in use." }),
   new Error("private connection failure"),
 ])("routes list failure %s to the public reply or incident sink", async (error) => {
   class Validation extends Error {}
   class Duplicate extends Error {}
   class Missing extends Error {}
-  class Unconfigured extends Error {}
   const mounted: Array<Parameters<Parameters<typeof registerPublishCredentialsListRoute>[0]["mount"]>[0]> = [];
   const json = vi.fn();
   const failure = vi.fn();
+  const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
   const authorize = vi.fn(async () => true);
   const triggerAccountLabelHeal = vi.fn(async () => {});
   registerPublishCredentialsListRoute({
-    mount: (route) => mounted.push(route), workspaceId: "ws-2", operation: "publish.credentials.list",
+    mount: (route) => mounted.push(route), workspaceId: "ws-2", operation: "publish.credentials.list", reporter: { record },
     list: async () => { throw error; }, executionMode: () => "local", triggerAccountLabelHeal,
     storeErrors: { validation: Validation, duplicateLabel: Duplicate, notFound: Missing, secretStoreUnconfigured: Unconfigured },
   });
@@ -44,8 +47,12 @@ it.each([
   await mounted[0]!.handle({ foreignWorkspace: () => false, principalId: () => "editor-3", authorize, json, failure });
   expect(authorize.mock.calls).toEqual([[{ principalId: "editor-3", workspaceId: "ws-2", permission: "system.publish", entityType: "site-publish" }]]);
   expect(triggerAccountLabelHeal.mock.calls).toEqual([]);
-  if (error instanceof ToolInputError) {
-    expect(json.mock.calls).toEqual([[{ error: "KEY_IN_USE", detail: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)" }, 409]]);
+  expect(record).toHaveBeenCalledTimes(error instanceof Unconfigured ? 1 : 0);
+  if (error instanceof Unconfigured) {
+    expect(json.mock.calls).toEqual([[{ error: "SECRET_STORE_UNCONFIGURED", detail: "The site key is unavailable. (SECRET_STORE_UNCONFIGURED, error ERR-0123-4567-89AB-CDEF)" }, 503]]);
+    expect(failure.mock.calls).toEqual([]);
+  } else if (error instanceof ToolInputError) {
+    expect(json.mock.calls).toEqual([[{ error: "KEY_IN_USE", detail: "That key is in use." }, 409]]);
     expect(failure.mock.calls).toEqual([]);
   } else {
     expect(json.mock.calls).toEqual([]);

@@ -34,11 +34,11 @@ describe("memberGetRoute", () => {
     });
   });
 
-  it("answers a repository that reports the miss by throwing the library's not-found with fixed recovery copy", async () => {
+  it("answers a repository that reports the miss by throwing the library's not-found with that error's own message", async () => {
     const { authorize } = recordingAuthorize();
     const missing = deps(async () => { throw new FakeMemberNotFoundError("member 'm9' was not found in storage"); });
     expect(await refusalOf(() => memberGetRoute.handle({ input: { memberId: "m9" }, deps: missing, context: PRINCIPAL, authorize }))).toEqual({
-      status: 404, body: { error: "This member could not be found. Refresh the member list. (error ERR-0000-0000-0000-0000)" },
+      status: 404, body: { error: "member 'm9' was not found in storage" },
     });
   });
 
@@ -54,7 +54,7 @@ describe("memberGetRoute", () => {
     const { authorize } = recordingAuthorize();
     const everythingIsMissing = deps(async () => { throw new Error("gone"); }, () => "not-found");
     expect(await refusalOf(() => memberGetRoute.handle({ input: { memberId: "m1" }, deps: everythingIsMissing, context: PRINCIPAL, authorize }))).toEqual({
-      status: 404, body: { error: "This member could not be found. Refresh the member list. (error ERR-0000-0000-0000-0000)" },
+      status: 404, body: { error: "gone" },
     });
   });
 

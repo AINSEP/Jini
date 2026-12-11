@@ -91,8 +91,9 @@ it("binds the saved-selection service receiver lazily and handles classified ver
       try { await run(); } catch (error) { binding.failure({ error, json, incident }); }
     });
   };
+  const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
   registerExternalMcpOAuthConnectRoutes({
-    mountJson, mountRaw: () => {}, browserPath: "/browser", sharedPermission: "owner-only", operation: "external-mcp-oauth",
+    mountJson, mountRaw: () => {}, browserPath: "/browser", sharedPermission: "owner-only", operation: "external-mcp-oauth", reporter: { record },
     service, makeBinding: () => "binding", bindingCookie: () => "cookie",
     errors: { apiConnection: Connection, validation: Validation, reauth: Reauth, secretStoreUnconfigured: SecretStoreUnconfigured, oauth: OAuth },
     invalidDestination: () => new Error("destination"), invalidCredential: () => new Error("credential"),
@@ -116,7 +117,8 @@ it("binds the saved-selection service receiver lazily and handles classified ver
   await useSaved();
   failure = privateFailure;
   await useSaved();
-  expect(json.mock.calls).toEqual([[{ error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" }, 503]]);
+  expect(json.mock.calls).toEqual([[{ error: "Set up a site key first (SECRET_STORE_UNCONFIGURED, error ERR-0123-4567-89AB-CDEF)", code: "SECRET_STORE_UNCONFIGURED" }, 503]]);
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: known, operation: "mcp.connection", step: "Manage external connection" });
   expect(incident.mock.calls).toEqual([[privateFailure, { operation: "external-mcp-oauth", code: "INTERNAL_ERROR" }]]);
 });
 
@@ -222,10 +224,10 @@ it.each(["get /browser", `get ${OAUTH_BASE}/shared`, `delete ${OAUTH_BASE}/share
     const denied = new MountConnectionError("Owner access required");
     const privateError = new Error("private database path");
     failure({ error: denied, json, incident });
-    expect(json.mock.calls).toEqual([[{ error: "Owner access required. (error ERR-0000-0000-0000-0000)", code: "access-denied" }, 403]]);
+    expect(json.mock.calls).toEqual([[{ error: "Owner access required", code: "access-denied" }, 403]]);
     expect(incident.mock.calls).toEqual([]);
     failure({ error: privateError, json, incident });
-    expect(json.mock.calls).toEqual([[{ error: "Owner access required. (error ERR-0000-0000-0000-0000)", code: "access-denied" }, 403]]);
+    expect(json.mock.calls).toEqual([[{ error: "Owner access required", code: "access-denied" }, 403]]);
     expect(incident.mock.calls).toEqual([[privateError, { operation: "oauth-mount", code: "INTERNAL_ERROR" }]]);
   },
 );

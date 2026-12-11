@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordFailureCopy, recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
@@ -116,9 +116,11 @@ export function rejectSetEnabledError(
   },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): never {
-  // The lifecycle owner's typed refusals carry caller-safe messages: answered as-is, never recorded.
-  // A 503 is a server-side failure: fixed copy and an incident reference, as for any 5xx.
-  if (isError.toolAccessLowering(error)) throw new RouteRefusalError({ status: 503, body: { error: pluginActivationCopy({ failure: error, message: "Could not reduce this plugin's tool access. Try turning it off again." }, { reporter }), code: error.code } });
+  if (isError.toolAccessLowering(error)) {
+    const { code, message } = error;
+    const { copy } = recordFailureOutcome({ error, code, message, operation: "agent-plugin.activation", step: "Change plugin activation" }, { reporter });
+    throw new RouteRefusalError({ status: 503, body: { error: copy, code } });
+  }
   if (isError.hostIncompatible(error) || isError.update(error) || isError.notReady(error)) {
     throw new RouteRefusalError({ status: 409, body: { code: error.code, error: error.message } });
   }

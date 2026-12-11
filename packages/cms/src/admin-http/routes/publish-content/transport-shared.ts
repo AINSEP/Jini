@@ -1,5 +1,7 @@
 import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { knownMappedErrorResponse, type MappedErrorClass } from "./route-helpers.js";
 
 /**
  * @file Shared guards and error mapping for the publish-content TRANSPORT route specs (peers,
@@ -23,15 +25,14 @@ export interface PublishErrorMapping {
 }
 
 /**
- * Refuses with the first matching rung's status, `{ error: <own message>, code }`; anything unmapped
- * is rethrown unchanged so the host's error port answers it with the route's redacted 500 copy
- * (a raw driver error's message is never echoed).
+ * Refuses with the first matching rung's status and body. Unknown failures go to the host's error port.
  * @complexity O(t) in the mapping table length.
  */
-export function rejectPublishError({ err, mappings }: { err: unknown; mappings: readonly PublishErrorMapping[] }, _optional: Record<string, never> = {}): never {
-  const mapping = mappings.find((candidate) => err instanceof candidate.errorClass);
-  if (!mapping) throw err;
-  return rejectRoute({ status: mapping.status, error: (err as Error).message, code: mapping.code });
+export function rejectPublishError({ err, mappings }: { err: unknown; mappings: readonly PublishErrorMapping[] }, optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
+  const table = mappings.map(({ errorClass, status, code }): MappedErrorClass => [errorClass, status, code]);
+  const response = knownMappedErrorResponse({ err, table }, optional);
+  if (response) throw new RouteRefusalError(response);
+  throw err;
 }
 
 /**

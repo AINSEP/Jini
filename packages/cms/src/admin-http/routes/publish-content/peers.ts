@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type {
   PublishContentPeerListDto, PublishContentPeerResponseDto, PublishContentPeerView,
@@ -71,7 +72,7 @@ async function guardedPeerCall<T>(
   { authorize, permission, peerErrors, run }: {
     authorize: Parameters<typeof authorizePublishContent>[0]["authorize"]; permission: string; peerErrors: PublishPeerErrorClasses; run: () => Promise<T>;
   },
-  _optional: Record<string, never> = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): Promise<T> {
   await authorizePublishContent({ authorize, permission, entityType: PEER_ENTITY_TYPE });
   try {
@@ -84,7 +85,7 @@ async function guardedPeerCall<T>(
       // The site-key diagnosis is actionable and never contains plaintext that failed to seal.
       { errorClass: peerErrors.secretStoreUnconfigured, status: 503, code: "SECRET_STORE_UNCONFIGURED" },
     ];
-    return rejectPublishError({ err, mappings });
+    return rejectPublishError({ err, mappings }, { reporter });
   }
 }
 
@@ -92,9 +93,9 @@ export const peerListRoute = defineJsonRoute<Record<string, never>, PublishConte
   method: "get",
   path: PEER_BASE,
   parse: () => ok({ value: {} }),
-  handle: async ({ deps, authorize }) => {
+  handle: async ({ deps, authorize }, { reporter } = {}) => {
     const peers = await guardedPeerCall({ authorize, permission: "publish_content.read", peerErrors: deps.peerErrors,
-      run: () => deps.listPeers({ workspaceId: deps.workspaceId }) });
+      run: () => deps.listPeers({ workspaceId: deps.workspaceId }) }, { reporter });
     return ok({ value: { peers } });
   },
 });
@@ -103,9 +104,9 @@ export const peerCreateRoute = defineJsonRoute<{ body: Record<string, unknown> }
   method: "post",
   path: PEER_BASE,
   parse: (raw) => ok({ value: { body: bodyRecord({ body: raw.body }) } }),
-  handle: async ({ input: { body }, deps, authorize }) => {
+  handle: async ({ input: { body }, deps, authorize }, { reporter } = {}) => {
     const peer = await guardedPeerCall({ authorize, permission: "publish_content.apply", peerErrors: deps.peerErrors,
-      run: () => deps.createPeer({ workspaceId: deps.workspaceId, label: body.label, baseUrl: body.baseUrl, remoteWorkspaceId: body.remoteWorkspaceId, apiKey: body.apiKey }) });
+      run: () => deps.createPeer({ workspaceId: deps.workspaceId, label: body.label, baseUrl: body.baseUrl, remoteWorkspaceId: body.remoteWorkspaceId, apiKey: body.apiKey }) }, { reporter });
     return ok({ value: { peer } });
   },
 }, { successStatus: 201 });
@@ -114,9 +115,9 @@ export const peerUpdateRoute = defineJsonRoute<{ peerId: string; fields: Publish
   method: "patch",
   path: `${PEER_BASE}/:peerId`,
   parse: (raw) => ok({ value: { peerId: routeParam({ params: raw.params, name: "peerId" }), fields: presentPeerFields({ body: bodyRecord({ body: raw.body }) }) } }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     const peer = await guardedPeerCall({ authorize, permission: "publish_content.apply", peerErrors: deps.peerErrors,
-      run: () => deps.updatePeer({ workspaceId: deps.workspaceId, id: input.peerId, ...input.fields }) });
+      run: () => deps.updatePeer({ workspaceId: deps.workspaceId, id: input.peerId, ...input.fields }) }, { reporter });
     return ok({ value: { peer } });
   },
 });
@@ -127,9 +128,9 @@ export const peerDeleteRoute = defineJsonRoute<{ peerId: string }, undefined, Pe
   method: "delete",
   path: `${PEER_BASE}/:peerId`,
   parse: (raw) => ok({ value: { peerId: routeParam({ params: raw.params, name: "peerId" }) } }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await guardedPeerCall({ authorize, permission: "publish_content.apply", peerErrors: deps.peerErrors,
-      run: () => deps.deletePeer({ workspaceId: deps.workspaceId, id: input.peerId }) });
+      run: () => deps.deletePeer({ workspaceId: deps.workspaceId, id: input.peerId }) }, { reporter });
     return ok({ value: undefined });
   },
 }, { successStatus: 204 });

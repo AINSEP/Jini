@@ -1,7 +1,7 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { externalMcpProviderRefusal } from "./provider-refusal.js";
 import type { ExternalMcpOAuthDisconnectRouteDeps } from './oauth-disconnect.js';
-import { invalidServerAnswer, secretStoreAnswer, mcpFailureCopy } from './error-answers.js';
+import { invalidServerAnswer, secretStoreAnswer } from './error-answers.js';
 
 /** First matching host predicate wins; provider facts contain only safe operator copy. */
 export function classifyExternalMcpOAuthError({ error, deps }: {

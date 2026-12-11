@@ -23,7 +23,7 @@ it.each([false, true])('classifies an observable failure after started=%s and se
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledTimes(1);
   } else {
-    const rejection = expect(pending).rejects.toThrow('The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)');
+    const rejection = expect(pending).rejects.toThrow('The assistant connection stopped. Send the message again.');
     observer.error(failure());
     await rejection;
     expect(onError).not.toHaveBeenCalled();

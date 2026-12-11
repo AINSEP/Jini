@@ -94,7 +94,7 @@ describe("pageUpdateHtmlRoute", () => {
   it("a malformed expectedVersion is a 400 VALIDATION_ERROR before the store is built", async () => {
     const { deps, calls } = makeDeps();
     expect(await refusalOf(() => run(deps, { html: "x", expectedVersion: "3" }))).toEqual({
-      status: 400, body: { error: "'expectedVersion' must be a non-negative integer when present (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" },
+      status: 400, body: { error: "'expectedVersion' must be a non-negative integer when present", code: "VALIDATION_ERROR" },
     });
     expect(calls).toEqual([]);
   });
@@ -104,14 +104,6 @@ describe("pageUpdateHtmlRoute", () => {
   });
 
   it("maps store failures in the hand-written ladder's order", async () => {
-    const expectedCopy: Record<string, string> = {
-  VALIDATION_ERROR: "Check the page HTML and embedded content, then try saving again.",
-  ENTITY_IN_TRASH: "Restore this page from the trash before editing it.",
-  ENTITY_TOMBSTONED: "This page has been permanently deleted.",
-  KIND_MISMATCH: "This entry cannot be edited as a page.",
-  ENTRY_NOT_FOUND: "This page could not be found. Refresh the page list.",
-  CONCURRENT_EDIT: "The page changed while you were editing. Reload it before saving again.",
-    };
     const cases: [Error, number, string][] = [
       [new ToolInputError({ message: "bad html" }), 400, "VALIDATION_ERROR"],
       // `EntityNotLiveError` subclasses ToolInputError, so its rung must sit ahead of the generic
@@ -127,7 +119,7 @@ describe("pageUpdateHtmlRoute", () => {
       [new FakeConcurrentEdit("moved on"), 409, "CONCURRENT_EDIT"],
     ];
     for (const [error, status, code] of cases) {
-      expect(await refusalOf(() => run(makeDeps({ storeError: error }).deps, { html: "x" }))).toEqual({ status, body: { error: expectedCopy[code] + " (error ERR-0000-0000-0000-0000)", code } });
+      expect(await refusalOf(() => run(makeDeps({ storeError: error }).deps, { html: "x" }))).toEqual({ status, body: { error: error.message, code } });
     }
   });
 
@@ -156,5 +148,5 @@ it("uses the recognized host failure's string when the underlying store rejects 
   });
   deps.isPageConcurrentEdit = ({ err }) => err === failure;
   expect(await refusalOf(() => run(deps, { html: "<main>Edited</main>" })))
-    .toStrictEqual({ status: 409, body: { error: "The page changed while you were editing. Reload it before saving again. (error ERR-0000-0000-0000-0000)", code: "CONCURRENT_EDIT" } });
+    .toStrictEqual({ status: 409, body: { error: "page changed during conversion", code: "CONCURRENT_EDIT" } });
 });

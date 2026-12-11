@@ -126,7 +126,7 @@ describe("createAgUiRunClient", () => {
     const { client, agents, handlers } = setup();
     const started = client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers });
     agents[0]!.observer!.error("401 unauthorized");
-    await expect(started).rejects.toEqual(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+    await expect(started).rejects.toEqual(new Error("The assistant connection stopped. Send the message again."));
     expect(handlers.onDone).not.toHaveBeenCalled();
   });
 
@@ -136,7 +136,7 @@ describe("createAgUiRunClient", () => {
     const failure = Object.assign(new Error("HTTP 502: upstream refused"), { status: 502 });
     agents[0]!.observer!.error(failure);
     const rejection = await started.then(() => undefined, (error: unknown) => error);
-    expect(rejection).toHaveProperty("message", "The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)");
+    expect(rejection).toHaveProperty("message", "The assistant connection stopped. Send the message again.");
     expect(rejection).toHaveProperty("status", 502);
     expect(rejection).not.toHaveProperty("cause");
     expect(handlers.onDone).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe("createAgUiRunClient", () => {
     agents[0]!.observer!.error(failure);
     agents[0]!.observer!.error(failure);
     agents[0]!.observer!.complete();
-    expect(handlers.onError).toHaveBeenCalledWith(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+    expect(handlers.onError).toHaveBeenCalledWith(new Error("The assistant connection stopped. Send the message again."));
     expect(handlers.onError).toHaveBeenCalledTimes(1);
     expect(handlers.onDone).toHaveBeenCalledTimes(1);
     expect(handlers.onError.mock.calls[0]![0]).not.toHaveProperty("cause");
@@ -229,7 +229,7 @@ describe("createAgUiRunClient run lifetime", () => {
     } });
     const detach = new AbortController();
     await expect(client.startAgUiRun({ input: { history, conversationId: "thread", signal: detach.signal }, handlers }))
-      .rejects.toMatchObject({ message: "The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)", });
+      .rejects.toMatchObject({ message: "The assistant connection stopped. Send the message again.", });
     detach.abort();
     await client.stopAgUiRun({ runId: "ag-sync" });
     expect(abortRun).not.toHaveBeenCalled();
@@ -297,7 +297,7 @@ describe("createAgUiRunClient run lifetime", () => {
     const started = client.startAgUiRun({ input: { history, signal: signal.signal }, handlers });
     const failure = new Error("503 unavailable");
     agents[0]!.observer!.error(failure);
-    await expect(started).rejects.toEqual(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+    await expect(started).rejects.toEqual(new Error("The assistant connection stopped. Send the message again."));
     signal.abort();
     await client.stopAgUiRun({ runId: "agui-id1" });
     expect(agents[0]!.abortRun).not.toHaveBeenCalled();
@@ -315,7 +315,7 @@ describe("createAgUiRunClient run lifetime", () => {
     agents[0]!.observer!.next({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m", delta: "partial" });
     agents[0]!.observer!.error("socket reset");
     expect(order).toEqual(["error", "done"]);
-    expect(handlers.onError.mock.calls[0]![0]).toEqual(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+    expect(handlers.onError.mock.calls[0]![0]).toEqual(new Error("The assistant connection stopped. Send the message again."));
     signal.abort();
     await client.stopAgUiRun({ runId: "agui-id1" });
     expect(agents[0]!.abortRun).not.toHaveBeenCalled();

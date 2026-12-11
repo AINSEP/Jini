@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordFailureCopy, recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { readOptionalBoolean } from './optional-fields.js';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -106,7 +106,7 @@ import {
 } from '../index.js';
 import { ToolInputError } from '@jini-ai/core';
 import { createApiError, type ApiError } from '@jini-ai/protocol';
-import { ClientFacingError, defineJsonRoute, validationError, err, ok, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, defineJsonRoute, validationError, err, ok, statusForError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 
 /** The 404 message for an unknown routine id. */
 const ROUTINE_NOT_FOUND_MESSAGE = 'routine not found';
@@ -369,10 +369,15 @@ type RoutineFailureOptions = {
   reporter?: Pick<ErrorReporter, 'record'> | undefined;
 };
 
-function clientFacingFailure(error: unknown, copy: RouteCopy, mapActive: boolean): RouteFailure | null {
+function clientFacingFailure(error: unknown, copy: RouteCopy, { mapActive, reporter }: RoutineFailureOptions): RouteFailure | null {
   if (error instanceof ClientFacingError) {
+    if (statusForError({ error: error.apiError }) >= 500) {
+      const { code, message } = error.apiError;
+      const outcome = recordFailureOutcome({ error, code, message, operation: 'routines.route', step: 'Read or change routine' }, { reporter });
+      return err({ error: { ...error.apiError, message: outcome.copy } });
+    }
     const reason = (error.apiError.details as { reason?: string } | undefined)?.reason;
-    // The host-localized copy for this reason, else the typed error's own caller-safe message (never recorded).
+    // The host may localize routine client refusals by reason.
     const localized = reason !== undefined && Object.hasOwn(copy, reason) ? copy[reason] : undefined;
     return err({ error: { ...error.apiError, message: localized ?? error.apiError.message } });
   }
@@ -381,13 +386,13 @@ function clientFacingFailure(error: unknown, copy: RouteCopy, mapActive: boolean
 }
 
 /** Shared catch-block mapping for every routine route: client-facing errors and SQLite busy/full become wire errors; anything else is rethrown. `mapActive` is set only by run-now, the one route that can surface `RoutineActiveError`. */
-function mapRoutineError(error: unknown, copy: RouteCopy, { mapActive = false, reporter }: RoutineFailureOptions = {}): RouteFailure {
-  const refusal = clientFacingFailure(error, copy, mapActive);
+function mapRoutineError(error: unknown, copy: RouteCopy, options: RoutineFailureOptions = {}): RouteFailure {
+  const refusal = clientFacingFailure(error, copy, options);
   if (refusal) return refusal;
   const mapped = sqliteFailure(error, copy);
   if (!mapped || mapped.ok) throw error;
   // Storage busy/full is an infrastructure fault: fixed copy plus an incident reference.
-  const message = recordFailureCopy({ error, message: mapped.error.message, operation: 'routines.route', step: 'Read or change routine' }, { reporter });
+  const message = recordFailureCopy({ error, message: mapped.error.message, operation: 'routines.route', step: 'Read or change routine' }, options);
   return err({ error: { ...mapped.error, message } });
 }
 

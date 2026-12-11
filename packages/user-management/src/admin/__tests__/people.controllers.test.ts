@@ -112,10 +112,10 @@ describe('members controller', () => {
     expect(c.getSnapshot({}).members![0]!.id).toBe('n'); c.dispose({}); expect(unsub).toHaveBeenCalledTimes(1); refresh(); expect(api.listMembers).toHaveBeenCalledTimes(2);
   });
 });
-it('login shows a referenced refusal, blocks duplicates, calls host only while live and clears secrets', async () => {
+it('login shows the typed refusal, blocks duplicates, calls host only while live and clears secrets', async () => {
   const api = authApi(), onLogin = vi.fn(), c = createAuthController({ api, onLogin });
   expect(c.getSnapshot({}).username).toBe('admin'); c.setDraft({ patch: { password: 'wrong' } }); expect(await c.submit({})).toBe(false);
-  expect(c.getSnapshot({}).error).toBe('The username or password is incorrect. Check your credentials and try again. (error ERR-0000-0000-0000-0000)');
+  expect(c.getSnapshot({}).error).toBe('invalid username or password');
   c.setDraft({ patch: { password: 'secret' } }); expect(await c.submit({})).toBe(true);
   expect(onLogin).toHaveBeenCalledTimes(1); expect(onLogin).toHaveBeenCalledWith({ user: { id: 'owner', username: 'admin' } }); expect(c.getSnapshot({}).password).toBe('');
   const pending = deferred<{ user: { id: string; username: string } }>(); vi.spyOn(api, 'login').mockReturnValue(pending.promise); c.setDraft({ patch: { password: 'secret' } }); const write = c.submit({}); expect(await c.submit({})).toBe(false);

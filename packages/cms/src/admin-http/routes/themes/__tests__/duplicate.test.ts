@@ -56,21 +56,10 @@ describe("themeDuplicateRoute", () => {
     expect(result.ok && result.value.theme).toEqual({ id: "c", name: "C", tier: "static", status: "invalid", errors: [] });
   });
 
-  const expectedDuplicateCopy: Record<string, string> = {
-  SOURCE_NOT_FOUND: "The source theme could not be found. Refresh the theme list.",
-  ID_TAKEN: "Choose a different ID. A theme already uses this one.",
-  INVALID_NAME: "Enter a valid name for the copy.",
-  INVALID_ID: "Enter a valid ID for the copy.",
-  SOURCE_NOT_COPYABLE: "The source theme cannot be copied. Choose a different theme.",
-  SYMLINK: "Remove symbolic links from the source theme before copying it.",
-  TOO_LARGE: "The source theme exceeds the copy size limit.",
-  BAD_MANIFEST: "Fix the source theme manifest before copying it.",
-  };
-
-  it.each(Object.entries(THEME_DUPLICATE_ERROR_STATUS))("maps refusal %s to its status with fixed copy and the existing code", async (code, status) => {
+  it.each(Object.entries(THEME_DUPLICATE_ERROR_STATUS))("maps refusal %s to its status with the error's message and code", async (code, status) => {
     const deps = makeDeps([], { duplicateTheme: () => { throw new FakeDuplicateError(code as ThemeDuplicateRefusalCode); } });
     expect(await refusalOf(() => themeDuplicateRoute.handle({ input: { sourceThemeId: "s", newName: "C", newId: undefined }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize })))
-      .toEqual({ status, body: { error: expectedDuplicateCopy[code] + " (error ERR-0000-0000-0000-0000)", code } });
+      .toEqual({ status, body: { error: `refused ${code}`, code } });
   });
 
   it("pins the status table", () => {
@@ -101,6 +90,6 @@ it("retains a recognized host refusal's string detail and does not refresh the p
   });
   expect(await refusalOf(() => themeDuplicateRoute.handle({
     input: { sourceThemeId: "src", newName: "Copy", newId: "taken" }, deps, authorize: recordingAuthorize().authorize, context: PRINCIPAL,
-  }))).toEqual({ status: 409, body: { error: "Choose a different ID. A theme already uses this one. (error ERR-0000-0000-0000-0000)", code: "ID_TAKEN" } });
+  }))).toEqual({ status: 409, body: { error: "Destination already taken.", code: "ID_TAKEN" } });
   expect(order).toEqual([]);
 });

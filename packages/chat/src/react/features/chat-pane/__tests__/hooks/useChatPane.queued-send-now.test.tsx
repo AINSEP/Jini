@@ -197,7 +197,7 @@ describe('queue ownership during Send now', () => {
     transport.stopRun = async () => { throw new Error('Private agent stream data'); };
     const selected = result.current.queuedMessages[0]!;
     await act(() => result.current.sendQueuedMessageNow({ id: selected.id }));
-    expect(result.current.queuedMessageError?.message).toBe("Could not send the queued message. Try sending it again. (error ERR-0000-0000-0000-0000)");
+    expect(result.current.queuedMessageError?.message).toBe("Could not send the queued message. Try sending it again.");
     expect(result.current.queuedMessages.map(({ id }) => id)).toContain(selected.id);
     expect(transport.calls).toHaveLength(1);
   });

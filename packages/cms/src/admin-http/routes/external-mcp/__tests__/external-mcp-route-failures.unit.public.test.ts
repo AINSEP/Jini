@@ -22,16 +22,16 @@ it('maps known external MCP errors and leaves unknown failures private', () => {
   class Secret extends Error {}
   class OAuth extends Error { code = 'OAUTH_PROVIDER_UNREACHABLE'; retryable = true; operatorAction = 'retry'; }
   const deps = { apiConnection: ApiError, validation: Validation, reauth: Reauth, secretStoreUnconfigured: Secret, oauth: OAuth };
-  expect(externalMcpErrorStatus({ error: new ApiError('denied'), deps })).toMatchObject({ status: 403, body: { error: 'Owner access required. (error ERR-0000-0000-0000-0000)', code: 'access-denied' } });
+  expect(externalMcpErrorStatus({ error: new ApiError('denied'), deps })).toMatchObject({ status: 403, body: { error: 'denied', code: 'access-denied' } });
   expect(externalMcpErrorStatus({ error: new OAuth('unreachable'), deps })).toMatchObject({ status: 502 });
   expect(externalMcpErrorStatus({ error: new Error('private'), deps })).toBeUndefined();
 });
 
 it.each([
-  { kind: "bad-input", message: "Check the connection settings before trying again. (error ERR-0000-0000-0000-0000)", status: 400, code: "bad-input", detail: {} },
-  { kind: "validation", message: "Check the highlighted server field and try again. (error ERR-0000-0000-0000-0000)", status: 400, code: "INVALID_MCP_SERVER", detail: { details: { field: "endpoint" } } },
-  { kind: "reauth", message: "Sign in to this connection again in settings. (error ERR-0000-0000-0000-0000)", status: 409, code: "REAUTH", detail: { details: { retryable: false, settingsLink: "/settings/integrations" } } },
-  { kind: "oauth", message: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", status: 502, code: "OAUTH_PROVIDER_UNREACHABLE", detail: { details: {
+  { kind: "bad-input", message: "Safe operator copy", status: 400, code: "bad-input", detail: {} },
+  { kind: "validation", message: "Safe operator copy", status: 400, code: "INVALID_MCP_SERVER", detail: { details: { field: "endpoint" } } },
+  { kind: "reauth", message: "Safe operator copy", status: 409, code: "REAUTH", detail: { details: { retryable: false, settingsLink: "/settings/integrations" } } },
+  { kind: "oauth", message: "Safe operator copy (OAUTH_PROVIDER_UNREACHABLE, error ERR-0123-4567-89AB-CDEF)", status: 502, code: "OAUTH_PROVIDER_UNREACHABLE", detail: { details: {
     retryable: true, operatorAction: "Retry later", retryAfterSeconds: 8,
   } } },
 ])("preserves the external MCP $kind recovery contract", ({ kind, status, code, detail, message }) => {
@@ -45,6 +45,9 @@ it.each([
   const errors = { "bad-input": ApiError, validation: Validation, reauth: Reauth, oauth: OAuth };
   const ErrorType = errors[kind as keyof typeof errors];
   const deps = { apiConnection: ApiError, validation: Validation, reauth: Reauth, secretStoreUnconfigured: Secret, oauth: OAuth };
-  expect(externalMcpErrorStatus({ error: new ErrorType("Safe operator copy"), deps }))
+  const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+  const error = new ErrorType("Safe operator copy");
+  expect(externalMcpErrorStatus({ error, deps }, { reporter: { record } }))
     .toStrictEqual({ status, body: { error: message, code, ...detail } });
+  expect(record).toHaveBeenCalledTimes(status === 502 ? 1 : 0);
 });

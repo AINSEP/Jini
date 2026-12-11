@@ -186,15 +186,17 @@ it('writes a non-cacheable 410 for a gone rendition', async () => {
 });
 
 it.each([
-  { error: new ImageTransformUnavailableError({ message: 'image codec unavailable' }), status: 503, message: 'Image resizing is unavailable on this server. Try the original image. (error ERR-0000-0000-0000-0000)', headers: { 'Cache-Control': 'no-store' } },
+  { error: new ImageTransformUnavailableError({ message: 'image codec unavailable' }), status: 503, message: 'image codec unavailable (IMAGE_TRANSFORM_UNAVAILABLE, error ERR-0123-4567-89AB-CDEF)', headers: { 'Cache-Control': 'no-store' } },
   { error: new ImageSourceCorruptError({ message: 'private decoder detail' }), status: 422, message: 'source image could not be processed', headers: { 'Cache-Control': 'no-store' } },
   { error: new Error('private storage detail'), status: 500, message: 'internal error', headers: {} },
 ])('maps a rendition failure to a $status response', async ({ error, status, message, headers }) => {
   const f = mediaFixture();
   f.resolveMediaRendition.mockRejectedValueOnce(error);
   const { result, res } = responseFixture();
-  await mediaRenditionRoute({ deps: f.deps, facts: f.facts, res });
+  const record = vi.fn(() => ({ errorId: 'ERR-0123-4567-89AB-CDEF' }));
+  await mediaRenditionRoute({ deps: { ...f.deps, reporter: { record } }, facts: f.facts, res });
   expect(result).toEqual({ status, headers, body: { error: message }, ended: false });
+  expect(record).toHaveBeenCalledTimes(status === 503 ? 1 : 0);
 });
 
 it('reads stored captions by slug and serves the requested range based on sniffed bytes', async () => {

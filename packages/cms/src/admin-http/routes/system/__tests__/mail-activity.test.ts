@@ -1,5 +1,6 @@
 import { ToolInputError } from "@jini-ai/core";
-import { describe, expect, it } from "vitest";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { describe, expect, it, vi } from "vitest";
 import {
   mailActivityGetRoute, mailActivityListRoute, mailCaptureClearRoute, type MailCaptureClearRouteDeps, mailFeedbackRoute, mailSuppressionRemoveRoute, mailSuppressionsListRoute, mailUsesRoute,
   type MailActivityFailure, type MailActivityGetRouteDeps, type MailActivityListRouteDeps, type MailFeedbackRouteDeps,
@@ -42,8 +43,8 @@ const ROUTES = [
 ] as const;
 
 /** Drive one route's handler through the shared deps, as the host would. */
-const run = (route: (typeof ROUTES)[number], deps: AllDeps, input: unknown = route.input, context: { id: string } | null = PRINCIPAL) =>
-  (route.route.handle as (a: unknown, b: unknown) => Promise<unknown>)({ input, deps, context: context ?? undefined, authorize: recordingAuthorize().authorize }, { signal });
+const run = (route: (typeof ROUTES)[number], deps: AllDeps, input: unknown = route.input, context: { id: string } | null = PRINCIPAL, reporter?: Pick<ErrorReporter, "record">) =>
+  (route.route.handle as (a: unknown, b: unknown) => Promise<unknown>)({ input, deps, context: context ?? undefined, authorize: recordingAuthorize().authorize }, { signal, reporter });
 
 describe("mail activity route specs", () => {
   it.each(ROUTES)("$name keeps its method and byte-identical path, with no status or body cap of its own", ({ route, method, path }) => {
@@ -115,7 +116,7 @@ describe("mail activity route specs", () => {
     expect(deps.seen.removed).toEqual(["removed"]);
     for (const body of [{ confirmed: true }, { confirmed: true, revision: "old" }]) {
       expect(await refusalOf(() => run(ROUTES[4], deps, { body }))).toEqual({ status: 400, body: {
-        error: "Suppression changed or no reviewed revision was supplied. Review and confirm the current suppression. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT",
+        error: "Suppression changed or no reviewed revision was supplied. Review and confirm the current suppression.", code: "INVALID_INPUT",
       } });
     }
     expect(deps.seen.removed).toEqual(["removed"]);
@@ -125,18 +126,20 @@ describe("mail activity route specs", () => {
     it("answers a caller error (ToolInputError) as a 400 INVALID_INPUT", async () => {
       const boom = async () => { throw new ToolInputError({ message: "bad input" }); };
       const deps = makeDeps({ readMailUseReadiness: boom, listMailActivity: boom, getMailActivity: boom, listMailSuppressions: boom, planSuppressionRemoval: boom, readMailFeedbackSetup: boom });
-      expect(await refusalOf(() => run(entry, deps))).toEqual({ status: 400, body: { error: "Check the mail activity filters or selection, then try again. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT" } });
+      expect(await refusalOf(() => run(entry, deps))).toEqual({ status: 400, body: { error: "bad input", code: "INVALID_INPUT" } });
     });
 
     it.each<[string, MailActivityFailure, { status: number; body: unknown }]>([
       ["forbidden", { kind: "forbidden", permission: "mail.activity.read" }, { status: 403, body: {
         error: "not authorized for 'mail.activity.read' (no_grant)", code: "FORBIDDEN", details: { permission: "mail.activity.read", reason: "no_grant" } } }],
-      ["unavailable", { kind: "unavailable", message: "no activity repo" }, { status: 503, body: { error: "Mail activity is unavailable. Check the site mail settings. (error ERR-0000-0000-0000-0000)", code: "MAIL_ACTIVITY_UNAVAILABLE" } }],
+      ["unavailable", { kind: "unavailable", message: "no activity repo" }, { status: 503, body: { error: "no activity repo (MAIL_ACTIVITY_UNAVAILABLE, error ERR-0123-4567-89AB-CDEF)", code: "MAIL_ACTIVITY_UNAVAILABLE" } }],
     ])("answers the host's %s classification", async (_kind, failure, expected) => {
       const fault = new Error("domain fault");
       const boom = async () => { throw fault; };
       const deps = makeDeps({ classifyMailActivityError: ({ error }) => (error === fault ? failure : undefined), readMailUseReadiness: boom, listMailActivity: boom, getMailActivity: boom, listMailSuppressions: boom, planSuppressionRemoval: boom, readMailFeedbackSetup: boom });
-      expect(await refusalOf(() => run(entry, deps))).toEqual(expected);
+      const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+      expect(await refusalOf(() => run(entry, deps, entry.input, PRINCIPAL, { record }))).toEqual(expected);
+      expect(record).toHaveBeenCalledTimes(expected.status === 503 ? 1 : 0);
     });
 
     it("rethrows an unclassified fault unchanged for the host's 500", async () => {
@@ -177,7 +180,7 @@ it("clears only the reviewed capture revision, previewing first and preserving c
   } });
   captured.add("test-email-3");
   expect(await refusalOf(() => post({ confirmed: true, revision: "test-email-1,test-email-2" }))).toEqual({ status: 400, body: {
-    error: "Captured test emails changed or no reviewed revision was supplied. Review and confirm again. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT",
+    error: "Captured test emails changed or no reviewed revision was supplied. Review and confirm again.", code: "INVALID_INPUT",
   } });
   expect(captured).toEqual(new Set(["test-email-1", "test-email-2", "test-email-3"]));
   expect(await post({ confirmed: true, revision: "test-email-1,test-email-2,test-email-3" }))

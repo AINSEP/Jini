@@ -34,18 +34,18 @@ describe("downgradeOrRethrow", () => {
   it("downgrades a row error to its own outcome and verbatim message", () => {
     const error = new PublishContentApplyRowError({ rowOutcome: "blocked", message: "slug taken" });
     expect(downgradeOrRethrow({ error, row, handler: handler() })).toEqual({
-      row: { ...row, outcome: "blocked", writes: false, reason: "This item could not be applied. Check its requirements on the destination. (error ERR-0000-0000-0000-0000)" }, changeSetId: null, retiredChangeSetId: null,
+      row: { ...row, outcome: "blocked", writes: false, reason: "This item could not be applied. Check its requirements on the destination." }, changeSetId: null, retiredChangeSetId: null,
     });
   });
   it("downgrades a permission refusal to blocked", () => {
     const out = downgradeOrRethrow({ error: new ForbiddenError({ message: "no grant", permission: "post.write", reason: "denied" }), row, handler: handler() });
     expect(out.row.outcome).toBe("blocked");
-    expect(out.row.reason).toBe("The publishing account does not have permission to write this item. (error ERR-0000-0000-0000-0000)");
+    expect(out.row.reason).toBe("The publishing account does not have permission to write this item.");
   });
   it("prefixes a handler-named conflict", () => {
     const out = downgradeOrRethrow({ error: new Error("version moved"), row, handler: handler(() => true) });
     expect(out.row.outcome).toBe("conflict");
-    expect(out.row.reason).toBe("The destination item changed during publishing. Refresh the plan before applying again. (error ERR-0000-0000-0000-0000)");
+    expect(out.row.reason).toBe("The destination item changed during publishing. Refresh the plan before applying again.");
   });
   it("rethrows a genuine failure", () => {
     const error = new Error("disk full");

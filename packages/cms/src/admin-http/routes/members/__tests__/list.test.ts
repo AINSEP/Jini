@@ -59,14 +59,14 @@ describe("memberListRoute", () => {
 
   it("answers a cursor the list did not issue (the repo's ToolInputError) as the host's 400 with VALIDATION_ERROR", async () => {
     const { authorize } = recordingAuthorize();
-    const failure = new ToolInputError({ message: "Private cursor contents" });
+    const failure = new ToolInputError({ message: "invalid cursor" });
     const records: unknown[] = [];
     const memberRepo = { list: async () => { throw failure; } };
     const reporter = { record: ({ error }: { error: unknown }) => { records.push(error); return { errorId: "ERR-0123-4567-89AB-CDEF" }; } };
     expect(await refusalOf(() => memberListRoute.handle({ input: { cursor: "forged" }, deps: { workspaceId: WORKSPACE_ID, memberRepo }, context: PRINCIPAL, authorize }, { reporter }))).toEqual({
-      status: 400, body: { error: "The member list cursor is invalid. Refresh the list and try again. (error ERR-0123-4567-89AB-CDEF)", code: "VALIDATION_ERROR" },
+      status: 400, body: { error: "invalid cursor", code: "VALIDATION_ERROR" },
     });
-    expect(records).toEqual([failure]);
+    expect(records).toEqual([]);
   });
 
   it("rethrows any other repository failure unchanged, so the host's error port answers the 500", async () => {

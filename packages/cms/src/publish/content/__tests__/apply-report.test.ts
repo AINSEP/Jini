@@ -191,7 +191,7 @@ it.each(["success", "failure"] as const)("repoints references after a landed ret
   else {
     const result = await s.run({ report });
     expect(result).toMatchObject({ retiredChangeSetIds: ["retired-1"], repointChangeSetIds: ["repoint-1"], menuLinksUpdated: 2,
-      menuLinksNotUpdated: ["Footer was edited again."], verificationProblems: ["Note could not be checked after publishing. (error ERR-0000-0000-0000-0000)"] });
+      menuLinksNotUpdated: ["Footer was edited again."], verificationProblems: ["Note could not be checked after publishing."] });
     expect(verifyApplied).toHaveBeenCalledExactlyOnceWith({ entities: [entity("n1"), entity("n2")] });
   }
   const snapshot = s.snapshots.at(-1)!;
@@ -211,7 +211,7 @@ it("reports a reference repair failure without undoing the landed replacement", 
     retire: async () => ({ changeSetId: "retire-old", undo }), repointReferences } });
   const result = await s.run({ report: { ...reportOf([]), rows: [{ ...row("n1"), outcome: "forced", retires }] } });
   expect(result).toMatchObject({ changeSetIds: ["cs-n1"], retiredChangeSetIds: ["retire-old"],
-    repointChangeSetIds: [], menuLinksUpdated: 0, menuLinksNotUpdated: ["Note links were not updated. (error ERR-0000-0000-0000-0000)"] });
+    repointChangeSetIds: [], menuLinksUpdated: 0, menuLinksNotUpdated: ["Note links were not updated."] });
   expect(repointReferences).toHaveBeenCalledExactlyOnceWith({ replacements: [{ entityType: "note", oldId: "old", newId: "n1" }],
     skipIds: new Set(["n1"]), principalId: "op", runId: result.runId });
   expect(undo).not.toHaveBeenCalled();
@@ -299,9 +299,9 @@ it("compensates files in reverse order when a raw transaction fails and records 
   const last = s.snapshots.at(-1)!;
   expect(last.phase).toBe("failed");
   expect(JSON.parse(last.reportJson!)).toMatchObject({ rows: [{ entityId: "theme.css", outcome: "blocked",
-    writes: true, reason: "This send was rolled back. Review the current content before publishing again. (error ERR-0000-0000-0000-0000) A file could not be rolled back. Check the destination file before publishing again. (error ERR-0000-0000-0000-0000)" }] });
+    writes: true, reason: "This send was rolled back. Review the current content before publishing again. A file could not be rolled back. Check the destination file before publishing again." }] });
   expect(auditRecords.at(-1)).toMatchObject({ result: "failure", inverses: [inverse], details: {
-    error: "This send was rolled back. Review the current content before publishing again. (error ERR-0000-0000-0000-0000)", rollbackErrors: ["A file could not be rolled back. Check the destination file before publishing again. (error ERR-0000-0000-0000-0000)"],
+    error: "This send was rolled back. Review the current content before publishing again.", rollbackErrors: ["A file could not be rolled back. Check the destination file before publishing again."],
   } });
 });
 
@@ -320,6 +320,6 @@ it("refuses a raw file send without a transaction and records the failed attempt
   expect(s.snapshots.map(({ phase }) => phase)).toEqual(["applying", "failed"]);
   expect(audits.map(({ result, details, inverses }) => ({ result, details, inverses }))).toEqual([
     { result: "pending", details: {}, inverses: [] },
-    { result: "failure", details: { error: "This send was rolled back. Review the current content before publishing again. (error ERR-0000-0000-0000-0000)", rollbackErrors: [] }, inverses: [] },
+    { result: "failure", details: { error: "This send was rolled back. Review the current content before publishing again.", rollbackErrors: [] }, inverses: [] },
   ]);
 });

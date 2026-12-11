@@ -1,4 +1,5 @@
 import type { AdminPublishCredentialSummary } from "@jini-ai/core/contracts/site/api-security-api-types";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { credentialStoreRefusal, defaultCredentialRows, type CredentialStoreErrorClasses } from '../credential-routes-shared.js';
 import { PUBLISH_CREDENTIALS_BASE_PATH } from './shared.js';
 
@@ -45,6 +46,7 @@ export function registerPublishCredentialsListRoute(required: {
   triggerAccountLabelHeal: Parameters<typeof listPublishCredentialsReply>[0]["deps"]["triggerAccountLabelHeal"];
   storeErrors: CredentialStoreErrorClasses;
   operation: string;
+  reporter?: Pick<ErrorReporter, "record"> | undefined;
 }, _optional = {}): void {
   required.mount({ method: "get", path: PUBLISH_CREDENTIALS_BASE_PATH, handle: async facts => {
     if (facts.foreignWorkspace()) return;
@@ -59,7 +61,7 @@ export function registerPublishCredentialsListRoute(required: {
         triggerAccountLabelHeal: required.triggerAccountLabelHeal,
       } });
     } catch (err) {
-      const refusal = knownPublishCredentialListRefusal({ err, storeErrors: required.storeErrors });
+      const refusal = knownPublishCredentialListRefusal({ err, storeErrors: required.storeErrors }, { reporter: required.reporter });
       if (refusal) { facts.json(refusal.body, refusal.status); return; }
       facts.failure(err, { operation: required.operation, code: "INTERNAL_ERROR" });
     }
@@ -69,6 +71,6 @@ export function registerPublishCredentialsListRoute(required: {
 /** Preserve the publish list refusal API over the common credential error ladder. */
 export function knownPublishCredentialListRefusal({ err, storeErrors }: {
   err: unknown; storeErrors: CredentialStoreErrorClasses;
-}, _optional: Record<string, never> = {}) {
-  return credentialStoreRefusal({ err, rows: defaultCredentialRows({ deps: { storeErrors } }) });
+}, optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}) {
+  return credentialStoreRefusal({ err, rows: defaultCredentialRows({ deps: { storeErrors } }) }, optional);
 }

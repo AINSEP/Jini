@@ -363,5 +363,5 @@ test('useStoredConversations: sends mount-read failures to the host logger and k
   function getBroken() { return broken; }
   await settle();
   assert.deepEqual(hook.current().conversations, []);
-  assert.deepEqual(logCalls, [['Could not load conversations. Refresh the conversation list. (error ERR-0000-0000-0000-0000)']]);
+  assert.deepEqual(logCalls, [['Could not load conversations. Refresh the conversation list.']]);
 });

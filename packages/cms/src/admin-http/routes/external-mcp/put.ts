@@ -39,7 +39,10 @@ interface ExternalMcpPutRouteDeps {
  */
 function rethrowPutError({ err, deps }: { err: unknown; deps: ExternalMcpPutRouteDeps }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const candidate = { err };
-  if (deps.isToolAccessLoweringError(candidate)) rejectRoute({ status: 503, error: mcpFailureCopy({ failure: candidate.err, message: "Could not reduce tool access. Try turning off the connection again." }, { reporter }), code: candidate.err.code });
+  if (deps.isToolAccessLoweringError(candidate)) {
+    const { code, message } = candidate.err;
+    rejectRoute({ status: 503, error: mcpFailureCopy({ failure: candidate.err, message, code }, { reporter }), code });
+  }
   if (err instanceof RecordVersionConflictError) throw new RouteRefusalError({ status: 409, body: versionConflictBody({ error: err }) });
   if (err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
   if (deps.isValidationError(candidate)) throw new RouteRefusalError(invalidServerAnswer(candidate, { reporter }));

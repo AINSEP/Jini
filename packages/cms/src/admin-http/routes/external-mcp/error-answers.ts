@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ExternalMcpFieldError } from './shared.js';
 
 /** The same invalid-field envelope for save, connect, poll and disconnect. */
@@ -14,11 +14,12 @@ export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, _op
  * operator whose site key has rotated nothing about the one thing they can act on.
  */
 export function secretStoreAnswer({ err }: { err: { message: string } }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; code: string } } {
-  return { status: 503, body: { error: mcpFailureCopy({ failure: err, message: "Set up or restore the site key before reconnecting." }, { reporter }), code: 'SECRET_STORE_UNCONFIGURED' } };
+  const code = 'SECRET_STORE_UNCONFIGURED';
+  return { status: 503, body: { error: mcpFailureCopy({ failure: err, message: err.message, code }, { reporter }), code } };
 }
 
-export function mcpFailureCopy({ failure, message }: { failure: unknown; message: string },
+export function mcpFailureCopy({ failure, message, code }: { failure: unknown; message: string; code?: string },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): string {
-  return recordFailureCopy({ error: failure, message, operation: "mcp.connection", step: "Manage external connection" }, { reporter });
+  return recordFailureOutcome({ error: failure, message, ...(code === undefined ? {} : { code }), operation: "mcp.connection", step: "Manage external connection" }, { reporter }).copy;
 }

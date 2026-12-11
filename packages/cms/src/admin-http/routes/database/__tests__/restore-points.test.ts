@@ -140,7 +140,7 @@ describe('adminDatabaseRestorePointsCreateRoute', () => {
     const deps = createDeps();
     deps.dbOps.getCapabilities = async () => ({ restorePoint: { costClass: 'expensive', kind: 'logical-dump' } });
     const response = await refusalOf(Promise.resolve(adminDatabaseRestorePointsCreateRoute.handle({ input: parseCreate({}), deps, context: { id: 'p-1' }, authorize: async () => undefined })));
-    expect(response).toEqual({ status: 400, body: { error: "Check the restore point options and acknowledge any backup costs. (error ERR-0000-0000-0000-0000)", code: 'VALIDATION_ERROR' } });
+    expect(response).toEqual({ status: 400, body: { error: 'costAck required', code: 'VALIDATION_ERROR' } });
     expect(deps.saved).toEqual([]);
   });
 
@@ -148,7 +148,7 @@ describe('adminDatabaseRestorePointsCreateRoute', () => {
     const deps = createDeps();
     deps.dbOps.getCapabilities = async () => ({ restorePoint: { costClass: 'unavailable', kind: 'file-snapshot' } });
     const response = await refusalOf(Promise.resolve(adminDatabaseRestorePointsCreateRoute.handle({ input: parseCreate({}), deps, context: { id: 'p-1' }, authorize: async () => undefined })));
-    expect(response).toEqual({ status: 409, body: { error: "This site cannot create a restore point right now. Check the backup settings. (error ERR-0000-0000-0000-0000)", code: 'RESTORE_POINT_UNAVAILABLE' } });
+    expect(response).toEqual({ status: 409, body: { error: 'no restore point here', code: 'RESTORE_POINT_UNAVAILABLE' } });
   });
 
   it('lets an unexpected save failure throw for the host failure port', async () => {

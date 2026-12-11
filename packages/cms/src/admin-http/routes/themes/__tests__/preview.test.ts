@@ -149,7 +149,7 @@ describe("themePreviewRoute", () => {
     const response = await build({ previews: queue }).get("editorial-rose");
     expect(await response.text()).toBe("completed");
     expect(calls).toBe(3);
-    expect(warn.mock.calls).toEqual([["[theme-preview] Could not wait for the preview capture. (error ERR-0000-0000-0000-0000)"]]);
+    expect(warn.mock.calls).toEqual([["[theme-preview] Could not wait for the preview capture."]]);
     warn.mockRestore();
   });
 

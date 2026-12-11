@@ -98,8 +98,8 @@ describe("custom credential list route", () => {
 
   it("maps store errors through the ladder (KEY_IN_USE first); an unknown error escapes unchanged", async () => {
     const thrown = (error: Error) => listDeps({ listInventory: async () => { throw error; } });
-    expect(await refusal(run(customCredentialListRoute, thrown(new NotFoundError("gone"))))).toEqual({ status: 404, body: { error: "NOT_FOUND", detail: "This credential could not be found. Refresh the credential list. (error ERR-0000-0000-0000-0000)" } });
-    expect(await refusal(run(customCredentialListRoute, thrown(new ToolInputError({ message: "busy" }))))).toEqual({ status: 409, body: { error: "KEY_IN_USE", detail: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)" } });
+    expect(await refusal(run(customCredentialListRoute, thrown(new NotFoundError("gone"))))).toEqual({ status: 404, body: { error: "NOT_FOUND", detail: "gone" } });
+    expect(await refusal(run(customCredentialListRoute, thrown(new ToolInputError({ message: "busy" }))))).toEqual({ status: 409, body: { error: "KEY_IN_USE", detail: "busy" } });
     const boom = new Error("vault corrupted");
     await expect(run(customCredentialListRoute, thrown(boom))).rejects.toBe(boom);
   });
@@ -142,6 +142,6 @@ describe("custom credential update route", () => {
 
   it("maps store errors through the ladder incl. CONCURRENT_MODIFICATION", async () => {
     const d = updateDeps({ updateCredential: async () => { throw new ConcurrentError("raced"); } });
-    expect(await refusal(run(customCredentialUpdateRoute, d))).toEqual({ status: 409, body: { error: "CONCURRENT_MODIFICATION", detail: "This credential changed. Refresh it before making changes. (error ERR-0000-0000-0000-0000)" } });
+    expect(await refusal(run(customCredentialUpdateRoute, d))).toEqual({ status: 409, body: { error: "CONCURRENT_MODIFICATION", detail: "raced" } });
   });
 });

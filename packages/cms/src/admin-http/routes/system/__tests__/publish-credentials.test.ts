@@ -1,13 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-const storeFailureCopy: Readonly<Record<string, string>> = {
-  KEY_IN_USE: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)",
-  VALIDATION: "Check the credential settings and try again. (error ERR-0000-0000-0000-0000)",
-  DUPLICATE_LABEL: "Choose a label that is not already used by another credential. (error ERR-0000-0000-0000-0000)",
-  NOT_FOUND: "This credential could not be found. Refresh the credential list. (error ERR-0000-0000-0000-0000)",
-  SECRET_STORE_UNCONFIGURED: "Set up or restore the site key before changing credentials. (error ERR-0000-0000-0000-0000)",
-  CONCURRENT_MODIFICATION: "This credential changed. Refresh it before making changes. (error ERR-0000-0000-0000-0000)",
-};
 
 import { ToolInputError } from "@jini-ai/core";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -107,8 +99,8 @@ describe("publish credential routes", () => {
       input: input({}, "gone"), deps: missing, authorize: recording().authorize, context: { id: "p" },
     }, { reporter: { record } });
     expect(await refusal(verification))
-      .toEqual({ status: 404, body: { error: "NOT_FOUND", detail: `This credential could not be found. Refresh the credential list. (error ${errorId})` } });
-    expect(record).toHaveBeenCalledOnce();
+      .toEqual({ status: 404, body: { error: "NOT_FOUND", detail: "no publish credential 'gone' in this workspace" } });
+    expect(record).not.toHaveBeenCalled();
     expect(logOf(missing)).toEqual([]);
     expect(await run(publishCredentialVerifyRoute, deps())).toEqual({ ok: true, value: { verification: { ok: true } } });
   });
@@ -128,7 +120,11 @@ describe("publish credential routes", () => {
       [new NotFoundError("m"), 404, "NOT_FOUND"], [new SecretStoreError("m"), 503, "SECRET_STORE_UNCONFIGURED"],
     ];
     for (const [thrown, status, error] of cases) {
-      expect(await refusal(run(publishCredentialVerifyRoute, deps({ verifyAfterSave: async () => { throw thrown; } })))).toEqual({ status, body: { error, detail: storeFailureCopy[error] } });
+      const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+      const d = deps({ verifyAfterSave: async () => { throw thrown; } });
+      expect(await refusal(publishCredentialVerifyRoute.handle({ input: input(), deps: d, authorize: recording().authorize, context: { id: "p" } }, { reporter: { record } })))
+        .toEqual({ status, body: { error, detail: status === 503 ? "m (SECRET_STORE_UNCONFIGURED, error ERR-0123-4567-89AB-CDEF)" : "m" } });
+      expect(record).toHaveBeenCalledTimes(status === 503 ? 1 : 0);
     }
     await expect(run(publishCredentialDeleteRoute, deps({ deleteCredential: async () => { throw new Error("db down"); } }))).rejects.toThrow("db down");
   });

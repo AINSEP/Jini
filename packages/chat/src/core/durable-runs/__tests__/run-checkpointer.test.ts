@@ -227,7 +227,7 @@ describe("run checkpointer retry", () => {
     const watch = makeWatch([text("partial")]);
     h.checkpointer.onFrame({ watch });
     await flush();
-    expect(h.logged).toEqual([{ operation: "checkpoint", runId: "run-1", error: "Could not save the run checkpoint. The next checkpoint can still save the pending progress. (error ERR-0000-0000-0000-0000)" }]);
+    expect(h.logged).toEqual([{ operation: "checkpoint", runId: "run-1", error: "Could not save the run checkpoint. The next checkpoint can still save the pending progress." }]);
     expect(h.armed().map((entry) => entry.delayMs)).toEqual([1_000]);
     expect(watch.checkpointRetryAt).toBe(NOW + 1_000);
     expect(watch.checkpointPending).toBe(false);

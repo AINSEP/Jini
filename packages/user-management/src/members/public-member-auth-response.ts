@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { MemberAuthError, MemberReauthenticationRequiredError, MemberSignInUnavailableError, MemberValidationError } from "./types.js";
 
 export function memberCookieExpiry({ expiresAtIso, nowMs }: { expiresAtIso: string; nowMs: () => number }, _optional: Record<string, never> = {}): { expires: Date; maxAge: number } {
@@ -23,11 +23,12 @@ export function memberAuthRefusal({ error }: { error: unknown }, options: { rese
  */
 export function memberSignInRefusal({ error, isSenderNotConfigured, senderNotConfiguredMessage }: { error: unknown; isSenderNotConfigured: (required: { error: unknown }) => boolean; senderNotConfiguredMessage: string }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): { status: number; body: { error: string; code?: string } } | undefined {
   if (error instanceof MemberAuthError) return memberAuthRefusal({ error });
-  if (error instanceof MemberSignInUnavailableError) {
-    return { status: 503, body: { error: recordFailureCopy({ error, step: "Send member sign-in link", operation: "member.sign-in", message: "The site could not send the sign-in link. Ask the site owner to check mail settings." }, { reporter }), code: "MEMBER_SIGN_IN_UNAVAILABLE" } };
-  }
-  if (isSenderNotConfigured({ error })) {
-    return { status: 503, body: { error: senderNotConfiguredMessage, code: "MEMBER_SIGN_IN_UNAVAILABLE" } };
+  const message = error instanceof MemberSignInUnavailableError ? error.message
+    : isSenderNotConfigured({ error }) ? senderNotConfiguredMessage : undefined;
+  if (message !== undefined) {
+    const code = "MEMBER_SIGN_IN_UNAVAILABLE";
+    const { copy } = recordFailureOutcome({ error, step: "Send member sign-in link", operation: "member.sign-in", message, code }, { reporter });
+    return { status: 503, body: { error: copy, code } };
   }
   if (error instanceof MemberValidationError) return { status: 400, body: { error: error.message } };
   return undefined;

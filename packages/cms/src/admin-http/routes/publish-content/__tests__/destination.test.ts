@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { destinationConnectRoute, destinationDisconnectRoute, destinationReadRoute } from "../destination.js";
 import { PEER, raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./transport-helpers.js";
@@ -106,10 +106,17 @@ describe("publish-content destination route specs", () => {
   it("maps the injected handshake/not-saved classes; rethrows anything else unchanged", async () => {
     const { authorize } = recordingAuthorize();
     const failing = (error: Error) => makeDeps({ connectDestination: async () => { throw error; }, disconnectDestination: async () => { throw error; } }).deps;
-    expect(await refusalOf(() => destinationConnectRoute.handle({ input: { siteUrl: "https://x.example" }, deps: failing(new HandshakeError("site said no")), authorize })))
-      .toEqual({ status: 502, body: { error: "site said no", code: "PUBLISH_TRUST_HANDSHAKE_FAILED" } });
-    expect(await refusalOf(() => destinationDisconnectRoute.handle({ input: {}, deps: failing(new NotSavedError("grant not written")), authorize })))
-      .toEqual({ status: 500, body: { error: "grant not written", code: "PUBLISH_TRUST_NOT_SAVED" } });
+    const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+    const handshake = new HandshakeError("private upstream detail");
+    expect(await refusalOf(() => destinationConnectRoute.handle({ input: { siteUrl: "https://x.example" }, deps: failing(handshake), authorize }, { reporter: { record } })))
+      .toEqual({ status: 502, body: { error: "Could not confirm publishing access with the destination. Check the connection on both sites. (error ERR-0123-4567-89AB-CDEF)", code: "PUBLISH_TRUST_HANDSHAKE_FAILED" } });
+    expect(record).toHaveBeenCalledExactlyOnceWith({ error: handshake, operation: "publish.peer", step: "Contact publishing destination" });
+
+    record.mockClear();
+    const notSaved = new NotSavedError("grant not written");
+    expect(await refusalOf(() => destinationDisconnectRoute.handle({ input: {}, deps: failing(notSaved), authorize }, { reporter: { record } })))
+      .toEqual({ status: 500, body: { error: "grant not written (PUBLISH_TRUST_NOT_SAVED, error ERR-0123-4567-89AB-CDEF)", code: "PUBLISH_TRUST_NOT_SAVED" } });
+    expect(record).toHaveBeenCalledExactlyOnceWith({ error: notSaved, operation: "publish.peer", step: "Contact publishing destination" });
     const driver = new Error("EACCES /private");
     await expect(destinationConnectRoute.handle({ input: { siteUrl: "https://x.example" }, deps: failing(driver), authorize })).rejects.toBe(driver);
   });

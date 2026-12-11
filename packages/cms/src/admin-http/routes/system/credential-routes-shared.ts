@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { requireAdminAuthorize } from "../../authorize.js";
 import { ToolInputError } from "@jini-ai/core";
 import { ok, type JsonRouteAuthorize, type RouteInputContext, type Result } from "@jini-ai/core/contracts/server";
@@ -43,25 +43,14 @@ export function credentialErrorRows(
 
 export const defaultCredentialRows = ({ deps }: { deps: { storeErrors: CredentialStoreErrorClasses } }, _optional: Record<string, never> = {}) => credentialErrorRows({ classes: deps.storeErrors });
 
-const CREDENTIAL_FAILURE_COPY: ReadonlyMap<string, string> = new Map([
-  ["KEY_IN_USE", "Remove this credential from the sites that still use it before deleting it."],
-  ["VALIDATION", "Check the credential settings and try again."],
-  ["DUPLICATE_LABEL", "Choose a label that is not already used by another credential."],
-  ["NOT_FOUND", "This credential could not be found. Refresh the credential list."],
-  ["SECRET_STORE_UNCONFIGURED", "Set up or restore the site key before changing credentials."],
-  ["CONCURRENT_MODIFICATION", "This credential changed. Refresh it before making changes."],
-]);
-
 /** Translate only known store errors; unknown failures stay with the host's incident handler. */
 export function credentialStoreRefusal({ err, rows }: { err: unknown; rows: readonly CredentialErrorRow[] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; detail: string } } | undefined {
   // A key still used by another site is refused ahead of the family-specific classes.
   const row = err instanceof ToolInputError ? { status: 409, error: "KEY_IN_USE" }
     : rows.find((candidate) => err instanceof candidate.type);
-  if (!row) return undefined;
-  // A 4xx is the store's own caller-safe message and records nothing; a 503 answers fixed copy and an incident reference.
-  if (row.status < 500) return { status: row.status, body: { error: row.error, detail: (err as Error).message } };
-  const message = CREDENTIAL_FAILURE_COPY.get(row.error) ?? "Check the saved credential before trying again.";
-  const detail = recordFailureCopy({ error: err, message, operation: "credentials.store", step: "Read or change credential" }, { reporter });
+  if (!row || !(err instanceof Error)) return undefined;
+  const detail = row.status < 500 ? err.message
+    : recordFailureOutcome({ error: err, message: err.message, code: row.error, operation: "credentials.store", step: "Read or change credential" }, { reporter }).copy;
   return { status: row.status, body: { error: row.error, detail } };
 }
 

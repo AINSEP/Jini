@@ -1,8 +1,8 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordFailureCopy, recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, routeReply, type RouteReply, type RateLimitResult } from '@jini-ai/core/contracts/server';
 import { CommerceCheckoutValidationError, CommerceOrderNotFoundError, CommercePriceNotFoundError, CommerceProductNotFoundError } from '../catalog/errors.js';
 import { commerceBuyerStatus, toCommerceBuyerOrder } from '../catalog/buyer-order.js';
-import type { CommerceOrderView } from '../catalog/plugin-server.js';
+import { CommerceUnavailableError, type CommerceOrderView } from '../catalog/plugin-server.js';
 
 const ORDERS = '/api/commerce/v1/workspaces/:workspaceId/orders';
 const ORDER_STATUS_RETRY = 'The shop could not check your order. Retry this same order shortly; its payment status may still be updating.';
@@ -82,11 +82,18 @@ function emptyObject({ value }: { value: unknown }, _optional = {}): boolean {
 
 /** Known domain refusals are actionable; infrastructure failures never expose exception text. O(1). */
 function failure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteReply {
-  const copy = (message: string): string => recordFailureCopy({ error, message, step: "Check checkout", operation: "commerce.checkout" }, { reporter });
   if (error instanceof CommerceOrderNotFoundError || error instanceof CommercePriceNotFoundError || error instanceof CommerceProductNotFoundError) return routeReply({ status: 404, body: { error: 'This order or catalog item is unavailable for your account.', code: 'COMMERCE_NOT_FOUND' } });
   if (error instanceof CommerceCheckoutValidationError) return routeReply({ status: 400, body: { error: error.message, code: 'CHECKOUT_INVALID' } });
-  if (error instanceof Error && 'code' in error && error.code === 'COMMERCE_UNAVAILABLE') return unavailable({}, { reason: copy("Checkout is unavailable. Ask the shop owner to check the payment settings.") });
-  return routeReply({ status: 503, body: { error: copy(ORDER_STATUS_RETRY), code: 'CHECKOUT_RETRY' } });
+  if (error instanceof CommerceUnavailableError) {
+    const { copy } = recordFailureOutcome({ error, message: error.message, code: error.code, step: "Check checkout", operation: "commerce.checkout" }, { reporter });
+    return unavailable({}, { reason: copy });
+  }
+  if (error instanceof Error && 'code' in error && error.code === 'COMMERCE_UNAVAILABLE') {
+    const reason = recordFailureCopy({ error, message: "Checkout is unavailable. Ask the shop owner to check the payment settings.", step: "Check checkout", operation: "commerce.checkout" }, { reporter });
+    return unavailable({}, { reason });
+  }
+  const copy = recordFailureCopy({ error, message: ORDER_STATUS_RETRY, step: "Check checkout", operation: "commerce.checkout" }, { reporter });
+  return routeReply({ status: 503, body: { error: copy, code: 'CHECKOUT_RETRY' } });
 }
 
 export const createOrderRoute = defineJsonRoute<{ workspaceId: string | undefined; body: unknown }, unknown, Extract<Parameters<typeof admitPurchase>[0], { mode: 'write' }>['deps'] & {
@@ -164,9 +171,10 @@ async function page({ query, deps }: {
   } catch (error) {
     const missing = error instanceof CommerceOrderNotFoundError;
     const status = missing ? 404 : 503;
-    const message = missing ? 'This order is unavailable for your account.' : recordFailureCopy({
-      error, message: ORDER_STATUS_RETRY, step: 'Check order', operation: 'commerce.checkout',
-    }, { reporter });
+    const message = missing ? 'This order is unavailable for your account.' : recordFailureOutcome({
+      error, step: 'Check order', operation: 'commerce.checkout',
+      ...(error instanceof CommerceUnavailableError ? { message: error.message, code: error.code } : { message: ORDER_STATUS_RETRY }),
+    }, { reporter }).copy;
     return { status, html: await deps.renderBuyerPage({ status, title: 'Check your order', message }) };
   }
 }

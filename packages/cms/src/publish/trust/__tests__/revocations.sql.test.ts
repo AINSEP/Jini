@@ -61,7 +61,7 @@ test("failed health read does not open an empty deny list", async () => {
 test("an unreadable store makes list return ok:false, never an empty ok:true", async () => {
   const base = sqliteKernel<PublishTrustRevocationDatabase>({ source: new Database(":memory:") });
   try {
-    expect(await new SqlPublishTrustRevocationStore({ kernel: base }).list()).toMatchObject({ ok: false, reason: "The list of disconnected computers could not be read. (error ERR-0000-0000-0000-0000)" });
+    expect(await new SqlPublishTrustRevocationStore({ kernel: base }).list()).toMatchObject({ ok: false, reason: "The list of disconnected computers could not be read." });
   } finally { await base.close(); }
 });
 
@@ -116,10 +116,10 @@ test("returns a write refusal when the database rejects insert or delete without
     await kernel.execute(sql`CREATE TRIGGER deny_insert BEFORE INSERT ON publish_trust_revocations BEGIN SELECT RAISE(ABORT, 'insert refused'); END`);
     await kernel.execute(sql`CREATE TRIGGER deny_delete BEFORE DELETE ON publish_trust_revocations BEGIN SELECT RAISE(ABORT, 'delete refused'); END`);
     expect(await store.revoke({ sourceInstallationId: "missing", nowIso })).toEqual({
-      ok: false, reason: "The disconnected-computer list could not be updated. Refresh it before trying again. (error ERR-0000-0000-0000-0000)",
+      ok: false, reason: "The disconnected-computer list could not be updated. Refresh it before trying again.",
     });
     expect(await store.restore({ sourceInstallationId: "kept" })).toEqual({
-      ok: false, reason: "The disconnected-computer list could not be updated. Refresh it before trying again. (error ERR-0000-0000-0000-0000)",
+      ok: false, reason: "The disconnected-computer list could not be updated. Refresh it before trying again.",
     });
     expect(await store.list()).toEqual({ ok: true, revocations: [{ sourceInstallationId: "kept", revokedAt: nowIso, note: null }] });
   } finally {

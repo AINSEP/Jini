@@ -78,9 +78,9 @@ describe("presentationPatchRoute", () => {
 
   it("maps validation and styling errors to a flat 400, a missing row to a flat 404, and rethrows the rest", async () => {
     const failing = (err: Error) => fakeDeps({ setActiveTheme: async () => { throw err; } }).deps;
-    expect(await refusalOf(() => run(failing(new PresentationSettingsValidationError({ message: "bad id ''" }))))).toEqual({ status: 400, body: { error: "Choose a valid theme and check its presentation settings. (error ERR-0000-0000-0000-0000)" } });
-    expect(await refusalOf(() => run(failing(new StylingRequired("needs styling"))))).toEqual({ status: 400, body: { error: "Choose a valid theme and check its presentation settings. (error ERR-0000-0000-0000-0000)" } });
-    expect(await refusalOf(() => run(failing(new PresentationSettingsNotFoundError({ message: "no row" }))))).toEqual({ status: 404, body: { error: "Presentation settings could not be found. Check that the site has been set up. (error ERR-0000-0000-0000-0000)" } });
+    expect(await refusalOf(() => run(failing(new PresentationSettingsValidationError({ message: "bad id ''" }))))).toEqual({ status: 400, body: { error: "bad id ''" } });
+    expect(await refusalOf(() => run(failing(new StylingRequired("needs styling"))))).toEqual({ status: 400, body: { error: "needs styling" } });
+    expect(await refusalOf(() => run(failing(new PresentationSettingsNotFoundError({ message: "no row" }))))).toEqual({ status: 404, body: { error: "no row" } });
     await expect(run(failing(new Error("disk gone")))).rejects.toThrow("disk gone");
   });
 

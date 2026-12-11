@@ -3,7 +3,7 @@ import type {
   ExternalMcpAdmissionsEnvelope, ExternalMcpDeleteEnvelope, ExternalMcpListEnvelope, ExternalMcpOAuthDisconnectEnvelope, ExternalMcpPutEnvelope,
   ExternalMcpToolApprovalDto, ExternalMcpToolApprovalRevokeEnvelope, ExternalMcpToolApprovalsEnvelope,
 } from "@jini-ai/core/contracts/site/cms-external-mcp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { externalMcpAdmissionsRoute } from "../admissions.js";
 import { externalMcpDeleteRoute } from "../delete.js";
@@ -44,6 +44,7 @@ describe("external-mcp wire DTOs", () => {
   it("reads params and maps errors through the live PUT handler with the hand-written bodies", async () => {
     expect(externalMcpParam({ params: {}, name: "serverId" })).toBe("");
     expect(externalMcpParam({ params: { serverId: "s1" }, name: "serverId" })).toBe("s1");
+    const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
     const call = ({ error }: { error: Error }) => externalMcpPutRoute.handle({
       input: { serverId: "s1", body: {} }, context: PRINCIPAL, authorize: recordingAuthorize().authorize,
       deps: {
@@ -51,13 +52,14 @@ describe("external-mcp wire DTOs", () => {
         describeOwnership: ({ server }) => ({ ...server, builtIn: false }),
         isToolAccessLoweringError: instanceOf({ ErrorClass: FakeLoweringError }), isValidationError, isSecretStoreUnconfiguredError,
       },
-    });
+    }, { reporter: { record } });
     expect(await refusalOf(() => call({ error: new FakeValidationError("bad", "command") }))).toEqual({
-      status: 400, body: { error: "Check the highlighted server field and try again. (error ERR-0000-0000-0000-0000)", code: "INVALID_MCP_SERVER", details: { field: "command" } },
+      status: 400, body: { error: "bad", code: "INVALID_MCP_SERVER", details: { field: "command" } },
     });
     expect(await refusalOf(() => call({ error: new FakeSecretStoreError("no key") }))).toEqual({
-      status: 503, body: { error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" },
+      status: 503, body: { error: "no key (SECRET_STORE_UNCONFIGURED, error ERR-0123-4567-89AB-CDEF)", code: "SECRET_STORE_UNCONFIGURED" },
     });
+    expect(record).toHaveBeenCalledOnce();
     const unmapped = new Error("boom");
     await expect(call({ error: unmapped })).rejects.toThrow(unmapped);
   });

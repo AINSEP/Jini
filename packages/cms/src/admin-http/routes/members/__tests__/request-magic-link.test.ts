@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { memberRequestMagicLinkRoute, type MemberRequestSignInLinkFn, type MemberRequestMagicLinkRouteDeps } from "../request-magic-link.js";
 import type { MemberErrorClassifier } from "../shared.js";
@@ -97,14 +97,16 @@ describe("memberRequestMagicLinkRoute", () => {
   });
 
   for (const [error, status, body] of [
-    [new FakeSignInUnavailableError("Site mail is disabled"), 503, { error: "The site could not send the sign-in link. Check the mail configuration. (error ERR-0000-0000-0000-0000)", code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
-    [new FakeSenderNotConfiguredError("smtp sender missing"), 503, { error: SENDER_COPY, code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
-    [new FakeMemberValidationError("invalid address"), 400, { error: "Check the member details and try again. (error ERR-0000-0000-0000-0000)" }],
+    [new FakeSignInUnavailableError("Site mail is disabled"), 503, { error: "Site mail is disabled (MEMBER_SIGN_IN_UNAVAILABLE, error ERR-0123-4567-89AB-CDEF)", code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
+    [new FakeSenderNotConfiguredError("smtp sender missing"), 503, { error: `${SENDER_COPY} (MEMBER_SIGN_IN_UNAVAILABLE, error ERR-0123-4567-89AB-CDEF)`, code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
+    [new FakeMemberValidationError("invalid address"), 400, { error: "invalid address" }],
   ] as const) {
     it(`maps ${error.constructor.name} to ${status}`, async () => {
       const { deps } = fixture({ send: async () => { throw error; } });
       const { authorize } = recordingAuthorize();
-      expect(await refusalOf(() => memberRequestMagicLinkRoute.handle({ input: { body: { email: "a@b.co" } }, deps, context: PRINCIPAL, authorize }))).toEqual({ status, body });
+      const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+      expect(await refusalOf(() => memberRequestMagicLinkRoute.handle({ input: { body: { email: "a@b.co" } }, deps, context: PRINCIPAL, authorize }, { reporter: { record } }))).toEqual({ status, body });
+      expect(record).toHaveBeenCalledTimes(status === 503 ? 1 : 0);
     });
   }
 
@@ -124,13 +126,17 @@ describe("memberRequestMagicLinkRoute", () => {
   });
 });
 
-it("returns the classified mailer failure if it is delivered as a string", async () => {
+it("uses fixed copy and records the failure if the mailer rejects with a string", async () => {
   const failure = "Sign-in mail is temporarily disabled";
   const { deps, order } = fixture({ send: async () => { throw failure; } });
   const classifyMemberError: MemberErrorClassifier = ({ err }) => err === failure ? "sign-in-unavailable" : undefined;
+  const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
   expect(await refusalOf(() => memberRequestMagicLinkRoute.handle({
     input: { body: { email: "maria@example.test" } }, deps: { ...deps, classifyMemberError },
     context: PRINCIPAL, authorize: recordingAuthorize().authorize,
-  }))).toStrictEqual({ status: 503, body: { error: "The site could not send the sign-in link. Check the mail configuration. (error ERR-0000-0000-0000-0000)", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
+  }, { reporter: { record } }))).toStrictEqual({ status: 503, body: {
+    error: "The site could not send the sign-in link. Check the mail configuration. (error ERR-0123-4567-89AB-CDEF)", code: "MEMBER_SIGN_IN_UNAVAILABLE",
+  } });
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: failure, step: "Send member sign-in link", operation: "http.route" });
   expect(order[0]).toStrictEqual({ key: "maria@example.test" });
 });

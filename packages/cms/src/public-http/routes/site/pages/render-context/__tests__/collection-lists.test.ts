@@ -73,7 +73,7 @@ describe("resolveCollectionListsForRender", () => {
     await resolveCollectionListsForRender({ deps: deps(contentType, warn), html: bad, pagePath: "/" });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]![0]).toMatchObject({ code: "config-rejected", collection: "books" });
-    expect(warn.mock.calls[0]![0].reason).toBe("Check the collection list settings on this page. (error ERR-0000-0000-0000-0000)");
+    expect(warn.mock.calls[0]![0].reason).toBe("Check the collection list settings on this page.");
   });
 
   it("reports the per-page cap once, with the distinct and resolved counts", async () => {

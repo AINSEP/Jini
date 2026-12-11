@@ -75,7 +75,7 @@ describe("projectKeyUseRoute", () => {
 
   it("maps a ToolInputError (by name) to a flat 400; anything else is rethrown; fails closed without authorizer or principal", async () => {
     const failing = (error: Error) => deps({ projectKeys: { permissionFor: async () => { throw error; }, use: async () => { throw new Error("unreachable"); } } }).value;
-    expect(await refusalOf(() => run(failing(new ToolInputError("Unknown project key")), { use: true }))).toEqual({ status: 400, body: { error: "This project key could not be used. Check that the key is still available. (error ERR-0000-0000-0000-0000)" } });
+    expect(await refusalOf(() => run(failing(new ToolInputError("Unknown project key")), { use: true }))).toEqual({ status: 400, body: { error: "Unknown project key" } });
     await expect(run(failing(new Error("private vault location")), { use: true })).rejects.toThrow("private vault location");
     await expect(projectKeyUseRoute.handle({ input: { keyId: "k1", body: { use: true } }, deps: deps().value, context: PRINCIPAL })).rejects.toThrow(/no authorizer/);
     await expect(projectKeyUseRoute.handle({ input: { keyId: "k1", body: { use: true } }, deps: deps().value, authorize: recorder().authorize })).rejects.toThrow(/no authenticated principal/);

@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, routeReply, type RateLimiter, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -62,8 +62,13 @@ async function rateLimitReply(
 /** Answers a send failure: both setup failures are a coded 503, a validation error a code-less 400, anything else rethrown. */
 function rejectMagicLinkError({ err, deps }: { err: unknown; deps: MemberRequestMagicLinkRouteDeps }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const kind = deps.classifyMemberError({ err });
-  if (kind === "sender-not-configured") rejectRoute({ status: 503, error: deps.senderNotConfiguredMessage, code: SIGN_IN_UNAVAILABLE });
-  if (kind === "sign-in-unavailable") rejectRoute({ status: 503, error: recordFailureCopy({ error: err, step: "Send member sign-in link", operation: "http.route", message: "The site could not send the sign-in link. Check the mail configuration." }, { reporter }), code: SIGN_IN_UNAVAILABLE });
+  if (kind === "sender-not-configured" || kind === "sign-in-unavailable") {
+    const callerCopy = kind === "sender-not-configured" ? { message: deps.senderNotConfiguredMessage, code: SIGN_IN_UNAVAILABLE }
+      : err instanceof Error ? { message: err.message, code: SIGN_IN_UNAVAILABLE }
+      : { message: "The site could not send the sign-in link. Check the mail configuration." };
+    const { copy } = recordFailureOutcome({ error: err, ...callerCopy, step: "Send member sign-in link", operation: "http.route" }, { reporter });
+    rejectRoute({ status: 503, error: copy, code: SIGN_IN_UNAVAILABLE });
+  }
   return rejectMemberError({ err, classify: deps.classifyMemberError, statuses: MAGIC_LINK_ERRORS }, { reporter });
 }
 

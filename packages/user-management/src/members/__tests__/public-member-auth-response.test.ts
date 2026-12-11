@@ -8,10 +8,19 @@ it("only reset requests expose the typed validation refusal, never unknown excep
   expect(memberAuthRefusal({ error: new Error("private") }, { reset: true })).toBeUndefined();
   expect(memberAuthRefusal({ error: new MemberAuthError("private") })).toEqual({ status: 401, body: { error: "invalid credentials", code: "INVALID_CREDENTIALS" } });
   const isSenderNotConfigured = vi.fn(() => false);
-  const unavailable = memberSignInRefusal({ error: new MemberSignInUnavailableError("safe unavailable"), isSenderNotConfigured, senderNotConfiguredMessage: "safe sender setup" });
-  expect(unavailable).toEqual({ status: 503, body: { error: "The site could not send the sign-in link. Ask the site owner to check mail settings.", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
+  const outage = new MemberSignInUnavailableError("safe unavailable");
+  const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+  const unavailable = memberSignInRefusal({ error: outage, isSenderNotConfigured, senderNotConfiguredMessage: "safe sender setup" }, { reporter: { record } });
+  expect(unavailable).toEqual({ status: 503, body: { error: "safe unavailable (MEMBER_SIGN_IN_UNAVAILABLE, error ERR-0123-4567-89AB-CDEF)", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: outage, step: "Send member sign-in link", operation: "member.sign-in" });
   expect(isSenderNotConfigured).not.toHaveBeenCalled();
-  expect(memberSignInRefusal({ error: new Error("private provider"), isSenderNotConfigured: () => true, senderNotConfiguredMessage: "safe sender setup" })).toEqual({ status: 503, body: { error: "safe sender setup", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
+
+  record.mockClear();
+  const senderFailure = new Error("private provider");
+  expect(memberSignInRefusal({ error: senderFailure, isSenderNotConfigured: () => true, senderNotConfiguredMessage: "safe sender setup" }, { reporter: { record } })).toEqual({
+    status: 503, body: { error: "safe sender setup (MEMBER_SIGN_IN_UNAVAILABLE, error ERR-0123-4567-89AB-CDEF)", code: "MEMBER_SIGN_IN_UNAVAILABLE" },
+  });
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: senderFailure, step: "Send member sign-in link", operation: "member.sign-in" });
 });
 
 it("expired cookies clamp Max-Age and retain the injected clock behavior", () => {

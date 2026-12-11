@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMailSuppressionRemovalPreviewDto } from "@jini-ai/core/contracts/site/cms-mail";
@@ -38,6 +38,7 @@ import { bodyRecord, mailActorId, type MailRoutePrincipal } from "./mail-shared.
  */
 
 /** A domain failure the host recognises: a missing grant inside an operation, or a missing repo. */
+/** The host supplies caller-safe copy for a classified outage. */
 export type MailActivityFailure = { kind: "forbidden"; permission: string } | { kind: "unavailable"; message: string };
 
 /** The one classifier every route here needs: the host's own error classes are not the engine's to know. */
@@ -110,8 +111,11 @@ async function withActivityFailures<T>(
     if (error instanceof RouteRefusalError) throw error;
     const failure = classify({ error });
     if (failure?.kind === "forbidden") rejectForbidden({ permission: failure.permission, reason: "no_grant" });
-    if (failure?.kind === "unavailable") rejectRoute({ status: 503, error: recordFailureCopy({ error, operation: "mail.activity",
-      step: "Read mail activity", message: "Mail activity is unavailable. Check the site mail settings." }, { reporter }), code: "MAIL_ACTIVITY_UNAVAILABLE" });
+    if (failure?.kind === "unavailable") {
+      const code = "MAIL_ACTIVITY_UNAVAILABLE";
+      const { copy } = recordFailureOutcome({ error, code, message: failure.message, operation: "mail.activity", step: "Read mail activity" }, { reporter });
+      rejectRoute({ status: 503, error: copy, code });
+    }
     throw error;
   }
 }

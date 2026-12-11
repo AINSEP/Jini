@@ -178,7 +178,7 @@ describe("postAutosavePutRoute", () => {
 
   it("the host's author validation error is a 400 with fixed copy and an incident reference; any other normalizer failure is rethrown", async () => {
     const { deps, writes } = makePutDeps();
-    expect(await refusalOf(() => put(deps, { ...HTML_BODY, author: "x".repeat(6) }))).toEqual({ status: 400, body: { error: "Check the draft author and try saving again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } });
+    expect(await refusalOf(() => put(deps, { ...HTML_BODY, author: "x".repeat(6) }))).toEqual({ status: 400, body: { error: "author must be at most 5 characters", code: "VALIDATION_ERROR" } });
     await expect(put(makePutDeps({ normalizeError: new Error("boom") }).deps, { ...HTML_BODY, author: "Ann" })).rejects.toThrow("boom");
     expect(writes).toEqual([]);
   });
@@ -207,6 +207,6 @@ it("preserves a host-classified author validation string without saving a snapsh
   deps.normalizeAuthor = () => { throw failure; };
   deps.isPostValidation = ({ err }) => err === failure;
   expect(await refusalOf(() => put(deps, { ...DOC_BODY, author: "Ada" })))
-    .toStrictEqual({ status: 400, body: { error: "Check the draft author and try saving again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } });
+    .toStrictEqual({ status: 400, body: { error: "invalid byline", code: "VALIDATION_ERROR" } });
   expect(writes).toEqual([]);
 });

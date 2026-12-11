@@ -32,13 +32,13 @@ describe("redirectUpdateRoute", () => {
   });
 
   it("maps the chokepoint's errors to the same status/code pairs", async () => {
-    expect(await refusalOf(() => call({ toTarget: "/x" }, makeWriteDeps(), "nope"))).toEqual({ status: 404, body: { error: "This redirect could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)", code: "REDIRECT_NOT_FOUND" } });
+    expect(await refusalOf(() => call({ toTarget: "/x" }, makeWriteDeps(), "nope"))).toEqual({ status: 404, body: { error: "redirect 'nope' was not found", code: "REDIRECT_NOT_FOUND" } });
     expect(await refusalOf(async () => call({ fromPattern: "/loop", toTarget: "/loop" }, await seeded()))).toMatchObject({ status: 409, body: { code: "REDIRECT_LOOP_DETECTED" } });
     expect(await refusalOf(async () => call({ statusCode: 200 }, await seeded()))).toMatchObject({ status: 400, body: { code: "REDIRECT_VALIDATION_ERROR" } });
     const trashed = await seeded();
     trashed.isInTrash = async () => true;
     expect(await refusalOf(() => call({ toTarget: "/x" }, trashed))).toEqual({
-      status: 409, body: { error: "Restore this redirect from Trash before editing it. (error ERR-0000-0000-0000-0000)", code: "ENTITY_IN_TRASH" },
+      status: 409, body: { error: new EntityNotLiveError({ entityType: "redirect", entityId: "red-1", state: "trashed" }).message, code: "ENTITY_IN_TRASH" },
     });
   });
 

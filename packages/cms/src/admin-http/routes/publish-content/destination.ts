@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { hasForbiddenRawUrlCharacter } from "@jini-ai/core/contracts/server/verified-origin";
 import type { PublishContentPeerView, PublishDestinationView } from "@jini-ai/core/contracts/site/cms-publish-content";
@@ -49,19 +50,18 @@ export interface DestinationDisconnectRouteDeps extends DestinationBaseDeps { di
 /** Authorizes, runs `run`, and maps the destination's typed errors; refusals and unknowns pass through. */
 async function guardedDestination<T>(
   { authorize, deps, run }: { authorize: Parameters<typeof authorizePublishContent>[0]["authorize"]; deps: DestinationBaseDeps; run: () => Promise<T> },
-  _optional: Record<string, never> = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): Promise<T> {
   try {
     await authorizePublishContent({ authorize, permission: "publish_content.apply", entityType: DESTINATION_ENTITY_TYPE });
     return await run();
   } catch (err) {
     const classes = deps.destinationErrors;
-    // Handshake messages are already written for a person.
     const mappings: readonly PublishErrorMapping[] = [
       { errorClass: classes.handshake, status: 502, code: "PUBLISH_TRUST_HANDSHAKE_FAILED" },
       { errorClass: classes.notSaved, status: 500, code: "PUBLISH_TRUST_NOT_SAVED" },
     ];
-    return rejectPublishError({ err, mappings });
+    return rejectPublishError({ err, mappings }, { reporter });
   }
 }
 
@@ -119,7 +119,7 @@ export const destinationReadRoute = defineJsonRoute<Record<string, never>, Publi
   method: "get",
   path: DESTINATION_BASE,
   parse: () => ok({ value: {} }),
-  handle: async ({ deps, authorize }) => ok({ value: await guardedDestination({ authorize, deps, run: () => readDestination({ deps }) }) }),
+  handle: async ({ deps, authorize }, { reporter } = {}) => ok({ value: await guardedDestination({ authorize, deps, run: () => readDestination({ deps }) }, { reporter }) }),
 });
 
 /** A blank or non-string `siteUrl` means "use the deploy-config candidate". Read after the auth
@@ -131,12 +131,12 @@ export const destinationConnectRoute = defineJsonRoute<{ siteUrl: string | null 
     const siteUrl = bodyRecord({ body: raw.body }).siteUrl;
     return ok({ value: { siteUrl: typeof siteUrl === "string" && siteUrl.trim() !== "" ? siteUrl : null } });
   },
-  handle: async ({ input, deps, authorize }) => ok({ value: await guardedDestination({ authorize, deps, run: () => connect({ siteUrl: input.siteUrl, deps }) }) }),
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => ok({ value: await guardedDestination({ authorize, deps, run: () => connect({ siteUrl: input.siteUrl, deps }) }, { reporter }) }),
 }, { successStatus: 201 });
 
 export const destinationDisconnectRoute = defineJsonRoute<Record<string, never>, PublishDestinationView, DestinationDisconnectRouteDeps, PublishRoutePrincipal>({
   method: "post",
   path: `${DESTINATION_BASE}/disconnect`,
   parse: () => ok({ value: {} }),
-  handle: async ({ deps, authorize }) => ok({ value: await guardedDestination({ authorize, deps, run: () => disconnect({ deps }) }) }),
+  handle: async ({ deps, authorize }, { reporter } = {}) => ok({ value: await guardedDestination({ authorize, deps, run: () => disconnect({ deps }) }, { reporter }) }),
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { peerCreateRoute, peerDeleteRoute, peerListRoute, peerUpdateRoute, type PublishPeerErrorClasses } from "../peers.js";
 import { PEER, raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./transport-helpers.js";
@@ -94,11 +94,15 @@ describe("publish-content peer route specs", () => {
   ])("maps the injected %s class to its exact flat body on every route", async (error, status, code) => {
     const { deps } = makeDeps(error);
     const { authorize } = recordingAuthorize();
-    const expected = { status, body: { error: error.message, code } };
-    expect(await refusalOf(() => peerListRoute.handle({ input: {}, deps, authorize }))).toEqual(expected);
-    expect(await refusalOf(() => peerCreateRoute.handle({ input: { body: {} }, deps, authorize }))).toEqual(expected);
-    expect(await refusalOf(() => peerUpdateRoute.handle({ input: { peerId: "p", fields: {} }, deps, authorize }))).toEqual(expected);
-    expect(await refusalOf(() => peerDeleteRoute.handle({ input: { peerId: "p" }, deps, authorize }))).toEqual(expected);
+    const copy = status === 503 ? "site key unset (SECRET_STORE_UNCONFIGURED, error ERR-0123-4567-89AB-CDEF)" : error.message;
+    const expected = { status, body: { error: copy, code } };
+    const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+    const optional = { reporter: { record } };
+    expect(await refusalOf(() => peerListRoute.handle({ input: {}, deps, authorize }, optional))).toEqual(expected);
+    expect(await refusalOf(() => peerCreateRoute.handle({ input: { body: {} }, deps, authorize }, optional))).toEqual(expected);
+    expect(await refusalOf(() => peerUpdateRoute.handle({ input: { peerId: "p", fields: {} }, deps, authorize }, optional))).toEqual(expected);
+    expect(await refusalOf(() => peerDeleteRoute.handle({ input: { peerId: "p" }, deps, authorize }, optional))).toEqual(expected);
+    expect(record).toHaveBeenCalledTimes(status === 503 ? 4 : 0);
   });
 
   it("rethrows an unmapped error unchanged (the host's redacted 500)", async () => {

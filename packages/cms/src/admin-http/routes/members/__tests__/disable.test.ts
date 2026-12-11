@@ -28,14 +28,14 @@ describe("memberDisableRoute", () => {
     expect(result).toEqual({ ok: true, value: { member: fakeMemberDto({ status: "disabled" }) } });
   });
 
-  for (const [error, status, message] of [
-    [new FakeMemberNotFoundError("member 'member-1' was not found"), 404, "This member could not be found. Refresh the member list. (error ERR-0000-0000-0000-0000)"],
-    [new FakeMemberValidationError("member cannot be disabled"), 400, "Check the member details and try again. (error ERR-0000-0000-0000-0000)"],
+  for (const [error, status] of [
+    [new FakeMemberNotFoundError("member 'member-1' was not found"), 404],
+    [new FakeMemberValidationError("member cannot be disabled"), 400],
   ] as const) {
     it(`maps ${error.constructor.name} to a code-less ${status}`, async () => {
       const { authorize } = recordingAuthorize();
       const disableMember: MemberDisableFn = async () => { throw error; };
-      expect(await refusalOf(() => memberDisableRoute.handle({ input, deps: deps(disableMember), context: PRINCIPAL, authorize }))).toEqual({ status, body: { error: message } });
+      expect(await refusalOf(() => memberDisableRoute.handle({ input, deps: deps(disableMember), context: PRINCIPAL, authorize }))).toEqual({ status, body: { error: error.message } });
     });
   }
 
@@ -59,7 +59,7 @@ describe("memberDisableRoute", () => {
     const { authorize } = recordingAuthorize();
     const disableMember: MemberDisableFn = async () => { throw new Error("odd"); };
     expect(await refusalOf(() => memberDisableRoute.handle({ input, deps: deps(disableMember, () => "validation"), context: PRINCIPAL, authorize }))).toEqual({
-      status: 400, body: { error: "Check the member details and try again. (error ERR-0000-0000-0000-0000)" },
+      status: 400, body: { error: "odd" },
     });
   });
 
