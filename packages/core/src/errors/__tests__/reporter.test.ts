@@ -11,7 +11,7 @@ import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
-import { createErrorReporter, describeActionFailureCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
+import { createErrorReporter, describeActionFailureCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, recordFailureOutcome, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
@@ -389,8 +389,23 @@ test('fixed failure copy keeps one incident reference when recording succeeds or
   expect(recordFailureCopy(required, { reporter: { record } })).toBe(`${fallback.message} (error ${ID})`);
   expect(record).toHaveBeenCalledExactlyOnceWith({ error, step: STEP, operation: OPERATION });
   const broken = vi.fn(() => { throw new Error(CANARIES[1]); });
-  expect(recordFailureCopy(required, { reporter: { record: broken } })).toBe(`${fallback.message} (error ${UNAVAILABLE_ERROR_ID})`);
+  expect(recordFailureCopy(required, { reporter: { record: broken } })).toBe(fallback.message);
   expect(broken).toHaveBeenCalledOnce();
+});
+
+test('failure copy never shows the all-zero id: no reporter, a throwing one or a placeholder id gives the plain message', () => {
+  const required = { error: new Error(CANARIES[0]), step: STEP, operation: OPERATION, message: fallback.message };
+  expect(recordFailureCopy(required)).toBe(fallback.message);
+  expect(recordFailureCopy(required, { reporter: { record: () => ({ errorId: UNAVAILABLE_ERROR_ID }) } })).toBe(fallback.message);
+  expect(recordFailureCopy(required)).not.toContain(UNAVAILABLE_ERROR_ID);
+});
+
+test('recordFailureOutcome records once and hands back the copy with the same reference, so a boundary need not record again', () => {
+  const required = { error: new Error(CANARIES[0]), step: STEP, operation: OPERATION, message: fallback.message };
+  const record = vi.fn(() => ({ errorId: ID }));
+  expect(recordFailureOutcome(required, { reporter: { record } })).toEqual({ copy: `${fallback.message} (error ${ID})`, reference: ID });
+  expect(record).toHaveBeenCalledOnce();
+  expect(recordFailureOutcome(required)).toEqual({ copy: fallback.message, reference: undefined });
 });
 
 test('action copy keeps the classified incident ID without an operation tracker', () => {
