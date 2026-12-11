@@ -171,7 +171,11 @@ export const NON_SECRET_TOKEN_RE = new RegExp(`^(?:${CORRELATION_ID}|delegated-t
 // the run per label: quadratic on `'api-key=x;'.repeat(n)`.
 // Bare URL key/token parameters already have owners; leave their empty values and categories
 // to those collectors instead of treating the following `&page=...` as a label's value.
-const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])(?:key)`;
+// Schema-validation phrasing names a field, not a credential: `Unrecognized key: "x"` must stay
+// readable so a model can see which field it sent wrongly. Only the bare `key` label is guarded;
+// `api_key`, `secret key` and `key: "sk-..."` keep their credential treatment.
+const SCHEMA_KEY_DIAGNOSTIC = 'Unrecognized|Unknown|Missing|Duplicate';
+const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])(?<!\\b(?:${SCHEMA_KEY_DIAGNOSTIC})\\s+["']?)(?:key)`;
 export const STRUCTURED_SECRET_FIELD_RE = new RegExp(`^(?:${RUNTIME_SECRET_LABELS})$`, 'i');
 export const MASK_AWARE_LABELED_SECRET_RE = new RegExp(
   `(?<![\\w-])(["']?)(${RUNTIME_SECRET_LABELS})\\1\\s*[:=]\\s*`
