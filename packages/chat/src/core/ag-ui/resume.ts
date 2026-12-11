@@ -180,10 +180,16 @@ function claimCardResume<State>(required: ClaimRequest<State> & { nowMs: () => n
     card: match.slot.entry.card, payload: match.answer.payload,
   });
   if (answer === undefined) return undefined;
-  const entry = required.table.take(match.slot);
+  return takeCardClaim({ table: required.table, slot: match.slot, runId: match.runId, answer });
+}
+
+function takeCardClaim<State>({ table, slot, runId, answer }: {
+  table: PauseTable<State>; slot: PauseSlot<CardResumeRecord<State>>; runId: string; answer: CardClaim<State>['answer'];
+}): CardClaim<State> | undefined {
+  const entry = table.take(slot);
   if (!entry) return undefined;
   const { boundCall } = entry;
-  return { entry: pauseEntry({ entry }), runId: match.runId, answer, ...(boundCall ? { boundCall } : {}) };
+  return { entry: pauseEntry({ entry }), runId, answer, ...(boundCall ? { boundCall } : {}) };
 }
 
 function pauseEntry<State>({ entry }: { entry: CardResumeRecord<State> }): AgUiResumeRecord<State> {
