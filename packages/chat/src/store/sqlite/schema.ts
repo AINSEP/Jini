@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS ai_chats (
   created_at    INTEGER NOT NULL,
   updated_at    INTEGER NOT NULL,
   expires_at    INTEGER,
-  pinned_at     INTEGER
+  pinned_at     INTEGER,
+  forked_from_json TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_chats_owner
@@ -83,6 +84,9 @@ CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_order
 CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_active
   ON ai_chat_messages(role, run_status, id) WHERE run_status IN ('queued', 'running');
 `;
+
+/** Add to the host's next numbered migration for databases created before continuation support. */
+export const CHAT_CONTINUATION_MIGRATION_SQL = 'ALTER TABLE ai_chats ADD COLUMN forked_from_json TEXT';
 
 /**
  * Creates the chat-history tables in the given database if they are absent.

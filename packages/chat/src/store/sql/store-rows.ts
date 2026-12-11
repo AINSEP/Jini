@@ -8,7 +8,7 @@ import { sql } from 'kysely';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import type { OnConflictBuilder } from 'kysely';
 import type { ChatMessage } from '../../core/messages.js';
-import type { ChatConversation, ChatTitleSource } from '../ports.js';
+import type { ChatContinuationContext, ChatConversation, ChatForkLink, ChatTitleSource } from '../ports.js';
 import { ChatStoreError } from '../errors.js';
 import type { ChatDatabase } from './tables.js';
 
@@ -39,6 +39,7 @@ export interface ConversationRow {
   updated_at: number;
   expires_at: number | null;
   pinned_at: number | null;
+  forked_from_json: string | null;
   message_count: number | string | bigint | null;
 }
 
@@ -68,7 +69,32 @@ export function toConversation(row: ConversationRow): ChatConversation {
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
     ...(row.expires_at === null ? {} : { expiresAt: Number(row.expires_at) }),
+    ...decodeFork(row.forked_from_json),
   };
+}
+
+interface StoredFork {
+  version: 1;
+  link: ChatForkLink;
+  context?: ChatContinuationContext;
+}
+
+/** A bad or newer envelope cannot grant access to a prior transcript. */
+function decodeFork(value: string | null): Pick<ChatConversation, 'forkedFrom' | 'continuationContext'> {
+  const fork = parseJsonOrUndef({ s: value }) as StoredFork | undefined;
+  const link = fork?.link;
+  if (fork?.version !== 1 || typeof link?.sessionId !== 'string' || typeof link.messageId !== 'string' || !Number.isSafeInteger(link.at)) return {};
+  const context = fork.context;
+  return { forkedFrom: link, ...(validContext(context) ? { continuationContext: context } : {}) };
+}
+
+function validContext(context: ChatContinuationContext | undefined): context is ChatContinuationContext {
+  return typeof context?.note === 'string' && (context.sourceTitle === null || typeof context.sourceTitle === 'string');
+}
+
+export function encodeFork({ forkedFrom, continuationContext }: Pick<ChatConversation, 'forkedFrom' | 'continuationContext'>): string | null {
+  if (!forkedFrom) return null;
+  return JSON.stringify({ version: 1, link: forkedFrom, context: continuationContext });
 }
 
 /** Serialize an optional JSON column: an absent or empty value is stored as SQL NULL. */

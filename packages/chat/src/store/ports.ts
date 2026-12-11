@@ -17,6 +17,18 @@ export interface ChatOwnerScope {
   readonly ownerId: string;
 }
 
+export interface ChatForkLink {
+  readonly sessionId: string;
+  readonly messageId: string;
+  /** Epoch milliseconds at which the continuation was created. */
+  readonly at: number;
+}
+
+export interface ChatContinuationContext {
+  readonly sourceTitle: string | null;
+  readonly note: string;
+}
+
 export interface ChatConversation {
   readonly id: string;
   readonly title: string | null;
@@ -29,6 +41,8 @@ export interface ChatConversation {
   /** Epoch milliseconds; absence means retained until explicitly deleted. */
   readonly expiresAt?: number;
   readonly pinned?: boolean;
+  readonly forkedFrom?: ChatForkLink;
+  readonly continuationContext?: ChatContinuationContext;
 }
 
 export interface CreateChatConversationInput {
@@ -36,6 +50,9 @@ export interface CreateChatConversationInput {
   readonly title?: string | null;
   readonly titleSource?: ChatTitleSource;
   readonly expiresAt?: number;
+  /** A continuation's origin and context are written with the new conversation. */
+  readonly forkedFrom?: ChatForkLink;
+  readonly continuationContext?: ChatContinuationContext;
 }
 
 /** Versioned opaque continuation, not an offset or a driver cursor object. */

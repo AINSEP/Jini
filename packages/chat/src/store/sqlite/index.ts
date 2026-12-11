@@ -31,7 +31,7 @@ export function createSqliteChatMaintenance<DB extends ChatDatabase>(required: {
 }
 
 import { sqliteKernel, type SqliteConnectionSource } from '@jini-ai/db/kernel/sqlite';
-export { CHAT_HISTORY_DDL, ensureChatHistoryTables } from './schema.js';
+export { CHAT_CONTINUATION_MIGRATION_SQL, CHAT_HISTORY_DDL, ensureChatHistoryTables } from './schema.js';
 
 /** Compatibility wrapper over db's memoized kernel; joins the exact raw-handle kernel context.
  * @example createChatHistoryStore({ db, scope, clock: { nowMs: () => 42 } })

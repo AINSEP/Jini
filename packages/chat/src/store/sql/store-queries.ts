@@ -52,6 +52,7 @@ function ownedConversations({ ctx, db }: { ctx: SqlStoreContext; db: Kysely<Chat
       CONVERSATION_UPDATED_AT,
       "c.expires_at",
       "c.pinned_at",
+      "c.forked_from_json",
       eb
         .selectFrom("ai_chat_messages as m")
         .select(sql<number>`coalesce(sum(1 + case when m.role = 'assistant' then ${MID_RUN_COUNT} else 0 end), 0)`.as("n"))

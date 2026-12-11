@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS ai_chats (
   created_at    BIGINT NOT NULL,
   updated_at    BIGINT NOT NULL,
   expires_at    BIGINT,
-  pinned_at     BIGINT
+  pinned_at     BIGINT,
+  forked_from_json TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_chats_owner

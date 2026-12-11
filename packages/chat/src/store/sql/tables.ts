@@ -11,6 +11,7 @@ export type AiChatsTable = {
   updated_at: number;
   expires_at: number | null;
   pinned_at: Generated<number | null>;
+  forked_from_json: Generated<string | null>;
 };
 
 export type AiChatMessagesTable = {

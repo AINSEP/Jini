@@ -72,6 +72,22 @@ export function chatParityContract({ name, makeFixture }: { name: string; makeFi
     );
   });
 
+  test('fork origin and context survive projections and conversation updates', async () => {
+    const { alice, bob } = stores();
+    const forkedFrom = { sessionId: 'parent', messageId: 'anchor', at: T0 };
+    const continuationContext = { sourceTitle: 'Parent', note: 'Continue the discussion from Parent.' };
+    const created = await alice.create({ id: 'child', forkedFrom, continuationContext });
+    assert.deepEqual(created, {
+      id: 'child', title: null, titleSource: 'fallback', messageCount: 0,
+      createdAt: T0, updatedAt: T0, forkedFrom, continuationContext,
+    });
+    const updated = await alice.updateConversation({ id: 'child', title: 'Renamed', pinned: true });
+    assert.deepEqual(updated, { ...created, title: 'Renamed', titleSource: 'manual', pinned: true, updatedAt: T0 + 1 });
+    assert.deepEqual(await alice.list(), [updated]);
+    assert.deepEqual(await alice.pageConversations({}), { items: [updated] });
+    assert.equal(await bob.get({ id: 'child' }), null);
+  });
+
   test("messages round-trip every stored field, in position order", async () => {
     const { alice } = stores();
     await alice.create({ id: "c1" });

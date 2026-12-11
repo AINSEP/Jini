@@ -8,7 +8,7 @@ import { withFolderReceipt } from '../../core/accepted-input.js';
 import type { ChatMessage } from '../../core/messages.js';
 import type { ChatConversation, ChatTitleSource, CreateChatConversationInput } from '../ports.js';
 import { ChatStoreError } from '../errors.js';
-import { chatSlotLockKey, conversationLockKey, encodeMessageRow, updateOwnedMessageConflict } from './store-rows.js';
+import { chatSlotLockKey, conversationLockKey, encodeFork, encodeMessageRow, updateOwnedMessageConflict } from './store-rows.js';
 import { getConversation, messageById, type SqlStoreContext } from './store-queries.js';
 
 /** Insert one conversation for this scope; a duplicate ID is a `conflict`, any other failure propagates. */
@@ -29,6 +29,7 @@ export async function createConversation({ ctx, input }: { ctx: SqlStoreContext;
         created_at: ts,
         updated_at: ts,
         expires_at: input.expiresAt ?? null,
+        forked_from_json: encodeFork(input),
       })
       .execute()
   );

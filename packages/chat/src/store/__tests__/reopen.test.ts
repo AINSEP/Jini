@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { createChatHistoryStore, ensureChatHistoryTables, createSqliteChatStore } from '../sqlite/index.js';
+import { CHAT_CONTINUATION_MIGRATION_SQL, CHAT_HISTORY_DDL, createChatHistoryStore, ensureChatHistoryTables, createSqliteChatStore } from '../sqlite/index.js';
 import type { ChatDatabase } from '../sql/tables.js';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 
@@ -28,4 +28,22 @@ it('reopening existing rows leaves schema, values and host ledger untouched',asy
   expect(await store.pageMessages({conversationId:'c'})).toEqual({items:[{id:'m',role:'assistant',content:'old text',createdAt:1790000000001}]});
   expect((await store.get({ id: 'c' }))?.title).toBe('retained');expect(snapshot()).toEqual(before);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+it('migrates a pre-continuation schema without rewriting existing chat rows', async () => {
+  const db = new Database(':memory:');
+  try {
+    db.exec(CHAT_HISTORY_DDL.replace(',\n  forked_from_json TEXT', ''));
+    db.exec("INSERT INTO ai_chats (id, scope_id, owner_kind, owner_id, title, created_at, updated_at) VALUES ('old', 'ws', 'user', 'alice', 'Legacy', 10, 11)");
+    db.exec(CHAT_CONTINUATION_MIGRATION_SQL);
+    const store = createChatHistoryStore({ db, scope, clock: { nowMs: () => 20 } });
+    expect(await store.get({ id: 'old' })).toEqual({
+      id: 'old', title: 'Legacy', titleSource: 'fallback', messageCount: 0, createdAt: 10, updatedAt: 11,
+    });
+    const forkedFrom = { sessionId: 'old', messageId: 'anchor', at: 20 };
+    await store.create({ id: 'child', forkedFrom });
+    expect((await store.get({ id: 'child' }))?.forkedFrom).toEqual(forkedFrom);
+  } finally {
+    db.close();
+  }
 });
