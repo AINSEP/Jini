@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import type { IdentityRepos, PrincipalRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
@@ -91,34 +91,17 @@ export function hostRung(
   return required.code === undefined ? { matches: required.matches, status: required.status } : { matches: required.matches, status: required.status, code: required.code };
 }
 
-const ACCESS_ERROR_COPY: ReadonlyMap<string, string> = new Map([
-  ["FORBIDDEN", "You do not have permission to make this access change."],
-  ["GRANT_EXCEEDS_ISSUER", "Remove permissions that your own account cannot grant."],
-  ["VALIDATION_ERROR", "Check the account or permission settings and try again."],
-  ["RESOURCE_NOT_FOUND", "This account or access record could not be found. Refresh the list."],
-  ["OWNER_REQUIRED", "An owner must make this account change."],
-  ["RESOURCE_CONFLICT", "This account or access record conflicts with an existing one. Check the existing records."],
-  ["USER_IN_TRASH", "Restore the account from Trash before making this change."],
-  ["SELF_DELETE", "You cannot make this change to your own account here."],
-  ["NOT_SUPPORTED", "Account removal is unavailable on this server."],
-  ["PERMISSION_UNKNOWN", "Choose a permission registered on this site."],
-  ["VERSION_CONFLICT", "This record changed. Refresh it before trying again."],
-]);
-
 /**
- * Refuses with the first matching rung's status and fixed incident copy; anything unmapped is
+ * Refuses with the first matching rung's status and the error's own message; anything unmapped is
  * rethrown unchanged — including a refusal the route already threw — so the host's error port
  * answers it (an unexpected failure as the redacted 500).
  * @complexity O(n) in the rung list length, a small fixed list per route.
  */
-export function rejectUserError({ err, rungs }: { err: unknown; rungs: readonly UserErrorRung[] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
+export function rejectUserError({ err, rungs }: { err: unknown; rungs: readonly UserErrorRung[] }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const rung = rungs.find((candidate) => candidate.matches({ err }));
   if (!rung) throw err;
   const code = typeof rung.code === "function" ? rung.code({ err }) : rung.code;
-  const key = code ?? (rung.status === 404 ? "RESOURCE_NOT_FOUND" : "");
-  const message = ACCESS_ERROR_COPY.get(key) ?? "Could not update access. Check the current records before trying again.";
-  const copy = recordFailureCopy({ error: err, message, operation: "admin.access", step: "Change account access" }, { reporter });
-  const body: { error: string; code?: string; details?: unknown } = { error: copy };
+  const body: { error: string; code?: string; details?: unknown } = { error: err instanceof Error ? err.message : String(err) };
   if (code !== undefined) body.code = code;
   if (rung.details) body.details = rung.details({ err });
   throw new RouteRefusalError({ status: rung.status, body });
