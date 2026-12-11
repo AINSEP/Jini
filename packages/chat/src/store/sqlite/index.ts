@@ -20,13 +20,13 @@ export function createSqliteChatStore<DB extends ChatDatabase>(
   required: { kernel: StorageKernel<Kysely<DB>, DB>; scope: ChatOwnerScope; clock: Clock },
   optional: UserTextRedactionOptions = {},
 ): ChatStore {
-  validateKernel({ kernel: required.kernel, transports: ['better-sqlite3'], dialect: 'sqlite' });
+  validateKernel({ kernel: required.kernel, transports: ['better-sqlite3', 'node-sqlite'], dialect: 'sqlite' });
   return createSqlChatStore(required, optional);
 }
 
 /** Privileged bounded expiry maintenance; never hand this collaborator to request handlers. */
 export function createSqliteChatMaintenance<DB extends ChatDatabase>(required: { kernel: StorageKernel<Kysely<DB>, DB> }): ChatHistoryMaintenance {
-  validateKernel({ kernel: required.kernel, transports: ['better-sqlite3'], dialect: 'sqlite' });
+  validateKernel({ kernel: required.kernel, transports: ['better-sqlite3', 'node-sqlite'], dialect: 'sqlite' });
   return createSqlChatMaintenance(required);
 }
 

@@ -18,7 +18,7 @@ export function createChatMaintenanceForKernel<DB extends ChatDatabase>(
   { kernel }: { kernel: StorageKernel<Kysely<DB>, DB> },
   _optional = {},
 ): ChatHistoryMaintenance {
-  if (kernel.transport === 'better-sqlite3') return createSqliteChatMaintenance({ kernel });
+  if (kernel.transport === 'better-sqlite3' || kernel.transport === 'node-sqlite') return createSqliteChatMaintenance({ kernel });
   if (kernel.transport === 'pglite' || kernel.transport === 'pglite-socket') return createPgliteChatMaintenance({ kernel });
   return createPostgresChatMaintenance({ kernel });
 }

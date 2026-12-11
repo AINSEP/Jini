@@ -190,6 +190,6 @@ import type { Kysely } from 'kysely';
 export type { AgentSessionDatabase } from './repo.js';
 /** Simple session-id mapping over a borrowed, migrated kernel; the host supplies the core Clock. */
 export function createSqliteAgentSessionStore<DB extends AgentSessionDatabase>(input:{kernel:StorageKernel<Kysely<DB>, DB>;clock:Clock},_optional={}):AgentSessionStore {
- validateSessionKernel({ kernel: input.kernel, dialect: 'sqlite', transports: ['better-sqlite3'] });
+ validateSessionKernel({ kernel: input.kernel, dialect: 'sqlite', transports: ['better-sqlite3', 'node-sqlite'] });
  return createSqlAgentSessionStore({ kernel: input.kernel, clock: input.clock });
 }

@@ -88,7 +88,7 @@
   "types": "./dist/kernel/index.d.ts",
   "symbols": {
    "ColumnAffinity": "type:1930dcf2e0",
-   "DbTransport": "type:4bfd0ff4ed",
+   "DbTransport": "type:85fa0f79af",
    "IdleTurnRefusal": "type:b21fd0bc65",
    "IdleTurnResult": "type:5cdd874e5d",
    "IndexInfo": "interface:ed78cd8a43",

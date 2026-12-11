@@ -20,7 +20,8 @@ export function createAgentSessionStoreForKernel<DB extends AgentSessionDatabase
 ): AgentSessionStore {
   switch (kernel.transport) {
     case 'better-sqlite3':
-      validateSessionKernel({ kernel, dialect: 'sqlite', transports: ['better-sqlite3'] }); break;
+    case 'node-sqlite':
+      validateSessionKernel({ kernel, dialect: 'sqlite', transports: ['better-sqlite3', 'node-sqlite'] }); break;
     case 'pglite':
     case 'pglite-socket':
       validateSessionKernel({ kernel, dialect: 'postgres', transports: ['pglite', 'pglite-socket'] }); break;

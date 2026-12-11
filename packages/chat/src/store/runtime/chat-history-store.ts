@@ -71,7 +71,7 @@ export function createChatHistoryStore<DB extends ChatDatabase>(
 }
 
 function storeFactory(transport: ChatKernel<ChatDatabase>["transport"]) {
-  if (transport === "better-sqlite3") return createSqliteChatStore;
+  if (transport === "better-sqlite3" || transport === "node-sqlite") return createSqliteChatStore;
   if (transport === "pglite" || transport === "pglite-socket") return createPgliteChatStore;
   return createPostgresChatStore;
 }

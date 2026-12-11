@@ -13,7 +13,7 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
  */
 
 /** The connections this package's drivers open (core's `StorageTransport` is open-ended). */
-export type DbTransport = "better-sqlite3" | "pglite" | "node-postgres" | "pglite-socket";
+export type DbTransport = "better-sqlite3" | "pglite" | "node-postgres" | "pglite-socket" | "node-sqlite";
 
 export interface KyselyKernel<DB> extends StorageKernel<Kysely<DB>, DB> {
   readonly transport: DbTransport;
