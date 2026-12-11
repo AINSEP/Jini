@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
 import type { OwnerPasskeyDeps } from '../../server/mfa/passkey-ports.js';
 
@@ -38,17 +38,12 @@ export function answerOwnerPasskeyFailure({ error, json, incident, operation, in
   incident: (error: unknown, options: { operation: string; code: string; message: string; failure: { step: string; action: string } }) => void;
   operation: string;
   incidentOptions: { operation: string; code: string; message: string; failure: { step: string; action: string } };
-}, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): void {
+}, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): void {
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   if (!expected) {
     incident(error, incidentOptions);
     return;
   }
-  const status = error instanceof OwnerRequiredError ? 403 : 400;
-  const message = recordFailureCopy({
-    error, step: incidentOptions.failure.step, operation,
-    message: status === 403 ? "Sign in as the site owner to manage passkeys." : "The passkey request could not be verified. Start the passkey action again.",
-  }, { reporter });
-  json({ error: message, code: "PASSKEY_REFUSED", details: { operation } }, status);
+  json({ error: error.message, code: "PASSKEY_REFUSED", details: { operation } }, error instanceof OwnerRequiredError ? 403 : 400);
 }
 
