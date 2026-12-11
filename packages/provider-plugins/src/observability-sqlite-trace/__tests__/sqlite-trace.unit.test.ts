@@ -11,7 +11,7 @@ import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createFixedClock, createRecordingLogger, createSequenceIds } from '@jini-ai/core/errors/testing';
 import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
-import { openMemoryTraceDatabase } from './memory-database.js';
+import { openTestTraceDatabase } from './trace-database.js';
 
 interface Recorded { readonly sql: string; readonly params: readonly SqlValue[] }
 
@@ -189,7 +189,7 @@ describe('sqlite trace plugin', () => {
 });
 
 async function expectLinkedReporterIncident(wire: (sqlitePort: ObservabilityPort) => ObservabilityPort) {
-  using memory = openMemoryTraceDatabase();
+  using memory = openTestTraceDatabase();
   const { db } = memory;
   const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags });
   const sqlitePort = createSqliteTraceObservabilityPort({ store });

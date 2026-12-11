@@ -106,6 +106,59 @@ Five tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, each carrying `ap
 `scenario` and `commit`. AI trace events fill the first three and the run half of `runs`;
 observability signals fill `spans`, `errors` and correlation columns.
 
+## Reading a failing run back (5 Whys)
+
+Copy the `ERR-…` ID from the failure and use it to find the first failing event
+and the work that led to it. The shipped script opens the trace file read-only
+with Node 24's built-in SQLite driver and follows linked resume segments.
+
+```sh
+plugin_dir='node_modules/@jini-ai/provider-plugins/plugins/observability-sqlite-trace/<version>'
+node "$plugin_dir/trace-run.mjs" trace.sqlite --incident ERR-0123-4567-89AB-CDEF
+node "$plugin_dir/trace-run.mjs" trace.sqlite --run run-id
+node "$plugin_dir/trace-run.mjs" trace.sqlite --trace trace-id --json
+```
+
+Replace `<version>` with the installed package version. The default output has one
+line per event with its UTC time, kind, name or operation, duration when available,
+and error marker. Incident lines include the incident ID and message. Add `--json`
+to any lookup to get the raw timeline with `traces`, `run`, and `events`.
+
+The same reader accepts the `query` method of a `SqliteTraceDatabase` adapter.
+Pass one of `{ incidentId }`, `{ runId }`, or `{ traceId }`. The second argument can
+narrow the lookup by any of `app`, `scenario`, or `commit`. It can disambiguate IDs
+reused across tag sets.
+
+```ts
+import { readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+
+const timeline = await readTraceTimeline({ db, by: { incidentId } }, { app: 'jini', scenario: 'dev', commit });
+```
+
+Events carry their original row fields. A span's stored kind is `span_kind` so
+`kind` can identify the event as a span. Equal timestamps sort by turn, tool call,
+span, then error, and by ID within each kind. Unknown IDs give an empty timeline
+with a message. An incident recorded outside a traced run gives its error row and
+a message.
+
+For a single trace in the `sqlite3` shell, replace `TRACE_ID` in this query.
+`time_ms` is the stored Unix timestamp in milliseconds.
+
+```sql
+WITH events(trace_id, time_ms, kind_order, kind, id, name) AS (
+  SELECT trace_id, started_at, 0, 'turn', turn_id, model FROM turns
+  UNION ALL
+  SELECT trace_id, started_at, 1, 'tool_call', tool_call_id, name FROM tool_calls
+  UNION ALL
+  SELECT trace_id, started_at, 2, 'span', span_id, name FROM spans
+  UNION ALL
+  SELECT trace_id, occurred_at, 3, 'error', error_id, operation FROM errors
+)
+SELECT time_ms, kind, id, name
+FROM events WHERE trace_id = 'TRACE_ID'
+ORDER BY time_ms IS NULL, time_ms, kind_order, id;
+```
+
 ## Packaging
 
 The provider distribution builds the plugin and generates the artifact integrity digests.
