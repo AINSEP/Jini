@@ -35,6 +35,14 @@ export {
   type NavigationTools,
   type PageContext,
 } from './navigation-tools.js';
+export {
+  createRouteNavigationTools, DEFAULT_RUN_NAVIGATION_LIMIT, ROUTE_NAVIGATION_CAPABILITY,
+  type AgentRouteOpenResult, type AgentRouteRefusalCode, type RouteNavigationTools,
+} from './route-navigation-tools.js';
+export type {
+  AgentRouteAccess, AgentRouteEntry, AgentRouteExecutionOptions, AgentRouteLanding,
+  AgentRouteRefusalReason, AgentRouteTablePort,
+} from '@jini-ai/core/contracts/site/agentic';
 export { appendNavigationTurnGuidance, NAVIGATION_TURN_GUIDANCE } from './navigation-guidance.js';
 export {
   assertNavParity, createRouteLogRecorder, endsOn, noNavigation,
