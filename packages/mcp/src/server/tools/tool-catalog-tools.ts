@@ -111,7 +111,9 @@ function explainsSearchHit({ hit, terms }: { hit: ToolCatalogHit; terms: readonl
 function searchResult({ query, hits, previews }: { query: string; hits: readonly ToolCatalogHit[]; previews: readonly ToolCatalogHit[] }): readonly ToolCatalogHit[] | CallToolResult {
   const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   // Truncation is presentation only: a weak hit may still match text beyond its preview.
-  if (hits.some(hit => explainsSearchHit({ hit, terms }))) return previews;
+  // Previews preserve hit order. If any hit explains the query, return only the previews for those hits.
+  const matchingPreviews = previews.filter((_, index) => explainsSearchHit({ hit: hits[index]!, terms }));
+  if (matchingPreviews.length > 0) return matchingPreviews;
   const guidance = { matched: false, nearest: previews.slice(0, 3).map(({ id }) => ({ id })), hint: NO_MATCH_HINT };
   // Keep the legacy hits array as the first content block. The extra text also reaches clients
   // that only show the model MCP content, while structuredContent gives hosts a typed signal.

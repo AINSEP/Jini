@@ -79,6 +79,47 @@ describe('search_tools no-match guidance', () => {
   const weak = ['a', 'b', 'c', 'd'].map((id, index) => ({
     id, description: 'List pages.', source: 'catalog', score: (4 - index) * 0.0000005,
   }));
+  const strong = { id: 'billing.list', description: 'List customer invoices.', source: 'catalog', score: 2 };
+
+  it.each(['daemon', 'host'])('drops weak tail hits when a strong match exists in %s mode', async mode => {
+    const hits = [
+      strong,
+      { id: 'pages.list', description: 'List published pages.', source: 'catalog', score: 0.0000005 },
+      { id: 'customers.list', description: 'List customer accounts.', source: 'catalog', score: 0.0000005 },
+    ];
+    if (mode === 'daemon') getDaemonJson.mockResolvedValueOnce({ hits });
+    const [boundSearch] = createToolCatalogTools({ search: () => hits, describe: () => undefined }, {
+      executeInstruction: () => 'Use host_execute',
+    });
+    const tool = mode === 'host' ? boundSearch : searchToolsTool;
+    await expect(tool.handler({ args: { query: 'List customer invoices' }, ctx }))
+      .resolves.toEqual([{ ...strong, inputSignature: fallbackSignature }]);
+  });
+
+  it('keeps a weak complete lexical match alongside the strong hit in rank order', async () => {
+    const summary = 'List billing records.';
+    const lexical = {
+      id: 'invoices.list',
+      description: summary + ' ' + 'Available for every billing account. '.repeat(10) + 'Filter by customer.',
+      source: 'catalog',
+      score: 0.0000005,
+    };
+    getDaemonJson.mockResolvedValueOnce({ hits: [strong, lexical] });
+    await expect(searchToolsTool.handler({ args: { query: 'List customer invoices' }, ctx })).resolves.toEqual([
+      { ...strong, inputSignature: fallbackSignature },
+      { ...lexical, description: summary, inputSignature: fallbackSignature },
+    ]);
+  });
+
+  it('keeps all unscored hits in rank order', async () => {
+    const hits = [
+      { id: 'pages.list', description: 'List published pages.', source: 'catalog' },
+      { id: 'customers.list', description: 'List customer accounts.', source: 'catalog' },
+    ];
+    getDaemonJson.mockResolvedValueOnce({ hits });
+    await expect(searchToolsTool.handler({ args: { query: 'List customer invoices' }, ctx }))
+      .resolves.toEqual(hits.map(hit => ({ ...hit, inputSignature: fallbackSignature })));
+  });
 
   it.each(['daemon', 'host'])('returns three ranked alternatives and a stop hint without replacing %s hits', async mode => {
     getDaemonJson.mockResolvedValueOnce({ hits: weak });
