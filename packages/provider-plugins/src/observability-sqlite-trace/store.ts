@@ -1,0 +1,102 @@
+/**
+ * @file The trace file: schema, `PRAGMA user_version` migrations, one serialized write queue and
+ * the row mappers both ports share. The plugin owns this file; it is never the application database.
+ */
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { appendSerialTask } from '@jini-ai/core/primitives';
+import type { AiContentCapture, AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
+import type { OpenSqliteTraceDatabase, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
+import { aiTraceStatement } from './ai-trace-rows.js';
+import { errorStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
+import { migrate } from './schema.js';
+import type { Statement } from './statements.js';
+
+export interface SqliteTraceStore {
+  readonly capture: AiContentCapture;
+  readonly tags: SqliteTraceTags;
+  recordAiTrace(required: { readonly event: AiTraceEvent }): void;
+  recordSpan(required: SpanStart): void;
+  finishSpan(required: SpanEnd): void;
+  recordError(required: TraceErrorRecord): void;
+  flush(required: Record<string, never>): Promise<void>;
+  close(required: Record<string, never>): Promise<void>;
+}
+
+interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string }
+type FailureReporter = (required: { readonly error: unknown }) => void;
+
+// A synchronous driver can wait for locks while another connection's migration awaits a microtask.
+let pendingMigrations = Promise.resolve();
+
+function closeDatabase({ db, report }: { db: SqliteTraceDatabase; report: FailureReporter }): Promise<void> {
+  return orFallback({ work: () => db.close({}), fallback: undefined, step: 'sqlite-trace.close' }, { observe: report });
+}
+
+async function openDatabase({ options, report }: { options: DatabaseOptions; report: FailureReporter }): Promise<SqliteTraceDatabase> {
+  const db = await options.open({ path: options.path });
+  try {
+    await migrate({ db });
+    return db;
+  } catch (error) {
+    await closeDatabase({ db, report });
+    throw error;
+  }
+}
+
+function scheduleOpen({ options, report }: { options: DatabaseOptions; report: FailureReporter }): Promise<SqliteTraceDatabase> {
+  const next = pendingMigrations.then(() => openDatabase({ options, report }));
+  pendingMigrations = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+function createWriteQueue({ options, report }: { options: DatabaseOptions; report: FailureReporter }) {
+  let db: SqliteTraceDatabase | undefined;
+  let tail = Promise.resolve();
+  let closing: Promise<void> | undefined;
+  return {
+    write({ create }: { create: () => Statement }): void {
+      if (closing) return;
+      tail = appendSerialTask({ previous: tail, onError: error => report({ error }), task: async () => {
+        const statement = create();
+        db ??= await scheduleOpen({ options, report });
+        await db.run(statement);
+      } });
+    },
+    flush(_required: Record<string, never>): Promise<void> {
+      return tail;
+    },
+    close(_required: Record<string, never>): Promise<void> {
+      closing ??= tail.then(async () => {
+        if (db) await closeDatabase({ db, report });
+        db = undefined;
+      });
+      return closing;
+    },
+  };
+}
+
+/** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
+ * through `onFailure` and never rejects into a run.
+ */
+export function createSqliteTraceStore(required: DatabaseOptions & {
+  tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
+}, optional: { onFailure?: FailureReporter } = {}): SqliteTraceStore {
+  const capture = required.capture ?? 'full';
+  const secrets = [...(required.exactSecrets ?? [])];
+  const settings = { tags: { ...required.tags }, capture, secrets };
+  // Diagnostics cannot fail the run.
+  const report: FailureReporter = ({ error }) => { orFallbackSync({
+    work: () => optional.onFailure?.({ error }), fallback: undefined, step: 'sqlite-trace.onFailure',
+  }); };
+  const queue = createWriteQueue({ options: required, report });
+  return {
+    capture,
+    tags: settings.tags,
+    recordAiTrace: ({ event }) => queue.write({ create: () => aiTraceStatement({ event, settings }) }),
+    recordSpan: input => queue.write({ create: () => spanStartStatement({ input, settings }) }),
+    finishSpan: input => queue.write({ create: () => spanEndStatement({ input, settings }) }),
+    recordError: input => queue.write({ create: () => errorStatement({ input, settings }) }),
+    flush: queue.flush,
+    close: queue.close,
+  };
+}

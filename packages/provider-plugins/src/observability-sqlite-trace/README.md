@@ -1,0 +1,84 @@
+# @jini-ai/provider-plugins/observability-sqlite-trace
+
+Development and test tracing into a **separate** SQLite file: the AI trace sink
+(`ai_trace/sqlite-trace`) and the observability port (`observability/sqlite-trace`).
+Full capture by default. Captured content and observability text pass through
+`@jini-ai/core` redaction for known secret formats and the host's exact secrets.
+
+Never point `path` at the application database. The plugin opens its own file on first
+write, runs `PRAGMA user_version` migrations, and closes it once on dispose.
+
+Resolve `@jini-ai/provider-plugins/package.json` with Node's package resolver.
+Discover `plugins/observability-sqlite-trace/<package-version>/jini.plugin.json` beneath that root,
+then use the existing preview/install/enable/configure flow and provider artifact loader.
+Installing the npm package does not activate the plugin.
+
+## Wiring
+
+Pass the driver as a SQLite trace provider option when initializing each selected contract:
+
+```ts
+const input = { path: tracePath, app: 'jini', scenario: 'dev', commit };
+const factoryOptions = { open, exactSecrets, onFailure: reportTraceFailure };
+
+const aiTrace = await providerHost.initialize({ contract: 'ai_trace', id: 'sqlite-trace', input }, { factoryOptions });
+const observability = await providerHost.initialize({ contract: 'observability', id: 'sqlite-trace', input }, { factoryOptions });
+```
+
+`open({ path })` returns `{ exec, run, query, transaction, close }` (see `contract.ts`).
+The port supports async implementations and `?` positional binding. Each initialized
+provider owns and closes its connection. Both connections can use the same trace file.
+
+### Adapter for the server host's better-sqlite3 driver
+
+```ts
+import Database from 'better-sqlite3';
+
+type Binding = string | number | bigint | null | Uint8Array;
+type Statement = { sql: string; params?: readonly Binding[] };
+
+const open = ({ path }: { path: string }) => {
+  const db = new Database(path);
+  return {
+    exec: ({ sql }: { sql: string }) => { db.exec(sql); },
+    run: ({ sql, params = [] }: Statement) => Number(db.prepare(sql).run(...params).changes),
+    query: ({ sql, params = [] }: Statement) =>
+      db.prepare<Binding[], Record<string, unknown>>(sql).all(...params),
+    transaction: async <T>({ work }: { work: () => T | Promise<T> }) => {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const value = await work();
+        db.exec('COMMIT');
+        return value;
+      } catch (error) {
+        if (db.inTransaction) {
+          try { db.exec('ROLLBACK'); }
+          catch (rollbackError) { throw new AggregateError([error, rollbackError], 'Could not roll back trace migration'); }
+        }
+        throw error;
+      }
+    },
+    close: () => { if (db.open) db.close(); },
+  };
+};
+```
+
+The adapter uses explicit BEGIN and COMMIT because better-sqlite3's own
+`transaction()` rejects an async body. The store serializes writes for each
+connection and serializes migrations across the plugin's connections.
+
+## Settings
+
+- `path` (required) — the trace file.
+- `app`, `scenario`, `commit` — tag columns on every row (defaults `jini`, `default`, `unknown`).
+- `capture` (AI trace only) — `off`, `metadata` or `full` (default `full`).
+
+## Schema
+
+Five tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, each carrying `app`,
+`scenario` and `commit`. AI trace events fill the first three and the run half of `runs`;
+observability signals fill `spans`, `errors` and correlation columns.
+
+## Packaging
+
+The provider distribution builds the plugin and generates the artifact integrity digests.

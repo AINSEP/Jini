@@ -1,0 +1,89 @@
+import type {
+  AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceModelTurn,
+  AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
+} from '@jini-ai/core/contracts/ai-trace';
+import type { SqliteTraceTags } from './contract.js';
+import { mask } from './redaction.js';
+import { RUN_KEY, TOOL_KEY, TURN_KEY, upsert, type Statement } from './statements.js';
+
+export interface AiTraceRowSettings {
+  tags: SqliteTraceTags;
+  secrets: readonly string[];
+  capture: AiContentCapture;
+}
+
+function captured({ value, settings }: { value: AiCapturedText | null; settings: AiTraceRowSettings }): { chars: number | null; text: string | null } {
+  if (value === null || settings.capture === 'off') return { chars: null, text: null };
+  const text = settings.capture === 'full' && value.text !== undefined ? mask({ text: value.text, secrets: settings.secrets }) : null;
+  return { chars: value.chars, text };
+}
+
+function errorText({ message, label, settings }: { message: string | null; label: string; settings: AiTraceRowSettings }): string | null {
+  if (message === null) return null;
+  return settings.capture === 'full' ? mask({ text: message, secrets: settings.secrets }) : label;
+}
+
+function runStart({ event, settings }: { event: AiTraceRunStarted; settings: AiTraceRowSettings }): Statement {
+  const input = captured({ value: event.input, settings });
+  return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
+    ...settings.tags, trace_id: event.traceId, run_id: event.runId, agent_id: event.agentId,
+    provider: event.provider, model: event.model, session_id: event.sessionId,
+    started_at: event.at, input_chars: input.chars, input_text: input.text,
+    tags: JSON.stringify(event.tags.map(text => mask({ text, secrets: settings.secrets }))),
+    parent_trace_id: event.parentTrace?.traceId ?? null, parent_span_id: event.parentTrace?.spanId ?? null,
+  } });
+}
+
+const UNREPORTED_USAGE: AiTokenUsage = {
+  inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null,
+};
+
+function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiTraceRowSettings }): Statement {
+  const input = captured({ value: event.input, settings });
+  const output = captured({ value: event.output, settings });
+  const reasoning = captured({ value: event.reasoning, settings });
+  const usage = event.usage ?? UNREPORTED_USAGE;
+  return upsert({ table: 'turns', conflictOn: TURN_KEY, row: {
+    ...settings.tags, trace_id: event.traceId, turn_id: event.turnId, turn_index: event.index,
+    started_at: event.startedAt, ended_at: event.endedAt, model: event.model,
+    input_chars: input.chars, input_text: input.text, output_chars: output.chars, output_text: output.text,
+    reasoning_chars: reasoning.chars, reasoning_text: reasoning.text,
+    input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
+    cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
+    reasoning_tokens: usage.reasoningTokens, cost_usd: event.costUsd, cost_source: event.costSource,
+    ttft_ms: event.ttftMs, stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
+    error_message: errorText({ message: event.error, label: 'model_error', settings }), error_code: event.errorCode ?? null,
+    tool_call_count: event.toolCallCount ?? null,
+  } });
+}
+
+function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): Statement {
+  const input = captured({ value: event.input, settings });
+  const output = captured({ value: event.output, settings });
+  return upsert({ table: 'tool_calls', conflictOn: TOOL_KEY, row: {
+    ...settings.tags, trace_id: event.traceId, tool_call_id: event.toolCallId, turn_id: event.turnId,
+    name: mask({ text: event.name, secrets: settings.secrets }), input_chars: input.chars, input_text: input.text,
+    output_chars: output.chars, output_text: output.text, is_error: event.isError ? 1 : 0,
+    error_class: event.errorClass, failure_stage: event.failureStage ?? null,
+    started_at: event.startedAt, ended_at: event.endedAt,
+  } });
+}
+
+function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: AiTraceRowSettings }): Statement {
+  return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
+    ...settings.tags, trace_id: event.traceId, ended_at: event.at, outcome: event.outcome,
+    error_message: errorText({ message: event.error?.message ?? null, label: 'run_error', settings }), error_code: event.error?.code ?? null,
+    turns: event.totals.turns, tool_calls: event.totals.toolCalls, tool_errors: event.totals.toolErrors,
+    input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens, cost_usd: event.totals.costUsd,
+  } });
+}
+
+/** One AI trace event as the row it belongs to. Exhaustive over the event union. */
+export function aiTraceStatement({ event, settings }: { event: AiTraceEvent; settings: AiTraceRowSettings }): Statement {
+  switch (event.kind) {
+    case 'run_started': return runStart({ event, settings });
+    case 'model_turn': return modelTurn({ event, settings });
+    case 'tool_call': return toolCall({ event, settings });
+    case 'run_finished': return runFinish({ event, settings });
+  }
+}

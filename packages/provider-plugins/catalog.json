@@ -40,6 +40,11 @@
     "path": "plugins/observability-sentry/0.7.15"
   },
   {
+    "id": "observability-sqlite-trace",
+    "version": "0.7.15",
+    "path": "plugins/observability-sqlite-trace/0.7.15"
+  },
+  {
     "id": "payments-stripe",
     "version": "0.7.15",
     "path": "plugins/payments-stripe/0.7.15"

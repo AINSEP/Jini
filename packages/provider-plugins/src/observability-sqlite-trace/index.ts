@@ -1,0 +1,65 @@
+/**
+ * @file The provider factories: one AI trace sink, one observability port, both over the
+ * plugin's own SQLite file, plus the plugin definition registering both contracts.
+ */
+import type { PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
+import { readSqliteTraceConfiguration, SqliteTraceProviderConfigError } from './configuration.js';
+import { createSqliteTraceStore, type SqliteTraceStore } from './store.js';
+import { createSqliteAiTraceSink } from './ai-trace-sink.js';
+import { createSqliteTraceObservabilityPort } from './observability-port.js';
+import type { OpenSqliteTraceDatabase } from './contract.js';
+
+function optionalFunction<Fn extends (...args: never[]) => unknown>({ bag, name }: { readonly bag: Readonly<Record<string, unknown>>; readonly name: string }): Fn | undefined {
+  const value = bag[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'function') throw new TypeError(`${name} must be a function`);
+  return value as Fn;
+}
+
+function optionalStringList({ bag, name }: { readonly bag: Readonly<Record<string, unknown>>; readonly name: string }): readonly string[] | undefined {
+  const value = bag[name];
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every((entry): entry is string => typeof entry === 'string' && entry.length > 0)) {
+    throw new TypeError(`${name} must be an array of non-empty strings`);
+  }
+  return value;
+}
+
+/** Opens the plugin's own file and returns the one store both ports write through. */
+function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}): SqliteTraceStore {
+  const { path, app, scenario, commit, capture } = readSqliteTraceConfiguration({ settings: required });
+  const open = optionalFunction<OpenSqliteTraceDatabase>({ bag: optional, name: 'open' });
+  if (open === undefined) {
+    throw new SqliteTraceProviderConfigError({ details: 'optional.open is missing: pass open(path) from the host driver (see README).' });
+  }
+  const exactSecrets = optionalStringList({ bag: optional, name: 'exactSecrets' });
+  const onFailure = optionalFunction<({ error }: { readonly error: unknown }) => void>({ bag: optional, name: 'onFailure' });
+  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, ...(exactSecrets === undefined ? {} : { exactSecrets }) },
+    onFailure === undefined ? {} : { onFailure });
+}
+
+/** `ai_trace/sqlite-trace`: every AI run, turn and tool call, as rows. */
+export function createSqliteTraceProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
+  const store = createTraceStore(required, optional);
+  return { port: createSqliteAiTraceSink({ store }), dispose: (_required: Record<string, never>) => store.close({}) };
+}
+
+/** `observability/sqlite-trace`: request, database, outbound, agent-run and operation spans plus errors. */
+export function createSqliteObservabilityProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
+  const store = createTraceStore(required, optional);
+  const now = optionalFunction<() => number>({ bag: optional, name: 'now' });
+  const mintId = optionalFunction<(required: { readonly bytes: number }) => string>({ bag: optional, name: 'mintId' });
+  return {
+    port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }) }),
+    dispose: (_required: Record<string, never>) => store.close({}),
+  };
+}
+
+export default {
+  definition: {
+    setup(sdk: PluginSdk): void {
+      sdk.providers.register({ contract: 'ai_trace', id: 'sqlite-trace', contractVersion: 1, factory: createSqliteTraceProvider });
+      sdk.providers.register({ contract: 'observability', id: 'sqlite-trace', contractVersion: 1, factory: createSqliteObservabilityProvider });
+    },
+  },
+};
