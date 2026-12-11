@@ -17,6 +17,7 @@
       "@jini-ai/db/core": ["./../db/dist/core/index.d.ts"],
       "@jini-ai/db/kernel": ["./../db/dist/kernel/index.d.ts"],
       "@jini-ai/db/kernel/sqlite": ["./../db/dist/kernel/sqlite/index.d.ts"],
+      "@jini-ai/db/kysely/node-sqlite": ["./../db/dist/kernel/sqlite/node-sqlite.d.ts"],
       "@jini-ai/db/sqlite": ["./../db/dist/sqlite/index.d.ts"],
       "kysely": ["./../db/node_modules/kysely/dist/index.d.ts"]
     }

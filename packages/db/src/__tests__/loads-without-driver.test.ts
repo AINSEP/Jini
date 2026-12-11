@@ -66,6 +66,11 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
     dirs: ["kernel", "kernel/postgres", "core"], kernel: true,
     probe: `typeof m.openPostgresKernel === "function" && typeof m.openPgliteSocketKernel === "function" && typeof m.postgresOps === "function"`,
   },
+  // node:sqlite is a type-only import: the host injects its own handle, so only Kysely loads.
+  "kysely/node-sqlite": {
+    dirs: ["kernel", "kernel/sqlite"], kernel: true,
+    probe: `typeof m.NodeSqliteDialect === "function" && typeof new m.NodeSqliteDialect({ database: {} }).createDriver === "function"`,
+  },
   transfer: {
     dirs: ["transfer", "core"],
     probe: `m.siteSchemaName({ site: "My Site", naming: { defaultSchema: "app", markerTable: "_app_copy", unvalidatedTable: "pg_temp._app_unvalidated", schemaPrefix: "app_" } }) === "app_my_site" && typeof m.inspectTarget === "function" && m.quoteIdent({ name: "items" }) === '"items"' && typeof m.planTransfer === "function"`,

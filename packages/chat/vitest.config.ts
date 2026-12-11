@@ -9,6 +9,8 @@ const dbRoot = fileURLToPath(new URL('../db/dist/', import.meta.url));
 
 export default defineConfig({
   resolve: { alias: [
+    // The subpath name is not its dist directory, so the generic `<subpath>/index.js` rule below misses it.
+    { find: '@jini-ai/db/kysely/node-sqlite', replacement: `${dbRoot}kernel/sqlite/node-sqlite.js` },
     { find: /^@jini-ai\/db\/(.*)$/, replacement: `${dbRoot}$1/index.js` },
     ...['kysely', 'better-sqlite3', '@electric-sql/pglite', 'pg'].map(name => ({ find: name, replacement: peer(name) })),
   ] },
