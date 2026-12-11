@@ -4,12 +4,12 @@ import { MemberAuthError, MemberReauthenticationRequiredError, MemberSignInUnava
 
 it("only reset requests expose the typed validation refusal, never unknown exceptions", () => {
   expect(memberAuthRefusal({ error: new MemberValidationError("safe validation") })).toBeUndefined();
-  expect(memberAuthRefusal({ error: new MemberValidationError("safe validation") }, { reset: true })).toEqual({ status: 400, body: { error: "Check the new password and try resetting it again. (error ERR-0000-0000-0000-0000)" } });
+  expect(memberAuthRefusal({ error: new MemberValidationError("safe validation") }, { reset: true })).toEqual({ status: 400, body: { error: "safe validation" } });
   expect(memberAuthRefusal({ error: new Error("private") }, { reset: true })).toBeUndefined();
   expect(memberAuthRefusal({ error: new MemberAuthError("private") })).toEqual({ status: 401, body: { error: "invalid credentials", code: "INVALID_CREDENTIALS" } });
   const isSenderNotConfigured = vi.fn(() => false);
   const unavailable = memberSignInRefusal({ error: new MemberSignInUnavailableError("safe unavailable"), isSenderNotConfigured, senderNotConfiguredMessage: "safe sender setup" });
-  expect(unavailable).toEqual({ status: 503, body: { error: "The site could not send the sign-in link. Ask the site owner to check mail settings. (error ERR-0000-0000-0000-0000)", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
+  expect(unavailable).toEqual({ status: 503, body: { error: "safe unavailable", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
   expect(isSenderNotConfigured).not.toHaveBeenCalled();
   expect(memberSignInRefusal({ error: new Error("private provider"), isSenderNotConfigured: () => true, senderNotConfiguredMessage: "safe sender setup" })).toEqual({ status: 503, body: { error: "safe sender setup", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
 });
@@ -30,7 +30,7 @@ it("sign-in refusals map credential, validation and unknown failures without lea
   const isSenderNotConfigured = vi.fn(() => false);
   const refuse = (error: unknown) => memberSignInRefusal({ error, isSenderNotConfigured, senderNotConfiguredMessage: "safe sender setup" });
   expect(refuse(new MemberAuthError("private"))).toEqual({ status: 401, body: { error: "invalid credentials", code: "INVALID_CREDENTIALS" } });
-  expect(refuse(new MemberValidationError("safe validation"))).toEqual({ status: 400, body: { error: "Check your sign-in details and try again. (error ERR-0000-0000-0000-0000)" } });
+  expect(refuse(new MemberValidationError("safe validation"))).toEqual({ status: 400, body: { error: "safe validation" } });
   expect(refuse(new Error("private provider"))).toBeUndefined();
   expect(isSenderNotConfigured.mock.calls).toEqual([[{ error: expect.any(MemberValidationError) }], [{ error: expect.any(Error) }]]);
 });
