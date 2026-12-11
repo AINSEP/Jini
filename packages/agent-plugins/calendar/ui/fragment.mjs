@@ -1,0 +1,110 @@
+import { empty, limit, loading } from './copy.mjs';
+import { shiftDate, visibleRange, wallClock } from './pickers.mjs';
+
+const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '=': '&#61;' };
+function escape(value = '') {
+  return String(value).replace(/[&<>"'=]/g, (char) => entities[char]);
+}
+
+function editor(day, event) {
+  const { title, start = day + 'T09:00', end = day + 'T10:00', allDay, location, notes } = event ?? {};
+  const type = allDay ? 'date' : 'datetime-local';
+  const initial = (value) => escape(value.replace(/(T\d\d:\d\d):00$/, '$1'));
+  return `<form class="jini-calendar__panel">
+    <h3>${event ? 'Edit event' : 'New event'}</h3>
+    <label>Title<input name="title" required maxlength="160" value="${escape(title)}"></label>
+    <label><input type="checkbox" name="allDay" ${allDay ? 'checked' : ''}> All day</label>
+    <label>Start<input name="start" type="${type}" required value="${initial(start)}" step="any"></label>
+    <label>End (exclusive)<input name="end" type="${type}" required value="${initial(end)}" step="any"></label>
+    <label>Location<input name="location" maxlength="1024" value="${escape(location)}"></label>
+    <label>Notes<textarea name="notes" maxlength="8192">${escape(notes)}</textarea></label>
+    <div><button type="submit" class="jini-calendar__primary">Save</button>
+    <button type="button" data-action="cancel">Cancel</button></div>
+  </form>`;
+}
+
+function details(event, deleting) {
+  return `<aside class="jini-calendar__panel">
+    <h3>${escape(event.title)}</h3>
+    <div>${escape(event.start)} – ${escape(event.end)}${event.allDay ? ' (exclusive)' : ''}</div>
+    <strong>${escape(event.location)}</strong>
+    <div class="jini-calendar__notes">${escape(event.notes)}</div>
+    ${event.originalStart || event.recurrence ? 'Recurring event' : deleting
+      ? '<button data-action="confirm-delete" type="button">Permanently delete event</button>'
+      : '<div><button data-action="edit" type="button">Edit</button> <button type="button" data-action="delete">Delete</button></div>'}
+    <button type="button" data-action="cancel">${deleting ? 'Cancel' : 'Close'}</button>
+  </aside>`;
+}
+
+function entry(event, index, active) {
+  const movable = !event.originalStart && !event.recurrence;
+  const time = event.allDay ? 'All day' : event.start.slice(11, 16);
+  return `<div class="jini-calendar__entry">
+    <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}"
+      draggable="${movable}" aria-pressed="${active}">
+      <strong>${escape(time)}</strong> ${escape(event.title)}
+    </button>
+    ${movable ? `<span class="jini-calendar__resize" title="Drag to change end day" draggable="true" data-resize="${index}">↔</span>` : ''}
+  </div>`;
+}
+
+function displayEvent(event, wall) {
+  if (event.allDay) return { ...event, last: shiftDate({ date: event.end, days: -1 }) };
+  return {
+    ...event, start: wall(event.start), end: wall(event.end),
+    last: wall(Date.parse(event.end) - 1).slice(0, 10),
+  };
+}
+
+function panelContent({ mode, draftDate, date, current }) {
+  if (mode === 'new' || mode === 'edit') return editor(draftDate ?? date, current);
+  return current ? details(current, mode === 'delete') : '';
+}
+
+function statusText(pending, count) {
+  if (pending) return loading;
+  if (count === 200) return limit;
+  return count ? '' : empty;
+}
+
+export function renderCalendarFragment({
+  today, selected, view = 'month', events = [], timeZone, date = today, locale,
+  pending, mode, originalStart, draftDate, days = visibleRange({ date, view, timeZone }).days,
+}) {
+  const wall = wallClock({ timeZone });
+  const entries = events.map((event) => displayEvent(event, wall));
+  const current = entries.find((event) =>
+    event.id === selected && (!originalStart || originalStart === event.originalStart));
+  const caption = new Intl.DateTimeFormat(locale, {
+    month: 'long', year: 'numeric', timeZone: 'UTC', day: view === 'month' ? undefined : 'numeric',
+  });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  const heading = view === 'week'
+    ? caption.formatRange(new Date(days[0]), new Date(days.at(-1))) : caption.format(new Date(date));
+  const cells = days.map((day) => {
+    const content = entries.map((event, index) =>
+      event.start.slice(0, 10) <= day && event.last >= day ? entry(event, index, current === event) : '',
+    ).join('');
+    return `<div class="jini-calendar__day" data-day="${escape(day)}" data-today="${today === day}"
+      data-outside="${view === 'month' && day.slice(0, 7) !== date.slice(0, 7)}">
+      <button type="button" data-action="new" ${pending ? 'disabled' : ''} data-date="${escape(day)}" aria-label="Add event on ${escape(day)}">
+        ${escape(weekday.format(new Date(day)))} <strong>${Number(day.slice(8))}</strong>
+      </button>${content}</div>`;
+  }).join('');
+  const panel = panelContent({ mode, draftDate, date, current });
+  return `<div class="jini-calendar__toolbar">
+      <button type="button" data-action="prev" aria-label="Previous">‹</button>
+      <button type="button" data-action="next" aria-label="Next">›</button>
+      <button type="button" data-action="today">Today</button>
+      <h2>${escape(heading)}</h2>
+      <select aria-label="View" data-view="${escape(view)}">
+        ${['day', 'week', 'month'].map((key) => `<option value="${key}" ${view === key ? 'selected' : ''}>${key}</option>`).join('')}
+      </select>
+      <button type="button" data-action="new" ${pending ? 'disabled' : ''} class="jini-calendar__primary">+ New event</button>
+    </div>
+    <div class="jini-calendar__legend">Workspace calendar · ${escape(timeZone)}</div>
+    <div role="status">${statusText(pending, events.length)}</div>
+    <div class="jini-calendar__layout">
+      <div class="jini-calendar__grid" data-view="${escape(view)}">${cells}</div>${panel}
+    </div>`;
+}

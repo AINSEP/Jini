@@ -1,0 +1,68 @@
+// Civil dates use UTC arithmetic so adding a calendar day never depends on the browser zone.
+export function shiftDate({ date, days = 0, months = 0 }) {
+  const value = new Date(date);
+  if (months) value.setUTCMonth(value.getUTCMonth() + months, 1);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+export function wallClock({ timeZone }) {
+  const clock = new Intl.DateTimeFormat('sv-SE', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  return (instant) => clock.format(new Date(instant)).replace(' ', 'T');
+}
+
+// Find the first instant of the requested day, including zones that skip midnight.
+function dayStart(date, wall) {
+  let lower = Date.parse(date) - 86_400_000;
+  let upper = lower + 172_800_000;
+  while (upper - lower > 1) {
+    const mid = Math.floor((upper + lower) / 2);
+    if (wall(mid) < date) lower = mid;
+    else upper = mid;
+  }
+  return new Date(upper).toISOString();
+}
+
+export function visibleRange({ date, view, timeZone }) {
+  const anchor = view === 'month' ? date.slice(0, 8) + '01' : date;
+  const daysBefore = view === 'day' ? 0 : (new Date(anchor).getUTCDay() + 6) % 7;
+  const first = shiftDate({ date: anchor, days: -daysBefore });
+  const nextMonth = shiftDate({ date: anchor, months: 1 });
+  const weeks = Math.ceil((Date.parse(nextMonth) - Date.parse(first)) / 604_800_000);
+  const count = view === 'day' ? 1 : view === 'week' ? 7 : weeks * 7;
+  const days = Array.from({ length: count }, (_, days) => shiftDate({ date: first, days }));
+  const wall = wallClock({ timeZone });
+  const start = dayStart(first, wall);
+  const end = dayStart(shiftDate({ date: first, days: count }), wall);
+  return { days, range: { start, end, timeZone } };
+}
+
+export function toggleAllDay({ form }) {
+  const { allDay, start, end } = form.elements;
+  const day = start.value.slice(0, 10);
+  const last = end.value.slice(0, 10);
+  const midnight = end.value.slice(11) === '00:00';
+  start.type = end.type = allDay.checked ? 'date' : 'datetime-local';
+  if (!day) return;
+  const inclusive = last > day ? last : day;
+  if (allDay.checked) {
+    start.value = day;
+    end.value = last > day && midnight ? last : shiftDate({ date: inclusive, days: 1 });
+  } else {
+    start.value = day + 'T09:00';
+    end.value = (last > day ? shiftDate({ date: last, days: -1 }) : day) + 'T10:00';
+  }
+}
+
+export function readDraft({ form, timeZone }) {
+  const { title, allDay, start, end, location, notes } = form.elements;
+  if (!title.value.trim()) return { error: 'INVALID_TITLE' };
+  if (!start.value || !end.value || start.value >= end.value) return { error: 'INVALID_SPAN' };
+  return {
+    title: title.value.trim(), allDay: allDay.checked, start: start.value, end: end.value,
+    timeZone, location: location.value, notes: notes.value,
+  };
+}
