@@ -8,10 +8,12 @@ import { pageCapabilitiesForDriver } from '../page-capabilities.js';
 import { executePageCapability } from '../page-executor.js';
 import type { PageDriver } from '../page-driver.js';
 import type { NavigationTools } from '../navigation-tools.js';
+import type { RouteNavigationTools } from '../route-navigation-tools.js';
 import { createDomPageDriver, type DomPageDriverOptions, type DomPageDriverRequired } from './dom-page-driver.js';
 
 interface PagePortOptions extends PageScreenshotPorts {
   navigation?: NavigationTools | undefined;
+  routeNavigation?: RouteNavigationTools | undefined;
 }
 
 export interface DriverPagePort {
@@ -30,13 +32,19 @@ export interface DriverPagePort {
  */
 export function createDriverPagePort(
   { driver }: { driver: PageDriver },
-  { navigation, ...capture }: PagePortOptions = {},
+  { navigation, routeNavigation, ...capture }: PagePortOptions = {},
 ): DriverPagePort {
   return {
-    capabilityIds: [...pageCapabilitiesForDriver({ driver }, capture).map(({ id }) => id), ...(navigation?.capabilityIds ?? [])],
-    execute: (args, optional) => navigation?.capabilityIds.includes(args.capabilityId)
-      ? navigation.execute(args, optional)
-      : executePageCapability({ driver, ...args }, args.capabilityId === 'page.screenshot' ? { ...optional, ...capture } : optional),
+    capabilityIds: [
+      ...pageCapabilitiesForDriver({ driver }, capture).map(({ id }) => id),
+      ...(navigation?.capabilityIds ?? []),
+      ...(routeNavigation?.capabilityIds ?? []),
+    ],
+    execute: (args, optional) => {
+      if (navigation?.capabilityIds.includes(args.capabilityId)) return navigation.execute(args, optional);
+      if (routeNavigation?.capabilityIds.includes(args.capabilityId)) return routeNavigation.execute(args, optional);
+      return executePageCapability({ driver, ...args }, args.capabilityId === 'page.screenshot' ? { ...optional, ...capture } : optional);
+    },
   };
 }
 
@@ -47,5 +55,7 @@ export function createRendererPagePort(
 ): DriverPagePort {
   const port = createDomPageDriver(required, driver);
   // A visitor manifest opts in individual controls, not all the pixels around them.
-  return createDriverPagePort({ driver: port }, driver?.publication ? { navigation: options.navigation } : options);
+  return createDriverPagePort({ driver: port }, driver?.publication
+    ? { navigation: options.navigation, routeNavigation: options.routeNavigation }
+    : options);
 }

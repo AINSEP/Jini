@@ -119,6 +119,11 @@ export interface AdminPanel<TRender = unknown> {
    */
   readonly agentReachable?: boolean;
 
+  /** Marks a permissionless route as intentionally open to the host-route agent command. */
+  readonly agentNavigation?: 'public';
+  /** Declared base-agnostic alias redirects for this panel's index route. */
+  readonly agentAliases?: readonly string[];
+
   /**
    * Capability keys this panel needs wired before it can mount.
    *

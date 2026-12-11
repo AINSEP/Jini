@@ -28,6 +28,8 @@ export {
   matchRoute,
   stripTrailingSlash,
 } from './routing/rules.js';
+export { createAdminAgentRouteTable } from './routing/agent-route-table.js';
+export type { AdminAgentRouteEffects, CreateAdminAgentRouteTableRequired } from './routing/agent-route-table.js';
 
 // Transport — the seam every route group is built on.
 export { createAdminClient, createHttpTransport } from './transport/index.js';
