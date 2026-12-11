@@ -36,6 +36,7 @@
       "./persistent-state": "node",
       "./folder-zip": "universal",
       "./folder-zip/node": "node",
+      "./html-fragment": "universal",
       "./calendar": "universal",
       "./calendar/*": "universal",
       "./ffmpeg-transcode": "universal",
@@ -325,6 +326,11 @@
       "types": "./dist/admin-surfaces/surface-client.d.ts",
       "import": "./dist/admin-surfaces/surface-client.js",
       "default": "./dist/admin-surfaces/surface-client.js"
+    },
+    "./html-fragment": {
+      "types": "./dist/html-fragment.d.ts",
+      "import": "./dist/html-fragment.js",
+      "default": "./dist/html-fragment.js"
     },
     "./calendar": "./calendar/plugin.json",
     "./calendar/*": "./calendar/*",

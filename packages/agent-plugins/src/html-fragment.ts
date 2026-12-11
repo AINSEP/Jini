@@ -1,0 +1,102 @@
+/** Host-DOM mounts have no iframe boundary. Admit only inert markup from an
+ * active bundled verdict and serve executable assets from that same verdict. */
+import type { TrustedPluginPackage } from './lifecycle/trusted-plugin-files.js';
+
+const limit = 256 * 1024;
+const encoder = new TextEncoder();
+const headers = Object.freeze({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+const admitted = new WeakMap<TrustedPluginPackage, ReadonlyMap<string, string>>();
+
+function requireSafe(ok: unknown): asserts ok {
+  if (!ok) throw new Error('Plugin page refused');
+}
+
+async function read(plugin: TrustedPluginPackage, filename: string, maxBytes: number) {
+  try {
+    requireSafe(plugin.readPageText && maxBytes > 0 && Number.isInteger(maxBytes));
+    const text = await plugin.readPageText({ filename });
+    requireSafe(encoder.encode(text).length <= Math.min(limit, maxBytes));
+    return text;
+  } catch {
+    throw new Error('Plugin page refused');
+  }
+}
+
+function safePath(path: string) {
+  return path.split('/').every((part) => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part));
+}
+
+// This grammar is deliberately smaller than HTML. No URL attributes, raw text
+// elements, foreign content, comments, unquoted values or parser recovery.
+function attributes(source: string, files: Map<string, string>) {
+  const names = new Set<string>();
+  const attribute = /\s+(class|role|aria-[a-z-]+|data-[a-z-]+)="([^"<>&]*)"/y;
+  while (attribute.lastIndex < source.length) {
+    const match = attribute.exec(source);
+    requireSafe(match && !names.has(match[1]!));
+    names.add(match[1]!);
+    if (match[1] !== 'data-assets') continue;
+    for (const file of match[2]!.split(/\s+/)) {
+      requireSafe(safePath(file) && /\.(m?js|css)$/.test(file));
+      const url = file.replace(/\.mjs$/, '.js');
+      requireSafe(!files.has(url));
+      files.set(url, file);
+    }
+  }
+}
+
+function inspect(html: string) {
+  requireSafe(!/javascript\s*:/i.test(html));
+  const files = new Map<string, string>();
+  const stack: string[] = [];
+  const token = /([^<]+)|<(\/?)(section|div|span|h[1-6]|p|ul|li|main|header|footer)([^<>]*)>/y;
+  while (token.lastIndex < html.length) {
+    const match = token.exec(html);
+    requireSafe(match);
+    if (match[1]) continue;
+    const name = match[3]!;
+    if (match[2]) requireSafe(!match[4] && stack.pop() === name);
+    else {
+      attributes(match[4]!, files);
+      stack.push(name);
+    }
+  }
+  requireSafe(!stack.length);
+  return files;
+}
+
+/** Pass the original trusted verdict from findTrustedPluginPackages with requireActive.
+ * @complexity O(n) in bounded fragment bytes. */
+export async function readAgentPluginHtmlFragment(
+  input: { plugin: TrustedPluginPackage; entryPath: string; maxBytes?: number },
+  _optional: Record<string, never> = {}
+) {
+  const { plugin, entryPath, maxBytes = limit } = input;
+  admitted.delete(plugin);
+  requireSafe(safePath(entryPath) && entryPath.endsWith('.html'));
+  const html = await read(plugin, entryPath, maxBytes);
+  const files = inspect(html);
+  admitted.set(plugin, files);
+  return { html, assets: [...files.keys()] as readonly string[] };
+}
+
+/** Serve only URLs declared by the validated fragment. Shipped ESM uses .mjs
+ * on disk and relative static imports, while the public route allows .js and .css.
+ * @complexity O(n) in bounded asset bytes. */
+export async function readAgentPluginAsset(
+  input: { plugin: TrustedPluginPackage; assetPath: string },
+  _optional: Record<string, never> = {}
+) {
+  const { plugin, assetPath } = input;
+  const file = admitted.get(plugin)?.get(assetPath);
+  requireSafe(file);
+  const text = await read(plugin, file, limit);
+  const css = file.endsWith('.css');
+  const body = encoder.encode(
+    file.endsWith('.mjs') ? text.replace(/(\bfrom\s+['"]\.\/[\w./-]+)\.mjs(?=['"])/g, '$1.js') : text
+  );
+  const contentType = css
+    ? ('text/css; charset=utf-8' as const)
+    : ('text/javascript; charset=utf-8' as const);
+  return { body, contentType, headers };
+}
