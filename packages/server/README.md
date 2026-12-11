@@ -73,6 +73,19 @@ The package TypeScript configuration includes source tests and fixtures. Publish
 to exclude test output. The packed memory-boot fixture is local to this package so compiling server
 does not pull another package's test sources outside server's source root.
 
+## Tool catalog search
+
+Pass a `ToolSearchEngine` from `@jini-ai/server` as `featureOptions.toolCatalog.searchEngine`
+to `composeJiniKernel`, or as `toolSearchEngine` to `createLocalNodeDaemon`. When the catalog
+feature is enabled, the server calls `index(entries)` once after tool registration and calls
+`search(query, { limit })` for each search. Both methods are synchronous. Return tool IDs with
+scores and matched terms in rank order from the indexed snapshot. Use a separate engine instance
+for each catalog.
+
+The default is SQLite FTS5 on the kernel's existing connection. A custom engine also works with
+memory storage when the catalog feature is enabled. The server uses its public tool snapshot for
+search previews and continues to resolve `describe_tool` through the registered command contract.
+
 ## Legacy owner store (read-only)
 
 `@jini-ai/server/owner-store` reads an old owner store so a host can import its entries. Nothing writes,

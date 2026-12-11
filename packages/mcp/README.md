@@ -215,6 +215,10 @@ Search returns schema-free hits. Describe returns one descriptor and uses
 publishes a dynamically named tool. `createToolCatalogTools()` and the existing constants keep
 the stock daemon behavior, including any publication the daemon host has already enabled.
 
+For the stock daemon tools, the server host chooses the ranking engine through
+[`ToolSearchEngine`](../server/README.md#tool-catalog-search). MCP continues to use the daemon's
+search and describe routes. Embedded command surfaces use the caller-scoped `ToolCatalogBinding`.
+
 ### Run-scoped browser bridge tools
 
 On desktop, open third-party pages and sign-ins in the system default browser, never in an

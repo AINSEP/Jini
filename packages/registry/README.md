@@ -8,6 +8,11 @@ The universal builder accepts the descriptor source, store factory, classifier, 
 and clock. The SQLite adapters borrow the host connection and preserve atomic reseeding, FTS5/BM25
 ranking and query sanitization. They never open or close a connection.
 
+`createSqliteToolSearchEngine({ db })` is the default ranking adapter for the server tool catalog.
+It implements `ToolSearchEngine` with an atomic snapshot replacement and returns IDs, BM25 scores,
+and matched query terms in rank order. The existing SQLite catalog functions still serve callers
+that use its search and descriptor reads directly.
+
 The unused content-marketplace backends were retired in w2-137; see
 [the cut log](../../development/cut-log/w2-137.md) for behavior and restoration paths.
 
