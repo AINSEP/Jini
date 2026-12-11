@@ -62,6 +62,8 @@
       "shared": [
         "src/run-credentials.ts",
         "src/tool-executor.ts",
+        "src/tool-recovery/observability.ts",
+        "src/tool-recovery/decorate-executor.ts",
         "src/surface-exchanges.ts",
         "src/surface-exchanges/site-assistant-confirm.ts",
         "src/surface-exchanges/human-confirm.ts",
