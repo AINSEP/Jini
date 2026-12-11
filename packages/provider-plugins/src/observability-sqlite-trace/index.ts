@@ -38,13 +38,13 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
     onFailure === undefined ? {} : { onFailure });
 }
 
-/** `ai_trace/sqlite-trace`: every AI run, turn and tool call, as rows. */
+/** `ai_trace/sqlite_trace`: every AI run, turn and tool call, as rows. */
 export function createSqliteTraceProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const store = createTraceStore(required, optional);
   return { port: createSqliteAiTraceSink({ store }), dispose: (_required: Record<string, never>) => store.close({}) };
 }
 
-/** `observability/sqlite-trace`: request, database, outbound, agent-run and operation spans plus errors. */
+/** `observability/sqlite_trace`: request, database, outbound, agent-run and operation spans plus errors. */
 export function createSqliteObservabilityProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const store = createTraceStore(required, optional);
   const now = optionalFunction<() => number>({ bag: optional, name: 'now' });
@@ -58,8 +58,8 @@ export function createSqliteObservabilityProvider(required: Readonly<Record<stri
 export default {
   definition: {
     setup(sdk: PluginSdk): void {
-      sdk.providers.register({ contract: 'ai_trace', id: 'sqlite-trace', contractVersion: 1, factory: createSqliteTraceProvider });
-      sdk.providers.register({ contract: 'observability', id: 'sqlite-trace', contractVersion: 1, factory: createSqliteObservabilityProvider });
+      sdk.providers.register({ contract: 'ai_trace', id: 'sqlite_trace', contractVersion: 1, factory: createSqliteTraceProvider });
+      sdk.providers.register({ contract: 'observability', id: 'sqlite_trace', contractVersion: 1, factory: createSqliteObservabilityProvider });
     },
   },
 };
