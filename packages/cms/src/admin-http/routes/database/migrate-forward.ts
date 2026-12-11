@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { ForbiddenError, PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
@@ -55,16 +55,7 @@ interface DatabaseMigrateForwardPrincipal { id: string }
 type DatabaseMigrateForwardInput = RouteInputContext["body"];
 
 /** Ordered conflicts; the dynamic forbidden reason is handled before this fixed 409 list. */
-const FAILURE_COPY = {
-  AGENT_CANNOT_CONFIRM: "A person with database migration permission must approve this migration.",
-  PLAN_STALE: "The database changed after planning. Create a new migration plan.",
-  TOKEN_EXPIRED: "The migration approval expired. Confirm the plan again.",
-  TOKEN_ALREADY_REDEEMED: "This migration approval was already used. Check the migration status.",
-  RESTORE_POINT_UNAVAILABLE: "Create a restore point before migrating the database.",
-  OPERATION_IN_FLIGHT: "A database migration is running. Wait for it to finish.",
-} as const;
-
-function conflictsFor({ errors }: { errors: MigrateForwardErrorClasses }, _optional: Record<string, never> = {}): readonly (readonly [MigrateForwardErrorClass, keyof typeof FAILURE_COPY])[] {
+function conflictsFor({ errors }: { errors: MigrateForwardErrorClasses }, _optional: Record<string, never> = {}): readonly (readonly [MigrateForwardErrorClass, string])[] {
   return [
     [PlanStaleError, "PLAN_STALE"],
     [TokenExpiredError, "TOKEN_EXPIRED"],
@@ -79,14 +70,14 @@ function conflictsFor({ errors }: { errors: MigrateForwardErrorClasses }, _optio
  * refusals included) is rethrown unchanged so the host answers it (its redacted 500 for the unexpected).
  * @complexity O(1): a fixed six-rung ladder.
  */
-async function runStep<T>({ deps, step }: { deps: MigrateForwardStepDeps; step: () => Promise<T> }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Promise<T> {
+async function runStep<T>({ deps, step }: { deps: MigrateForwardStepDeps; step: () => Promise<T> }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Promise<T> {
   try {
     return await step();
   } catch (err) {
-    if (err instanceof ForbiddenError) rejectRoute({ status: 403, error: recordFailureCopy({ error: err, step: "Prepare or apply database migration", operation: "http.route", message: FAILURE_COPY.AGENT_CANNOT_CONFIRM }, { reporter }), code: err.reasonCode });
+    if (err instanceof ForbiddenError) rejectRoute({ status: 403, error: err.message, code: err.reasonCode });
     const conflict = conflictsFor({ errors: deps.migrateForwardErrors }).find(([cls]) => err instanceof cls);
     if (!conflict) throw err;
-    return rejectRoute({ status: 409, error: recordFailureCopy({ error: err, step: "Prepare or apply database migration", operation: "http.route", message: FAILURE_COPY[conflict[1]] }, { reporter }), code: conflict[1] });
+    return rejectRoute({ status: 409, error: (err as Error).message, code: conflict[1] });
   }
 }
 

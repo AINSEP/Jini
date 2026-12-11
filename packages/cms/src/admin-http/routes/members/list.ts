@@ -1,4 +1,3 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -57,14 +56,14 @@ export const memberListRoute = defineJsonRoute<MemberListInput, AdminMemberListR
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/members",
   parse: (raw) => ok({ value: parseMembersListQuery(raw.query) }),
-  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
+  handle: async ({ input, deps, authorize }) => {
     await authorizeMemberManage({ authorize });
     try {
       const page = await deps.memberRepo.list({ workspaceId: deps.workspaceId }, input);
       return ok({ value: { members: page.items.map(toAdminMemberResponse), nextCursor: page.nextCursor } });
     } catch (error) {
       // A cursor the list did not issue: the repo refuses it with the shared input error, a client mistake (400), not a 500.
-      if (error instanceof ToolInputError) rejectRoute({ status: 400, error: recordFailureCopy({ error: error, step: "Load members", operation: "http.route", message: "The member list cursor is invalid. Refresh the list and try again." }, { reporter }), code: "VALIDATION_ERROR" });
+      if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "VALIDATION_ERROR" });
       throw error;
     }
   },

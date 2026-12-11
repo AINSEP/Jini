@@ -1,4 +1,3 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { ok, routeReply, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -50,7 +49,7 @@ export const contentPostGetRoute: JsonRouteSpec<{ slug: string }, unknown, Conte
   method: "get",
   path: "/api/content/v1/workspaces/:workspaceId/posts/:slug",
   parse: (raw) => ok({ value: { slug: String(raw.params.slug ?? "") } }),
-  handle: async ({ input: { slug }, deps }, { reporter } = {}) => {
+  handle: async ({ input: { slug }, deps }) => {
     try {
       const { post, settings, allowed } = await readPostView({ deps, slug });
       // ADR-030 §4 gate, matching `routes/site/pages.ts`'s `GET /:slug` single-post gate: a denied
@@ -69,8 +68,7 @@ export const contentPostGetRoute: JsonRouteSpec<{ slug: string }, unknown, Conte
       // `routes/site/media-rendition.ts`'s gated branch both send the identical `private, no-store`.
       return ok({ value: routeReply({ status: 200, body: toContentPostResponse({ post, activeThemeId: settings.activeThemeId }), headers: { "Cache-Control": "private, no-store" } }) });
     } catch (err) {
-      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectRoute({ status: 404, error: recordFailureCopy({ error: err, operation: "posts.read", step: "Find published post",
-        message: "Could not find the published post." }, { reporter }) });
+      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectRoute({ status: 404, error: err.message });
       throw err;
     }
   },

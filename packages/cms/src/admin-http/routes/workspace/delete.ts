@@ -1,4 +1,3 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 
 import { deleteWorkspace, WorkspaceLastRemainingError, WorkspaceNotFoundError } from '../../../workspace/index.js';
@@ -19,9 +18,9 @@ export interface WorkspaceDeleteInput { workspaceId: string }
  *
  * @complexity O(1).
  */
-export function deleteWorkspaceFailure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): unknown {
-  if (error instanceof WorkspaceLastRemainingError) return workspaceRefusal({ status: 409, error: recordFailureCopy({ error: error, step: "Delete workspace", operation: "http.route", message: "This is the last workspace and cannot be deleted." }, { reporter }), code: 'LAST_WORKSPACE' });
-  if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: recordFailureCopy({ error: error, step: "Delete workspace", operation: "http.route", message: "This workspace could not be found. Refresh the workspace list." }, { reporter }), code: 'RESOURCE_NOT_FOUND' });
+export function deleteWorkspaceFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
+  if (error instanceof WorkspaceLastRemainingError) return workspaceRefusal({ status: 409, error: error.message, code: 'LAST_WORKSPACE' });
+  if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: error.message, code: 'RESOURCE_NOT_FOUND' });
   return error;
 }
 
@@ -92,12 +91,12 @@ export const workspaceDeleteRoute = defineJsonRoute<WorkspaceDeleteInput, undefi
   method: 'delete',
   path: `${WORKSPACES_PATH}/:workspaceId`,
   parse: (raw) => ok({ value: { workspaceId: String(raw.params.workspaceId ?? '') } }),
-  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
+  handle: async ({ input, deps, authorize }) => {
     await authorizeWorkspaceManage({ authorize });
     try {
       await deleteWorkspaceUnlessBound({ deps, targetWorkspaceId: input.workspaceId });
     } catch (error) {
-      throw deleteWorkspaceFailure({ error }, { reporter });
+      throw deleteWorkspaceFailure({ error });
     }
     return ok({ value: undefined });
   },
