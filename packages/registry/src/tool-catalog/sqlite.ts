@@ -232,10 +232,15 @@ export function createSqliteToolSearchEngine({ db }: { db: ToolCatalogSqliteDb }
       const { rows, orTerms } = rankToolCatalog({ db, query, limit });
       if (rows.length === 0) return [];
       // Reuse FTS5's tokenizer for evidence, including its diacritic folding and hidden index columns.
-      const match = db.prepare('SELECT 1 FROM tool_catalog_fts WHERE rowid = ? AND tool_catalog_fts MATCH ?');
-      const terms = [...orTerms];
+      // One MATCH per term, then membership by rowid. A single `rowid = ? AND ... MATCH ?` probe
+      // relies on FTS5 honoring both constraints at once; where its plan keys on the rowid alone
+      // it credits a hit with terms only other rows matched.
+      const matching = db.prepare('SELECT rowid FROM tool_catalog_fts WHERE tool_catalog_fts MATCH ?');
+      const matchedRows = [...orTerms].map(term => ({
+        term, rowids: new Set((matching.all(quoteTerm(term)) as readonly { rowid: number | bigint }[]).map(row => Number(row.rowid))),
+      }));
       return rows.map(({ rowid, id, score }) => ({
-        id, score, matchedTerms: terms.filter(term => match.get(rowid, quoteTerm(term)) !== undefined),
+        id, score, matchedTerms: matchedRows.filter(({ rowids }) => rowids.has(Number(rowid))).map(({ term }) => term),
       }));
     },
   };
