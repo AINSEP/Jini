@@ -1,5 +1,6 @@
 import type { Category, ConsentState } from '../contract.js';
 import { allows } from '../contracts/scripts.js';
+import { liveScript as liveLegacyScript } from './dom.js';
 
 interface HeldScript {
   placeholder: HTMLTemplateElement;
@@ -22,6 +23,7 @@ function readHeldScript(placeholder: HTMLTemplateElement): HeldScript[] {
 
 /** A parser-created script inside a template cannot be relied on to execute when moved. */
 function liveScript({ doc, original }: { doc: Document; original: HTMLScriptElement }): HTMLScriptElement {
+  if (original.type === 'text/plain' && original.dataset.consentCategory) return liveLegacyScript(doc, original);
   const node = doc.createElement('script');
   for (const { name, value } of original.attributes) node.setAttribute(name, value);
   if (original.nonce) node.nonce = original.nonce;

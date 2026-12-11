@@ -60,6 +60,13 @@ it('keeps a managed video inert and recognizes it on a second preparation pass',
   });
 });
 
+it('keeps a plugin-held known tracker out of the legacy opt-out loader', () => {
+  const plugin = "<script type='text/plain' data-consent-category='functional' data-src='https://bat.bing.com/bat.js'></script>";
+  expect(prepareConsentHtml({ html: plugin }).html).toBe(
+    '<template data-jini-held-script="marketing functional">' + plugin + '</template>',
+  );
+});
+
 it('runs an inline tracker once after an affirmative choice and reloads on withdrawal', () => {
   const script = '<script nonce="example">document.body.dataset.ran = "once"; /* https://www.clarity.ms/tag */</script>';
   const { html } = prepareConsentHtml({ html: '<body>' + script + '</body>' });

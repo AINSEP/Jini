@@ -1,4 +1,4 @@
-import { ToolInputError } from '@jini-ai/core';
+import { ToolInputError } from '@jini-ai/core/tool-input-errors';
 import { OPTIONAL, type ConsentConfig, type Optional } from '../contract.js';
 import { consentSourceHost, matchKnownTracker, normalizeConsentHost } from './trackers.js';
 

@@ -38,9 +38,11 @@ function inlineHosts(text: string): string[] {
 }
 
 function scriptHosts({ node, attrs, source }: { node: Element; attrs: Map<string, string>; source: string }): string[] {
+  if (node.tagName !== 'script') return [];
   const type = (attrs.get('type') ?? '').trim().toLowerCase();
-  if (node.tagName !== 'script' || !SCRIPT_TYPES.has(type)) return [];
-  const src = attrs.get('src') ?? attrs.get('href');
+  const legacy = type === 'text/plain' && attrs.has('data-consent-category');
+  if (!legacy && !SCRIPT_TYPES.has(type)) return [];
+  const src = legacy ? attrs.get('data-src') : attrs.get('src') ?? attrs.get('href');
   if (src !== undefined) return [consentSourceHost({ src })].filter((host): host is string => host !== undefined);
   const location = node.sourceCodeLocation;
   return location?.startTag ? inlineHosts(source.slice(location.startTag.endOffset, location.endTag?.startOffset ?? location.endOffset)) : [];
@@ -56,8 +58,10 @@ function scriptEdit({ node, trackers, html }: { node: Element; trackers: readonl
   if (!location) return undefined;
   const { startOffset: start, endOffset: end } = location;
   if (trackers.some(tracker => tracker.decision === 'remove')) return { start, end, replacement: '' };
-  const categories = [...new Set(trackers.filter(tracker => tracker.decision === 'ask').map(tracker => tracker.category))];
-  if (!categories.length) return undefined;
+  const ask = trackers.filter(tracker => tracker.decision === 'ask');
+  if (!ask.length) return undefined;
+  const legacyCategory = node.attrs.find(attr => attr.name === 'data-consent-category')?.value;
+  const categories = [...new Set([...ask.map(tracker => tracker.category), ...OPTIONAL.filter(category => category === legacyCategory)])];
   const template = heldScriptMarkup({ script: html.slice(start, end), categories });
   // The SVG description is an HTML integration point, so its template is inert even inside SVG.
   return { start, end, replacement: node.namespaceURI === 'http://www.w3.org/2000/svg' ? `<desc>${template}</desc>` : template };

@@ -63,7 +63,7 @@ export function activateInert({ doc, allowed, ran }: { doc: Document; allowed: C
   });
 }
 
-function liveScript(doc: Document, inert: HTMLScriptElement): HTMLScriptElement {
+export function liveScript(doc: Document, inert: HTMLScriptElement): HTMLScriptElement {
   const s = doc.createElement('script');
   for (const { name, value } of inert.attributes) if (!SKIP.includes(name)) s.setAttribute(name, value);
   if (inert.nonce) s.nonce = inert.nonce;              // owner-set CSPs keep working
