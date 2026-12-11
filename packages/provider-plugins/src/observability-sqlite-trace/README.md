@@ -67,6 +67,33 @@ The adapter uses explicit BEGIN and COMMIT because better-sqlite3's own
 `transaction()` rejects an async body. The store serializes writes for each
 connection and serializes migrations across the plugin's connections.
 
+## Recording every incident
+
+Give the app's `ErrorReporter` the SQLite observability port. When a boundary
+passes its operation tracker to `record`, the returned `errorId` is stored as
+`errors.error_id` along with the tracker's `trace_id` and `span_id`.
+
+```ts
+import { createErrorReporter } from '@jini-ai/core/errors/reporter';
+
+const reporter = createErrorReporter({ ids, clock, logger, catalog, versions, observability: sqlitePort });
+const tracker = sqlitePort.trackOperation({ name: operation });
+const { errorId } = reporter.record({ error, step, operation, tracker });
+```
+
+For an app that also sends incidents to Sentry and exports spans to OpenTelemetry,
+create the tracker and reporter from the combined port. Put SQLite first so its
+trace and span IDs are the ones copied into the incident report.
+
+```ts
+import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
+
+const observability = combineObservabilityPorts({ ports: [sqlitePort, sentryPort, otelPort] });
+const reporter = createErrorReporter({ ids, clock, logger, catalog, versions, observability });
+const tracker = observability.trackOperation({ name: operation });
+const { errorId } = reporter.record({ error, step, operation, tracker });
+```
+
 ## Settings
 
 - `path` (required) — the trace file.
