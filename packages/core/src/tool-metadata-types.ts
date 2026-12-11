@@ -41,3 +41,8 @@ export interface ToolMetadata<A extends ToolApprovalMetadata = ToolApprovalMetad
 }
 
 export type ToolMetadataById<A extends ToolApprovalMetadata = ToolApprovalMetadata> = Readonly<Record<string, ToolMetadata<A>>>;
+
+export interface ToolApprovalFact {
+  readonly label: string;
+  readonly value: string;
+}

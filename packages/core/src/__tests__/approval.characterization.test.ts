@@ -258,6 +258,21 @@ describe('applyApprovalPolicy', () => {
     handler: async (ctx) => ({ handled: ctx.input }),
   });
 
+  it('captures the target before review and delegates the atomic execute check to the tool', async () => {
+    const execute = vi.fn(async () => { throw new Error('Target changed before execution.'); });
+    const capturePrecondition = vi.fn(() => ({ resourceKey: 'folder', targetId: 'a', token: 'revision-1' }));
+    const handler = vi.fn(async () => 'written');
+    const applied = applyApprovalPolicy({
+      registration: { ...registration(), handler }, classify: () => 'delete', asks: () => true,
+      describe: async () => 'Delete', askHuman: async () => ({ confirmed: true }), notConfirmed: () => undefined,
+    }, { precondition: { capturePrecondition, execute } });
+    await expect(applied.handler(context())).rejects.toThrow('Target changed before execution.');
+    expect(capturePrecondition).toHaveBeenCalledExactlyOnceWith({ input: { id: 'a' }, ctx: expect.objectContaining({ input: { id: 'a' } }) });
+    expect(execute).toHaveBeenCalledExactlyOnceWith({ ctx: expect.objectContaining({ input: { id: 'a' } }),
+      precondition: { resourceKey: 'folder', targetId: 'a', token: 'revision-1' }, run: handler }, {});
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('captures an opaque approval context before asking and prepares the approved effect exactly once', async () => {
     const events: string[] = [];
     const applied = applyApprovalPolicy({

@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { createApprovalChoiceForm, type AgUiApprovalCardAnswerer, type ApprovalCardAnswer,
-  type ApprovalCardRequest } from '../../core/ag-ui/approval-cards.js';
+  type ApprovalCardReopenResult, type ApprovalCardRequest } from '../../core/ag-ui/approval-cards.js';
 import { useT } from '../hooks/context.js';
 import { QuestionForm } from './QuestionForm.js';
 
@@ -14,11 +14,18 @@ export interface ApprovalCardProps {
   card: ApprovalCardRequest;
   /** Pass the live turn's answer port only while the user has the answer right. */
   onAnswer?: (required: Parameters<AgUiApprovalCardAnswerer['answerCard']>[0]) => Promise<boolean>;
+  expired?: boolean;
+  /** The host rechecks the parked call and publishes its fresh card on success. */
+  onRunAgain?: (required: { cardId: string }) => Promise<ApprovalCardReopenResult>;
   useTHook?: typeof useT;
 }
 
+function itemTitle({ title, target }: { title?: string | undefined; target: string }): string {
+  return title ?? target;
+}
+
 function targets(card: ApprovalCardRequest): string {
-  return card.kind === 'batch' ? card.items.map(item => item.target).join(', ') : card.target;
+  return card.kind === 'batch' ? card.items.map(itemTitle).join(', ') : itemTitle(card);
 }
 
 function useSubmission({ card, onAnswer }: ApprovalCardProps): { state: Submission; send: (answer: ApprovalCardAnswer) => Promise<void> } {
@@ -42,8 +49,8 @@ function useSubmission({ card, onAnswer }: ApprovalCardProps): { state: Submissi
 function receipt({ card, answer, t }: { card: ApprovalCardRequest; answer: ApprovalCardAnswer; t: T }): string {
   if (card.kind !== 'batch' || answer.kind !== 'batch') return t('✓ Answered: {target}', { target: targets(card) });
   const allowed = new Set(answer.decisions.filter(item => item.decision === 'allow').map(item => item.id));
-  const approved = card.items.filter(item => allowed.has(item.id)).map(item => item.target).join(', ');
-  const denied = card.items.filter(item => !allowed.has(item.id)).map(item => item.target).join(', ');
+  const approved = card.items.filter(item => allowed.has(item.id)).map(itemTitle).join(', ');
+  const denied = card.items.filter(item => !allowed.has(item.id)).map(itemTitle).join(', ');
   return [approved ? t('✓ Approved: {target}', { target: approved }) : '',
     denied ? t('Denied: {target}', { target: denied }) : ''].filter(Boolean).join(' · ');
 }
@@ -59,13 +66,42 @@ function ApprovalCardBody(
 ): ReactNode {
   const { card } = props;
   const { state, send } = useSubmissionHook(props);
-  const label = card.kind === 'batch' ? t('Review actions') : card.target;
-  const interactive = props.onAnswer !== undefined && state.stage === 'ready';
+  const label = card.kind === 'batch' ? t('Review actions') : itemTitle(card);
+  const interactive = props.onAnswer !== undefined && state.stage === 'ready' && !props.expired;
   return <section className="jini-approval-card" role="group" aria-label={label} data-card-id={card.id}>
     {state.stage === 'sent' ? <div className="jini-approval-receipt" role="status">{receipt({ card, answer: state.answer, t })}</div>
       : <ApprovalFields card={card} interactive={interactive} send={send} t={t} />}
     {state.stage === 'unsent' ? <div role="status">{t('Could not send your decision for {target}.', { target: targets(card) })}</div> : null}
+    {props.expired && <ExpiredApproval cardId={card.id} onRunAgain={props.onRunAgain} t={t} />}
   </section>;
+}
+
+function ExpiredApproval({ cardId, onRunAgain, t }: {
+  cardId: string; onRunAgain: ApprovalCardProps['onRunAgain']; t: T;
+}): ReactNode {
+  const attempted = useRef(false);
+  const [disabled, setDisabled] = useState(false);
+  const [message, setMessage] = useState('');
+  async function reopen(): Promise<void> {
+    if (!onRunAgain || attempted.current) return;
+    attempted.current = true;
+    setDisabled(true);
+    setMessage('');
+    try {
+      const result = await onRunAgain({ cardId });
+      if (result.status === 'changed') setMessage(result.message);
+      if (result.status === 'unavailable') setMessage(t('This request is no longer available.'));
+    } catch {
+      attempted.current = false;
+      setDisabled(false);
+      setMessage(t('Could not reopen this request.'));
+    }
+  }
+  return <div className="jini-approval-expired">
+    <p role="status">{t('This request expired before you answered it. Nothing ran.')}</p>
+    {message && <p role="status">{message}</p>}
+    {onRunAgain && <button type="button" disabled={disabled} onClick={() => void reopen()}>{t('Run again')}</button>}
+  </div>;
 }
 
 type Fields = { card: ApprovalCardRequest; interactive: boolean; send: (answer: ApprovalCardAnswer) => Promise<void>; t: T };
@@ -99,20 +135,30 @@ function BatchItem({ item, decision, interactive, select, t }: {
   item: Batch['items'][number]; decision: Decision | undefined; interactive: boolean;
   select: (id: string, decision: Decision) => void; t: T;
 }): ReactNode {
+  const title = itemTitle(item);
   return <li className="jini-approval-item">
-    <span>{item.target}</span>
-    <button type="button" aria-label={t('Approve: {target}', { target: item.target })} aria-pressed={decision === 'allow'}
+    <div><span>{title}</span><ApprovalDetails item={item} t={t} /></div>
+    <button type="button" aria-label={t('Approve: {target}', { target: title })} aria-pressed={decision === 'allow'}
       disabled={!interactive} onClick={() => select(item.id, 'allow')}>{t('Approve')}</button>
-    <button type="button" aria-label={t('Deny: {target}', { target: item.target })} aria-pressed={decision === 'deny'}
+    <button type="button" aria-label={t('Deny: {target}', { target: title })} aria-pressed={decision === 'deny'}
       disabled={!interactive} onClick={() => select(item.id, 'deny')}>{t('Deny')}</button>
   </li>;
 }
 
+function ApprovalDetails({ item, t }: { item: Batch['items'][number] | Choice; t: T }): ReactNode {
+  return <>
+    {item.summary && item.summary !== itemTitle(item) && <p>{item.summary}</p>}
+    {item.facts && item.facts.length > 0 && <dl>{item.facts.map((fact, index) =>
+      <div key={index}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>}
+    {item.toolId && <details><summary>{t('Technical details')}</summary><code>{item.toolId}</code></details>}
+  </>;
+}
+
 function ChoiceFields({ card, interactive, send, t }: Omit<Fields, 'card'> & { card: Choice }): ReactNode {
   const form = createApprovalChoiceForm({ card });
-  if (!form) return <div role="status">{t('The choices for {target} are unavailable.', { target: card.target })}</div>;
-  return <QuestionForm form={form} interactive={interactive} onSubmit={(_text, answers) => {
+  if (!form) return <div role="status">{t('The choices for {target} are unavailable.', { target: itemTitle(card) })}</div>;
+  return <><ApprovalDetails item={card} t={t} /><QuestionForm form={form} interactive={interactive} onSubmit={(_text, answers) => {
     const value = answers[form.questions[0]!.id];
     if (typeof value === 'string') void send({ kind: 'choice', value });
-  }} />;
+  }} /></>;
 }

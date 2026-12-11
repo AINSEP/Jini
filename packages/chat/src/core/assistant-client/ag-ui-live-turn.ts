@@ -7,7 +7,7 @@ import { createAgUiBrowserDelivery, type AgUiBrowserDelivery, type AgUiBrowserDe
   type AgUiBrowserDeliverySegment } from './ag-ui-browser-delivery.js';
 import { createAgUiConfirmationSession, type AgUiConfirmationSession, type AgUiConfirmationSessionPorts,
   type AgUiConfirmationSegment } from './ag-ui-confirmation-session.js';
-import type { AgUiApprovalCardAnswerer } from '../ag-ui/approval-cards.js';
+import { APPROVAL_CARD_REOPEN_TTL_MS, type AgUiApprovalCardAnswerer, type AgUiApprovalCardReopener } from '../ag-ui/approval-cards.js';
 
 type Empty = Record<string, never>;
 type ConfirmationPorts = Omit<AgUiConfirmationSessionPorts, 'resume' | 'onResumeError'>;
@@ -87,9 +87,10 @@ interface State {
   threadId?: string;
   active?: Segment;
   browser?: AgUiBrowserDelivery;
-  confirmation?: AgUiConfirmationSession & AgUiApprovalCardAnswerer;
+  confirmation?: AgUiConfirmationSession & AgUiApprovalCardAnswerer & AgUiApprovalCardReopener;
   idle?: ReturnType<typeof setTimeout> | undefined;
   approval?: ReturnType<typeof setTimeout> | undefined;
+  approvalRetryUntilMs?: number | undefined;
 }
 
 function closeSegment({ segment }: { segment: Segment }, _optional: Empty = {}): void {
@@ -142,14 +143,24 @@ function armIdle({ state }: { state: State }, _optional: Empty = {}): void {
   state.idle = setTimeout(() => stop({ state, failure: { kind: 'timeout' } }), state.idleTimeoutMs);
 }
 
-function park({ state }: { state: State }, _optional: Empty = {}): void {
+function approvalDeadline({ state, isCard }: { state: State; isCard: boolean }): void {
+  if (isCard && state.approvalRetryUntilMs === undefined) {
+    state.approvalRetryUntilMs = Date.now() + APPROVAL_CARD_REOPEN_TTL_MS;
+    state.approval = setTimeout(() => stop({ state, failure: { kind: 'timeout' } }), APPROVAL_CARD_REOPEN_TTL_MS);
+    if (state.confirmation?.expireCard({})) return;
+  }
+  stop({ state, failure: { kind: 'timeout' } });
+}
+
+function park({ state }: { state: State }, { isCard = false }: { isCard?: boolean } = {}): void {
   const segment = state.active;
   if (!segment || state.settled || state.stopping) return;
   segment.parked = true;
   clearTimeout(state.idle);
   clearTimeout(state.approval);
-  state.approval = setTimeout(() => stop({ state, failure: { kind: 'timeout' } }),
-    Math.min(state.approvalTimeoutMs, state.idleTimeoutMs));
+  const retryRemaining = state.approvalRetryUntilMs === undefined ? Infinity : state.approvalRetryUntilMs - Date.now();
+  state.approval = setTimeout(() => approvalDeadline({ state, isCard }),
+    Math.max(0, Math.min(state.approvalTimeoutMs, state.idleTimeoutMs, retryRemaining)));
   // Do this before showing the card: its callback may synchronously answer and open a resume.
   closeSegment({ segment });
 }
@@ -191,6 +202,7 @@ async function request({ state, segment, input, signal }: {
   segment.streaming = true;
   clearTimeout(state.approval);
   state.approval = undefined;
+  state.approvalRetryUntilMs = undefined;
   armIdle({ state });
   segment.reportAccepted({ accepted: true });
   return response;
@@ -342,7 +354,7 @@ function bindLivePorts({ state, confirmation, browser }: {
       confirmation.onConfirmation(required, optional);
     },
     ...(receiveCard ? { onApprovalCard: (...[required, optional]: Parameters<typeof receiveCard>): void => {
-      if (required.card) park({ state });
+      if (required.card) park({ state }, { isCard: true });
       receiveCard(required, optional);
     } } : {}),
   } });
@@ -365,7 +377,7 @@ function validateTimeouts({ idleTimeoutMs, approvalTimeoutMs }: {
 export function createAgUiLiveTurn({ signal, ports, idleTimeoutMs, approvalTimeoutMs, confirmation, browser }: {
   signal: AbortSignal; ports: AgUiLiveTurnPorts; idleTimeoutMs: number; approvalTimeoutMs: number;
   confirmation?: ConfirmationPorts; browser?: BrowserPorts;
-}, _optional: Empty = {}): AgUiLiveTurn & AgUiApprovalCardAnswerer {
+}, _optional: Empty = {}): AgUiLiveTurn & AgUiApprovalCardAnswerer & AgUiApprovalCardReopener {
   validateTimeouts({ idleTimeoutMs, approvalTimeoutMs });
   const state: State = { ports, attachment: signal, controller: new AbortController(), idleTimeoutMs,
     approvalTimeoutMs, events: [], runs: new Set(), settled: false, stopping: false, replied: false, onAbort: () => {} };
@@ -378,6 +390,7 @@ export function createAgUiLiveTurn({ signal, ports, idleTimeoutMs, approvalTimeo
     startSegment: (required, _optional = {}) => startSegment({ state, ...required }),
     answer: (required, _optional = {}) => state.confirmation?.answer(required) ?? Promise.resolve(false),
     answerCard: (required, _optional = {}) => state.confirmation?.answerCard(required) ?? Promise.resolve(false),
+    reopenCard: (required, _optional = {}) => state.confirmation?.reopenCard(required) ?? Promise.resolve({ status: 'unavailable' }),
     stop: (_required, _optional = {}) => stop({ state }),
   };
 }
