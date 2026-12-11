@@ -1,5 +1,6 @@
 import type { ToolAuthorizationContext } from '@jini-ai/core';
 import {
+  APPROVAL_WAIT_TIMEOUT_MS,
   createToolRegistry,
   ToolInputError,
   type AuthorizationDecision,
@@ -834,8 +835,8 @@ describe('bounded human waiting versus execution timeout', () => {
         return new Promise(resolve => ctx.signal.addEventListener('abort', () => resolve('late'), { once: true }));
       } });
       const pending = createToolExecutor({ registry }).execute({ principal, run, toolId: 'page.click', input: {} });
-      await vi.advanceTimersByTimeAsync(60_000); enter();
-      await vi.advanceTimersByTimeAsync(60_001);
+      await vi.advanceTimersByTimeAsync(APPROVAL_WAIT_TIMEOUT_MS - 1); enter();
+      await vi.advanceTimersByTimeAsync(2);
       expect(await pending).toMatchObject({ status: 'timed-out' });
     } finally { vi.useRealTimers(); }
   });
