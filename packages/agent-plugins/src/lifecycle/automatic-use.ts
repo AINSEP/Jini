@@ -62,7 +62,15 @@ export interface AutomaticAgentPluginPorts {
   publish(input: { state: ChatAgentPluginState; plugins: readonly { id: string; name: string }[] }, options?: Record<string, never>): Promise<void>;
 }
 
-type PrepareInput = { maxPromptArgBytes?: number; query?: string; capabilities?: readonly string[]; loaded?: readonly string[]; signal?: AbortSignal };
+type PrepareInput = {
+  maxPromptArgBytes?: number;
+  query?: string;
+  capabilities?: readonly string[];
+  loaded?: readonly string[];
+  /** Loaded IDs that do not count toward the one-shot query preflight gate. */
+  alwaysLoaded?: readonly string[];
+  signal?: AbortSignal;
+};
 
 /** A guarded capability admits its providers outright; a query is ranked for relevance. */
 function rankCandidates(
@@ -312,7 +320,8 @@ function primaryMatch({ matches, input, pinned }: {
 }): AgentPluginSearchMatch[] {
   // The argument-size skip applies only to legacy one-shot preparation: an offer carries no
   // maxPromptArgBytes because the launcher sizes the full and catalog variants itself.
-  if (!(input.maxPromptArgBytes === undefined && input.query && !input.loaded?.length && !pinned.has(matches[0]?.pluginId ?? ''))) return [];
+  const hasOtherGuidance = input.loaded?.some(id => !input.alwaysLoaded?.includes(id));
+  if (!(input.maxPromptArgBytes === undefined && input.query && !hasOtherGuidance && !pinned.has(matches[0]?.pluginId ?? ''))) return [];
   const [top, ...rest] = matches;
   if (!top) return [];
   const companions = rest.filter(plugin => top.companions?.includes(plugin.pluginId) && !pinned.has(plugin.pluginId));

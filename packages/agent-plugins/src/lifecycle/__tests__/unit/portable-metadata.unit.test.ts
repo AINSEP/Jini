@@ -9,6 +9,18 @@ const plugin = (extension: unknown, namespace = 'jini') => ({ $schema: `${schema
 const mcp = (server = {}) => ({ $schema: `${schema}mcp.schema.json`, mcpServers: { remote: { type: 'streamable-http', url: 'https://example.test/mcp', ...server } } });
 
 describe('portable manifest metadata', () => {
+  test.each([true, false])('retains alwaysLoaded=%s in the parsed manifest', (alwaysLoaded) => {
+    const value = plugin({ alwaysLoaded });
+    expect(readAgentPluginMetadata({ value })).toEqual({ metadata: { alwaysLoaded }, warnings: [] });
+    expect(parseAgentPluginManifest({ value })).toMatchObject({ ok: true, manifest: { alwaysLoaded } });
+  });
+  test('ignores malformed alwaysLoaded metadata while preserving other fields', () => {
+    const value = plugin({ alwaysLoaded: 'true', displayName: 'Portable' });
+    expect(readAgentPluginMetadata({ value })).toEqual({
+      metadata: { displayName: 'Portable' },
+      warnings: ['Invalid agent-plugin alwaysLoaded metadata was ignored.'],
+    });
+  });
   test('normalizes presentation and signals without a host namespace', () => {
     const metadata = { displayName: 'Portable', summary: 'Useful capability', vendorAliases: ['vendor'], toolKeywords: { discover: 'vendor' }, card: { title: 'Connect account' }, hostSignals: [{ env: 'HOSTED', facts: { hosted: true } }], deploymentAdvice: 'Use a host.' };
     expect(parseAgentPluginManifest({ value: plugin(metadata) })).toMatchObject({ ok: true, manifest: metadata });
