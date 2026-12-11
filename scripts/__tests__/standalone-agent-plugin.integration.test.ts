@@ -1,3 +1,4 @@
+import { deepStrictEqual } from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import * as fs from 'node:fs/promises';
@@ -114,7 +115,8 @@ describe.each(agentPluginPackages.map(row => ({ row, pluginId: row.name })))('su
   test('real seeding of the staged folder installs only this plugin with readable skills; repeat boots keep operator disablement', async () => {
     const { layout, api, workspaceId, workspaceRoot } = host({ name: 'seeding' });
     const packed = await api.packAgentPluginDirectory({ sourceDir: stagedDir });
-    expect(await api.packAgentPluginDirectory({ sourceDir: stagedDir })).toEqual(packed);
+    // Node compares typed arrays as binary data. Vitest compares each byte as a separate value.
+    deepStrictEqual(await api.packAgentPluginDirectory({ sourceDir: stagedDir }), packed);
     const input = { layout, workspaceId, sourceRoot: path.dirname(stagedDir) };
     const first = await api.seedBundledAgentPlugins(input);
     expect(first.outcomes).toEqual([{ pluginId, status: 'seeded', archiveDigest: packed.sha256, activationRecorded: true }]);
