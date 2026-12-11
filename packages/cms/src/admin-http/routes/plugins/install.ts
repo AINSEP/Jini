@@ -138,9 +138,11 @@ export function respondInstallFailure({ error, deps }: { error: unknown; deps: {
   failure: (error: unknown) => void;
 } }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): void {
   if (error instanceof deps.installError) {
-    const message = pluginInstallFailureCopy({ code: error.code });
-    const copy = recordFailureCopy({ error, message, operation: "plugins.install", step: "Install plugin" }, { reporter });
-    deps.json({ code: error.code, error: copy }, pluginInstallErrorStatus({ code: error.code }));
+    const status = pluginInstallErrorStatus({ code: error.code });
+    // A 4xx is the installer's own caller-safe message; the 500 recovery case answers fixed copy and an incident reference.
+    const copy = status < 500 ? error.message
+      : recordFailureCopy({ error, message: pluginInstallFailureCopy({ code: error.code }), operation: "plugins.install", step: "Install plugin" }, { reporter });
+    deps.json({ code: error.code, error: copy }, status);
     return;
   }
   deps.failure(error);

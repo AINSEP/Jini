@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { RecordVersionConflictError, versionConflictBody } from "@jini-ai/core/optimistic-concurrency";
@@ -39,16 +39,9 @@ export interface WebhookErrorMapping {
   readonly body: (required: { err: unknown }, optional?: { reporter?: Pick<ErrorReporter, "record"> | undefined }) => unknown;
 }
 
-/**
- * A host-owned failure answered as `{ error: <its own message> }` in the hand-written route.
- * The new message is fixed and the envelope still has no code, as the hand-written route sent.
- */
+/** A host-owned failure answered as `{ error: <its own message> }` — no code, as the hand-written route sent. */
 export function webhookMessageMapping({ matches, status }: { matches: WebhookFailureMatcher; status: number }, _optional: Record<string, never> = {}): WebhookErrorMapping {
-  const message = status === 404 ? "This webhook subscription could not be found. Refresh the list."
-    : "Check the webhook label and destination before saving.";
-  return { matches, status, body: ({ err }, optional = {}) => ({
-    error: recordFailureCopy({ error: err, message, operation: "webhook.write", step: "Save webhook subscription" }, optional),
-  }) };
+  return { matches, status, body: ({ err }, _o = {}) => ({ error: err instanceof Error ? err.message : String(err) }) };
 }
 
 /**

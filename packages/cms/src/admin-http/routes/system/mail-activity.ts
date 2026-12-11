@@ -104,8 +104,8 @@ async function withActivityFailures<T>(
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: recordFailureCopy({ error, operation: "mail.activity",
-      step: "Validate mail activity request", message: "Check the mail activity filters or selection, then try again." }, { reporter }), code: "INVALID_INPUT" });
+    // A caller mistake the input check raised: its own message, nothing recorded.
+    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "INVALID_INPUT" });
     // The route owns deliberate validation and revision refusals. The host classifies service failures.
     if (error instanceof RouteRefusalError) throw error;
     const failure = classify({ error });
@@ -116,12 +116,8 @@ async function withActivityFailures<T>(
   }
 }
 
-function rejectStaleRevision(
-  { message, step }: { message: string; step: string },
-  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
-): never {
-  const error = new ToolInputError({ message });
-  return rejectRoute({ status: 400, error: recordFailureCopy({ error, operation: "mail.activity", step, message }, { reporter }), code: "INVALID_INPUT" });
+function rejectStaleRevision({ message }: { message: string }, _optional: Record<string, never> = {}): never {
+  return rejectRoute({ status: 400, error: message, code: "INVALID_INPUT" });
 }
 
 /** The Email page's status permission: refuses with the body that names it (never the principal) when not held. @complexity O(1) plus the injected check. */
@@ -188,8 +184,7 @@ export const mailSuppressionRemoveRoute = defineJsonRoute<{ body: Record<string,
     }
     if (input.body.revision !== revision) rejectStaleRevision({
       message: "Suppression changed or no reviewed revision was supplied. Review and confirm the current suppression.",
-      step: "Confirm suppression removal",
-    }, { reporter });
+    });
     return ok({ value: await remove() });
   } }),
 });
@@ -213,8 +208,7 @@ export const mailCaptureClearRoute = defineJsonRoute<MailCaptureClearRequest, Ma
     if (!input.confirmed) return ok({ value: { cleared: false, confirmationRequired: true, plan, revision } });
     if (input.revision !== revision) rejectStaleRevision({
       message: "Captured test emails changed or no reviewed revision was supplied. Review and confirm again.",
-      step: "Confirm capture clear",
-    }, { reporter });
+    });
     return ok({ value: await clear() });
   } }),
 });

@@ -56,7 +56,7 @@ const MEMBER_FAILURE_COPY: Record<MemberErrorKind, string> = {
 };
 
 /**
- * Refuses with the route's status and fixed copy for the classified kind (never a code,
+ * Refuses with the route's status for the classified kind: the error's own message for a 4xx, fixed copy and an incident reference for a 5xx (never a code,
  * as the host never sent one); anything unclassified or unlisted is rethrown unchanged so the host's
  * error port answers it as an unexpected (redacted) failure.
  * @complexity O(1) plus the injected classifier.
@@ -69,6 +69,8 @@ export function rejectMemberError(
   if (kind === undefined) throw err;
   const status = statuses[kind];
   if (status === undefined) throw err;
+  // A 4xx is the typed refusal's own caller-safe message and records nothing.
+  if (status < 500) rejectRoute({ status, error: err instanceof Error ? err.message : String(err) });
   rejectRoute({ status, error: recordFailureCopy({ error: err, step: "Manage member", operation: "http.route", message: MEMBER_FAILURE_COPY[kind] }, { reporter }) });
 }
 

@@ -1,4 +1,3 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import type { AdminWorkspaceResponse } from '@jini-ai/core/contracts/site/cms-workspace';
 
@@ -21,9 +20,9 @@ export function parseWorkspaceUpdateBody({ rawBody }: { rawBody: unknown }, _opt
 
 /** This route's typed domain errors as their wire refusal; anything else is returned unchanged for
  *  the host's opaque failure mapping. @complexity O(1). */
-export function workspaceUpdateFailure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): unknown {
-  if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: recordFailureCopy({ error: error, step: "Update workspace", operation: "http.route", message: "This workspace could not be found. Refresh the workspace list." }, { reporter }), code: 'RESOURCE_NOT_FOUND' });
-  return workspaceCreateFailure({ error }, { reporter });
+export function workspaceUpdateFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
+  if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: error.message, code: 'RESOURCE_NOT_FOUND' });
+  return workspaceCreateFailure({ error });
 }
 
 /**
@@ -38,14 +37,14 @@ export const workspaceUpdateRoute = defineJsonRoute<unknown, { workspace: AdminW
   method: 'patch',
   path: `${WORKSPACES_PATH}/:workspaceId`,
   parse: (raw) => ok({ value: raw.body }),
-  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
+  handle: async ({ input, deps, authorize }) => {
     await authorizeWorkspaceManage({ authorize });
     const fields = parseWorkspaceUpdateBody({ rawBody: input });
     try {
       const { workspace } = await updateWorkspace({ deps: { repo: deps.workspaceRepo }, input: { id: deps.workspaceId, ...fields } });
       return ok({ value: { workspace: toAdminWorkspaceResponse({ workspace }) } });
     } catch (error) {
-      throw workspaceUpdateFailure({ error }, { reporter });
+      throw workspaceUpdateFailure({ error });
     }
   },
 });

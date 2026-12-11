@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
@@ -71,37 +71,23 @@ const STORE_ERROR_LADDER: readonly StoreErrorRung[] = [
   { matches: ({ err, deps }) => deps.isPageConcurrentEdit({ err }), status: 409, code: "CONCURRENT_EDIT" },
 ];
 
-const FAILURE_COPY = {
-  VALIDATION_ERROR: "Check the page HTML and embedded content, then try saving again.",
-  ENTITY_IN_TRASH: "Restore this page from the trash before editing it.",
-  ENTITY_TOMBSTONED: "This page has been permanently deleted.",
-  KIND_MISMATCH: "This entry cannot be edited as a page.",
-  ENTRY_NOT_FOUND: "This page could not be found. Refresh the page list.",
-  CONCURRENT_EDIT: "The page changed while you were editing. Reload it before saving again.",
-} as const;
-
 /** Map a store-layer failure onto its HTTP refusal, or rethrow it unchanged. @complexity O(rungs). */
-function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRouteDeps }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
+function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRouteDeps }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const rung = STORE_ERROR_LADDER.find((candidate) => candidate.matches({ err, deps }));
   if (!rung) throw err;
   const code = rung.code === "own" ? (err as EntityNotLiveError).code : rung.code;
-  const message = FAILURE_COPY[code as keyof typeof FAILURE_COPY];
-  rejectRoute({ status: rung.status, error: recordFailureCopy({ error: err, step: "Save page HTML", operation: "http.route", message: message }, { reporter }), code });
+  rejectRoute({ status: rung.status, error: err instanceof Error ? err.message : String(err), code });
 }
 
 function readPageExpectedVersion(
   { value }: { value: unknown },
-  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+  _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): number | undefined {
   try {
     return parseExpectedVersion({ value });
   } catch (error) {
     if (!(error instanceof ToolInputError)) throw error;
-    const message = recordFailureCopy({
-      error, operation: "http.route", step: "Validate page version",
-      message: "'expectedVersion' must be a non-negative integer when present",
-    }, { reporter });
-    return rejectRoute({ status: 400, error: message, code: "VALIDATION_ERROR" });
+    return rejectRoute({ status: 400, error: "'expectedVersion' must be a non-negative integer when present", code: "VALIDATION_ERROR" });
   }
 }
 

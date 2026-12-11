@@ -47,7 +47,7 @@ const INSTALL_ERROR_FALLBACK_MESSAGE = "This .zip contains files or links that p
 /** Every other install refusal is the file's fault (400). */
 const INSTALL_ERROR_STATUSES: Readonly<Partial<Record<string, number>>> = { ARCHIVE_TOO_LARGE: 413, PUBLISH_FAILED: 500 };
 
-/** The old route used upload refusals with their own text; any other upload code answers with its own message only under that legacy policy. These responses use fixed copy. */
+/** Upload refusals with their own text; any other upload code answers with the refusal's own caller-safe message. */
 const UPLOAD_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   PLUGIN_ID_TAKEN: "This plugin ID is already installed. Choose Replace existing version to upgrade it.",
   ARCHIVE_UNREADABLE: "This file is not a readable .zip.",
@@ -66,18 +66,18 @@ export function bodyParseRefusal({ parseError }: { parseError: unknown }, _optio
 }
 
 /** @complexity O(1). */
-function uploadErrorRefusal({ code }: InstallHostErrorClass, copy: (message: string) => string): InstallRefusal {
+function uploadErrorRefusal({ code, message }: InstallHostErrorClass): InstallRefusal {
   return {
     status: code === "ARCHIVE_UNREADABLE" ? 400 : 409,
-    body: { code: `AGENT_PLUGIN_${code}`, error: copy(UPLOAD_ERROR_MESSAGES[code] ?? "Could not save the plugin upload. Check the package and try again.") },
+    body: { code: `AGENT_PLUGIN_${code}`, error: UPLOAD_ERROR_MESSAGES[code] ?? message },
   };
 }
 
 /** @complexity O(1). */
-function installErrorRefusal({ code }: InstallHostErrorClass, copy: (message: string) => string): InstallRefusal {
+function installErrorRefusal({ code }: InstallHostErrorClass): InstallRefusal {
   return {
     status: INSTALL_ERROR_STATUSES[code] ?? 400,
-    body: { code: `AGENT_PLUGIN_${code}`, error: copy(INSTALL_ERROR_MESSAGES[code] ?? INSTALL_ERROR_FALLBACK_MESSAGE) },
+    body: { code: `AGENT_PLUGIN_${code}`, error: INSTALL_ERROR_MESSAGES[code] ?? INSTALL_ERROR_FALLBACK_MESSAGE },
   };
 }
 
@@ -86,9 +86,9 @@ function installErrorRefusal({ code }: InstallHostErrorClass, copy: (message: st
  * 500; the install spec's mount answers that with this same operation).
  * Every update refusal (changed since the operator looked, bundled, downgrade, a pending recovery,
  * another plugin's package) and an incompatible host are conflicts with the installed state: 409
- * with the lifecycle owner's code and fixed recovery copy. Host paths go to the incident reporter.
- * The activation-record faults may name host paths, so their cause goes only to the operator
- * `warning`, never into `body`.
+ * with the lifecycle owner's code and its own plain message, which never carries a host path.
+ * The activation-record faults may name host paths, so they alone answer with fixed copy and an
+ * incident reference; the lifecycle, upload and install refusals are caller-safe and record nothing.
  * @complexity O(1).
  */
 export function knownInstallRefusal(
@@ -99,13 +99,11 @@ export function knownInstallRefusal(
   },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): InstallRefusal | undefined {
-  const copy = (message: string): string => recordFailureCopy({ error, message, operation: "agent-plugin.install", step: "Install uploaded plugin" }, { reporter });
-  if (lifecycleErrors.hostIncompatible(error)) return { status: 409, body: { code: error.code, error: copy("This plugin is incompatible with this server. Choose a supported version.") } };
-  if (lifecycleErrors.update(error)) return { status: 409, body: { code: error.code, error: copy("The installed plugin changed. Refresh the plugin list before replacing it.") } };
+  if (lifecycleErrors.update(error) || lifecycleErrors.hostIncompatible(error)) return { status: 409, body: { code: error.code, error: error.message } };
   const hostError = classifyHostError({ error });
-  if (hostError) return hostError.kind === "upload" ? uploadErrorRefusal(hostError, copy) : installErrorRefusal(hostError, copy);
+  if (hostError) return hostError.kind === "upload" ? uploadErrorRefusal(hostError) : installErrorRefusal(hostError);
   if (lifecycleErrors.activationsUnreadable(error) || lifecycleErrors.activationsBusy(error)) {
-    const message = copy("Could not install the plugin. Try again.");
+    const message = recordFailureCopy({ error, message: "Could not install the plugin. Try again.", operation: "agent-plugin.install", step: "Install uploaded plugin" }, { reporter });
     return { status: 409, body: { code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: message }, warning: message };
   }
   return undefined;

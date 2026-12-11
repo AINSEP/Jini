@@ -1,4 +1,3 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -20,7 +19,7 @@ export const postGetRoute = defineJsonRoute<{ idOrSlug: string }, { post: object
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/posts/:postId",
   parse: (raw) => ok({ value: { idOrSlug: String(raw.params.postId ?? "") } }),
-  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
+  handle: async ({ input, deps, authorize }) => {
     await authorizePostRead({ authorize });
     try {
       // Admin URLs use the slug when one resolves (cleaner than the raw stored id, 2026-08-10) — this
@@ -29,8 +28,8 @@ export const postGetRoute = defineJsonRoute<{ idOrSlug: string }, { post: object
       const { post, everPublished } = await deps.readPost({ workspaceId: deps.workspaceId, idOrSlug: input.idOrSlug });
       return ok({ value: { post: { ...post, everPublished } } });
     } catch (err) {
-      // No code: the legacy shape this route has always answered. The copy is the host's outward wording of the not-found error on older hosts. This route now supplies fixed copy and a reference.
-      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: recordFailureCopy({ error: err, step: "Read post", operation: "http.route", message: "This post could not be found. Refresh the post list." }, { reporter }) });
+      // No code: the legacy shape this route has always answered. The copy is the host's outward wording of the not-found error.
+      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: err instanceof Error ? deps.outwardErrorMessage({ error: err }) : String(err) });
       throw err;
     }
   },

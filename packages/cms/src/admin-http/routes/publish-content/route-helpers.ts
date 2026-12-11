@@ -17,9 +17,11 @@ const PEER_FAILURE_COPY: ReadonlyMap<string, string> = new Map([
   ["SECRET_STORE_UNCONFIGURED", "Set up or restore the site key before reconnecting the destination."],
 ]);
 
+/** A 4xx keeps the typed error's own message and records nothing; a 5xx (an upstream or peer failure) answers fixed copy and an incident reference. */
 export function knownMappedErrorResponse({ err, table }: { err: unknown; table: readonly MappedErrorClass[] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusal | undefined {
   for (const [errorClass, status, code] of table) {
     if (!(err instanceof errorClass)) continue;
+    if (status < 500) return { status, body: { error: err.message, code } };
     const message = PEER_FAILURE_COPY.get(code) ?? "Could not complete the publishing request. Check the publishing status before trying again.";
     const copy = recordFailureCopy({ error: err, message, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
     return { status, body: { error: copy, code } };
@@ -28,7 +30,7 @@ export function knownMappedErrorResponse({ err, table }: { err: unknown; table: 
 }
 
 /**
- * Maps a typed error to its status and `{error, code}` body, using fixed copy.
+ * Maps a typed error to its status and `{error, code}` body: a 4xx keeps the typed error's own message, a 5xx uses fixed copy.
  * Anything not in `table` is a 500 with fixed text: a raw driver error's message is never echoed.
  * @complexity O(t) in the table length.
  */

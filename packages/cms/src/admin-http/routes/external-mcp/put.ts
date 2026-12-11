@@ -41,7 +41,7 @@ function rethrowPutError({ err, deps }: { err: unknown; deps: ExternalMcpPutRout
   const candidate = { err };
   if (deps.isToolAccessLoweringError(candidate)) rejectRoute({ status: 503, error: mcpFailureCopy({ failure: candidate.err, message: "Could not reduce tool access. Try turning off the connection again." }, { reporter }), code: candidate.err.code });
   if (err instanceof RecordVersionConflictError) throw new RouteRefusalError({ status: 409, body: versionConflictBody({ error: err }) });
-  if (err instanceof ToolInputError) rejectRoute({ status: 400, error: mcpFailureCopy({ failure: err, message: "Check the server settings and try saving again." }, { reporter }), code: "VALIDATION_ERROR" });
+  if (err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
   if (deps.isValidationError(candidate)) throw new RouteRefusalError(invalidServerAnswer(candidate, { reporter }));
   if (deps.isSecretStoreUnconfiguredError(candidate)) throw new RouteRefusalError(secretStoreAnswer(candidate, { reporter }));
   throw err;
