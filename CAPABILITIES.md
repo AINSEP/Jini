@@ -654,6 +654,14 @@ langfuse, stripe and ui-ux-design. Provider runtime artifacts belong to
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` | universal | none yet |
 | `@jini-ai/agent-plugins/persistent-state` | Locked plugin-owned memory/data paths and Layout B migration; state survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` | node | Tovu: website |
 
+## tooling · `@jini-ai/provider-plugins`
+
+plugin-packaging · [README](packages/provider-plugins/README.md)
+
+| Entry point | What it does | Key exports / assets | Runtime | Used by |
+|---|---|---|---|---|
+| `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read one failing conversation by incident, run, or trace ID, including resumed segments. | `readTraceTimeline` | node | none yet |
+
 ## tooling · `@jini-ai/diagnostics`
 
 diagnostics · [README](packages/diagnostics/README.md) · [On-demand UI performance recipe](packages/diagnostics/docs/ui-performance-check.md)
