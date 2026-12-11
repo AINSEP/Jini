@@ -181,6 +181,8 @@ import { installAppWindowNavigationPolicy, applyGuestWebPreferences } from '@jin
 import { readWindowBounds, resolveWindowBounds, windowBoundsFilePath } from '@jini-ai/desktop-host/electron/usability';
 
 installAppWindowNavigationPolicy({ contents: win.webContents, appOrigin, openExternal: ({ url }) => shell.openExternal(url) });
+// Optional: sign-in pages always open in the default browser, even on the app origin.
+// installAppWindowNavigationPolicy({ ..., isExternalSignInUrl: ({ url }) => new URL(url).pathname.startsWith('/sign-in') });
 contents.on('will-attach-webview', (_e, webPreferences) => applyGuestWebPreferences({ webPreferences, preloadPath }));
 const key = windowBoundsFilePath({ userDataDir, fileName: 'window-bounds.json', joinPath: ({ directory, filename }) => path.join(directory, filename) });
 const bounds = resolveWindowBounds({ stored: readWindowBounds({ store: jsonStore, key }), displays: screen.getAllDisplays(), fallback });

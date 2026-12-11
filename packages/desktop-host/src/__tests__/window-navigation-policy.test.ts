@@ -372,3 +372,42 @@ test("sites home: a remote popup is denied and handed to the OS browser; a main-
   assert.deepEqual(fake.opened, ["https://evil.example/"]);
   assert.equal(fake.redirect("https://evil.example/", true), true);
 });
+
+
+const signInFake = () => installOnFake((contents, openExternal) => installAppWindowNavigationPolicy({
+  contents,
+  appOrigin: APP_ORIGIN,
+  openExternal: ({ url }) => openExternal(url),
+  isExternalSignInUrl: ({ url }) => new URL(url).pathname.startsWith("/sign-in"),
+}));
+
+
+test("a same-origin sign-in popup opens in the default browser and is denied in-app", () => {
+  const fake = signInFake();
+  assert.deepEqual(fake.windowOpen("http://127.0.0.1:4567/sign-in?next=%2F"), { action: "deny" });
+  assert.deepEqual(fake.opened, ["http://127.0.0.1:4567/sign-in?next=%2F"]);
+});
+
+
+test("a same-origin sign-in navigation or main-frame redirect is prevented and opened externally", () => {
+  const fake = signInFake();
+  assert.equal(fake.navigate("http://127.0.0.1:4567/sign-in"), true);
+  assert.equal(fake.redirect("http://127.0.0.1:4567/sign-in/callback", true), true);
+  assert.deepEqual(fake.opened, ["http://127.0.0.1:4567/sign-in", "http://127.0.0.1:4567/sign-in/callback"]);
+});
+
+
+test("a same-origin non-sign-in URL is unchanged when the sign-in option is present", () => {
+  const fake = signInFake();
+  assert.deepEqual(fake.windowOpen("http://127.0.0.1:4567/admin"), { action: "allow" });
+  assert.equal(fake.navigate("http://127.0.0.1:4567/admin"), false);
+  assert.deepEqual(fake.opened, []);
+});
+
+
+test("without the sign-in option a same-origin sign-in link still opens in-app", () => {
+  const fake = installOnFake();
+  assert.deepEqual(fake.windowOpen("http://127.0.0.1:4567/sign-in"), { action: "allow" });
+  assert.equal(fake.navigate("http://127.0.0.1:4567/sign-in"), false);
+  assert.deepEqual(fake.opened, []);
+});
