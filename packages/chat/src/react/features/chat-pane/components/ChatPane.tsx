@@ -163,6 +163,8 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     initialMessages: p.initialMessages,
     refreshSignal: p.refreshSignal,
     conversationId: p.conversationId,
+    continuationNote: p.continuation?.id === p.conversationId && p.continuation?.forkedFrom
+      ? p.continuation.continuationContext?.note : undefined,
     initialSelection: p.initialSelection,
     selection: p.selection,
     onSelectionChange: p.onSelectionChange,

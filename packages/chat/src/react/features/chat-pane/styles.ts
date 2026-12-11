@@ -110,6 +110,28 @@ export const CHAT_PANE_STYLES = `
   padding: 20px 22px calc(var(--jini-chat-controls-height, 240px) + 24px);
   scrollbar-width: thin;
 }
+.jini-chat-pane__body--continued {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.jini-chat-pane .jini-chat-pane__body--continued > .jini-message-list { height: auto; }
+.jini-chat-pane__continuation { min-width: 0; padding: 4px 22px; }
+.jini-chat-pane .jini-chat-pane__continuation-link {
+  max-width: 100%;
+  min-height: 24px;
+  overflow: hidden;
+  padding: 0;
+  color: var(--jini-chat-muted);
+  background: none;
+  border: 0;
+  font-size: 12px;
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.jini-chat-pane__continuation-link:hover { color: var(--jini-chat-text); }
+.jini-chat-pane__continuation-link:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; }
 /*
  * 'Jump to latest' / 'Jump to top' (MessageList.tsx's JumpArrow): a zero-height last child of the
  * scroll container, so it floats without a wrapper element changing the pane's flex layout.
@@ -1840,6 +1862,7 @@ export const CHAT_PANE_STYLES = `
 @media (max-width: 560px) {
   .jini-chat-pane__header { padding-inline: 16px; }
   .jini-chat-pane .jini-message-list { padding-inline: 16px; }
+  .jini-chat-pane__continuation { padding-inline: 16px; }
   .jini-chat-pane__controls { padding-inline: 10px; }
 }
 /*

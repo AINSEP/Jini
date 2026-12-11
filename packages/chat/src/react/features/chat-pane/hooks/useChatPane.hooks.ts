@@ -19,7 +19,7 @@ import { usePaneTurns } from './chat-pane-turns.hooks.js';
 import type { UseChatPaneWorkingDirectoryResult } from './useChatPaneWorkingDirectory.hooks.js';
 import type { useQueuedMessages } from './useQueuedMessages.hooks.js';
 
-export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report' | 'resolveRetryContext'> {
+export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report' | 'resolveRetryContext' | 'continuationNote'> {
   readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
   useQueuedMessagesHook?: typeof useQueuedMessages;
   transport: ChatTransport;

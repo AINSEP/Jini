@@ -34,6 +34,7 @@ export interface UseConversationOptions extends UserTextRedactionOptions {
   /** Optional host loader and browser ports, e.g. `{ loadMessages, visibility: document, focus: window }`; refresh stays passive. */
   refreshSignal?: { loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget };
   conversationId?: string | null;
+  continuationNote?: string;
   agentId?: string;
   /** Defaults to a `crypto.randomUUID()`-based id generator when available, else decimal entropy. */
   createMessageId?: () => string;
@@ -127,7 +128,7 @@ function pendingAssistantMessage({ id }: { id: string }, { agentId }: { agentId?
 /** What `run.start` receives for one send: only the options the caller actually set. */
 function runStartInput(
   { userMessageId, assistantMessageId, history, conversationId, sendOptions }: { userMessageId: string; assistantMessageId: string; history: ChatMessage[]; conversationId: string | null; sendOptions: SendMessageOptions },
-  { agentId }: { agentId?: string | undefined } = {},
+  { agentId, continuationNote }: { agentId?: string | undefined; continuationNote?: string | undefined } = {},
 ): StartRunOptions {
   return {
     userMessageId,
@@ -137,6 +138,7 @@ function runStartInput(
     history,
     ...(agentId !== undefined ? { agentId } : {}),
     conversationId,
+    ...(continuationNote === undefined ? {} : { continuationNote }),
     ...(sendOptions.folders !== undefined ? { folders: sendOptions.folders } : {}),
     ...(sendOptions.attachments !== undefined ? { attachments: sendOptions.attachments } : {}),
     ...(sendOptions.context !== undefined ? { context: sendOptions.context } : {}),
@@ -304,7 +306,7 @@ async function sendConversationMessage({ session, content, sendOptions }: {
   setMessagesState(previous => [...previous, userMessage, assistantMessage]);
   setScrollIntent(true);
   const accepted = await run.start(runStartInput({ userMessageId: userMessage.id, assistantMessageId: assistantMessage.id,
-    history, conversationId: options.conversationId ?? null, sendOptions }, { agentId: resolvedAgentId }));
+    history, conversationId: options.conversationId ?? null, sendOptions }, { agentId: resolvedAgentId, continuationNote: options.continuationNote }));
   if (!accepted && !attempt.duplicate) {
     // Retain the refusal reason beside the composer after its speculative bubbles are removed.
     setMessagesState(previous => previous.filter(message => message.id !== userMessage.id && message.id !== assistantMessage.id));
@@ -350,7 +352,7 @@ async function retryConversationMessage({ session, assistantMessageId }: {
   const resolvedAgentId = resetAssistant.agentId ?? options.agentId;
   const sendOptions = retrySendOptions({ priorUser, context });
   await run.start(runStartInput({ userMessageId: priorUser.id, assistantMessageId: resetAssistant.id,
-    history, conversationId: options.conversationId ?? null, sendOptions }, { agentId: resolvedAgentId }));
+    history, conversationId: options.conversationId ?? null, sendOptions }, { agentId: resolvedAgentId, continuationNote: options.continuationNote }));
 }
 
 async function cancelConversationAndWait({ session }: { session: ConversationSession }, _options = {}): Promise<void> {

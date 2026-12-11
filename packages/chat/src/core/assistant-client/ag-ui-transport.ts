@@ -176,6 +176,12 @@ function toAgUiMessage({ message }: { message: ChatMessage }, _optional: Record<
   return { id: message.id, role: "assistant", content: message.content };
 }
 
+function agUiRunMessages({ input, runId }: { input: StartRunInput; runId: string }): Message[] {
+  const messages = input.history.filter(message => message.content.trim().length > 0).map(message => toAgUiMessage({ message }));
+  if (input.continuationNote) messages.unshift({ id: `${runId}:continuation`, role: 'system', content: input.continuationNote });
+  return messages;
+}
+
 /** The request body of one turn. The daemon owns tool registrations, so `tools` stays empty; blank
  *  messages are left out because they carry nothing to answer. */
 function toRunAgentInput(
@@ -186,7 +192,7 @@ function toRunAgentInput(
     threadId,
     runId,
     state: null,
-    messages: input.history.filter((message) => message.content.trim().length > 0).map((message) => toAgUiMessage({ message })),
+    messages: agUiRunMessages({ input, runId }),
     tools: [],
     context: [],
     forwardedProps: {

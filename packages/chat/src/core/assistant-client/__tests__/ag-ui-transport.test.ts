@@ -102,6 +102,18 @@ describe("createAgUiRunClient", () => {
     expect(handlers.onDone).toHaveBeenCalledTimes(1);
   });
 
+  it('sends the continuation note as a system message in AG-UI', async () => {
+    const { client, agents, handlers } = setup();
+    const continuationNote = 'Use read_past_chat to read the linked chat.';
+    const started = client.startAgUiRun({ input: { history, continuationNote, signal: new AbortController().signal }, handlers });
+    expect(agents[0]!.inputs[0]!.messages).toEqual([
+      { id: 'agui-id1:continuation', role: 'system', content: continuationNote },
+      { id: 'u1', role: 'user', content: 'hi' }, { id: 'a1', role: 'assistant', content: 'hello' },
+    ]);
+    agents[0]!.observer!.next({ type: EventType.RUN_FINISHED });
+    await expect(started).resolves.toEqual({ runId: 'agui-id1' });
+  });
+
   it("treats RUN_ERROR abort as a clean finish and any other RUN_ERROR as a failure", async () => {
     const { client, agents, handlers } = setup();
     void client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers });

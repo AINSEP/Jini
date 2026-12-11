@@ -29,6 +29,12 @@ const welcome: ChatMessage = {
   createdAt: 1,
 };
 
+const continuation = {
+  id: 'chat-8',
+  forkedFrom: { sessionId: 'chat-7', messageId: 'welcome', at: 2 },
+  continuationContext: { sourceTitle: 'Project notes', note: 'Use read_past_chat to read chat-7.' },
+};
+
 describe('ChatPane', () => {
   it('renders host actions beside Copy for earlier and latest replies', () => {
     const renderMessageActions = (message: ChatMessage) => <button>Mark {message.id} successful</button>;
@@ -53,6 +59,53 @@ describe('ChatPane', () => {
       initialMessages={[welcome]} conversationId="chat-7" onForkFromMessage={onForkFromMessage} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Start a new chat that remembers this one' }));
     expect(onForkFromMessage).toHaveBeenCalledExactlyOnceWith({ messageId: 'welcome', sessionId: 'chat-7' });
+  });
+
+  it('opens the source chat from the continuation link above the transcript', async () => {
+    const onOpenChat = vi.fn();
+    renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      initialMessages={[welcome]} conversationId="chat-8" continuation={continuation} onOpenChat={onOpenChat} />);
+
+    const link = screen.getByRole('button', { name: 'Continued from Project notes' });
+    const transcript = screen.getByText(welcome.content);
+    expect(link.compareDocumentPosition(transcript) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(link);
+    expect(onOpenChat).toHaveBeenCalledExactlyOnceWith('chat-7');
+  });
+
+  it('sends the continuation note separately from the user transcript', async () => {
+    const transport = createFakeChatTransport();
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} conversationId="chat-8" continuation={continuation} />);
+    await userEvent.type(screen.getByPlaceholderText('Send a message…'), 'Pick up here');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(transport.calls).toHaveLength(1));
+    const input = transport.calls[0]!.input;
+    expect(input.continuationNote).toBe(continuation.continuationContext.note);
+    expect(input.history.map(({ role, content }) => ({ role, content }))).toEqual([{ role: 'user', content: 'Pick up here' }]);
+    expect(screen.queryByText(continuation.continuationContext.note)).not.toBeInTheDocument();
+  });
+
+  it('uses Untitled when the linked source has no title', () => {
+    renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      conversationId="chat-8" continuation={{ ...continuation, continuationContext: { ...continuation.continuationContext, sourceTitle: null } }}
+      onOpenChat={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Continued from Untitled' })).toBeInTheDocument();
+  });
+
+  it('hides the continuation link without navigation, a matching conversation, or a source', () => {
+    const transport = createFakeChatTransport();
+    const onOpenChat = vi.fn();
+    const { rerender } = renderWithChatSurfaces(<ChatPane transport={transport} agents={agents}
+      conversationId="chat-8" continuation={continuation} />);
+    expect(screen.queryByRole('button', { name: 'Continued from Project notes' })).toBeNull();
+
+    rerender(<ChatPane transport={transport} agents={agents}
+      conversationId="chat-8" continuation={{ ...continuation, id: 'chat-9' }} onOpenChat={onOpenChat} />);
+    expect(screen.queryByRole('button', { name: 'Continued from Project notes' })).toBeNull();
+
+    rerender(<ChatPane transport={transport} agents={agents}
+      conversationId="chat-8" continuation={{ id: 'chat-8', continuationContext: continuation.continuationContext }} onOpenChat={onOpenChat} />);
+    expect(screen.queryByRole('button', { name: 'Continued from Project notes' })).toBeNull();
   });
 
   it('keeps message actions alongside an actionable approval card', async () => {

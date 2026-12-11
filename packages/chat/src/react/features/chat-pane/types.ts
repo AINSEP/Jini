@@ -21,6 +21,7 @@ import type { UserTextRedactionOptions } from '../../../core/user-text-redaction
 import type { NativeToolPolicyInput } from '@jini-ai/core/contracts/agents';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { ChatAttachment, ChatMessage } from '@jini-ai/chat';
+import type { ChatConversation } from '../../../store/ports.js';
 
 import type { ComposerSlots } from '../../slots.js';
 import type { ToolCallDisplay } from '../../tool-call-display.js';
@@ -405,6 +406,10 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   /** Shows a split-arrow "fork" button beside Copy on each message. The host opens a new chat seeded
    * with a short summary and a link back to this one. Omit it and no button renders. */
   onForkFromMessage?: ((input: { messageId: string; sessionId: string }) => void) | undefined;
+  /** The active conversation record supplies the continuation link and agent context. */
+  continuation?: Pick<ChatConversation, 'id' | 'forkedFrom' | 'continuationContext'> | undefined;
+  /** Opens the source chat through host navigation. Omit it to hide the continuation link. */
+  onOpenChat?: ((sessionId: string) => void) | undefined;
   /** Host-owned live approval cards and receipts, keyed by assistant message ID. */
   approvalCardsByMessageId?: MessageListProps['approvalCardsByMessageId'];
   /** Hide prior automatic-usage chips immediately when the host selects Off. Loading policy stays server-owned. */

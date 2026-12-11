@@ -131,6 +131,15 @@ describe('undeliveredUserPrompt', () => {
 });
 
 describe('buildLocalCliContextRef', () => {
+  it('includes the continuation note in both local CLI prompt variants', () => {
+    const { client } = harness();
+    const continuationNote = 'Use read_past_chat to read the linked chat.';
+    const ref = client.buildLocalCliContextRef({ input: input([user('q')], { continuationNote }), prompt: 'q' }, {});
+    expect([ref['prompt'], ref['coldStartContext']]).toEqual([
+      `${continuationNote}\n\nq`, `${continuationNote}\n\n## user\nq`,
+    ]);
+  });
+
   it('forwards every optional context field that is present and well-formed', () => {
     const { internal } = harness();
     const ref = createAssistantTransportClient({ ports: internal.ports }).buildLocalCliContextRef({
@@ -466,6 +475,18 @@ describe('startRun BYOK path', () => {
     const h = harness();
     await h.transport({ getExecutionConfig: () => byokConfig() }).startRun(input([user('q')]), recorder().handlers);
     expect(byokBodyOf(h.fetched[0])['byok']).toEqual({ protocol: 'anthropic', apiKey: 'k', model: 'm' });
+  });
+
+  it('sends the continuation note as system context in BYOK requests', async () => {
+    const h = harness();
+    const continuationNote = 'Use read_past_chat to read the linked chat.';
+    const r = recorder();
+    await h.transport({ getExecutionConfig: () => byokConfig() }).startRun(input([user('q')], { continuationNote }), r.handlers);
+    expect(byokBodyOf(h.fetched[0])['messages']).toEqual([
+      { role: 'system', content: continuationNote }, { role: 'user', content: 'q' },
+    ]);
+    expect(byokBodyOf(h.fetched[0])['userPrompt']).toBe('q');
+    await r.settled;
   });
 
   it('sends the request as a same-origin JSON POST', async () => {

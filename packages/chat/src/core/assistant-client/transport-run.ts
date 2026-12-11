@@ -40,13 +40,21 @@ function byokCredentials({ byok }: { byok: AssistantExecutionConfig["byok"] }, _
   };
 }
 
+/** Keep the continuation context on both native-resume and cold-start prompt paths. */
+function addContinuationNote({ prompt, input }: { prompt: string; input: StartRunInput }): string {
+  return input.continuationNote ? `${input.continuationNote}\n\n${prompt}` : prompt;
+}
+
 /** The JSON body `POST byokTurnUrl` carries for one turn. */
 function byokTurnBody(
   { input, byok }: { input: StartRunInput; byok: AssistantExecutionConfig["byok"] },
   _optional: Record<string, never>,
 ): Record<string, unknown> {
   return {
-    messages: byokMessages({ history: input.history }, {}),
+    messages: [
+      ...(input.continuationNote ? [{ role: 'system', content: input.continuationNote }] : []),
+      ...byokMessages({ history: input.history }, {}),
+    ],
     ...attachmentIdsField(input),
     ...(input.folders?.length ? { folders: input.folders } : {}),
     ...conversationIdField(input),
@@ -245,9 +253,9 @@ export function buildLocalCliContextRef(
   _optional: Record<string, never> = {},
 ): Record<string, unknown> {
   return {
-    prompt: transport.ports.projectPrompt({ prompt, context: input.context }, {}),
+    prompt: transport.ports.projectPrompt({ prompt: addContinuationNote({ prompt, input }), context: input.context }, {}),
     // Select one complete transcript after binding; concatenating it with the tail repeats turns.
-    coldStartContext: transport.ports.projectPrompt({ prompt: runPrompt({ history: input.history }), context: input.context }, {}),
+    coldStartContext: transport.ports.projectPrompt({ prompt: addContinuationNote({ prompt: runPrompt({ history: input.history }), input }), context: input.context }, {}),
     // The transcript is already sanitized; retain only the CURRENT user's signal across the
     // daemon JSON boundary. Replaying an old signal reports another paste on every later turn.
     ...(newestUserMessage({ history: input.history }, {})?.secretRedaction?.secretRedacted ? { secretRedacted: true } : {}),

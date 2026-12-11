@@ -90,6 +90,8 @@ export interface StartRunInput {
   history: ChatMessage[];
   agentId?: string;
   conversationId?: string | null;
+  /** Host-loaded continuation context for the current chat, separate from its user transcript. */
+  continuationNote?: string;
   /** Picked directory paths, kept byte-exact and separate from upload references. */
   folders?: string[];
   attachments?: ChatAttachment[];

@@ -385,6 +385,7 @@ function paneConversationOptions({ options, guard, selection, readiness }: {
     initialMessages: options.initialMessages,
     refreshSignal: options.refreshSignal,
     conversationId: options.conversationId,
+    continuationNote: options.continuationNote,
     // Keys off an empty string, not `undefined` — `selection.agentId` is always a string (never
     // absent), so only the falsy "no agent selected" case should omit the key.
     agentId: selection.agentId || undefined,

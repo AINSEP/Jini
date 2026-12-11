@@ -2,7 +2,7 @@ import { useMemo, type ReactNode, type RefObject } from 'react';
 import { AgentPluginUsage } from './AgentPluginUsage.js';
 import { SECRET_REDACTED_NOTICE } from '../../../../core/user-text-redaction.js';
 import { MessageList } from '../../../components/MessageList.js';
-import type { ComposerSlots } from '../../../slots.js';
+import type { ComposerSlots, I18nAdapter } from '../../../slots.js';
 import { definedProps } from '../../../util/defined-props.js';
 import type { ChatPaneProps, ChatPaneVariant } from '../types.js';
 import type { ResolvedChatPaneProps, ChatPaneRuntimeView } from './ChatPane.js';
@@ -21,7 +21,7 @@ interface ChatPaneLayoutProps {
   p: ResolvedChatPaneProps; pane: UseChatPaneResult; surface: ReturnType<typeof useChatPaneSurface>;
   runtimeView: ChatPaneRuntimeView; base: string | undefined; unavailable: boolean;
   fileDrop: UseChatPaneFileDropResult; inventory: UseChatPaneRuntimeInventoryResult;
-  t: (key: string) => string; slots: ComposerSlots; composerPlaceholder: string | undefined;
+  t: I18nAdapter['t']; slots: ComposerSlots; composerPlaceholder: string | undefined;
 }
 
 function defaultHeader(
@@ -95,6 +95,22 @@ export function useChatPaneTranscriptProps(
 function bindFork({ onForkFromMessage, sessionId }: { onForkFromMessage: ChatPaneProps['onForkFromMessage']; sessionId: string | null | undefined }) {
   if (!onForkFromMessage || !sessionId) return undefined;
   return ({ messageId }: { messageId: string }) => onForkFromMessage({ messageId, sessionId });
+}
+
+function renderContinuationLink({ continuation, onOpenChat, conversationId, t }: Pick<ChatPaneProps, 'continuation' | 'onOpenChat'> & {
+  conversationId: string | null; t: I18nAdapter['t'];
+}): ReactNode {
+  if (!continuation || continuation.id !== conversationId || !onOpenChat) return null;
+  const source = continuation.forkedFrom;
+  if (!source) return null;
+  const title = continuation.continuationContext?.sourceTitle?.trim() || t('Untitled');
+  return (
+    <div className="jini-chat-pane__continuation">
+      <button type="button" className="jini-chat-pane__continuation-link" onClick={() => onOpenChat(source.sessionId)}>
+        {t('Continued from {title}', { title })}
+      </button>
+    </div>
+  );
 }
 
 /** The user message "Continue" sends after a run stopped at its tool-step budget. */
@@ -183,6 +199,9 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
     () => (sendBlocker === null ? () => { void sendPrompt(CONTINUE_PROMPT).catch(() => undefined); } : undefined),
     [sendPrompt, sendBlocker],
   );
+  const continuationLink = renderContinuationLink({
+    continuation: p.continuation, onOpenChat: p.onOpenChat, conversationId: pane.conversation.conversationId, t,
+  });
   return (
     <section
       className={chatPaneClassName(p.variant, p.className)}
@@ -195,7 +214,8 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
       {/* The former forwarding helper only moved this nested `??` out of ChatPane's score. */}
       {p.header ?? defaultHeader(p.title, pane.reset, t)}
       {p.agentPluginsMode !== 'off' && <AgentPluginUsage conversationId={pane.conversation.conversationId} messages={pane.conversation.messages} />}
-      <div className="jini-chat-pane__body">
+      <div className={continuationLink === null ? 'jini-chat-pane__body' : 'jini-chat-pane__body jini-chat-pane__body--continued'}>
+        {continuationLink}
         <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} onContinueRun={onContinueRun}
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
