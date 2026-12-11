@@ -1,4 +1,4 @@
-import type { ToolFailureReporter } from './tool-recovery/observability.js';
+import { withToolCallObservability, type ToolCallObservability, type ToolFailureReporter } from './tool-recovery/observability.js';
 import { createToolRegistry, type ToolRegistry } from '@jini-ai/core';
 import { createAgentExecutor, type AgentExecutor } from './agent-executor/index.js';
 import type { RunLifecycle } from './run-lifecycle.js';
@@ -23,9 +23,10 @@ export interface DaemonRunServices {
  */
 export function createDaemonRunServices(
   { lifecycle }: { readonly lifecycle: RunLifecycle },
-  { toolExecutorOptions = {}, makeAgentExecutor = createAgentExecutor, routeToolExecutor, toolFailureReporter }: {
+  { toolExecutorOptions = {}, makeAgentExecutor = createAgentExecutor, routeToolExecutor, toolFailureReporter, toolCallObservability }: {
     readonly toolExecutorOptions?: ToolExecutorOptions;
     readonly toolFailureReporter?: ToolFailureReporter;
+    readonly toolCallObservability?: ToolCallObservability;
     /** Wrap the local gate with run-scoped routing; remote descriptors never enter this registry. */
     readonly routeToolExecutor?: (required: { local: ToolExecutor; registry: ToolRegistry }) => ToolExecutor;
     readonly makeAgentExecutor?: typeof createAgentExecutor;
@@ -33,7 +34,10 @@ export function createDaemonRunServices(
 ): DaemonRunServices {
   const registry = createToolRegistry({});
   const reporter = toolFailureReporter ?? toolExecutorOptions.failureReporting?.reporter;
-  const local = createToolExecutor({ registry }, { ...toolExecutorOptions, failureReporting: { reporter } });
+  const raw = createToolExecutor({ registry }, { ...toolExecutorOptions, failureReporting: { reporter } });
+  const local = toolCallObservability && reporter
+    ? withToolCallObservability({ inner: raw, reporter, observability: toolCallObservability }, { isRegisteredTool: ({ toolId }) => registry.has({ toolId }) })
+    : raw;
   const toolExecutor = routeToolExecutor ? routeToolExecutor({ local, registry }) : local;
   return {
     registry,

@@ -105,6 +105,8 @@ export interface McpToolContext {
    * Read it via {@link daemonCallOptions} rather than by hand — see that function's doc.
    */
   readonly authHeaders?: Readonly<Record<string, string>>;
+  /** Per-call MCP metadata, forwarded only to the delegated gateway. */
+  readonly traceparent?: string;
   /**
    * The MCP request's cancellation signal (the SDK's `extra.signal`), set per tool call. It fires
    * when the client cancels the call (`notifications/cancelled`, including its own per-tool

@@ -1,3 +1,5 @@
+import type { RunLifecycle } from '../run-lifecycle.js';
+
 /**
  * Fixed baseline of host environment variables every spawned agent subprocess may see by
  * default — resolved from the host's env one name at a time, never derived programmatically
@@ -35,4 +37,11 @@ export function buildAgentEnv({ hostEnv }: { hostEnv: NodeJS.ProcessEnv }, { cre
     result[key] = value;
   }
   return result;
+}
+/** Add the admitted run's context after filtering the inherited launch environment. */
+export function withAgentTraceEnv({ env, lifecycle, runId }: {
+  env: NodeJS.ProcessEnv; lifecycle: RunLifecycle; runId: string;
+}): NodeJS.ProcessEnv {
+  const traceparent = lifecycle.activeTraceparent?.({ runId });
+  return traceparent === undefined ? env : { ...env, TRACEPARENT: traceparent };
 }

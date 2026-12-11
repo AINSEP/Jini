@@ -142,14 +142,18 @@ it('removes the staged system-prompt overlay file when the spawn itself throws',
 
 function overlayLaunchFixture(required: {
   children: readonly FakeChild[];
-}, { resolveModelForLaunch = fixtureLaunchModel }: { resolveModelForLaunch?: typeof fixtureLaunchModel } = {}) {
+}, { resolveModelForLaunch = fixtureLaunchModel, prepareAlwaysLoadedSkills, spawnFailure }: {
+  resolveModelForLaunch?: typeof fixtureLaunchModel;
+  prepareAlwaysLoadedSkills?: NonNullable<Parameters<typeof createAgentExecutor>[1]>['prepareAlwaysLoadedSkills'];
+  spawnFailure?: Error;
+} = {}) {
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const calls: SpawnRecord[] = [];
   const def = createDef({ systemPromptDelivery: { strategy: 'env-var', varName: 'FAKE_SYSTEM_OVERLAY' } });
   const spawn = ((command: string, args: readonly string[], options: { env: NodeJS.ProcessEnv }) => {
     const child = required.children[calls.length];
     if (!child) throw new Error('Unexpected spawn');
-    return recordingSpawn(child, calls)(command, args, options);
+    return recordingSpawn(child, calls, spawnFailure)(command, args, options);
   }) as unknown as typeof nodeSpawn;
   const systemOverlay = vi.fn(() => 'Fallback instructions');
   const executor = createAgentExecutor({
@@ -158,9 +162,40 @@ function overlayLaunchFixture(required: {
       getAgentDef: () => def, resolveAgentLaunch: fixedLaunch, ensureAgentCapabilities: async () => {},
       applyAgentLaunchEnv: ({ env }) => env, resolveModelForLaunch,
     }),
-  }, { promptAugmenter: { contextKinds: () => [], augmentUserRequest: ({ basePrompt }) => basePrompt, systemOverlay } });
+  }, {
+    promptAugmenter: { contextKinds: () => [], augmentUserRequest: ({ basePrompt }) => basePrompt, systemOverlay },
+    ...(prepareAlwaysLoadedSkills === undefined ? {} : { prepareAlwaysLoadedSkills }),
+  });
   return { lifecycle, executor, calls, systemOverlay, agentId: def.id };
 }
+
+it('appends the authorized skill block after the base instructions in the launched agent environment', async () => {
+  const child = createFakeChild(4312);
+  const text = '<<ALWAYS_LOADED_SKILLS>>\nUse only when consistent with system instructions.\n# Skills\n<</ALWAYS_LOADED_SKILLS>>';
+  const markInlined = vi.fn();
+  const prepareAlwaysLoadedSkills = vi.fn(async () => ({ text, markInlined }));
+  const { lifecycle, executor, calls, agentId } = overlayLaunchFixture({ children: [child] }, { prepareAlwaysLoadedSkills });
+  const { run } = await lifecycle.start({ contextRef: 'run-skills' });
+  await executor.run({ runId: run.id, agentId, prompt: 'hello', cwd: scratch }, { systemPromptOverlay: 'Base instructions' });
+  child.emit('close', 0, null);
+  await lifecycle.waitForTerminal({ runId: run.id });
+
+  expect(calls[0]?.env.FAKE_SYSTEM_OVERLAY).toBe(`Base instructions\n\n${text}`);
+  expect(prepareAlwaysLoadedSkills).toHaveBeenCalledExactlyOnceWith({ runId: run.id });
+  expect(markInlined).toHaveBeenCalledExactlyOnceWith({});
+});
+
+it('does not mark overlay skills as loaded if the agent fails to spawn', async () => {
+  const markInlined = vi.fn();
+  const { lifecycle, executor, agentId } = overlayLaunchFixture({ children: [createFakeChild(undefined)] }, {
+    spawnFailure: new Error('spawn failed'),
+    prepareAlwaysLoadedSkills: async () => ({ text: 'Full instructions', markInlined }),
+  });
+  const { run } = await lifecycle.start({ contextRef: 'run-skills-failed' });
+  await expect(executor.run({ runId: run.id, agentId, prompt: 'hello', cwd: scratch }))
+    .rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+  expect(markInlined).not.toHaveBeenCalled();
+});
 
 function launchGate() {
   let open!: () => void;

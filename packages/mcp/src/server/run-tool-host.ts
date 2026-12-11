@@ -1,5 +1,6 @@
 /** The run MCP surface shared by stdio children and in-process HTTP listeners. No process defaults. */
 import { withoutUndefined } from '@jini-ai/core/records';
+import { parseW3cTraceparent } from '@jini-ai/core/contracts/observability';
 import { MAX_STARTUP_TOOL_DESCRIPTOR_BATCH } from '@jini-ai/core/tool-exposure';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createCheckMessagesTool, messageRelayInstructions, type McpMessageRelay } from './message-relay.js';
@@ -49,6 +50,8 @@ export interface RunToolHostOptions {
   /** This host serves the agent list route for this caller. */
   readonly agentList?: boolean;
   readonly credential?: string;
+  /** Launcher opt-in for forwarding per-call metadata. This value is never a callback parent. */
+  readonly traceparent?: string;
   readonly startupToolIds?: readonly string[];
   /** Enable one authenticated request when the callback host advertises the batch route. */
   readonly batchToolDescriptors?: boolean;
@@ -95,13 +98,18 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
     resources: [...(options.activeContext ? [activeContextResource] : []), createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
     ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
-      fetchImpl, diagnosticToolIds: options.diagnosticToolIds, startupTrace: options.startupTrace } }),
+      fetchImpl, diagnosticToolIds: options.diagnosticToolIds, startupTrace: options.startupTrace,
+      forwardTraceparent: enabledTraceForwarding(options) } }),
     ...(messageRelay ? { messageRelay, instructions: `${INSTRUCTIONS} ${messageRelayInstructions(messageRelay)}` } : {}),
   };
   const initialTools = await measureStartupTools({ toolIds: options.startupToolIds ?? [], resolveBaseUrl, serverOptions }, {
     batch: options.batchToolDescriptors,
   });
   return { required, options: { ...serverOptions, delegatedTools: { runId, ...delegatedGatewayOptions, initialTools } } };
+}
+
+function enabledTraceForwarding({ credential, traceparent }: RunToolHostOptions): true | undefined {
+  return credential && parseW3cTraceparent({ value: traceparent }) ? true : undefined;
 }
 
 type StartupToolsInput = {

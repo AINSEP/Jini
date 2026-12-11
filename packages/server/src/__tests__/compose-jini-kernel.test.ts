@@ -389,6 +389,48 @@ it.each(['succeeded', 'failed', 'cancelled'] as const)('settles one agent observ
   } finally { fakeLaunch.mockRestore(); }
 });
 
+it.each([false, true])('keeps the agent’s tracked span available while dispatch is live (supplied=%s)', async supplied => {
+  const { reporter } = createRecordingReporter({ ids: [], iso: '2026-01-01T00:00:00Z' });
+  const { observability } = createRecordingObservability();
+  const ids = { traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) };
+  const unsampled = `00-${ids.traceId}-${ids.spanId}-00`;
+  const activeTraceparent = () => scoped ? unsampled : undefined;
+  let scoped = false;
+  const trackAgentRun = () => ({
+    run<T>(work: () => T): T {
+      scoped = true;
+      try { return work(); } finally { scoped = false; }
+    },
+    end() {},
+  });
+  const captured = vi.fn();
+  const original = Daemon.createDaemonRunServices;
+  const fakeLaunch = vi.spyOn(Daemon, 'createDaemonRunServices').mockImplementation((required, optional) =>
+    original(required, { ...optional, makeAgentExecutor: ({ lifecycle }) => ({
+      run: async ({ runId }) => {
+        captured(lifecycle.activeTraceparent?.({ runId }));
+        await lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
+      },
+      sendUserMessage: async () => 'not-running',
+      claimUserMessages: () => [],
+    }) }));
+  try {
+    const { kernel } = await compose({
+      security: { mode: 'host' }, storage: { kind: 'memory' }, osPorts: nodeOsPorts,
+      adapter: { ...createTestRouteHost(), errors: { reporter, observability: { ...observability, trackAgentRun, activeTraceIds: () => scoped ? ids : undefined,
+        ...(supplied ? { activeTraceparent } : {}),
+      } } },
+    });
+    const { lifecycle, agentExecutor } = kernel.base;
+    const { run } = await lifecycle.start({ contextRef: 'observed-run' });
+    await agentExecutor.run({ runId: run.id, agentId: 'fixture-agent', prompt: 'question', cwd: '.' });
+    expect(captured).toHaveBeenCalledExactlyOnceWith(supplied ? unsampled : `00-${ids.traceId}-${ids.spanId}-01`);
+    expect(lifecycle.activeTraceparent?.({ runId: run.id })).toBeUndefined();
+  } finally {
+    fakeLaunch.mockRestore();
+  }
+});
+
 describe('tools', () => {
   it('registers feature tools first, then host tools — so a collision names the host id', async () => {
     await expect(

@@ -19,6 +19,7 @@ import { writeMcpJsonIfNeeded } from './mcp-bridge.js';
 import { JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import { prepareRunHomeIfNeeded } from './run-home.js';
 import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
+import { withAgentTraceEnv } from './agent-env.js';
 
 /** The filesystem slot's members with an absent one as a no-op, so the launch path branches only on the policy decision. */
 function filesystemHooks({ slot }: { slot: AgentRuntimeStrategies['filesystem'] }) {
@@ -419,7 +420,8 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   // `'claude-mcp-json'`'s deterministic path is). Nothing between the old, earlier call site and
   // here ever read `childEnv`, so moving the call cost nothing.
   const boundStrategies = scope.agentRuntime.strategies.for({ def });
-  const httpSpawnEnv = httpMcpSpawnEnv({ spawnEnv, preparedHttpMcp: resources.preparedHttpMcp, envVar: boundStrategies.mcpDelivery?.envContentVar, httpMcpEnv: boundStrategies.httpMcpEnv });
+  const tracedEnv = withAgentTraceEnv({ env: spawnEnv, lifecycle: scope.lifecycle, runId: input.runId });
+  const httpSpawnEnv = httpMcpSpawnEnv({ spawnEnv: tracedEnv, preparedHttpMcp: resources.preparedHttpMcp, envVar: boundStrategies.mcpDelivery?.envContentVar, httpMcpEnv: boundStrategies.httpMcpEnv });
   const childEnv = computeChildEnv({ spawnEnv: httpSpawnEnv, mcpBridge }, stagedChildEnvOptions({
     def, mcpHome, preparedRunHome: resources.preparedRunHome, preparedClaudeConfigDir: resources.preparedClaudeConfigDir, preparedSystemPromptOverlayFile: resources.preparedSystemPromptOverlayFile, systemPromptEnvOverrides: overlayDelivery.envOverrides, envContent: boundStrategies.envContent, instructionsDocument: boundStrategies.instructionsDocument,
   }, {}));

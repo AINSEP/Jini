@@ -14,6 +14,7 @@ import {
 } from './run-lifecycle-registry.js';
 import type { createInactivityTimeoutHandler, createSlowRunNoticeHandler, createTerminalRunTracker } from './run-lifecycle-timers.js';
 import { armSlowRunWatchdogIfConfigured, armWatchdogIfConfigured } from './run-lifecycle-timers.js';
+import { readTraceCheckpoint, TRACE_RESUME_CHECKPOINT, traceCheckpointFields } from './run-trace-checkpoint.js';
 
 /**
  * Reads the two run-level fields the kernel persists on a run's `'start'` entry. Both are absent
@@ -22,12 +23,14 @@ import { armSlowRunWatchdogIfConfigured, armWatchdogIfConfigured } from './run-l
 function readStartMetadata(startEntry: EventLogEntry | undefined): {
   contextRef: string | undefined;
   idempotencyKey: string | undefined;
+  agentId: string | undefined;
 } {
   const candidate = { value: startEntry?.data };
   const startData = isNonArrayRecord(candidate) ? candidate.value : null;
   return {
     contextRef: typeof startData?.contextRef === 'string' ? startData.contextRef : undefined,
     idempotencyKey: typeof startData?.idempotencyKey === 'string' ? startData.idempotencyKey : undefined,
+    agentId: typeof startData?.agentId === 'string' ? startData.agentId : undefined,
   };
 }
 
@@ -60,19 +63,22 @@ function rehydratedRunRecord(
   entries: readonly EventLogEntry[],
 ): { record: RunRecord; idempotencyKey: string | undefined; terminalAt: number | undefined } {
   const startEntry = entries.find((entry) => entry.event === 'start');
-  const endEntry = [...entries].reverse().find((entry) => entry.event === 'end');
+  const latestTransition = [...entries].reverse().find((entry) => entry.event === 'end' || entry.event === TRACE_RESUME_CHECKPOINT);
+  const endEntry = latestTransition?.event === 'end' ? latestTransition : undefined;
   const firstEntry = entries[0]!;
   const lastEntry = entries[entries.length - 1]!;
   const terminal = endEntry === undefined ? null : terminalStateFromEndEntry(endEntry);
-  const { contextRef, idempotencyKey } = readStartMetadata(startEntry);
+  const startMetadata = readStartMetadata(startEntry);
+  const aiTraceCheckpoint = readTraceCheckpoint({ entry: latestTransition }) ?? readTraceCheckpoint({ entry: startEntry });
   return {
     record: {
-      ...buildNewRunRecord({ startInput: { contextRef, idempotencyKey }, runId, now: firstEntry.recordedAt }),
+      ...buildNewRunRecord({ startInput: startMetadata, runId, now: firstEntry.recordedAt }),
+      aiTraceCheckpoint,
       status: rehydratedStatus(runId, { startEntry, endEntry, firstEntry, lastEntry, terminal }),
       resumable: terminal?.resumable ?? false,
       terminalEndEntry: endEntry,
     },
-    idempotencyKey,
+    idempotencyKey: startMetadata.idempotencyKey,
     // Terminal exactly when the log holds an 'end' entry (`terminal` is derived from it), so the
     // end entry's own timestamp is the terminal time — never a "now" substitute.
     terminalAt: endEntry?.recordedAt,
@@ -106,10 +112,14 @@ export function buildStartPayload({ runId, startInput }: { readonly runId: strin
  * 11-field literal inline.
  */
 function buildNewRunRecord({ startInput, runId, now }: {
-  startInput: { contextRef: string | undefined; idempotencyKey?: string | undefined }; runId: string; now: number;
+  startInput: { contextRef: string | undefined; idempotencyKey?: string | undefined; agentId?: string | undefined }; runId: string; now: number;
 }): RunRecord {
   return {
     contextRef: startInput.contextRef,
+    agentId: startInput.agentId,
+    aiTraceCheckpoint: undefined,
+    activeTraceparent: undefined,
+    resumePromise: undefined,
     idempotencyKey: startInput.idempotencyKey,
     status: { id: runId, state: 'running', startedAt: now, updatedAt: now, endedAt: undefined },
     resumable: false,
@@ -130,7 +140,7 @@ function buildNewRunRecord({ startInput, runId, now }: {
 export function createRunStartAppender({ runs, input, idempotencyIndex, appendEvent }: { input: CreateRunLifecycleInput; runs: Map<string, RunRecord>; idempotencyIndex: Map<string, string>; appendEvent: ReturnType<typeof createRunEventWriter> }) {
   /** `start()`'s phase 2: appends the durable `'start'` entry, rolling back the in-memory record and idempotency-index entry on failure. */
   return async function appendStartOrRollback(runId: string, record: RunRecord, startInput: StartRunInput): Promise<void> {
-    const startPayload = buildStartPayload({ runId: runId, startInput: startInput });
+    const startPayload = { ...buildStartPayload({ runId: runId, startInput: startInput }), ...traceCheckpointFields({ checkpoint: record.aiTraceCheckpoint }) };
     const startPromise = appendEvent({ runId, record, event: 'start', data: startPayload }).then(() => undefined);
     record.startPromise = startPromise;
     try {
@@ -169,6 +179,20 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
   };
 }
 
+/** Explicit resume can reclaim a durable traced checkpoint after the terminal index evicts it. */
+export function createTraceRunRecovery({ runs, eventLog, idempotencyIndex }: {
+  runs: Map<string, RunRecord>; eventLog: EventLog; idempotencyIndex: Map<string, string>;
+}) {
+  return async ({ runId }: { runId: string }): Promise<void> => {
+    const replay = await eventLog.replay({ runId, afterCursor: null });
+    if (runs.has(runId) || replay.kind !== 'ok' || replay.entries.length === 0) return;
+    const { record, idempotencyKey } = rehydratedRunRecord(runId, replay.entries);
+    if (!record.resumable || !record.aiTraceCheckpoint) return;
+    runs.set(runId, record);
+    if (idempotencyKey !== undefined && !idempotencyIndex.has(idempotencyKey)) idempotencyIndex.set(idempotencyKey, runId);
+  };
+}
+
 export function createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle }: { eventLog: EventLog; rehydrateOne: ReturnType<typeof createRunRecordRehydrator>; getLifecycle: () => RunLifecycle }): RunLifecycle["rehydrate"] {
   let hydration: Promise<void> | null = null;
   return async function rehydrate(_args: Record<string, never>): Promise<void> {
@@ -192,7 +216,7 @@ export function createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle 
 }
 
 export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice }: { idempotencyIndex: Map<string, string>; requireRun: ReturnType<typeof createRunLookup>; runs: Map<string, RunRecord>; appendStartOrRollback: ReturnType<typeof createRunStartAppender>; handleInactivityTimeout: ReturnType<typeof createInactivityTimeoutHandler>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["start"] {
-  return async function start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs"> = {}): Promise<StartRunResult> {
+  return async function start(requiredArgs: Parameters<RunLifecycle['start']>[0], optionalArgs: NonNullable<Parameters<RunLifecycle['start']>[1]> = {}): Promise<StartRunResult> {
     const startInput: StartRunInput = { ...requiredArgs, ...optionalArgs };
     // Synchronous on purpose: `resolveIdempotentReplayRunId` does no I/O, and the common case
     // (no idempotencyKey, or a fresh one) must reach `runs.set()` below in the same synchronous
@@ -215,6 +239,7 @@ export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appen
     }
 
     const record = buildNewRunRecord({ startInput, runId, now: Date.now() });
+    record.aiTraceCheckpoint = optionalArgs.traceSegment?.checkpoint;
     runs.set(runId, record);
     registerIdempotencyKeyIfPresent({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey, runId: runId });
 

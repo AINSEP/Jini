@@ -482,13 +482,13 @@ const COMPLETED: OperationVerdict = Object.freeze({ outcome: 'completed', failed
  * @example const tracker = startOperation({ observability, name: 'tool.call', attributes: { 'tool.id': id } });
  */
 export function startOperation(
-  required: { observability?: Pick<ObservabilityPort, 'trackOperation'> | undefined; name: string; attributes?: OperationAttributes | undefined },
+  required: { observability?: Pick<ObservabilityPort, 'trackOperation'> | undefined; name: string; attributes?: OperationAttributes | undefined; traceparent?: string | undefined },
   optional: Pick<DescribeFailureOptions, 'exactSecrets'> = {},
 ): OperationTracker {
-  const { observability, name, attributes } = required;
+  const { observability, name, attributes, traceparent } = required;
   if (observability === undefined) return NOOP_OPERATION_TRACKER;
   const safe = admitAttributes({ attributes, redaction: { exactSecrets: optional.exactSecrets ?? [] } });
-  return startTrackedLifecycle({ start: () => observability.trackOperation({ name, ...(safe === undefined ? {} : { attributes: safe }) }) },
+  return startTrackedLifecycle({ start: () => observability.trackOperation({ name, ...(safe === undefined ? {} : { attributes: safe }), ...(traceparent === undefined ? {} : { traceparent }) }) },
     { requireScope: true }) ?? NOOP_OPERATION_TRACKER;
 }
 

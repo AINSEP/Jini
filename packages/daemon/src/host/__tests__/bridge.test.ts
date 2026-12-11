@@ -1,5 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { createLocalSameOriginPolicy } from '@jini-ai/core/contracts/server';
+import { createRecordingAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import type { OperationTrackingInput } from '@jini-ai/core/contracts/observability';
 import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
 import { expect, it, vi } from 'vitest';
 import type { AgentExecutor } from '../../agent-executor/index.js';
@@ -61,6 +63,40 @@ function nodeApp(): AssistantBridgeAppPort {
 // The existing search route requires a non-empty `q`; the fixture catalog ignores it.
 const search = '/api/tools/search?q=scope';
 const delegated = '/API/Delegated-Tool-Calls/';
+
+it('parents an embedded bridge tool span to its traced run', async () => {
+  const f = fixture();
+  const held = gate();
+  const sink = createRecordingAiTraceSink({});
+  const trackOperation = vi.fn((_input: OperationTrackingInput) => ({ end() {}, run: <T>(work: () => T) => work() }));
+  const make = stubExecutor(async ({ runId }, _, lifecycle) => { await held.promise; await finish(lifecycle, runId); });
+  const host = await boot({
+    ...f.required, app: nodeApp(), run: { ...f.required.run, aiTrace: { sink } },
+    diagnostics: { ...f.required.diagnostics, toolCallObservability: { trackOperation } },
+  }, { makeAgentExecutor: make });
+  try {
+    const { runId } = await host.startTurn({ agentId: 'agent-a', prompt: 'read' });
+    const start = sink.events.find(event => event.kind === 'run_started');
+    expect(start).toMatchObject({ runId, spanId: expect.stringMatching(/^[a-f0-9]{16}$/) });
+    const bearer = `Bearer ${await credential(make)({ runId })}`;
+    const response = await fetch(`${host.daemonUrl}${delegated}`, {
+      method: 'POST', headers: { authorization: bearer, 'content-type': 'application/json' },
+      body: JSON.stringify({ runId, toolUseId: 'call', toolId: 'scope_probe', input: {} }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ result: { status: 'completed' } });
+    expect(trackOperation).toHaveBeenCalledExactlyOnceWith({
+      name: 'tool.call', traceparent: `00-${start?.traceId}-${start?.spanId}-01`,
+      attributes: { 'agent.run.id': runId, 'tool.id': 'scope_probe', 'user.id': 'owner' },
+    });
+    held.release();
+    await host.lifecycle.waitForTerminal({ runId });
+    expect(sink.events.at(-1)).toMatchObject({ kind: 'run_finished', outcome: 'succeeded' });
+  } finally {
+    held.release();
+    await host.close({});
+  }
+});
 
 function describeBatch({ base, bearer, ids }: { base: string; bearer: string; ids: readonly string[] }): Promise<Response> {
   return fetch(`${base}/api/tools/describe-batch`, { method: 'POST',

@@ -1,6 +1,9 @@
 import type { Principal, ToolRegistration, ToolRegistry } from '@jini-ai/core';
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import type { ErrorReporter, ErrorReporterPorts } from '@jini-ai/core/errors/reporter';
+import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import type { AiTracingOptions } from '../ai-trace-lifecycle.js';
+import type { ToolCallObservability } from '../tool-recovery/observability.js';
 import type { AgentExecutor, createAgentExecutor } from '../agent-executor/index.js';
 import type { EventLog } from '../event-log.js';
 import type { DaemonRouteHost } from '../http/route-host.js';
@@ -75,6 +78,7 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
     ensureDirectory(required: { path: string }, optional?: Pad): Awaitable<void>;
     eventLog: EventLog;
     lifecycleOptions: LifecycleOptions;
+    aiTrace?: AiTracingOptions & { readonly sink: AiTraceSink };
     hostEnv: Readonly<Record<string, string | undefined>>;
     runtime: AgentExecutorRuntimePorts;
     agentRuntime: AgentRuntimePort;
@@ -116,6 +120,7 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
     plan(required: { input: TurnInput; scope: Scope | null; signals: Signals; workDir: string; runId: string }, optional?: Pad): Awaitable<TurnPlan>;
   };
   diagnostics: {
+    toolCallObservability?: ToolCallObservability;
     versions: ErrorReporterPorts['versions'];
     createReporter(required: { versions: ErrorReporterPorts['versions'] }, optional?: Pad): ErrorReporter;
     redact(required: { text: string }, optional?: Pad): string;

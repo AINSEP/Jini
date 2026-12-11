@@ -25,12 +25,14 @@ import type {
 } from '@jini-ai/protocol';
 import type { EventLog, EventLogReplayResult } from './event-log.js';
 import type { TerminalRunOutcome } from './close-status.js';
+import { createRunTraceAccess, type RunTraceSegment } from './run-trace-checkpoint.js';
 import { createRunGetMethod, createRunListMethod, createRunLookup, createRunRegistry } from './run-lifecycle-registry.js';
 import {
   createRunRecordRehydrator,
   createRunRehydrateMethod,
   createRunStartAppender,
   createRunStartMethod,
+  createTraceRunRecovery,
 } from './run-lifecycle-registration.js';
 import { createRunEmitMethod, createRunEventWriter, createRunStreamMethod } from './run-lifecycle-events.js';
 import {
@@ -101,6 +103,18 @@ export interface ResumeRunResult {
   readonly resumed: boolean;
 }
 
+interface TraceStartOptions {
+  readonly traceSegment?: RunTraceSegment;
+}
+
+export interface TracedRunResume {
+  readonly segment: RunTraceSegment;
+  readonly afterCursor: string;
+  readonly contextRef: string;
+  readonly agentId: string;
+  readonly previousOutcome: TerminalRunOutcome;
+}
+
 /** The subset of `RunProtocolEvent` a driver may emit directly. `'start'`/`'end'` are kernel-managed — see `start()`/`finish()`. */
 export type DriverEmittableInput =
   | { readonly event: 'agent'; readonly data: RunAgentPayload }
@@ -119,7 +133,7 @@ export type StreamSubscribeResult = { readonly kind: 'ok'; readonly unsubscribe:
 export interface RunLifecycle {
   /** Rebuilds the in-memory run index from durable EventLog records. Hosts must await this once during boot before accepting run requests. */
   rehydrate(_args: Record<string, never>): Promise<void>;
-  start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs?: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs">): Promise<StartRunResult>;
+  start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs?: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs"> & TraceStartOptions): Promise<StartRunResult>;
   get(args: { readonly runId: string }): Promise<RunStatus | undefined>;
   list(args: Record<string, never>, optionalArgs?: { readonly contextRef?: string }): Promise<readonly RunStatus[]>;
   /** Records cancellation intent. Idempotent — cancelling an already-terminal run is a no-op, not an error. */
@@ -130,7 +144,11 @@ export interface RunLifecycle {
   emit(args: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent>;
   /** Idempotent terminal transition; a second call while already terminal is a no-op that returns the existing status unchanged. */
   finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef">): Promise<RunStatus>;
-  resume(args: { readonly runId: string }): Promise<ResumeRunResult>;
+  resume(args: { readonly runId: string }, options?: { readonly onTraceResume?: (args: TracedRunResume) => void }): Promise<ResumeRunResult>;
+  /** Segment context is available only while an observed run is active. */
+  activeTraceparent?(args: { readonly runId: string }): string | undefined;
+  /** Records the live agent dispatch span for lookup by the run's authenticated callbacks. */
+  setActiveTraceparent?(args: { readonly runId: string; readonly traceparent: string }): void;
   /**
    * Suspends the slow-run watchdog for `runId` while a daemon-managed operation of legitimately
    * unbounded duration is in flight (e.g. an auto-resolved tool call the daemon itself awaits) — pair
@@ -240,7 +258,8 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
     onCancelRequested: createRunOnCancelRequestedMethod({ requireRun }),
     emit: createRunEmitMethod({ requireRun, appendEvent }),
     finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }),
-    resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }),
+    resume: createRunResumeMethod({ requireRun, runs, recover: createTraceRunRecovery({ runs, eventLog, idempotencyIndex }), eventLog, trackTerminalRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }),
+    ...createRunTraceAccess({ runs }),
     suspendSlowRunNotice: createRunSuspendSlowRunNoticeMethod({ runs }),
     resumeSlowRunNotice: createRunResumeSlowRunNoticeMethod({ runs, slowRunThresholdMs, handleSlowRunNotice }),
     waitForTerminal: createRunWaitForTerminalMethod({ requireRun }),

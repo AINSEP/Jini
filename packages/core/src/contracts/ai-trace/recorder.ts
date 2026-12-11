@@ -58,6 +58,7 @@ export interface AiTraceRecorderOptions {
   readonly sessionId?: string | null;
   /** Correlates the run with its host request while keeping the run's own trace and turn IDs. */
   readonly parentTrace?: AiTraceRunStarted['parentTrace'];
+  readonly segment?: Pick<AiTraceRunStarted, 'spanId' | 'link' | 'attributes'>;
   readonly traceId?: string;
   readonly tags?: readonly string[];
   readonly capture?: AiContentCapture;
@@ -140,7 +141,8 @@ function startRun(c: RecorderCtx, { input = null }: { input?: string | null }): 
   record(c, { kind: 'run_started', traceId: c.traceId, runId: c.runId, at: c.lastBoundary, agentId: c.agentId,
     provider: options.provider ?? null, model: c.model, sessionId: options.sessionId ?? null,
     input: capture({ c, text: input }), tags: options.tags ?? [],
-    ...(options.parentTrace === undefined ? {} : { parentTrace: options.parentTrace }) });
+    ...(options.parentTrace === undefined ? {} : { parentTrace: options.parentTrace }),
+    ...options.segment });
 }
 
 function noteRunInput(c: RecorderCtx, { input }: { input: string }): void {

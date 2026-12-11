@@ -205,7 +205,7 @@ async function observeToolCall({ observation, required, options }: { observation
   const { inner, reporter, observability, isRegisteredTool, observabilityEnabled } = observation;
   const attributes = { "tool.id": toolCallLabel({ toolId: required.toolId }, { isRegisteredTool }), "agent.run.id": required.run.id, "user.id": pseudonymousUserId({ principal: required.principal }) };
   const observed = observability !== undefined && (observabilityEnabled?.() ?? true);
-  const tracker = observed ? startOperation({ observability, name: TOOL_CALL_OPERATION, attributes }) : NOOP_OPERATION_TRACKER;
+  const tracker = observed ? startOperation({ observability, name: TOOL_CALL_OPERATION, attributes, traceparent: options?.traceparent }) : NOOP_OPERATION_TRACKER;
   const settlement: ToolCallSettlement = { reporter, tracker, attributes, ...(observed ? { metrics: observability } : {}) };
   let result: ToolExecutionResult;
   try {

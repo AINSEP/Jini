@@ -15,7 +15,7 @@ export interface CallProgressScheduler {
 /** The two SDK fields and the abort signal this module reads from a request's `extra`. */
 export interface CallProgressExtra {
   readonly signal?: AbortSignal | undefined;
-  readonly _meta?: { readonly progressToken?: string | number | undefined } | undefined;
+  readonly _meta?: { readonly progressToken?: string | number | undefined; readonly traceparent?: unknown } | undefined;
   readonly sendNotification?: ((notification: { method: 'notifications/progress'; params: { progressToken: string | number; progress: number; message: string } }) => Promise<void>) | undefined;
 }
 

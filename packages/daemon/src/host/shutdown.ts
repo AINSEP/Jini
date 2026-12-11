@@ -4,7 +4,7 @@ import type { AssistantHostRequired, Pad } from './ports.js';
 import { forgetRun, type HostRun, type TurnState } from './turn.js';
 
 type Shutdown = AssistantHostRequired<unknown, unknown, unknown>['shutdown'];
-type HostResources<Scope> = { state: TurnState<Scope>; listener: ListenerLease; shutdown: Shutdown; reporter: ErrorReporter };
+type HostResources<Scope> = { state: TurnState<Scope>; listener: ListenerLease; shutdown: Shutdown; reporter: ErrorReporter; disposeTracing?: (() => void) | undefined };
 
 async function beforeDeadline({ signal, work }: { signal: AbortSignal; work: Promise<void> }, _optional: Pad = {}): Promise<void> {
   let removeListener = () => {};
@@ -50,7 +50,7 @@ async function drainRuns<Scope>(
 }
 
 export async function releaseHost<Scope>(
-  { state, listener, shutdown, reporter, starting }: HostResources<Scope> & { starting: readonly Promise<HostRun<Scope>>[] },
+  { state, listener, shutdown, reporter, starting, disposeTracing }: HostResources<Scope> & { starting: readonly Promise<HostRun<Scope>>[] },
   _optional: Pad = {},
 ): Promise<void> {
   const failures: unknown[] = [];
@@ -62,6 +62,7 @@ export async function releaseHost<Scope>(
   } catch (error) {
     failures.push(error);
   }
+  disposeTracing?.();
   for (const run of state.runs.values()) forgetRun({ state, run });
   state.starting.clear();
   try {

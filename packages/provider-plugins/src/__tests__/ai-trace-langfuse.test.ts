@@ -22,6 +22,17 @@ it('maps the request trace to metadata and retains the AI run trace ID', () => {
   });
 });
 
+it('keeps the continuation trace ID while exporting its original-span link', () => {
+  const traceId = 'a'.repeat(32);
+  const link = { traceId: 'b'.repeat(32), spanId: 'c'.repeat(16) };
+  const spanId = 'd'.repeat(16);
+  const sink = createRecordingAiTraceSink({});
+  createAiTraceRecorder({ sink, runId: 'run-1', agentId: 'cli' }, { traceId, segment: { spanId, link, attributes: { runId: 'run-1', resumeSeq: 2 } } }).start({});
+  expect(toLangfuseCall({ event: sink.events[0]! })).toMatchObject({
+    body: { id: traceId, metadata: { runId: 'run-1', resumeSeq: 2, spanId, linkedTraceId: link.traceId, linkedSpanId: link.spanId } },
+  });
+});
+
 it('revoked Langfuse queued traces are dropped on shutdown while a fresh client still sends', async () => {
   const send = vi.spyOn(Langfuse.prototype, 'fetch').mockResolvedValue({ status: 200, text: async () => '{}', json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) });
   try {

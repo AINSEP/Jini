@@ -52,6 +52,20 @@ export interface OperationTrackingOutcome { outcome: string; failed: boolean; at
 export interface OperationTracker extends TrackerScope { end(outcome: OperationTrackingOutcome): void; traceIds?(): TraceIds | undefined; }
 /** Correlation assigned by an active tracing implementation; readers never generate IDs. */
 export interface TraceIds { readonly traceId: string; readonly spanId: string; }
+
+const TRACEPARENT_V00 = /^00-((?!0{32}-)[a-f0-9]{32})-((?!0{16}-)[a-f0-9]{16})-[a-f0-9]{2}(?![\s\S])/;
+
+/** Reads the W3C version supported by the trace adapters, including nonzero IDs. */
+export function parseW3cTraceparent({ value }: { value: unknown }): TraceIds | undefined {
+ if (typeof value !== 'string') return undefined;
+ const match = TRACEPARENT_V00.exec(value);
+ return match ? { traceId: match[1]!, spanId: match[2]! } : undefined;
+}
+
+export function formatW3cTraceparent({ traceId, spanId }: TraceIds): string | undefined {
+ const value = `00-${traceId}-${spanId}-01`;
+ return TRACEPARENT_V00.test(value) ? value : undefined;
+}
 /**
  * An error worth an incident report (an error tracker's issue; a trace's exception event), as
  * opposed to an expected failure a tracker's outcome already records. `error` is handed over raw:

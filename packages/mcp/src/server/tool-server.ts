@@ -1,4 +1,5 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { parseW3cTraceparent } from '@jini-ai/core/contracts/observability';
 import { ToolInputError } from '@jini-ai/core';
 /**
  * @module @jini-ai/mcp/server/tool-server
@@ -50,6 +51,7 @@ export interface McpToolServerRequiredArgs {
 
 /** Opt-in stdio guards; omitting all three keeps SDK limits, concurrency and immediate EOF closure. */
 export interface McpToolServerOptions extends StdioHostingOptions {
+  readonly forwardTraceparent?: true;
   /** Observe the SDK stdio initialize and first list requests without sending anything on stdout. */
   readonly startupTrace?: StartupTrace;
   readonly reporter?: Pick<ErrorReporter, 'record'>;
@@ -413,7 +415,7 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
   const { options } = cfg;
   const { observeUnknownCall } = cfg.requiredArgs;
   return async ({ request }: { request: { params: { name: string; arguments?: Record<string, unknown> } } }, { extra }: { extra?: CallProgressExtra } = {}) => {
-    const callContext = extra?.signal !== undefined ? { ...ctx, signal: extra.signal } : ctx;
+    const callContext = toolRequestContext({ ctx, extra, forwardTraceparent: options.forwardTraceparent });
     let checkedMessages = resolveMcpToolName({ name: request.params.name }, { isRegistered: candidate => toolIndex.has(candidate) }) === 'check_messages';
     const callLocalTool: NonNullable<McpToolContext['callLocalTool']> = async ({ name, input, requireReadOnly }, _optional = {}) => {
       const tool = toolIndex.get(resolveMcpToolName({ name }, { isRegistered: candidate => toolIndex.has(candidate) }));
@@ -433,6 +435,16 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
     const readableResult = renderNormalizationNotes(checkedMessages ? result : (resultPages?.project({ result }) ?? result));
     if (!options.messageRelay || checkedMessages) return readableResult;
     return prependRunUserMessages({ result: readableResult, relay: options.messageRelay, ctx: callContext });
+  };
+}
+
+function toolRequestContext({ ctx, extra, forwardTraceparent }: { ctx: McpToolContext; extra: CallProgressExtra | undefined; forwardTraceparent: true | undefined }): McpToolContext {
+  const traceparent = forwardTraceparent ? extra?._meta?.traceparent : undefined;
+  const signal = extra?.signal;
+  return {
+    ...ctx,
+    ...(signal === undefined ? {} : { signal }),
+    ...(typeof traceparent === 'string' && parseW3cTraceparent({ value: traceparent }) ? { traceparent } : {}),
   };
 }
 

@@ -20,8 +20,8 @@ import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntime
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
 import { type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 
-import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { observed, orFallback, runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
+import { formatW3cTraceparent, parseW3cTraceparent, type AgentRunTrackingOutcome } from '@jini-ai/core/contracts/observability';
+import { observed, orFallback, orFallbackSync, runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
 import type { RouteErrorPorts } from '@jini-ai/core/contracts/server';
 import type { ToolRegistry } from '@jini-ai/core';
 import {
@@ -314,8 +314,9 @@ function watchAgentOutcome(
 
 function instrumentAgentExecutor(
   { executor, lifecycle, signal }: { executor: AgentExecutor; lifecycle: RunLifecycle; signal: AbortSignal },
-  { trackAgentRun }: { trackAgentRun?: ObservabilityPort['trackAgentRun'] | undefined } = {},
+  { observability }: { observability?: RouteErrorPorts['observability'] | undefined } = {},
 ): AgentExecutor {
+  const trackAgentRun = observability?.trackAgentRun?.bind(observability);
   if (!trackAgentRun) return executor;
   return {
     ...executor,
@@ -326,13 +327,29 @@ function instrumentAgentExecutor(
       });
       if (runState?.state !== 'running' || signal.aborted) return executor.run(required, optional);
       // Dispatch validates agent selection after entry, so the span uses the admitted run reference only.
-      const tracker = startTrackedLifecycle({ start: () => trackAgentRun({ runId }) });
+      const traceparent = lifecycle.activeTraceparent?.({ runId });
+      const tracker = startTrackedLifecycle({ start: () => traceparent === undefined ? trackAgentRun({ runId }) : trackAgentRun({ runId }, { traceparent }) });
       if (!tracker) return executor.run(required, optional);
       // Subscribe before dispatch so a fast child exit and an explicit cancellation settle the same observation.
       watchAgentOutcome({ lifecycle, runId, signal, end: outcome => tracker.end(outcome) });
-      return runInTracker({ tracker, work: () => executor.run(required, optional) });
+      return runInTracker({ tracker, work: () => {
+        captureDispatchTrace({ lifecycle, runId, observability });
+        return executor.run(required, optional);
+      } });
     },
   };
+}
+
+function captureDispatchTrace({ lifecycle, runId, observability }: { lifecycle: RunLifecycle; runId: string; observability: RouteErrorPorts['observability'] | undefined }): void {
+  const traceparent = orFallbackSync({ work: () => readDispatchTraceparent({ observability }), step: 'Read active agent span', fallback: undefined });
+  if (traceparent) lifecycle.setActiveTraceparent?.({ runId, traceparent });
+}
+
+function readDispatchTraceparent({ observability }: { observability: RouteErrorPorts['observability'] | undefined }): string | undefined {
+  const current = observability?.activeTraceparent?.();
+  if (parseW3cTraceparent({ value: current })) return current;
+  const ids = observability?.activeTraceIds?.({});
+  return ids && formatW3cTraceparent(ids);
 }
 
 function kernelCloser(
@@ -367,13 +384,12 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
   let agentRuntime: NativeAgentRuntime | undefined;
   try {
     agentRuntime = createKernelAgentRuntime({ options });
-    const reporter = options.errors?.reporter;
-    const services = createDaemonRunServices({ lifecycle }, reporter ? { toolFailureReporter: reporter } : {});
+    const errors = options.errors;
+    const services = createDaemonRunServices({ lifecycle }, errors ? { toolFailureReporter: errors.reporter, toolCallObservability: errors.observability } : {});
     const executor = bindKernelExecutor({ options, agentRuntime, services, journal });
     const tracking = new AbortController();
-    const observability = options.errors?.observability;
     const agentExecutor = instrumentAgentExecutor({ executor, lifecycle, signal: tracking.signal }, {
-      trackAgentRun: observability?.trackAgentRun?.bind(observability),
+      observability: errors?.observability,
     });
     return {
       eventLog, lifecycle, agentExecutor, agentRuntime, sqlite,

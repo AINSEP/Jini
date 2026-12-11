@@ -229,7 +229,7 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
     ...delegatedGatewayOptions,
     ...helperRouteOptions({ env }),
     ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
-      messageRelayNonce: messageRelay?.nonce, startupTrace } }),
+      messageRelayNonce: messageRelay?.nonce, startupTrace, traceparent: env.TRACEPARENT } }),
     startupToolIds: parseLaunchToolIds({ env, key: STARTUP_TOOL_IDS_ENV_VAR }),
     ...(diagnosticToolIds.length ? { diagnosticToolIds } : {}),
   });

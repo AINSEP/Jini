@@ -56,6 +56,7 @@ import { withValidationGuidance } from './validation-guidance.js';
 import type { ToolFamilyPort } from '../core/tool-family.js';
 import type { DelegatedToolErrorDisclosureResult } from '../tool-recovery/redaction.js';
 import { TOOL_ERROR_ID_PATTERN } from '../core/tool-error-id.js';
+import { resolveRunTraceparent } from '../run-trace-checkpoint.js';
 
 export interface DelegatedToolExecuteRequest {
   readonly runId: string;
@@ -443,11 +444,12 @@ function resemblesOperationReceipt(output: { value: unknown }): boolean {
 
 function executeDelegatedCall(
   { deps, input, principal, toolExecutor }: { deps: DelegatedToolsHttpDeps; input: DelegatedToolExecuteRequest; principal: Principal; toolExecutor: ToolExecutor },
-  { signal }: { signal?: AbortSignal | undefined } = {},
+  { signal, suppliedTraceparent }: { signal?: AbortSignal | undefined; suppliedTraceparent?: string | undefined } = {},
 ): Promise<ToolExecutionResult> {
   const bridge = createDelegatedToolBridge({ lifecycle: deps.lifecycle, toolExecutor }, deps);
   const { runId, toolUseId, toolId, operationId } = input;
   const identity = operationId === undefined ? {} : { operationId };
+  const traceparent = resolveRunTraceparent({ active: deps.lifecycle.activeTraceparent?.({ runId }), supplied: suppliedTraceparent });
   // `signal` carries the caller's HTTP connection dropping — see core's
   // `jsonRoute`. The bridge already combines it with the run's own cancellation
   // (`DelegatedToolInvocation.signal`'s doc); this is the wire that was missing, not new
@@ -455,7 +457,7 @@ function executeDelegatedCall(
   return bridge.execute({
     runId, toolUseId, toolId, principal, input: input.input, ...identity,
     ...(signal !== undefined ? { signal } : {}),
-  });
+  }, traceparent === undefined ? {} : { traceparent });
 }
 
 /**
@@ -471,9 +473,10 @@ function executeDelegatedCall(
 export const delegatedToolExecuteRoute = defineJsonRoute<
   DelegatedToolExecuteRequest,
   DelegatedToolExecuteResponse,
-  DelegatedToolsHttpDeps
+  DelegatedToolsHttpDeps,
+  string | undefined
 >({
-  method: 'post', path: '/api/delegated-tool-calls', parse: parseDelegatedToolExecute, handle: async ({ input, deps }, { signal } = {}) => {
+  method: 'post', path: '/api/delegated-tool-calls', parse: parseDelegatedToolExecute, handle: async ({ input, deps, context }, { signal } = {}) => {
     const run = await deps.lifecycle.get({ runId: input.runId });
     if (run === undefined) {
       return err({ error: createApiError({ code: 'NOT_FOUND', message: `run "${input.runId}" was not found` }) });
@@ -517,7 +520,7 @@ export const delegatedToolExecuteRoute = defineJsonRoute<
         : deps.toolExecutor;
 
     try {
-      const result = await executeDelegatedCall({ deps, input, principal, toolExecutor }, { signal });
+      const result = await executeDelegatedCall({ deps, input, principal, toolExecutor }, { signal, suppliedTraceparent: context });
       const { runId, toolId, operationId } = input;
       const guided = withValidationGuidance({ result, toolId, input: input.input, registry: deps.toolRegistry });
       return toolExecutionResultWithRecovery(deps, { principal, runId, toolId, operationId, result: guided, allowPlainOperationResult: input.allowPlainOperationResult });
@@ -533,9 +536,9 @@ export const delegatedToolExecuteRoute = defineJsonRoute<
 function authenticateDelegatedRun(
   { request, body, runScopedCallers }: { request: Request; body: unknown; runScopedCallers: RunScopedCallerResolver },
   _optional: Record<string, never> = {},
-): undefined {
+): string | undefined {
   const decision = authorizeRunBearer({ authorization: request.headers.get('authorization') ?? undefined, runScopedCallers }, { delegated: { body } });
-  if (decision.allowed) return undefined;
+  if (decision.allowed) return request.headers.get('traceparent') ?? undefined;
   // Core's JSON route answers a ClientFacingError at its own status, so the refusal needs no host error port.
   throw new ClientFacingError({ apiError: { code: decision.status === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN', message: decision.error } });
 }

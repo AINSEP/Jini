@@ -2,9 +2,14 @@ import type { RunCancelRequest, RunProtocolEvent, RunState, RunStatus } from '@j
 import type { InactivityWatchdog } from './close-status.js';
 import type { EventLogEntry } from './event-log.js';
 import type { CreateRunLifecycleInput, RunLifecycle } from './run-lifecycle.js';
+import type { RunTraceCheckpoint } from './run-trace-checkpoint.js';
 
 export interface RunRecord {
   contextRef: string | undefined;
+  agentId: string | undefined;
+  aiTraceCheckpoint: RunTraceCheckpoint | undefined;
+  activeTraceparent: string | undefined;
+  resumePromise: Promise<void> | undefined;
   /** The idempotency key this run was started with, if any — retained (not just indexed) so terminal-retention eviction can clean its `idempotencyIndex` entry without a reverse lookup. */
   idempotencyKey: string | undefined;
   status: {

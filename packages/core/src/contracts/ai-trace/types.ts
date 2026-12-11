@@ -60,6 +60,10 @@ export interface AiTraceRunStarted {
   readonly tags: readonly string[];
   /** Host request trace and span identifiers for correlation. */
   readonly parentTrace?: TraceIds;
+  /** The segment's W3C span and its link to the original segment, when present. */
+  readonly spanId?: string;
+  readonly link?: TraceIds;
+  readonly attributes?: { readonly runId: string; readonly resumeSeq: number };
 }
 
 /** One explicit provider request, or a run-level window when the stream supplies no request boundaries. */

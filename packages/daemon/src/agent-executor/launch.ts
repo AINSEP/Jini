@@ -1,4 +1,5 @@
 import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import { redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import type { RunMessageRelay } from './message-relay.js';
@@ -22,6 +23,7 @@ import {
   type AgentExecutor,
   type McpBridgeDelivery,
   type CreateAgentExecutorOptions,
+  type RunSkillOverlay,
   type FailBeforeSpawn,
   type PreparedSystemPromptOverlayFile,
   type UserMessageDelivery,
@@ -55,7 +57,7 @@ type RunOptions = NonNullable<Parameters<AgentExecutor['run']>[1]>;
 type StagedPromptFile = Awaited<ReturnType<typeof stagePromptFile>>;
 type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
 type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>>;
-type RunOverlay = ReturnType<typeof resolveRunOverlay>;
+type RunOverlay = ReturnType<typeof resolveRunOverlay> & { markSkillsInlined: RunSkillOverlay['markInlined'] | undefined };
 type RunRuntimeContext = ReturnType<typeof withPrivateMcpJsonPath>;
 
 interface AdmittedLaunch {
@@ -256,7 +258,7 @@ function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | un
   return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
 }
 
-function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
+function resolveRunOverlay({ scope, input, def, imageDelivery, skillOverlay }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery; skillOverlay: string | undefined }) {
   // Phase 8, hoisted deliberately above EVERY step that writes or sends the prompt. Four
   // different channels carry a prompt in this driver, and they do not all run at the same point:
   // the `promptViaFile` staging below writes its file BEFORE `buildArgs`, `buildArgs` itself runs
@@ -268,8 +270,9 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   const hostOverlay = input.systemPromptOverlay ?? scope.options.promptAugmenter?.systemOverlay?.({ agentId: def.id, turnIndex: 0 });
   const instructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
   // The host opts into chat guidance via its run overlay, not just by installing a prompt augmenter.
-  const systemPromptOverlay = isNativeChatOverlay({ id: def.id, overlay: input.systemPromptOverlay })
+  const baseOverlay = isNativeChatOverlay({ id: def.id, overlay: input.systemPromptOverlay })
     ? [instructions, replyLengthGuidance(input)].join('\n\n') : instructions;
+  const systemPromptOverlay = skillOverlay ? [baseOverlay, skillOverlay].filter(Boolean).join('\n\n') : baseOverlay;
   const deliverOverlay = (prompt: string) => resolveSystemPromptOverlayDelivery({
     systemPromptDelivery: def.systemPromptDelivery,
     overlay: systemPromptOverlay, prompt,
@@ -324,9 +327,19 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
   // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
   // never rejects (a failed probe keeps the safe no-optional-flags baseline).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
-  const overlay = resolveRunOverlay({ scope, input, def, imageDelivery });
+  const preparedSkills = prepareRunSkillOverlay({ runId: input.runId, prepare: scope.options.prepareAlwaysLoadedSkills });
+  const skills = preparedSkills ? await preparedSkills : undefined;
+  const overlay = { ...resolveRunOverlay({ scope, input, def, imageDelivery, skillOverlay: skills?.text }), markSkillsInlined: skills?.markInlined };
 
   return { input, def, streamFormat, imageDelivery, launch, spawnEnv, overlay, modelCatalog };
+}
+
+function prepareRunSkillOverlay({ runId, prepare }: {
+  runId: string; prepare: CreateAgentExecutorOptions['prepareAlwaysLoadedSkills'];
+}, _optional = {}) {
+  return prepare === undefined ? undefined : orFallback({
+    work: () => prepare({ runId }), fallback: undefined, step: 'Resolve run skill overlay',
+  });
 }
 
 function createLaunchResources({ runId, preparedPromptFile, preparedLogFile }: { runId: string; preparedPromptFile: StagedPromptFile; preparedLogFile: StagedLogFile }, _optional: NoOptions = {}): LaunchResources {
@@ -549,7 +562,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "prepareAlwaysLoadedSkills" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });

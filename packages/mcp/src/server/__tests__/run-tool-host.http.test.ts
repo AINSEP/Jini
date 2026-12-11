@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { assembleRunToolHost } from '../run-tool-host.js';
+import { assembleRunToolHost, type RunToolHostOptions } from '../run-tool-host.js';
 import { startMcpHttpToolServer, type McpHttpToolServerHandle } from '../http-tool-server.adapter.js';
 import type { McpToolDef } from '../tool-protocol.js';
 
@@ -20,13 +20,28 @@ async function connect(host: McpHttpToolServerHandle, session = true) {
   else expect(transport.sessionId).toBeUndefined();
   return { client, transport };
 }
-async function hostRun(options: { fetchImpl?: typeof fetch; messageRelayNonce?: string } = {}, tools: readonly McpToolDef[] = []) {
+async function hostRun(options: Pick<RunToolHostOptions, 'fetchImpl' | 'messageRelayNonce' | 'traceparent'> = {}, tools: readonly McpToolDef[] = []) {
   const assembled = await assembleRunToolHost({ runId: 'run-a', resolveBaseUrl: () => 'http://daemon.invalid' }, { credential: 'callback', delegatedToolTimeoutMs: 2000, ...options });
   const httpOptions = { ...assembled.options, sessionMode: true };
   const host = await startMcpHttpToolServer({ ...assembled.required, tools: [...assembled.required.tools, ...tools] }, httpOptions);
   cleanup.push(() => host.close({}));
   return host;
 }
+
+it.each([false, true])('forwards per-call tool metadata only for an observed bridge (observed=%s)', async observed => {
+  const launch = `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`;
+  const supplied = `00-${'a'.repeat(32)}-${'c'.repeat(16)}-00`;
+  const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ result: { executionId: 'read', status: 'completed', output: 'read' } }));
+  const host = await hostRun({ fetchImpl, ...(observed ? { traceparent: launch } : {}) });
+  const { client } = await connect(host);
+  const call = { name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: {} } };
+  await client.callTool({ ...call, _meta: { traceparent: supplied } });
+  await client.callTool({ ...call, _meta: { traceparent: 'invalid\r\nheader' } });
+  await client.callTool(call);
+  const headers = fetchImpl.mock.calls.map(([, init]) => new Headers(init?.headers));
+  expect(headers.map(header => header.get('authorization'))).toEqual(Array(3).fill('Bearer callback'));
+  expect(headers.map(header => header.get('traceparent'))).toEqual([observed ? supplied : null, null, null]);
+});
 
 it('CLI session retains described tools across requests', async () => {
   const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => init?.method === 'GET' ? Response.json(descriptor)

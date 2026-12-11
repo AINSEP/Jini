@@ -39,8 +39,8 @@ function watchEndpoint({ endpoint, lifecycle, runId, cleanupConfig }: {
 }
 
 /** Snapshot host-selected metadata once at launch; it is never learned from model arguments. */
-function httpLaunchOptions({ def, runId, injection }: {
-  def: RuntimeAgentDef; runId: string; injection: McpJsonInjectionOptions;
+function httpLaunchOptions({ def, runId, injection, traceparent }: {
+  def: RuntimeAgentDef; runId: string; injection: McpJsonInjectionOptions; traceparent: string | undefined;
 }): Parameters<NonNullable<McpJsonInjectionOptions['prepareHttp']>>[1] {
   return withoutUndefined({ source: {
     messageRelayNonce: supportsMessageRelay({ def }, { hostServesClaims: injection.messageRelay === true }) ? randomBytes(24).toString('hex') : undefined,
@@ -50,6 +50,7 @@ function httpLaunchOptions({ def, runId, injection }: {
     activeContext: injection.activeContext,
     runManagement: injection.runManagement,
     agentList: injection.agentList,
+    traceparent,
   } });
 }
 
@@ -87,7 +88,7 @@ export async function prepareHttpMcpForRun({ runId, cwd, def, lifecycle, injecti
     console.warn('[agent-executor] MCP HTTP unsupported for this agent; using stdio');
     return fallback;
   }
-  const launchOptions = httpLaunchOptions({ def, runId, injection });
+  const launchOptions = httpLaunchOptions({ def, runId, injection, traceparent: lifecycle.activeTraceparent?.({ runId }) });
   let endpoint: McpHttpEndpoint;
   try {
     endpoint = await injection.prepareHttp({ runId }, launchOptions);

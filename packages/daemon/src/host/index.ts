@@ -2,6 +2,7 @@ import type { AgentExecutor, createAgentExecutor } from '../agent-executor/index
 import { randomUUID } from 'node:crypto';
 import { createRunScopedCredentials, type RunScopedCredentials } from '../run-credentials.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
+import { withAiTracing } from '../ai-trace-lifecycle.js';
 import { createDaemonRunServices, type DaemonRunServices } from '../run-services.js';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { createRunToolViews } from './run-tools.js';
@@ -86,7 +87,7 @@ function createTurnState<Scope>(
 }
 
 function prepareToolServices<Scope, Signals, Message>(
-  { state, required }: { state: TurnState<Scope>; required: AssistantHostRequired<Scope, Signals, Message> },
+  { state, required, reporter }: { state: TurnState<Scope>; required: AssistantHostRequired<Scope, Signals, Message>; reporter: Parameters<typeof listenForBridge>[0]['reporter'] },
   { makeAgentExecutor }: { makeAgentExecutor?: typeof createAgentExecutor } = {},
 ) {
   const { tools, identity, conversations } = required;
@@ -97,6 +98,9 @@ function prepareToolServices<Scope, Signals, Message>(
   };
   const services = createDaemonRunServices({ lifecycle }, {
     toolExecutorOptions: tools.executorOptions,
+    ...(required.diagnostics.toolCallObservability === undefined ? {} : {
+      toolFailureReporter: reporter, toolCallObservability: required.diagnostics.toolCallObservability,
+    }),
     routeToolExecutor: ({ local, registry }) => {
       state.toolViews = createRunToolViews<Scope>({ localRegistry: registry, localExecutor: local, catalog: tools.catalog,
         ...(tools.attemptAudit ? { attemptAudit: { ...tools.attemptAudit, workspaceId: identity.auditWorkspaceId } } : {}),
@@ -133,22 +137,24 @@ export async function createAssistantHost<Scope, Signals, Message>(
   const { run, identity, diagnostics, app, shutdown, mcp } = required;
   await run.ensureDirectory({ path: run.workDir });
   const reporter = diagnostics.createReporter({ versions: diagnostics.versions });
-  const lifecycle = createRunLifecycle({ eventLog: run.eventLog }, {
+  const base = createRunLifecycle({ eventLog: run.eventLog }, {
     onInternalError: ({ error, source }) => { reporter.record({ error, step: source, operation: 'assistant-host.lifecycle' }); },
     ...run.lifecycleOptions,
   });
+  const traced = run.aiTrace && withAiTracing({ lifecycle: base, sink: run.aiTrace.sink }, run.aiTrace);
+  const lifecycle = traced ?? base;
   await lifecycle.rehydrate({});
   const state = createTurnState<Scope>({ lifecycle, identity, crypto: required.credentials });
   state.reportToolReleaseError = error => { reporter.record({ error, step: 'Release assistant tools', operation: 'assistant-host.tools' }); };
   const { credentials } = state;
-  const { services, scopeOf, toolViews, catalogFor } = prepareToolServices({ state, required },
+  const { services, scopeOf, toolViews, catalogFor } = prepareToolServices({ state, required, reporter },
     makeAgentExecutor === undefined ? {} : { makeAgentExecutor });
   let executor: AgentExecutor | undefined;
   const helpers = bindBridgeHelpers({ app, state, getExecutor: () => executor });
   const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalogFor, toolViews,
     correlation: run.executorOptions.delegatedResultCorrelation, helpers,
     ...(required.componentCatalog === undefined ? {} : { componentCatalog: required.componentCatalog }) });
-  const resources = { state, listener, shutdown, reporter };
+  const resources = { state, listener, shutdown, reporter, disposeTracing: traced?.dispose };
   try {
     const daemonUrl = validateBridgeUrl(listener);
     executor = bindExecutor({ services, run, launch: mcp.launch, daemonUrl, credentials, helpers, componentCatalog: required.componentCatalog !== undefined });

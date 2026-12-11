@@ -261,8 +261,10 @@ async function postDelegatedGatewayCall({ ctx, runId, toolUseId, call, boundId, 
   ctx: McpToolContext; runId: string; toolUseId: string; call: BoundCommandCall; boundId: string | undefined; timeoutMs: number | null;
 }, options: CreateExecuteDelegatedToolToolOptions): Promise<unknown> {
   const allowPlainOperationResult = boundId === undefined && call.operationId !== undefined ? { allowPlainOperationResult: true } : {};
+  const callback = daemonCallOptions({ ctx });
+  const headers = callback.headers && ctx.traceparent ? { ...callback.headers, traceparent: ctx.traceparent } : callback.headers;
   const data = await postDaemonJson<DelegatedToolExecuteResponse>({ baseUrl: ctx.baseUrl, route: '/api/delegated-tool-calls', body: { runId, toolUseId, ...call, ...allowPlainOperationResult } },
-    { ...daemonCallOptions({ ctx }), timeoutMs });
+    { ...callback, ...(headers ? { headers } : {}), timeoutMs });
   // An established server-owned binding still requires a matching receipt. Caller-supplied IDs
   // that the host handled normally can also be used by dispatchers that return a plain result.
   const operationId = boundId ?? (data.operation === undefined ? undefined : call.operationId);

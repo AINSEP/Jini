@@ -92,6 +92,13 @@ function launchMcpDeliveryInputs({ def, deps }: {
   return { bound, personal, injection, io };
 }
 
+function withBridgeLaunchTrace({ injection, lifecycle, runId }: {
+  injection: McpJsonInjectionOptions | undefined; lifecycle: RunLifecycle; runId: string;
+}): McpJsonInjectionOptions | undefined {
+  const traceparent = lifecycle.activeTraceparent?.({ runId });
+  return traceparent && injection ? { ...injection, env: { ...injection.env, TRACEPARENT: traceparent } } : injection;
+}
+
 /** Route personal servers through the private MCP file regardless of which host transport wins. */
 export async function prepareLaunchMcp({ input, def, resources, deps }: {
   input: AgentExecutorRunInput; def: RuntimeAgentDef; resources: LaunchMcpResources; deps: LaunchMcpDeps;
@@ -102,9 +109,10 @@ export async function prepareLaunchMcp({ input, def, resources, deps }: {
     : await personal?.read({ cwd: input.cwd, hostEnv: deps.hostEnv, options: input }, { ...io, logger: deps.logger });
   resources.preparedHttpMcp = await prepareRunHttpMcp({ input, def, deps }, personalServers ? { personalServers } : {});
   if (resources.preparedHttpMcp) return null;
+  const mcpJsonInjection = withBridgeLaunchTrace({ injection, lifecycle: deps.lifecycle, runId: input.runId });
   const mcpBridge = await resolveMcpBridgeForRun({
     input: { runId: input.runId, cwd: input.cwd, def, ...(input.nativeCapabilities === undefined ? {} : { nativeCapabilities: input.nativeCapabilities }) },
-    deps: { mechanism: undefined, mcpJsonInjection: injection, cleanupStagedFiles: deps.cleanupStagedFiles,
+    deps: { mechanism: undefined, mcpJsonInjection, cleanupStagedFiles: deps.cleanupStagedFiles,
       failBeforeSpawn: deps.failBeforeSpawn, fileLock: deps.fileLock, writer: deps.writer, ...bound },
   });
   if (personal && personalServers) {

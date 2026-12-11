@@ -13,6 +13,24 @@ const def: RuntimeAgentDef & { mcpHttp?: boolean } = { id: 'opencode', name: 'Fi
 const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 afterEach(() => { warn.mockClear(); });
 
+it('opts in the per-run HTTP listener with the active trace', async () => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: 'http-trace' });
+  const traceparent = `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`;
+  lifecycle.setActiveTraceparent?.({ runId: run.id, traceparent });
+  const prepareHttp = vi.fn(async () => ({ url: 'http://127.0.0.1:1234/mcp', token: 'listener', close: async () => {} }));
+  const prepared = await prepareHttpMcpForRun({
+    runId: run.id, cwd: '/fixture', def, lifecycle,
+    injection: { command: 'stdio', daemonUrl: 'http://daemon.invalid', prepareHttp },
+  });
+  try {
+    expect(prepareHttp).toHaveBeenCalledExactlyOnceWith({ runId: run.id }, { traceparent });
+  } finally {
+    await prepared?.cleanup();
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+  }
+});
+
 async function fixture(prepareHttp: NonNullable<import('../contracts.js').McpJsonInjectionOptions['prepareHttp']>, runtime = def, httpPolicy?: 'required') {
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: 'http' });

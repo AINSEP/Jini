@@ -447,8 +447,9 @@ export interface McpJsonInjectionOptions extends RunHomeSeams, McpRunHelperOptio
   /** Optional transport port. A required HTTP policy refuses launch when preparation fails.
    * The host keeps callback credentials in memory; only this endpoint capability reaches the CLI.
    * The HTTP host owns its descriptor fetch and timing policy; the stdio flags describe a child
-   * callback endpoint and child stderr that do not exist on this transport. */
-  readonly prepareHttp?: (required: { readonly runId: string }, optional?: McpRunHelperOptions & { readonly messageRelayNonce?: string; readonly startupToolIds?: readonly string[]; readonly diagnosticToolIds?: readonly string[]; readonly componentCatalog?: boolean }) => Promise<McpHttpEndpoint>;
+   * callback endpoint and child stderr that do not exist on this transport.
+   * A launch traceparent opts the host into forwarding each call's own trace metadata. */
+  readonly prepareHttp?: (required: { readonly runId: string }, optional?: McpRunHelperOptions & { readonly messageRelayNonce?: string; readonly startupToolIds?: readonly string[]; readonly diagnosticToolIds?: readonly string[]; readonly componentCatalog?: boolean; readonly traceparent?: string }) => Promise<McpHttpEndpoint>;
   /** Read current host-registered tool IDs at launch, outside model-controlled input. */
   readonly diagnosticToolIds?: () => readonly string[];
   /**
@@ -587,6 +588,11 @@ export interface FailureClassificationContext {
  */
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
+export interface RunSkillOverlay {
+  readonly text: string;
+  markInlined(required: Record<string, never>, optional?: Record<string, never>): void;
+}
+
 export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
@@ -669,6 +675,9 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * @default undefined — no host overlay is requested.
    */
   readonly promptAugmenter?: PromptAugmenter;
+  /** Resolve launch guidance through the host's authorized, run-scoped plugin binding. */
+  readonly prepareAlwaysLoadedSkills?: (required: { readonly runId: string }, optional?: Record<string, never>) =>
+    Promise<RunSkillOverlay | undefined>;
 }
 
 /** `createAgentExecutor`'s internal `failBeforeSpawn` — a nested closure over `lifecycle`, so every extracted `run()` phase below takes it as an explicit injected collaborator rather than reaching for a module-level one. */

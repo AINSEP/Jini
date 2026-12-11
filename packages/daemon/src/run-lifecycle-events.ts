@@ -3,6 +3,7 @@ import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
 import type { DriverEmittableInput, RunLifecycle, StreamOptions, StreamSubscribeResult } from './run-lifecycle.js';
 import type { RunRecord, createRunLookup } from './run-lifecycle-registry.js';
+import { publicRunPayload, TRACE_RESUME_CHECKPOINT } from './run-trace-checkpoint.js';
 
 /**
  * Bridges `@jini-ai/daemon`'s own `EventLogEntry` (`{id, event, data, recordedAt}`) to
@@ -18,7 +19,7 @@ export function toRunEvent({ runId, entry }: { runId: string; entry: EventLogEnt
     protocolVersion: RUN_PROTOCOL_VERSION,
     ts: entry.recordedAt,
     kind: entry.event,
-    payload: entry.data,
+    payload: publicRunPayload({ entry }),
     durability: 'durable',
   } as RunProtocolEvent;
 }
@@ -33,6 +34,7 @@ export function deliverReplayedEvents({ runId, entries, onEvent }: { readonly ru
 ): Set<string> {
   const deliveredEventIds = new Set<string>();
   for (const entry of entries) {
+    if (entry.event === TRACE_RESUME_CHECKPOINT) continue;
     const event = toRunEvent({ runId, entry });
     deliveredEventIds.add(event.eventId);
     onEvent(event);

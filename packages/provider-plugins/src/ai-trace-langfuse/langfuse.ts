@@ -71,10 +71,19 @@ function modelTurnMetadata({ event }: { event: Extract<AiTraceEvent, { kind: 'mo
   };
 }
 
+/** Langfuse's trace API carries segment links through metadata. */
+function runSegmentMetadata({ event }: { event: Extract<AiTraceEvent, { kind: 'run_started' }> }): Record<string, unknown> {
+  return {
+    ...event.attributes,
+    ...(event.spanId === undefined ? {} : { spanId: event.spanId }),
+    ...(event.link === undefined ? {} : { linkedTraceId: event.link.traceId, linkedSpanId: event.link.spanId }),
+  };
+}
+
 /** Langfuse shows text verbatim; metadata-only capture sends null plus char counts in metadata. */
 const MAPPERS: { [K in AiTraceEvent['kind']]: (event: Extract<AiTraceEvent, { kind: K }>) => LangfuseCall } = {
   run_started: (e) => ({ method: 'trace', body: { id: e.traceId, name: `agent:${e.agentId}`, sessionId: e.sessionId ?? undefined, input: e.input?.text ?? null, timestamp: iso(e.at), tags: [...e.tags, ...(e.provider ? [`provider:${e.provider}`] : [])],
-    metadata: { runId: e.runId, agentId: e.agentId, provider: e.provider, model: e.model, ...contentMeta('input', e.input),
+    metadata: { runId: e.runId, agentId: e.agentId, provider: e.provider, model: e.model, ...contentMeta('input', e.input), ...runSegmentMetadata({ event: e }),
       ...(e.parentTrace ? { parentTraceId: e.parentTrace.traceId, parentSpanId: e.parentTrace.spanId } : {}) } } }),
   model_turn: (e) => ({
     method: 'generation',

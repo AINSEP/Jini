@@ -10,7 +10,7 @@ import { CancelledNotificationSchema, ErrorCode, JSONRPCRequestSchema } from '@m
 import { adaptSdkTransport } from './adapters/sdk-transport.js';
 import { createMcpToolServer, type McpToolServerRequiredArgs, type McpToolServerOptions } from './tool-server.js';
 
-export interface McpHttpToolServerOptions extends Pick<McpToolServerOptions, 'resources' | 'instructions' | 'fetchImpl' | 'authHeaders' | 'delegatedTools' | 'resultPaging' | 'diagnosticToolIds' | 'messageRelay' | 'reporter'> {
+export interface McpHttpToolServerOptions extends Pick<McpToolServerOptions, 'resources' | 'instructions' | 'fetchImpl' | 'authHeaders' | 'delegatedTools' | 'resultPaging' | 'diagnosticToolIds' | 'messageRelay' | 'reporter' | 'forwardTraceparent'> {
   /** One SDK session per run listener; desktop remains stateless by default. */
   readonly sessionMode?: boolean;
   /** Value-free diagnostics. Never receives headers, bodies, tool arguments or credentials. */

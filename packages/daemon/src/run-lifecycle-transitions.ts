@@ -2,12 +2,13 @@ import { isTerminalRunState } from '@jini-ai/protocol';
 import type { RunCancelRequest, RunEndPayload, RunStatus } from '@jini-ai/protocol';
 import type { TerminalRunOutcome } from './close-status.js';
 import type { EventLog } from './event-log.js';
-import type { FinishRunInput, ResumeRunResult, RunLifecycle, Unsubscribe } from './run-lifecycle.js';
+import type { FinishRunInput, RunLifecycle, TracedRunResume, Unsubscribe } from './run-lifecycle.js';
 import { notifySubscribers, toRunEvent } from './run-lifecycle-events.js';
 import type { RunRecord, createRunLookup } from './run-lifecycle-registry.js';
 import { toPublicStatus } from './run-lifecycle-registry.js';
 import type { createSlowRunNoticeHandler, createTerminalRunTracker, createTerminalRunUntracker } from './run-lifecycle-timers.js';
 import { armSlowRunWatchdogIfConfigured } from './run-lifecycle-timers.js';
+import { createTraceSegment, TRACE_RESUME_CHECKPOINT, traceCheckpointFields } from './run-trace-checkpoint.js';
 
 /** Vocabulary-firewall bridge: `RunState` uses `'cancelled'` (extraction-plan §12 C5's own cited canary), `RunEndPayload.status` uses `'canceled'`. Both live in `@jini-ai/protocol`, which is out of scope for this task — bridged here rather than fixed upstream. */
 const TERMINAL_OUTCOME_TO_END_STATUS: Record<TerminalRunOutcome, NonNullable<RunEndPayload['status']>> = {
@@ -110,13 +111,16 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }
         resumable: finishInput.resumable,
         ...(finishInput.sessionRef !== undefined ? { sessionRef: finishInput.sessionRef } : {}),
       };
-      const endEntry = await eventLog.append({ runId: finishInput.runId, event: 'end', data: endPayload });
+      const endEntry = await eventLog.append({ runId: finishInput.runId, event: 'end',
+        data: { ...endPayload, ...traceCheckpointFields({ checkpoint: record.aiTraceCheckpoint }) },
+      });
 
       // Commit the in-memory terminal transition only after its durable end entry exists. Until
       // then `finishPromise` reserves the transition and blocks emits/concurrent finishes.
       record.watchdog?.cancel({});
       record.slowRunWatchdog?.cancel({});
       record.status.state = finishInput.status;
+      record.activeTraceparent = undefined;
       record.status.updatedAt = endEntry.recordedAt;
       record.status.endedAt = endEntry.recordedAt;
       record.resumable = finishInput.resumable;
@@ -139,35 +143,83 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }
   };
 }
 
-export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }: { requireRun: ReturnType<typeof createRunLookup>; untrackTerminalRun: ReturnType<typeof createTerminalRunUntracker>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["resume"] {
-  return async function resume({ runId }: { readonly runId: string }): Promise<ResumeRunResult> {
-    const record = requireRun(runId);
-    const eligible = isTerminalRunState({ state: record.status.state }) && record.resumable;
-    if (!eligible) {
+interface ResumeDependencies {
+  requireRun: ReturnType<typeof createRunLookup>;
+  runs: ReadonlyMap<string, RunRecord>;
+  recover: (args: { runId: string }) => Promise<void>;
+  eventLog: EventLog;
+  trackTerminalRun: ReturnType<typeof createTerminalRunTracker>;
+  untrackTerminalRun: ReturnType<typeof createTerminalRunUntracker>;
+  slowRunThresholdMs: number | undefined;
+  handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler>;
+}
+
+function activateResumedRun({ runId, record, deps }: { runId: string; record: RunRecord; deps: ResumeDependencies }): void {
+  const { slowRunThresholdMs, handleSlowRunNotice } = deps;
+  const now = Date.now();
+  record.status.state = 'running';
+  record.status.updatedAt = now;
+  record.status.endedAt = undefined;
+  record.resumable = false;
+  record.lastCancelRequest = undefined;
+  record.terminalEndEntry = undefined;
+  // Mirrors `start()`'s own arm call: a resumed run gets exactly the same fresh slow-run window a
+  // freshly-started one does. Without this, `finish()`'s `record.slowRunWatchdog?.cancel()` (which
+  // never fires again on its own — the underlying timer is one-shot) left the notice permanently
+  // dark for the rest of a resumed run's life, silently disabling a feature the run is otherwise
+  // still eligible for. Suspensions left open when the run ended can never be resumed (resume is a
+  // no-op on a terminal run), so they are dropped here or they would keep the notice dark forever.
+  record.slowRunSuspensions = 0;
+  armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
+    void handleSlowRunNotice(runId);
+  } });
+  // No protocol event is emitted here: none of RunProtocolEvent's six
+  // kinds represents "resumed" (extraction-plan scope decision — see
+  // archived provenance ledger). The event log's cursor sequence continues
+  // unbroken; only RunStatus.state changes.
+  // A traced resume also writes an internal checkpoint, which is never delivered on the wire.
+}
+
+async function checkpointResume({ runId, record, eventLog }: { runId: string; record: RunRecord; eventLog: EventLog }): Promise<TracedRunResume> {
+  // Open question: how should a continuation link when legacy history has no original trace checkpoint?
+  const segment = createTraceSegment({ runId, previous: record.aiTraceCheckpoint }, { resume: true });
+  const entry = await eventLog.append({ runId, event: TRACE_RESUME_CHECKPOINT, data: traceCheckpointFields({ checkpoint: segment.checkpoint }) });
+  record.aiTraceCheckpoint = segment.checkpoint;
+  return {
+    segment, afterCursor: entry.id, contextRef: record.contextRef ?? '', agentId: record.agentId ?? 'unknown',
+    previousOutcome: record.status.state as TerminalRunOutcome,
+  };
+}
+
+export function createRunResumeMethod(deps: ResumeDependencies): RunLifecycle["resume"] {
+  return async function resume({ runId }, { onTraceResume } = {}) {
+    if (onTraceResume && !deps.runs.has(runId)) await deps.recover({ runId });
+    const record = deps.requireRun(runId);
+    if (record.resumePromise) {
+      await record.resumePromise;
       return { run: toPublicStatus(record), resumed: false };
     }
-    untrackTerminalRun(runId, record);
-    const now = Date.now();
-    record.status.state = 'running';
-    record.status.updatedAt = now;
-    record.status.endedAt = undefined;
-    record.resumable = false;
-    record.lastCancelRequest = undefined;
-    record.terminalEndEntry = undefined;
-    // Mirrors `start()`'s own arm call: a resumed run gets exactly the same fresh slow-run window a
-    // freshly-started one does. Without this, `finish()`'s `record.slowRunWatchdog?.cancel()` (which
-    // never fires again on its own — the underlying timer is one-shot) left the notice permanently
-    // dark for the rest of a resumed run's life, silently disabling a feature the run is otherwise
-    // still eligible for. Suspensions left open when the run ended can never be resumed (resume is a
-    // no-op on a terminal run), so they are dropped here or they would keep the notice dark forever.
-    record.slowRunSuspensions = 0;
-    armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
-      void handleSlowRunNotice(runId);
-    } });
-    // No protocol event is emitted here: none of RunProtocolEvent's six
-    // kinds represents "resumed" (extraction-plan scope decision — see
-    // archived provenance ledger). The event log's cursor sequence continues
-    // unbroken; only RunStatus.state changes.
+    if (!isTerminalRunState({ state: record.status.state }) || !record.resumable) {
+      return { run: toPublicStatus(record), resumed: false };
+    }
+    deps.untrackTerminalRun(runId, record);
+    if (onTraceResume) {
+      const pending = checkpointResume({ runId, record, eventLog: deps.eventLog });
+      record.resumePromise = pending.then(() => {}, () => {});
+      let resumed: TracedRunResume;
+      try {
+        resumed = await pending;
+      } catch (error) {
+        deps.trackTerminalRun(runId, record, record.status.updatedAt);
+        throw error;
+      } finally {
+        record.resumePromise = undefined;
+      }
+      activateResumedRun({ runId, record, deps });
+      onTraceResume(resumed);
+    } else {
+      activateResumedRun({ runId, record, deps });
+    }
     return { run: toPublicStatus(record), resumed: true };
   };
 }

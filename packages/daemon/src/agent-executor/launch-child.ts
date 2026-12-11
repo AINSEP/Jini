@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
 import { errorMessageOf } from '@jini-ai/core/primitives';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import type { FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
@@ -89,7 +90,7 @@ function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mc
 
 export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }, _optional: NoOptions = {}): Promise<void> {
   const { prepared, childEnv, invocation } = staged;
-  const { admitted: { input, def, streamFormat, modelCatalog, imageDelivery, overlay: { overlayDelivery } }, resources, cleanupStagedFiles, mcpBridge, lock } = prepared;
+  const { admitted: { input, def, streamFormat, modelCatalog, imageDelivery, overlay: { overlayDelivery, markSkillsInlined } }, resources, cleanupStagedFiles, mcpBridge, lock } = prepared;
   const { releaseRuntimeLock, releaseStagedResources, selectedModel } = lock;
 
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
@@ -134,5 +135,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
   );
 
+  // Native instructions can be read at spawn. For stdin and RPC, seed before dispatch can invoke a tool.
+  orFallbackSync({ work: () => markSkillsInlined?.({}), fallback: undefined, step: 'Mark run skills inlined' });
   await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
 }

@@ -43,7 +43,7 @@ it('unknown capability allows the flag; only an explicit false withholds it', ()
   expect(resolveSystemPromptOverlayDelivery(input, { capabilities: { appendSystemPrompt: false } }).extraArgs).toEqual([]);
 });
 
-it('threads the host snapshot and bound capabilities through a real executor run', async () => {
+it.each([false, true])('threads the host snapshot and bound capabilities through a real executor run (observed=%s)', async observed => {
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const state = createAgentRuntimeState({});
   state.capabilities.set('host-agent', { partialMessages: true });
@@ -57,8 +57,10 @@ it('threads the host snapshot and bound capabilities through a real executor run
   const executor = createAgentExecutor({ lifecycle, hostEnv: hostEnv, runtime: runtimeFixture({ spawn: ((_command: string, args: readonly string[], options?: { env?: NodeJS.ProcessEnv }) => { calls.push({ args, env: options?.env }); throw new Error('stop after capturing spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ runtimeState: state, getAgentDef: () => def, resolveAgentLaunch: () => ({ selectedPath: '/fake/host-agent', pathResolvedPath: '/fake/host-agent', configuredOverridePath: null, launchPath: '/fake/host-agent', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }, { env: hostEnv }) });
   hostEnv.HOME = '/changed';
   const { run } = await lifecycle.start({ contextRef: 'host-port-test' });
+  const traceparent = `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`;
+  if (observed) lifecycle.setActiveTraceparent?.({ runId: run.id, traceparent });
   await executor.run({ runId: run.id, agentId: def.id, prompt: 'question', cwd: '/work' }).catch(() => undefined);
-  expect(calls).toEqual([{ args: ['--host-partials'], env: { PATH: '/host/bin', HOME: '/host/home' } }]);
+  expect(calls).toEqual([{ args: ['--host-partials'], env: { PATH: '/host/bin', HOME: '/host/home', ...(observed ? { TRACEPARENT: traceparent } : {}) } }]);
 });
 
 // F1 fix wave (Stryker L8 §4 launch.ts:193-208 `typeof env[key]==='string'` → true survived):
