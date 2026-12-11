@@ -138,7 +138,7 @@
       if (i !== -1) openModals.push(...openModals.splice(i, 1));
     }
 
-    function syncTopLayerHost(records = []) {
+    function trackOpenedModals(records) {
       for (const { type, target, oldValue } of records) {
         if (type !== 'attributes' || oldValue !== null || !target.matches('dialog:modal')) continue;
         // Opened, or closed and reopened in one task (the observer sees only
@@ -150,6 +150,9 @@
         openModals.push(target);
         if (topLayerHost.parentNode === target) topLayerHost.remove();
       }
+    }
+
+    function forgetClosedModals() {
       // A closed dialog, or one removed from the document while open, stops
       // matching :modal. Whichever is now on top may predate the watch.
       const before = openModals.length;
@@ -157,6 +160,11 @@
         if (!openModals[i].matches('dialog:modal')) openModals.splice(i, 1);
       }
       if (openModals.length < before && openModals.length > 1) raiseHitModal();
+    }
+
+    function syncTopLayerHost(records = []) {
+      trackOpenedModals(records);
+      forgetClosedModals();
       const modal = openModals[openModals.length - 1] || null;
       if (topLayerHost.parentNode === modal) return;
       if (modal) {
