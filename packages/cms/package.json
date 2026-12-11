@@ -5906,7 +5906,7 @@
     "parse5": "^7.3.0",
     "unpdf": "^1.8.1",
     "mammoth": "^1.12.3",
-    "dompurify": "^3.4.12",
+    "dompurify": "^3.5.0",
     "@cfworker/json-schema": "^4.1.1"
   },
   "peerDependencies": {
