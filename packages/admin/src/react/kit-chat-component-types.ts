@@ -51,6 +51,8 @@ export interface KitChatPaneProps {
   conversationId?: string | null; selection?: ChatPaneAgentSelection; onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
   runContext?: KitChatPaneRunContext; agentControl?: KitChatPaneAgentControlOptions; onMessagesChange?: (messages: ChatMessage[]) => void;
   subscribeToSurfaces?: (listener: (emission: SurfaceEmission) => void) => () => void;
+  /** Forks the conversation from one transcript message. The pane supplies the session ID. */
+  onForkFromMessage?: ((input: { messageId: string; sessionId: string }) => void) | undefined;
   daemonOnline?: boolean; executionMode?: 'local' | 'api'; apiModeAvailable?: boolean;
   onExecutionModeChange?: (mode: 'local' | 'api') => void; byokRuntime?: KitByokRuntimeSummary; onByokModelChange?: (model: string) => void;
   onByokReasoningChange?: (id: string) => void;

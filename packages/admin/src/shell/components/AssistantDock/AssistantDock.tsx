@@ -63,6 +63,8 @@ export interface AssistantDockProps {
   kit: { DockChatPane: ComponentType<{ dock: AssistantDockState; additionalSettingsMenuSections?: readonly DockSettingsMenuSection[] }> };
   /** The route query when the AI Assistant panel is showing, else null: `?conversation=` is applied only from there. */
   query: URLSearchParams | null;
+  /** Handles a fork request from a transcript message in the dock's chat pane. */
+  onForkFromMessage?: KitChatPaneProps["onForkFromMessage"];
   /** Query key shared with the host's conversation link builder. Defaults to `conversation`. */
   conversationQueryKey?: string;
   /** Applies an authorized `?conversation=` link; required so no live hook is a hidden default. */

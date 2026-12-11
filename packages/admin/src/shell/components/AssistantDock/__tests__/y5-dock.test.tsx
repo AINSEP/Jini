@@ -448,6 +448,17 @@ test("bound execution config turns a dock mode pick into the stored mode and wir
   for (const unsubscribe of unsubscribes) expect(unsubscribe).toHaveBeenCalledOnce();
 });
 
+test("the composed dock forwards the message fork callback when supplied", () => {
+  const Dock = bindAssistantDockShell({ state: input, pane: paneInput });
+  const ChatPane = vi.fn((_props: KitChatPaneProps) => null);
+  const onForkFromMessage = vi.fn();
+  const { rerender } = render(<Dock {...input.props} ChatPane={ChatPane} onForkFromMessage={onForkFromMessage} />);
+  expect(ChatPane.mock.lastCall?.[0].onForkFromMessage).toBe(onForkFromMessage);
+
+  rerender(<Dock {...input.props} ChatPane={ChatPane} />);
+  expect(ChatPane.mock.lastCall?.[0]).not.toHaveProperty("onForkFromMessage");
+});
+
 test.each([false, true])("the composed dock shares one cleanup between settings and switcher (binding overrides=%s)", (override) => {
   const chatCleanup = { listHooks: {}, open: false, selectedIds: [], select: vi.fn(), togglePin: vi.fn(), visibleConversations: vi.fn() };
   const useDockChatCleanup = vi.fn(() => chatCleanup);
