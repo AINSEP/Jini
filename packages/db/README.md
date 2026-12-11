@@ -14,6 +14,7 @@ subpaths as deprecated re-export shims for one release; import db directly in ne
 | `./kernel/sqlite` | `sqliteKernel`, file/memory kernels, connection lookup/close, `sqliteOps`, synchronous ledger/column/text reads and quick checks | `kysely` |
 | `./kernel/pglite` | `openPgliteKernel`, `PgKernel`, `PgliteDialect`, `pgliteOps`, served-data copy and restore types | `kysely` |
 | `./kernel/postgres` | `openPostgresKernel`, `openPgliteSocketKernel`, `postgresOps` | `kysely` |
+| `./kysely/node-sqlite` | `NodeSqliteDialect` and `NodeSqliteDialectOptions` for the host's Node 24 SQLite handle | `kysely` |
 | `./migrate` | `runMigrations`, `assertValidSteps`, `hasLedger`, `sourceChecksum`, step/error types | `kysely` |
 | `./transfer` | Snapshot sources, completeness, DDL, transactional psql COPY and the ORM-neutral schema catalog (`CatalogIntrospection` injected by the host) | Nothing |
 | `./kernel/store-copy` | Scope-selected Postgres store copy over borrowed kernels | `kysely` |
@@ -69,10 +70,10 @@ operator-declared origin (origin columns only, under a per-workspace lock). It t
 (claim as a lease under one install-wide lock) and `outboxEventValues`, the one definition of the stored outbox row.
 They take the kernel and the host-owned table names; the outbox adapter also requires `claimLeaseMs`.
 
-`kysely` is an optional peer (`^0.29.6`), imported as a value or type only under `src/kernel/`,
-`src/migrate/`, `src/settings/`, `src/gated-mutations/`, `src/events/`, `src/verified-origin/` and `src/secrets-vault/`. `better-sqlite3`, `pg` and `@electric-sql/pglite` are also optional peers.
-Production code never imports a driver at runtime. PGlite type imports are confined to
-`src/pglite/` and `src/kernel/pglite/`; SQLite and Postgres use structural types.
+Kysely (`^0.29.6`) is a dependency of the package. `better-sqlite3`, `pg` and `@electric-sql/pglite`
+are optional peers. Production code never imports a driver at runtime. PGlite type imports are confined
+to `src/pglite/` and `src/kernel/pglite/`. The Node SQLite dialect imports its driver types from
+`node:sqlite`. The better-sqlite3 and Postgres adapters use structural types.
 
 `src/core` is closed under relative imports and imports no optional peers, including type-only
 imports. `pnpm guard`'s R12 checks it. `import-isolation.test.ts` parses every production TypeScript
@@ -114,6 +115,43 @@ now requires `open`; its returned type preserves the injected handle's additiona
 recovery hook runs before opening. A supplied `pragmas` array replaces the defaults. The defaults
 are `journal_mode = WAL`, `foreign_keys = ON`, and `busy_timeout = 5000`. WAL is the observable
 change from better-sqlite3's file-backed defaults.
+
+## Kysely with Node's built-in SQLite
+
+On Node 24, inject a `DatabaseSync` instance or a sync or async factory into `NodeSqliteDialect`.
+Kysely calls the factory on first use, then awaits `onCreateConnection` if provided. The dialect
+holds one connection for each transaction and closes the initialized handle on `db.destroy()`.
+
+For chat history and agent sessions, the host supplies the schema and can wrap its Kysely instance
+with `buildKernel` using the `node-sqlite` transport. Transactions take the SQLite write lock at
+`BEGIN IMMEDIATE`, so the kernel's `lockKey` needs no additional SQL.
+
+```ts
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { buildKernel } from '@jini-ai/db/kernel';
+import { NodeSqliteDialect } from '@jini-ai/db/kysely/node-sqlite';
+
+const db = new Kysely<MyDb>({
+  dialect: new NodeSqliteDialect({ database: () => new DatabaseSync('app.db') }),
+});
+const kernel = buildKernel({ driver: {
+  dialect: 'sqlite',
+  transport: 'node-sqlite',
+  capabilities: { interactiveTransactions: true, atomicBatch: true, transactionalDdl: true, backup: false },
+  ready: Promise.resolve(),
+  base: db,
+  oneConnection: true,
+  begin: body => db.transaction().execute(body),
+  lockKey: async () => {},
+  close: () => db.destroy(),
+} });
+```
+
+Some Node 24.2 and Electron 43 builds reject reused numbered placeholders such as `?1` in raw SQL.
+Use one plain `?` per occurrence and pass the value for each position, for example
+`SELECT ? AS first, ? AS second` with `[value, value]`. Kysely's SQLite compiler emits plain `?`
+for each interpolation, including repeated uses of the same value.
 
 ## Host wiring and names
 

@@ -157,6 +157,7 @@ persistence-adapter · [README](packages/db/README.md)
 | `@jini-ai/db/pglite` | Manage an embedded Postgres owner, private socket and owner lock. | `startPgliteOwner`, `runningPgliteOwner`, `acquireOwnerLock` | node | Tovu: website |
 | `@jini-ai/db/kernel` | Kysely storage kernel, transactions, turn locks, introspection and storage operations. | `StorageKernel`, `buildKernel`, `TurnLock` | node | Tovu: website; Jini: chat, commerce, daemon |
 | `@jini-ai/db/kernel/sqlite` | Build or open SQLite kernels using host-owned drivers. | `sqliteKernel`, `openSqliteFileKernel`, `openMemorySqliteKernel` | node | Tovu: website; Jini: chat |
+| `@jini-ai/db/kysely/node-sqlite` | Run Kysely over an injected Node 24 `DatabaseSync` handle with single-connection transactions and streaming. | `NodeSqliteDialect`, `NodeSqliteDialectOptions` | node | Jini: chat test |
 | `@jini-ai/db/kernel/pglite` | Build embedded PGlite kernels and copy/restore storage. | `openPgliteKernel`, `pgliteOps`, `copyServedPgliteTo` | node | Tovu: website |
 | `@jini-ai/db/kernel/postgres` | Build Postgres or PGlite-socket kernels and storage operations. | `openPostgresKernel`, `openPgliteSocketKernel`, `postgresOps` | node | Tovu: website |
 | `@jini-ai/db/migrate` | Apply ordered, checksum-checked migrations to the host's ledger. | `assertValidSteps`, `hasLedger`, `runMigrations` | node | Tovu: website |
