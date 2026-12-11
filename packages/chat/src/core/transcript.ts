@@ -14,7 +14,7 @@ import { fencedCodeRanges } from './util/markdown-context.js';
  * transcript assembly, so they are generalized into caller-supplied hooks
  * (or dropped) below — see archived provenance ledger for the full accounting.
  */
-import { CONTEXT_CONTINUE_FIRST_TOKENS } from './continue-notices.js';
+import { CONTEXT_CONTINUE_FIRST_TOKENS, usageContextInputTokens } from './continue-notices.js';
 import { redactUserMessage, type UserTextRedactionOptions } from './user-text-redaction.js';
 import type { ChatMessage } from './messages.js';
 import type { PersistedArtifactFileRef } from './util/strip.js';
@@ -73,8 +73,9 @@ function scanPriorRunTelemetry(
   let highestInputTokens = 0;
   let largeToolResults = 0;
   for (const event of history.flatMap((message) => message.events ?? [])) {
-    if (event.kind === 'usage' && typeof event.inputTokens === 'number') {
-      highestInputTokens = Math.max(highestInputTokens, event.inputTokens);
+    const tokens = usageContextInputTokens({ event });
+    if (tokens !== undefined) {
+      highestInputTokens = Math.max(highestInputTokens, tokens);
     }
     if (event.kind === 'tool_result' && event.content.length > largeToolResultChars) {
       largeToolResults += 1;

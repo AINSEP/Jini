@@ -1553,6 +1553,14 @@ describe('translateAgentRuntimeEvent', () => {
     });
   });
 
+  it('preserves the runtime marker for cache reads already counted in input tokens', () => {
+    expect(translateAgentRuntimeEvent({ rawEvent: {
+      type: 'usage', usage: { input_tokens: 210_000, cached_read_tokens: 100_000 }, inputIncludesCacheRead: true,
+    } })).toEqual({ kind: 'agent', payload: {
+      type: 'usage', usage: { input_tokens: 210_000, cache_read_input_tokens: 100_000 }, inputIncludesCacheRead: true,
+    } });
+  });
+
   it('translates usage with only output_tokens present (input_tokens independently absent)', () => {
     expect(translateAgentRuntimeEvent({ rawEvent: { type: 'usage', usage: { output_tokens: 4 } } })).toEqual({
       kind: 'agent',

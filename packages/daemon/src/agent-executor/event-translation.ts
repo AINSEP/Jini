@@ -61,6 +61,7 @@ function translateUsagePayload({ rawEvent }: { rawEvent: Record<string, unknown>
   return {
     type: 'usage',
     ...(usage !== undefined ? { usage } : {}),
+    ...(rawEvent.inputIncludesCacheRead === true ? { inputIncludesCacheRead: true } : {}),
     ...(costUsd !== undefined ? { costUsd } : {}),
     ...(cumulativeCostUsd !== undefined ? { cumulativeCostUsd } : {}),
     ...(costSessionId !== undefined ? { costSessionId } : {}),

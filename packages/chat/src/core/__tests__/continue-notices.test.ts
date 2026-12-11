@@ -24,6 +24,25 @@ describe('latestInputTokens', () => {
     expect(latestInputTokens({ messages })).toBe(250_000);
     expect(latestInputTokens({ messages: [{ id: 'c', role: 'user', content: 'hi' }] })).toBe(0);
   });
+
+  it('counts separately reported cached reads and writes toward the next long-chat notice', () => {
+    const messages: ChatMessage[] = [{ id: 'a', role: 'assistant', content: '', events: [
+      { kind: 'usage', inputTokens: 150_000, cacheReadTokens: 75_000, cacheWriteTokens: 25_000, outputTokens: 9_000 },
+      { kind: 'usage', costUsd: 0.1 },
+    ] }];
+    const inputTokens = latestInputTokens({ messages });
+    expect(inputTokens).toBe(250_000);
+    expect(contextContinueLevel({ inputTokens })).toBe(2);
+  });
+
+  it('counts an inclusive input total once when the runtime also reports its cached reads', () => {
+    const messages: ChatMessage[] = [{ id: 'a', role: 'assistant', content: '', events: [
+      { kind: 'usage', inputTokens: 190_000, cacheReadTokens: 160_000, inputIncludesCacheRead: true },
+    ] }];
+    const inputTokens = latestInputTokens({ messages });
+    expect(inputTokens).toBe(190_000);
+    expect(contextContinueLevel({ inputTokens })).toBe(0);
+  });
 });
 
 describe('toolTurnCapMessageId', () => {

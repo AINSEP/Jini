@@ -109,6 +109,8 @@ function handleGoogleResult(obj: JsonObject, onEvent: StreamEventHandler): boole
   onEvent({
     type: 'usage',
     usage: pickUsage({ source: stats, fields: GOOGLE_USAGE_FIELDS }),
+    // Cached prompt tokens are already part of the Google prompt count.
+    ...(typeof stats.cached === 'number' ? { inputIncludesCacheRead: true } : {}),
     durationMs: optionalNumber({ value: stats.duration_ms }),
   });
   return true;

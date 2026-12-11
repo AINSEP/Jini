@@ -359,7 +359,9 @@ const CODEX_USAGE_FIELDS: UsageFields = [
 function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler): boolean {
   const usage = getRecord({ value: obj.usage });
   if (!usage) return false;
-  onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }) });
+  // Codex reports cached_input_tokens as a subset of its input_tokens.
+  onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }),
+    ...(typeof usage.cached_input_tokens === 'number' ? { inputIncludesCacheRead: true } : {}) });
   return true;
 }
 

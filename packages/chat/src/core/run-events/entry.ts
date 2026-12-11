@@ -81,6 +81,15 @@ export function asString({ value }: { value: unknown }, _options: Record<string,
  */
 
 
+function cacheUsageFields({ usage, payload }: { usage: Record<string, unknown>; payload: RunAgentPayload }):
+  Pick<Extract<AgentEvent, { kind: 'usage' }>, 'cacheReadTokens' | 'cacheWriteTokens' | 'inputIncludesCacheRead'> {
+  return {
+    ...(typeof usage.cache_read_input_tokens === 'number' ? { cacheReadTokens: usage.cache_read_input_tokens } : {}),
+    ...(typeof usage.cache_creation_input_tokens === 'number' ? { cacheWriteTokens: usage.cache_creation_input_tokens } : {}),
+    ...(payload.inputIncludesCacheRead === true ? { inputIncludesCacheRead: true } : {}),
+  };
+}
+
 /** Keep numeric usage and the model's stop reason; omit absent or malformed fields. */
 export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _options: Record<string, never> = {}): AgentEvent {
   const usage = (payload.usage ?? {}) as Record<string, unknown>;
@@ -88,6 +97,7 @@ export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _opti
     kind: "usage",
     ...(typeof usage.input_tokens === "number" ? { inputTokens: usage.input_tokens } : {}),
     ...(typeof usage.output_tokens === "number" ? { outputTokens: usage.output_tokens } : {}),
+    ...cacheUsageFields({ usage, payload }),
     ...(typeof payload.costUsd === "number" ? { costUsd: payload.costUsd } : {}),
     ...(typeof payload.cumulativeCostUsd === "number" ? { cumulativeCostUsd: payload.cumulativeCostUsd } : {}),
     ...(typeof payload.costSessionId === "string" ? { costSessionId: payload.costSessionId } : {}),

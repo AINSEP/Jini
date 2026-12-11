@@ -161,6 +161,14 @@ describe("translateRunAgentPayload — usage", () => {
 });
 
 describe("parseUsageEvent", () => {
+  test('preserves cache counters and the runtime input accounting marker', () => {
+    expect(parseUsageEvent({ type: 'usage', usage: {
+      input_tokens: 210_000, cache_read_input_tokens: 100_000, cache_creation_input_tokens: 2_000,
+    }, inputIncludesCacheRead: true })).toEqual({
+      kind: 'usage', inputTokens: 210_000, cacheReadTokens: 100_000, cacheWriteTokens: 2_000, inputIncludesCacheRead: true,
+    });
+  });
+
   test("numeric fields all present are passed through as numbers", () => {
     const event = parseUsageEvent({
       type: "usage",

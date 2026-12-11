@@ -60,6 +60,7 @@ describe('createJsonEventStreamHandler (codex)', () => {
 
     const usage = events.find((e) => e.type === 'usage')!;
     expect(usage.usage).toEqual({ input_tokens: 200, output_tokens: 30, cached_read_tokens: 50 });
+    expect(usage.inputIncludesCacheRead).toBe(true);
 
     const firstStatus = events[0]!;
     expect(firstStatus.sessionId).toBe('thread_abc');
@@ -695,6 +696,7 @@ describe('createJsonEventStreamHandler (gemini)', () => {
       usage: { input_tokens: 10, output_tokens: 4, cached_read_tokens: 2 },
       durationMs: 120,
     });
+    expect(events[4]!.inputIncludesCacheRead).toBe(true);
   });
 
   it('emits an init status with an undefined model when init has no model field', () => {

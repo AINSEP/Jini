@@ -58,6 +58,10 @@ export type AgentEvent =
       kind: 'usage';
       inputTokens?: number;
       outputTokens?: number;
+      cacheReadTokens?: number;
+      cacheWriteTokens?: number;
+      /** True for runtimes whose input total already counts cache hits. */
+      inputIncludesCacheRead?: true;
       costUsd?: number;
       /** CLI session snapshot, persisted in events_json; reconciled across turns before display. */
       cumulativeCostUsd?: number;

@@ -6,6 +6,7 @@
  * renders what these decide.
  */
 import type { ChatMessage } from './messages.js';
+import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
 import { isTerminalRunStatus } from './messages.js';
 import { MAX_TOOL_TURNS_REASON } from './run-events/entry.js';
 
@@ -24,13 +25,22 @@ export function contextContinueLevel({ inputTokens }: { inputTokens: number }, _
   return 1 + Math.floor((inputTokens - CONTEXT_CONTINUE_FIRST_TOKENS) / CONTEXT_CONTINUE_STEP_TOKENS);
 }
 
+/** How much context this usage snapshot represents, including tokens served from or written to cache. */
+export function usageContextInputTokens({ event }: { event: AgentEvent | undefined }): number | undefined {
+  if (event?.kind !== 'usage') return undefined;
+  const { inputTokens, cacheReadTokens, cacheWriteTokens, inputIncludesCacheRead } = event;
+  if (inputTokens === undefined && cacheReadTokens === undefined && cacheWriteTokens === undefined) return undefined;
+  const read = inputIncludesCacheRead && inputTokens !== undefined ? 0 : cacheReadTokens ?? 0;
+  return (inputTokens ?? 0) + read + (cacheWriteTokens ?? 0);
+}
+
 /** The most recent reported input-token count in the conversation, or 0 when none was reported. @complexity O(n) over messages' events. */
 export function latestInputTokens({ messages }: { messages: readonly ChatMessage[] }, _options = {}): number {
   for (let m = messages.length - 1; m >= 0; m -= 1) {
     const events = messages[m]?.events ?? [];
     for (let e = events.length - 1; e >= 0; e -= 1) {
-      const event = events[e];
-      if (event?.kind === 'usage' && typeof event.inputTokens === 'number') return event.inputTokens;
+      const tokens = usageContextInputTokens({ event: events[e] });
+      if (tokens !== undefined) return tokens;
     }
   }
   return 0;

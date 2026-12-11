@@ -139,6 +139,8 @@ export type RunAgentPayload =
       };
       stopReason?: string;
       costUsd?: number; cumulativeCostUsd?: number; costSessionId?: string; durationMs?: number;
+      /** The runtime reported cached reads as a subset of input_tokens. */
+      inputIncludesCacheRead?: true;
     }
   | { type: 'raw'; line: string }
   /**
