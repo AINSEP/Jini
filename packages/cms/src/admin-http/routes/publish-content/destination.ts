@@ -57,6 +57,8 @@ async function guardedDestination<T>(
     return await run();
   } catch (err) {
     const classes = deps.destinationErrors;
+    // Handshake messages are already written for a person.
+    // The 502 now uses fixed recovery copy and one incident reference because a handshake message can quote upstream or network errors.
     const mappings: readonly PublishErrorMapping[] = [
       { errorClass: classes.handshake, status: 502, code: "PUBLISH_TRUST_HANDSHAKE_FAILED" },
       { errorClass: classes.notSaved, status: 500, code: "PUBLISH_TRUST_NOT_SAVED" },

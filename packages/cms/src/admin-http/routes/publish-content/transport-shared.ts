@@ -25,7 +25,11 @@ export interface PublishErrorMapping {
 }
 
 /**
- * Refuses with the first matching rung's status and body. Unknown failures go to the host's error port.
+ * Refuses with the first matching rung's status, `{ error: <own message>, code }`; anything unmapped
+ * is rethrown unchanged so the host's error port answers it with the route's redacted 500 copy
+ * (a raw driver error's message is never echoed).
+ * The shared mapper now records one incident for a matched 5xx and adds its reference to caller-safe copy,
+ * using fixed recovery wording when the handshake error may contain upstream details.
  * @complexity O(t) in the mapping table length.
  */
 export function rejectPublishError({ err, mappings }: { err: unknown; mappings: readonly PublishErrorMapping[] }, optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {

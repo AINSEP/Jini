@@ -47,7 +47,10 @@ const INSTALL_ERROR_FALLBACK_MESSAGE = "This .zip contains files or links that p
 /** Every other install refusal is the file's fault (400). */
 const INSTALL_ERROR_STATUSES: Readonly<Partial<Record<string, number>>> = { ARCHIVE_TOO_LARGE: 413, PUBLISH_FAILED: 500 };
 
-/** Upload refusals with their own text; any other upload code answers with the refusal's own caller-safe message. */
+/**
+ * The old route used upload refusals with their own text; any other upload code answers with its own message only under that legacy policy. These responses use fixed copy.
+ * Upload 4xx refusals now use the listed recovery copy or the refusal's own caller-safe message without recording an incident.
+ */
 const UPLOAD_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   PLUGIN_ID_TAKEN: "This plugin ID is already installed. Choose Replace existing version to upgrade it.",
   ARCHIVE_UNREADABLE: "This file is not a readable .zip.",
@@ -86,9 +89,11 @@ function installErrorRefusal({ code }: InstallHostErrorClass): InstallRefusal {
  * 500; the install spec's mount answers that with this same operation).
  * Every update refusal (changed since the operator looked, bundled, downgrade, a pending recovery,
  * another plugin's package) and an incompatible host are conflicts with the installed state: 409
- * with the lifecycle owner's code and its own plain message, which never carries a host path.
- * The activation-record faults may name host paths, so they alone answer with fixed copy and an
- * incident reference; the lifecycle, upload and install refusals are caller-safe and record nothing.
+ * with the lifecycle owner's code and fixed recovery copy. Host paths go to the incident reporter.
+ * The activation-record faults may name host paths, so their cause goes only to the operator
+ * `warning`, never into `body`.
+ * Update and compatibility conflicts now return the lifecycle owner's caller-safe wording without recording,
+ * while activation-record faults still need fixed copy and can share one reference in the body and warning.
  * @complexity O(1).
  */
 export function knownInstallRefusal(
