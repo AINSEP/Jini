@@ -145,7 +145,7 @@ export function prepareConsentHtml({ html, trackerPolicy, scripts }: {
     matches.forEach(tracker => trackers.set(tracker.host, tracker));
     const edit = scriptTransform({ node, attrs, matches, html });
     if (edit) edits.push(edit);
-    hasHeldItems ||= edit?.held === true || alreadyHeld({ node, attrs });
+    hasHeldItems ||= edit?.held ?? alreadyHeld({ node, attrs });
   }
   const heldDeclarations = addDeclaredEvidence({ scripts, trackerPolicy, trackers });
   return { html: applyEdits({ html, edits }), trackers: [...trackers.values()], hasHeldItems: hasHeldItems || heldDeclarations };

@@ -488,7 +488,7 @@ commerce · [README](packages/commerce/README.md) · [source map](packages/comme
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/cookie-consent/site/runtime` | Shared publication, document assets, public consent routes, receipts and collectors through injected host ports. | `createSiteConsentRuntime` | universal | Tovu: website |
-| `@jini-ai/cookie-consent/site/settings` | Auto-arms site consent from injected held-item evidence and honors explicit owner choices. | `resolveSiteConsentActivation`, `createSiteConsentConfig` | universal | none yet |
+| `@jini-ai/cookie-consent/site/settings` | Auto-arms site consent from injected held-item evidence after removals and honors explicit owner choices. | `resolveSiteConsentActivation`, `createSiteConsentConfig` | universal | none yet |
 | `@jini-ai/cookie-consent/site/trackers` | Classifies dedicated tracker hosts by consent category. | `KNOWN_TRACKERS`, `matchKnownTracker` | universal | none yet |
 | `@jini-ai/cookie-consent/site/managed-html` | Prepares authored tracker elements and video embeds for consent-controlled delivery. | `prepareConsentHtml` | universal | none yet |
 | `@jini-ai/cookie-consent/site/host-policy` | Records versioned host-to-category choices for delivery and declaration evidence. | `parseTrackerHostPolicy`, `resolveTrackerHost`, `withTrackerHostDecision` | universal | none yet |

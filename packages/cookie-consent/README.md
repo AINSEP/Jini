@@ -156,6 +156,7 @@ the evidence read. Existing published settings continue to apply. Before the fir
 policy loads, the document serves no banner and optional assets and embeds stay inert.
 Aggregate `prepareConsentHtml({ html, scripts, trackerPolicy }).hasHeldItems` across the site's
 published markup and theme/plugin declarations when preparing that evidence.
+A removed plugin tag contributes no held item.
 
 ## Known trackers and managed video
 

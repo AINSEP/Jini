@@ -90,3 +90,11 @@ it('runs an inline tracker once after an affirmative choice and reloads on withd
     expect(reload.mock.calls).toEqual([[]]);
   } finally { dom.window.close(); }
 });
+
+it('does not arm a clean site from a removed plugin tag', () => {
+  const html = '<script type="text/plain" data-consent-category="analytics" data-src="//bat.bing.com/tag"></script>';
+  const result = prepareConsentHtml({ html, trackerPolicy: {
+    version: 1, hosts: { 'bat.bing.com': { category: 'marketing', decision: 'remove' } },
+  } });
+  expect([result.html, result.hasHeldItems]).toEqual(['', false]);
+});
