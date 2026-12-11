@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError, ToolPermissionDeniedError } from "@jini-ai/core";
 import { defineJsonRoute, ok, type JsonRouteAuthorize, type JsonRouteSpec, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
@@ -48,9 +48,9 @@ type ConsentRun = (required: { raw: RouteInputContext; deps: ConsentRouteDeps; p
 type ConsentRouteSpec = JsonRouteSpec<RouteInputContext, unknown, ConsentRouteDeps, ConsentRoutePrincipal> & { responseHeaders: Readonly<Record<string, string>> };
 
 /** The hand-written catch ladder, in its order; `undefined` means "not mine" (rethrow to the host 503). */
-function mapConsentError({ error, deps }: { error: unknown; deps: ConsentRouteDeps }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusalError | undefined {
-  if (error instanceof ToolInputError) return new RouteRefusalError({ status: 400, body: { code: "CONSENT_VALIDATION_FAILED", error: recordFailureCopy({ error: error, step: "Validate cookie consent", operation: "http.route", message: "Check the cookie consent settings and try again." }, { reporter }) } });
-  if (deps.isConsentConflict(error)) return new RouteRefusalError({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: recordFailureCopy({ error: error, step: "Save cookie consent", operation: "http.route", message: "Cookie consent settings changed. Reload the latest settings before trying again." }, { reporter }) } });
+function mapConsentError({ error, deps }: { error: unknown; deps: ConsentRouteDeps }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusalError | undefined {
+  if (error instanceof ToolInputError) return new RouteRefusalError({ status: 400, body: { code: "CONSENT_VALIDATION_FAILED", error: error.message } });
+  if (deps.isConsentConflict(error)) return new RouteRefusalError({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: (error as Error).message } });
   // The service's own permission denial carries an internal reason; the operator sees fixed copy.
   if (error instanceof ToolPermissionDeniedError) return new RouteRefusalError({ status: 403, body: { code: "FORBIDDEN", error: "Permission to access cookie consent was denied." } });
   return undefined;

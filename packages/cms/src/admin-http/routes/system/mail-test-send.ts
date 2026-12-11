@@ -1,4 +1,3 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMailTestSendDto, AdminMailTestSendOutcomeDto } from "@jini-ai/core/contracts/site/cms-mail";
@@ -35,7 +34,6 @@ export interface MailTestSendInput { to: unknown; requestId: unknown }
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const REQUEST_ID_GUIDANCE = "requestId must be 8-64 letters, digits, '-' or '_'. Nothing was sent.";
-const RECIPIENT_GUIDANCE = "Choose a valid recipient address for the test email. Nothing was sent.";
 /** The mailer's local duplicate/rate guards: nothing was attempted, so the client may retry later (429). */
 const LOCAL_REFUSALS: ReadonlySet<string> = new Set(["MAIL_TEST_DUPLICATE", "MAIL_TEST_RATE_LIMITED"]);
 
@@ -54,15 +52,11 @@ function readRequestId({ value, newRequestId }: { value: unknown; newRequestId: 
 }
 
 /** Runs `run`, answering a caller error (`ToolInputError`, from here or deeper) as 400 INVALID_INPUT; anything else is rethrown. @complexity O(1) plus `run`. */
-async function refuseBadInput<T>(
-  { run, step, message }: { run: () => T | Promise<T>; step: string; message: string },
-  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
-): Promise<T> {
+async function refuseBadInput<T>({ run }: { run: () => T | Promise<T> }, _optional: Record<string, never> = {}): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: recordFailureCopy({ error, operation: "mail.test",
-      step, message }, { reporter }), code: "INVALID_INPUT" });
+    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "INVALID_INPUT" });
     throw error;
   }
 }
@@ -82,22 +76,16 @@ export const mailTestSendRoute = defineJsonRoute<MailTestSendInput, AdminMailTes
     const body = readBody({ body: raw.body });
     return ok({ value: { to: body.to, requestId: body.requestId } });
   },
-  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
-    const to = await refuseBadInput({
-      run: () => deps.readTestRecipient({ value: input.to }), step: "Validate recipient", message: RECIPIENT_GUIDANCE,
-    }, { reporter });
-    const requestId = await refuseBadInput({
-      run: () => readRequestId({ value: input.requestId, newRequestId: deps.newRequestId }),
-      step: "Validate test email request ID", message: REQUEST_ID_GUIDANCE,
-    }, { reporter });
+  handle: async ({ input, deps, context, authorize }) => {
+    const to = await refuseBadInput({ run: () => deps.readTestRecipient({ value: input.to }) });
+    const requestId = await refuseBadInput({ run: () => readRequestId({ value: input.requestId, newRequestId: deps.newRequestId }) });
     const result = await refuseBadInput({
       run: async () => {
         await authorizeMail({ authorize, permission: "admin.forms.manage", entityType: "mail" });
         const principalId = mailActorId({ context });
         return deps.sendTestMail({ principalId, ...(to === undefined ? {} : { to }), ref: `admin:${principalId}:${requestId}` });
       },
-      step: "Validate test email", message: RECIPIENT_GUIDANCE,
-    }, { reporter });
+    });
     const body: AdminMailTestSendDto = { sent: result.outcome === "accepted" || result.outcome === "redirected", result };
     const refusedLocally = result.outcome === "failed" && result.errorCode !== undefined && LOCAL_REFUSALS.has(result.errorCode);
     if (refusedLocally) throw new RouteRefusalError({ status: 429, body });

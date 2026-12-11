@@ -2,8 +2,8 @@ import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/repo
 import type { ExternalMcpFieldError } from './shared.js';
 
 /** The same invalid-field envelope for save, connect, poll and disconnect. */
-export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; code: string; details: { field: string } } } {
-  return { status: 400, body: { error: mcpFailureCopy({ failure: err, message: "Check the highlighted server field and try again." }, { reporter }), code: 'INVALID_MCP_SERVER', details: { field: err.field } } };
+export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; code: string; details: { field: string } } } {
+  return { status: 400, body: { error: err.message, code: 'INVALID_MCP_SERVER', details: { field: err.field } } };
 }
 
 /**

@@ -10,18 +10,17 @@ export function classifyExternalMcpOAuthError({ error, deps }: {
   const candidate = { err: error };
   if (deps.isApiConnectionError(candidate)) {
     const { err } = candidate;
-    return connectionRefusal({ err }, { reporter });
+    return connectionRefusal({ err });
   }
   if (deps.isValidationError(candidate)) return invalidServerAnswer(candidate, { reporter });
   if (deps.isReauthRequiredError(candidate)) {
     const { err } = candidate;
-    const copy = mcpFailureCopy({ failure: err, message: "Sign in to this connection again in settings." }, { reporter });
-    return { status: 409, body: { error: copy, code: err.code, details: { retryable: false, settingsLink: err.settingsLink } } };
+    return { status: 409, body: { error: err.message, code: err.code, details: { retryable: false, settingsLink: err.settingsLink } } };
   }
   if (deps.isSecretStoreUnconfiguredError(candidate)) return secretStoreAnswer(candidate, { reporter });
   if (deps.isOAuthError(candidate)) {
     const { err } = candidate;
-    const reply = externalMcpProviderRefusal({ error: { code: err.code, message: "", retryable: err.retryable, operatorAction: err.operatorAction,
+    const reply = externalMcpProviderRefusal({ error: { code: err.code, message: err.message, retryable: err.retryable, operatorAction: err.operatorAction,
       ...(err.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: err.retryAfterSeconds }),
     } }, { reporter, cause: err });
     return { status: reply.status, body: reply.body };
@@ -29,11 +28,7 @@ export function classifyExternalMcpOAuthError({ error, deps }: {
   return undefined;
 }
 
-function connectionRefusal({ err }: { err: { code: string } },
-  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
-): { status: number; body: { error: string; code: string } } {
-  const denied = err.code === "access-denied";
-  const message = denied ? "Owner access required." : "Check the connection settings before trying again.";
-  const copy = mcpFailureCopy({ failure: err, message }, { reporter });
-  return { status: denied ? 403 : 400, body: { error: copy, code: err.code } };
+/** A typed connection refusal: 4xx, its own caller-safe message, nothing recorded. */
+function connectionRefusal({ err }: { err: { code: string; message: string } }): { status: number; body: { error: string; code: string } } {
+  return { status: err.code === "access-denied" ? 403 : 400, body: { error: err.message, code: err.code } };
 }
