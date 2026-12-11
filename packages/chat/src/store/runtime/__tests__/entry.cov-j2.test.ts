@@ -11,6 +11,7 @@ import * as chatMaintenance from '../chat-maintenance.js';
 import * as lazyRunLedger from '../lazy-run-ledger.js';
 import * as continuation from '../../continuation.js';
 import * as continuationMemory from '../continuation-memory.js';
+import * as continuationTools from '../continuation-tools.js';
 import { runtimeFixture, type RuntimeFixture } from './runtime-fixture.js';
 
 let f: RuntimeFixture;
@@ -18,7 +19,7 @@ afterEach(() => { f?.close(); });
 
 describe('store/runtime entry', () => {
   it('re-exports every runtime value of its implementation modules unchanged, and nothing else', () => {
-    const modules = [durableRunStore, runLedger, chatHistoryStore, runGuarded, expirySweep, historyTools, chatPrincipal, chatMaintenance, lazyRunLedger, continuation, continuationMemory];
+    const modules = [durableRunStore, runLedger, chatHistoryStore, runGuarded, expirySweep, historyTools, chatPrincipal, chatMaintenance, lazyRunLedger, continuation, continuationMemory, continuationTools];
     const expected = Object.fromEntries(modules.flatMap((module) => Object.entries(module)));
     expect(Object.keys(entry).sort()).toEqual(Object.keys(expected).sort());
     for (const [name, value] of Object.entries(expected)) expect(entry).toHaveProperty(name, value);

@@ -74,6 +74,11 @@ export interface ChatMessagePageInput {
   readonly conversationId: string;
 }
 
+export interface ChatPastMessagePage {
+  readonly messages: readonly Pick<ChatMessage, 'id' | 'role' | 'content' | 'createdAt'>[];
+  readonly hasMore: boolean;
+}
+
 export interface ChatSearchInput {
   /** Plain human text, never an FTS expression or SQL fragment. */
   readonly query: string;
@@ -131,6 +136,8 @@ export interface ChatStore {
   messages(required: ChatMessagePageInput, optional?: { readonly includeEvents?: boolean | "user" }): Promise<ChatMessage[]>;
   /** Optional indexed compatibility read; unknown and other-owned rows both return null. */
   message?(required: ChatMessagePageInput & { readonly messageId: string }, optional?: Record<string, never>): Promise<ChatMessage | null>;
+  /** Bounded tail in stored order. A missing exclusive `before` anchor returns null. */
+  pastMessages?(required: ChatMessagePageInput, optional?: { readonly before?: string; readonly limit?: number }): Promise<ChatPastMessagePage | null>;
   /** Cheap owner-scoped history validator; reads metadata, never message/event payloads. */
   messagesVersion?(required: ChatMessagePageInput, optional?: Record<string, never>): Promise<string | null>;
   /** JSON response chunks, preserving stored event JSON instead of serializing event object trees.
@@ -155,7 +162,7 @@ export interface ChatStore {
 export type ChatHistoryStore = Pick<
   ChatStore,
   | 'list' | 'get' | 'create' | 'rename' | 'touch' | 'delete'
-  | 'messages' | 'message' | 'messagesJson' | 'messagesVersion' | 'appendMessage' | 'history'
+  | 'messages' | 'message' | 'messagesJson' | 'messagesVersion' | 'appendMessage' | 'history' | 'pastMessages'
 >;
 
 /** Internal persistence projections. Model-facing tools redact and cap these before returning. */

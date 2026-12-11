@@ -22,7 +22,7 @@ import { copyScope, atStoreBoundary, chatKernelTables } from './boundary.js';
 import type { MessageRow } from './store-rows.js';
 import {
   getConversation, historyList, historyRead, listConversations, listMessages, messageById, messageRowsWithValidity,
-  messagesVersion, pageConversations, pageMessages, type SqlStoreContext,
+  messagesVersion, pageConversations, pageMessages, pastMessages, type SqlStoreContext,
 } from './store-queries.js';
 import { createConversation, deleteConversation, renameConversation, touchConversation, updateConversation, writeMessage } from './store-writes.js';
 
@@ -165,6 +165,7 @@ export function createSqlChatStore<DB extends ChatDatabase>(
       return listMessages({ ctx, conversationId: required.conversationId }, { includeEvents });
     } }),
     message: (required, _optional = {}) => atStoreBoundary({ operation: () => messageById({ ctx, conversationId: required.conversationId, messageId: required.messageId }) }),
+    pastMessages: (required, optional = {}) => atStoreBoundary({ operation: () => pastMessages({ ctx, conversationId: required.conversationId }, optional) }),
     messagesVersion: (required, _optional = {}) => atStoreBoundary({ operation: () => messagesVersion({ ctx, conversationId: required.conversationId }) }),
     messagesJson: (required, optional = {}) => atStoreBoundary({ operation: async () => messageJsonChunks({ rows: await messageRowsWithValidity({ ctx, conversationId: required.conversationId }) }, optional) }),
     appendMessage: (required, _optional = {}) => atStoreBoundary({ operation: () => appendRedacted({ ctx, redactionOptions, conversationId: required.conversationId, message: required.message }) }),

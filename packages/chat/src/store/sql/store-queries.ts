@@ -8,7 +8,7 @@ import type { Clock } from '@jini-ai/core/primitives';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { ChatMessage } from '../../core/messages.js';
 import { MID_RUN_USER_MESSAGE_EVENT_NAME } from '../../core/turn-usage.js';
-import type { ChatConversation, ChatHistoryReader, ChatMessagePageInput, ChatOwnerScope, ChatPageOptions } from '../ports.js';
+import type { ChatConversation, ChatHistoryReader, ChatMessagePageInput, ChatOwnerScope, ChatPageOptions, ChatPastMessagePage } from '../ports.js';
 import type { ChatDatabase } from './tables.js';
 import { pageLimit, decodeCursor, encodeCursor } from './cursor.js';
 import { sqliteReadVersion } from './read-version.js';
@@ -118,6 +118,27 @@ export async function listMessages(
 export async function messageById({ ctx, conversationId, messageId }: { ctx: SqlStoreContext; conversationId: string; messageId: string }) {
   const row = await ctx.kernel.run(db => ownedMessages({ ctx, db, conversationId }).where('m.id', '=', messageId).executeTakeFirst());
   return row ? ctx.toMessage(row) : null;
+}
+
+/** Bound reverse paging by persisted position. No event or attachment columns cross the read. */
+export async function pastMessages(
+  { ctx, conversationId }: { ctx: SqlStoreContext } & ChatMessagePageInput,
+  { before, limit: requestedLimit }: { before?: string; limit?: number } = {},
+): Promise<ChatPastMessagePage | null> {
+  const limit = pageLimit({ options: requestedLimit === undefined ? {} : { limit: requestedLimit } });
+  return ctx.kernel.run(async db => {
+    const owned = ownedMessages({ ctx, db, conversationId }).clearSelect();
+    let page = owned.select(['m.id', 'm.role', 'm.content', 'm.created_at']);
+    if (before !== undefined) {
+      const anchor = await owned.select(MESSAGE_POSITION).where('m.id', '=', before).executeTakeFirst();
+      if (!anchor) return null;
+      page = page.where(MESSAGE_POSITION, '<', anchor.position);
+    }
+    const rows = await page.orderBy(MESSAGE_POSITION, 'desc').limit(limit + 1).execute();
+    const messages = rows.slice(0, limit).reverse().map(row => ({ id: row.id, role: row.role as ChatMessage['role'],
+      content: row.content, createdAt: Number(row.created_at) }));
+    return { messages, hasMore: rows.length > limit };
+  });
 }
 
 /** SQLite's connection/external-commit counters avoid reading message rows at all. PG uses

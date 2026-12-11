@@ -10,3 +10,4 @@ export * from "./chat-maintenance.js";
 export * from "./lazy-run-ledger.js";
 export * from "../continuation.js";
 export * from "./continuation-memory.js";
+export * from "./continuation-tools.js";

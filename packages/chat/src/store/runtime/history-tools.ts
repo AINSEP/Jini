@@ -6,6 +6,7 @@ import { redactUserText, type RedactUserText } from '../../core/user-text-redact
 import type { ChatHistoryReader, ChatHistoryStore } from '../ports.js';
 import { assistantHistoryToolMetadata } from '../../core/history-tool-metadata.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+import { buildReadPastChatRegistration, type PastChatToolPorts } from './continuation-tools.js';
 
 export const HISTORY_MESSAGE_CHAR_CAP = 8_000;
 export const HISTORY_TOTAL_CHAR_CAP = 40_000;
@@ -35,6 +36,8 @@ export const assistantHistoryToolCatalog = indexCatalogById<AgentToolDefinition>
 /** Auth is resolved by the host using execution identity, never from model input. */
 export interface AssistantHistoryToolPorts {
   getStore(required: { principalId: string }, optional?: Record<string, never>): Promise<ChatHistoryStore>;
+  /** Enables the continuation-specific read when the host can bind an execution to its current chat. */
+  readonly pastChat?: PastChatToolPorts;
 }
 interface ToolSummary { name: string; outcome: 'succeeded' | 'failed' | 'unknown' }
 interface HistoryMessageView {
@@ -247,11 +250,13 @@ function pageResult(
 export function buildAssistantHistoryRegistrations(
   { ports }: { ports: AssistantHistoryToolPorts }, { redact = redactUserText }: { redact?: RedactUserText } = {},
 ): ToolRegistration[] {
-  return buildDomainRegistrations({ domain: 'assistant-history', catalogModule: 'chat/store/runtime/history-tools', catalog: assistantHistoryToolCatalog,
+  const registrations = buildDomainRegistrations({ domain: 'assistant-history', catalogModule: 'chat/store/runtime/history-tools', catalog: assistantHistoryToolCatalog,
     derivedRisk: assistantHistoryDerivedRisk, metadata: assistantHistoryToolMetadata,
     handlers: {
       assistant_chats_list: ctx => listChats({ ports, redact, ctx }),
       assistant_chat_read: ctx => readChat({ ports, redact, ctx }),
     },
   });
+  if (ports.pastChat) registrations.push(buildReadPastChatRegistration({ ports: ports.pastChat }, { redact }));
+  return registrations;
 }
