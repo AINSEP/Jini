@@ -55,8 +55,8 @@ describe('MCP-local tools opt in to clamp: out-of-range page controls are repair
   it('read_tool_result and search_tools keep every other refusal text unchanged', async () => {
     const pages = createToolResultPages({}, { generateId: () => 'saved-a' });
     const refusals: Array<[McpToolDef, Record<string, unknown>, string]> = [
-      // The missing-argument refusal quotes the published schema, so its `limit` now also shows `clamp`.
-      [pages.tool, { limit: 5 }, 'invalid arguments for read_tool_result: supply required argument `resultId`; Input schema: {"type":"object","required":["resultId"],"additionalProperties":false,"properties":{"resultId":{"type":"string","minLength":1},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":8000,"clamp":true}}}'],
+      // The missing-argument refusal quotes the full published schema, including descriptions and `clamp`.
+      [pages.tool, { limit: 5 }, `invalid arguments for read_tool_result: supply required argument \`resultId\`; Input schema: ${JSON.stringify(pages.tool.inputSchema)}`],
       [pages.tool, { resultId: 'saved-a', limit: 1.5 }, 'invalid arguments for read_tool_result: change `limit`: Instance type "number" is invalid. Expected "integer".'],
       [searchToolsTool, { query: 'q', limit: 1.5 }, 'invalid arguments for search_tools: change `limit`: Instance type "number" is invalid. Expected "integer".'],
       [searchToolsTool, { query: 'q', limit: 'eight' }, 'invalid arguments for search_tools: change `limit`: Instance type "string" is invalid. Expected "integer".'],
@@ -66,6 +66,15 @@ describe('MCP-local tools opt in to clamp: out-of-range page controls are repair
       expect(result).toEqual({ isError: true, content: [{ type: 'text', text: expected }] });
     }
     expect(fetchImpl).not.toHaveBeenCalled();
+    // The quoted schema above is derived, so pin its shape here: descriptions may change, the contract may not.
+    expect(pages.tool.inputSchema).toMatchObject({
+      type: 'object', required: ['resultId'], additionalProperties: false,
+      properties: {
+        resultId: { type: 'string', minLength: 1 },
+        offset: { type: 'integer', minimum: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 8000, clamp: true },
+      },
+    });
   });
 
   it('search_tools still runs max_results "8" as 8 with no normalization note', async () => {
