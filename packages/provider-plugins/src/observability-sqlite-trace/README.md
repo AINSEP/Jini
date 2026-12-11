@@ -138,8 +138,8 @@ const timeline = await readTraceTimeline({ db, by: { incidentId } }, { app: 'jin
 Events carry their original row fields. A span's stored kind is `span_kind` so
 `kind` can identify the event as a span. Equal timestamps sort by turn, tool call,
 span, then error, and by ID within each kind. Unknown IDs give an empty timeline
-with a message. An incident recorded outside a traced run gives its error row and
-a message.
+with a notice. An incident recorded outside a traced run gives its error row and
+a notice.
 
 For a single trace in the `sqlite3` shell, replace `TRACE_ID` in this query.
 `time_ms` is the stored Unix timestamp in milliseconds.
