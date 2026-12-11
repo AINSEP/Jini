@@ -49,6 +49,12 @@ async function drainRuns<Scope>(
   if (firstFailure) throw firstFailure.reason;
 }
 
+function releaseHostRunState<Scope>({ state, disposeTracing }: Pick<HostResources<Scope>, 'state' | 'disposeTracing'>): void {
+  disposeTracing?.();
+  for (const run of state.runs.values()) forgetRun({ state, run });
+  state.starting.clear();
+}
+
 export async function releaseHost<Scope>(
   { state, listener, shutdown, reporter, starting, disposeTracing }: HostResources<Scope> & { starting: readonly Promise<HostRun<Scope>>[] },
   _optional: Pad = {},
@@ -62,9 +68,7 @@ export async function releaseHost<Scope>(
   } catch (error) {
     failures.push(error);
   }
-  disposeTracing?.();
-  for (const run of state.runs.values()) forgetRun({ state, run });
-  state.starting.clear();
+  releaseHostRunState({ state, disposeTracing });
   try {
     if (deadline) {
       const { signal } = deadline;
