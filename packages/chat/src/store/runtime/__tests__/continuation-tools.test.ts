@@ -1,6 +1,7 @@
 import type { ToolRegistration } from '@jini-ai/core';
 import { expect, it, vi } from 'vitest';
 import { sqliteFixture } from '../../__tests__/fixtures.js';
+import { createContinuationChat } from '../../continuation.js';
 import { createInMemoryContinuationChatStore } from '../continuation-memory.js';
 import { buildReadPastChatRegistration } from '../continuation-tools.js';
 import { buildAssistantHistoryRegistrations } from '../history-tools.js';
@@ -25,11 +26,12 @@ it('registers read_past_chat in the history tool bundle when the run scope is bo
     const registration = tools[2]!;
     expect(await registration.policy.authorize({ principal, run, tool: registration.descriptor, input: { sessionId: 'first' } })).toBe('allow');
     await store.create({ id: 'first' });
-    await store.create({ id: 'second', forkedFrom: forkedFrom('first') });
-    await store.create({ id: 'current', forkedFrom: forkedFrom('second') });
     for (const [id, role, content] of [['m1', 'user', 'First'], ['m2', 'assistant', 'Reply'], ['m3', 'user', 'Latest']] as const) {
       await store.appendMessage({ conversationId: 'first', message: { id, role, content, createdAt: 99 } });
     }
+    await createContinuationChat({ store, from: { sessionId: 'first', messageId: 'm3' } }, { clock, ids: { newId: () => 'second' } });
+    await store.appendMessage({ conversationId: 'second', message: { id: 'm4', role: 'user', content: 'Next chat' } });
+    await createContinuationChat({ store, from: { sessionId: 'second', messageId: 'm4' } }, { clock, ids: { newId: () => 'current' } });
     expect(await call(registration, { sessionId: 'first', limit: 2 })).toEqual({ messages: [
       { id: 'm2', role: 'assistant', text: 'Reply', time: 99 }, { id: 'm3', role: 'user', text: 'Latest', time: 99 },
     ], nextBefore: 'm2' });

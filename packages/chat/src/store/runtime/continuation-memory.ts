@@ -1,5 +1,6 @@
 import type { Clock } from '@jini-ai/core/primitives';
 import type { ChatMessage } from '../../core/messages.js';
+import { redactUserMessage } from '../../core/user-text-redaction.js';
 import { ChatStoreError } from '../errors.js';
 import type { ChatConversation, ChatStore, CreateChatConversationInput } from '../ports.js';
 
@@ -32,7 +33,8 @@ export function createInMemoryContinuationChatStore({ clock }: { clock: Clock })
     async appendMessage({ conversationId, message }) {
       const entry = chats.get(conversationId);
       if (!entry || (messageOwners.get(message.id) ?? conversationId) !== conversationId) return null;
-      const saved = structuredClone({ ...message, createdAt: message.createdAt ?? clock.nowMs() });
+      const prepared = redactUserMessage({ message }).message;
+      const saved = structuredClone({ ...prepared, createdAt: message.createdAt ?? clock.nowMs() });
       entry.messages.set(saved.id, saved);
       messageOwners.set(saved.id, conversationId);
       entry.chat = { ...entry.chat, messageCount: entry.messages.size, updatedAt: clock.nowMs() };
@@ -42,8 +44,13 @@ export function createInMemoryContinuationChatStore({ clock }: { clock: Clock })
 }
 
 function newChat({ input, now }: { input: CreateChatConversationInput; now: number }): ChatConversation {
-  return structuredClone({ ...input, title: input.title ?? null, titleSource: input.titleSource ?? 'fallback',
-    messageCount: 0, createdAt: now, updatedAt: now });
+  const { id, title, titleSource, expiresAt, forkedFrom, continuationContext } = input;
+  return structuredClone({ id, title: title ?? null, titleSource: titleSource ?? 'fallback',
+    messageCount: 0, createdAt: now, updatedAt: now,
+    ...(expiresAt === undefined ? {} : { expiresAt }),
+    ...(forkedFrom === undefined ? {} : { forkedFrom }),
+    ...(forkedFrom && continuationContext ? { continuationContext } : {}),
+  });
 }
 
 function projectMessage({ message, includeEvents }: { message: ChatMessage; includeEvents: boolean | 'user' }): ChatMessage {

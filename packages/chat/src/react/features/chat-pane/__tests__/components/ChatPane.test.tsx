@@ -75,7 +75,8 @@ describe('ChatPane', () => {
 
   it('sends the continuation note separately from the user transcript', async () => {
     const transport = createFakeChatTransport();
-    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} conversationId="chat-8" continuation={continuation} />);
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} conversationId="chat-8" continuation={continuation}
+      selection={{ agentId: 'codex', model: 'gpt-5.6-terra', reasoning: 'medium' }} />);
     await userEvent.type(screen.getByPlaceholderText('Send a message…'), 'Pick up here');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(transport.calls).toHaveLength(1));
@@ -83,6 +84,7 @@ describe('ChatPane', () => {
     expect(input.continuationNote).toBe(continuation.continuationContext.note);
     expect(input.history.map(({ role, content }) => ({ role, content }))).toEqual([{ role: 'user', content: 'Pick up here' }]);
     expect(screen.queryByText(continuation.continuationContext.note)).not.toBeInTheDocument();
+    act(() => transport.finish([]));
   });
 
   it('uses Untitled when the linked source has no title', () => {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createContinuationChat, ContinuationChatError } from '../../continuation.js';
+import { createContinuationChat } from '../../continuation.js';
 import { createInMemoryContinuationChatStore } from '../continuation-memory.js';
 
 const clock = { nowMs: () => 42 };
@@ -22,8 +22,12 @@ it('creates an empty continuation with an origin, a prompt note and the source e
 
 it('rejects a missing source or anchor before creating a continuation', async () => {
   const store = createInMemoryContinuationChatStore({ clock });
-  await expect(createContinuationChat({ store, from }, { clock, ids })).rejects.toEqual(new ContinuationChatError({ code: 'CHAT_NOT_FOUND' }));
+  await expect(createContinuationChat({ store, from }, { clock, ids })).rejects.toMatchObject({
+    name: 'ContinuationChatError', code: 'CHAT_NOT_FOUND', message: 'CHAT_NOT_FOUND: The chat was not found in the authenticated chat store.',
+  });
   await store.create({ id: 'origin' });
-  await expect(createContinuationChat({ store, from }, { clock, ids })).rejects.toEqual(new ContinuationChatError({ code: 'CHAT_MESSAGE_NOT_FOUND' }));
+  await expect(createContinuationChat({ store, from }, { clock, ids })).rejects.toMatchObject({
+    name: 'ContinuationChatError', code: 'CHAT_MESSAGE_NOT_FOUND', message: 'CHAT_MESSAGE_NOT_FOUND: The specified message was not found in the requested chat.',
+  });
   expect(await store.get({ id: 'child' })).toBe(null);
 });

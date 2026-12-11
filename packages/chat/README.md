@@ -188,6 +188,53 @@ Postgres contract tests require `JINI_CHAT_TEST_POSTGRES_URL` naming a disposabl
 `jini_chat_test_*` database and fail if it is unavailable; use `pnpm run test:postgres`.
 PGlite socket tests bind a local socket and must run on a host permitting that operation.
 
+## Continue in a new chat
+
+Add `ALTER TABLE ai_chats ADD COLUMN forked_from_json TEXT` to your next numbered
+chat-storage migration on SQLite, PGlite or PostgreSQL. The same statement is exported
+as `CHAT_CONTINUATION_MIGRATION_SQL` from `@jini-ai/chat/store/sqlite`. Apply the migration
+before deploying the updated adapter. Existing rows retain their content and have no
+fork origin. Fresh SQLite databases already get the column through `CHAT_HISTORY_DDL`.
+
+Handle `ChatPane.onForkFromMessage` in your host, then navigate to the new session ID.
+Run the creation on the server with the caller's owner-scoped store when using SQL.
+
+```ts
+import { createContinuationChat } from '@jini-ai/chat/store/runtime';
+
+const newSessionId = await createContinuationChat({
+  store,
+  from: { sessionId, messageId },
+  title: 'Continued discussion',
+});
+```
+
+The helper verifies the original message and saves the new chat with
+`forkedFrom: { sessionId, messageId, at }` and `continuationContext` in one write.
+It inherits any source expiry. The host passes the loaded conversation to
+`ChatPane` as `continuation` and supplies `onOpenChat(sessionId)` to enable the
+source link. The pane carries the saved note in `StartRunInput.continuationNote`.
+Jini's assistant transport adds it to local CLI prompts and sends it as a system
+message for BYOK and AG-UI. Custom transports can use the same field when composing
+the agent prompt. `createInMemoryContinuationChatStore({ clock })` supplies an
+ephemeral transcript repository for one owner scope.
+
+Register `buildReadPastChatRegistration({ ports: { getRunChat } })` from
+`@jini-ai/chat/store/runtime` with your tools. Hosts already composing
+`buildAssistantHistoryRegistrations` can supply `ports.pastChat: { getRunChat }`.
+Resolve the current chat and owner-bound store from the trusted run and principal IDs.
+
+`read_past_chat({ sessionId, before?, limit? })` starts at the newest page and returns
+each page oldest first with message `id`, `role`, `text` and epoch-millisecond `time`.
+The default limit is 50 and the maximum is 200. Pass `nextBefore` as the next
+exclusive `before` cursor. The tool follows the current chat's fork chain and stops
+at cycles. An optional `readPolicy.allowRead` can authorize other chats within the
+same owner-bound store. Typed `ContinuationChatError` codes distinguish
+`CHAT_NOT_LINKED`, `CHAT_NOT_FOUND` and `CHAT_MESSAGE_NOT_FOUND`.
+
+The long-chat threshold uses reported input, cache reads and cache writes. Runtime
+events can mark already-inclusive input totals so cached reads contribute once.
+
 ## Design decisions
 
 - [Queued page actions are consumed before execution](docs/decisions/DR-001-single-shot-page-actions.md).

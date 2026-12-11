@@ -28,10 +28,14 @@ export function contextContinueLevel({ inputTokens }: { inputTokens: number }, _
 /** How much context this usage snapshot represents, including tokens served from or written to cache. */
 export function usageContextInputTokens({ event }: { event: AgentEvent | undefined }): number | undefined {
   if (event?.kind !== 'usage') return undefined;
-  const { inputTokens, cacheReadTokens, cacheWriteTokens, inputIncludesCacheRead } = event;
-  if (inputTokens === undefined && cacheReadTokens === undefined && cacheWriteTokens === undefined) return undefined;
-  const read = inputIncludesCacheRead && inputTokens !== undefined ? 0 : cacheReadTokens ?? 0;
-  return (inputTokens ?? 0) + read + (cacheWriteTokens ?? 0);
+  const { inputTokens, cacheReadTokens, cacheWriteTokens } = event;
+  if ((inputTokens ?? cacheReadTokens ?? cacheWriteTokens) === undefined) return undefined;
+  return (inputTokens ?? 0) + separateCacheReadTokens(event) + (cacheWriteTokens ?? 0);
+}
+
+function separateCacheReadTokens(event: Extract<AgentEvent, { kind: 'usage' }>): number {
+  if (event.inputIncludesCacheRead && event.inputTokens !== undefined) return 0;
+  return event.cacheReadTokens ?? 0;
 }
 
 /** The most recent reported input-token count in the conversation, or 0 when none was reported. @complexity O(n) over messages' events. */
