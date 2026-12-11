@@ -72,6 +72,11 @@ export function withTrackerHostDecision({ policy, host, choice }: {
   return parseTrackerHostPolicy({ value: { version: 1, hosts: { ...policy?.hosts, [key]: entry } } });
 }
 
+function ownerChoice(policy: TrackerHostPolicy | undefined, host: string, parent?: string) {
+  if (policy?.version !== 1) return undefined;
+  return policy.hosts[host] ?? (parent ? policy.hosts[parent] : undefined);
+}
+
 /** Exact owner decisions win over a curated parent host; a known tracker defaults to Ask. */
 export function resolveTrackerHost({ host, trackerPolicy }: {
   host: string;
@@ -80,8 +85,7 @@ export function resolveTrackerHost({ host, trackerPolicy }: {
   const normalized = normalizeConsentHost({ host });
   if (!normalized) return undefined;
   const known = matchKnownTracker({ host: normalized });
-  const hosts = trackerPolicy?.version === 1 ? trackerPolicy.hosts : undefined;
-  const choice = hosts?.[normalized] ?? (known && hosts?.[known.host]);
+  const choice = ownerChoice(trackerPolicy, normalized, known?.host);
   if (choice) return { host: normalized, vendor: known?.vendor ?? null, ...choice };
   if (known) return { host: normalized, vendor: known.vendor, category: known.category, decision: 'ask' };
   return undefined;

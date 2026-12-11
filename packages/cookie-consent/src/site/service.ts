@@ -111,6 +111,10 @@ function createConsentReader(ports: ConsentServicePorts) {
   return { authorize, read };
 }
 
+function sampleTrackerPolicy(config: SiteConsentPolicy, state: SiteConsentState & { effective: SiteConsentPolicy }) {
+  return config.trackerPolicy ?? state.draft?.config.trackerPolicy ?? state.effective.trackerPolicy;
+}
+
 function createConsentReadiness({ ports, read, problems }: { ports: ConsentServicePorts; read: ReturnType<typeof createConsentReader>['read']; problems: (input: { config: ConsentConfig }) => Promise<ConsentProblem[]> }) {
   /** Readiness needs writable proof storage as well as a safe local page sample.
    * Storage errors expose no private paths; render failure/truncation also blocks readiness. */
@@ -130,7 +134,7 @@ function createConsentReadiness({ ports, read, problems }: { ports: ConsentServi
       const page = await ports.renderPage({ path });
       const completePage = page.ok && !page.truncated;
       if (!completePage) blockingProblems.push({ code: 'PAGE_UNAVAILABLE', message: 'The rendered page is unavailable or exceeds the 1 MB audit limit.' });
-      const dryRun = await declarationDiagnostics({ ports, path, html: page.html, trackerPolicy: config.trackerPolicy ?? state.draft?.config.trackerPolicy ?? state.effective.trackerPolicy });
+      const dryRun = await declarationDiagnostics({ ports, path, html: page.html, trackerPolicy: sampleTrackerPolicy(config, state) });
       blockingProblems.push(...dryRun.problems);
       return { ...metadata, ready: blockingProblems.length === 0, categories: dryRun.categories, declarations: dryRun.declarations, trackers: dryRun.trackers, warnings: dryRun.warnings, truncated: dryRun.truncated || page.truncated,
         limitations: ['One server-rendered page sample; dynamic requests, server cookies and legal compliance require separate review.'] };

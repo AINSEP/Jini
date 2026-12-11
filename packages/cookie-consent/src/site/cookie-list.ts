@@ -77,7 +77,7 @@ function cells({ name, kind, host, categories, purpose }: ConsentCookieListEntry
 }
 
 function markdownCell(value: string): string {
-  return escapeHtml({ text: value.replace(/\s*[\r\n]\s*/g, ' ') }).replace(/[\\|`*_~[\]!]/g, '\\$&');
+  return escapeHtml({ text: value.split(/[\r\n]+/).map(line => line.trim()).join(' ') }).replace(/[\\|`*_~[\]!]/g, '\\$&');
 }
 
 /** Render neutral privacy-page content. All inventory text is escaped at the output boundary. */
