@@ -493,7 +493,7 @@ commerce · [README](packages/commerce/README.md) · [source map](packages/comme
 | `@jini-ai/cookie-consent/site/managed-html` | Prepares authored tracker elements and video embeds for consent-controlled delivery. | `prepareConsentHtml` | universal | none yet |
 | `@jini-ai/cookie-consent/site/host-policy` | Records versioned Keep, Ask and Remove choices by host and category for delivery and declaration evidence. | `parseTrackerHostPolicy`, `resolveTrackerHost`, `withTrackerHostDecision` | universal | none yet |
 | `@jini-ai/cookie-consent/site/cookie-list` | Combines declared tracker purposes in structured disclosure rows and renders HTML or Markdown from a consent inventory. | `buildConsentCookieList`, `renderConsentCookieList` | universal | none yet |
-| `@jini-ai/cookie-consent/render` | Renders Accept and Reject together in both regions with locked visibility and equal dimensions. | `renderBanner`, `compileConsentCss` | universal | none yet |
+| `@jini-ai/cookie-consent/render` | Renders Accept and Reject together in both regions with locked visibility, fallback labels and equal dimensions. | `renderBanner`, `compileConsentCss` | universal | none yet |
 
 ## capability · `@jini-ai/devops`
 

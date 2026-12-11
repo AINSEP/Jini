@@ -193,3 +193,17 @@ test('applies the same escaped CSP nonce to core and optional extension assets',
   expect(preview.head).toContain('<style data-jini-consent-style nonce="abc&quot;123">');
   expect(preview.head).not.toContain('<script src=');
 });
+
+test('keeps a visible label and the same lock on every Reject control', () => {
+  const { body } = renderBanner(config({ copy: { rejectLabel: ' \u200b ', acceptLabel: 'Allow' } }));
+  const dom = new JSDOM(body);
+  try {
+    const doc = dom.window.document;
+    const accept = doc.querySelector('[data-consent-action="accept"]')!;
+    const rejects = [...doc.querySelectorAll('[data-consent-action="reject"]')];
+    expect(accept.textContent).toBe('Allow');
+    expect(rejects.map(button => button.textContent)).toEqual(['Reject', 'Reject']);
+    expect(rejects.map(button => button.getAttribute('style'))).toEqual(Array(2).fill(accept.getAttribute('style')));
+    expect(rejects.map(button => button.getAttribute('data-consent-only'))).toEqual([null, null]);
+  } finally { dom.window.close(); }
+});

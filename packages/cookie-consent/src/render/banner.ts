@@ -59,6 +59,10 @@ export function resolveCopy(input: BannerCopyInput = {}, _optional: Record<strin
   const { categoryLabels, ...rest } = DEFAULT_COPY;
   const merged = pick(rest, input) as BannerCopy;
   for (const key of ['secondaryLinkLabel', 'secondaryLinkUrl'] as const) if (typeof input[key] === 'string') merged[key] = input[key];
+  // A visually empty action would hide the choice even when its button has full size.
+  for (const key of ['rejectLabel', 'acceptLabel'] as const) {
+    if (!/[^\s\p{Default_Ignorable_Code_Point}]/u.test(merged[key])) merged[key] = DEFAULT_COPY[key];
+  }
   merged.categoryLabels = pick(categoryLabels, input.categoryLabels);
   return merged;
 }
@@ -115,7 +119,7 @@ function markup({ copy, options, evidence }: { copy: BannerCopy; options: Render
 <div class="jini-consent-actions jini-consent-primary-actions" style="${ACTION_ROW_PARITY}">${b('reject', copy.rejectLabel, primaryStyle)}${b('accept', copy.acceptLabel, primaryStyle)}</div>
 ${b('do-not-sell', copy.doNotSellLabel, ' class="jini-consent-link" data-consent-only="opt-out"')}
 <details${options.preview?.panel ? ' open' : ''}><summary>${escapeHtml({ text: String(copy.preferencesLabel) })}</summary><fieldset><legend>${escapeHtml({ text: String(copy.categoriesLegend) })}</legend>${categories(copy)}</fieldset>
-<div class="jini-consent-actions">${b('save', copy.saveLabel)}${b('reject', copy.rejectLabel)}</div></details>
+<div class="jini-consent-actions">${b('save', copy.saveLabel)}${b('reject', copy.rejectLabel, primaryStyle)}</div></details>
 </section>${options.preview ? '' : reopen}`;
 }
 

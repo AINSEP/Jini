@@ -123,6 +123,7 @@ An engine parity block is always added after the owner's CSS. `compileConsentCss
 Reject and Accept appear in the same equal-width row in both regions, including the admin
 preview. The engine applies the same locked layout, visibility and button sizing to both
 controls after owner CSS. The opt-out region also shows the separate Do not sell or share action.
+Blank or invisible action labels fall back to the default copy. The preferences panel also locks Reject.
 
 ## Size
 
