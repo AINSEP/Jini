@@ -441,11 +441,11 @@ test("fan-out skips a throwing trace lookup and sends the sibling IDs to every r
 
 test("private exact values in attribute names and labels are kept out of SDK fields", () => {
   const safe = redactOperationAttributes({
-    attributes: { ivy: 'omitted', 'operation.result': 'identity ivy', 'operation.count': 3 },
-  }, { exactSecrets: ['ivy'] });
-  assert.equal('ivy' in safe, false);
+    attributes: { 'ivy-secret': 'omitted', 'operation.result': 'identity ivy-secret', 'operation.count': 3 },
+  }, { exactSecrets: ['ivy-secret'] });
+  assert.equal('ivy-secret' in safe, false);
   assert.match(String(safe['operation.result']), /^identity /);
-  assert.equal(JSON.stringify(safe).includes('ivy'), false);
+  assert.equal(JSON.stringify(safe).includes('ivy-secret'), false);
   assert.equal(safe['operation.count'], 3);
 });
 

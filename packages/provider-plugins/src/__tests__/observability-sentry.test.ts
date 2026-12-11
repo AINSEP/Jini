@@ -447,22 +447,22 @@ test.each([true, false])('tagged=%s exports safe frames and omits message secret
   const { port, dispose } = sentryAdapter({ config: CONFIG, context }, { exportEnabled: true, transport });
   const id = 'ERR-1111-2222-3333-4444';
   const cause = new Error('private nested cause');
-  const original = new Error('Write failed with moss', { cause });
+  const original = new Error('Write failed with moss-secret', { cause });
   original.stack = [
-    'Error: Write failed with moss',
+    'Error: Write failed with moss-secret',
     '    at privateFunction (https://secret-user:secret-pass@host.invalid/lib/network.js?query-canary=1#fragment-canary:8:2)',
     '    at open (/Users/private-home/work/secret-folder/safe-source.js:12:3)',
-    '    at call (/opt/moss.js:20:3)',
+    '    at call (/opt/moss-secret.js:20:3)',
   ].join('\n');
   port.reportError({ error: original, context: {
-    operation: 'site.export', attributes: { moss: 'private-attribute-key', 'site.target': 'known-host', 'site.label': 'moss' },
-    exactSecrets: ['moss'], ...(tagged ? { incidentId: id, label: 'Error' } : {}),
+    operation: 'site.export', attributes: { 'moss-secret': 'private-attribute-key', 'site.target': 'known-host', 'site.label': 'moss-secret' },
+    exactSecrets: ['moss-secret'], ...(tagged ? { incidentId: id, label: 'Error' } : {}),
   } });
   await dispose();
   const events = items.filter(item => item.type === 'event');
   assert.equal(events.length, 1);
   const body = JSON.stringify(events);
-  for (const secret of ['moss', 'private-attribute-key', 'privateFunction', 'secret-user', 'secret-pass', 'query-canary', 'fragment-canary', 'private-home', 'secret-folder', 'private nested cause']) {
+  for (const secret of ['moss-secret', 'private-attribute-key', 'privateFunction', 'secret-user', 'secret-pass', 'query-canary', 'fragment-canary', 'private-home', 'secret-folder', 'private nested cause']) {
     assert.equal(body.includes(secret), false, secret);
   }
   const [exception] = events[0]!.payload.exception.values;

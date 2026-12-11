@@ -57,7 +57,7 @@ describe('@jini-ai/core — redact — redactSecrets', () => {
 
   it('masks PEM before another credential rule can split its header or footer', () => {
     const input = 'before -----BEGIN RSA PRIVATE KEY-----\npassword=short\n-----END RSA PRIVATE KEY----- after';
-    const result = redactSecretsWithCounts({ input }, { exactSecrets: ['RSA'], redactPii: false });
+    const result = redactSecretsWithCounts({ input }, { exactSecrets: ['PRIVATE KEY'], redactPii: false });
     expect(result).toEqual({ redacted: 'before [REDACTED:credential] after', counts: { credential: 1 } });
     expect(redactSecretsWithCounts({ input: result.redacted }, { redactPii: false }))
       .toEqual({ redacted: result.redacted, counts: {} });
@@ -493,6 +493,19 @@ it('redacts exact secrets in JSON object keys under either policy', () => {
   expect(redactValue({ value: input }, { policy: 'exact-only', marker: '<hidden>', exactSecrets: [secret] })).toEqual({
     nested: { '<hidden>': true, unrelated: false },
   });
+});
+
+it('does not mangle words or numbers with short or numeric exact secrets, while keyed fields stay masked', () => {
+  const value = { password: 12345, apiKey: 'abc', note: 'I needed 12345 of them' };
+  for (const policy of ['conservative', 'exact-only'] as const) {
+    expect(redactValue({ value }, { policy, exactSecrets: ['nee', '12345'] })).toEqual({
+      password: policy === 'exact-only' ? 12345 : '[REDACTED:labeled_secret]',
+      apiKey: policy === 'exact-only' ? 'abc' : '[REDACTED:labeled_secret]',
+      note: 'I needed 12345 of them',
+    });
+  }
+  expect(redactValue({ value: { note: 'use hunter2-long-secret-value now' } }, { exactSecrets: ['hunter2-long-secret-value'] }))
+    .toEqual({ note: 'use [REDACTED:exact_secret] now' });
 });
 
 it('uses pattern redaction on keys and suffixes collisions without dropping literal keys', () => {

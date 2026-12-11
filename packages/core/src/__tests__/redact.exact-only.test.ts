@@ -15,27 +15,28 @@ describe('exact-only redaction', () => {
   });
 
   it('deduplicates secrets and redacts each matched range once', () => {
-    expect(redactSecretsWithCounts({ input: 'abcdef abc ababa a.*+$[x](y)?|\\' }, {
-      policy: 'exact-only', exactSecrets: ['abc', 'abcdef', 'abc', 'aba', 'bab', 'a.*+$[x](y)?|\\'],
+    expect(redactSecretsWithCounts({ input: 'abcdefghij abcdefgh ab-ab-ab-ab a.*+$[x](y)?|\\' }, {
+      policy: 'exact-only', exactSecrets: ['abcdefgh', 'abcdefghij', 'abcdefgh', 'ab-ab-ab', 'a.*+$[x](y)?|\\'],
     })).toEqual({
-      // 'ababa' is covered by overlapping 'aba'/'bab'/'aba' matches: one marker, nothing left behind.
+      // 'ab-ab-ab-ab' is covered by two overlapping 'ab-ab-ab' matches: one marker, nothing left behind.
+      // The 'abcdefgh' prefix of 'abcdefghij' is glued to a letter, so only the longer secret masks it.
       redacted: '[REDACTED:exact_secret] [REDACTED:exact_secret] [REDACTED:exact_secret] [REDACTED:exact_secret]',
       counts: { exact_secret: 4 },
     });
   });
 
   it('merges overlapping secrets into one marker so no part of either leaks', () => {
-    expect(redactSecretsWithCounts({ input: 'xabcdefx abc bcdef' }, { policy: 'exact-only', exactSecrets: ['abc', 'bcdef'] }))
-      .toEqual({ redacted: 'x[REDACTED:exact_secret]x [REDACTED:exact_secret] [REDACTED:exact_secret]', counts: { exact_secret: 3 } });
-    expect(redactSecrets({ input: 'xx' }, { policy: 'exact-only', exactSecrets: ['x'], marker: '#' })).toBe('##');
+    expect(redactSecretsWithCounts({ input: 'xabcdefghx abcdefgh abcdefg.hijklmn' }, { policy: 'exact-only', exactSecrets: ['abcdefgh', 'abcdefg.', '.hijklmn'] }))
+      .toEqual({ redacted: 'xabcdefghx [REDACTED:exact_secret] [REDACTED:exact_secret]', counts: { exact_secret: 2 } });
+    expect(redactSecrets({ input: 'secret-x.secret-x.' }, { policy: 'exact-only', exactSecrets: ['secret-x.'], marker: '#' })).toBe('##');
   });
 
   it('inserts markers literally once even when they contain secrets or replacement syntax', () => {
     const marker = 'abc $& $$ $` $\'';
-    expect(redactSecretsWithCounts({ input: 'abcdef abc' }, {
-      policy: 'exact-only', exactSecrets: ['abc', 'abcdef', '$'], marker,
+    expect(redactSecretsWithCounts({ input: 'abcdefghij abcdefgh' }, {
+      policy: 'exact-only', exactSecrets: ['abcdefgh', 'abcdefghij', '$$$$$$$$'], marker,
     })).toEqual({ redacted: `${marker} ${marker}`, counts: { exact_secret: 2 } });
-    expect(redactSecrets({ input: 'x-x' }, { policy: 'exact-only', exactSecrets: ['x'], marker: '' })).toBe('-');
+    expect(redactSecrets({ input: 'xxxxxxxx-xxxxxxxx' }, { policy: 'exact-only', exactSecrets: ['xxxxxxxx'], marker: '' })).toBe('-');
   });
 
   it('preserves provider JSON and SSE framing verbatim around exact matches', () => {
@@ -50,17 +51,17 @@ describe('exact-only redaction', () => {
   });
 
   it('leaves conservative and aggressive behavior unchanged and ignores marker outside exact-only', () => {
-    const input = 'known person@example.com opaque_token_123456789012345';
-    expect(redactSecrets({ input }, { exactSecrets: ['known'], marker: 'custom' }))
+    const input = 'known-value person@example.com opaque_token_123456789012345';
+    expect(redactSecrets({ input }, { exactSecrets: ['known-value'], marker: 'custom' }))
       .toBe('[REDACTED:exact_secret] [REDACTED:email] opaque_token_123456789012345');
-    expect(redactSecrets({ input }, { policy: 'aggressive', exactSecrets: ['known'], marker: 'custom' }))
+    expect(redactSecrets({ input }, { policy: 'aggressive', exactSecrets: ['known-value'], marker: 'custom' }))
       .toBe('[REDACTED:exact_secret] [REDACTED:email] [REDACTED:opaque_token]');
   });
 });
 
-it('finds a secret after an overlapping partial match fails and preserves the nonmatching byte between hits', () => {
-  const result = redactSecretsWithCounts({ input: 'prefix aaabaaaab suffix' }, {
-    policy: 'exact-only', exactSecrets: ['aaab'], marker: '#',
+it('finds a whole-token secret after an overlapping partial match fails and skips the glued hit', () => {
+  const result = redactSecretsWithCounts({ input: 'prefix aaaaaaaaab aaaaaaab suffix' }, {
+    policy: 'exact-only', exactSecrets: ['aaaaaaab'], marker: '#',
   });
-  expect(result).toEqual({ redacted: 'prefix #a# suffix', counts: { exact_secret: 2 } });
+  expect(result).toEqual({ redacted: 'prefix aaaaaaaaab # suffix', counts: { exact_secret: 1 } });
 });

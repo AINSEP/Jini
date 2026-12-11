@@ -111,9 +111,9 @@ describe('redaction union', () => {
     });
 
   // PARITY: provider header/query/exact-secret coverage maps to conservative, without opaque runs.
-  it.each(['Bearer short', 'x-api-key: short', 'https://example.com/?key=short', 'literal a.*+$'])
+  it.each(['Bearer short', 'x-api-key: short', 'https://example.com/?key=short', 'literal a.*+$?()'])
     ('maps legacy provider to conservative for %s', (input) => {
-      const options = { exactSecrets: ['a.*+$'] };
+      const options = { exactSecrets: ['a.*+$?()'] };
       const normalize = (text: string): string => text.replace(/\[REDACTED(?::[^\]]+)?\]/g, '[REDACTED]');
       expect(normalize(redactSecrets({ input }, options)))
         .toBe(normalize(legacyProviderRedactSecrets({ text: input }, options)));

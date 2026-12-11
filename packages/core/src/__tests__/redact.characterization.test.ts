@@ -23,15 +23,15 @@ describe('@jini-ai/core — redact — characterization pins', () => {
   });
 
   it('masks exact secrets longest first so a shorter secret cannot split a longer one', () => {
-    expect(redactSecretsWithCounts({ input: 'abcdef abc' }, { exactSecrets: ['abc', 'abcdef'] })).toEqual({
+    expect(redactSecretsWithCounts({ input: 'abcdefghij abcdefgh' }, { exactSecrets: ['abcdefgh', 'abcdefghij'] })).toEqual({
       redacted: '[REDACTED:exact_secret] [REDACTED:exact_secret]',
       counts: { exact_secret: 2 },
     });
   });
 
-  it('never masks a short exact secret inside a credential label, so the label rule still masks its value', () => {
+  it('ignores short exact secrets entirely, so the label rule still masks its value', () => {
     expect(redactSecrets({ input: 'a; password=hunter2 pa' }, { exactSecrets: ['a', 'pa'] }))
-      .toBe('[REDACTED:exact_secret]; password=[REDACTED:labeled_secret] [REDACTED:exact_secret]');
+      .toBe('a; password=[REDACTED:labeled_secret] pa');
   });
 
   it('leaves an exact secret that is itself a label name to the label rule', () => {
@@ -39,13 +39,26 @@ describe('@jini-ai/core — redact — characterization pins', () => {
       .toBe('api_key=[REDACTED:labeled_secret]');
   });
 
-  it('still masks a short exact secret glued inside other text', () => {
+  it('does not mask a short or glued exact secret inside other text, only a whole token', () => {
     expect(redactSecrets({ input: 'Rejected prefixabcSuffix' }, { exactSecrets: ['abc'] }))
-      .toBe('Rejected prefix[REDACTED:exact_secret]Suffix');
+      .toBe('Rejected prefixabcSuffix');
+    expect(redactSecrets({ input: 'I needed it' }, { exactSecrets: ['nee'] })).toBe('I needed it');
+    expect(redactSecrets({ input: 'Rejected prefixabcdefghSuffix abcdefgh.' }, { exactSecrets: ['abcdefgh'] }))
+      .toBe('Rejected prefixabcdefghSuffix [REDACTED:exact_secret].');
+  });
+
+  it('never uses a purely numeric value as a substring needle', () => {
+    expect(redactSecrets({ input: 'order 123456789012 shipped 2026' }, { exactSecrets: ['123456789012', '2026'], redactPii: false }))
+      .toBe('order 123456789012 shipped 2026');
+  });
+
+  it('still masks a real long secret embedded in a sentence', () => {
+    expect(redactSecrets({ input: 'The key hunter2-long-secret-value, again hunter2-long-secret-value!' }, { exactSecrets: ['hunter2-long-secret-value'] }))
+      .toBe('The key [REDACTED:exact_secret], again [REDACTED:exact_secret]!');
   });
 
   it('never splits an existing marker', () => {
-    expect(redactSecrets({ input: '[REDACTED:email] [redacted] email' }, { exactSecrets: ['email', 'redacted'] }))
+    expect(redactSecrets({ input: '[REDACTED:email] [redacted] redacted' }, { exactSecrets: ['email', 'redacted'] }))
       .toBe('[REDACTED:email] [redacted] [REDACTED:exact_secret]');
   });
 
@@ -54,8 +67,8 @@ describe('@jini-ai/core — redact — characterization pins', () => {
   });
 
   it('never breaks a URL scheme or a secret-named query parameter', () => {
-    expect(redactSecrets({ input: 'see https://u:p@x.io/?key=v' }, { exactSecrets: ['s', 'k'] }))
-      .toBe('[REDACTED:exact_secret]ee https://[REDACTED:url_credentials]@x.io/?key=[REDACTED:api_key_query]');
+    expect(redactSecrets({ input: 'see https://u:p@x.io/?key=v' }, { exactSecrets: ['s', 'k', 'https://', 'key='] }))
+      .toBe('see https://[REDACTED:url_credentials]@x.io/?key=[REDACTED:api_key_query]');
   });
 
   it('masks an exact secret containing a label word that is not in label position', () => {

@@ -561,7 +561,7 @@ describe('redactSecrets', () => {
   });
 
   it('redacts every occurrence of an exact secret, escaping regex metacharacters', () => {
-    expect(redactSecrets({ input: 'key is a.b+c and again a.b+c' }, { exactSecrets: ['a.b+c'] })).toBe(
+    expect(redactSecrets({ input: 'key is a.b+c-key and again a.b+c-key' }, { exactSecrets: ['a.b+c-key'] })).toBe(
       'key is [REDACTED:exact_secret] and again [REDACTED:exact_secret]',
     );
   });

@@ -1,19 +1,42 @@
 import { CATEGORY, GENERATED_MARKER, MASK_AWARE_LABELED_SECRET_RE, URL_SECRET_PARAM_RE } from './redaction-patterns.js';
 import { collectMatches, mergeSpans, startsSeparateSpan, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 
+/** Shorter values are too likely to be ordinary words ("need" inside "needed"), so they are never substring needles. */
+const MIN_EXACT_NEEDLE_LENGTH = 8;
+const ALL_DIGITS = /^\d+$/;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/** A purely numeric or short value is not a usable substring needle; key-based redaction still masks it. */
+function isUsableNeedle(secret: string): boolean {
+  return secret.length >= MIN_EXACT_NEEDLE_LENGTH && !ALL_DIGITS.test(secret);
+}
+
+/** Whether `needle` at `[start, end)` stands as a whole token. Only an alphanumeric edge of the
+ * needle can be glued to a neighbour; a punctuation edge is already a token boundary. */
+function isWholeToken({ text, needle, start }: { text: string; needle: string; start: number }): boolean {
+  const end = start + needle.length;
+  const before = [...text.slice(Math.max(0, start - 2), start)].pop() ?? '';
+  const after = [...text.slice(end, end + 2)][0] ?? '';
+  const first = [...needle.slice(0, 2)][0] ?? '';
+  const last = [...needle.slice(-2)].pop() ?? '';
+  return !(WORD_CHAR.test(first) && WORD_CHAR.test(before)) && !(WORD_CHAR.test(last) && WORD_CHAR.test(after));
+}
+
 /** Each usable secret plus its JSON-escaped spelling (`ab"cd` echoed inside JSON as `ab\"cd`). */
 function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literalOnly = false): Set<string> {
   const needles = new Set<string>();
   for (const secret of secrets) {
-    if (typeof secret !== 'string' || secret.length === 0) continue;
+    if (typeof secret !== 'string' || !isUsableNeedle(secret)) continue;
     needles.add(secret);
     if (!literalOnly) needles.add(JSON.stringify(secret).slice(1, -1));
   }
   return needles;
 }
 
-/** Caller-supplied secrets as plain substrings at any length and every occurrence, overlapping
- * ones included (a secret glued into other text stays masked). Matching the original text retains every value rule
+/** Caller-supplied secrets of at least {@link MIN_EXACT_NEEDLE_LENGTH} non-numeric characters,
+ * masked at every whole-token occurrence (not glued to letters or digits), overlapping ones
+ * included. Shorter or purely numeric values are skipped: as substring needles they mangle
+ * ordinary words and numbers ("I [REDACTED]ded"). Matching the original text retains every value rule
  * while wholly contained syntax occurrences preserve labels, markers and URL prefixes. Occurrences arrive
  * in start order and each one either extends the current run or starts the next, so the runs are
  * exactly the union of all occurrences.
@@ -28,7 +51,7 @@ export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets
     let runStart = -1;
     let runEnd = -1;
     forEachOccurrence({ text, needle, visit: (at) => {
-      if (insideSyntax(at, at + needle.length)) return;
+      if (insideSyntax(at, at + needle.length) || !isWholeToken({ text, needle, start: at })) return;
       if (startsSeparateSpan({ start: at, end: runEnd, keepAdjacent: options.literalOnly === true })) {
         add(runStart, runEnd, CATEGORY.exactSecret);
         runStart = at;
