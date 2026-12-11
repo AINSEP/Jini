@@ -9,7 +9,7 @@ import type { AgentPluginLayoutPort, InstalledAgentPlugin } from "@jini-ai/core/
  * Inject instrumented fs/promises effects directly; native handles are never rewrapped. */
 export type FilesystemPort = Pick<typeof import('node:fs/promises'),
   'chmod' | 'mkdir' | 'mkdtemp' | 'open' | 'readdir' | 'readFile' | 'rename' |
-  'rm' | 'rmdir' | 'stat' | 'lstat' | 'realpath' | 'unlink'>;
+  'rm' | 'rmdir' | 'stat' | 'lstat' | 'realpath' | 'unlink' | 'link'>;
 export type AgentPluginFetchPort = (required: { readonly url: string }, optional?: RequestInit) => Promise<Response>;
 export type AgentPluginClockPort = Clock & {
   monotonicMs(): number;

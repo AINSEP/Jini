@@ -50,7 +50,7 @@ Root constants: `AGENT_PLUGINS_SCHEMA_URL` and `AGENT_PLUGINS_MCP_SCHEMA_URL` po
 
 | Port | Current member contract |
 |---|---|
-| `FilesystemPort` | Native `Pick<typeof import('node:fs/promises'), ...>` with unwrapped native FileHandles; eleven operations: chmod/mkdir/mkdtemp/open/readdir/readFile/rename/rm/stat/realpath/unlink |
+| `FilesystemPort` | Native `Pick<typeof import('node:fs/promises'), ...>` with unwrapped native FileHandles; operations (this list predates rmdir and lstat, and now also link, which the file lock uses to publish its holder): chmod/mkdir/mkdtemp/open/readdir/readFile/rename/rm/stat/realpath/unlink/link |
 | `AgentPluginClockPort` | core `Clock.nowMs(): number`, `monotonicMs(): number`, `sleep({ ms }): Promise<void>` |
 | `AgentPluginIdsPort` | core `IdGenerator.newId(): string`, `random(): number` |
 | `AgentPluginProcessPort` | `pid`, `platform`, `hostname({}): string`, `isAlive({ pid }): boolean` |

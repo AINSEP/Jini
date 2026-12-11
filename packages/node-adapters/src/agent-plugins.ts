@@ -12,7 +12,7 @@ import type { Clock, IdGenerator } from '@jini-ai/core/primitives';
  * assigns the result to the lifecycle's ports, so a drift on either side fails there. */
 export type FilesystemPort = Pick<typeof nativeFilesystem,
   'chmod' | 'mkdir' | 'mkdtemp' | 'open' | 'readdir' | 'readFile' | 'rename' |
-  'rm' | 'rmdir' | 'stat' | 'lstat' | 'realpath' | 'unlink'>;
+  'rm' | 'rmdir' | 'stat' | 'lstat' | 'realpath' | 'unlink' | 'link'>;
 export type AgentPluginClockPort = Clock & { monotonicMs(): number; sleep(required: { readonly ms: number }): Promise<void>; sleepInBackground?(required: { readonly ms: number }): Promise<void> };
 export type AgentPluginIdsPort = IdGenerator & { random(): number };
 export interface AgentPluginProcessPort {
