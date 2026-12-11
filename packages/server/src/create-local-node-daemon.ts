@@ -205,6 +205,8 @@ export interface CreateLocalNodeDaemonConfig<
    * one of the preset's own tools. The registry is append-only by design.
    */
   toolRegistrations?: readonly ToolRegistration[];
+  /** Optional ranking engine for the built-in tool catalog. Defaults to SQLite FTS5. */
+  toolSearchEngine?: NonNullable<BuiltInFeatureOptions['toolCatalog']>['searchEngine'];
   /**
    * Resolves the `Principal` one `POST /api/delegated-tool-calls` request executes as.
    *
@@ -307,6 +309,7 @@ function localFeatureOptions(
       ...(config.loadTerminalSpawnPty === undefined ? {} : { loadSpawnPty: config.loadTerminalSpawnPty }),
       ...(config.resolveWorkspaceRoot === undefined ? {} : { resolveWorkspaceRoot: config.resolveWorkspaceRoot }),
     },
+    ...(config.toolSearchEngine === undefined ? {} : { toolCatalog: { searchEngine: config.toolSearchEngine } }),
     ...(config.resolveDelegatedPrincipal === undefined
       ? {}
       : { delegatedToolCalls: { resolvePrincipal: config.resolveDelegatedPrincipal } }),

@@ -21,6 +21,7 @@ import { routineRoutes, remoteRunEventRoutes, type RoutineHttpDeps, type RemoteT
 import { statSync } from 'node:fs';
 
 import { definePack, type Principal, type ToolRegistration } from '@jini-ai/core';
+import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
 import { getAgentDef, type DetectedAgent } from '@jini-ai/agent-runtime';
 import type { BaseUrlGuardPort, ProviderToolTurnPort } from '@jini-ai/core/contracts/agents';
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
@@ -34,13 +35,13 @@ import {
 } from '@jini-ai/daemon';
 import { buildTerminalService, type TerminalFeatureOptions } from './terminal-service.js';
 import {
-  ensureToolCatalogTables,
+  createSqliteToolSearchEngine,
   getToolCatalogEntry,
-  reseedToolCatalog,
-  searchToolCatalog,
+  type ToolCatalogEntry,
+  type ToolSearchEngine,
 } from '@jini-ai/registry/tool-catalog/sqlite';
 import { inspectSqliteDatabase, verifySqliteIntegrity } from '@jini-ai/db/sqlite'; import type { SqliteDb } from '@jini-ai/core/contracts/storage';
-import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
+import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type ToolCatalogQuery, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
 
 import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes } from './builtin-feature-routes.js';
 import { packageVersion } from './route-host.js';
@@ -76,6 +77,8 @@ export interface BuiltInFeatureOptions {
   readonly hostTools?: { readonly resolveWorkspaceRoot?: WorkspaceRootResolver };
   readonly terminal?: TerminalFeatureOptions;
   readonly daemonDb?: { readonly principal?: Principal; readonly exposeToModel?: true };
+  /** Defaults to FTS5 on the kernel's SQLite connection. */
+  readonly toolCatalog?: { readonly searchEngine?: ToolSearchEngine };
   readonly delegatedToolCalls?: {
     readonly resolvePrincipal?: (request: DelegatedToolExecuteRequest) => Principal | Promise<Principal>;
   };
@@ -212,13 +215,53 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
   };
 }
 
-function describeLocalToolCatalogEntry({ context, db, id }: {
-  context: FeatureBuildContext; db: ReturnType<typeof requireSqlite>['connection']; id: string;
+function describeLocalToolCatalogEntry({ context, entry, id }: {
+  context: FeatureBuildContext; entry: ToolCatalogEntry | null; id: string;
 }) {
-  const entry = getToolCatalogEntry({ db, id });
   if (entry === null) return null;
   const registeredDescriptor = context.kernel.registry.list({}).find(tool => tool.id === id);
   return registeredDescriptor === undefined ? entry : { ...entry, registeredDescriptor };
+}
+
+function defaultToolSearch(context: FeatureBuildContext) {
+  const { connection: db } = requireSqlite(context, 'toolCatalog');
+  return { engine: createSqliteToolSearchEngine({ db }), readEntry: (id: string) => getToolCatalogEntry({ db, id }) };
+}
+
+function catalogEntries(context: FeatureBuildContext): ToolCatalogEntry[] {
+  return context.kernel.registry.list({}).flatMap(descriptor => descriptor.metadata?.callerScope === 'host-only' ? [] : [{
+    id: descriptor.id,
+    description: descriptor.description ?? descriptor.id,
+    source: 'first-party',
+    ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
+  }]);
+}
+
+function createLocalToolCatalog({ context, searchEngine }: {
+  context: FeatureBuildContext; searchEngine: ToolSearchEngine | undefined;
+}) {
+  let entries = new Map<string, ToolCatalogEntry>();
+  const { engine, readEntry } = searchEngine === undefined
+    ? defaultToolSearch(context)
+    : { engine: searchEngine, readEntry: (id: string) => entries.get(id) ?? null };
+  const catalog: ToolCatalogQuery = {
+    search: ({ query }, { limit = 10 } = {}) => engine.search(query, { limit }).flatMap(({ id, score }) => {
+      // The engine supplies rank. The seeded snapshot supplies visibility and the published fields.
+      const entry = entries.get(id);
+      if (entry === undefined) return [];
+      const { description, source, inputSchema } = entry;
+      return [{ id, description, source, score, inputSignature: discoveryInputSignature({ inputSchema }) }];
+    }),
+    describe: ({ id }) => describeLocalToolCatalogEntry({ context, entry: readEntry(id), id }),
+  };
+  return {
+    catalog,
+    index: () => {
+      const snapshot = catalogEntries(context);
+      engine.index(snapshot);
+      entries = new Map(snapshot.map(entry => [entry.id, entry]));
+    },
+  };
 }
 
 /**
@@ -444,7 +487,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     id: 'toolCatalog',
     provides: ['tool:catalog'],
     compose: (context) => {
-      const sqlite = requireSqlite(context, 'toolCatalog');
+      const { catalog, index } = createLocalToolCatalog({ context, searchEngine: options.toolCatalog?.searchEngine });
       return {
         pack: definePack({
           name: 'jini.toolCatalog',
@@ -456,24 +499,13 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
             // refuse a host that neither scopes the catalog nor says this.
             mountBuiltinRoutes({ app, context: services.context, routes: toolCatalogRoutes({ deps: {
                 unscoped: true,
-                catalog: {
-                  search: ({ query }, optionalArgs) => searchToolCatalog({ db: sqlite.connection, query }, optionalArgs),
-                  describe: ({ id }: { id: string }) => describeLocalToolCatalogEntry({ context: services.context, db: sqlite.connection, id }),
-                },
+                catalog,
               }, host: services.context.routeHost }) }),
         }),
         // Runs once EVERY active feature's tools are registered — the one ordering a Pack cannot
         // express itself. Seeding from inside this pack's own `tools` would snapshot a registry
         // that is still being filled, and the catalog would be silently partial.
-        afterTools: () => {
-          ensureToolCatalogTables({ db: sqlite.connection });
-          reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).flatMap(descriptor => descriptor.metadata?.callerScope === 'host-only' ? [] : [{
-              id: descriptor.id,
-              description: descriptor.description ?? descriptor.id,
-              source: 'first-party',
-              ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
-            }]) });
-        },
+        afterTools: index,
       };
     },
   });

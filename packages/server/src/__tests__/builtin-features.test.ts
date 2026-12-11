@@ -12,10 +12,12 @@ import { createLocalSameOriginPolicy, type RouteHostContext } from '@jini-ai/cor
 import { createTestRouteHost } from '@jini-ai/core/contracts/server/testing';
 import { createCommandValidation, type ToolSchemaValidator } from '@jini-ai/core/tool-command-validation';
 import type { ToolDescriptor } from '@jini-ai/core';
+import { searchToolCatalog } from '@jini-ai/registry/tool-catalog/sqlite';
 
 import { composeJiniKernel, type JiniKernel } from '../compose-jini-kernel.js';
 import { projectDetectedAgent, createBuiltInFeatures } from '../builtin-features.js';
 import { createJiniKernelBase } from '../kernel-base.js';
+import type { ToolSearchEngine } from '../index.js';
 import { egressFeatureOptions } from './fixtures/host-egress-ports.js';
 import { nodeOsPorts } from './fixtures/node-os-ports.js';
 
@@ -210,6 +212,61 @@ describe('agents', () => {
 });
 
 describe('toolCatalog', () => {
+  it('indexes public descriptors and searches through the injected engine while describe uses the registered contract', async () => {
+    const inputSchema = { type: 'object', required: ['recordId'], additionalProperties: false,
+      properties: { recordId: { type: 'string' } } };
+    const inputExample = { recordId: 'record-1' };
+    const entry = { id: 'record.open', description: 'Open a record.', source: 'first-party', inputSchema };
+    const index = vi.fn<ToolSearchEngine['index']>();
+    const search = vi.fn<ToolSearchEngine['search']>().mockReturnValue([
+      { id: 'record.private', score: 12, matchedTerms: ['alias'] },
+      { id: entry.id, score: 11, matchedTerms: ['alias'] },
+    ]);
+    const { url } = await boot({ security: { mode: 'host' }, osPorts: nodeOsPorts, storage: { kind: 'memory' },
+      capabilities: { 'tool:catalog': true }, features: { toolCatalog: true },
+      featureOptions: { toolCatalog: { searchEngine: { index, search } } },
+      toolRegistrations: [
+        { descriptor: { id: entry.id, description: entry.description, inputSchema, inputExample },
+          handler: async () => null, policy: { authorize: () => 'allow' } },
+        { descriptor: { id: 'record.private', metadata: { callerScope: 'host-only' } },
+          handler: async () => null, policy: { authorize: () => 'allow' } },
+      ],
+    });
+    expect(index).toHaveBeenCalledExactlyOnceWith([entry]);
+    const searched = await fetch(`${url}/api/tools/search?q=alias&limit=2`);
+    expect(searched.status).toBe(200);
+    expect(await searched.json()).toEqual({ hits: [{
+      id: entry.id, description: entry.description, source: entry.source, score: 11, inputSignature: 'recordId: string',
+    }] });
+
+    const described = await fetch(`${url}/api/tools/${entry.id}`);
+    expect(described.status).toBe(200);
+    expect(await described.json()).toEqual({ ...entry, inputExample });
+    const hidden = await fetch(`${url}/api/tools/record.private`);
+    expect(hidden.status).toBe(404);
+    expect(await hidden.json()).toEqual({ error: { code: 'NOT_FOUND', message: 'no catalog entry for tool id "record.private"' } });
+    expect(search).toHaveBeenCalledExactlyOnceWith('alias', { limit: 2 });
+  });
+
+  it('keeps the stock SQLite ranking, limit, scores and search previews', async () => {
+    const query = 'orchard';
+    const { url, kernel } = await boot({ security: { mode: 'host' }, osPorts: nodeOsPorts,
+      storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
+      profile: 'local-daemon-v1', featureOptions: shutdownOption,
+      toolRegistrations: [
+        { descriptor: { id: 'fruit.open', description: 'Open the orchard directory.' },
+          handler: async () => null, policy: { authorize: () => 'allow' } },
+        { descriptor: { id: 'orchard.open', description: 'Open the directory.', inputSchema: { type: 'object', additionalProperties: false } },
+          handler: async () => null, policy: { authorize: () => 'allow' } },
+      ],
+    });
+    const [first, second] = searchToolCatalog({ db: kernel.base.sqlite!.connection, query });
+    expect([first?.id, second?.id]).toEqual(['orchard.open', 'fruit.open']);
+    const response = await fetch(`${url}/api/tools/search?q=${query}&limit=1`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ hits: [first] });
+  });
+
   it('describes a registered command in single and batch without its invalid input example', async () => {
     const invalidId = 'content.broken';
     const validId = 'content.available';

@@ -75,6 +75,7 @@ export type {
 export { resolveFeatureActivation } from './feature-activation.js';
 
 export type { BuiltInFeatureOptions } from './builtin-features.js';
+export type { ToolCatalogEntry, ToolSearchEngine, ToolSearchHit } from '@jini-ai/registry/tool-catalog/sqlite';
 export {
   createBuiltInFeatures,
   LOCAL_DAEMON_PRINCIPAL,

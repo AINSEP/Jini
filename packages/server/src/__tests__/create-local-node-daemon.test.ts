@@ -375,6 +375,25 @@ describe('createLocalNodeDaemon', () => {
     const noopHandler = async (): Promise<string> => 'ok';
     const allowAll = { authorize: (): 'allow' => 'allow' };
 
+    it('forwards the preset tool search engine to the catalog', async () => {
+      const id = 'record.open';
+      const index = vi.fn();
+      const search = vi.fn(() => [{ id, score: 42, matchedTerms: ['lookup'] }]);
+      const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite,
+        dataDir: makeTempDataDir(), packs: [], toolSearchEngine: { index, search },
+        toolRegistrations: [{ descriptor: { id }, handler: noopHandler, policy: allowAll }],
+      });
+      daemonsToStop.push(daemon);
+
+      expect(index).toHaveBeenCalledExactlyOnceWith([{ id, description: id, source: 'first-party' }]);
+      const response = await fetch(`${daemon.url}/api/tools/search?q=lookup`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ hits: [{
+        id, description: id, source: 'first-party', score: 42, inputSignature: 'call describe_tool for the arguments',
+      }] });
+      expect(search).toHaveBeenCalledExactlyOnceWith('lookup', { limit: 10 });
+    });
+
     it('boots with host-contributed tool registrations', async () => {
       const dataDir = makeTempDataDir();
       const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite,
