@@ -567,3 +567,13 @@ it('omits the payload when a tool result throws during JSON conversion', () => {
   const value = { toJSON() { throw new Error('raw diagnostic'); } };
   expect(redactValue({ value })).toBe('[Unserializable]');
 });
+
+it('masks a PII-shaped JSON number under redactPii, keeps ordinary numbers, and stays valid JSON', () => {
+  const value = { phone: 5551234567, count: 42, ratio: 0.5, at: 1700000000000, list: [4155550123] };
+  const redacted = redactValue({ value });
+  expect(redacted).toEqual({
+    phone: '[REDACTED:phone]', count: 42, ratio: 0.5, at: 1700000000000, list: ['[REDACTED:phone]'],
+  });
+  expect(JSON.parse(JSON.stringify(redacted))).toEqual(redacted);
+  expect(redactValue({ value }, { redactPii: false })).toEqual(value);
+});

@@ -86,10 +86,20 @@ const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSit
 
 function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean): JsonValue {
   if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : redactSecrets({ input }, options);
-  if (typeof input === 'number') return labeled ? LABELED_MASK : input;
+  if (typeof input === 'number') return labeled ? LABELED_MASK : redactNumber(input, options);
   if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled));
   if (input === null || typeof input !== 'object') return input;
   return redactJsonObject(input, options, labeled);
+}
+
+/**
+ * A JSON number is a diagnostic and stays a number, unless its digits are a PII shape (a phone
+ * number sent as 5551234567): then it becomes the same marker string a text scan would give, which
+ * is still valid JSON. Exact secrets are not applied to numbers, so numeric ids keep their type.
+ */
+function redactNumber(input: number, options: SecretRedactionOptions): JsonValue {
+  const masked = redactSecrets({ input: String(input) }, { ...options, exactSecrets: [] });
+  return masked === String(input) ? input : masked;
 }
 
 function redactJsonObject(input: Record<string, JsonValue>, options: SecretRedactionOptions, labeled: boolean): JsonValue {
