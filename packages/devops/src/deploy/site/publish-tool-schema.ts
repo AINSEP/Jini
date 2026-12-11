@@ -10,12 +10,12 @@ const PREVIEW_STATIC_PUBLISH_SCHEMA = {
   required: ["target"],
   properties: {
     projectName: { type: "string", title: "Project name", description: "Use the same project label at preview and execute. Required for authenticated provider resource/domain inspection." },
-    credentialId: { type: "string", title: "Saved connection", description: "Optional saved connection chosen by the person; preview and execute use this exact connection." },
+    credentialId: { type: "string", title: "Saved connection", description: "Optional ID of the saved connection the user chose for this host. Use the same ID for preview and publish. Never pass a token or secret here." },
     target: {
       type: "string",
       title: "Hosting provider",
       description:
-        "Which host to publish to: one of the providerId values deployment_get_static_publish_capabilities lists. Pass that host's configFields as top-level string fields next to target (for example { target, <fieldName>: '<value>' }); a field the host does not declare is refused. The base path is computed from the host and the config, never passed in.",
+        "Use a providerId from deployment_get_static_publish_capabilities. Pass the provider's required configFields as top-level strings alongside target. Undeclared fields are refused. The provider computes the base path from its configuration.",
     },
   },
 } as const;
@@ -33,7 +33,7 @@ export const EXECUTE_STATIC_PUBLISH_SCHEMA = {
     projectName: {
       type: "string",
       title: "Project name",
-      description: "Human-facing label for this publish run: the host uses it as the commit message or the project-name seed. 1-200 characters.",
+      description: "Required label for this publish, 1 to 200 characters. The host uses it as a commit message or to choose a project name. Use the same label you passed to deployment_preview_static_publish.",
     },
   },
 } as const;

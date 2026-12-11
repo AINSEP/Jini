@@ -3,15 +3,18 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 
 export const toolMetadata = {
   "deployment_get_static_publish_status": {
-    search: { keywords: "publish deployment job progress timeout finished uploaded files did it land status result" },
+    search: {
+      keywords: "check static publish job status, poll by jobId or executionId, latest site publish, recover after timeout, upload progress, running completed errored, final result and live URL",
+      queries: ["Is my static site publish still running?", "Did my static site publish finish?", "What happened to the static publish after the tool timed out?"],
+    },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "deployment_execute_static_publish": {
-    summary: 'This publishes the current site to the selected hosting project.',
+    summary: 'After you approve, this exports the current site and starts publishing it to the selected static hosting project in the background.',
     title: 'Publish static site',
     actionVerb: 'Publish',
     search: {
-      keywords: "deploy push ship go live make it live publish the site hosting static host custom domain apex www dns",
+      keywords: "deploy push ship go live make it live, publish the site to a static host after approval, start background publish job, custom domain apex www dns",
       queries: ["Publish the site.", "Publish the site to production hosting.", "Deploy this website and make it live.", "Push my site live on my static host."],
     },
     approval: { class: 'publish', confirmation: 'plan' },
