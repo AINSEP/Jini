@@ -77,7 +77,7 @@ describe('owner recovery raw routes', () => {
     const f = fixture({ caller: null, recoverError: new IdentityValidationError({ message: 'Recovery code is not valid.' }) });
     const result = await call(recoverRoute!, f.deps, { body: { code: 'used-code', password: 'private-password' } });
     expect(result.status).toBe(400);
-    expect(result.body).toEqual({ error: 'The recovery code was not accepted. Check the code and the new password, then try again. (error ERR-0000-0000-0000-0000)', code: 'RECOVERY_REFUSED', details: { operation: 'owner-recovery-recover' } });
+    expect(result.body).toEqual({ error: 'Recovery code is not valid.', code: 'RECOVERY_REFUSED', details: { operation: 'owner-recovery-recover' } });
     expect(f.calls).toEqual(['rate', 'deps', 'recover:used-code']);
     const ok = fixture({ caller: null });
     expect((await call(recoverRoute!, ok.deps, { body: { code: 'fresh', password: 'new' } })).status).toBe(204);
@@ -128,7 +128,7 @@ describe('owner recovery raw routes', () => {
     const f = fixture({ noDeps: true });
     const result = await call(recoverRoute!, f.deps, { body: { password: 'private-password' } });
     expect(result.status).toBe(503);
-    expect(result.body).toEqual({ error: 'Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database. (error ERR-0000-0000-0000-0000)',
+    expect(result.body).toEqual({ error: 'Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database.',
       code: 'RECOVERY_UNAVAILABLE', details: { operation: 'owner-recovery-recover' } });
     const owner = fixture({ recoverError: new OwnerRequiredError({ message: 'Owner only.' }) });
     expect((await call(recoverRoute!, owner.deps, { body: {} })).status).toBe(403);

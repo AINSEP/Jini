@@ -117,7 +117,7 @@ describe("api-key admin route specs", () => {
     it("400 VALIDATION_ERROR for a bad body (wrong kind, missing label)", async () => {
       const { deps } = await harness();
       expect(await refusalOf(() => apiKeyPrincipalCreateRoute.handle({ input: { displayName: "x", kind: "user" }, deps, context: asOperator }))).toEqual({
-        status: 400, body: { error: "Check the account or permission settings and try again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" },
+        status: 400, body: { error: "'kind' must be 'api_key', got 'user'", code: "VALIDATION_ERROR" },
       });
       expect((await refusalOf(() => apiKeyIssueRoute.handle({ input: { principalId: "machine", label: undefined, policyIds: ["manage"], expiresAt: undefined }, deps, context: asOperator }))).status).toBe(400);
     });
@@ -125,7 +125,7 @@ describe("api-key admin route specs", () => {
     it("404 RESOURCE_NOT_FOUND for an unknown or foreign key id, revoking nothing", async () => {
       const { deps } = await harness();
       expect(await refusalOf(() => apiKeyRevokeRoute.handle({ input: { keyId: "someone-elses" }, deps, context: asOperator }))).toEqual({
-        status: 404, body: { error: "This account or access record could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)", code: "RESOURCE_NOT_FOUND" },
+        status: 404, body: { error: "api key 'someone-elses' was not found", code: "RESOURCE_NOT_FOUND" },
       });
     });
 
