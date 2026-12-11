@@ -232,14 +232,14 @@ Owner: a React Native bottom-sheet AI messenger as a Jini package; the app gets 
 
 - [ ] 12-07 (tovu-04) Open Marketing asks for 4 general AI tools in Jini, each a tool plus a host port where the app owns storage. NOT scheduled; the owner picks the release.
   1. Undo the last AI action: a reversible-action log, each tool declares an inverse or "can't undo". Build on the delegated receipts (2b140c797) and dedupe with the Jenzi "turn receipts+undo" extract (line 2773).
-  2. Browser download into the app's file/media library under a folder, keeping the source URL (Playwright + AINSEP).
-  3. Save a rendered chart (image + data + spec) as a findable item.
-  4. Media folders: check whether cms/media MediaRecord holds a folder/path and AssetTreeBrowser shows it; add if not.
+  2. [x] shipped 0.7.9 (df01cf7a9, approved host-bound download saves in media): Browser download into the app's file/media library under a folder, keeping the source URL (Playwright + AINSEP).
+  3. [x] shipped 0.7.9 (4eae1a628, host-bound chart and table snapshots): Save a rendered chart (image + data + spec) as a findable item.
+  4. [x] shipped 0.7.9 (1b06530bd, 914c1707b, f47d86e32: folder tools, admin library folder bar, per-site folder membership): Media folders: check whether cms/media MediaRecord holds a folder/path and AssetTreeBrowser shows it; add if not.
   Likely users: OM, DIFM, Sanaa Studio, Jenzi.
 
 - [ ] 12-07 (tovu-04) Open Marketing's AdminShell gaps, which block moving OM Studio onto AdminShell. NOT scheduled; the owner picks the release.
-  1. A `topbarStart` slot before the title (Back/Forward), with the title optional or replaceable.
-  2. A right-aligned topbar group (connection pill, chat icon, gear) inside the column that `assistantAside` shrinks.
+  1. [x] shipped 0.7.9 (6edcfab9c, `topbarStart`; title optional/replaceable NOT verified): A `topbarStart` slot before the title (Back/Forward), with the title optional or replaceable.
+  2. [x] shipped 0.7.9 (6edcfab9c, `topbarEnd`; placement relative to `assistantAside` NOT verified): A right-aligned topbar group (connection pill, chat icon, gear) inside the column that `assistantAside` shrinks.
   3. Per-link nav options. `soon` already exists. Missing: `title`, extra DOM attributes (`data-agent-element`), child items.
   4. A non-path route adapter (hash route plus a typed navigator).
   Dedupe with the Jenzi header / bolt-style shell asks (app_factory decisions 12-03).
