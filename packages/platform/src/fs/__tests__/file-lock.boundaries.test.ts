@@ -124,30 +124,69 @@ test("sync ownership write keeps a partially written chunked holder", () => {
   expect(withFileLockSync({ lockPath, run: () => fs.readFileSync(lockPath, "utf8") }, { format: "token", token: () => "abc", process: { pid: 9, isAlive: () => true } })).toBe("9:abc");
 });
 
-test("sync creation failure keeps a replacement owner and preserves the original error", () => {
+const holderLeftovers = (lockPath: string) => fs.readdirSync(path.dirname(lockPath)).filter(name => name.endsWith(".holder"));
+
+test("sync creation failure keeps a replacement owner, leaves no temp file and preserves the original error", () => {
   const lockPath = target();
-  vi.spyOn(fs, "writeSync").mockImplementationOnce(() => { fs.rmSync(lockPath); fs.writeFileSync(lockPath, "replacement"); throw new Error("write failed"); });
+  vi.spyOn(fs, "writeSync").mockImplementationOnce(() => { fs.writeFileSync(lockPath, "replacement"); throw new Error("write failed"); });
   expect(() => withFileLockSync({ lockPath, run: () => undefined })).toThrow("write failed");
   expect(fs.readFileSync(lockPath, "utf8")).toBe("replacement");
+  expect(holderLeftovers(lockPath)).toEqual([]);
   vi.restoreAllMocks(); fs.rmSync(lockPath);
-  vi.spyOn(fs, "writeSync").mockImplementationOnce(() => { fs.rmSync(lockPath); throw new Error("write failed"); });
+  vi.spyOn(fs, "writeSync").mockImplementationOnce(() => { throw new Error("write failed"); });
   expect(() => withFileLockSync({ lockPath, run: () => undefined })).toThrow("write failed");
+  expect(fs.existsSync(lockPath)).toBe(false);
+  expect(holderLeftovers(lockPath)).toEqual([]);
 });
 
-test("async creation failure removes only its own lock and preserves the original error", async () => {
-  const failing = (before: (lockPath: string) => Promise<void>) => ({ ...asyncFs, open: async (file: Parameters<typeof asyncFs.open>[0], flags: Parameters<typeof asyncFs.open>[1], mode?: Parameters<typeof asyncFs.open>[2]) => {
+test("async creation failure never creates the lock path, leaves no temp file and preserves the original error", async () => {
+  const lockPath = target();
+  const failing = (before: () => void, extra: Partial<typeof asyncFs> = {}) => ({ ...asyncFs, ...extra, open: async (file: Parameters<typeof asyncFs.open>[0], flags: Parameters<typeof asyncFs.open>[1], mode?: Parameters<typeof asyncFs.open>[2]) => {
     const handle = await asyncFs.open(file, flags, mode);
     if (flags !== "wx") return handle;
-    return Object.assign(Object.create(handle) as typeof handle, { stat: handle.stat.bind(handle), close: handle.close.bind(handle), writeFile: async () => { await before(String(file)); throw new Error("write failed"); } });
+    return Object.assign(Object.create(handle) as typeof handle, { stat: handle.stat.bind(handle), close: handle.close.bind(handle), writeFile: async () => { before(); throw new Error("write failed"); } });
   } });
-  const lockPath = target();
-  await expect(withFileLock({ lockPath, run: () => undefined }, { filesystem: failing(async () => {}) })).rejects.toThrow("write failed");
+  await expect(withFileLock({ lockPath, run: () => undefined }, { filesystem: failing(() => {}) })).rejects.toThrow("write failed");
   expect(fs.existsSync(lockPath)).toBe(false);
-  await expect(withFileLock({ lockPath, run: () => undefined }, { filesystem: failing(async (at) => { fs.rmSync(at); fs.writeFileSync(at, "replacement"); }) })).rejects.toThrow("write failed");
+  expect(holderLeftovers(lockPath)).toEqual([]);
+  await expect(withFileLock({ lockPath, run: () => undefined }, { filesystem: failing(() => fs.writeFileSync(lockPath, "replacement")) })).rejects.toThrow("write failed");
   expect(fs.readFileSync(lockPath, "utf8")).toBe("replacement");
   fs.rmSync(lockPath);
-  await expect(withFileLock({ lockPath, run: () => undefined }, { filesystem: failing(async (at) => { fs.rmSync(at); }) })).rejects.toThrow("write failed");
-  await expect(withFileLock({ lockPath, run: () => undefined }, { filesystem: { ...failing(async () => {}), rm: async () => { throw coded("EACCES"); } } })).rejects.toThrow("write failed");
+  await expect(withFileLock({ lockPath, run: () => undefined }, { filesystem: failing(() => {}, { rm: async () => { throw coded("EACCES"); } }) })).rejects.toThrow("write failed");
+});
+
+// REGRESSION: fails if the holder is written into the lock path itself (create-then-write leaves a 0-byte lock on a crash).
+test("sync lock path never exists empty or partial while the holder is written, and contention still times out", () => {
+  const lockPath = target(); const real = fs.writeSync; const seen: boolean[] = [];
+  vi.spyOn(fs, "writeSync").mockImplementation(((fd: number, buffer: Buffer, offset: number) => { seen.push(fs.existsSync(lockPath)); return real(fd, buffer, offset, 1); }) as typeof fs.writeSync);
+  const held = withFileLockSync({ lockPath, run: () => fs.readFileSync(lockPath, "utf8") }, { token: () => "abc", process: { pid: 9, isAlive: () => true } });
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen.every(exists => !exists)).toBe(true);
+  expect(JSON.parse(held)).toMatchObject({ pid: 9, token: "abc" });
+  vi.restoreAllMocks();
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, hostname: os.hostname(), token: "owner", acquiredAt: new Date().toISOString() }));
+  const before = fs.readFileSync(lockPath, "utf8");
+  expect(() => withFileLockSync({ lockPath, run: () => undefined }, { timeoutMs: 0, staleMs: 60_000 })).toThrow(FileLockTimeoutError);
+  expect(fs.readFileSync(lockPath, "utf8")).toBe(before);
+  expect(holderLeftovers(lockPath)).toEqual([]);
+});
+
+// REGRESSION: same contract for the async adapter.
+test("async lock path never exists empty or partial while the holder is written, and contention still times out", async () => {
+  const lockPath = target(); const seen: boolean[] = [];
+  const filesystem = { ...asyncFs, open: async (file: Parameters<typeof asyncFs.open>[0], flags: Parameters<typeof asyncFs.open>[1], mode?: Parameters<typeof asyncFs.open>[2]) => {
+    const handle = await asyncFs.open(file, flags, mode);
+    if (flags !== "wx") return handle;
+    return Object.assign(Object.create(handle) as typeof handle, { stat: handle.stat.bind(handle), close: handle.close.bind(handle), writeFile: async (data: string) => { seen.push(fs.existsSync(lockPath)); await handle.writeFile(data.slice(0, 5), "utf8"); seen.push(fs.existsSync(lockPath)); await handle.writeFile(data.slice(5), "utf8"); } });
+  } };
+  const held = await withFileLock({ lockPath, run: () => fs.readFileSync(lockPath, "utf8") }, { filesystem, token: () => "abc", process: { pid: 9, isAlive: () => true } });
+  expect(seen).toEqual([false, false]);
+  expect(JSON.parse(held)).toMatchObject({ pid: 9, token: "abc" });
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, hostname: os.hostname(), token: "owner", acquiredAt: new Date().toISOString() }));
+  const before = fs.readFileSync(lockPath, "utf8");
+  await expect(withFileLock({ lockPath, run: () => undefined }, { timeoutMs: 0, staleMs: 60_000 })).rejects.toThrow(FileLockTimeoutError);
+  expect(fs.readFileSync(lockPath, "utf8")).toBe(before);
+  expect(holderLeftovers(lockPath)).toEqual([]);
 });
 
 test("non-contention create failures surface from the async adapter", async () => {

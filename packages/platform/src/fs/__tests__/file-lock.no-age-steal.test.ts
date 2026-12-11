@@ -50,16 +50,17 @@ describe('synchronous file lock with no age-based stealing', () => {
      *
      * The race is made deterministic by failing only the FIRST `openSync` with EEXIST while no lock
      * file exists on disk, which is exactly the state a contender sees when the owner unlinks
-     * immediately after its open lost.
+     * immediately after its open lost. Since the holder is now written to a temp file and hard-linked
+     * into place, the contended step is `linkSync`, so that is the call failed here.
      */
     // PARITY: synchronous ownership and contention contract.
     it('retries rather than failing when the owner releases between a contender\'s failed open and its next attempt', () => {
         const directory = makeTemporaryDirectory();
         const filePath = path.join(directory, 'state.json');
         const lockPath = `${filePath}.lock`;
-        const openSpy = vi.spyOn(fs, 'openSync').mockImplementationOnce(() => {
+        const openSpy = vi.spyOn(fs, 'linkSync').mockImplementationOnce(() => {
             expect(fs.existsSync(lockPath)).toBe(false);
-            throw Object.assign(new Error('EEXIST: file already exists, open'), { code: 'EEXIST' });
+            throw Object.assign(new Error('EEXIST: file already exists, link'), { code: 'EEXIST' });
         });
         try {
             expect(runLocked(filePath, () => 'ran')).toBe('ran');
