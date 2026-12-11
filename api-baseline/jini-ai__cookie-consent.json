@@ -75,6 +75,59 @@
   "types": "./dist/client.min.d.ts",
   "symbols": {}
  },
+ "./contract": {
+  "types": "./dist/contract.d.ts",
+  "symbols": {
+   "ACTIONS": "variable:4d9f0f4ead",
+   "ADAPTER_KIND": "variable:3e61e9f4b2",
+   "AdapterContribution": "type:01c0237243",
+   "BANNER_MODES": "variable:f63830d570",
+   "BRIDGE_KIND": "variable:f7861bca92",
+   "BannerMode": "type:a9c9858d7f",
+   "CATEGORIES": "variable:b87bbede69",
+   "CONFIG_ID": "variable:c3b94d5aad",
+   "CONSENT_COOKIE": "variable:bfa9d6a868",
+   "Category": "type:6a062e75aa",
+   "Choices": "type:66a79ebab9",
+   "ClientConfig": "interface:8fa54fde05",
+   "ConsentAction": "type:bb6136e779",
+   "ConsentAdapter": "interface:85da85c1a3",
+   "ConsentAnalyticsProof": "interface:cdf4eaed88",
+   "ConsentBridge": "interface:8b1fba2852",
+   "ConsentConfig": "interface:de95590d66",
+   "ConsentState": "interface:0bb1a72b2a",
+   "Contribution": "interface:39c06251fe",
+   "DeclaredScript": "interface:ca166f883e",
+   "Evidence": "type:4f00e02ba9",
+   "Flags": "type:8370dca357",
+   "GrantInput": "interface:0540809ea7",
+   "HeaderRegion": "interface:0476edf7a5",
+   "JiniConsentApi": "interface:e7b9850b61",
+   "LazyAdapter": "interface:cb18810520",
+   "OPEN_EVENT": "variable:07eee4a6e3",
+   "OPTIONAL": "variable:e59054aef6",
+   "Optional": "type:21a5563f59",
+   "PageConfig": "type:27d80c57c7",
+   "PluginRegistry": "interface:f9ee789f83",
+   "PurgeStorage": "type:42ff030d31",
+   "READY_EVENT": "variable:0d3fb809c7",
+   "REGION_COOKIE": "variable:6487a50d8c",
+   "REGION_KIND": "variable:522815e479",
+   "RawContribution": "type:fea72c5a0a",
+   "ReceiptStatus": "type:da5399f334",
+   "RegionHint": "type:b035ef4e1f",
+   "RegionMode": "type:15d9412241",
+   "RegionRequest": "interface:759bb4cd90",
+   "RegionResolver": "interface:a2ffc828c6",
+   "RegistrationOptions": "interface:97e462c106",
+   "Revoker": "interface:0bd0ac9d0e",
+   "STATE_EVENT": "variable:48d78315cf",
+   "SlotKind": "interface:cfcbf440c9",
+   "SlotProblem": "interface:63db39c596",
+   "StoragePrefixes": "interface:a4da77708e",
+   "StoredChoice": "interface:36f37efe68"
+  }
+ },
  "./extensions.min.js": {
   "types": "./dist/extensions.min.d.ts",
   "symbols": {}
@@ -95,26 +148,28 @@
   "types": "./dist/plugins.d.ts",
   "symbols": {
    "ADAPTER_SLOT": "variable:14ecc9654c",
-   "createPluginRegistry": "function:2cafae09b8",
-   "parseConsentContributions": "function:4ee831b96d",
    "consentBridgeContribution": "function:3999002aa9",
-   "declaredScriptsContribution": "function:2475933d7e"
+   "createPluginRegistry": "function:2cafae09b8",
+   "declaredScriptsContribution": "function:2475933d7e",
+   "parseConsentContributions": "function:4ee831b96d"
   }
  },
  "./policy": {
   "types": "./dist/policy.d.ts",
   "symbols": {
+   "allows": "function:257fa894be",
    "effective": "function:2e6b5ab999",
    "parseStored": "function:d98cda4f22",
-   "validateScripts": "function:6fb60ed585",
-   "allows": "function:257fa894be"
+   "validateScripts": "function:6fb60ed585"
   }
  },
  "./react": {
   "types": "./dist/react/index.d.ts",
   "symbols": {
    "CONSENT_PREVIEW_DESKTOP_WIDTH": "variable:f2e37bdec8",
+   "ConsentAppearanceView": "interface:726ea9ab6d",
    "ConsentBannerFields": "function:d9e4a6fae9",
+   "ConsentFieldProblem": "interface:3030577d40",
    "ConsentFieldsProps": "interface:2152b5d564",
    "ConsentLightColors": "interface:e8c2a09f20",
    "ConsentLookFields": "function:8beb966b92",
@@ -122,6 +177,8 @@
    "ConsentPreviewFrameProps": "interface:bb79c8464e",
    "ConsentPreviewWidth": "type:b0ae665a19",
    "ConsentRulesFields": "function:1728e64394",
+   "ConsentSettingsPanel": "function:a2b27b60db",
+   "ConsentSettingsView": "interface:ab7afbb3aa",
    "consentPreviewScale": "function:8b92fa47bc"
   }
  },
@@ -138,12 +195,12 @@
    "RenderBannerConfig": "interface:36c901f772",
    "RenderBannerOptions": "interface:059181c3e1",
    "RenderedBanner": "interface:af814f39fa",
+   "compileConsentCss": "function:80472cf1a9",
    "parityCss": "function:52a59d5a01",
    "renderBanner": "function:a5306bedc7",
    "renderScriptAssets": "function:4bbc5d14c6",
    "resolveCopy": "function:5a7b9f53ee",
    "safeHref": "function:237dc9518a",
-   "compileConsentCss": "function:80472cf1a9",
    "scopedSelector": "function:868b02ea11"
   }
  },
@@ -157,8 +214,8 @@
    "ReceiptPorts": "interface:6c76460ffa",
    "handleReceipt": "function:eaf464eb8a",
    "headerResolver": "function:94b3c2cb03",
-   "resolveRegion": "function:6f1abffc4b",
-   "readConsent": "function:bb8c8747a5"
+   "readConsent": "function:bb8c8747a5",
+   "resolveRegion": "function:6f1abffc4b"
   }
  },
  "./site/config": {
@@ -175,8 +232,8 @@
    "SiteConsentPlacement": "type:8d3c8ad4e1",
    "SiteConsentRegionMode": "type:14e19d4e65",
    "SiteConsentSettings": "type:f79aa373e1",
-   "withSiteConsentDefaultCss": "function:6a89739806",
-   "siteConsentLinkProblem": "function:eaa3e071f0"
+   "siteConsentLinkProblem": "function:eaa3e071f0",
+   "withSiteConsentDefaultCss": "function:6a89739806"
   }
  },
  "./site/cookie-consent": {
@@ -210,6 +267,16 @@
    "staticConsentLoaderScript": "function:0bd60a2294"
   }
  },
+ "./site/document-state": {
+  "types": "./dist/site/document-state.d.ts",
+  "symbols": {
+   "DocumentState": "type:e3c3c03a37",
+   "briefPendingRead": "function:bc2bccd47e",
+   "createSiteConsentDocumentOwner": "function:ce7a8a2dd2",
+   "documentPolicy": "function:bd8b5832a0",
+   "refreshDocumentState": "function:02d91e56d7"
+  }
+ },
  "./site/ensure-privacy-defaults": {
   "types": "./dist/site/ensure-privacy-defaults.d.ts",
   "symbols": {
@@ -235,11 +302,12 @@
  "./site/http": {
   "types": "./dist/site/http.d.ts",
   "symbols": {
+   "analyticsProof": "function:0ad5cc70ad",
+   "collectorDecision": "function:884360fff6",
+   "createSiteConsentHttp": "function:6776a0247c",
    "matchConsentPluginHttp": "function:cb24c68800",
-   "collectorDecision": "function:630e0d2318",
    "readVisitorConsent": "function:f75dc23bcc",
-   "receiptAllowsAnalytics": "function:46daee7019",
-   "analyticsProof": "function:7339a4303e"
+   "receiptAllowsAnalytics": "function:46daee7019"
   }
  },
  "./site/managed-html": {
@@ -247,7 +315,7 @@
   "symbols": {
    "PreparedConsentHtml": "interface:b2df988855",
    "heldScriptMarkup": "function:eb403f3975",
-   "prepareConsentHtml": "function:893b9efa3f"
+   "prepareConsentHtml": "function:48280f9ec9"
   }
  },
  "./site/pre-consent-cache": {
@@ -309,13 +377,25 @@
    "createSiteConsentStore": "function:5ddb11deb7"
   }
  },
+ "./site/runtime": {
+  "types": "./dist/site/runtime.d.ts",
+  "symbols": {
+   "ConsentDocumentDeps": "interface:943e86a9ce",
+   "ConsentReply": "interface:eab8093865",
+   "ConsentRequestFacts": "interface:6969cf3c23",
+   "SiteConsentRegistrationPorts": "interface:b815575c58",
+   "SiteConsentRuntimeConfig": "interface:fe6eff03b1",
+   "SiteConsentRuntimeHost": "interface:d0c069c8cb",
+   "createSiteConsentRuntime": "function:cdba9dce38"
+  }
+ },
  "./site/service": {
   "types": "./dist/site/service.d.ts",
   "symbols": {
-   "ConsentDeploymentRefusal": "interface:4b5e2626ce",
+   "ConsentDeploymentRefusal": "type:bdbb2023d4",
    "ConsentServicePorts": "interface:ecdef909dc",
    "SiteConsentService": "type:87415975d4",
-   "createSiteConsentService": "function:09a20bed3c"
+   "createSiteConsentService": "function:28ebc0862b"
   }
  },
  "./site/settings": {

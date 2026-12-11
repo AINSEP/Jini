@@ -25,7 +25,7 @@ export function parseConsentConfig(
     if (!Object.prototype.hasOwnProperty.call(raw, key) || typeof raw[key] !== typeof fallback) throw new ToolInputError({ message: `Invalid consent field: ${key}.` });
   }
   validateConsentOptions({ raw, bannerModeRefusal });
-  const config = { ...raw } as SiteConsentSettings & SiteConsentPolicy;
+  const config: SiteConsentSettings & SiteConsentPolicy = { ...SITE_CONSENT_DEFAULTS, ...raw };
   applyTrackerPolicy({ raw, config });
   validateConsentCopy({ config });
   validateConsentAppearanceShape({ raw });
