@@ -373,8 +373,23 @@ describe('host-bound routine route behavior', () => {
       code: 'SERVICE_UNAVAILABLE', message: 'Routine lease lost', details: { reason: 'ROUTINES_UNAVAILABLE' },
     } }));
     const run = createRoutineRunNowRoute({ path: path + '/run', copy });
-    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Wait for the current run. (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
-    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Wait for the scheduler. (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINES_UNAVAILABLE' } } });
+    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Wait for the current run.', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
+    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Wait for the scheduler.', details: { reason: 'ROUTINES_UNAVAILABLE' } } });
+  });
+
+  it('answers typed refusals with their own text and no incident, and a storage fault with fixed copy and a real id', async () => {
+    const deps = makeDeps();
+    const record = vi.fn(() => ({ errorId: 'ERR-AAAA-AAAA-AAAA-0001' }));
+    const routine = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+    vi.mocked(deps.scheduler.runNow).mockRejectedValueOnce(new RoutineActiveError())
+      .mockRejectedValueOnce(Object.assign(new Error('SQLITE: /private/path/db busy'), { code: 'SQLITE_BUSY' }));
+    const run = createRoutineRunNowRoute({ path: path + '/run', copy });
+    expect(await run.handle({ input: routine.id, deps }, { reporter: { record } })).toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Wait for the current run.', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
+    expect(record).not.toHaveBeenCalled();
+    const busy = await run.handle({ input: routine.id, deps }, { reporter: { record } });
+    expect(busy).toMatchObject({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Routine storage is unavailable (error ERR-AAAA-AAAA-AAAA-0001)' } });
+    expect(JSON.stringify(busy)).not.toContain('/private/path');
+    expect(record).toHaveBeenCalledOnce();
   });
 
   it('uses a host default target only if the request omits one, and requires a target when both are absent', async () => {
