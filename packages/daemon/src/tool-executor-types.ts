@@ -1,5 +1,5 @@
 import type { ToolFailureReporter } from './tool-recovery/observability.js';
-import type { CommandInputRecovery } from '@jini-ai/core';
+import type { CommandInputRecovery, ToolApprovalFormatter, ToolApprovalPresentation } from '@jini-ai/core';
 import type { CommandInspection } from '@jini-ai/core/tool-command-validation';
 import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
@@ -18,6 +18,8 @@ export interface ToolConfirmationRequest {
   readonly run: RunRef;
   readonly tool: ToolDescriptor;
   readonly input: unknown;
+  /** Derived from the registered definition and validated arguments for the human card. */
+  readonly presentation?: ToolApprovalPresentation;
 }
 
 /**
@@ -157,6 +159,7 @@ export interface AdmittedCall {
   readonly input: unknown;
   readonly descriptor: ToolDescriptor;
   readonly handler: ToolHandler;
+  readonly summarizeApproval?: ToolApprovalFormatter | undefined;
   readonly normalizationNotes: readonly string[];
   readonly invocationRegistry: ToolRegistry;
 }

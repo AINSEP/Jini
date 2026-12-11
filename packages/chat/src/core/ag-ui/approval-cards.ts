@@ -6,6 +6,7 @@ type Empty = Record<string, never>;
 const MAX_BATCH_ITEMS = 32;
 const MAX_CHOICES = 4;
 const MAX_TEXT_CHARS = 512;
+export const APPROVAL_CARD_REOPEN_TTL_MS = 5 * 60_000;
 const id = z.string().max(128).refine(value => value.trim().length > 0);
 const text = z.string().max(MAX_TEXT_CHARS).refine(value => value.trim().length > 0);
 const optionList = <T extends z.ZodType>(schema: T) => z.array(schema).min(1).max(MAX_CHOICES).readonly();
@@ -16,10 +17,16 @@ const choiceField = z.strictObject({
 const requestedSchemaShape = z.strictObject({
   type: z.literal('object'), properties: z.record(id, choiceField), required: z.tuple([id]).readonly(),
 });
+const presentationShape = {
+  toolId: id.optional(),
+  title: text.optional(),
+  summary: text.optional(),
+  facts: z.array(z.strictObject({ label: text, value: text })).max(8).readonly().optional(),
+};
 const cardSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('batch'), id,
-    items: z.array(z.strictObject({ id, target: text })).min(1).max(MAX_BATCH_ITEMS).readonly() }),
-  z.strictObject({ kind: z.literal('choice'), id, target: text,
+    items: z.array(z.strictObject({ id, target: text, ...presentationShape })).min(1).max(MAX_BATCH_ITEMS).readonly() }),
+  z.strictObject({ kind: z.literal('choice'), id, target: text, ...presentationShape,
     requestedSchema: requestedSchemaShape, allowCustom: z.boolean().optional() }),
 ]);
 const answerSchema = z.discriminatedUnion('kind', [
@@ -30,8 +37,15 @@ const answerSchema = z.discriminatedUnion('kind', [
 
 export type ApprovalCardRequest = z.infer<typeof cardSchema>;
 export type ApprovalCardAnswer = z.infer<typeof answerSchema>;
+export type ApprovalCardReopenResult =
+  | { readonly status: 'reopened'; readonly card: ApprovalCardRequest }
+  | { readonly status: 'changed'; readonly message: string }
+  | { readonly status: 'unavailable' };
 export interface AgUiApprovalCardAnswerer {
   answerCard(required: { cardId: string; answer: ApprovalCardAnswer }, optional?: Empty): Promise<boolean>;
+}
+export interface AgUiApprovalCardReopener {
+  reopenCard(required: { cardId: string }, optional?: Empty): Promise<ApprovalCardReopenResult>;
 }
 
 interface ChoiceField {
@@ -82,7 +96,7 @@ export function createApprovalChoiceForm(
 ): QuestionForm | undefined {
   const field = cardChoiceField(card);
   if (!field) return undefined;
-  return { id: card.id, title: card.target, questions: [{
+  return { id: card.id, title: card.title ?? card.target, questions: [{
     // A server-defined field name is data, not a key in the form renderer's local state.
     id: 'answer', label: field.title ?? field.field, type: 'radio', options: field.options,
     required: true, recommendFirst: true, allowCustom: card.allowCustom === true,

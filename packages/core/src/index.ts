@@ -1,5 +1,6 @@
 export * from './token.js';
 export * from './tool-metadata.js';
+export type { ApprovalPrecondition, ApprovalPreconditionPort } from './approval-precondition.js';
 export { commandInputIssue, commandInputRecovery, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
   type CommandInputIssue, type CommandInputRecovery } from './tool-command-contract.js';
 export * from './pack.js';
