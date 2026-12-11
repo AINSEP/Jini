@@ -20,7 +20,8 @@ export interface CredentialSaveAdapters {
   readonly providerSettings?: ToolHandler;
 }
 
-/** @agent-note The host supplies its description, examples and tool navigation. The catalog adds shared guidance on selecting the credential kind. */
+/** @agent-note The host supplies its exact product description, including examples and tool navigation. No default description is selected here.
+ * The catalog only appends shared guidance on choosing the credential kind. */
 export interface CredentialSaveMessages { readonly description: string; readonly oauthRefusal: string }
 
 const KINDS = ['api', 'media-provider', 'source-control', 'publish-host', 'agent-plugin-token', 'plugin-provider', 'provider-settings'] as const;

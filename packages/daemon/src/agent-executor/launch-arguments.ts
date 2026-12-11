@@ -26,7 +26,9 @@ function filesystemRuntimeBuildOptions({ input }: { input: AgentBuildInput }, _o
   };
 }
 
-/** Forward only supplied confinement paths and preserve empty runtime path arrays. */
+/** Forward only supplied confinement paths; empty restriction arrays remain meaningful.
+ * Keeps executor-resolved filesystem facts through the definition's second settings merge. Pure, O(1).
+ */
 function filesystemBuildOptions({ input }: { input: AgentBuildInput }, _options = {}): RuntimeBuildOptions {
   return {
     ...(input.filesystemRoot !== undefined ? { filesystemRoot: input.filesystemRoot } : {}),

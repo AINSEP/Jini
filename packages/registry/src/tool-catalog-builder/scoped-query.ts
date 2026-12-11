@@ -33,7 +33,8 @@ interface ScopedToolCatalogCache {
 }
 
 interface ScopedToolCatalogArgs<R> {
-  /** An identity-neutral index or a revision-keyed provider, read after resolving the caller. */
+  /** The shared, identity-neutral index; consulted only after a scope resolved.
+   * May instead be a revision-keyed provider that memoizes one index per caller scope. */
   readonly catalog: ToolCatalogQuery | VersionedToolCatalog<ToolCatalogQuery>;
   /** Returns null/undefined for a request whose scope is unknown; such a request discovers nothing. */
   readonly resolveScope: (required: { request: R }, optional?: Record<string, never>) =>

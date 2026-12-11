@@ -135,7 +135,8 @@ function isPublicCommand(command: SurfaceCommand): boolean {
 
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
 
-/** Capture one index per accepted registry revision, with no permissions cached across calls. */
+/** Capture one immutable index per registry revision, with no permissions cached across calls.
+ * Only an accepted revision replaces the cached index; the snapshot records which one it is. */
 export function commandSnapshots({ source, schema, report, reservedId }: { source: Source; schema: CommandSchema; report: Report; reservedId: string }) {
   const prepare = (
     { commands, revision }: { commands: readonly SurfaceCommand[]; revision: string | number },
