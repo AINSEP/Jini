@@ -250,18 +250,21 @@ describe('toolCatalog', () => {
 
   it('keeps the stock SQLite ranking, limit, scores and search previews', async () => {
     const query = 'orchard';
+    const inputSchema = { type: 'object', required: ['path'], additionalProperties: false,
+      properties: { path: { type: 'string' } } };
     const { url, kernel } = await boot({ security: { mode: 'host' }, osPorts: nodeOsPorts,
       storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
       profile: 'local-daemon-v1', featureOptions: shutdownOption,
       toolRegistrations: [
         { descriptor: { id: 'fruit.open', description: 'Open the orchard directory.' },
           handler: async () => null, policy: { authorize: () => 'allow' } },
-        { descriptor: { id: 'orchard.open', description: 'Open the directory.', inputSchema: { type: 'object', additionalProperties: false } },
+        { descriptor: { id: 'orchard.open', description: 'Open the directory.', inputSchema },
           handler: async () => null, policy: { authorize: () => 'allow' } },
       ],
     });
     const [first, second] = searchToolCatalog({ db: kernel.base.sqlite!.connection, query });
     expect([first?.id, second?.id]).toEqual(['orchard.open', 'fruit.open']);
+    expect(first?.inputSignature).toBe('path: string');
     const response = await fetch(`${url}/api/tools/search?q=${query}&limit=1`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ hits: [first] });

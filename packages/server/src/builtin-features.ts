@@ -247,8 +247,9 @@ function createLocalToolCatalog({ context, searchEngine }: {
   const catalog: ToolCatalogQuery = {
     search: ({ query }, { limit = 10 } = {}) => engine.search(query, { limit }).flatMap(({ id, score }) => {
       // The engine supplies rank. The seeded snapshot supplies visibility and the published fields.
-      const entry = entries.get(id);
-      if (entry === undefined) return [];
+      // With FTS5, generate the preview from the persisted schema just as the direct SQLite query does.
+      const entry = readEntry(id);
+      if (entry === null) return [];
       const { description, source, inputSchema } = entry;
       return [{ id, description, source, score, inputSignature: discoveryInputSignature({ inputSchema }) }];
     }),
@@ -259,7 +260,7 @@ function createLocalToolCatalog({ context, searchEngine }: {
     index: () => {
       const snapshot = catalogEntries(context);
       engine.index(snapshot);
-      entries = new Map(snapshot.map(entry => [entry.id, entry]));
+      if (searchEngine !== undefined) entries = new Map(snapshot.map(entry => [entry.id, entry]));
     },
   };
 }
