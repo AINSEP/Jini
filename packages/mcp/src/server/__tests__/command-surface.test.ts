@@ -140,3 +140,14 @@ it.each([undefined, 'It needs an open app.'])('blocks a registered command withh
   expect(await surface.call({ name: 'execute_delegated_tool', input: { toolId: command.id, input: command.inputExample } })).toEqual(refusal);
   expect(adapter.dispatch).not.toHaveBeenCalled();
 });
+
+it('keeps absent and vetoed ids indistinguishable when the host controls admission', async () => {
+  const adapter = host();
+  const surface = mcp.createCommandSurface({ ...adapter, admit: () => false });
+  const opaque = { isError: true, content: [{ type: 'text', text: 'This command is unavailable for this caller.' }] };
+  for (const id of [command.id, 'absent']) {
+    expect(await surface.call({ name: 'describe_tool', input: { id } })).toEqual(opaque);
+    expect(await surface.call({ name: 'execute_delegated_tool', input: { toolId: id, input: {} } })).toEqual(opaque);
+  }
+  expect(adapter.dispatch).not.toHaveBeenCalled();
+});

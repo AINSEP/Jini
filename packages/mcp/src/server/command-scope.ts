@@ -42,7 +42,9 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
     // a tool is absent from the turn, and never return its schema or dispatch it.
     if (snapshot.byId.has(id)) return null;
     const row = await host.catalog?.describe({ id });
-    throw missingToolInputError({ id, known: row?.id === id, reason: row?.unavailableReason });
+    // Without a caller-visible match, a distinct response would let a caller probe for vetoed ids.
+    if (admit && row?.id !== id) return null;
+    throw missingToolInputError({ id, known: row?.id === id, reason: row?.id === id ? row.unavailableReason : undefined });
   }
   async function describe({ id }: { id: string }): Promise<ToolDescriptor | null> {
     const entry = await allowed(id);
