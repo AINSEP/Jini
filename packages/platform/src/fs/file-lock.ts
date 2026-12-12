@@ -209,6 +209,12 @@ function orphanCandidatePid({ name, lockPath }: { name: string; lockPath: string
   const pid = Number(/^(\d+)\./.exec(name.slice(prefix.length))?.[1]);
   return validPid(pid) ? pid : undefined;
 }
+function* holderCandidates(names: string[], ctx: LockContext<unknown>): Iterable<string> {
+  const { lockPath } = ctx, own = path.basename(holderFilePath(ctx));
+  for (const name of names) {
+    if (name !== own && orphanCandidatePid({ name, lockPath }) !== undefined) yield path.join(path.dirname(lockPath), name);
+  }
+}
 /** Previously: A temp holder is an orphan once its writer is dead or it has outlived the stale threshold.
  * A filename has no host or boot identity, so a local PID probe cannot establish death.
  * Publication normally takes milliseconds. Allow a full minute regardless of lock staleMs. */
@@ -263,16 +269,15 @@ function tryCreateSync(ctx: LockContext<FileLockSyncFilesystem>): FileIdentity |
 }
 /** Removes temp holders a crashed attempt left beside the lock; never this attempt's own file. */
 function sweepOrphanHoldersSync(ctx: LockContext<FileLockSyncFilesystem>): void {
-  const { lockPath, filesystem, s } = ctx, own = path.basename(holderFilePath(ctx));
-  try {
-    for (const name of filesystem.readdirSync(path.dirname(lockPath))) {
-      const pid = name === own ? undefined : orphanCandidatePid({ name, lockPath });
-      const file = path.join(path.dirname(lockPath), name);
-      try {
-        if (pid !== undefined && holderOrphaned(filesystem.statSync(file).mtimeMs, s)) filesystem.rmSync(file, { force: true });
-      } catch (error) { rethrowUnlessMissing(error); }
-    }
-  } catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ }
+  const { lockPath, filesystem, s } = ctx;
+  let names: string[];
+  try { names = filesystem.readdirSync(path.dirname(lockPath)); }
+  catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ return; }
+  for (const file of holderCandidates(names, ctx)) {
+    try {
+      if (holderOrphaned(filesystem.statSync(file).mtimeMs, s)) filesystem.rmSync(file, { force: true });
+    } catch (error) { if (errorCodeOf({ error }) !== "ENOENT") return; }
+  }
 }
 function removeIfStaleSync(observed: LockSnapshot, { lockPath, filesystem, s, options }: LockContext<FileLockSyncFilesystem>): void {
   const current = inspectSync(lockPath, filesystem);
@@ -352,16 +357,15 @@ async function tryCreateAsync(ctx: LockContext<FileLockAsyncFilesystem>): Promis
 }
 /** Removes temp holders a crashed attempt left beside the lock; never this attempt's own file. */
 async function sweepOrphanHoldersAsync(ctx: LockContext<FileLockAsyncFilesystem>): Promise<void> {
-  const { lockPath, filesystem, s } = ctx, own = path.basename(holderFilePath(ctx)), directory = path.dirname(lockPath);
-  try {
-    for (const name of await filesystem.readdir(directory)) {
-      const pid = name === own ? undefined : orphanCandidatePid({ name, lockPath });
-      const file = path.join(directory, name);
-      try {
-        if (pid !== undefined && holderOrphaned((await filesystem.stat(file)).mtimeMs, s)) await filesystem.rm(file, { force: true });
-      } catch (error) { rethrowUnlessMissing(error); }
-    }
-  } catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ }
+  const { lockPath, filesystem, s } = ctx;
+  let names: string[];
+  try { names = await filesystem.readdir(path.dirname(lockPath)); }
+  catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ return; }
+  for (const file of holderCandidates(names, ctx)) {
+    try {
+      if (holderOrphaned((await filesystem.stat(file)).mtimeMs, s)) await filesystem.rm(file, { force: true });
+    } catch (error) { if (errorCodeOf({ error }) !== "ENOENT") return; }
+  }
 }
 async function removeIfStaleAsync(observed: LockSnapshot, { lockPath, filesystem, s, options }: LockContext<FileLockAsyncFilesystem>): Promise<void> {
   const current = await inspectAsync(lockPath, filesystem);
