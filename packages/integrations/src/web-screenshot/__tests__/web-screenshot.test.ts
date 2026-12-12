@@ -300,3 +300,25 @@ test("a queue timer that cannot be scheduled fails the call without capturing", 
   await expect(service.screenshot({ input: readWebScreenshotInput({ input: { url: "https://example.com" } }) })).rejects.toBe(failure);
   expect(calls()).toBe(0);
 });
+
+test("a rejected site path and the next successful capture each close their own server exactly once", async () => {
+  const origin = "http://127.0.0.1:4555";
+  const { service, requests } = harness({ capture: async () => shot({ finalUrl: origin + "/about" }) });
+  const closed: number[] = [];
+  let opened = 0;
+  const openOwnSite: OpenOwnSite = async () => {
+    const id = ++opened;
+    return { origin, close: async () => { closed.push(id); } };
+  };
+  const input = readWebScreenshotInput({ input: { sitePath: "/about" } });
+  // A caller can supply a typed target directly. Exercise URL resolution after open, past input parsing.
+  await expect(service.screenshot({ input: { ...input, target: { kind: "site", path: "//other.example/about" } }, openOwnSite }))
+    .rejects.toThrow("sitePath must stay on this site.");
+  expect(closed).toEqual([1]);
+  expect(requests).toHaveLength(0);
+  const result = await service.screenshot({ input, openOwnSite });
+  expect(result.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("/about") });
+  expect(requests).toHaveLength(1);
+  expect(opened).toBe(2);
+  expect(closed).toEqual([1, 2]);
+});
