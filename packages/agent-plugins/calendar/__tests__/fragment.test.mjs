@@ -171,3 +171,23 @@ test('list groups events by local day in the selected civil month', () => {
   assert.equal(root.querySelectorAll('ul.jini-calendar__list > li').length, 1);
   assert.equal(root.querySelectorAll('li[data-day="2026-03-08"] .jini-calendar__event').length, 2);
 });
+
+test('host event background overrides normal and selected calendar rules', async t => {
+  const css = await read('ui/calendar.css');
+  const host = '.jini-calendar .jini-calendar__event { background: red }';
+  const { window } = new JSDOM('<div class="jini-calendar"><button class="jini-calendar__event"></button></div>');
+  t.after(() => window.close());
+  // This DOM implementation cannot parse container queries or rank specificity across stylesheets.
+  const base = css.split('@container')[0];
+  const style = window.document.createElement('style');
+  style.textContent = base + host;
+  window.document.head.append(style);
+  const button = window.document.querySelector('button');
+  for (const selected of ['true', 'false']) {
+    button.setAttribute('aria-pressed', selected);
+    assert.equal(window.getComputedStyle(button).backgroundColor, 'rgb(255, 0, 0)');
+  }
+  const rules = [...style.sheet.cssRules].slice(0, -1);
+  assert.ok(rules.some(rule => rule.selectorText.includes('__event')));
+  for (const rule of rules) assert.match(rule.selectorText, /^:where\(/);
+});
