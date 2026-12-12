@@ -308,3 +308,9 @@ describe('describeToolTool', () => {
     expect(Object.keys(published[0] as object)).toEqual(['id', 'description', 'readOnly', 'inputSchema']);
   });
 });
+
+it('distinguishes a missing bound catalog id from an explicit caller refusal', async () => {
+  const [, describe] = createToolCatalogTools({ search: () => [], describe: () => null }, { executeInstruction: () => 'run' });
+  await expect(describe.handler({ args: { id: 'missing' }, ctx }))
+    .rejects.toThrow('UNKNOWN_TOOL: There is no tool named "missing". Find tools with search_tools.');
+});

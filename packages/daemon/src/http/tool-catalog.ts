@@ -22,7 +22,7 @@ import type { AgentToolSideEffect, ToolDescriptor, ToolMetadata } from '@jini-ai
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { compactCommandDescription, EMPTY_COMMAND_INPUT_SCHEMA } from '@jini-ai/core/tool-command-validation';
 import { inspectCommand, reportIgnoredCommandExample } from '../tool-command-validation.js';
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError, type ApiError } from '@jini-ai/protocol';
 import { defineJsonRoute, err, ok, type JsonRoutePorts, type Result } from '@jini-ai/core/contracts/server';
 import { parseCatalogBatchInput, parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
 import type { DaemonRouteHost } from './route-host.js';
@@ -78,6 +78,8 @@ type ToolCatalogDescribeEntry = ToolCatalogEntry & {
 
 /** Structurally identical to `@jini-ai/registry/tool-catalog/sqlite`'s `searchToolCatalog`/`getToolCatalogEntry` — defined locally so this package incurs no `better-sqlite3` dependency. */
 export interface ToolCatalogQuery {
+  /** An authenticated run can diagnose an exact miss from its captured snapshot. Never consult another principal's catalog. */
+  readonly missingTool?: (required: { id: string }) => ApiError;
   readonly search: ({ query }: { readonly query: string }, optionalArgs?: { readonly limit?: number | undefined }) => readonly ToolCatalogSearchHit[];
   readonly describe: ({ id }: { readonly id: string }, optional?: ToolCatalogDescribeOptions) => ToolCatalogDescribeEntry | null;
 }
@@ -139,6 +141,7 @@ export const toolCatalogSearchRoute = defineJsonRoute<
  * `GET /api/tools/:id` — full descriptor (schema included), paid for only once a candidate survives
  * search.
  *
+ * Run views distinguish TOOL_OUT_OF_SCOPE from UNKNOWN_TOOL. For standalone resource catalogs:
  * An unknown tool id is **404 `NOT_FOUND`**, not 400. A well-formed request naming a catalog entry
  * that does not exist is a missing resource, not a malformed request — and the three sibling route
  * families in this package that have the same "the referenced thing isn't there" case
@@ -155,7 +158,7 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
   handle: ({ input, context }, { reporter } = {}) => {
     if (!context) return missingCatalogView();
     const entry = context.describe({ id: input.id });
-    if (!entry) return missingEntry({ id: input.id });
+    if (!entry) return missingEntry({ id: input.id, context });
     const descriptor = describedEntry({ entry, reporter });
     // Like batch describe, publish the registry's validated example, including {} for no arguments.
     if (entry.registeredDescriptor !== undefined) return ok({ value: descriptor });
@@ -165,8 +168,8 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
   },
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 
-function missingEntry({ id }: { id: string }, _optional: Record<string, never> = {}): Result<never> {
-  return err({ error: createApiError({ code: 'NOT_FOUND', message: `no catalog entry for tool id "${id}"` }) });
+function missingEntry({ id, context }: { id: string; context: ToolCatalogQuery }, _optional: Record<string, never> = {}): Result<never> {
+  return err({ error: context.missingTool?.({ id }) ?? createApiError({ code: 'NOT_FOUND', message: `no catalog entry for tool id "${id}"` }) });
 }
 
 function inspectDescribedCommand<D extends ToolCatalogEntry | ToolDescriptor>(descriptor: D, reporter: Pick<ErrorReporter, 'record'> | undefined) {
@@ -204,7 +207,7 @@ function describeBatch({ input, context, reporter }: {
   const descriptors: ToolCatalogEntry[] = [];
   for (const id of input.ids) {
     const entry = context.describe({ id });
-    if (!entry) return missingEntry({ id });
+    if (!entry) return missingEntry({ id, context });
     descriptors.push(describedEntry({ entry, reporter }));
   }
   return ok({ value: { descriptors } });

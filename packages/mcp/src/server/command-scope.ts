@@ -2,6 +2,7 @@ import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { ToolDescriptor } from '@jini-ai/core';
 import type { ToolCatalogBinding, ToolCatalogDescriptor } from './command-surface-types.js';
 import type { CommandAdmission, CommandSurfaceHost } from './command-surface-types.js';
+import { missingToolInputError } from './tools/tool-catalog-tools.js';
 import type { PreparedSnapshot } from './command-surface-snapshot.js';
 
 type Hits = NonNullable<Awaited<ReturnType<ToolCatalogBinding['search']>>>;
@@ -36,13 +37,22 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
     permissions.set(id, check);
     return await check ? entry : undefined;
   }
+  async function missing(id: string): Promise<null> {
+    // Explicit admission denials stay opaque. Only consult this caller's own catalog when
+    // a tool is absent from the turn, and never return its schema or dispatch it.
+    if (snapshot.byId.has(id)) return null;
+    const row = await host.catalog?.describe({ id });
+    throw missingToolInputError({ id, known: row?.id === id, reason: row?.unavailableReason });
+  }
   async function describe({ id }: { id: string }): Promise<ToolDescriptor | null> {
     const entry = await allowed(id);
-    if (!entry) return null;
+    if (!entry) return missing(id);
     const descriptor = publicDescriptor(entry.availability.descriptor, { checkedExample: true });
     if (!legacy || !host.catalog) return descriptor;
     const bound = await host.catalog.describe({ id });
-    if (bound?.id !== id) return null;
+    if (bound?.id !== id || bound.unavailableReason !== undefined) {
+      throw missingToolInputError({ id, known: true, reason: bound?.id === id ? bound.unavailableReason : undefined });
+    }
     // Ranking adapters do not author the command contract. In particular, absence of a checked
     // example must not expose a conflicting or unvalidated catalog example.
     return { ...publicDescriptor(bound), ...descriptor, ...(bound.readOnly === false ? { readOnly: false } : {}) };

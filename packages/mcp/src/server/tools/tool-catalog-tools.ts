@@ -15,7 +15,7 @@
  */
 import { getDaemonJson, postDaemonJson, safeDiagnostic } from '../daemon-client.js';
 import { isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
-import { discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
+import { discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallText, toolLookupFailure } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { META_TOOLS } from '../command-meta.js';
 import type { SurfaceCommand, ToolCatalogBinding, ToolCatalogDescriptor, ToolCatalogHit, ToolCatalogSearchResponse, UnavailableTool } from '../command-surface-types.js';
@@ -346,6 +346,12 @@ function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSch
   };
 }
 
+/** Preserve both the diagnostic code and message on MCP's text error channel. */
+export function missingToolInputError({ id, known, reason }: { id: string; known: boolean; reason?: string | undefined }) {
+  const failure = toolLookupFailure({ toolId: id, known }, { reason });
+  return new ToolInputError({ message: `${failure.code}: ${failure.message}` });
+}
+
 function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; options: ToolCatalogOptions }): McpToolDef {
   return {
     ...daemonDescribeTool,
@@ -353,7 +359,10 @@ function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; 
     async handler({ args, ctx }) {
       const id = requireString({ value: args.id, name: 'id' });
       const data = await bindingFor(ctx).describe({ id });
-      if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' is unavailable for this caller` });
+      if (data?.id !== id) {
+        if (options.unavailableReason !== undefined) throw new ToolInputError({ message: options.unavailableReason });
+        throw missingToolInputError({ id, known: false });
+      }
       if (data.unavailableReason !== undefined) return unavailableCommandDescription({ id, reason: data.unavailableReason, ctx });
       if (data.inputSchema == null) return { ...describeFields(data, false), callAs: 'none' };
       const { sideEffects, ...descriptor } = data;

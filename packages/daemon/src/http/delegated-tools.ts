@@ -36,6 +36,7 @@ import { randomUUID } from 'node:crypto';
 import { createApiError, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
 import { batchOutcomeFor, ToolInputError, type Principal, type ToolRegistry } from '@jini-ai/core';
 import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult, type ToolExecutor } from '../index.js';
+import type { ToolCatalogQuery } from './tool-catalog.js';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import {
@@ -142,6 +143,8 @@ export interface DelegatedToolsHttpDeps {
    * waived. Unconstrained calls behave identically with or without it.
    */
   readonly toolRegistry?: Pick<ToolRegistry, 'list'>;
+  /** Same run snapshot as discovery. A miss must never authorize an invocation. */
+  readonly missingTool?: ToolCatalogQuery['missingTool'];
   /**
    * Host opt-in: names the groups of tools the host's ids belong to (an id that is a prefix of many tools, not
    * a tool). When the request names an id the registry does not hold and this port knows it as a group, the
@@ -196,6 +199,7 @@ function checkReadOnlyConstraint(
 }
 
 /**
+ * After checking for a known tool omitted from this run:
  * The one answer to a tool id the route's registry does not hold, on both gateways: `404 UNKNOWN_TOOL`
  * with the closest names, never a denial. Reads descriptors only. A route mounted without a
  * `toolRegistry` has nothing to decide with: the unconstrained gateway leaves the decision to the
@@ -210,6 +214,8 @@ function checkToolTarget(
   const registry = { list: () => hostRegistry.list({}).filter(tool => tool.metadata?.callerScope !== 'host-only') };
   const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry }, deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies });
   if (target.kind === 'tool') return null;
+  const diagnosis = deps.missingTool?.({ id: input.toolId });
+  if (diagnosis?.code === 'TOOL_OUT_OF_SCOPE') return diagnosis;
   const details = unknownToolDetails({ target });
   return createApiError({ code: 'UNKNOWN_TOOL', message: unknownToolMessage({ target }) }, details === undefined ? {} : { details });
 }
@@ -548,7 +554,7 @@ function authenticateDelegatedRun(
  */
 export function delegatedToolRoutes(
   { deps, host }: { readonly deps: Omit<DelegatedToolsHttpDeps, 'reportInternalError'>; readonly host: DaemonRouteHost },
-  { runScopedCallers, toolsForRun }: { readonly runScopedCallers?: RunScopedCallerResolver; readonly toolsForRun?: (required: { runId: string }) => { registry: Pick<ToolRegistry, 'list'>; executor: ToolExecutor } } = {},
+  { runScopedCallers, toolsForRun }: { readonly runScopedCallers?: RunScopedCallerResolver; readonly toolsForRun?: (required: { runId: string }) => { registry: Pick<ToolRegistry, 'list'>; executor: ToolExecutor; catalog?: ToolCatalogQuery } } = {},
 ): DaemonRoute[] {
   const spec: typeof delegatedToolExecuteRoute = runScopedCallers === undefined ? delegatedToolExecuteRoute : {
     ...delegatedToolExecuteRoute,
@@ -561,7 +567,7 @@ export function delegatedToolRoutes(
     handle: (args, options) => {
       const tools = toolsForRun({ runId: args.input.runId });
       // The reporter wrapper inherits the other host ports; a spread would silently discard them.
-      return spec.handle({ ...args, deps: Object.assign(Object.create(args.deps) as DelegatedToolsHttpDeps, { toolRegistry: tools.registry, toolExecutor: tools.executor }) }, options);
+      return spec.handle({ ...args, deps: Object.assign(Object.create(args.deps) as DelegatedToolsHttpDeps, { toolRegistry: tools.registry, toolExecutor: tools.executor, missingTool: tools.catalog?.missingTool }) }, options);
     },
   };
   return [gatedJsonRoute({ spec: scopedSpec, deps: withHostReporter({ deps, host }), host })];

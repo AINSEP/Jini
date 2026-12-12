@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
-import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
+import { discoveryInputSignature, toolLookupFailure } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
 import { inspectCommand } from '../tool-command-validation.js';
 import type { Pad } from './ports.js';
@@ -107,20 +107,33 @@ function appendDescriptorMatches(
   }
 }
 
-/** Pin concrete entries to the run's descriptors; an adapter catalog cannot reveal another site's ids. */
-export function createRunToolCatalog(
-  { registry, catalog }: { registry: Pick<ToolRegistry, 'list'>; catalog: ToolCatalogQuery },
-  { authoritative = false }: { authoritative?: boolean } = {},
-): RunToolCatalog {
+/** Capture only caller-safe metadata about omissions, separately from discoverable entries. */
+function captureRunEntries({ registry, catalog, authoritative }: {
+  registry: Pick<ToolRegistry, 'list'>; catalog: ToolCatalogQuery; authoritative: boolean;
+}) {
   const entries = new Map<string, CapturedEntry>();
+  const omitted = new Map<string, string | undefined>();
   const tools = registry.list({});
   const registeredIds = new Set(tools.map(tool => tool.id));
   for (const tool of tools.filter(tool => tool.metadata?.callerScope !== 'host-only')) {
     const original = catalog.describe({ id: tool.id });
     // Scoped omissions are policy decisions. Never synthesize a hidden local or remote tool.
-    if (authoritative && !original) continue;
+    // Keep only the diagnosis for an exact lookup, never the schema, description or a search hit.
+    if (authoritative && (!original || original.unavailableReason !== undefined)) {
+      if (tool.metadata?.callerScope !== 'authenticated-frontend') omitted.set(tool.id, original?.unavailableReason ?? tool.unavailableReason);
+      continue;
+    }
     entries.set(tool.id, captureEntry({ tool, original, authoritative }));
   }
+  return { entries, omitted, registeredIds };
+}
+
+/** Pin concrete entries to the run's descriptors; an adapter catalog cannot reveal another site's ids. */
+export function createRunToolCatalog(
+  { registry, catalog }: { registry: Pick<ToolRegistry, 'list'>; catalog: ToolCatalogQuery },
+  { authoritative = false }: { authoritative?: boolean } = {},
+): RunToolCatalog {
+  const { entries, omitted, registeredIds } = captureRunEntries({ registry, catalog, authoritative });
   const visibleToolIds = new Set(entries.keys());
   const guidance = ({ id }: { id: string }): ToolCatalogEntry | null => {
     if (registeredIds.has(id)) return null;
@@ -130,6 +143,7 @@ export function createRunToolCatalog(
     return entry;
   };
   return {
+    missingTool: ({ id }) => toolLookupFailure({ toolId: id, known: omitted.has(id) }, { reason: omitted.get(id) }),
     has: ({ id }) => entries.has(id),
     commandFor: ({ id }) => entries.get(id)?.command,
     describe: ({ id }) => entries.get(id)?.entry ?? guidance({ id }),

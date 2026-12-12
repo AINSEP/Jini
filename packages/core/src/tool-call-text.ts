@@ -31,6 +31,24 @@ export function unknownToolSentence(
 }
 
 /**
+ * Describe a lookup miss without publishing a hidden schema. Only a caller-safe catalog
+ * or the current run's captured descriptors can establish that an id exists.
+ * @param required - Requested id and whether it exists outside this turn's tool set.
+ * @param optional - Caller-safe availability reason supplied by the catalog.
+ * @returns The same refusal for discovery and execution.
+ * @complexity O(n) in the id and reason length. No effects.
+ */
+export function toolLookupFailure(
+  { toolId, known }: { toolId: string; known: boolean },
+  { reason }: { reason?: string | undefined } = {},
+) {
+  if (!known) return { code: 'UNKNOWN_TOOL', message: unknownToolSentence({ toolId, candidates: [] }) };
+  const detail = reason?.trim();
+  const message = `Tool "${toolId}" exists but is not available in this chat.`;
+  return { code: 'TOOL_OUT_OF_SCOPE', message: detail ? `${message} ${detail}` : message };
+}
+
+/**
  * The sentence for an id that names a group of tools, not one tool. The caller lists only members its own
  * registry holds; this function only words them. Like {@link unknownToolSentence} it never says the call was
  * denied: nothing was refused and nothing ran.

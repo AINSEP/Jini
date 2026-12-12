@@ -140,15 +140,16 @@ it('cannot publish a view when asynchronous catalog preparation completes after 
   expect(f.views.get({ runId: 'a' })).toBeUndefined();
 });
 
-async function bridgeFixture() {
+async function bridgeFixture(unavailableReason?: string) {
   const f = fixture();
   const server = createInMemoryServer();
   f.required.app = { prepare: async () => ({ routeHost: fakeDaemonRouteHost(),
     mount: ({ routes }) => routes.forEach(route => server.server.route(route)), listen: f.app.listen }) };
   const catalogFor = vi.fn<NonNullable<typeof f.required.tools.catalogFor>>(({ scope, registry }) => ({
     search: () => scope?.name === 'b' ? [{ id: 'scope_probe', description: 'Report scope', source: 'scoped', score: 1 }] : [],
-    describe: ({ id }) => scope?.name === 'b' && id === 'scope_probe'
-      ? { ...registry.list({}).find(tool => tool.id === id)!, id, description: 'Report scope', source: 'scoped' } : null,
+    describe: ({ id }) => (scope?.name === 'b' || unavailableReason !== undefined) && id === 'scope_probe'
+      ? { ...registry.list({}).find(tool => tool.id === id)!, id, description: 'Report scope', source: 'scoped',
+        ...(unavailableReason ? { unavailableReason } : {}) } : null,
   }));
   f.required.tools.catalogFor = catalogFor;
   const make = stubExecutor();
@@ -207,5 +208,32 @@ it('revokes scoped search and describe after the owning run ends', async () => {
       expect(response.status).toBe(401);
     }
     expect(f.catalogFor).toHaveBeenCalledTimes(2);
+  } finally { await f.close(); }
+});
+
+it.each([
+  { id: 'scope_probe', reason: 'It needs an open app.', code: 'TOOL_OUT_OF_SCOPE',
+    message: 'Tool "scope_probe" exists but is not available in this chat. It needs an open app.' },
+  { id: 'scope_probe', reason: undefined, code: 'TOOL_OUT_OF_SCOPE',
+    message: 'Tool "scope_probe" exists but is not available in this chat.' },
+  { id: 'missing', reason: undefined, code: 'UNKNOWN_TOOL',
+    message: 'There is no tool named "missing". Find tools with search_tools.' },
+])('diagnoses $id ($reason) consistently through the authenticated bridge', async ({ id, reason, code, message }) => {
+  const f = await bridgeFixture(reason);
+  try {
+    const runId = f.a.runId;
+    const headers = { ...await f.headers(runId), 'content-type': 'application/json' };
+    const requests = [
+      new Request(`http://host/api/tools/${id}`, { headers }),
+      new Request('http://host/api/tools/describe-batch', { method: 'POST', headers, body: JSON.stringify({ ids: [id] }) }),
+      ...[false, true].map(requireReadOnly => new Request('http://host/api/delegated-tool-calls', {
+        method: 'POST', headers, body: JSON.stringify({ runId, toolUseId: 'probe', toolId: id, input: {}, requireReadOnly }),
+      })),
+    ];
+    for (const request of requests) {
+      const response = await f.fetch(request);
+      expect([response.status, await response.json()]).toEqual([404, { error: { code, message } }]);
+    }
+    expect(f.handler).not.toHaveBeenCalled();
   } finally { await f.close(); }
 });

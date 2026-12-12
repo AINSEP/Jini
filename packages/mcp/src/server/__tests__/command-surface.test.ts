@@ -111,3 +111,32 @@ it('keeps the same failed batch evidence and typed image in MCP and API-key call
   expect(await surface.call(request)).toEqual(expected);
   expect(await surface.executeTool(request)).toEqual(expected);
 });
+
+it.each([
+  ['records.read', 'TOOL_OUT_OF_SCOPE: Tool "records.read" exists but is not available in this chat. It needs an open app.'],
+  ['records.list', 'TOOL_OUT_OF_SCOPE: Tool "records.list" exists but is not available in this chat.'],
+  ['missing', 'UNKNOWN_TOOL: There is no tool named "missing". Find tools with search_tools.'],
+])('gives describe and execution the same diagnosis for %s without revealing its schema', async (id, text) => {
+  const adapter = host();
+  const catalog = { ...adapter.catalog, describe: ({ id }: { id: string }) => id === 'missing' ? null : {
+    ...command, id, ...(id === 'records.read' ? { unavailableReason: 'It needs an open app.' } : {}),
+  } };
+  const surface = mcp.createCommandSurface({ ...adapter, catalog });
+  const refusal = { isError: true, content: [{ type: 'text', text }] };
+  expect(await surface.call({ name: 'describe_tool', input: { id } })).toEqual(refusal);
+  for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
+    expect(await surface.call({ name, input: { toolId: id, input: {} } })).toEqual(refusal);
+  }
+  expect(adapter.dispatch).not.toHaveBeenCalled();
+});
+
+it.each([undefined, 'It needs an open app.'])('blocks a registered command withheld by the scoped index (%s)', async reason => {
+  const adapter = host();
+  const catalog = { ...adapter.catalog, describe: () => reason ? { ...command, unavailableReason: reason } : null };
+  const surface = mcp.createCommandSurface({ ...adapter, catalog });
+  const message = 'TOOL_OUT_OF_SCOPE: Tool "records.open" exists but is not available in this chat.';
+  const refusal = { isError: true, content: [{ type: 'text', text: reason ? message + ' ' + reason : message }] };
+  expect(await surface.call({ name: 'describe_tool', input: { id: command.id } })).toEqual(refusal);
+  expect(await surface.call({ name: 'execute_delegated_tool', input: { toolId: command.id, input: command.inputExample } })).toEqual(refusal);
+  expect(adapter.dispatch).not.toHaveBeenCalled();
+});
