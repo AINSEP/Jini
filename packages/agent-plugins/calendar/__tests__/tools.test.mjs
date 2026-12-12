@@ -168,6 +168,11 @@ test('one occurrence can be edited, moved, cancelled and restored without changi
     assert.equal(new Validator(schema, '2020-12').validate(input).valid, true);
   }
   const moved = await call('update_event', edit);
+  const [exception] = (await context.store.get({ id: event.id })).exceptions;
+  assert.equal(exception.title, 'Only today');
+  assert.equal(exception.location, 'Hall');
+  assert.equal(Object.hasOwn(exception, 'timeZone'), false);
+  assert.equal(Object.hasOwn(exception, 'notes'), false);
   assert.equal(moved.event.start, '2026-03-08T18:00:00.000Z');
   assert.equal(moved.event.end, '2026-03-08T19:00:00.000Z');
   assert.equal((await call('list_events')).events[0].title, 'Only today');
@@ -222,4 +227,21 @@ test('all-day tool writes omit the workspace zone even when a timed event change
   const changed = await call('update_event', { eventId: event.id, etag: event.etag, ...day });
   assert.equal(Object.hasOwn(changed.event, 'timeZone'), false);
   assert.equal(Object.hasOwn(await context.store.get({ id: event.id }), 'timeZone'), false);
+});
+
+test('updates look up a zone only for unzoned wall times, including end-only edits', async () => {
+  const reads = [];
+  const store = {
+    get({ id }) { reads.push(id); return { timeZone: 'Asia/Tokyo' }; },
+    update({ event }) { return event; },
+  };
+  const call = bind({ store, timeZone: zone });
+  const ref = { eventId: 'workshop', etag: '42' };
+  const end = '2026-03-08T10:00';
+  for (const patch of [{ end, timeZone: 'UTC' }, { end: end + 'Z' }, { title: 'Later' }]) {
+    assert.deepEqual(await call('update_event', { ...ref, ...patch }), { event: patch });
+  }
+  assert.deepEqual(reads, []);
+  assert.deepEqual(await call('update_event', { ...ref, end }), { event: { end, timeZone: 'Asia/Tokyo' } });
+  assert.deepEqual(reads, [ref.eventId]);
 });

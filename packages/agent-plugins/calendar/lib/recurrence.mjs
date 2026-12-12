@@ -14,6 +14,13 @@ function dateOnly(ms) {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+function occurrenceFields(event, change) {
+  const { kind, originalStart, ...overrides } = change ?? {};
+  const fields = { ...event, ...overrides, allDay: change?.allDay ?? event.allDay };
+  if (fields.allDay) delete fields.timeZone;
+  return fields;
+}
+
 function series(event) {
   check(!Object.hasOwn(event, 'rrule'), 'UNSUPPORTED_RECURRENCE');
   if (!event.recurrence) return;
@@ -31,14 +38,11 @@ function series(event) {
   function occurrence(key) {
     const change = changes.get(key);
     if (change?.kind === 'cancelled') return;
-    const { kind, originalStart, ...overrides } = change ?? {};
-    const fields = { ...event, ...overrides };
-    if (change?.allDay ?? event.allDay) delete fields.timeZone;
+    const fields = occurrenceFields(event, change);
     return {
       ...fields, originalStart: format(key),
       start: change?.start ?? format(key),
       end: change?.end ?? format(key + duration),
-      allDay: change?.allDay ?? event.allDay,
     };
   }
   function lookup(key) {
