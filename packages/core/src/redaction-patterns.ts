@@ -156,9 +156,6 @@ export interface SecretRedactionOptions {
 const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|client[-_]?secret|signing[-_]?secret|webhook[-_]?secret|password|passwd|pwd|secret|cookie';
 // Keep historical URL categories and the bounded sanitizer's vocabulary stable.
 const SERIALIZED_SECRET_LABELS = `${SECRET_LABELS}|x[-_](?:goog[-_])?api[-_]?key|api key|token|set[-_]cookie|private[-_]?key`;
-// Hosts prefix credential names with service identifiers. Match complete segments so ordinary
-// settings such as MONKEY_MODE cannot turn common output words into exact secrets.
-export const SECRET_ENV_NAME_RE = new RegExp(`(?:^|[_-])(?:${SERIALIZED_SECRET_LABELS}|key|credentials?|auth)(?:[_-]|$)`, 'i');
 export const EMPTY_QUOTED_ASSIGNMENT_RE = new RegExp(`\\b(?:${SERIALIZED_SECRET_LABELS})\\s*[:=]\\s*$`, 'i');
 export const LABELED_SECRET_RE = new RegExp(`\\b(${SECRET_LABELS})\\b\\s*[:=]\\s*\\S+`, 'gi');
 const MIN_OPAQUE_TOKEN_LENGTH = 20;

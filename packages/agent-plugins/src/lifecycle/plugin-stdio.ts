@@ -1,4 +1,4 @@
-import { redactSecrets, SECRET_ENV_NAME_RE } from '@jini-ai/core';
+import { redactSecrets } from '@jini-ai/core';
 import type { PluginCallScope, PluginCredentialGrant, PluginStdioPorts, PluginStdioRequest, PluginStdioRevision } from './plugin-stdio-ports.js';
 export type * from './plugin-stdio-ports.js';
 type GrantRecord = { scope: PluginCallScope; credentialRef: string };
@@ -15,12 +15,18 @@ async function requireRevision(required: { ports: PluginStdioPorts; scope: Plugi
   if (!revision || revision.pluginId !== required.scope.pluginId || revision.archiveDigest !== required.scope.archiveDigest) throw new Error('Revision refused');
   return revision;
 }
+// Hosts prefix credential names with service identifiers, so guessing from name segments
+// can miss vault values. Only these known settings may remain readable.
+const READABLE_SETTINGS = new Set(['NODE_ENV', 'PREFIX', 'LANG', 'FEATURE_FLAG']);
+
 /** Scrub decoded strings and keys so escaped credentials cannot bypass exact matching. */
 function scrubResult(required: { value: unknown; env: Readonly<Record<string, string>> }, _optional = {}): unknown {
   if (required.value === undefined) return undefined;
   // A grant can mix credentials with settings like NODE_ENV. Treating every setting as a
   // substring secret erases ordinary words and paths from otherwise useful tool output.
-  const exactSecrets = Object.entries(required.env).filter(([name]) => SECRET_ENV_NAME_RE.test(name)).map(([, value]) => value);
+  const exactSecrets = Object.entries(required.env)
+    .filter(([name, value]) => value.length > 0 && !READABLE_SETTINGS.has(name))
+    .map(([, value]) => value);
   return JSON.parse(JSON.stringify(required.value).replace(/"(?:[^"\\]|\\.)*"/g, literal => JSON.stringify(
     redactSecrets({ input: JSON.parse(literal) as string }, { exactSecrets, policy: 'exact-only' }),
   )));
