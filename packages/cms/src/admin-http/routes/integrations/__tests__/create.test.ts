@@ -1,4 +1,5 @@
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { integrationsCreateRoute, type WebhookSubscriptionCreateFn } from "../create.js";
 import { fakeSubscription, fakeSubscriptionDto, FakeNotFoundError, FakeValidationError, isValidationError, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
@@ -67,9 +68,14 @@ describe("integrationsCreateRoute", () => {
   it("maps the host's validation failure to a code-less 400 carrying its own message", async () => {
     const { authorize } = recordingAuthorize();
     const createSubscription: WebhookSubscriptionCreateFn = async () => { throw new FakeValidationError("label is required"); };
-    expect(await refusalOf(() => integrationsCreateRoute.handle({ input: BODY, deps: makeDeps(createSubscription), context: PRINCIPAL, authorize }))).toEqual({
-      status: 400, body: { error: "Check the webhook label and destination before saving. (error ERR-0000-0000-0000-0000)" },
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const refusal = await refusalOf(() => integrationsCreateRoute.handle({ input: BODY, deps: makeDeps(createSubscription), context: PRINCIPAL, authorize }, { reporter }));
+    expect(refusal).toEqual({
+      status: 400, body: { error: "label is required" },
     });
+    // A typed validation refusal records nothing and carries no incident reference.
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("rethrows what create never mapped (not-found, a version conflict, anything else) for the host's 500", async () => {

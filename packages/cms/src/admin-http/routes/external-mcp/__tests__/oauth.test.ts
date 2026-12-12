@@ -1,4 +1,5 @@
 import { externalMcpErrorStatus } from "../route-helpers.js";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { expect, it, vi } from "vitest";
 import { externalMcpOAuthConnectRoute, externalMcpOAuthPollRoute, externalMcpSharedListRoute, externalMcpSharedLocalRoute, externalMcpSharedSelectRoute, externalMcpBrowserSignInRoute } from "../oauth-specs.js";
 
@@ -82,10 +83,15 @@ it("a provider configuration refusal is a 400 with no synthetic retry delay", ()
   const deps = providerErrorClasses({});
   const error = new deps.oauth("Provider declined the client");
   error.code = "INVALID_CLIENT"; error.retryable = false; error.operatorAction = "Check the client ID.";
-  expect(externalMcpErrorStatus({ error, deps })).toStrictEqual({ status: 400, body: {
-    code: "INVALID_CLIENT", error: "The sign-in provider refused the request. Check its client configuration. (error ERR-0000-0000-0000-0000)",
+  // A provider refusal is typed: its own operator copy, no incident reference, nothing recorded.
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const refusal = externalMcpErrorStatus({ error, deps }, { reporter });
+  expect(refusal).toStrictEqual({ status: 400, body: {
+    code: "INVALID_CLIENT", error: "Provider declined the client",
     details: { retryable: false, operatorAction: "Check the client ID." },
   } });
+  expect(JSON.stringify(refusal)).not.toContain("ERR-");
+  expect(reports).toHaveLength(0);
 });
 
 it("a valid shared selection refuses an unwired host instead of claiming it connected", async () => {

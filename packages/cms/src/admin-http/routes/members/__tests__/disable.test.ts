@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { memberDisableRoute, type MemberDisableFn } from "../disable.js";
 import { classifyMemberError, FakeMemberConflictError, FakeMemberNotFoundError, FakeMemberValidationError, fakeMember, fakeMemberDto, PRINCIPAL, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
@@ -29,13 +30,18 @@ describe("memberDisableRoute", () => {
   });
 
   for (const [error, status, message] of [
-    [new FakeMemberNotFoundError("member 'member-1' was not found"), 404, "This member could not be found. Refresh the member list. (error ERR-0000-0000-0000-0000)"],
-    [new FakeMemberValidationError("member cannot be disabled"), 400, "Check the member details and try again. (error ERR-0000-0000-0000-0000)"],
+    [new FakeMemberNotFoundError("member 'member-1' was not found"), 404, "member 'member-1' was not found"],
+    [new FakeMemberValidationError("member cannot be disabled"), 400, "member cannot be disabled"],
   ] as const) {
     it(`maps ${error.constructor.name} to a code-less ${status}`, async () => {
       const { authorize } = recordingAuthorize();
       const disableMember: MemberDisableFn = async () => { throw error; };
-      expect(await refusalOf(() => memberDisableRoute.handle({ input, deps: deps(disableMember), context: PRINCIPAL, authorize }))).toEqual({ status, body: { error: message } });
+      // A typed 4xx carries the library's own message, no incident reference, and records nothing.
+      const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+      const refusal = await refusalOf(() => memberDisableRoute.handle({ input, deps: deps(disableMember), context: PRINCIPAL, authorize }, { reporter }));
+      expect(refusal).toEqual({ status, body: { error: message } });
+      expect(JSON.stringify(refusal)).not.toContain("ERR-");
+      expect(reports).toHaveLength(0);
     });
   }
 
@@ -58,9 +64,13 @@ describe("memberDisableRoute", () => {
   it("uses the injected classifier, not a built-in one", async () => {
     const { authorize } = recordingAuthorize();
     const disableMember: MemberDisableFn = async () => { throw new Error("odd"); };
-    expect(await refusalOf(() => memberDisableRoute.handle({ input, deps: deps(disableMember, () => "validation"), context: PRINCIPAL, authorize }))).toEqual({
-      status: 400, body: { error: "Check the member details and try again. (error ERR-0000-0000-0000-0000)" },
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const refusal = await refusalOf(() => memberDisableRoute.handle({ input, deps: deps(disableMember, () => "validation"), context: PRINCIPAL, authorize }, { reporter }));
+    expect(refusal).toEqual({
+      status: 400, body: { error: "odd" },
     });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("does not disable when authorization refuses, and fails closed without an authorizer", async () => {

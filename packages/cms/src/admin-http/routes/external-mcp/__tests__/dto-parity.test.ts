@@ -3,6 +3,7 @@ import type {
   ExternalMcpAdmissionsEnvelope, ExternalMcpDeleteEnvelope, ExternalMcpListEnvelope, ExternalMcpOAuthDisconnectEnvelope, ExternalMcpPutEnvelope,
   ExternalMcpToolApprovalDto, ExternalMcpToolApprovalRevokeEnvelope, ExternalMcpToolApprovalsEnvelope,
 } from "@jini-ai/core/contracts/site/cms-external-mcp";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 
 import { externalMcpAdmissionsRoute } from "../admissions.js";
@@ -44,6 +45,7 @@ describe("external-mcp wire DTOs", () => {
   it("reads params and maps errors through the live PUT handler with the hand-written bodies", async () => {
     expect(externalMcpParam({ params: {}, name: "serverId" })).toBe("");
     expect(externalMcpParam({ params: { serverId: "s1" }, name: "serverId" })).toBe("s1");
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
     const call = ({ error }: { error: Error }) => externalMcpPutRoute.handle({
       input: { serverId: "s1", body: {} }, context: PRINCIPAL, authorize: recordingAuthorize().authorize,
       deps: {
@@ -51,10 +53,14 @@ describe("external-mcp wire DTOs", () => {
         describeOwnership: ({ server }) => ({ ...server, builtIn: false }),
         isToolAccessLoweringError: instanceOf({ ErrorClass: FakeLoweringError }), isValidationError, isSecretStoreUnconfiguredError,
       },
+    }, { reporter });
+    // A field refusal is typed and caller-safe: its own message, no incident reference, nothing recorded.
+    const invalid = await refusalOf(() => call({ error: new FakeValidationError("bad", "command") }));
+    expect(invalid).toEqual({
+      status: 400, body: { error: "bad", code: "INVALID_MCP_SERVER", details: { field: "command" } },
     });
-    expect(await refusalOf(() => call({ error: new FakeValidationError("bad", "command") }))).toEqual({
-      status: 400, body: { error: "Check the highlighted server field and try again. (error ERR-0000-0000-0000-0000)", code: "INVALID_MCP_SERVER", details: { field: "command" } },
-    });
+    expect(JSON.stringify(invalid)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
     expect(await refusalOf(() => call({ error: new FakeSecretStoreError("no key") }))).toEqual({
       status: 503, body: { error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" },
     });
