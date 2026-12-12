@@ -17,6 +17,16 @@ spec_mode: reverse_spec
 
 ## Origin and credential policies
 
+### Local access
+
+- The local-access entry shall default to open. Each HTTP request and upgrade shall read the current mode and use the same decision. The adapter shall issue no CORS or private-network grants.
+- Both modes shall require one exact Host for the configured loopback origin, ignore forwarded identity, reject any present nonmatching Origin (including null) and accept only absent, same-origin or none for Sec-Fetch-Site. The broader configured allowlist cannot expand this policy.
+- Methods other than GET, HEAD and OPTIONS shall require application/json, allowing parameters. A host-declared upload skips only this media type check.
+- Locked mode shall additionally require the launch bearer or port-named HttpOnly SameSite=Strict cookie. Missing or incorrect credentials yield 401. Comparison uses the shared timing-safe matcher.
+- The settings pack shall lock immediately, delivering the cookie privately to the shell and the token location to the caller. Disk updates may lock. Unlock requires an explicit, current human write approval. The trusted checkpoint is independent of editable settings.
+
+### Existing route and API guards
+
 - WHERE per-route same-origin is requested, the guard shall use the adapter's current port and environment. Local/IP hosts without Origin can pass; configured domain hosts without Origin require `Sec-Fetch-Site: same-origin`. An exact configured Origin can pass independently of Host. This is a local-browser policy, not strict scheme/host/port equality or user authentication.
 - `configuredAllowedOrigins` shall drop and warn on malformed entries on each call; boot-time `assertValidAllowedOrigins` shall throw instead. Parsing valid HTTP(S) URLs retains only their origin; path/query/userinfo are not rejected by this config parser.
 - WHERE API-origin middleware is mounted, absent/empty Origin shall pass, `Origin: null` shall fail, and browser requests shall fail until a resolved port exists. A rejected exact-match GET with a portless loopback Origin shall pass its narrow fallback; mutations do not receive that fallback.

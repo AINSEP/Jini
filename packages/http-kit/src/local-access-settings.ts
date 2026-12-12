@@ -68,7 +68,7 @@ export function createLocalAccessModeStore(config: LocalAccessModeOptions = {}) 
     return mode;
   }
 
-  const store = {
+  return {
     get: () => mode,
     subscribe(listener) {
       listeners.add(listener);
@@ -87,7 +87,6 @@ export function createLocalAccessModeStore(config: LocalAccessModeOptions = {}) 
       return readMode(value) === 'locked' ? commit('locked') : mode;
     },
   } satisfies LocalAccessModeStore & { observeDisk(value: unknown): LocalAccessMode };
-  return store;
 }
 
 export interface LocalAccessToolOptions {

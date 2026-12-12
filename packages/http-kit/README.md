@@ -37,6 +37,50 @@ There is no daemon, agent-runtime or CMS dependency.
   and returns the host's error envelope; oversized bodies receive status 413.
   The host parser still owns the limit on memory allocated while parsing.
 
+## Local access
+
+Import from `@jini-ai/http-kit/local-access`. Copy the [Local access guide](docs/guides/local-access.md)
+into the host guide. Bind to loopback only. A public proxy that rewrites Host
+can expose the open listener to remote clients. Forwarding headers carry no authority.
+
+```ts
+import {
+  createLocalAccessMiddleware, createLocalAccessModeStore, createLocalAccessPack,
+  createLocalAccessSecretStore, createLocalAccessUpgradeGuard,
+} from '@jini-ai/http-kit/local-access';
+
+const secret = createLocalAccessSecretStore();
+const modes = createLocalAccessModeStore({ checkpoint, confirmUnlock });
+const access = { origin: listenerOrigin, modes, secret };
+app.use(createLocalAccessMiddleware({ ...access, isUpload }));
+server.on('upgrade', createLocalAccessUpgradeGuard({ ...access, accept }));
+const pack = createLocalAccessPack({ ...access, policy, tokenLocation, deliverToShell });
+```
+
+- Use the listener's canonical HTTP(S) origin including any nondefault port.
+  Mount before parsers and CORS, including on MCP. In Node pass the same middleware
+  a request, response and continuation. Make the upgrade guard the **only**
+  upgrade listener and pass the WebSocket handler as `accept`. Classify uploads
+  from trusted route definitions. Other writes default to JSON.
+- `decideLocalAccess(request, policy)` accepts `LocalAccessRequest` (method, rawHeaders,
+  optional route) and `LocalAccessPolicy` (origin, secret, optional mode).
+  `LocalAccessOutcome` has either `ok: true` or `ok: false` with status, code and message.
+  Use raw pairs to preserve duplicate Host fields.
+- Share one `LocalAccessSecretStore` per launch. Deliver `secret.cookie({ origin })`
+  privately to the shell on locked startup. Display `secret.token()` only in the
+  trusted view identified by `tokenLocation`. Cookie names include the port.
+  Browsers still send cookies across ports on the same hostname.
+- Share one `LocalAccessModeStore` across listeners and tools. Its get/set/subscribe
+  interface defaults to open. Feed settings snapshots to `modes.observeDisk(value)`.
+  Supply a separate trusted synchronous checkpoint (read/write) to retain the
+  lock across restarts. Without it state lasts for this process only.
+- Compose the pack through `createDaemon` and `registerPackTools` with the host's
+  `createToolRegistry` and authorization policy. The set tool delivers its
+  Set-Cookie result synchronously through `deliverToShell` before locking.
+  Only mode and tokenLocation reach the agent. The host's `confirmUnlock`
+  must obtain a fresh authenticated human decision via the supplied execution
+  options. Missing confirmation denies unlock.
+
 ## Raw Node listener
 
 ```ts

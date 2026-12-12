@@ -173,6 +173,7 @@ transport · [README](packages/http-kit/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/http-kit` | Mount Express JSON route packs and guards; opens no listener. | `defineJsonRoute`, `mountJsonRoute`, `mountPackHttp` | node | Tovu: website; Jini: daemon, server |
+| `@jini-ai/http-kit/local-access` | Open-by-default HTTP, MCP and upgrade admission with approval-gated unlocking. | `decideLocalAccess`, `createLocalAccessMiddleware`, `createLocalAccessUpgradeGuard`, `createLocalAccessModeStore`, `createLocalAccessSecretStore`, `createLocalAccessPack`, [guide](packages/http-kit/docs/guides/local-access.md) | node | Host composition |
 | `@jini-ai/http-kit/rate-limit` | Async counters, bounded request windows and explicit proxy/client-IP policy. | `createMemoryCounterStore`, `createRateLimiter`, `resolveClientIp` | node | Tovu: website |
 | `@jini-ai/http-kit/middleware` | Refuse oversized parsed JSON with a host-owned error envelope. | `rejectOversizedJsonBody` | node | Tovu: website |
 | `@jini-ai/http-kit/observability` | Format request completion logs when the host enables logging. | `logCompletedRequest` | node | Tovu: website |

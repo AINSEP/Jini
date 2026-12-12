@@ -87,11 +87,17 @@ function collectHeaders({ rawHeaders }: LocalAccessRequest): Headers {
   return headers;
 }
 
-function checkBrowser({ headers, url }: { headers: Headers; url: URL }): LocalAccessCode | undefined {
+function checkHost({ headers, url }: { headers: Headers; url: URL }): LocalAccessCode | undefined {
   const hosts = headers.get('host');
   if (!hosts) return 'HOST_MISSING';
   if (hosts.length !== 1) return 'HOST_DUPLICATE';
   if (hosts[0] !== url.host) return 'HOST_MISMATCH';
+  return undefined;
+}
+
+function checkBrowser({ headers, url }: { headers: Headers; url: URL }): LocalAccessCode | undefined {
+  const host = checkHost({ headers, url });
+  if (host) return host;
   const origin = headers.get('origin')?.join(',');
   if (origin === 'null') return 'ORIGIN_NULL';
   if (origin !== undefined && origin !== url.origin) return 'ORIGIN_MISMATCH';
