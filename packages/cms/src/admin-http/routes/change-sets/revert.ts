@@ -26,7 +26,7 @@ function rejectRevertError({ err }: { err: unknown }, _optional: { reporter?: Pi
   if (err instanceof ChangeSetNotFoundError) rejectRoute({ status: 404, error: refusalMessage({ err, type: ChangeSetNotFoundError }), code: "CHANGE_SET_NOT_FOUND" });
   if (err instanceof ChangeSetInvalidStatusError) rejectRoute({ status: 409, error: refusalMessage({ err, type: ChangeSetInvalidStatusError }), code: "CHANGE_SET_INVALID_STATUS" });
   if (err instanceof RevertForbiddenError) throw new RouteRefusalError({
-    status: 403, body: { error: refusalMessage({ err, type: RevertForbiddenError }), code: "REVERT_FORBIDDEN", details: { reason: err.reasonCode } },
+    status: 403, body: { error: REVERT_FORBIDDEN_COPY.get(err.reasonCode) ?? ITEM_PERMISSION_DENIED_MESSAGE, code: "REVERT_FORBIDDEN", details: { reason: err.reasonCode } },
   });
   if (err instanceof RevertConflictError) throw new RouteRefusalError({
     status: 409, body: { error: refusalMessage({ err, type: RevertConflictError }), code: "REVERT_CONFLICT", details: { currentVersion: err.currentVersion, currentActorId: err.currentActorId } },
@@ -37,6 +37,10 @@ function rejectRevertError({ err }: { err: unknown }, _optional: { reporter?: Pi
 
 /** Plain words for a denied item; the host's own denial (permission, grant detail) is never echoed. */
 const ITEM_PERMISSION_DENIED_MESSAGE = "You don't have permission to undo one of the changes in this set.";
+const REVERT_FORBIDDEN_COPY: ReadonlyMap<string, string> = new Map([
+  ["AGENT_CANNOT_FORCE", "An agent cannot force this revert. Ask a person with permission to review the conflict."],
+  ["ITEM_CANNOT_FORCE", "You cannot force this revert. Keep the newer version and edit it again if needed."],
+]);
 
 /**
  * The per-item authorizer `revertChangeSet` asks for each policy-bearing item, closing over this

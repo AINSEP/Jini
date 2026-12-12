@@ -96,7 +96,7 @@ describe("changeSetRevertRoute", () => {
     const cases: Array<[string, ReturnType<typeof setup>, { changeSetId: string; force: boolean }, "user" | "agent", { status: number; body: unknown }]> = [
       ["not found", setup(), { changeSetId: "nope", force: false }, "user", { status: 404, body: { error: "change set 'nope' was not found", code: "CHANGE_SET_NOT_FOUND" } }],
       ["invalid status", setup({ status: "proposed" }), { changeSetId: "cs-1", force: false }, "user", { status: 409, body: { error: "change set 'cs-1' is 'proposed', only 'applied' can be reverted", code: "CHANGE_SET_INVALID_STATUS" } }],
-      ["forbidden", setup(), { changeSetId: "cs-1", force: true }, "agent", { status: 403, body: { error: "agent principals may not force a revert past a version conflict", code: "REVERT_FORBIDDEN", details: { reason: "AGENT_CANNOT_FORCE" } } }],
+      ["forbidden", setup(), { changeSetId: "cs-1", force: true }, "agent", { status: 403, body: { error: "An agent cannot force this revert. Ask a person with permission to review the conflict.", code: "REVERT_FORBIDDEN", details: { reason: "AGENT_CANNOT_FORCE" } } }],
       ["conflict", setup({ current: 5, actor: "editor-9" }), { changeSetId: "cs-1", force: false }, "user", {
         status: 409,
         body: {
