@@ -359,6 +359,18 @@ describe('POST /api/proxy/anthropic/stream', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('forwards the completed tool-turn count in the capped SSE end frame', async () => {
+    injectedFetch.mockImplementation(async () => okResponse(sseBody(anthropicToolUseChunk('toolu_1', 'loop_tool', {}))));
+    const anthropicExecuteTool = vi.fn().mockResolvedValue({ content: 'again' });
+    const res = makeSseRes();
+    await handler({ anthropicExecuteTool })(makeReq({ ...validAnthropicBody, maxToolTurns: 2 }), res);
+
+    expect(anthropicExecuteTool).toHaveBeenCalledTimes(2);
+    expect(writtenEvents(res).filter(event => event.kind === 'end')).toEqual([
+      { kind: 'end', data: { type: 'end', reason: 'max_tool_turns', toolTurns: 2 } },
+    ]);
+  });
+
   it('SEC-005: catches an executeTool exception, redacts it behind a correlation id, and still ends the stream exactly once', async () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse(sseBody(anthropicToolUseChunk('toolu_1', 'boom_tool', {}))));
     injectedFetch.mockImplementation(fetchMock);
