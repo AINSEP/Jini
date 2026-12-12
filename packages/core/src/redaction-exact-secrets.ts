@@ -1,6 +1,7 @@
 import { CATEGORY, GENERATED_MARKER, MASK_AWARE_LABELED_SECRET_RE, URL_SECRET_PARAM_RE } from './redaction-patterns.js';
 import { collectMatches, mergeSpans, startsSeparateSpan, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 
+// Lowering this cutoff from 12 to 6 affects every exactSecrets caller, including exact-only scrubs.
 const MIN_SUBSTRING_NEEDLE_LENGTH = 6;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 

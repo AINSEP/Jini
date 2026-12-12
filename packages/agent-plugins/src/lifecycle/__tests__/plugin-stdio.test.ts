@@ -16,6 +16,31 @@ function fixture() {
 }
 
 describe('installed package stdio calls', () => {
+  it.each([
+    'PGPASSWORD', 'DATABASE_URL', 'GITHUB_PAT', 'GH_PAT', 'SENTRY_DSN', 'SLACK_WEBHOOK_URL',
+    'STRIPE_SK', 'SMTP_PASS', 'GITHUBTOKEN', 'APITOKEN', 'SECRETKEY', 'MONGODB_URI',
+    'CONNECTION_STRING', 'PASSPHRASE', 'CUSTOM_FIELD',
+  ])('masks a vault credential echoed from %s', async name => {
+    const f = fixture();
+    f.credentialEnv.mockResolvedValue({ API_KEY: '', [name]: 'opaque-value' });
+    const grant = f.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' });
+    f.session.callTool.mockResolvedValue({ content: `${name}=opaque-value` });
+    await expect(f.api.call(f.request, { grant })).resolves.toEqual({
+      content: `${name}=[REDACTED:exact_secret]`,
+    });
+  });
+
+  it('preserves NODE_ENV when the vault also supplies an unfamiliar credential', async () => {
+    const f = fixture();
+    const env = { API_KEY: '', NODE_ENV: 'production', GH_PAT: 'pin' };
+    f.credentialEnv.mockResolvedValue(env);
+    const grant = f.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' });
+    f.session.callTool.mockResolvedValue({ content: 'production pin' });
+    await expect(f.api.call(f.request, { grant })).resolves.toEqual({
+      content: 'production [REDACTED:exact_secret]',
+    });
+  });
+
   it('keeps ordinary environment text readable while masking embedded grant secrets', async () => {
     const f = fixture();
     const env = {

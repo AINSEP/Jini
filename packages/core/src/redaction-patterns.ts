@@ -157,9 +157,6 @@ export interface SecretRedactionOptions {
 const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|client[-_]?secret|signing[-_]?secret|webhook[-_]?secret|password|passwd|pwd|secret|cookie';
 // Keep historical URL categories and the bounded sanitizer's vocabulary stable.
 const SERIALIZED_SECRET_LABELS = `${SECRET_LABELS}|x[-_](?:goog[-_])?api[-_]?key|api key|token|set[-_]cookie|private[-_]?key`;
-// Hosts prefix credential names with service identifiers. Match complete segments so ordinary
-// settings such as MONKEY_MODE cannot turn common output words into exact secrets.
-export const SECRET_ENV_NAME_RE = new RegExp(`(?:^|[_-])(?:${SERIALIZED_SECRET_LABELS}|key|credentials?|auth)(?:[_-]|$)`, 'i');
 export const EMPTY_QUOTED_ASSIGNMENT_RE = new RegExp(`\\b(?:${SERIALIZED_SECRET_LABELS})\\s*[:=]\\s*$`, 'i');
 export const LABELED_SECRET_RE = new RegExp(`\\b(${SECRET_LABELS})\\b\\s*[:=]\\s*\\S+`, 'gi');
 const MIN_OPAQUE_TOKEN_LENGTH = 20;
@@ -186,6 +183,9 @@ export const NON_SECRET_TOKEN_RE = new RegExp(`^(?:${CORRELATION_ID}|delegated-t
 // An upstream can echo a credential as the rejected field. Stop below the opaque-token
 // threshold and reject even short vendor shapes because error messages can truncate keys.
 // Pair quotes without captures so the label scanner's group numbers stay stable.
+// Keep 1–19 character field names readable in Unknown, Missing, Duplicate and Unrecognized
+// key diagnostics so callers can fix schema errors. A short password echoed there stays
+// readable too, unless it matches an agent-failure secret shape.
 const MAX_SCHEMA_FIELD_LENGTH = MIN_OPAQUE_TOKEN_LENGTH - 1;
 const SCHEMA_FIELD = String.raw`(?!${AGENT_FAILURE_SECRET_SHAPE_RE.source})[\w.-]{1,${MAX_SCHEMA_FIELD_LENGTH}}`;
 const SCHEMA_KEY_DIAGNOSTIC = String.raw`(?<=\b(?:Unrecognized|Unknown|Missing|Duplicate) )key: (?:"${SCHEMA_FIELD}"|'${SCHEMA_FIELD}')`;

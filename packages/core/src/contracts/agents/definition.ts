@@ -54,6 +54,8 @@ export type RuntimeReasoningInModelId = {
 };
 
 export type RuntimeBuildOptions = NativeToolPolicyInput & {
+  /** First line from the last successful version probe for this host and executable. */
+  cliVersion?: string;
   /** Executor-created per-run CLAUDE_CODE_TMPDIR; its /claude-<uid> child must fit 44 bytes. Absent grants no runtime scratch. */
   filesystemRuntimeTempBase?: string;
   /** Host folder boundary, independent of native grants; unsupported providers disclose the exception. */

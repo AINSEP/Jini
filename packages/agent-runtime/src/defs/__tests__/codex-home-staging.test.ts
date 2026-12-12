@@ -48,6 +48,8 @@ it.each([true, false])('keeps native login but never links operator sessions wit
       expect((await lstat(join(home.path, 'archived_sessions'))).isSymbolicLink()).toBe(false);
       expect(await readdir(join(home.path, 'sessions'))).toEqual([]);
       const doc = parse(await readFile(join(home.path, 'config.toml'), 'utf8'));
+      // A missing version must still disable the legacy gate without putting it on strict argv.
+      expect(doc.features).toEqual(userSettings ? undefined : { skills: false });
       expect(doc.model).toBe(userSettings ? 'operator-model' : undefined);
       expect(doc.mcp_servers).toMatchObject({
         calendar: { command: 'calendar-cli' }, jini: { ...jini, default_tools_approval_mode: 'approve' },
