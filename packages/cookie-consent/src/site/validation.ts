@@ -60,8 +60,9 @@ export function consentConfigProblems({ config }: { config: ConsentConfig; trust
 
 /** Optional engine fields stay outside required defaults so older snapshots still parse. */
 function validateConsentOptions({ raw, bannerModeRefusal }: { raw: Record<string, unknown>; bannerModeRefusal?: string | undefined }, _options = {}): void {
-  if ('allowUnsafeEval' in raw && typeof raw.allowUnsafeEval !== 'boolean') throw new ToolInputError({ message: 'allowUnsafeEval must be a boolean.' });
-  if ('heldWhenConsentOff' in raw && typeof raw.heldWhenConsentOff !== 'boolean') throw new ToolInputError({ message: 'heldWhenConsentOff must be a boolean.' });
+  for (const key of ['allowUnsafeEval', 'heldWhenConsentOff'] as const) {
+    if (key in raw && typeof raw[key] !== 'boolean') throw new ToolInputError({ message: `${key} must be a boolean.` });
+  }
   if ('reopen' in raw && raw.reopen !== 'link') throw new ToolInputError({ message: 'Cookie preferences reopen through a link.' });
   if ('bannerMode' in raw && !SITE_CONSENT_BANNER_MODES.includes(raw.bannerMode as never)) throw new ToolInputError({ message: bannerModeRefusal ?? 'Choose the built-in banner, your own banner, or none.' });
 }
