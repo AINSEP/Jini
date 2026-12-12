@@ -72,6 +72,18 @@ test('unsafe-eval is optional for old snapshots and accepts only literal boolean
   for (const allowUnsafeEval of ['true', 1, null, {}, undefined]) assert.throws(() => parseConsentConfig({ value: { ...SITE_CONSENT_DEFAULTS, allowUnsafeEval } }), /allowUnsafeEval must be a boolean/);
 });
 
+test('heldWhenConsentOff is optional and round-trips only literal booleans', () => {
+  assert.deepEqual(parseConsentConfig({ value: SITE_CONSENT_DEFAULTS }), SITE_CONSENT_DEFAULTS);
+  for (const heldWhenConsentOff of [true, false]) {
+    const value = { ...SITE_CONSENT_DEFAULTS, heldWhenConsentOff };
+    assert.deepEqual(parseConsentConfig({ value }), value);
+  }
+  for (const heldWhenConsentOff of ['false', 0, null, undefined]) {
+    assert.throws(() => parseConsentConfig({ value: { ...SITE_CONSENT_DEFAULTS, heldWhenConsentOff } }),
+      { constructor: ToolInputError, message: 'heldWhenConsentOff must be a boolean.' });
+  }
+});
+
 test('host reopen policy accepts link mode and refuses an author-selected corner control', () => {
   assert.equal(parseConsentConfig({ value: { ...SITE_CONSENT_DEFAULTS, reopen: 'link' } }).reopen, 'link');
   assert.throws(() => parseConsentConfig({ value: { ...SITE_CONSENT_DEFAULTS, reopen: 'corner' } }), /reopen through a link/);
