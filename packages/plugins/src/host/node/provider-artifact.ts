@@ -21,10 +21,12 @@ export async function loadProviderPluginArtifact<H extends HookPoints>(required:
   contracts: readonly PluginProviderContract[];
   contract: string; id: string; input: Readonly<Record<string, unknown>>;
 }, optional: {
+  /** Supplied by the headless adapter after checking tier and entry existence. */
+  checkedManifestPath?: string;
   factoryOptions?: Readonly<Record<string, unknown>>;
 } = {}): Promise<PluginProviderResource> {
   const { record, manifest, entryPath, pluginSdkBinding } = required.load;
-  const manifestPath = path.join(path.dirname(path.dirname(entryPath)), PLUGIN_MANIFEST_FILENAME);
+  const manifestPath = optional.checkedManifestPath ?? path.join(path.dirname(path.dirname(entryPath)), PLUGIN_MANIFEST_FILENAME);
   const location = { pluginId: record.id, manifestPath };
   if (record.status !== 'valid') throw new PackagedProviderPluginError({
     ...location, code: 'PROVIDER_PLUGIN_MANIFEST_INVALID',
@@ -34,6 +36,13 @@ export async function loadProviderPluginArtifact<H extends HookPoints>(required:
   const host = createPluginProviderHost({ contributions, contracts: required.contracts });
   try {
     const loaded = await loadPlugin({ ...required.load, providerContributions: { registry: contributions, isSelected: () => true } });
+    // loadPlugin also reports importer exceptions as CODE_ENTRY_MISSING.
+    if (!loaded.loaded && loaded.reason === 'CODE_ENTRY_MISSING' && optional.checkedManifestPath) {
+      throw new PackagedProviderPluginError({
+        ...location, code: 'PROVIDER_PLUGIN_LOAD_FAILED',
+        message: `Provider plugin ${record.id} could not import server/index.mjs.`,
+      });
+    }
     if (!loaded.loaded) throw artifactLoadError({
       ...location, reason: loaded.reason, sdkRange: manifest.sdkRange, hostSdkVersion: pluginSdkBinding.runtimeSdkVersion,
     });
