@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
@@ -45,7 +46,7 @@ export interface WebhookErrorMapping {
  * The expected webhook 4xx refusals now use the host's caller-safe wording again to preserve the recovery detail, with no incident recorded.
  */
 export function webhookMessageMapping({ matches, status }: { matches: WebhookFailureMatcher; status: number }, _optional: Record<string, never> = {}): WebhookErrorMapping {
-  return { matches, status, body: ({ err }, _o = {}) => ({ error: err instanceof Error ? err.message : String(err) }) };
+  return { matches, status, body: ({ err }, _o = {}) => ({ error: hostRefusalMessage({ refusal: err }) }) };
 }
 
 /**

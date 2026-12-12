@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
@@ -76,7 +77,7 @@ function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRou
   const rung = STORE_ERROR_LADDER.find((candidate) => candidate.matches({ err, deps }));
   if (!rung) throw err;
   const code = rung.code === "own" ? (err as EntityNotLiveError).code : rung.code;
-  rejectRoute({ status: rung.status, error: err instanceof Error ? err.message : String(err), code });
+  rejectRoute({ status: rung.status, error: hostRefusalMessage({ refusal: err }), code });
 }
 
 function readPageExpectedVersion(

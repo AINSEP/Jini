@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import type { AdminWorkspaceResponse } from '@jini-ai/core/contracts/site/cms-workspace';
 
@@ -21,7 +22,7 @@ export function parseWorkspaceUpdateBody({ rawBody }: { rawBody: unknown }, _opt
 /** This route's typed domain errors as their wire refusal; anything else is returned unchanged for
  *  the host's opaque failure mapping. @complexity O(1). */
 export function workspaceUpdateFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: error.message, code: 'RESOURCE_NOT_FOUND' });
+  if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: refusalMessage({ err: error, type: WorkspaceNotFoundError }), code: 'RESOURCE_NOT_FOUND' });
   return workspaceCreateFailure({ error });
 }
 

@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
@@ -139,8 +140,8 @@ async function findExistingRestorePointSummary({ repo, idempotencyKey }: { repo:
 /** Maps this route's thrown error types onto the admin error envelope; anything else rethrows to
  * the host failure port. @complexity O(1). */
 function rethrowRestorePointCreateError({ err, errors }: { err: unknown; errors: DatabaseRestorePointsCreateRouteDeps['restorePointErrors'] }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
-  if (err instanceof errors.unavailable) rejectRoute({ status: 409, error: err.message, code: 'RESTORE_POINT_UNAVAILABLE' });
-  if (err instanceof errors.validation) rejectRoute({ status: 400, error: err.message, code: 'VALIDATION_ERROR' });
+  if (err instanceof errors.unavailable) rejectRoute({ status: 409, error: refusalMessage({ err, type: errors.unavailable }), code: 'RESTORE_POINT_UNAVAILABLE' });
+  if (err instanceof errors.validation) rejectRoute({ status: 400, error: refusalMessage({ err, type: errors.validation }), code: 'VALIDATION_ERROR' });
   throw err;
 }
 

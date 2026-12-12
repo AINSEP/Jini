@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -125,7 +126,7 @@ export const presentationGetRoute = defineJsonRoute<{ kind?: PresentationTemplat
       const active = activeThemeResponseFields({ deps, settings: result.settings }, { kind: input.kind });
       return ok({ value: deps.toPresentationResponse({ ...active, availableThemeIds: result.availableThemeIds, availableThemes: availableThemeCards({ deps }) }) });
     } catch (err) {
-      if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: err.message });
+      if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: refusalMessage({ err, type: PresentationSettingsNotFoundError }) });
       throw err;
     }
   },

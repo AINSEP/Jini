@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import { recordFailureCopy, recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
@@ -122,10 +123,10 @@ export function rejectSetEnabledError(
     throw new RouteRefusalError({ status: 503, body: { error: copy, code } });
   }
   if (isError.hostIncompatible(error) || isError.update(error) || isError.notReady(error)) {
-    throw new RouteRefusalError({ status: 409, body: { code: error.code, error: error.message } });
+    throw new RouteRefusalError({ status: 409, body: { code: error.code, error: hostRefusalMessage({ refusal: error }) } });
   }
-  if (isError.linked(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: error.message, providerPluginId: error.providerPluginId } });
-  if (isError.notInstalled(error)) throw new RouteRefusalError({ status: 404, body: { error: error.message, code: "AGENT_PLUGIN_NOT_FOUND" } });
+  if (isError.linked(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: hostRefusalMessage({ refusal: error }), providerPluginId: error.providerPluginId } });
+  if (isError.notInstalled(error)) throw new RouteRefusalError({ status: 404, body: { error: hostRefusalMessage({ refusal: error }), code: "AGENT_PLUGIN_NOT_FOUND" } });
   return rejectActivationFault({ error, pluginId, isError, diagnose, copy }, { reporter });
 }
 

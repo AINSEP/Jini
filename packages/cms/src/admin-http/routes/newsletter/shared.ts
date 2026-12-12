@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
@@ -64,7 +65,7 @@ export async function runNewsletterRoute<T>(
   try {
     return await run();
   } catch (err) {
-    if (listPaging && err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
+    if (listPaging && err instanceof ToolInputError) rejectRoute({ status: 400, error: refusalMessage({ err, type: ToolInputError }), code: "VALIDATION_ERROR" });
     if (err instanceof RouteRefusalError) throw err;
     const mapped = reporter ? mapError({ err }, { reporter }) : mapError({ err });
     if (!mapped) throw err;

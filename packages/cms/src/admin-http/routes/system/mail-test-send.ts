@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMailTestSendDto, AdminMailTestSendOutcomeDto } from "@jini-ai/core/contracts/site/cms-mail";
@@ -56,7 +57,7 @@ async function refuseBadInput<T>({ run }: { run: () => T | Promise<T> }, _option
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "INVALID_INPUT" });
+    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: refusalMessage({ err: error, type: ToolInputError }), code: "INVALID_INPUT" });
     throw error;
   }
 }

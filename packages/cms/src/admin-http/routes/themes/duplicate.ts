@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -100,7 +101,7 @@ export const themeDuplicateRoute = defineJsonRoute<ThemeDuplicateInput, ThemeDup
     } catch (err) {
       const code = deps.duplicateThemeErrorCode({ err });
       if (code === undefined) throw err;
-      return rejectRoute({ status: THEME_DUPLICATE_ERROR_STATUS[code], error: err instanceof Error ? err.message : String(err), code });
+      return rejectRoute({ status: THEME_DUPLICATE_ERROR_STATUS[code], error: hostRefusalMessage({ refusal: err }), code });
     }
   },
 }, { successStatus: 201 });

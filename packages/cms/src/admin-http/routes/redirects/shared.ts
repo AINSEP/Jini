@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -37,7 +38,7 @@ export function matchRedirectError(
 ): { status: number; error: string; code: string } | undefined {
   const mapping = mappings.find((candidate) => candidate.matches({ err }));
   if (!mapping) return undefined;
-  return { status: mapping.status, error: err instanceof Error ? err.message : String(err), code: mapping.code };
+  return { status: mapping.status, error: hostRefusalMessage({ refusal: err }), code: mapping.code };
 }
 
 /**

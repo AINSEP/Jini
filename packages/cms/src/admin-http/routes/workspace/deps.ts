@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import type { JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
@@ -50,7 +51,7 @@ export function workspaceRefusal({ status, error, code, details }: { status: num
 /** Common create/update refusals; update adds its own not-found mapping. Unknown errors pass
  * through to the host's opaque failure mapping. @complexity O(1). */
 export function workspaceCreateFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof WorkspaceValidationError) return workspaceRefusal({ status: 400, error: error.message, code: 'VALIDATION_ERROR' });
-  if (error instanceof WorkspaceConflictError) return workspaceRefusal({ status: 409, error: error.message, code: 'RESOURCE_CONFLICT', details: { field: 'slug' } });
+  if (error instanceof WorkspaceValidationError) return workspaceRefusal({ status: 400, error: refusalMessage({ err: error, type: WorkspaceValidationError }), code: 'VALIDATION_ERROR' });
+  if (error instanceof WorkspaceConflictError) return workspaceRefusal({ status: 409, error: refusalMessage({ err: error, type: WorkspaceConflictError }), code: 'RESOURCE_CONFLICT', details: { field: 'slug' } });
   return error;
 }

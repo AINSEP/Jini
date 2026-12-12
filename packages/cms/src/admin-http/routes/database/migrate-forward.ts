@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -74,7 +75,7 @@ async function runStep<T>({ deps, step }: { deps: MigrateForwardStepDeps; step: 
   try {
     return await step();
   } catch (err) {
-    if (err instanceof ForbiddenError) rejectRoute({ status: 403, error: err.message, code: err.reasonCode });
+    if (err instanceof ForbiddenError) rejectRoute({ status: 403, error: refusalMessage({ err, type: ForbiddenError }), code: err.reasonCode });
     const conflict = conflictsFor({ errors: deps.migrateForwardErrors }).find(([cls]) => err instanceof cls);
     if (!conflict) throw err;
     return rejectRoute({ status: 409, error: (err as Error).message, code: conflict[1] });

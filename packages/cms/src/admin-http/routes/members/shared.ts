@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import type { ListPage } from "@jini-ai/core/list-page";
@@ -70,7 +71,7 @@ export function rejectMemberError(
   const status = statuses[kind];
   if (status === undefined) throw err;
   // A 4xx is the typed refusal's own caller-safe message and records nothing.
-  if (status < 500) rejectRoute({ status, error: err instanceof Error ? err.message : String(err) });
+  if (status < 500) rejectRoute({ status, error: hostRefusalMessage({ refusal: err }) });
   rejectRoute({ status, error: recordFailureCopy({ error: err, step: "Manage member", operation: "http.route", message: MEMBER_FAILURE_COPY[kind] }, { reporter }) });
 }
 

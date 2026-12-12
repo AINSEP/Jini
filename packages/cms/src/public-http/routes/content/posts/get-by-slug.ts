@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../../refusal-message.js";
 import { ok, routeReply, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -68,7 +69,7 @@ export const contentPostGetRoute: JsonRouteSpec<{ slug: string }, unknown, Conte
       // `routes/site/media-rendition.ts`'s gated branch both send the identical `private, no-store`.
       return ok({ value: routeReply({ status: 200, body: toContentPostResponse({ post, activeThemeId: settings.activeThemeId }), headers: { "Cache-Control": "private, no-store" } }) });
     } catch (err) {
-      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectRoute({ status: 404, error: err.message });
+      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectRoute({ status: 404, error: hostRefusalMessage({ refusal: err }) });
       throw err;
     }
   },

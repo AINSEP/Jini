@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
@@ -67,7 +68,7 @@ export const formsCreateRoute = defineJsonRoute<FormsCreateInput, { data: AdminF
         });
         return ok({ value: toAdminFormDefinitionResponse({ definition }) });
       } catch (err) {
-        if (err instanceof DuplicateCommandError) throw new RouteRefusalError({ status: 409, body: { error: err.message, code: "DUPLICATE_COMMAND", changeSetId: err.changeSetId } });
+        if (err instanceof DuplicateCommandError) throw new RouteRefusalError({ status: 409, body: { error: refusalMessage({ err, type: DuplicateCommandError }), code: "DUPLICATE_COMMAND", changeSetId: err.changeSetId } });
         return rejectFormsWriteError({ err, outwardErrorMessage: deps.outwardErrorMessage });
       }
     },

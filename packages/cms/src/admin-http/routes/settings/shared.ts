@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SettingsErrorMapping as SettingsErrorRung } from "@jini-ai/core/contracts/site/http-kit-settings";
 export type { SettingsErrorRung };
@@ -107,7 +108,7 @@ export type SettingsReadTargetFn = (required: { requestedPrincipalId: string | u
 export function rejectSettingsError({ err, mappings }: { err: unknown; mappings: readonly SettingsErrorMapping[] }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const mapping = mappings.find((candidate) => candidate.matches(err));
   if (!mapping) throw err;
-  rejectRoute({ status: mapping.status, error: err instanceof Error ? err.message : String(err), code: mapping.code });
+  rejectRoute({ status: mapping.status, error: hostRefusalMessage({ refusal: err }), code: mapping.code });
 }
 
 /**

@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
@@ -14,7 +15,7 @@ export type MappedErrorClass = readonly [errorClass: abstract new (...args: neve
 export function knownMappedErrorResponse({ err, table }: { err: unknown; table: readonly MappedErrorClass[] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusal | undefined {
   for (const [errorClass, status, code] of table) {
     if (!(err instanceof errorClass)) continue;
-    if (status < 500) return { status, body: { error: err.message, code } };
+    if (status < 500) return { status, body: { error: refusalMessage({ err, type: errorClass }), code } };
     // A handshake error can quote an upstream response or a network exception.
     const callerCopy = code === "PUBLISH_TRUST_HANDSHAKE_FAILED"
       ? { message: "Could not confirm publishing access with the destination. Check the connection on both sites." }

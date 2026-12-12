@@ -1,9 +1,10 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ExternalMcpFieldError } from './shared.js';
 
 /** The same invalid-field envelope for save, connect, poll and disconnect. */
 export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; code: string; details: { field: string } } } {
-  return { status: 400, body: { error: err.message, code: 'INVALID_MCP_SERVER', details: { field: err.field } } };
+  return { status: 400, body: { error: hostRefusalMessage({ refusal: err }), code: 'INVALID_MCP_SERVER', details: { field: err.field } } };
 }
 
 /**
@@ -15,7 +16,8 @@ export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, _op
  */
 export function secretStoreAnswer({ err }: { err: { message: string } }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; code: string } } {
   const code = 'SECRET_STORE_UNCONFIGURED';
-  return { status: 503, body: { error: mcpFailureCopy({ failure: err, message: err.message, code }, { reporter }), code } };
+  const copy = mcpFailureCopy({ failure: err, message: hostRefusalMessage({ refusal: err }), code }, { reporter });
+  return { status: 503, body: { error: copy, code } };
 }
 
 export function mcpFailureCopy({ failure, message, code }: { failure: unknown; message: string; code?: string },

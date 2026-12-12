@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
@@ -106,7 +107,7 @@ async function withActivityFailures<T>(
     return await run();
   } catch (error) {
     // A caller mistake the input check raised: its own message, nothing recorded.
-    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "INVALID_INPUT" });
+    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: refusalMessage({ err: error, type: ToolInputError }), code: "INVALID_INPUT" });
     // The route owns deliberate validation and revision refusals. The host classifies service failures.
     if (error instanceof RouteRefusalError) throw error;
     const failure = classify({ error });

@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -125,7 +126,7 @@ export const fsCustomRootPutRoute = defineJsonRoute<{ path: unknown }, FsCustomR
     } catch (err) {
       // A shape rejection is the operator's to fix and its message says how; anything else is
       // unexpected, so it is rethrown for the host's redacted 500.
-      if (deps.isInvalidRootError({ err })) rejectRoute({ status: 400, error: err instanceof Error ? err.message : String(err), code: "INVALID_PATH" });
+      if (deps.isInvalidRootError({ err })) rejectRoute({ status: 400, error: hostRefusalMessage({ refusal: err }), code: "INVALID_PATH" });
       throw err;
     }
   },

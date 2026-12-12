@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -22,15 +23,15 @@ export interface ChangeSetRevertRouteDeps extends Required<Pick<RevertChangeSetD
 
 /** Preserve the ordered refusals and typed revert details; unexpected errors retain their identity. */
 function rejectRevertError({ err }: { err: unknown }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
-  if (err instanceof ChangeSetNotFoundError) rejectRoute({ status: 404, error: err.message, code: "CHANGE_SET_NOT_FOUND" });
-  if (err instanceof ChangeSetInvalidStatusError) rejectRoute({ status: 409, error: err.message, code: "CHANGE_SET_INVALID_STATUS" });
+  if (err instanceof ChangeSetNotFoundError) rejectRoute({ status: 404, error: refusalMessage({ err, type: ChangeSetNotFoundError }), code: "CHANGE_SET_NOT_FOUND" });
+  if (err instanceof ChangeSetInvalidStatusError) rejectRoute({ status: 409, error: refusalMessage({ err, type: ChangeSetInvalidStatusError }), code: "CHANGE_SET_INVALID_STATUS" });
   if (err instanceof RevertForbiddenError) throw new RouteRefusalError({
-    status: 403, body: { error: err.message, code: "REVERT_FORBIDDEN", details: { reason: err.reasonCode } },
+    status: 403, body: { error: refusalMessage({ err, type: RevertForbiddenError }), code: "REVERT_FORBIDDEN", details: { reason: err.reasonCode } },
   });
   if (err instanceof RevertConflictError) throw new RouteRefusalError({
-    status: 409, body: { error: err.message, code: "REVERT_CONFLICT", details: { currentVersion: err.currentVersion, currentActorId: err.currentActorId } },
+    status: 409, body: { error: refusalMessage({ err, type: RevertConflictError }), code: "REVERT_CONFLICT", details: { currentVersion: err.currentVersion, currentActorId: err.currentActorId } },
   });
-  if (err instanceof RevertNotPossibleError) rejectRoute({ status: 422, error: err.message, code: "REVERT_NOT_POSSIBLE" });
+  if (err instanceof RevertNotPossibleError) rejectRoute({ status: 422, error: refusalMessage({ err, type: RevertNotPossibleError }), code: "REVERT_NOT_POSSIBLE" });
   throw err;
 }
 

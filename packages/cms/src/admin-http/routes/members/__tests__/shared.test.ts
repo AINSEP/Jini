@@ -28,4 +28,10 @@ describe("members route shared guards", () => {
   it("uses String() for a classified non-Error throw", async () => {
     expect(await refusalOf(() => rejectMemberError({ err: "boom", classify: () => "validation", statuses: { validation: 400 } }))).toEqual({ status: 400, body: { error: "boom" } });
   });
+
+  it("does not invoke getters or stringify a classified object without declared copy", async () => {
+    const err = { get message() { throw new Error("private"); }, toString: () => "private" };
+    expect(await refusalOf(() => rejectMemberError({ err, classify: () => "validation", statuses: { validation: 400 } })))
+      .toEqual({ status: 400, body: { error: "The server could not finish this request." } });
+  });
 });

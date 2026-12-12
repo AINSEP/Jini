@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -35,7 +36,7 @@ function isProjectKeyUseInput(input: unknown, _optional: Record<string, never> =
 
 /** Typed input refusals the key store raises are matched by name (the class lives in the host's tool layer). */
 function rejectToolInput({ err }: { err: unknown }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
-  if (err instanceof Error && err.name === "ToolInputError") rejectRoute({ status: 400, error: err.message });
+  if (err instanceof Error && err.name === "ToolInputError") rejectRoute({ status: 400, error: hostRefusalMessage({ refusal: err }) });
   throw err;
 }
 

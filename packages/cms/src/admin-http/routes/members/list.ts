@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -63,7 +64,7 @@ export const memberListRoute = defineJsonRoute<MemberListInput, AdminMemberListR
       return ok({ value: { members: page.items.map(toAdminMemberResponse), nextCursor: page.nextCursor } });
     } catch (error) {
       // A cursor the list did not issue: the repo refuses it with the shared input error, a client mistake (400), not a 500.
-      if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "VALIDATION_ERROR" });
+      if (error instanceof ToolInputError) rejectRoute({ status: 400, error: refusalMessage({ err: error, type: ToolInputError }), code: "VALIDATION_ERROR" });
       throw error;
     }
   },

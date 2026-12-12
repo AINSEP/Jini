@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -178,7 +179,7 @@ function readAutosaveBody({ rawBody, deps }: { rawBody: unknown; deps: Pick<Post
     parsed = parseAutosaveBody({ rawBody, normalizeAuthor: deps.normalizeAuthor });
   } catch (err) {
     if (!deps.isPostValidation({ err })) throw err;
-    rejectRoute({ status: 400, error: err instanceof Error ? err.message : String(err), code: "VALIDATION_ERROR" });
+    rejectRoute({ status: 400, error: hostRefusalMessage({ refusal: err }), code: "VALIDATION_ERROR" });
   }
   if (!parsed) rejectRoute({ status: 400, error: "invalid autosave body", code: "VALIDATION_ERROR" });
   return parsed;

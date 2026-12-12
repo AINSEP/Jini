@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -43,7 +44,7 @@ function resetGeneratedTree({ deps, theme }: ResetArgs, _optional: Record<string
     deps.reloadTheme({ themeId: theme.manifest.id });
     return { scope: "release", restoredFiles };
   } catch (err) {
-    if (deps.isThemePathError({ err })) rejectRoute({ status: 409, error: err instanceof Error ? err.message : String(err), code: "NO_ORIGINAL" });
+    if (deps.isThemePathError({ err })) rejectRoute({ status: 409, error: hostRefusalMessage({ refusal: err }), code: "NO_ORIGINAL" });
     throw err;
   }
 }

@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { invalidServerAnswer, secretStoreAnswer, mcpFailureCopy } from "./error-answers.js";
@@ -44,7 +45,7 @@ function rethrowPutError({ err, deps }: { err: unknown; deps: ExternalMcpPutRout
     rejectRoute({ status: 503, error: mcpFailureCopy({ failure: candidate.err, message, code }, { reporter }), code });
   }
   if (err instanceof RecordVersionConflictError) throw new RouteRefusalError({ status: 409, body: versionConflictBody({ error: err }) });
-  if (err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
+  if (err instanceof ToolInputError) rejectRoute({ status: 400, error: refusalMessage({ err, type: ToolInputError }), code: "VALIDATION_ERROR" });
   if (deps.isValidationError(candidate)) throw new RouteRefusalError(invalidServerAnswer(candidate, { reporter }));
   if (deps.isSecretStoreUnconfiguredError(candidate)) throw new RouteRefusalError(secretStoreAnswer(candidate, { reporter }));
   throw err;

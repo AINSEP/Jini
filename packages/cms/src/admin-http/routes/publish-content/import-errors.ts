@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 
@@ -38,10 +39,10 @@ export function knownImportErrorResponse({ err, host }: { err: unknown; host: Im
   const forbidden = host.readForbiddenReason({ error: err });
   if (forbidden) return { status: 403, body: { error: forbidden.message, code: forbidden.reasonCode } };
   if (host.isStalePlan({ error: err })) return { status: 409, body: { error: typedMessage({ error: err }), code: "PLAN_STALE" } };
-  if (err instanceof TokenExpiredError) return { status: 409, body: { error: err.message, code: "TOKEN_EXPIRED" } };
-  if (err instanceof TokenAlreadyRedeemedError) return { status: 409, body: { error: err.message, code: "TOKEN_ALREADY_REDEEMED" } };
-  if (err instanceof RestorePointUnavailableError) return { status: 409, body: { error: err.message, code: "RESTORE_POINT_UNAVAILABLE" } };
-  if (err instanceof PublishContentBundleNotFoundError) return { status: 404, body: { error: err.message, code: "BUNDLE_NOT_FOUND" } };
+  if (err instanceof TokenExpiredError) return { status: 409, body: { error: refusalMessage({ err, type: TokenExpiredError }), code: "TOKEN_EXPIRED" } };
+  if (err instanceof TokenAlreadyRedeemedError) return { status: 409, body: { error: refusalMessage({ err, type: TokenAlreadyRedeemedError }), code: "TOKEN_ALREADY_REDEEMED" } };
+  if (err instanceof RestorePointUnavailableError) return { status: 409, body: { error: refusalMessage({ err, type: RestorePointUnavailableError }), code: "RESTORE_POINT_UNAVAILABLE" } };
+  if (err instanceof PublishContentBundleNotFoundError) return { status: 404, body: { error: refusalMessage({ err, type: PublishContentBundleNotFoundError }), code: "BUNDLE_NOT_FOUND" } };
   // Same envelope as the posts routes' plugin-hook failure, so a client tells a plugin's refusal apart from
   // any other internal error — and the same fixed text, never the plugin's own.
   const plugin = host.pluginHookBody({ error: err });

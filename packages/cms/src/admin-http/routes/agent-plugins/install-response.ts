@@ -1,3 +1,4 @@
+import { hostRefusalMessage } from "../../../refusal-message.js";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { agentPluginRowFields, type AgentPluginRowFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
 import type { AgentPluginInstallRefusal } from "./install.js";
@@ -104,7 +105,7 @@ export function knownInstallRefusal(
   },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): InstallRefusal | undefined {
-  if (lifecycleErrors.update(error) || lifecycleErrors.hostIncompatible(error)) return { status: 409, body: { code: error.code, error: error.message } };
+  if (lifecycleErrors.update(error) || lifecycleErrors.hostIncompatible(error)) return { status: 409, body: { code: error.code, error: hostRefusalMessage({ refusal: error }) } };
   const hostError = classifyHostError({ error });
   if (hostError) return hostError.kind === "upload" ? uploadErrorRefusal(hostError) : installErrorRefusal(hostError);
   if (lifecycleErrors.activationsUnreadable(error) || lifecycleErrors.activationsBusy(error)) {

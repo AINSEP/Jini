@@ -1,3 +1,4 @@
+import { refusalMessage } from "../../../refusal-message.js";
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 
 import { deleteWorkspace, WorkspaceLastRemainingError, WorkspaceNotFoundError } from '../../../workspace/index.js';
@@ -19,8 +20,8 @@ export interface WorkspaceDeleteInput { workspaceId: string }
  * @complexity O(1).
  */
 export function deleteWorkspaceFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof WorkspaceLastRemainingError) return workspaceRefusal({ status: 409, error: error.message, code: 'LAST_WORKSPACE' });
-  if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: error.message, code: 'RESOURCE_NOT_FOUND' });
+  if (error instanceof WorkspaceLastRemainingError) return workspaceRefusal({ status: 409, error: refusalMessage({ err: error, type: WorkspaceLastRemainingError }), code: 'LAST_WORKSPACE' });
+  if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: refusalMessage({ err: error, type: WorkspaceNotFoundError }), code: 'RESOURCE_NOT_FOUND' });
   return error;
 }
 
