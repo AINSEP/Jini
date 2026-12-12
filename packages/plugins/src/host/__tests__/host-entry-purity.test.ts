@@ -37,3 +37,12 @@ test('./host is universal and never evaluates executable source', async () => {
     visit(source);
   }
 }, 60_000);
+
+test('only the Node host exports the packaged provider loader and its error', async () => {
+  const universal = await import('../index.js');
+  const node = await import('../node/index.js');
+  for (const name of ['loadPackagedProviderPlugin', 'PackagedProviderPluginError'] as const) {
+    assert.equal(name in universal, false);
+    assert.equal(typeof node[name], 'function', name);
+  }
+});

@@ -8,6 +8,47 @@ Full capture by default. Captured content and observability text pass through
 Never point `path` at the application database. The plugin opens its own file on first
 write, runs `PRAGMA user_version` migrations, and closes it once on dispose.
 
+## Headless Node host
+
+Install `@jini-ai/plugins` and `@jini-ai/provider-plugins`. Resolve the manifest from the
+application. The example uses a host implementing plugin SDK 1.0.0 and the Node 24
+`open` adapter below. Use a dedicated trace file.
+
+```ts
+import { createRequire } from 'node:module';
+import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { loadPackagedProviderPlugin } from '@jini-ai/plugins/host/node';
+
+const manifestPath = createRequire(import.meta.url).resolve(
+  '@jini-ai/provider-plugins/observability-sqlite-trace',
+);
+const resource = await loadPackagedProviderPlugin({
+  manifestPath, hostSdkVersion: '1.0.0', contract: 'ai_trace', id: 'sqlite_trace',
+  settings: { path: 'trace.sqlite', app: 'example', scenario: 'dev' },
+}, {
+  factoryOptions: { open },
+  validate: ({ provider }) => typeof (provider as Partial<AiTraceSink> | null)?.record === 'function'
+    ? undefined : 'expected an AI trace sink with record()',
+});
+try {
+  const sink = resource.port as AiTraceSink;
+  sink.record({
+    kind: 'run_started', traceId: 'trace-1', runId: 'run-1', at: Date.now(),
+    agentId: 'agent', provider: 'provider', model: 'model', sessionId: null, input: null, tags: [],
+  });
+} finally {
+  await resource.dispose({});
+}
+```
+
+The loader verifies the package digests and SDK range before importing the plugin.
+It runs setup with a scoped SDK and initializes one provider. For the observability
+port, make a separate call with `contract: 'observability'` and a validator for that
+port. Dispose each resource when its work finishes. Supply `exactSecrets` and
+`onFailure` alongside `open` to configure redaction and report write failures.
+
+## Site host
+
 Resolve `@jini-ai/provider-plugins/package.json` with Node's package resolver.
 Discover `plugins/observability-sqlite-trace/<package-version>/jini.plugin.json` beneath that root,
 then use the existing preview/install/enable/configure flow and provider artifact loader.

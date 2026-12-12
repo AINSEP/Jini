@@ -1,4 +1,5 @@
 /** Resource lifecycle for the existing contribution snapshots. Domain validation stays injected. */
+import { InvalidProviderPortError, PluginProviderError } from './provider-errors.js';
 import { createProviderRegistry, type ProviderDefinition } from '@jini-ai/core/provider-registry';
 import type { PluginContributionRegistry, PluginContributionsSnapshot } from './contributions.js';
 import type {
@@ -35,11 +36,7 @@ export interface PluginProviderHost {
   /** Disable/quarantine callers detach the contribution first; shutdown and failed boot call this. */
   dispose(required: Record<string, never>, optional?: Record<string, never>): Promise<void>;
 }
-export class PluginProviderError extends Error {
-  constructor(required: { message: string }, _optional: Record<string, never> = {}) {
-    super(required.message); this.name = 'PluginProviderError';
-  }
-}
+export { PluginProviderError } from './provider-errors.js';
 /** Applying saved settings either succeeds, requires a browser/process refresh, or fails to start. */
 export type PluginProviderApplyResult = 'now' | 'restart' | { appliesAt: 'failed'; reason: string; action: string };
 
@@ -164,7 +161,7 @@ function validatePort(input: { port: unknown; contract: PluginProviderContract; 
     validate: input.contract.validate, seed: input.contract.seed ?? [],
   });
   if (!registry.contribute({ definition: { id: input.provider.id, provider: input.port }, pluginId: input.snapshot.pluginId, contract: input.provider.contract })) {
-    throw new PluginProviderError({ message: registry.refusals()[0]!.message });
+    throw new InvalidProviderPortError({ message: registry.refusals()[0]!.message });
   }
 }
 
@@ -186,7 +183,7 @@ async function admit({ state, timeoutMs, ...input }: {
 }): Promise<PluginProviderLease | undefined> {
   const { current, cleanup, acquired, track } = state;
   const { resource, snapshot } = input;
-  if (!resource || typeof resource.dispose !== 'function') throw new PluginProviderError({ message: 'provider factory must return { port, dispose }' });
+  if (!resource || typeof resource.dispose !== 'function') throw new InvalidProviderPortError({ message: 'provider factory must return { port, dispose }' });
   // Cleanup exists before the first port read; the single read is the value validated and leased.
   const release = releaserFor({ state, timeoutMs, ...input });
   let item: Acquired;
