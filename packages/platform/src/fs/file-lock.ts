@@ -231,6 +231,8 @@ function createInPlaceSync(ctx: LockContext<FileLockSyncFilesystem>): FileIdenti
   let identity: FileIdentity;
   try {
     identity = filesystem.fstatSync(descriptor);
+    // An unidentifiable lock would wedge writers until stale timeout; clean a failed creation
+    // only while its inode still matches, rather than deleting a replacement owner.
     writeOwnershipSync(ctx, descriptor);
   } catch (error) {
     try { if (sameFile(filesystem.fstatSync(descriptor), filesystem.statSync(lockPath))) filesystem.rmSync(lockPath, { force: true }); } catch { /* preserve creation failure */ }
