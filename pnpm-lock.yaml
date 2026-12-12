@@ -1272,6 +1272,9 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/express':
         specifier: ^4.17.21
@@ -1597,7 +1600,7 @@ importers:
         specifier: workspace:^
         version: link:../cookie-consent
       '@jini-ai/core':
-        specifier: ^0.7.16
+        specifier: ^0.7.17
         version: link:../core
       '@jini-ai/diagnostics':
         specifier: workspace:^
@@ -1609,7 +1612,7 @@ importers:
         specifier: workspace:^
         version: link:../plugins
       '@jini-ai/protocol':
-        specifier: ^0.7.16
+        specifier: ^0.7.17
         version: link:../protocol
       '@jini-ai/ui':
         specifier: workspace:^

@@ -65,14 +65,20 @@ async function rateLimitReply(
   });
 }
 
+/** Classification sets the status, but only the injected library class can supply message text. */
+function signInUnavailableCopy({ err, deps }: { err: unknown; deps: MemberRequestMagicLinkRouteDeps }, _optional: Record<string, never> = {}) {
+  if (deps.signInUnavailableError && err instanceof Error && err instanceof deps.signInUnavailableError) {
+    return { message: err.message, code: SIGN_IN_UNAVAILABLE };
+  }
+  return { message: "The site could not send the sign-in link. Check the mail configuration." };
+}
+
 /** Answers a send failure: both setup failures are a coded 503, a validation error a code-less 400, anything else rethrown. */
 function rejectMagicLinkError({ err, deps }: { err: unknown; deps: MemberRequestMagicLinkRouteDeps }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const kind = deps.classifyMemberError({ err });
   if (kind === "sender-not-configured" || kind === "sign-in-unavailable") {
     const callerCopy = kind === "sender-not-configured" ? { message: deps.senderNotConfiguredMessage, code: SIGN_IN_UNAVAILABLE }
-      : deps.signInUnavailableError && err instanceof Error && err instanceof deps.signInUnavailableError
-      ? { message: err.message, code: SIGN_IN_UNAVAILABLE }
-      : { message: "The site could not send the sign-in link. Check the mail configuration." };
+      : signInUnavailableCopy({ err, deps });
     const { copy } = recordFailureOutcome({ error: err, ...callerCopy, step: "Send member sign-in link", operation: "http.route" }, { reporter });
     rejectRoute({ status: 503, error: copy, code: SIGN_IN_UNAVAILABLE });
   }
