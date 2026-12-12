@@ -17,7 +17,7 @@ async function requireRevision(required: { ports: PluginStdioPorts; scope: Plugi
 }
 // Hosts prefix credential names with service identifiers, so guessing from name segments
 // can miss vault values. Only these known settings may remain readable.
-const READABLE_SETTINGS = new Set(['NODE_ENV', 'PREFIX', 'LANG', 'FEATURE_FLAG']);
+const READABLE_SETTINGS: ReadonlySet<string> = new Set(['NODE_ENV', 'PREFIX', 'LANG', 'FEATURE_FLAG']);
 
 /** Scrub decoded strings and keys so escaped credentials cannot bypass exact matching. */
 function scrubResult(required: { value: unknown; env: Readonly<Record<string, string>> }, _optional = {}): unknown {
