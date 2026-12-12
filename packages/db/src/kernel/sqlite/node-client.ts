@@ -71,6 +71,31 @@ function prepare(db: DatabaseSync, source: string) {
   };
 }
 
+function transaction<Args extends unknown[], Result>(db: DatabaseSync, body: (...args: Args) => Result) {
+  const mode = (begin: string) => (...args: Args): Result => {
+    const nested = db.isTransaction;
+    const exec = (sql: string) => mapped(() => db.exec(sql));
+    exec(nested ? 'SAVEPOINT jini_nested' : begin);
+    try {
+      const result = body(...args);
+      if (typeof (result as { then?: unknown } | null)?.then === 'function') {
+        throw new TypeError('Transaction function cannot return a promise');
+      }
+      exec(nested ? 'RELEASE jini_nested' : 'COMMIT');
+      return result;
+    } catch (error) {
+      // A conflict may already have rolled back the whole transaction.
+      if (db.isTransaction) {
+        exec(nested ? 'ROLLBACK TO jini_nested; RELEASE jini_nested' : 'ROLLBACK');
+      }
+      throw error;
+    }
+  };
+  return Object.assign(mode('BEGIN'), {
+    deferred: mode('BEGIN DEFERRED'), immediate: mode('BEGIN IMMEDIATE'), exclusive: mode('BEGIN EXCLUSIVE'),
+  });
+}
+
 export function openNodeSqliteClient(filePath: string, options: SqliteOpenOptions & { timeout?: number } = {}) {
   const memory = filePath === ':memory:' || filePath === '';
   if (memory && options.readonly) throw new TypeError('Cannot open an in-memory SQLite database readonly');
@@ -91,6 +116,9 @@ export function openNodeSqliteClient(filePath: string, options: SqliteOpenOption
     pragma(source: string, { simple = false } = {}) {
       const statement = prepare(db, `PRAGMA ${source}`);
       return simple ? Object.values(statement.get() ?? {})[0] : statement.all();
+    },
+    transaction<Args extends unknown[], Result>(body: (...args: Args) => Result) {
+      return transaction(db, body);
     },
     close: () => mapped(() => db.close()),
   };

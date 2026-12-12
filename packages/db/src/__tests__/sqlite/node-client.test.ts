@@ -83,3 +83,45 @@ it('normalizes boolean bindings in arrays, spread and named objects', () => {
   expect(read.get(false, true)).toEqual({ a: 0, b: 1 });
   expect(db.prepare('SELECT :flag AS v').get({ flag: true })).toEqual({ v: 1 });
 });
+
+it('rolls back a nested savepoint while preserving the outer write', () => {
+  const db = open(':memory:');
+  onTestFinished(() => db.close());
+  db.exec('CREATE TABLE t(i)');
+  const nested = db.transaction(() => {
+    db.exec('INSERT INTO t VALUES (2)');
+    throw new Error('inner failure');
+  });
+  const outer = db.transaction((i: number) => {
+    db.prepare('INSERT INTO t VALUES (?)').run(i);
+    expect(nested).toThrow('inner failure');
+    expect(db.inTransaction).toBe(true);
+    return i;
+  });
+  expect(outer.deferred(1)).toBe(1);
+  expect(db.prepare('SELECT * FROM t').all()).toEqual([{ i: 1 }]);
+  expect(db.inTransaction).toBe(false);
+});
+
+it('takes the immediate write lock before running the callback', () => {
+  const file = tempFile();
+  const db = open(file);
+  const other = open(file, { timeout: 0 });
+  onTestFinished(() => { db.close(); other.close(); });
+  db.transaction(() => {
+    expect(() => other.exec('BEGIN IMMEDIATE')).toThrow(expect.objectContaining({ code: 'SQLITE_BUSY' }));
+  }).immediate();
+  other.exec('BEGIN IMMEDIATE; ROLLBACK');
+});
+
+it('rejects promises and resets transaction state after failure', () => {
+  const db = open(':memory:');
+  onTestFinished(() => db.close());
+  const write = db.transaction(() => {
+    db.exec('CREATE TABLE t(i)');
+    return Promise.resolve();
+  });
+  expect(write.exclusive).toThrow('Transaction function cannot return a promise');
+  expect(db.inTransaction).toBe(false);
+  expect(db.prepare("SELECT name FROM sqlite_master WHERE name='t'").all()).toEqual([]);
+});
