@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import { TLSSocket } from 'node:tls';
+import { readRequestBody } from '@modelcontextprotocol/sdk/server/requestBody.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
@@ -21,9 +22,15 @@ export interface McpHttpCommandSurface<Ctx> {
   call(required: { name: string; input?: unknown; signal?: AbortSignal }, options: { context: Ctx }): CallToolResult | Promise<CallToolResult>;
 }
 
+export type McpHttpBodyRejection = { reason: 'too_large'; limitBytes: number } | { reason: 'invalid_json' };
+
 export interface McpHttpHandlerOptions<Ctx> {
   /** Resolve trusted app state before MCP handles a POST. Return a Response to deny or challenge it. */
   readonly resolveContext: (request: Request) => Ctx | Response | Promise<Ctx | Response>;
+  /** Positive integer POST body limit in bytes. Defaults to 1,000,000. Set it on the Fetch handler that the Node mount wraps. */
+  readonly maxRequestBodyBytes?: number;
+  /** Answer oversized or malformed POST bodies after caller resolution. Set it on the Fetch handler that the Node mount wraps. */
+  readonly rejectRequestBody?: (rejection: McpHttpBodyRejection) => Response | Promise<Response>;
   /** Name advertised in MCP initialize. Defaults to jini-mcp. */
   readonly serverName?: string;
   /** Version advertised in MCP initialize. Defaults to the installed MCP package version. */
@@ -37,6 +44,7 @@ type HttpFailure = { step: string; operation: string; message: string };
 const failures = {
   context: { step: 'Resolve MCP HTTP caller', operation: 'mcp.http.context', message: 'The tool server could not check who is making this request. Try again.' },
   command: { step: 'Run MCP HTTP command', operation: 'mcp.http.call', message: 'The tool could not run this command. Try again.' },
+  bodyRejection: { step: 'Reject MCP HTTP request body', operation: 'mcp.http.bodyRejection', message: 'The tool server could not reject this request body. Try again.' },
   transport: { step: 'Handle MCP HTTP connection', operation: 'mcp.http.transport', message: 'The tool server could not handle this connection. Try again.' },
   node: { step: 'Handle MCP Node HTTP connection', operation: 'mcp.http.node', message: 'The tool server could not handle this connection.' },
   close: { step: 'Close MCP HTTP transport', operation: 'mcp.http.close' },
@@ -80,13 +88,41 @@ async function callSurface<Ctx>({ surface, context, required, reporter }: {
   }
 }
 
-async function servePost<Ctx>({ request, surface, context, tools, info, reporter }: {
+type ParsedRequestBody = { parsedBody: unknown };
+
+async function parseRequestBody(request: Request, limitBytes: number): Promise<ParsedRequestBody | McpHttpBodyRejection> {
+  try {
+    const body = await readRequestBody(request, limitBytes);
+    if (body.tooLarge) return { reason: 'too_large', limitBytes };
+    return { parsedBody: JSON.parse(body.text) as unknown };
+  } catch {
+    return { reason: 'invalid_json' };
+  }
+}
+
+async function rejectBody({ rejectRequestBody, rejection, reporter }: {
+  rejectRequestBody: NonNullable<McpHttpHandlerOptions<unknown>['rejectRequestBody']>;
+  rejection: McpHttpBodyRejection; reporter: HttpReporter | undefined;
+}): Promise<Response> {
+  try {
+    const response = await rejectRequestBody(rejection);
+    if (response.headers.has('Cache-Control')) return response;
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  } catch (error) {
+    return incidentResponse({ error, failure: failures.bodyRejection, reporter });
+  }
+}
+
+async function servePost<Ctx>({ request, surface, context, tools, info, reporter, maxRequestBodyBytes, body }: {
   request: Request; surface: McpHttpCommandSurface<Ctx>; context: Ctx; tools: Tool[];
   info: { name: string; version: string }; reporter: HttpReporter | undefined;
+  maxRequestBodyBytes: number; body: ParsedRequestBody | undefined;
 }): Promise<Response> {
   // The Node listener uses the same SDK transport under its Node HTTP wrapper. A fresh transport
   // per POST with no session ID generator is the SDK's stateless mode.
-  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true, maxRequestBodySize: 1_000_000 });
+  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true, maxRequestBodySize: maxRequestBodyBytes });
   const server = defaultCreateServer({ info, options: { capabilities: { tools: {} } } });
   bindSdkToolHandlers({ server, listTools: async () => ({ tools }), callTool: () => ({ request: sdkRequest }, { extra } = {}) => {
     const { name, arguments: input } = sdkRequest.params;
@@ -95,7 +131,7 @@ async function servePost<Ctx>({ request, surface, context, tools, info, reporter
   } });
   try {
     await server.connect({ transport: adaptSdkTransport({ transport }) });
-    const response = await transport.handleRequest(request);
+    const response = await transport.handleRequest(request, body);
     response.headers.set('Cache-Control', 'no-store');
     return response;
   } finally {
@@ -108,7 +144,11 @@ async function servePost<Ctx>({ request, surface, context, tools, info, reporter
 /** Adapt a command surface to stateless Streamable HTTP without opening a listener. */
 export function createMcpHttpHandler<Ctx>(surface: McpHttpCommandSurface<Ctx>, {
   resolveContext, reporter, serverName = 'jini-mcp', serverVersion = MCP_PACKAGE_VERSION,
+  maxRequestBodyBytes = 1_000_000, rejectRequestBody,
 }: McpHttpHandlerOptions<Ctx>): (request: Request) => Promise<Response> {
+  if (!Number.isInteger(maxRequestBodyBytes) || maxRequestBodyBytes <= 0) {
+    throw new RangeError(`maxRequestBodyBytes must be a positive integer, got ${String(maxRequestBodyBytes)}`);
+  }
   const info = { name: serverName, version: serverVersion };
   const annotationsByName = new Map(surface.tools?.map(({ name, annotations }) => [name, annotations]));
   const tools = surface.providerTools.map(({ id, description, inputSchema }) => {
@@ -120,8 +160,15 @@ export function createMcpHttpHandler<Ctx>(surface: McpHttpCommandSurface<Ctx>, {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST', 'Cache-Control': 'no-store' } });
     const context = await resolveCaller({ request, resolveContext, reporter });
     if (context instanceof Response) return context;
-    try { return await servePost({ request, surface, context, tools, info, reporter }); }
-    catch (error) { return incidentResponse({ error, failure: failures.transport, reporter }); }
+    try {
+      let body: ParsedRequestBody | undefined;
+      if (rejectRequestBody !== undefined) {
+        const result = await parseRequestBody(request, maxRequestBodyBytes);
+        if ('reason' in result) return await rejectBody({ rejectRequestBody, rejection: result, reporter });
+        body = result;
+      }
+      return await servePost({ request, surface, context, tools, info, reporter, maxRequestBodyBytes, body });
+    } catch (error) { return incidentResponse({ error, failure: failures.transport, reporter }); }
   };
 }
 
