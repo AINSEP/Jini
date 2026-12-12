@@ -15,15 +15,56 @@ Installing the npm package does not activate the plugin.
 
 ## Wiring
 
-Pass the driver as a SQLite trace provider option when initializing each selected contract:
+Build the provider host once, then initialize each selected contract. The host
+owns the plugin's lifecycle. Each initialized provider is a **lease**. Pass
+`lease.port` to the consumer.
+
+The plugin loader runs the packaged `server/index.mjs` artifact.
+`@jini-ai/provider-plugins/observability-sqlite-trace` resolves to the
+`jini.plugin.json` manifest. In this example, `load` and `isSelected` come from
+your host's discovery and selection flow for the installed, enabled plugin.
 
 ```ts
-const input = { path: tracePath, app: 'jini', scenario: 'dev', commit };
-const factoryOptions = { open, exactSecrets, onFailure: reportTraceFailure };
+import { createPluginContributionRegistry, createPluginProviderHost } from '@jini-ai/plugins/host';
+import { loadPlugin } from '@jini-ai/plugins/host/node';
 
-const aiTrace = await providerHost.initialize({ contract: 'ai_trace', id: 'sqlite_trace', input }, { factoryOptions });
-const observability = await providerHost.initialize({ contract: 'observability', id: 'sqlite_trace', input }, { factoryOptions });
+// Use the same registry for loading and initialization.
+const registry = createPluginContributionRegistry({});
+const loaded = await loadPlugin({ ...load, providerContributions: { registry, isSelected } });
+if (!loaded.loaded) throw new Error(`sqlite_trace load failed: ${loaded.reason}`);
+
+// The host passes the factory's port itself as provider. This minimal check
+// can be extended with the methods required by each contract.
+const validate = ({ provider }: { provider: unknown }) =>
+  typeof provider === 'object' && provider !== null ? undefined : 'expected a port object';
+const providerHost = createPluginProviderHost({
+  contributions: registry,
+  contracts: [{ contract: 'ai_trace', validate }, { contract: 'observability', validate }],
+});
+
+try {
+  const input = { path: tracePath, app: 'jini', scenario: 'dev', commit };
+  const factoryOptions = { open, exactSecrets, onFailure: reportTraceFailure };
+  const aiLease = await providerHost.initialize({ contract: 'ai_trace', id: 'sqlite_trace', input }, { factoryOptions });
+  const obsLease = await providerHost.initialize({ contract: 'observability', id: 'sqlite_trace', input }, { factoryOptions });
+  if (!aiLease || !obsLease) throw new Error('sqlite_trace provider unavailable');
+
+  const sink = aiLease.port;           // AiTraceSink with record(event)
+  const sqlitePort = obsLease.port;    // trackOperation, reportError, ...
+  // Run the app here. Narrow each unknown port to its contract before use.
+
+  // At shutdown, dispose the leases, then the host.
+  await aiLease.dispose({});
+  await obsLease.dispose({});
+} finally {
+  // Also releases any acquired lease if initialization or the app failed.
+  await providerHost.dispose({});
+}
 ```
+
+Initialization can return `undefined` if the provider is unavailable or retires
+during setup. A lease has three keys, `port`, `isCurrent` and `dispose`. Check
+`lease.isCurrent({})` before admitting new work after a selection change.
 
 `open({ path })` returns `{ exec, run, query, transaction, close }` (see `contract.ts`).
 The port supports async implementations and `?` positional binding. Each initialized
@@ -161,10 +202,27 @@ node "$plugin_dir/trace-run.mjs" trace.sqlite --run run-id
 node "$plugin_dir/trace-run.mjs" trace.sqlite --trace trace-id --json
 ```
 
-Replace `<version>` with the installed package version. The default output has one
+Replace `<version>` with the installed package version. In a source checkout,
+run `pnpm --filter @jini-ai/provider-plugins build` after building its dependencies.
+It bundles `trace-run.ts` as `trace-run.mjs` in the versioned plugin directory and
+computes the integrity digests. For a standalone local CLI, bundle the same
+entry with esbuild (`bundle: true`, `platform: 'node'`, `target: 'node24'`,
+`format: 'esm'`).
+
+Pipe or redirect stdout alone for the timeline. If your Node 24 version emits
+an experimental SQLite warning on stderr, `NODE_NO_WARNINGS=1` suppresses Node
+warnings. A missing file exits with status 1 and writes
+`Trace file not found: <path>` to stderr. Missing, repeated or conflicting
+selectors print the usage line.
+
+The default output has one
 line per event with its UTC time, kind, name or operation, duration when available,
 and error marker. Incident lines include the incident ID and message. Add `--json`
 to any lookup to get the raw timeline with `traces`, `run`, and `events`.
+
+`traces` lists trace IDs. `run` is an **array** of run rows, one per recorded
+segment, and is empty when no run was recorded. `events` merges the segments
+in order. An unknown ID returns three empty arrays and a `notice` string.
 
 The same reader accepts the `query` method of a `SqliteTraceDatabase` adapter.
 Pass one of `{ incidentId }`, `{ runId }`, or `{ traceId }`. The second argument can
