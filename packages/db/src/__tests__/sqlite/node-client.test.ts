@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sql } from 'kysely';
@@ -226,4 +227,32 @@ it('preserves SQL diagnostics and maps rejected online backups', async () => {
   });
   await expect(sqliteConnectionOf({ kernel })!.backup(join(tempFile(), 'missing.db')))
     .rejects.toMatchObject({ code: 'SQLITE_CANTOPEN', message: 'unable to open database file' });
+});
+
+it('filters only the SQLite experimental warning during an opted-in load', () => {
+  // Recent Node 24 releases no longer warn. Replay the old diagnostic at
+  // the real loader boundary, retaining the actual module and database.
+  const child = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
+    import { openNodeSqliteClient } from './src/kernel/sqlite/node-client.ts';
+    import assert from 'node:assert/strict';
+    const load = process.getBuiltinModule;
+    const emit = process.emitWarning;
+    const warning = 'SQLite is an experimental feature and might change at any time';
+    process.getBuiltinModule = (id) => {
+      if (id === 'node:sqlite') {
+        process.emitWarning(warning, 'ExperimentalWarning');
+        process.emitWarning('Other SQLite diagnostic', 'ExperimentalWarning');
+        process.emitWarning(warning, 'DeprecationWarning');
+      }
+      return load(id);
+    };
+    openNodeSqliteClient(':memory:', { suppressExperimentalWarning: true }).close();
+    assert.equal(process.emitWarning, emit);
+    openNodeSqliteClient(':memory:').close();
+    assert.equal(process.emitWarning, emit);
+  `], { encoding: 'utf8', cwd: new URL('../../../', import.meta.url) });
+  expect(child.status, child.stderr).toBe(0);
+  expect(child.stderr.match(/ExperimentalWarning: SQLite is an experimental feature/g)).toHaveLength(1);
+  expect(child.stderr.match(/ExperimentalWarning: Other SQLite diagnostic/g)).toHaveLength(2);
+  expect(child.stderr.match(/DeprecationWarning: SQLite is an experimental feature/g)).toHaveLength(2);
 });

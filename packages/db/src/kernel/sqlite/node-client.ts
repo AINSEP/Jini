@@ -96,10 +96,26 @@ function transaction<Args extends unknown[], Result>(db: DatabaseSync, body: (..
   });
 }
 
-export function openNodeSqliteClient(filePath: string, options: SqliteOpenOptions & { timeout?: number } = {}): SqliteSyncClient {
+function loadBuiltin(suppress = false) {
+  if (!suppress || typeof process === 'undefined') return loadNodeSqlite();
+  // Older Node versions emit this synchronously on first load. Only intercept
+  // that call, restoring the host's handler even when the builtin is missing.
+  const emit = process.emitWarning;
+  process.emitWarning = (...args: unknown[]) => {
+    if (args[0] === 'SQLite is an experimental feature and might change at any time'
+      && args[1] === 'ExperimentalWarning') return;
+    Reflect.apply(emit, process, args);
+  };
+  try { return loadNodeSqlite(); } finally { process.emitWarning = emit; }
+}
+
+export function openNodeSqliteClient(
+  filePath: string,
+  options: SqliteOpenOptions & { timeout?: number; suppressExperimentalWarning?: boolean } = {},
+): SqliteSyncClient {
   const memory = filePath === ':memory:' || filePath === '';
   if (memory && options.readonly) throw new TypeError('Cannot open an in-memory SQLite database readonly');
-  const { DatabaseSync: Database, backup } = loadNodeSqlite();
+  const { DatabaseSync: Database, backup } = loadBuiltin(options.suppressExperimentalWarning);
   // SQLite itself must check existence at open time to avoid a check/create race.
   const path = options.fileMustExist && !options.readonly && !memory
     ? `${pathToFileURL(filePath).href}?mode=rw` : filePath;
