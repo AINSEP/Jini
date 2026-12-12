@@ -24,10 +24,12 @@ it.each(['"bundled"', '{"enabled":"yes","origin":"operator-installed"}'])('names
     await writeFile(activationsPath, activationBytes);
 
     const effects = nativeEffectsFixture();
+    let token = 0;
     const remove = vi.fn(effects.filesystem.rm.bind(effects.filesystem));
     const rename = vi.fn(effects.filesystem.rename.bind(effects.filesystem));
     const ports: AgentPluginLifecyclePorts = {
       ...effects,
+      ids: { ...effects.ids, newId: () => `attempt-${++token}` },
       filesystem: { ...effects.filesystem, rm: remove, rename },
       layout,
       productName: 'Example Studio',
@@ -58,9 +60,12 @@ it.each(['"bundled"', '{"enabled":"yes","origin":"operator-installed"}'])('names
       await expect(operation(request)).rejects.toThrow(message);
     }
     // Refusal preserves plugin state, but each uninstall must release its own coordination lock.
+    // Each acquisition discards its private holder immediately after publishing the lock.
     const lockPath = path.join(await realpath(workspace.staging), '.plugin-state-test-plugin.lock');
     expect(remove.mock.calls).toEqual([
+      [`${lockPath}.${effects.process.pid}.attempt-1.holder`, { force: true }],
       [lockPath, { force: true }],
+      [`${lockPath}.${effects.process.pid}.attempt-2.holder`, { force: true }],
       [lockPath, { force: true }],
     ]);
     expect(await readdir(workspace.staging)).toEqual([]);
