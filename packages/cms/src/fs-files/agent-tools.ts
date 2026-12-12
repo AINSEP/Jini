@@ -139,7 +139,7 @@ export function getFsFilesAgentToolCatalog({ rootIds, rootDescriptors, maxFileBy
     {
       name: FS_WRITE_FILES_TOOL_ID,
       inputExample: { files: [{ path: "notes.md", content: "# Project notes\n" }] },
-      description: `Creates or replaces files in the folder the user picked (the 'custom' root, outside the site) — the only way to write there. Put every file of one change in ONE call: the user approves the whole batch on one card listing each file, and nothing is written if they decline. At most ${FS_WRITE_LIMITS.maxFiles} files, ${FS_WRITE_LIMITS.maxFileBytes / MIB} MiB each, ${FS_WRITE_LIMITS.maxTotalBytes / MIB} MiB per call. Refused for the same paths fs_read_file refuses (secrets, .env, keys, databases) and for any path through a symbolic link. The result lists written, failed and notWritten files; on a failure it stops, and files already written stay.`,
+      description: `Creates or replaces files in the folder the user picked (the 'custom' root, outside the site) — the only way to write there. Put every file of one change in ONE call to write the files as a batch. At most ${FS_WRITE_LIMITS.maxFiles} files, ${FS_WRITE_LIMITS.maxFileBytes / MIB} MiB each, ${FS_WRITE_LIMITS.maxTotalBytes / MIB} MiB per call. Refused for the same paths fs_read_file refuses (secrets, .env, keys, databases) and for any path through a symbolic link. The result lists written, failed and notWritten files; on a failure it stops, and files already written stay.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION },
       inputSchema: WRITE_FILES_SCHEMA,

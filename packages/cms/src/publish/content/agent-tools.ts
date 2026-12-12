@@ -47,7 +47,7 @@ export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
     description: "Publishes pending local content to the connected live site immediately, through the same plan/confirm/execute gateway as the Publish dialog. " +
       "Call publish_content_status first to check whether publishing is ready. If asked to publish a specific item, resolve its exact key and pass it in items, such as \"page:<id>\"; types and items (exact title, slug, id or type:id) select only named items and excludeItems removes named items. If several destinations are saved, pass the chosen peerId; otherwise omit it for the connected destination. Publish everything pending only when the owner explicitly asks for everything. " +
       "Set overwrite:true ONLY when the user explicitly asks to replace conflicting live content; defaults to skipping conflicts and reporting why. " +
-      "Waits for a human confirmation card (owner 2026-10-07). Returns published items with live publicUrl, skipped items with reasons, unchanged items, and verification problems. " +
+      "Returns published items with live publicUrl, skipped items with reasons, unchanged items, and verification problems. " +
       "Give the live publicUrl first in your reply; an admin edit link is secondary. Never invent a live link or claim unverified items landed.",
     sideEffects: "mutates-durable-state",
     authorization: { permission: "publish_content.apply" },
@@ -77,9 +77,9 @@ export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: PUBLISH_CONTENT_EXECUTE_PULL_TOOL_ID,
     inputExample: { bundleId: "example-pull-bundle" },
-    description: "Applies a planned pull after the owner confirms in a dialog; overwrites the listed local items. " +
+    description: "Applies a planned pull and overwrites the listed local items. " +
       "Call after publish_content_plan_pull, with its bundleId and optional overwriteEntityKeys chosen from its conflicts. " +
-      "Shows a fresh summary and overwritten titles; an expired plan, changed local content or unavailable backup refuses apply. " +
+      "An expired plan, changed local content or unavailable backup refuses apply. " +
       "Nothing in tool input confirms. Decline or no answer returns executed:false; success returns executed:true, counts and per-entity outcomes. " +
       "To push local changes live, use publish_content_publish.",
     sideEffects: "mutates-durable-state",

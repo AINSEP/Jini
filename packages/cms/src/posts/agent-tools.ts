@@ -459,7 +459,7 @@ function postDeleteDefinition(required: Parameters<typeof createPostAgentToolCat
     name: "content_post_delete",
     ...(postIdExample === undefined ? {} : { inputExample: { id: postIdExample } }),
     description:
-      "Waits for human approval, then moves one post or page to Trash with {id}. Omitted kind is derived from the stored post or page; an explicit kind is also accepted. Returns {deleted: true, cancelled: false, post}. This is a reversible soft delete: the row is retained and can be restored through " + copy.trashRestoreItem + " or the recorded change set. Requires content.read and content.write. Refuses a missing/already-trashed row, an internal template, a page kind mismatch, or a concurrent version change. Permanent deletion is a separate confirmation-gated tool.",
+      "Moves one post or page to Trash with {id}. Omitted kind is derived from the stored post or page; an explicit kind is also accepted. Returns {deleted: true, cancelled: false, post}. This is a reversible soft delete: the row is retained and can be restored through " + copy.trashRestoreItem + " or the recorded change set. Requires content.read and content.write. Refuses a missing/already-trashed row, an internal template, a page kind mismatch, or a concurrent version change. Permanent deletion is a separate tool.",
     // Genuinely destructive, and classified as its own thing rather than folded into the same
     // bucket as an edit — `tool-registrations.ts`'s independent `postDerivedRisk` derives the
     // identical value from what the handler actually calls, and the two are compared for equality

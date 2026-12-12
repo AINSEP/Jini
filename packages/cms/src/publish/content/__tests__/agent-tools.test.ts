@@ -17,11 +17,12 @@ test("publish guidance checks readiness and gives an exact item key before descr
   assert.ok(description.includes("Publish everything pending only when the owner explicitly asks for everything."));
 });
 
-test("scoped guidance keeps the publish card and overwrite instructions", () => {
+test("scoped guidance keeps the publish result and overwrite instructions", () => {
   const publish = publishContentAgentToolCatalog.find((tool) => tool.name === "publish_content_publish");
   assert.ok(publish);
   assert.ok(publish.description.includes("Set overwrite:true ONLY when the user explicitly asks to replace conflicting live content; defaults to skipping conflicts and reporting why. "));
-  assert.ok(publish.description.includes("Waits for a human confirmation card (owner 2026-10-07). Returns published items with live publicUrl, skipped items with reasons, unchanged items, and verification problems. "));
+  assert.ok(publish.description.includes("Returns published items with live publicUrl, skipped items with reasons, unchanged items, and verification problems. "));
   assert.ok(publish.description.includes("Give the live publicUrl first in your reply; an admin edit link is secondary. Never invent a live link or claim unverified items landed."));
+  for (const tool of publishContentAgentToolCatalog) assert.doesNotMatch(tool.description, /confirmation card|owner confirms in a dialog/i);
   assert.deepEqual(toolMetadata.publish_content_publish.approval, { class: "publish", confirmation: "policy" });
 });

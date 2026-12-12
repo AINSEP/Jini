@@ -212,7 +212,7 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
       "Previews merging one term into another: recomputes and returns the current overlap-loss disclosure (how many pieces of content are " +
       "already assigned to BOTH terms, whose duplicate assignment would be silently lost by the merge's own dedup step) plus a planId/planHash " +
       "a human can use in the admin UI's own merge confirmation ceremony. Read-only — performs no merge. Rejects immediately if fromTermId " +
-      "equals intoTermId, before computing anything. To actually merge, call taxonomy_execute_merge_term, which asks the user to confirm first.",
+      "equals intoTermId, before computing anything. To actually merge, call taxonomy_execute_merge_term.",
     sideEffects: "none",
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
     inputSchema: mergeInputSchema({
@@ -226,7 +226,7 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
     inputExample: {"fromTermId": "example-old-term", "intoTermId": "example-term"},
     description:
       "Merges one term into another: every piece of content tagged with fromTermId is re-tagged with intoTermId, and fromTermId is " +
-      "deprecated. Shows the user a confirm dialog first and only merges if they confirm. The merge can't be undone. Call " +
+      "deprecated. The merge can't be undone. Call " +
       "taxonomy_plan_merge_term first to see how many items are affected.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },

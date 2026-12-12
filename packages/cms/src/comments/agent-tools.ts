@@ -97,7 +97,7 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: 'none', authorization: { permission: 'comments.configure' }, inputSchema: NO_INPUT_SCHEMA,
   },
   {
-    name: 'comments_set_provider', description: 'Select built-in comments or disable public comments with null after a human confirmation card. Read comments_get_provider first for expectedRevision. Stored comments, settings and history are preserved.',
+    name: 'comments_set_provider', description: 'Select built-in comments or disable public comments with null. Read comments_get_provider first for expectedRevision. Stored comments, settings and history are preserved.',
     inputExample: {"providerId": "built-in", "expectedRevision": 1},
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: 'comments.configure' },
     inputSchema: { type: 'object', additionalProperties: false, required: ['providerId', 'expectedRevision'], properties: {
@@ -191,7 +191,7 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
     name: "comments_trash_comment",
     inputExample: {"commentId": "example-comment", "expectedVersion": 1},
     description:
-      "Soft-deletes a comment (trash), hiding it from public view. This is NOT permanent — a trashed comment can be brought back with comments_restore_comment. For permanent removal, use comments_purge_comment if it is available to you; it waits for a human confirmation card. Otherwise link the human to /admin/trash.",
+      "Soft-deletes a comment (trash), hiding it from public view. This is NOT permanent — a trashed comment can be brought back with comments_restore_comment. For permanent removal, use comments_purge_comment if it is available to you. Otherwise link the human to /admin/trash.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "comments.delete" },
     inputSchema: MODERATION_ACTION_INPUT_SCHEMA,

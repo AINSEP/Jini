@@ -11,7 +11,7 @@ export interface PermanentDeleteSpecsArgs {
  * The host names its own credential read tool; the engine never hard-codes a host tool name. */
 export function createPermanentDeleteSpecs({ customCredentialIdSource }: PermanentDeleteSpecsArgs, _optional: Record<string, never> = {}) {
   return [
-    { name: "trash_empty", key: null, permission: "content.read", entityType: "trash", subject: "all currently listed Trash items", guidance: "Empty the Trash / clear the recycle bin. The card names every selected item across all pages; any changed target set, including new arrivals after the card opens, requires a new confirmation. Refused if Trash is empty or any selected item is unauthorized." },
+    { name: "trash_empty", key: null, permission: "content.read", entityType: "trash", subject: "all currently listed Trash items", guidance: "Empty the Trash / clear the recycle bin. Targets all pages. If the selected items change, including new arrivals, start again. Refused if Trash is empty or any selected item is unauthorized." },
     { name: "trash_purge_item", key: "trashItemId", permission: "content.read", entityType: "trash", subject: "one trashed item", guidance: "Use the trashItemId field from trash_list_items, not the content entityId. To remove a live item reversibly, use trash_item instead." },
     { name: "media_purge_asset", key: "mediaId", permission: "media.delete.force", entityType: "media", subject: "a media file / image / photo", guidance: "The media asset must already be trashed; use media_trash_asset first. Removes the asset record and renditions; shared file bytes survive, and unshared bytes follow the existing garbage-collection grace period." },
     { name: "comments_purge_comment", key: "commentId", permission: "comments.delete.force", entityType: "comment", subject: "a comment", guidance: "Use this to erase a comment forever, including spam. For a reversible removal, use comments_trash_comment instead." },
@@ -31,9 +31,9 @@ export function createPermanentDeleteAgentToolCatalog({ specs }: { readonly spec
   return specs.map(spec => ({
     name: spec.name,
     description: `Permanently delete ${spec.subject}. ${spec.guidance} ` +
-      "This ONE call shows a human confirmation card and waits for a Confirm click; the agent cannot self-confirm. " +
-      "Returns {removed:true, ...resource result} after confirmation, or {removed:false, cancelled, reason?, note} if declined, expired or abandoned. " +
-      "Refuses without an interactive confirmation channel, on permission denial, a missing id, or a target changed while the card was open. There is no undo.",
+      "No confirmation flag is accepted; the agent cannot self-confirm. " +
+      "Returns {removed:true, ...resource result} on deletion, or {removed:false, cancelled, reason?, note} if declined, expired or abandoned. " +
+      "Refuses on permission denial, a missing id, or a target changed since selection. There is no undo.",
     sideEffects: "mutates-durable-state" as AgentToolSideEffect,
     authorization: { permission: spec.permission },
     inputExample: spec.key === null ? {} : { [spec.key]: `example-${spec.entityType}` },
