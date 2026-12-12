@@ -351,7 +351,8 @@ function subscribeRun(
 
 function streamFrameError(frame: AgUiEvent): Error | undefined {
   if (frame.type !== EventType.RUN_ERROR || frame.code === "abort") return undefined;
-  return new Error(frame.message || "AG-UI run failed");
+  const error = new Error(frame.message || "AG-UI run failed");
+  return frame.code ? Object.assign(error, { code: frame.code }) : error;
 }
 
 function observeFrame(

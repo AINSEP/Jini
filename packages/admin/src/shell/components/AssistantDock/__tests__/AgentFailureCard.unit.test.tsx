@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { withAgentFailureSurface } from "../agent-failure.js";
 import { createElement, useContext, type ReactNode } from "react";
 import { act, fireEvent, render, renderHook, screen } from "../../../../__tests__/fetch-query-support.js";
 import { describe, expect, it, vi } from "vitest";
@@ -189,4 +190,47 @@ describe("AgentFailureCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "«Switch to Antigravity»" }));
     expect(switchAgent).toHaveBeenCalledWith({ agentId: "antigravity" });
   });
+});
+
+import { ErrorNotice as UiErrorNotice } from "@jini-ai/ui/panel-kit";
+import { AdminKitProvider, type ErrorNoticeProps } from "../../../../react/kit.js";
+import { fakeAdminKit } from "../../../../react/testing-kit.js";
+
+it("shows plain copy for a projected agent failure and keeps its typed cause in Copy details", async () => {
+  const writeText = vi.fn(async (_input: { text: string }) => {});
+  const ErrorNotice = (props: ErrorNoticeProps) => <UiErrorNotice {...props} clipboard={{ writeText }} />;
+  const kit = fakeAdminKit({ components: { ErrorNotice } });
+  const error = Object.assign(new Error("Provider denied this deployment"), {
+    code: "MODEL_DENIED", incidentId: "ERR-1234-ABCD-5678-ABCD",
+  });
+  const transport = withAgentFailureSurface({ isAbortError, transport: {
+    async startRun(_input, handlers) {
+      handlers.onEvent({ kind: "raw", line: "Upstream diagnostic 403" });
+      handlers.onError(error);
+      handlers.onDone([]);
+      return { runId: "failed" };
+    },
+    async reattachRun() {}, async stopRun() {}, async fetchRunStatus() { return "failed"; },
+  } });
+  const events: unknown[] = [];
+  await transport.startRun({ history: [], signal: new AbortController().signal }, {
+    onEvent() {}, onError() {}, onDone(final) {
+      for (const event of final) if (event.kind === "ext" && event.name === "agent_failure") events.push(event.data);
+    },
+  });
+  expect(events).toHaveLength(1);
+  render(<AdminKitProvider kit={kit}>
+    <AgentFailureCard name="agent_failure" runId="failed" events={events} runStreaming={false} runSucceeded={false}
+      useTHook={() => key => key} useAgentFailureCardHook={useAgentFailureCard}
+      formatUserFacingError={formatUserFacingError} redactionOptions={{}} />
+  </AdminKitProvider>);
+  const notice = screen.getByRole("status");
+  expect(notice.querySelector("p")?.textContent).toBe("The assistant could not continue this answer. Saved work is above.");
+  fireEvent.click(screen.getByText("Show details"));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy details" })); });
+  expect(writeText).toHaveBeenCalledTimes(1);
+  for (const part of [error.message, error.code, error.incidentId, "Upstream diagnostic 403"]) {
+    expect(writeText.mock.calls[0]![0].text).toContain(part);
+    for (const line of notice.querySelectorAll(":scope > p")) expect(line.textContent).not.toContain(part);
+  }
 });

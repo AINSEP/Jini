@@ -145,7 +145,16 @@ function stoppedStart({ error, input, isAbortError }: { error: unknown; input: S
 const NO_RUN_ID = "";
 
 function redactedError({ error }: { error: unknown }, _options: Record<string, never> = {}): Error {
-  return new Error(redactAgentFailure({ text: error instanceof Error ? error.message : String(error) }, {}));
+  const safe = new Error(redactAgentFailure({ text: error instanceof Error ? error.message : String(error) }, {}));
+  // Preserve reportable fields across the redaction boundary without copying the private stack.
+  if (error instanceof Error) {
+    for (const key of ["code", "incidentId", "errorId", "diagnostic"]) {
+      const value: unknown = Reflect.get(error, key);
+      if (typeof value === "string") Object.assign(safe, { [key]: redactAgentFailure({ text: value }) });
+      if (typeof value === "number") Object.assign(safe, { [key]: value });
+    }
+  }
+  return safe;
 }
 
 function wrapFailureHandlers({ handlers }: { handlers: RunHandlers }, { agentId }: { agentId?: string | undefined } = {}): RunHandlers {
@@ -164,11 +173,13 @@ function wrapFailureHandlers({ handlers }: { handlers: RunHandlers }, { agentId 
     } } : {}),
     onError(error) {
       failed = true;
-      errorEvent = { kind: "status", code: "agent_error", label: error.message };
+      const safe = redactedError({ error });
+      const detail = Object.values(safe).join("\n");
+      errorEvent = { kind: "status", code: "agent_error", label: safe.message, ...(detail ? { detail } : {}) };
       events.push(errorEvent);
       const failure = extractAgentFailure({ events, ...agentIdField({ agentId }) }, {});
       if (failure) handlers.onEvent(failureEvent(failure));
-      handlers.onError(redactedError({ error }));
+      handlers.onError(safe);
     },
     onDone(finalEvents) {
       // The durable final event array is authoritative, not a replay of the collected prefix.

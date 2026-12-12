@@ -3,7 +3,8 @@ import { FolderChips } from './FolderChips.js';
 import { projectAcceptedInputEvents } from '../../core/accepted-input.js';
 import { MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
 import { useSurfaceAnswerContexts } from './mcp-ui-question-input.js';
-import { terminalMessageNotice, continuingRunNotice } from '../../core/durable-projection.js';
+import { useCopyToClipboard } from '../hooks/useCopyToClipboard.js';
+import { failureDetails, terminalMessageNotice, continuingRunNotice } from '../../core/durable-projection.js';
 import type { ChatUsageSummary } from '../../core/turn-usage.js';
 import { usageEndLabel, usageLayout, useMessageUsage, useUsageSummary } from './MessageRow.usage.js';
 /**
@@ -240,6 +241,18 @@ function terminalNoticeClassName(runStatus: ChatMessage['runStatus']): string {
   return runStatus === 'canceled' ? 'jini-chat-pane__notice' : 'jini-message-error';
 }
 
+function FailureDetailsButton({ message }: { message: ChatMessage }) {
+  const t = useT();
+  const { copy, copied } = useCopyToClipboard();
+  const details = failureDetails({ message });
+  if (!details) return null;
+  const key = 'chat.toolCard.copyDetails';
+  const label = t(key);
+  return <button type="button" className="jini-op-copy-details" onClick={() => void copy(details)}>
+    {copied ? t('Copied') : label === key ? 'Copy details' : label}
+  </button>;
+}
+
 export function AssistantMessageFooter(
   { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, renderMessageActions, onFork, useTHook = useT }: {
     message: ChatMessage; usageEvent: ChatUsageSummary | undefined; showUsageTotal: boolean; terminalNotice: string | null;
@@ -263,6 +276,7 @@ export function AssistantMessageFooter(
       {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
         awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
       {terminalNotice ? <div className={terminalNoticeClassName(message.runStatus)} role="status">{t(terminalNotice)}</div> : null}
+      {terminalNotice && message.runStatus === 'failed' ? <FailureDetailsButton message={message} /> : null}
       {runInProgress ? <RunActivityLine events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
         sending={runSending} sendingLabel={sendingLabel} /> : null}
   </>;
@@ -355,10 +369,14 @@ function UserMessageRow({ message, renderAttachment, renderMessageActions, onFor
 // renderer is absent or refuses the payload, so malformed history never hides a failed turn.
 function assistantTerminalNotice({ message, runStreaming, runSucceeded, extGroups, registry }: {
   message: ChatMessage; runStreaming?: boolean; runSucceeded?: boolean;
-  extGroups: readonly ExtEventGroup[]; registry: ExtEventRendererRegistry;
+  extGroups: ExtEventGroup[]; registry: ExtEventRendererRegistry;
 }, _options = {}) {
-  const extensionExplainsFailure = !runStreaming && !runSucceeded && extGroups.some(group => registry.hasTerminalNotice(group));
-  return extensionExplainsFailure ? null : terminalMessageNotice({ message }, {});
+  // A live projection and a later checkpoint can claim separate slots for the same turn.
+  const terminals = runStreaming || runSucceeded ? [] : extGroups.filter(group => registry.hasTerminalNotice(group));
+  const owner = terminals.at(-1);
+  const superseded = new Set(terminals.slice(0, -1));
+  const visible = superseded.size ? extGroups.filter(group => !superseded.has(group)) : extGroups;
+  return { terminalNotice: owner ? null : terminalMessageNotice({ message }, {}), extGroups: visible };
 }
 
 /** Only a completed reply without footer usage can own the final inline usage label. */
@@ -393,10 +411,10 @@ function AssistantMessageRow({
   const registry = hooks.useExtEventRendererRegistry();
   const messageUsage = hooks.useMessageUsage({ message, ...(usageSummary === undefined ? {} : { summary: usageSummary }) });
   const timeline = hooks.useToolTimeline({ events: message.events }, { runStreaming, runSucceeded });
-  const extGroups = hooks.useExtEventGroups({ events: message.events }, { slotOf: (name, data) => registry.slot({ name, data }) });
+  const groups = hooks.useExtEventGroups({ events: message.events }, { slotOf: (name, data) => registry.slot({ name, data }) });
+  const { terminalNotice, extGroups } = assistantTerminalNotice({ message, runStreaming, runSucceeded, extGroups: groups, registry });
   const answeredCards = hooks.useAnsweredCards({ slotOf: registry.slot, events: message.events ?? [], groups: extGroups, runStreaming, runStatus: message.runStatus });
 
-  const terminalNotice = assistantTerminalNotice({ message, runStreaming, runSucceeded, extGroups, registry });
   const visibleContent = stripArtifact({ content: message.content });
 
   const displayBlocks = messageBlocks({ message, rows: timeline.rows, registry }, { toolCallDisplay, includeThinking: showThinking });

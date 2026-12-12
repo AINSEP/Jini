@@ -1,7 +1,7 @@
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../core/accepted-input.js';
 import { redactUserHistory, redactUserMessage, type UserTextRedactionOptions } from '../../core/user-text-redaction.js';
-import { preserveAssistantContent, mergeRunEvents } from '../../core/durable-projection.js';
+import { projectRunFailure, preserveAssistantContent, mergeRunEvents } from '../../core/durable-projection.js';
 /**
  * @module useConversation
  *
@@ -261,7 +261,8 @@ function projectConversationRun({ previous, assistantId, run }: {
     else if (run.status === 'canceled') runStatus = 'canceled';
     else runStatus = message.runStatus!;
     const nextRunId = run.runId ?? message.runId;
-    const events = projectAcceptedInputEvents({ events: mergeRunEvents({ saved: message.events, incoming: run.events }, {}) });
+    const incoming = runStatus === 'failed' ? projectRunFailure({ events: run.events, error: run.error }) : run.events;
+    const events = projectAcceptedInputEvents({ events: mergeRunEvents({ saved: message.events, incoming }, {}) });
     return { ...message, ...(nextRunId !== undefined ? { runId: nextRunId } : {}), events,
       // Replayed completion prefixes cannot erase a saved interrupted segment.
       content: preserveAssistantContent({ saved: message.content, incoming: assistantContentFromEvents({ events }) }, {}),

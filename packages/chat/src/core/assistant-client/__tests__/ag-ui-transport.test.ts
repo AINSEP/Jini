@@ -895,3 +895,11 @@ it("the approval client forwards exact raw observations and reports an empty rep
   expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
   expect(handlers.onEvent).not.toHaveBeenCalled();
 });
+
+it("preserves the specific RUN_ERROR message and code for the failure report", () => {
+  const { client, handlers } = setup();
+  const ctx = { collected: [], handlers, state: createAgUiToAgentTranslationState({ customEventNames: NAMES }), finish: vi.fn() };
+  const failure = { code: "MODEL_DENIED", message: "Provider denied this deployment" };
+  client.handleAgUiEvent({ event: { type: EventType.RUN_ERROR, ...failure }, ctx });
+  expect(handlers.onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(failure));
+});

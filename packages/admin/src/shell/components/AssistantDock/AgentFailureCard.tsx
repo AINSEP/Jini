@@ -1,3 +1,4 @@
+import { GENERIC_AGENT_FAILURE } from "./agent-failure.js";
 import { useMemo } from "react";
 import type { formatUserFacingError as coreFormatUserFacingError } from "@jini-ai/core";
 import { ErrorNotice, type ExtEventRenderProps, type KitChatTranslator } from "../../../react/kit.js";
@@ -15,7 +16,7 @@ export function AgentFailureCard({ useTHook, useAgentFailureCardHook, formatUser
   redactionOptions: AgentFailureRedactionOptions; }) {
   const t = useTHook();
   const failure = useAgentFailureCardHook({ ...props, useTHook }, {});
-  const formatted = useMemo(() => failure ? formatUserFacingError({ message: failure.reason,
+  const formatted = useMemo(() => failure ? formatUserFacingError({ message: GENERIC_AGENT_FAILURE,
     action: failure.hint ?? t("Review the saved work above before sending another message. Copy details and report this problem."),
     step: failure.agentId ? `assistant answer (${failure.agentId})` : "assistant answer", cause: failure.details }, redactionOptions) : null, [failure?.reason, failure?.hint, failure?.agentId, failure?.details, t, formatUserFacingError, redactionOptions]);
   if (!failure || !formatted) return null;
