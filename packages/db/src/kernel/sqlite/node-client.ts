@@ -1,3 +1,4 @@
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import type { SqliteOpenOptions } from '@jini-ai/core/contracts/storage';
 import { loadNodeSqlite } from '../../sqlite/node-sqlite.js';
@@ -29,6 +30,47 @@ function mapped<T>(operation: () => T): T {
   try { return operation(); } catch (error) { rethrow(error); }
 }
 
+function binding(value: unknown): SQLInputValue {
+  if (typeof value === 'boolean') return Number(value);
+  if (Buffer.isBuffer(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  return value as SQLInputValue;
+}
+
+function bindings(params: unknown[]): SQLInputValue[] {
+  const values = params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
+  const first = values[0];
+  if (first && typeof first === 'object' && !ArrayBuffer.isView(first)) {
+    // Node accepts a named object before positional values via a separate overload.
+    const named = Object.fromEntries(Object.entries(first).map(([k, v]) => [k, binding(v)]));
+    return [named, ...values.slice(1).map(binding)] as SQLInputValue[];
+  }
+  return values.map(binding);
+}
+
+function row(values: Record<string, SQLOutputValue>) {
+  return Object.fromEntries(Object.entries(values).map(([key, value]) =>
+    [key, value instanceof Uint8Array ? Buffer.from(value) : value]));
+}
+
+function prepare(db: DatabaseSync, source: string) {
+  const statement = mapped(() => db.prepare(source));
+  return {
+    get reader() { return mapped(() => statement.columns().length > 0); },
+    all: (...params: unknown[]) => mapped(() => statement.all(...bindings(params)).map(row)),
+    get(...params: unknown[]) {
+      const result = mapped(() => statement.get(...bindings(params)));
+      return result && row(result);
+    },
+    run: (...params: unknown[]) => mapped(() => statement.run(...bindings(params))),
+    *iterate(...params: unknown[]) {
+      // SQLite can fail while stepping, long after the iterator was created.
+      try {
+        for (const result of statement.iterate(...bindings(params))) yield row(result);
+      } catch (error) { rethrow(error); }
+    },
+  };
+}
+
 export function openNodeSqliteClient(filePath: string, options: SqliteOpenOptions & { timeout?: number } = {}) {
   const memory = filePath === ':memory:' || filePath === '';
   if (memory && options.readonly) throw new TypeError('Cannot open an in-memory SQLite database readonly');
@@ -45,6 +87,11 @@ export function openNodeSqliteClient(filePath: string, options: SqliteOpenOption
     get open() { return db.isOpen; },
     get inTransaction() { return db.isTransaction; },
     exec: (source: string) => mapped(() => db.exec(source)),
+    prepare: (source: string) => prepare(db, source),
+    pragma(source: string, { simple = false } = {}) {
+      const statement = prepare(db, `PRAGMA ${source}`);
+      return simple ? Object.values(statement.get() ?? {})[0] : statement.all();
+    },
     close: () => mapped(() => db.close()),
   };
 }

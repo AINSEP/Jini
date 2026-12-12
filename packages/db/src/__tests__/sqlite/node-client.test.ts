@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,4 +51,35 @@ it('reports a missing builtin with the shared error', () => {
   onTestFinished(() => { probe.mockRestore(); });
   expect(() => open(':memory:')).toThrow(NodeSqliteUnavailableError);
   expect(probe).toHaveBeenCalledExactlyOnceWith('node:sqlite');
+});
+
+it.each([
+  ['node:sqlite', () => open(':memory:')],
+  ['better-sqlite3', () => new Database(':memory:')],
+] as const)('%s supports array, spread, BLOB, reader, iterate and pragma results', (_, connect) => {
+  const db = connect();
+  onTestFinished(() => { db.close(); });
+  db.exec('CREATE TABLE t(i, b)');
+  const insert = db.prepare('INSERT INTO t VALUES (?, ?)');
+  const bytes = Buffer.from([0, 255]);
+  expect(insert.reader).toBe(false);
+  expect(insert.run([1, bytes]).changes).toBe(1);
+  expect(insert.run(2, bytes).lastInsertRowid).toBe(2);
+  const read = db.prepare('SELECT * FROM t ORDER BY i');
+  expect(read.reader).toBe(true);
+  const rows = [{ i: 1, b: bytes }, { i: 2, b: bytes }];
+  expect(read.all()).toStrictEqual(rows);
+  expect([...read.iterate()]).toStrictEqual(rows);
+  expect(read.get()).toStrictEqual(rows[0]);
+  expect(db.pragma('busy_timeout')).toEqual([{ timeout: 5000 }]);
+  expect(db.pragma('busy_timeout', { simple: true })).toBe(5000);
+});
+
+it('normalizes boolean bindings in arrays, spread and named objects', () => {
+  const db = open(':memory:');
+  onTestFinished(() => db.close());
+  const read = db.prepare('SELECT ? AS a, ? AS b');
+  expect(read.get([true, false])).toEqual({ a: 1, b: 0 });
+  expect(read.get(false, true)).toEqual({ a: 0, b: 1 });
+  expect(db.prepare('SELECT :flag AS v').get({ flag: true })).toEqual({ v: 1 });
 });
