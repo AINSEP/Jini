@@ -47,7 +47,8 @@ const INSTALL_ERROR_FALLBACK_MESSAGE = "This .zip contains files or links that p
 /** Every other install refusal is the file's fault (400). */
 const INSTALL_ERROR_STATUSES: Readonly<Partial<Record<string, number>>> = { ARCHIVE_TOO_LARGE: 413, PUBLISH_FAILED: 500 };
 
-/** Fixed upload messages keep host paths private even when an unfamiliar code needs fallback copy. */
+/** The old route used upload refusals with their own text; any other upload code answers with its own message only under that legacy policy. These responses use fixed copy.
+ * Even an unfamiliar upload code needs a safe fallback because its message can expose a host path. */
 const UPLOAD_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   PLUGIN_ID_TAKEN: "This plugin ID is already installed. Choose Replace existing version to upgrade it.",
   ARCHIVE_UNREADABLE: "This file is not a readable .zip.",
