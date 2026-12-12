@@ -41,6 +41,7 @@ import type { ModelDiscoveryDeps, AcpModelProbe } from '@jini-ai/core/contracts/
 import { agentCapabilities } from '../runtime-state.js';
 import { getRememberedLiveModels, rememberLiveModels } from '../models.js';
 import type { AmrProfileResolver } from '../amr-profile-resolver.js';
+import { resolveAgentLaunch } from '../launch.js';
 import { AGENT_DEFS } from '../registry.js';
 
 // Model effects are injected independently of the legacy version/auth subprocess fixture.
@@ -523,6 +524,22 @@ describe('detectAgents — codex effort options come from the live catalog', () 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
     vi.restoreAllMocks();
+  });
+
+  it('reuses the version only for the detected Codex executable and host', async () => {
+    const state = createAgentRuntimeState({});
+    const bin = path.join(dir, 'codex');
+    const other = path.join(dir, 'other');
+    makeExecutable(bin);
+    makeExecutable(other);
+    const def = AGENT_DEFS.find(agent => agent.id === 'codex')!;
+    const launch = (file: string) => resolveAgentLaunch({ def }, { state, configuredEnv: { CODEX_BIN: file } });
+    mockState.responses.set(JSON.stringify(['--version']), { stdout: 'codex-cli 0.79.0\n' });
+    await detectAgents({}, { configuredEnvByAgent: codexEnv(bin), state });
+    expect(launch(bin).cliVersion).toBe('codex-cli 0.79.0');
+    expect(launch(other).cliVersion).toBeUndefined();
+    state.clear({}, {});
+    expect(launch(bin).cliVersion).toBeUndefined();
   });
 
   // Trimmed from a live `codex debug models` run (codex-cli 0.153.4).

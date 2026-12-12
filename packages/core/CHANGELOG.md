@@ -1,3 +1,7 @@
+## 0.7.17
+
+- Adds optional `cliVersion` to `RuntimeBuildOptions` and `AgentLaunchResolution`: the first line of the last successful version probe for that host and executable.
+
 ## 0.7.16
 
 - Adds the shared approval card contract: target preconditions and retry.

@@ -5,6 +5,8 @@
 export type AgentLaunchKind = 'selected' | 'codex-native';
 
 export type AgentLaunchResolution = {
+  /** First line from the last successful version probe for this host and executable. */
+  cliVersion?: string;
   configuredOverridePath: string | null;
   pathResolvedPath: string | null;
   selectedPath: string | null;
