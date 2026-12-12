@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { ToolExecutionContext } from "@jini-ai/core";
+import { createBatchApprovalHandler, type ToolExecutionContext } from "@jini-ai/core";
 import { createPermanentDeleteAgentToolCatalog, createPermanentDeleteSpecs } from "../agent-tools.js";
 import { buildPermanentDeleteRegistrations, bindPermanentDeleteTools, contributePermanentDeleteTools, type PermanentDeleteToolDeps } from "../tool-registrations.js";
 
@@ -95,4 +95,49 @@ it("refuses a whitespace-only target id before authorizing, preparing or opening
     .rejects.toThrow("comments_purge_comment: 'commentId' must be a non-empty id.");
   expect(authorize).not.toHaveBeenCalled();
   expect(prepare).not.toHaveBeenCalled();
+});
+
+function purgeHandler({ authorize, prepare, approvalToolHandler }: Pick<PermanentDeleteToolDeps, "authorize" | "prepare" | "approvalToolHandler">) {
+  const specs = createPermanentDeleteSpecs({ customCredentialIdSource: "read_key" });
+  const tools = buildPermanentDeleteRegistrations({
+    workspaceId: "w", specs, catalog: createPermanentDeleteAgentToolCatalog({ specs }),
+    authorize, prepare, approvalToolHandler, refuseUnexpectedKeys: () => {},
+    notConfirmedResult: ({ reason }) => ({ cancelled: true, reason }),
+  }, { surfaceExchanges: {} as never });
+  return tools.find(tool => tool.descriptor.id === "trash_purge_item")!.handler;
+}
+
+const confirmPurge: PermanentDeleteToolDeps["approvalToolHandler"] = contract => createBatchApprovalHandler({
+  steps: {
+    prepare: contract.prepare,
+    describe: async entry => ({ ask: true, description: await contract.describe(entry) }),
+    askHuman: async () => ({ confirmed: true }),
+    run: ({ ctx, prepared, confirmer }, options) => contract.run({ ctx, prepared, confirmer }, options),
+    notConfirmed: ({ reason }) => ({ removed: false, cancelled: true, reason }),
+  },
+  combineDescriptions: ({ descriptions }) => descriptions[0]!,
+});
+
+it.each(["scalar", "batch"])("%s purge stops when the last target is aborted during reauthorization", async mode => {
+  const controller = new AbortController();
+  const target = { trashItemId: "last" };
+  const batch = mode === "batch";
+  const input = batch ? { items: [{ trashItemId: "first" }, target] } : target;
+  let checks = 0;
+  const authorize = vi.fn<PermanentDeleteToolDeps["authorize"]>(async ({ entityId }) => {
+    if (entityId === "last" && ++checks === 2) controller.abort();
+    return { allowed: true, reason: "grant" };
+  });
+  const execute = vi.fn(async (_id: string | null) => ({ removed: true }));
+  const handler = purgeHandler({
+    authorize, approvalToolHandler: confirmPurge,
+    prepare: async (_, id) => ({ details: [], execute: () => execute(id) }),
+  });
+  const abandoned = { removed: false, cancelled: true, reason: "abandoned" };
+  expect(await handler({ ...ctx, input, signal: controller.signal })).toEqual(batch
+    ? { batch: true, total: 2, results: [{ removed: true }, abandoned] }
+    : abandoned);
+  expect(authorize).toHaveBeenCalledTimes(batch ? 4 : 2);
+  expect(checks).toBe(2);
+  expect(execute.mock.calls).toEqual(batch ? [["first"]] : []);
 });
