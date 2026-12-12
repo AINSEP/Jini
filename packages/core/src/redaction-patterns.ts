@@ -171,8 +171,16 @@ export const NON_SECRET_TOKEN_RE = new RegExp(`^(?:${CORRELATION_ID}|delegated-t
 // the run per label: quadratic on `'api-key=x;'.repeat(n)`.
 // Bare URL key/token parameters already have owners; leave their empty values and categories
 // to those collectors instead of treating the following `&page=...` as a label's value.
-const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])(?:key)`;
-export const STRUCTURED_SECRET_FIELD_RE = new RegExp(`^(?:${RUNTIME_SECRET_LABELS})$`, 'i');
+// Schema-validation phrasing names a field, not a credential: `Unrecognized key: "x"` must stay
+// readable so a model can see which field it sent wrongly. Only the bare `key` label is guarded;
+// `api_key`, `secret key` and `key: "sk-..."` keep their credential treatment.
+// Check only the diagnostic's literal spacing and quoted field after a colon. Looking back
+// through arbitrary whitespace at every scan position is quadratic on long runs of spaces.
+// A quoted JSON label, an equals assignment or a new line after "Missing" can carry a secret.
+const SCHEMA_KEY_DIAGNOSTIC = String.raw`(?<=\b(?:Unrecognized|Unknown|Missing|Duplicate) )key: ["']`;
+const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])(?!${SCHEMA_KEY_DIAGNOSTIC})key`;
+// Structured fields contain the name alone, with no surrounding prose or URL separators.
+export const STRUCTURED_SECRET_FIELD_RE = new RegExp(`^(?:${SERIALIZED_SECRET_LABELS}|key)$`, 'i');
 export const MASK_AWARE_LABELED_SECRET_RE = new RegExp(
   `(?<![\\w-])(["']?)(${RUNTIME_SECRET_LABELS})\\1\\s*[:=]\\s*`
     + `(?!Bearer\\s+\\S)(?!${GENERATED_MARKER}[;&])((?!&)\\S)`,

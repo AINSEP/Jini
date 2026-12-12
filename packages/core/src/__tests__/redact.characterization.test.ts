@@ -22,6 +22,29 @@ describe('@jini-ai/core — redact — characterization pins', () => {
     expect(redactSecretsWithCounts({ input: once })).toEqual({ redacted: once, counts: {} });
   });
 
+  it.each([
+    "Unrecognized key(s) in object: 'extra', 'other'",
+    'Unrecognized key: "extra"',
+    'Unrecognized keys: "extra", "other"',
+    'Unknown key: "extra"',
+    "Missing key: 'extra'",
+    'Duplicate key: "extra"',
+  ])('preserves the field name in %s', input => {
+    expect(redactSecretsWithCounts({ input })).toEqual({ redacted: input, counts: {} });
+  });
+
+  it.each([
+    ['key: "sk-live-demo"', 'key: "[REDACTED:labeled_secret]"'],
+    ['api_key=demo', 'api_key=[REDACTED:labeled_secret]'],
+    ['"key":"abc123secret"', '"key":"[REDACTED:labeled_secret]"'],
+    ['Missing "key":"abc123secret"', 'Missing "key":"[REDACTED:labeled_secret]"'],
+    ['Missing key=demo', 'Missing key=[REDACTED:labeled_secret]'],
+    ['Missing config, using key: "demo"', 'Missing config, using key: "[REDACTED:labeled_secret]"'],
+    ['Missing\nkey: "demo"', 'Missing\nkey: "[REDACTED:labeled_secret]"'],
+  ])('still masks the credential in %s', (input, redacted) => {
+    expect(redactSecretsWithCounts({ input })).toEqual({ redacted, counts: { labeled_secret: 1 } });
+  });
+
   it('masks exact secrets longest first so a shorter secret cannot split a longer one', () => {
     expect(redactSecretsWithCounts({ input: 'abcdef abcd' }, { exactSecrets: ['abcd', 'abcdef'] })).toEqual({
       redacted: '[REDACTED:exact_secret] [REDACTED:exact_secret]',
