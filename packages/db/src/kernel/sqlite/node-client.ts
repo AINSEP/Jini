@@ -1,17 +1,14 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import type { SqliteOpenOptions, SqliteSyncClient } from '@jini-ai/core/contracts/storage';
-import { loadNodeSqlite } from '../../sqlite/node-sqlite.js';
+import { loadNodeSqlite } from '../../shared/node-sqlite.js';
 
 // Node exposes numeric SQLite result codes. Preserve extended constraints and
 // fall back to the low byte so lock and corruption handlers recognize variants.
-const primary = [
-  'OK', 'ERROR', 'INTERNAL', 'PERM', 'ABORT', 'BUSY', 'LOCKED', 'NOMEM',
-  'READONLY', 'INTERRUPT', 'IOERR', 'CORRUPT', 'NOTFOUND', 'FULL', 'CANTOPEN',
-  'PROTOCOL', 'EMPTY', 'SCHEMA', 'TOOBIG', 'CONSTRAINT', 'MISMATCH', 'MISUSE',
-  'NOLFS', 'AUTH', 'FORMAT', 'RANGE', 'NOTADB', 'NOTICE', 'WARNING',
-];
-const extended = new Map([
+const resultNames: ReadonlyMap<number, string> = new Map([
+  [1, 'ERROR'], [5, 'BUSY'], [6, 'LOCKED'], [8, 'READONLY'], [11, 'CORRUPT'],
+  [13, 'FULL'], [14, 'CANTOPEN'], [18, 'TOOBIG'], [19, 'CONSTRAINT'],
+  [20, 'MISMATCH'], [26, 'NOTADB'],
   [275, 'CONSTRAINT_CHECK'], [787, 'CONSTRAINT_FOREIGNKEY'],
   [1299, 'CONSTRAINT_NOTNULL'], [1555, 'CONSTRAINT_PRIMARYKEY'],
   [1811, 'CONSTRAINT_TRIGGER'], [2067, 'CONSTRAINT_UNIQUE'],
@@ -20,14 +17,14 @@ const extended = new Map([
 
 function rethrow(error: unknown): never {
   if (error && typeof error === 'object' && 'errcode' in error && typeof error.errcode === 'number') {
-    const name = extended.get(error.errcode) ?? primary[error.errcode & 255];
+    const name = resultNames.get(error.errcode) ?? resultNames.get(error.errcode & 255);
     if (name) Object.assign(error, { name: 'SqliteError', code: `SQLITE_${name}` });
   }
   throw error;
 }
 
 function mapped<T>(operation: () => T): T {
-  try { return operation(); } catch (error) { rethrow(error); }
+  try { return operation(); } catch (error) { return rethrow(error); }
 }
 
 function binding(value: unknown): SQLInputValue {
@@ -72,9 +69,9 @@ function prepare(db: DatabaseSync, source: string) {
 }
 
 function transaction<Args extends unknown[], Result>(db: DatabaseSync, body: (...args: Args) => Result) {
+  const exec = (sql: string) => mapped(() => db.exec(sql));
   const mode = (begin: string) => (...args: Args): Result => {
     const nested = db.isTransaction;
-    const exec = (sql: string) => mapped(() => db.exec(sql));
     exec(nested ? 'SAVEPOINT jini_nested' : begin);
     try {
       const result = body(...args);
@@ -137,7 +134,7 @@ export function openNodeSqliteClient(
       return transaction(db, body);
     },
     async backup(destination) {
-      try { return await backup(db, destination); } catch (error) { rethrow(error); }
+      try { return await backup(db, destination); } catch (error) { return rethrow(error); }
     },
     close: () => mapped(() => db.close()),
   };

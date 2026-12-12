@@ -1,13 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { sql } from 'kysely';
-import { openMemorySqliteKernel, openSqliteFileKernel, sqliteConnectionOf, sqliteOps } from '../../kernel/sqlite/index.js';
-import Database from 'better-sqlite3';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
+import Database from 'better-sqlite3';
+import { sql } from 'kysely';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import {
+  openMemorySqliteKernel, openNodeSqliteClient, openSqliteFileKernel, sqliteConnectionOf, sqliteOps,
+} from '../../kernel/sqlite/index.js';
 import { openNodeSqliteClient as open } from '../../kernel/sqlite/node-client.js';
 import { NodeSqliteUnavailableError } from '../../sqlite/node-sqlite.js';
 
@@ -255,4 +256,29 @@ it('filters only the SQLite experimental warning during an opted-in load', () =>
   expect(child.stderr.match(/ExperimentalWarning: SQLite is an experimental feature/g)).toHaveLength(1);
   expect(child.stderr.match(/ExperimentalWarning: Other SQLite diagnostic/g)).toHaveLength(2);
   expect(child.stderr.match(/DeprecationWarning: SQLite is an experimental feature/g)).toHaveLength(2);
+});
+
+it('exports the opener from the SQLite kernel entry', () => {
+  expect(openNodeSqliteClient).toBe(open);
+});
+
+it('maps size, capacity and rowid failures through the kernel', async () => {
+  const kernel = openMemorySqliteKernel({ open });
+  onTestFinished(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE t(i INTEGER PRIMARY KEY)`);
+  await expect(kernel.execute(sql`INSERT INTO t VALUES ('invalid')`))
+    .rejects.toMatchObject({ code: 'SQLITE_MISMATCH' });
+  await expect(kernel.query(sql`SELECT length(zeroblob(2147483648))`))
+    .rejects.toMatchObject({ code: 'SQLITE_TOOBIG' });
+  await kernel.execute(sql`PRAGMA max_page_count=2`);
+  await expect(kernel.execute(sql`CREATE TABLE extra(i)`)).rejects.toMatchObject({ code: 'SQLITE_FULL' });
+});
+
+it('maps a primary constraint without an extended result code', async () => {
+  const kernel = openMemorySqliteKernel({ open });
+  onTestFinished(() => kernel.close());
+  await kernel.execute(sql`CREATE VIRTUAL TABLE docs USING fts5(body)`);
+  await kernel.execute(sql`INSERT INTO docs(rowid, body) VALUES(1, 'first')`);
+  await expect(kernel.execute(sql`INSERT INTO docs(rowid, body) VALUES(1, 'second')`))
+    .rejects.toMatchObject({ code: 'SQLITE_CONSTRAINT' });
 });

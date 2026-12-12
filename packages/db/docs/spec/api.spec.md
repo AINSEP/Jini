@@ -49,7 +49,14 @@ const pool = new hostPg.Pool({ connectionString, types: pgTypesFor({ pg: hostPg,
 | `inspectSqliteDatabase` | `({ db: SqliteDb, file: string }, {} = {}) => Promise<DaemonDbStatusReport>` |
 | `verifySqliteIntegrity` | `({ db: SqliteDb, quick?: boolean }: VerifyDbOptions) => DbIntegrityReport` |
 
-Both overloads run recovery before open and close the connection if pragma setup fails. Passing `pragmas` replaces the defaults, and `[]` applies none. An injected opener takes precedence and returns its exact handle unchanged.
+For the richer synchronous client, import `openNodeSqliteClient` from `@jini-ai/db/kernel/sqlite`.
+It accepts positional, array and named bindings, converts booleans to integers and returns
+BLOBs as Buffers. Pragma results are row arrays unless `{ simple: true }` selects the first
+value. Transactions are synchronous and nest using savepoints. SQLite errors retain their
+messages and expose SQLite result names in `code`. Online backup writes to a file.
+Snapshot serialization and custom function registration remain host responsibilities.
+
+Both overloads of `openSqliteConnection` run recovery before open and close the connection if pragma setup fails. Passing `pragmas` replaces the defaults, and `[]` applies none. An injected opener takes precedence and returns its exact handle unchanged.
 
 The builtin is loaded only when the Node overload is called. `NodeSqliteUnavailableError` (`code: 'NODE_SQLITE_UNAVAILABLE'`) distinguishes an absent or disabled builtin from open, pragma, and SQL failures. The caller owns the returned `NodeSqliteConnection`, which exposes `filePath`, `exec(sql)`, `prepare(sql)`, and `close()`. Its statements expose `all`, `get`, `run`, and `iterate` with positional bindings only.
 
@@ -134,6 +141,7 @@ const scoped = scopeToSchema({ kernel: postgresKernel, schema: 'tenant_data' });
 
 | Subpath and entry point | Current signature and return |
 |---|---|
+| `./kernel/sqlite`: `openNodeSqliteClient` | `(filePath: string, options?: SqliteOpenOptions & { timeout?: number; suppressExperimentalWarning?: boolean }) => SqliteSyncClient` |
 | `./kernel/sqlite`: `sqliteKernel` | `({ source: SqliteConnectionSource }, {} = {}) => SqliteKernel<DB>` |
 | `sqliteClientOf`, `closeSqliteConnection` | `({ source }, {} = {}) => SqliteClient / void` |
 | `sqliteConnectionOf` | `({ kernel }, {} = {}) => SqliteClient | undefined` |
