@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import type { LoadedDeployOps } from '../../../index.js';
 import { loadDeployOpsRegistry, loadBundledDeployOpsRegistry, readBundledDeployOpsDescriptors } from '../registry.js';
 
@@ -92,6 +93,7 @@ test('data-only discovery isolates malformed and unreadable files and omits ambi
 test('an installed discovery failure warns and refuses instead of serving bundled modules', async () => {
   const error = new Error('installed directory not readable');
   const warnings: unknown[] = [];
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
   const registry = await loadDeployOpsRegistry({ workspaceId: 'ws-b', sourceRoot: '/bundled', bundledContributionSources,
     readTrustedPluginFile: async () => assert.fail('must not read a package after discovery fails'),
     loadContributions: async ({ workspaceId, onReadError }, options) => {
@@ -103,8 +105,9 @@ test('an installed discovery failure warns and refuses instead of serving bundle
       throw error;
     },
     warn: failure => { warnings.push(failure); },
-  });
-  assert.deepEqual(warnings, ["Deploy operations could not be loaded. Check the installed plugin packages. (error ERR-0000-0000-0000-0000)"]);
+  }, { reporter });
+  assert.deepEqual(warnings, ["Deploy operations could not be loaded. Check the installed plugin packages. (error ERR-1111-1111-1111-0001)"]);
   assert.deepEqual(registry.list(), []);
-  assert.deepEqual(registry.refusals, ['Deploy operations could not be loaded. Check the installed plugin packages. (error ERR-0000-0000-0000-0000)']);
+  assert.deepEqual(registry.refusals, ['Deploy operations could not be loaded. Check the installed plugin packages. (error ERR-1111-1111-1111-0001)']);
+  assert.equal(reports.length, 1);
 });

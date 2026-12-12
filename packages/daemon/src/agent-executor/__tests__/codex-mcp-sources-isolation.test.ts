@@ -58,7 +58,10 @@ function expectIsolationRefusal({ error, reason }: {
   error: Awaited<ReturnType<typeof refusal>>; reason: string;
 }): void {
   expect(error?.code).toBe('NATIVE_TOOL_POLICY_UNSUPPORTED');
-  expect(error?.message).toBe(`Codex can't run with 'Your MCP servers' off: ${reason} Turn it on in the assistant settings, or choose Claude. (error ERR-0000-0000-0000-0000)`);
+  // The daemon's run-home phase calls the bound slot's `stage` with no reporter (run-home.ts), so no
+  // incident is recorded and the refusal carries no `(error …)` reference, never the placeholder id.
+  expect(error?.message).toBe(`Codex can't run with 'Your MCP servers' off: ${reason} Turn it on in the assistant settings, or choose Claude.`);
+  expect(JSON.stringify(error)).not.toContain('ERR-0000');
   expect(error?.message).not.toContain(home);
 }
 

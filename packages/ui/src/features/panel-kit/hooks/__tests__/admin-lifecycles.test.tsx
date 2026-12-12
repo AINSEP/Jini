@@ -1,5 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { useSettingsSlice } from '../use-settings-slice.hooks.js';
 import { SAVE_DEBOUNCE_MS, type SettingsSliceRefreshPort } from '../settings-slice.helpers.js';
 import { useStandingDraftAutosave, type StandingDraftAutosavePort } from '../use-standing-draft-autosave.hooks.js';
@@ -13,9 +14,10 @@ describe('injected admin lifecycles', () => {
     const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
     const save = vi.fn(async () => { throw new Error('upstream echoed a secret'); });
     const refreshPort: SettingsSliceRefreshPort = { publish: () => {}, subscribe: () => () => {} };
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
     try {
       const { result, unmount } = renderHook(() => useSettingsSlice({
-        defaultValue: 'original', refreshPort, load: async () => 'original', save,
+        defaultValue: 'original', refreshPort, load: async () => 'original', save, reporter,
       }, {}));
       await act(async () => {});
       act(() => result.current.onChange('sensitive edited value'));
@@ -23,7 +25,8 @@ describe('injected admin lifecycles', () => {
       await act(async () => {});
 
       expect(save.mock.calls).toEqual([[{ next: 'sensitive edited value', previous: 'original' }, {}]]);
-      expect(diagnostic.mock.calls).toEqual([['[settings] Final save failed after unmount. (error ERR-0000-0000-0000-0000)']]);
+      expect(diagnostic.mock.calls).toEqual([['[settings] Final save failed after unmount. (error ERR-1111-1111-1111-0001)']]);
+      expect(reports).toHaveLength(1);
     } finally {
       diagnostic.mockRestore();
     }

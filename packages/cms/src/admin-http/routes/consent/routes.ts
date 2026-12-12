@@ -1,7 +1,8 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError, ToolPermissionDeniedError } from "@jini-ai/core";
-import { defineJsonRoute, ok, type JsonRouteAuthorize, type JsonRouteSpec, type RouteInputContext } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok, type JsonRouteAuthorize, type JsonRouteSpec, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { clientFacingRefusalBody } from "../../../core/client-facing-refusal.js";
 
 /**
  * @file The six admin cookie-consent endpoints (`/api/admin/v1/workspaces/:workspaceId/consent/*`):
@@ -47,10 +48,19 @@ interface ConsentRoutePrincipal { id: string }
 type ConsentRun = (required: { raw: RouteInputContext; deps: ConsentRouteDeps; principalId: string }) => Promise<unknown>;
 type ConsentRouteSpec = JsonRouteSpec<RouteInputContext, unknown, ConsentRouteDeps, ConsentRoutePrincipal> & { responseHeaders: Readonly<Record<string, string>> };
 
+/** A typed consent refusal in the wire order these routes have always sent: `{ code, error }`. */
+function codeFirstRefusal({ status, refusal }: { status: number; refusal: ClientFacingError }): RouteRefusalError {
+  return new RouteRefusalError({ status, body: { code: refusal.apiError.code, ...clientFacingRefusalBody({ refusal }, { includeCode: false }) } });
+}
+
 /** The hand-written catch ladder, in its order; `undefined` means "not mine" (rethrow to the host 503). */
 function mapConsentError({ error, deps }: { error: unknown; deps: ConsentRouteDeps }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusalError | undefined {
-  if (error instanceof ToolInputError) return new RouteRefusalError({ status: 400, body: { code: "CONSENT_VALIDATION_FAILED", error: error.message } });
-  if (deps.isConsentConflict(error)) return new RouteRefusalError({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: (error as Error).message } });
+  if (error instanceof ToolInputError) {
+    return codeFirstRefusal({ status: 400, refusal: new ClientFacingError({ apiError: { code: "CONSENT_VALIDATION_FAILED", message: error.message } }) });
+  }
+  if (deps.isConsentConflict(error)) {
+    return codeFirstRefusal({ status: 409, refusal: new ClientFacingError({ apiError: { code: "CONSENT_REVISION_CONFLICT", message: (error as Error).message } }) });
+  }
   // The service's own permission denial carries an internal reason; the operator sees fixed copy.
   if (error instanceof ToolPermissionDeniedError) return new RouteRefusalError({ status: 403, body: { code: "FORBIDDEN", error: "Permission to access cookie consent was denied." } });
   return undefined;

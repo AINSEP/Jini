@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { DuplicateCommandError } from "../../../../core/index.js";
 import { FormFieldValidationError, FormSlugConflictError } from "../../../../forms/index.js";
@@ -19,8 +20,8 @@ function deps(overrides: Partial<FormsCreateRouteDeps> = {}): FormsCreateRouteDe
   };
 }
 
-const handle = (form: object, d: FormsCreateRouteDeps, idempotencyKey?: string) =>
-  formsCreateRoute.handle({ input: { form: { name: "", slug: "", fields: [], notify: undefined, ...form }, idempotencyKey }, deps: d, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
+const handle = (form: object, d: FormsCreateRouteDeps, idempotencyKey?: string, reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) =>
+  formsCreateRoute.handle({ input: { form: { name: "", slug: "", fields: [], notify: undefined, ...form }, idempotencyKey }, deps: d, context: PRINCIPAL, authorize: recordingAuthorize().authorize }, { reporter });
 
 describe("formsCreateRoute", () => {
   it("pins the method, path, 201 and no body cap", () => {
@@ -56,7 +57,13 @@ describe("formsCreateRoute", () => {
 
   it("answers a duplicate command as 409 DUPLICATE_COMMAND carrying the winning change set", async () => {
     const dup = deps({ createFormDefinition: async () => { throw new DuplicateCommandError({ message: "already ran", changeSetId: "cs-9" }); } });
-    expect(await refusalOf(() => handle({}, dup))).toEqual({ status: 409, body: { error: "This form request was already applied. Refresh the forms list. (error ERR-0000-0000-0000-0000)", code: "DUPLICATE_COMMAND", changeSetId: "cs-9" } });
+    // A duplicate command is a typed refusal: its own message, no incident reference, nothing recorded
+    // even when the host hands the route a reporter.
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const refusal = await refusalOf(() => handle({}, dup, undefined, reporter));
+    expect(refusal).toEqual({ status: 409, body: { error: "already ran", code: "DUPLICATE_COMMAND", changeSetId: "cs-9" } });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("maps write errors through the shared ladder with the host's copy, and rethrows an unmapped one", async () => {

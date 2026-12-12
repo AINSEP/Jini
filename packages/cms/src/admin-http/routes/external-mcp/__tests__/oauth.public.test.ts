@@ -1,4 +1,6 @@
 import { externalMcpProviderRefusal } from "../provider-refusal.js";
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { expect, it, vi } from "vitest";
 import { externalMcpOAuthConnectRoute, externalMcpOAuthPollRoute, externalMcpSharedListRoute, externalMcpSharedLocalRoute, externalMcpSharedSelectRoute, createExternalMcpBrowserSignInRoute } from "../oauth.js";
 
@@ -27,7 +29,10 @@ it("refuses browser device sign-in without a cookie and projects only safe provi
   const route = createExternalMcpBrowserSignInRoute({ path: "/host-signin" });
   const response = await route.handle({ raw: { params: { serverId: "s" }, query: {}, body: undefined }, context: { id: "owner" }, authorize: async () => {}, deps: { beginConnect: vi.fn(async () => ({ kind: "device_code" } as never)), makeBinding: () => "binding", callbackUrl: () => "url", bindingCookie, deviceSignInRefusal: { error: "Use device sign-in", code: "MCP_DEVICE_SIGN_IN_REQUIRED" } } });
   expect(response.status).toBe(400); expect(response.headers.has("set-cookie")).toBe(false); expect(bindingCookie).not.toHaveBeenCalled();
-  expect(externalMcpProviderRefusal({ error: { code: "OAUTH_PROVIDER_UNREACHABLE", message: "safe", retryable: true, operatorAction: "retry", retryAfterSeconds: 3 } })).toMatchObject({ status: 502, body: { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
+  // An unreachable provider is a 5xx fault: exactly one incident, whose id the copy names.
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  expect(externalMcpProviderRefusal({ refusal: new ClientFacingError({ apiError: { code: "OAUTH_PROVIDER_UNREACHABLE", message: "safe", details: { retryable: true, operatorAction: "retry", retryAfterSeconds: 3 } } }) }, { reporter })).toMatchObject({ status: 502, body: { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-1111-1111-1111-0001)", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
+  expect(reports).toHaveLength(1);
 });
 
 it.each([
@@ -76,12 +81,17 @@ it("refuses to switch to a local connection when the host has no local switching
 });
 
 it("a provider configuration refusal is a 400 with no synthetic retry delay", () => {
-  expect(externalMcpProviderRefusal({ error: {
-    code: "INVALID_CLIENT", message: "Provider declined the client", retryable: false, operatorAction: "Check the client ID.",
-  } })).toStrictEqual({ status: 400, body: {
-    code: "INVALID_CLIENT", error: "The sign-in provider refused the request. Check its client configuration. (error ERR-0000-0000-0000-0000)",
+  // A provider refusal is typed: its own operator copy, no incident reference, nothing recorded.
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const refusal = externalMcpProviderRefusal({ refusal: new ClientFacingError({ apiError: {
+    code: "INVALID_CLIENT", message: "Provider declined the client", details: { retryable: false, operatorAction: "Check the client ID." },
+  } }) }, { reporter });
+  expect(refusal).toStrictEqual({ status: 400, body: {
+    code: "INVALID_CLIENT", error: "Provider declined the client",
     details: { retryable: false, operatorAction: "Check the client ID." },
   } });
+  expect(JSON.stringify(refusal)).not.toContain("ERR-");
+  expect(reports).toHaveLength(0);
 });
 
 it("a valid shared selection refuses an unwired host instead of claiming it connected", async () => {

@@ -1,9 +1,12 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
+import { clientFacingRefusalBody, type ClientFacingRefusalBody } from "../../../core/client-facing-refusal.js";
 import type { ExternalMcpFieldError } from './shared.js';
 
 /** The same invalid-field envelope for save, connect, poll and disconnect. */
-export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; code: string; details: { field: string } } } {
-  return { status: 400, body: { error: err.message, code: 'INVALID_MCP_SERVER', details: { field: err.field } } };
+export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: ClientFacingRefusalBody } {
+  const refusal = new ClientFacingError({ apiError: { code: 'INVALID_MCP_SERVER', message: err.message } });
+  return { status: 400, body: clientFacingRefusalBody({ refusal }, { details: { field: err.field } }) };
 }
 
 /**

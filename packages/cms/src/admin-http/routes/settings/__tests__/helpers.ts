@@ -1,4 +1,5 @@
 import type { JsonRouteAuthorize, JsonRouteSpec } from "@jini-ai/core/contracts/server";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { InMemorySettingsRepo } from "@jini-ai/core/settings";
 
@@ -49,11 +50,11 @@ export function baseDeps() {
 /** Parse then handle, as the host's mount does after its ports. */
 export async function invoke<I, O, D, C>(
   route: JsonRouteSpec<I, O, D, C>,
-  { deps, query = {}, body = {}, authorize = recordingAuthorize().authorize, context = PRINCIPAL as C }: { deps: D; query?: Record<string, unknown>; body?: unknown; authorize?: JsonRouteAuthorize | undefined; context?: C | undefined },
+  { deps, query = {}, body = {}, authorize = recordingAuthorize().authorize, context = PRINCIPAL as C, reporter }: { deps: D; query?: Record<string, unknown>; body?: unknown; authorize?: JsonRouteAuthorize | undefined; context?: C | undefined; reporter?: Pick<ErrorReporter, "record"> | undefined },
 ): Promise<O> {
   const parsed = await route.parse(raw(query, body));
   if (!parsed.ok) throw new Error("settings parse never refuses");
-  const result = await route.handle({ input: parsed.value, deps, context: context as C, authorize }, { signal });
+  const result = await route.handle({ input: parsed.value, deps, context: context as C, authorize }, { signal, reporter });
   if (!result.ok) throw new Error("settings handle never returns a failure");
   return result.value;
 }

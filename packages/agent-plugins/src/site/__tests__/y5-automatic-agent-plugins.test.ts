@@ -1,5 +1,6 @@
 import { createAutomaticAgentPluginUse, readChatAgentPluginState } from "../../lifecycle/automatic-use.js";
 import { describe, expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createAutomaticPluginRuns, createScopedAutomaticPluginRuns, type AskAgentPluginChoice, type AutomaticPluginDeps, type AutomaticPluginRun } from "../automatic-agent-plugins.js";
 
 function fixture() {
@@ -191,7 +192,8 @@ it("off mode clears the usage strip without loading the catalog", async () => {
 it("a tool preparation failure is reported and does not consume the live run's ability to prepare again", async () => {
   const f = fixture();
   const list = vi.fn<AutomaticPluginDeps["list"]>(f.deps.list);
-  const deps: AutomaticPluginDeps = { ...f.deps, list, preferences: { ...f.deps.preferences, mode: async () => "auto" } };
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const deps: AutomaticPluginDeps = { ...f.deps, list, reporter, preferences: { ...f.deps.preferences, mode: async () => "auto" } };
   const runs = createAutomaticPluginRuns({ deps, surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]["surfaces"], askAgentPluginChoice: f.askAgentPluginChoice });
   const make = (id: string) => ({
     run: { id }, principal: f.context.principal, tool: { id: "publish" }, signal: f.context.signal,
@@ -202,7 +204,8 @@ it("a tool preparation failure is reported and does not consume the live run's a
   const failure = new Error("plugin index unavailable");
   list.mockRejectedValueOnce(failure);
   await expect(runs.prepareGuidance(make("run"))).resolves.toBe("");
-  expect(f.deps.warn).toHaveBeenCalledExactlyOnceWith("Could not prepare plugin guidance. The tool call can proceed. (error ERR-0000-0000-0000-0000)");
+  expect(f.deps.warn).toHaveBeenCalledExactlyOnceWith("Could not prepare plugin guidance. The tool call can proceed. (error ERR-1111-1111-1111-0001)");
+  expect(reports).toHaveLength(1);
   await expect(runs.prepareGuidance(make("run"))).resolves.toBe("");
   expect(f.deps.warn).toHaveBeenCalledTimes(1);
   expect(runs.guidanceIds({ runId: "run" })).toEqual(["synthetic"]);

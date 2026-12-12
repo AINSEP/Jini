@@ -1,6 +1,7 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -76,7 +77,7 @@ function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRou
   const rung = STORE_ERROR_LADDER.find((candidate) => candidate.matches({ err, deps }));
   if (!rung) throw err;
   const code = rung.code === "own" ? (err as EntityNotLiveError).code : rung.code;
-  rejectRoute({ status: rung.status, error: err instanceof Error ? err.message : String(err), code });
+  rejectClientFacing({ status: rung.status, refusal: new ClientFacingError({ apiError: { code: code, message: err instanceof Error ? err.message : String(err) } }) });
 }
 
 function readPageExpectedVersion(

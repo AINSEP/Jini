@@ -1,6 +1,7 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok, type RouteInputContext } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { ForbiddenError, PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 import { ceremonyPrincipal, ceremonyFields, parseCeremonyBody, preAuthorizeCeremony } from "../ceremony-shared.js";
 
@@ -74,10 +75,10 @@ async function runStep<T>({ deps, step }: { deps: MigrateForwardStepDeps; step: 
   try {
     return await step();
   } catch (err) {
-    if (err instanceof ForbiddenError) rejectRoute({ status: 403, error: err.message, code: err.reasonCode });
+    if (err instanceof ForbiddenError) rejectClientFacing({ status: 403, refusal: new ClientFacingError({ apiError: { code: err.reasonCode, message: err.message } }) });
     const conflict = conflictsFor({ errors: deps.migrateForwardErrors }).find(([cls]) => err instanceof cls);
     if (!conflict) throw err;
-    return rejectRoute({ status: 409, error: (err as Error).message, code: conflict[1] });
+    return rejectClientFacing({ status: 409, refusal: new ClientFacingError({ apiError: { code: conflict[1], message: (err as Error).message } }) });
   }
 }
 

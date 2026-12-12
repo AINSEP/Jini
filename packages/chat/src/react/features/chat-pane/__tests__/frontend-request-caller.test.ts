@@ -22,9 +22,11 @@ it('sends only the frozen request and renders a streamed card before the final r
   expect(fetch).toHaveBeenCalledOnce();
 });
 it.each([
-  { frames: [{ type: 'throw', error: { message: 'private transport detail' } }], error: 'The page action could not be executed. Share the error reference with support. (error ERR-0000-0000-0000-0000)' },
-  { frames: [{ type: 'throw', error: { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR', errorId: 'ERR-0170-0000-0000-0000' } }], error: 'The page action could not be executed. Share the error reference with support. (error ERR-0170-0000-0000-0000)' },
-  { frames: [{ type: 'result', result: { status: 'failed', error: 'private execution detail', errorId: 'ERR-0170-0000-0000-0000' } }], error: 'The page action could not be executed. Share the error reference with support. (error ERR-0170-0000-0000-0000)' },
+  { frames: [{ type: 'throw', error: { message: 'private transport detail' } }], error: /^The page action could not be executed\.$/ },
+  { frames: [{ type: 'throw', error: { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR', errorId: 'ERR-0170-0000-0000-0000' } }], error: /^The page action could not be executed\. \(error ERR-0170-0000-0000-0000\)$/ },
+  { frames: [{ type: 'result', result: { status: 'failed', error: 'private execution detail', errorId: 'ERR-0170-0000-0000-0000' } }], error: /^The page action could not be executed\. \(error ERR-0170-0000-0000-0000\)$/ },
+  // 19095714e: the all-zero placeholder is not a real reference, so the copy omits it.
+  { frames: [{ type: 'throw', error: { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR', errorId: 'ERR-0000-0000-0000-0000' } }], error: /^The page action could not be executed\.$/ },
   { frames: [{ type: 'surface', emission }], error: 'outcome is unknown' },
 ])('fails closed without retries on $error', async ({ frames, error }) => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => response(frames));

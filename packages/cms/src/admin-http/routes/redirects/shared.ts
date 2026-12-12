@@ -1,5 +1,6 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, type JsonRouteAuthorize, type JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
+import { clientFacingRefusalBody } from "../../../core/client-facing-refusal.js";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { EntityNotLiveError } from "../../../core/entity-liveness.js";
@@ -37,7 +38,8 @@ export function matchRedirectError(
 ): { status: number; error: string; code: string } | undefined {
   const mapping = mappings.find((candidate) => candidate.matches({ err }));
   if (!mapping) return undefined;
-  return { status: mapping.status, error: err instanceof Error ? err.message : String(err), code: mapping.code };
+  const refusal = new ClientFacingError({ apiError: { code: mapping.code, message: err instanceof Error ? err.message : String(err) } });
+  return { status: mapping.status, ...clientFacingRefusalBody({ refusal }, { includeCode: false }), code: refusal.apiError.code };
 }
 
 /**

@@ -5,6 +5,7 @@ import path from "node:path";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { escapeHtml } from "@jini-ai/core/text";
 import { describe, it } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { exportUrlLocations } from "../../../static-export/html-url-locations.js";
 import { extractHtmlReferences, outputFileForUrl } from "../../../static-export/transforms.js";
 import { SiteShareRefusal } from "../share-refusal.js";
@@ -106,8 +107,10 @@ describe("captureStaticSite", () => {
 
   it("refuses in plain words when the injected temp root cannot be prepared", async () => {
     const tempRoot = async (): Promise<never> => { throw new Error("lock busy"); };
-    const result = await captureStaticSite({ ports: ports({}), host: host() }, { tempRoot });
-    assert.deepEqual(result, { reason: "Could not prepare the folder for the static copy. (error ERR-0000-0000-0000-0000)" });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const result = await captureStaticSite({ ports: ports({}), host: host({ reporter }) }, { tempRoot });
+    assert.deepEqual(result, { reason: "Could not prepare the folder for the static copy. (error ERR-1111-1111-1111-0001)" });
+    assert.equal(reports.length, 1);
   });
 
   it("passes the selected theme and public URL to the renderer and dates the download in the site's zone", async () => {
@@ -216,6 +219,7 @@ it("keeps usable partial pages after rendering throws, skips symlinks, and remov
     const file = path.join(outside, "not-for-export.html");
     await writeFile(file, "outside fixture bytes");
     let output: string | undefined;
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
     const result = await captureStaticSite({
       ports: { now: () => new Date("2026-01-02T03:04:05Z"), context: async () => ({ name: "Demo", slug: "demo", theme: "Gallery", timeZone: "UTC" }),
         render: async ({ outputDir }) => {
@@ -225,12 +229,13 @@ it("keeps usable partial pages after rendering throws, skips symlinks, and remov
           throw new Error("renderer disconnected");
         },
       },
-      host: { sourceEdits: countingEdits().edits, tempPrefix: "partial-copy-", fileStem: () => "demo" },
+      host: { sourceEdits: countingEdits().edits, tempPrefix: "partial-copy-", fileStem: () => "demo", reporter },
     });
     if ("reason" in result) throw new Error(result.reason);
     assert.deepEqual(result.files.map(item => item.path).sort(), ["README.txt", "index.html"]);
     assert.equal(result.files.find(item => item.path === "index.html")!.content.toString(), "<title>Partial</title><a href='/signin'>Sign in</a>");
-    assert.deepEqual(result.metadata.failed.routes, [{ path: "(export)", kind: "export", reason: "Could not render the complete static copy. (error ERR-0000-0000-0000-0000)" }]);
+    assert.deepEqual(result.metadata.failed.routes, [{ path: "(export)", kind: "export", reason: "Could not render the complete static copy. (error ERR-1111-1111-1111-0001)" }]);
+    assert.equal(reports.length, 1);
     assert.deepEqual(result.metadata.skipped.references, [{ page: "/", url: "/signin", attribute: "href", reason: "needs-server" }]);
     assert.match(result.files.find(item => item.path === "README.txt")!.content.toString(), /Needs a server \(does not work in this copy\): Sign in on \//);
     if (!output) throw new Error("Renderer did not receive a scratch folder");

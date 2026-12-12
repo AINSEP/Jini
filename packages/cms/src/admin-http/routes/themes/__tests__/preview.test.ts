@@ -1,4 +1,5 @@
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it, vi } from "vitest";
 
 import { themePreviewRoute, type ThemePreviewRouteDeps, type ThemePreviewRouteTheme } from "../preview.js";
@@ -146,10 +147,12 @@ describe("themePreviewRoute", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     let calls = 0;
     const queue = { versions: (): Record<string, number> => (++calls < 3 ? {} : { "editorial-rose": 2_000 }), read: () => Buffer.from("completed"), idle: async () => { throw new Error("drain failed after capture"); } };
-    const response = await build({ previews: queue }).get("editorial-rose");
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const response = await build({ previews: queue, reporter }).get("editorial-rose");
     expect(await response.text()).toBe("completed");
     expect(calls).toBe(3);
-    expect(warn.mock.calls).toEqual([["[theme-preview] Could not wait for the preview capture. (error ERR-0000-0000-0000-0000)"]]);
+    expect(warn.mock.calls).toEqual([["[theme-preview] Could not wait for the preview capture. (error ERR-1111-1111-1111-0001)"]]);
+    expect(reports).toHaveLength(1);
     warn.mockRestore();
   });
 

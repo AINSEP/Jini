@@ -1,10 +1,14 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { expect, it } from 'vitest';
 import { PublishContentPeerTransportError } from '../../../../publish/content/peer-transport-error.js';
 import { knownPeerActionRefusal } from '../peer-transport.js';
 
 it('keeps typed peer transport codes and leaves unknown failures to the incident writer', () => {
   const err = new PublishContentPeerTransportError({ code: 'EGRESS_REFUSED', message: 'destination refused', redact: ({ text }) => ({ text }) });
-  expect(knownPeerActionRefusal({ err })).toEqual({ status: 502, body: { error: 'The destination address is blocked. Check the allowed development hosts in publishing settings. (error ERR-0000-0000-0000-0000)', code: 'EGRESS_REFUSED' } });
+  // A 502 peer failure answers fixed copy and the reporter's incident id, recorded exactly once.
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+  expect(knownPeerActionRefusal({ err }, { reporter })).toEqual({ status: 502, body: { error: 'The destination address is blocked. Check the allowed development hosts in publishing settings. (error ERR-1111-1111-1111-0001)', code: 'EGRESS_REFUSED' } });
+  expect(reports).toHaveLength(1);
   expect(knownPeerActionRefusal({ err: new Error('private detail') })).toBeUndefined();
 });
 

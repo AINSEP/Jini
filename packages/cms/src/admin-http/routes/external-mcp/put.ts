@@ -2,7 +2,8 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { invalidServerAnswer, secretStoreAnswer, mcpFailureCopy } from "./error-answers.js";
 import { ToolInputError } from "@jini-ai/core";
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import type { SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
 import type { ExternalMcpPutEnvelope, ExternalMcpServerSummaryDto } from "@jini-ai/core/contracts/site/cms-external-mcp";
 import { RecordVersionConflictError, versionConflictBody } from "@jini-ai/core/optimistic-concurrency";
@@ -41,7 +42,7 @@ function rethrowPutError({ err, deps }: { err: unknown; deps: ExternalMcpPutRout
   const candidate = { err };
   if (deps.isToolAccessLoweringError(candidate)) rejectRoute({ status: 503, error: mcpFailureCopy({ failure: candidate.err, message: "Could not reduce tool access. Try turning off the connection again." }, { reporter }), code: candidate.err.code });
   if (err instanceof RecordVersionConflictError) throw new RouteRefusalError({ status: 409, body: versionConflictBody({ error: err }) });
-  if (err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
+  if (err instanceof ToolInputError) rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: "VALIDATION_ERROR", message: err.message } }) });
   if (deps.isValidationError(candidate)) throw new RouteRefusalError(invalidServerAnswer(candidate, { reporter }));
   if (deps.isSecretStoreUnconfiguredError(candidate)) throw new RouteRefusalError(secretStoreAnswer(candidate, { reporter }));
   throw err;

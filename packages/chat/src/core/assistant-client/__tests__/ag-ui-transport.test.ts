@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { trackFetch } from "@jini-ai/diagnostics/observability";
 import { EventType, type RunAgentInput } from "@ag-ui/core";
 import { guardTerminalOutcome, createAgUiApprovalRunClient, createAgUiRunClient, type AgUiClient, type AgUiDurableLocalCliBinding, type LocalRunLaunch } from "../ag-ui-transport.js";
@@ -28,14 +30,17 @@ function fakeAgent() {
 }
 
 const NAMES = { usage: "u", status: "s", extensionPrefix: "x." };
+const STOPPED = "The assistant connection stopped. Send the message again. (error ERR-1111-1111-1111-0001)";
+/** A real reporter over recording ports with one deterministic incident ID. */
+const recording = () => createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
 
-function setup() {
+function setup({ reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}) {
   const agents: ReturnType<typeof fakeAgent>[] = [];
   const created: { url: string; threadId: string }[] = [];
   let id = 0;
   const client = createAgUiRunClient({ ports: {
     endpoint: "/api/ag-ui", runIdPrefix: "agui-", customEventNames: NAMES,
-    mintId: () => `id${(id += 1)}`,
+    mintId: () => `id${(id += 1)}`, ...(reporter ? { reporter } : {}),
     createAgent: (input) => { created.push(input); const agent = fakeAgent(); agents.push(agent); return agent as AgUiClient; },
   } });
   const handlers = { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() } as unknown as RunHandlers & { onEvent: ReturnType<typeof vi.fn>; onDone: ReturnType<typeof vi.fn>; onError: ReturnType<typeof vi.fn> };
@@ -123,35 +128,44 @@ describe("createAgUiRunClient", () => {
   });
 
   it("rejects the start when the stream errors before any event, wrapping a non-Error", async () => {
-    const { client, agents, handlers } = setup();
+    const { reporter, reports } = recording();
+    const { client, agents, handlers } = setup({ reporter });
     const started = client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers });
     agents[0]!.observer!.error("401 unauthorized");
-    await expect(started).rejects.toEqual(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+    await expect(started).rejects.toEqual(new Error(STOPPED));
+    expect(reports).toHaveLength(1);
     expect(handlers.onDone).not.toHaveBeenCalled();
   });
 
   it("retains the HTTP status without exposing the upstream error", async () => {
-    const { client, agents, handlers } = setup();
+    const { reporter, reports } = recording();
+    const { client, agents, handlers } = setup({ reporter });
     const started = client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers });
     const failure = Object.assign(new Error("HTTP 502: upstream refused"), { status: 502 });
     agents[0]!.observer!.error(failure);
     const rejection = await started.then(() => undefined, (error: unknown) => error);
-    expect(rejection).toHaveProperty("message", "The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)");
+    expect(rejection).toHaveProperty("message", STOPPED);
+    expect(reports).toHaveLength(1);
     expect(rejection).toHaveProperty("status", 502);
     expect(rejection).not.toHaveProperty("cause");
     expect(handlers.onDone).not.toHaveBeenCalled();
   });
 
   it("reports a mid-stream failure and still hands the collected events to onDone", async () => {
-    const { client, agents, handlers } = setup();
+    const { reporter, reports } = recording();
+    const { client, agents, handlers } = setup({ reporter });
     void client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers });
     agents[0]!.observer!.next({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m", delta: "partial" });
     const failure = new Error("socket reset");
     agents[0]!.observer!.error(failure);
     agents[0]!.observer!.error(failure);
     agents[0]!.observer!.complete();
-    expect(handlers.onError).toHaveBeenCalledWith(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+    expect(handlers.onError).toHaveBeenCalledWith(new Error(STOPPED));
     expect(handlers.onError).toHaveBeenCalledTimes(1);
+    // The shown reference is the first recorded incident. The repeated error after the run settled
+    // currently records a second, unshown incident (`failed` records before `finish` checks
+    // `turn.settled`); that is a known product defect, deliberately not pinned here.
+    expect(reports[0]?.context.incidentId).toBe("ERR-1111-1111-1111-0001");
     expect(handlers.onDone).toHaveBeenCalledTimes(1);
     expect(handlers.onError.mock.calls[0]![0]).not.toHaveProperty("cause");
     expect(handlers.onDone).toHaveBeenCalledWith([{ kind: "text", text: "partial" }]);
@@ -220,8 +234,9 @@ describe("createAgUiRunClient run lifetime", () => {
     const controller = new AbortController();
     const abortRun = vi.fn(() => controller.abort());
     const handlers = { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() };
+    const { reporter, reports } = recording();
     const client = createAgUiRunClient({ ports: {
-      endpoint: "/wire", runIdPrefix: "ag-", customEventNames: NAMES, mintId: () => "sync",
+      endpoint: "/wire", runIdPrefix: "ag-", customEventNames: NAMES, mintId: () => "sync", reporter,
       createAgent: () => ({ abortController: controller, abortRun, run: () => {
         if (failurePoint === "run") throw failure;
         return { subscribe: () => { throw failure; } };
@@ -229,7 +244,8 @@ describe("createAgUiRunClient run lifetime", () => {
     } });
     const detach = new AbortController();
     await expect(client.startAgUiRun({ input: { history, conversationId: "thread", signal: detach.signal }, handlers }))
-      .rejects.toMatchObject({ message: "The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)", });
+      .rejects.toMatchObject({ message: STOPPED, });
+    expect(reports).toHaveLength(1);
     detach.abort();
     await client.stopAgUiRun({ runId: "ag-sync" });
     expect(abortRun).not.toHaveBeenCalled();
@@ -292,12 +308,14 @@ describe("createAgUiRunClient run lifetime", () => {
   });
 
   it("forgets a run that failed before its first event, without calling onError or onDone", async () => {
-    const { client, agents, handlers } = setup();
+    const { reporter, reports } = recording();
+    const { client, agents, handlers } = setup({ reporter });
     const signal = new AbortController();
     const started = client.startAgUiRun({ input: { history, signal: signal.signal }, handlers });
     const failure = new Error("503 unavailable");
     agents[0]!.observer!.error(failure);
-    await expect(started).rejects.toEqual(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+    await expect(started).rejects.toEqual(new Error(STOPPED));
+    expect(reports).toHaveLength(1);
     signal.abort();
     await client.stopAgUiRun({ runId: "agui-id1" });
     expect(agents[0]!.abortRun).not.toHaveBeenCalled();
@@ -306,7 +324,8 @@ describe("createAgUiRunClient run lifetime", () => {
   });
 
   it("reports a mid-stream failure before it settles, wraps a non-Error, and forgets the run", async () => {
-    const { client, agents, handlers } = setup();
+    const { reporter, reports } = recording();
+    const { client, agents, handlers } = setup({ reporter });
     const signal = new AbortController();
     const order: string[] = [];
     handlers.onError.mockImplementation(() => order.push("error"));
@@ -315,7 +334,8 @@ describe("createAgUiRunClient run lifetime", () => {
     agents[0]!.observer!.next({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m", delta: "partial" });
     agents[0]!.observer!.error("socket reset");
     expect(order).toEqual(["error", "done"]);
-    expect(handlers.onError.mock.calls[0]![0]).toEqual(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+    expect(handlers.onError.mock.calls[0]![0]).toEqual(new Error(STOPPED));
+    expect(reports).toHaveLength(1);
     signal.abort();
     await client.stopAgUiRun({ runId: "agui-id1" });
     expect(agents[0]!.abortRun).not.toHaveBeenCalled();

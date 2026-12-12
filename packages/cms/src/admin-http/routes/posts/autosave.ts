@@ -1,5 +1,6 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { PostAutosaveSnapshot as DomainPostAutosaveSnapshot } from "../../../posts/post.js";
@@ -178,7 +179,7 @@ function readAutosaveBody({ rawBody, deps }: { rawBody: unknown; deps: Pick<Post
     parsed = parseAutosaveBody({ rawBody, normalizeAuthor: deps.normalizeAuthor });
   } catch (err) {
     if (!deps.isPostValidation({ err })) throw err;
-    rejectRoute({ status: 400, error: err instanceof Error ? err.message : String(err), code: "VALIDATION_ERROR" });
+    rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: "VALIDATION_ERROR", message: err instanceof Error ? err.message : String(err) } }) });
   }
   if (!parsed) rejectRoute({ status: 400, error: "invalid autosave body", code: "VALIDATION_ERROR" });
   return parsed;
