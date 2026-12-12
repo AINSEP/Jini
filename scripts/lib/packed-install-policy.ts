@@ -115,7 +115,9 @@ export function isPackedBrowserAsset(
 }
 
 function hasSingleHostTarget(
-  { manifest, subpath, condition }: { manifest: PackedInstallManifest; subpath: string; condition: 'browser' | 'electron' },
+  { manifest, subpath, condition }: {
+    manifest: PackedInstallManifest; subpath: string; condition: 'browser' | 'electron' | 'react-native';
+  },
 ): boolean {
   const value = entryForSubpath({ manifest, subpath })?.[1];
   if (!value || typeof value !== 'object' || !(condition in value)) return false;
@@ -130,6 +132,30 @@ export function isPackedElectronAsset(
 ): boolean {
   return allowsMissingPackedPeer({ manifest, subpath, peer: 'electron' })
     && hasSingleHostTarget({ manifest, subpath, condition: 'electron' });
+}
+
+/** Exactly one runtime condition, the host's own. Any `default`/`import` alias would let Node
+ * resolve and execute the entry too, which is precisely what a native-only subpath forbids. */
+function hasExactHostCondition(
+  { manifest, subpath, condition }: {
+    manifest: PackedInstallManifest; subpath: string; condition: 'react-native';
+  },
+): boolean {
+  const value = entryForSubpath({ manifest, subpath })?.[1];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const runtimeKeys = Object.keys(value).filter(key => key !== 'types');
+  const record = value as Record<string, unknown>;
+  return runtimeKeys.length === 1 && runtimeKeys[0] === condition && typeof record[condition] === 'string';
+}
+
+/** A React Native-only implementation is resolved with the `react-native` condition and checked as a
+ * host file. Node must never execute its JSX/Flow graph, so it is never imported by the probe. */
+export function isPackedNativeAsset(
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string },
+): boolean {
+  return subpath !== '.' && manifest.jini?.entries?.[subpath] === 'react-native'
+    && allowsMissingPackedPeer({ manifest, subpath, peer: 'react-native' })
+    && hasExactHostCondition({ manifest, subpath, condition: 'react-native' });
 }
 
 /** A browser-only implementation must link and bundle against the consumer's own installed dependencies. */

@@ -5,10 +5,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const { name, entries, blocked = [] } = JSON.parse(readFileSync('probe-input.json', 'utf8'));
 const electronAssets = new Set(entries.filter(entry => entry.electron).map(entry => name + entry.subpath.slice(1)));
+// Native views are resolved to prove the export map, but never imported: their Flow/JSX graph is
+// for Metro, and Node has neither the transforms nor the host runtime.
+const nativeAssets = new Set(entries.filter(entry => entry.native).map(entry => name + entry.subpath.slice(1)));
 const failingResolutions = new WeakMap();
 
 function resolveConditions({ specifier }) {
   if (electronAssets.has(specifier)) return ['electron'];
+  if (nativeAssets.has(specifier)) return ['react-native'];
   // Browser bundlers resolve styles under production conditions. Leave JavaScript resolution unchanged.
   return specifier.endsWith('.css') ? ['browser', 'production'] : [];
 }
