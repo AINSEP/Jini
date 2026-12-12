@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { RoutineActiveError } from '../../routines/routine-errors.js';
 import {
   createInMemoryRoutineStore,
@@ -347,7 +348,9 @@ describe('host-bound routine factories', () => {
     'maps %s without exposing driver text', async (code, expected, reason) => {
       const deps = makeDeps(); vi.spyOn(deps.store, 'list').mockRejectedValue(Object.assign(new Error('private path'), { code }));
       const spec = createRoutineListRoute({ path: '/admin/routines', copy: { [reason]: 'Unavailable' } });
-      expect(await spec.handle({ input: undefined, deps })).toEqual({ ok: false, error: { code: expected, message: 'Unavailable (error ERR-0000-0000-0000-0000)', details: { reason } } });
+      const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+      expect(await spec.handle({ input: undefined, deps }, { reporter })).toEqual({ ok: false, error: { code: expected, message: 'Unavailable (error ERR-1111-1111-1111-0001)', details: { reason } } });
+      expect(reports).toHaveLength(1);
     });
 });
 
@@ -470,11 +473,14 @@ describe('host-bound routine route behavior', () => {
     const remove = createRoutineDeleteRoute({ path, copy });
     const parsed = create.parse({ params, query: {}, body: validCreateBody() });
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
-    const unavailable = { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Routine storage is unavailable (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINES_BUSY' } } };
-    expect(await create.handle({ input: parsed.value, deps: { ...deps, resolveCreator: async () => 'ana' } })).toEqual(unavailable);
-    expect(await patch.handle({ input: { id: 'r', patch: { enabled: false } }, deps })).toEqual(unavailable);
-    expect(await remove.handle({ input: { id: 'r' }, deps })).toEqual(unavailable);
-    await expect(remove.handle({ input: { id: 'r' }, deps })).rejects.toBe(unexpected);
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001', 'ERR-1111-1111-1111-0002', 'ERR-1111-1111-1111-0003'], iso: '2026-01-01T00:00:00.000Z' });
+    const unavailable = (id: string) => ({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: `Routine storage is unavailable (error ${id})`, details: { reason: 'ROUTINES_BUSY' } } });
+    expect(await create.handle({ input: parsed.value, deps: { ...deps, resolveCreator: async () => 'ana' } }, { reporter })).toEqual(unavailable('ERR-1111-1111-1111-0001'));
+    expect(await patch.handle({ input: { id: 'r', patch: { enabled: false } }, deps }, { reporter })).toEqual(unavailable('ERR-1111-1111-1111-0002'));
+    expect(await remove.handle({ input: { id: 'r' }, deps }, { reporter })).toEqual(unavailable('ERR-1111-1111-1111-0003'));
+    expect(reports).toHaveLength(3);
+    await expect(remove.handle({ input: { id: 'r' }, deps }, { reporter })).rejects.toBe(unexpected);
+    expect(reports).toHaveLength(3);
     expect(deps.scheduler.rescheduleOne).not.toHaveBeenCalled();
     expect(deps.scheduler.unschedule).not.toHaveBeenCalled();
   });
