@@ -5,7 +5,16 @@ import type { TrustedPluginPackage } from './lifecycle/trusted-plugin-files.js';
 const limit = 256 * 1024;
 const encoder = new TextEncoder();
 const headers = Object.freeze({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
-const admitted = new WeakMap<TrustedPluginPackage, ReadonlyMap<string, string>>();
+type Entries = Map<string, ReadonlyMap<string, string>>;
+const admitted = new WeakMap<TrustedPluginPackage, Entries>();
+
+function admittedFile(entries: Entries | undefined, path: string) {
+  if (!entries) return;
+  for (const files of entries.values()) {
+    const file = files.get(path);
+    if (file) return file;
+  }
+}
 
 function requireSafe(ok: unknown): asserts ok {
   if (!ok) throw new Error('Plugin page refused');
@@ -72,12 +81,25 @@ export async function readAgentPluginHtmlFragment(
   _optional: Record<string, never> = {}
 ) {
   const { plugin, entryPath, maxBytes = limit } = input;
-  admitted.delete(plugin);
   requireSafe(safePath(entryPath) && entryPath.endsWith('.html'));
-  const html = await read(plugin, entryPath, maxBytes);
-  const files = inspect(html);
-  admitted.set(plugin, files);
-  return { html, assets: [...files.keys()] as readonly string[] };
+  const entries = admitted.get(plugin) ?? new Map<string, ReadonlyMap<string, string>>();
+  admitted.set(plugin, entries);
+  // Revoke only this entry. A slower read cannot restore an admission after a newer refusal.
+  const pending = new Map<string, string>();
+  entries.set(entryPath, pending);
+  try {
+    const html = await read(plugin, entryPath, maxBytes);
+    const files = inspect(html);
+    requireSafe(entries.get(entryPath) === pending);
+    for (const [url, path] of files) {
+      const prior = admittedFile(entries, url);
+      requireSafe(!prior || prior === path);
+    }
+    entries.set(entryPath, files);
+    return { html, assets: [...files.keys()] as readonly string[] };
+  } finally {
+    if (entries.get(entryPath) === pending) entries.delete(entryPath);
+  }
 }
 
 // Tokenize quoted literals separately so examples inside strings and comments stay intact.
@@ -104,7 +126,7 @@ export async function readAgentPluginAsset(
   _optional: Record<string, never> = {}
 ) {
   const { plugin, assetPath } = input;
-  const file = admitted.get(plugin)?.get(assetPath);
+  const file = admittedFile(admitted.get(plugin), assetPath);
   requireSafe(file);
   const text = await read(plugin, file, limit);
   const css = file.endsWith('.css');

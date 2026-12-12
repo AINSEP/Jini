@@ -34,3 +34,31 @@ it('maps all relative ESM specifiers without changing unrelated strings, comment
     expect(await asset('main.js')).toBe([...source.map(line => line.replace('.mjs', '.js')), ...unchanged].join('\n'));
   }
 });
+
+it('keeps independent admissions and revokes only the entry being reread', async () => {
+  const files = {
+    'a.html': '<div data-assets="a.mjs"></div>', 'b.html': '<div data-assets="b.css"></div>',
+    'a.mjs': 'A', 'b.css': 'B', 'other.mjs': 'Other',
+  };
+  const { admit, asset } = fixture(files);
+  await admit('a.html');
+  await admit('b.html');
+  expect(await asset('a.js')).toBe('A');
+  expect(await asset('b.css')).toBe('B');
+  await expect(asset('other.js')).rejects.toThrow('Plugin page refused');
+  await expect(fixture(files).asset('a.js')).rejects.toThrow('Plugin page refused');
+  files['a.html'] = '<script></script>';
+  await expect(admit('a.html')).rejects.toThrow('Plugin page refused');
+  await expect(asset('a.js')).rejects.toThrow('Plugin page refused');
+  expect(await asset('b.css')).toBe('B');
+});
+
+it('refuses conflicting public URLs across active entries', async () => {
+  const { admit, asset } = fixture({
+    'a.html': '<div data-assets="a.mjs"></div>', 'b.html': '<div data-assets="a.js"></div>',
+    'a.mjs': 'Approved', 'a.js': 'Collision',
+  });
+  await admit('a.html');
+  await expect(admit('b.html')).rejects.toThrow('Plugin page refused');
+  expect(await asset('a.js')).toBe('Approved');
+});
