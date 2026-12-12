@@ -2,7 +2,7 @@ import { PLUGIN_PROVIDER_CAPABILITY, type PluginProviderResource } from '@jini-a
 import { loadProviderPluginArtifact } from './provider-artifact.js';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { readDefinedPlugin } from '../../runtime/plugin-export.js';
+import { readDefinedPlugin } from '../../core/plugin-export.js';
 import { validateManifest, type PluginManifest } from '../manifest.js';
 import type { DeclarativeContentTypesPort, PluginSdkBinding } from '../ports.js';
 import type { LoadPluginRequired } from './loader.js';

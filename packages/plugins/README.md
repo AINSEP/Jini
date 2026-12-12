@@ -118,3 +118,12 @@ vendor imports in this host extension.
 
 - `@jini-ai/plugins/host/hook-refusals`: the host wraps each save domain's handler map with `withPluginHookRefusals` (or maps one rejection with `toModelFacingPluginHookError`) and uses `pluginHookRefusalText` for its HTTP envelope; nothing to inject.
 - `@jini-ai/plugins/host` activation polling: the serving host calls `startPluginActivationPolling({ workspaceId, pluginActivationRepo, onPluginEnabled, onPluginDisabled, pluginLoadedVersion?, pluginRuntimeReady }, { intervalMs })` once and calls `stop()` on shutdown; it injects its activation repo and its registry attach/detach callbacks.
+
+## Headless providers
+
+A Node application can load one trusted tier-3 provider without a site or daemon.
+Resolve the installed manifest in the application and call
+[`loadPackagedProviderPlugin`](API.md#headless-packaged-providers) from
+`@jini-ai/plugins/host/node` with the host SDK version, contract, provider id and settings.
+Use the returned `port` and await `dispose({})` on shutdown. The universal `./host` entry stays
+free of Node dependencies.
