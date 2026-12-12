@@ -15,11 +15,11 @@ export default calendarTool(async ({ store, input, signal, zone, nowMs = Date.no
   const { range, limit, query } = search(input, zone, nowMs);
   const events = [];
   for (const event of await store.listByRange({ ...range, signal })) {
-    if (![event.title, event.location, event.notes].some((value) => value?.toLowerCase().includes(query)))
-      continue;
-    events.push(...expandOccurrences({ event, range, signal, maxOccurrences: limit }));
-    events.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-    if (events.length > limit) events.length = limit;
+    for (const row of expandOccurrences({ event, range, signal })) {
+      const matches = [row.title, row.location, row.notes].some(value => value?.toLowerCase().includes(query));
+      if (matches) events.push(row);
+    }
   }
-  return { events };
+  events.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  return { events: events.slice(0, limit) };
 });

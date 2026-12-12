@@ -183,3 +183,31 @@ test('one occurrence can be edited, moved, cancelled and restored without changi
   assert.equal((await call('list_events')).events[0].start, occurrenceStart);
   assert.deepEqual(await call('delete_event', { eventId: event.id, scope: 'series', etag: restored.etag }), { deleted: true });
 });
+
+test('list collects bounded rows before doing one global sort and limit', async t => {
+  const context = workspace();
+  const call = bind(context);
+  for (const hour of [12, 11, 10, 9]) {
+    await call('create_event', { title: 'Window', start: '2026-03-08T' + String(hour).padStart(2, '0') + ':00' });
+  }
+  const sizes = [];
+  const sort = Array.prototype.sort;
+  t.after(() => { Array.prototype.sort = sort; });
+  Array.prototype.sort = function (compare) {
+    if (this[0]?.title === 'Window') sizes.push(this.length);
+    return sort.call(this, compare);
+  };
+  const result = await call('list_events', { limit: 2 });
+  assert.deepEqual(result.events.map(row => row.start), ['2026-03-08T16:00:00.000Z', '2026-03-08T17:00:00.000Z']);
+  assert.deepEqual(sizes, [4]);
+});
+
+test('search includes a later occurrence with an edited title even at limit one', async () => {
+  const call = bind();
+  const recurrence = { timing: { kind: 'hourly', minute: 0 }, timeZone: zone };
+  const { event } = await call('create_event', { title: 'Daily', start: '2026-03-08T09:00', recurrence });
+  await call('update_event', { eventId: event.id, etag: event.etag, scope: 'occurrence',
+    occurrenceStart: '2026-03-08T20:00Z', title: 'Lunch' });
+  const result = await call('list_events', { query: 'Lunch', limit: 1 });
+  assert.deepEqual(result.events.map(row => row.title), ['Lunch']);
+});

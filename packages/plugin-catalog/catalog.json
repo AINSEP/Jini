@@ -125,7 +125,7 @@
       "tools/create-event.mjs": "sha256-2d4b671268ff6b5c97bcc7b988f135357e1fc9eb179c929268f2f583c66cf26e",
       "tools/delete-event.mjs": "sha256-5e7bfe6089fcdd5d27573d1c5459a9876fdaab7070055717a5a6331f7ac8c62d",
       "tools/get-event.mjs": "sha256-022f0a0a68c17572e7a14078eac3ef085f8f30352904f81d8f795648cb80c093",
-      "tools/list-events.mjs": "sha256-ba1b5bc86fff7be11ee61e0ef472d5aa43a5f2ed58439a071aa0d2449588dbbd",
+      "tools/list-events.mjs": "sha256-285a73c092905d08a6af554ec5d03681099f2291946a9ae02296ee17741d704d",
       "tools/update-event.mjs": "sha256-d0ae2cc3167d265b8e58da2159e68f8b7c28ebe808e85406556b389a3a64c73c",
       "ui/actions.mjs": "sha256-0f0c3d04fe2e262bab9fe7f3018b2d78e820aa2e38f5d82e7a5e4d56dfc31781",
       "ui/calendar.css": "sha256-8254b4b30bfc8888a67d037205101defb789032ff263d2b76feafa9953e619ba",
