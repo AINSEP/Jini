@@ -52,6 +52,12 @@ export async function requireHumanConfirm(
   try {
     const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource } } });
     const outcome = classifyConfirmationAnswer({ answer });
+    // Only an offered choice may enter the audit. Never persist arbitrary submitted parameters.
+    if (answer.status === 'received' && emitSurface.recordApproval) {
+      const selected = answer.params[HUMAN_CONFIRM_CHOICE_PARAM];
+      const accepted = alternatives.find(option => option.choice === selected);
+      await emitSurface.recordApproval({ cardId: exchange.id, actor: 'user', decision: outcome.confirmed ? accepted?.choice ?? 'approve' : 'deny' });
+    }
     if (!outcome.confirmed || answer.status !== "received") return outcome;
     await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
     // A revoke while the human reads the card takes effect before the domain effect resumes.

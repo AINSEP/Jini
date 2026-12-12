@@ -24,7 +24,7 @@ export function withSurfaceExchangeLifetime(
     if (options.signal?.aborted) abort();
     const emit: SurfaceEmitter = Object.assign(
       (emission: Parameters<SurfaceEmitter>[0]) => options.emitSurface!(emission),
-      { exchangeLifetime: {
+      { ...(options.emitSurface.recordApproval ? { recordApproval: options.emitSurface.recordApproval } : {}), exchangeLifetime: {
         signal: controller.signal, runId: required.run.id, toolId: required.toolId, principalId: required.principal.id,
         retry: async ({ emit: replacement, signal }: { emit: SurfaceEmitter; signal: AbortSignal }) => {
           await withinInvocation(() => execute({ ...invocation, input: structuredClone(invocation.input) }, {

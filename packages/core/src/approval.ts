@@ -145,8 +145,13 @@ export function createApprovalHandler<TPrepared, TDescription>(
     { prepared, plan }: { prepared: Prepared; plan: ApprovalPlan<TDescription> }, options: ToolExecutionOptions = {},
   ): Promise<HumanConfirmationAnswer> => {
     const { ctx } = prepared;
+    const audit = options.emitSurface?.recordApproval;
+    if (audit) await audit({ policy: 'ask' });
     const answer = await resolveApproval({ signal: ctx.signal, askHuman: () => steps.askHuman({ ctx, description: plan.description }, options) }, options);
     if (ctx.signal.aborted) return abandoned(prepared);
+    if (audit && (answer.confirmed || answer.reason === 'declined')) {
+      await audit({ actor: 'user', decision: answer.confirmed ? answer.choice ?? 'approve' : 'deny' });
+    }
     if (answer.confirmed !== true) return { confirmed: false, result: steps.notConfirmed({ reason: answer.reason, prepared: prepared.value }) };
     prepared.choice = answer.choice;
     const slot = grantSlot(plan);
@@ -166,12 +171,20 @@ export function createApprovalHandler<TPrepared, TDescription>(
     askHuman: async ({ prepared }, options = {}) => {
       const { ctx, plan } = prepared;
       if (ctx.signal.aborted || !plan) return abandoned(prepared);
-      if (plan.kind !== 'access' && !plan.ask) return confirmed();
+      const automatic = async (policy: 'automatic' | 'remembered') => {
+        const audit = options.emitSurface?.recordApproval;
+        if (audit) {
+          await audit({ policy });
+          await audit({ actor: 'policy', decision: 'approve' });
+        }
+        return confirmed();
+      };
+      if (plan.kind !== 'access' && !plan.ask) return automatic('automatic');
       const slot = grantSlot(plan);
       if (slot) {
         const approved = await slot.store.has({ ctx, key: slot.key });
         if (ctx.signal.aborted) return abandoned(prepared);
-        if (approved) return confirmed();
+        if (approved) return automatic('remembered');
       }
       return askFresh({ prepared, plan }, options);
     },

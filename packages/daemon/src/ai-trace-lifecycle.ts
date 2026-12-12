@@ -79,7 +79,7 @@ function endOutcome({ event }: { event: Extract<RunProtocolEvent, { kind: 'end' 
 
 /** Feeds one non-terminal committed event to its run's recorder (agent and error events only). */
 function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; recorder: AiTraceRecorder | undefined }): void {
-  if (event.kind === 'agent') recorder?.observe(event.payload as unknown as Record<string, unknown>);
+  if (event.kind === 'agent') recorder?.observe({ ...event.payload, eventId: event.eventId, at: event.ts });
   if (event.kind === 'error') recorder?.observe({ type: 'error', message: event.payload.message, code: event.payload.error?.code });
 }
 

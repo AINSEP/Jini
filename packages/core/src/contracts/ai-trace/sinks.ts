@@ -12,6 +12,7 @@ function eventForCapture({ event, mode }: { event: AiTraceEvent; mode: AiContent
   if (mode === 'full') return event;
   const text = (value: AiCapturedText | null | undefined) => mode === 'off' || !value ? null : { chars: value.chars };
   switch (event.kind) {
+    case 'run_activity': return event;
     case 'run_started': return { ...event, input: text(event.input) };
     case 'model_turn': return { ...event, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error: event.error === null ? null : 'model_error' };
     case 'tool_call': return { ...event, input: text(event.input), output: text(event.output) };

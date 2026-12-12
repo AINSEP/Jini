@@ -192,6 +192,7 @@ export interface SurfaceEmission {
 export type SurfaceEmitter = ((emission: SurfaceEmission) => Promise<void>) & {
   /** Executor-owned lifetime, never supplied by a rendered card. A retry uses the original public
    * tool input and re-enters the complete authorization/audit stack with a fresh human emitter. */
+  readonly recordApproval?: (entry: { policy: 'ask' | 'automatic' | 'remembered' } | { actor: 'user' | 'policy'; decision: string; cardId?: string }) => Promise<void>;
   readonly exchangeLifetime?: {
     readonly signal: AbortSignal;
     readonly runId: string;

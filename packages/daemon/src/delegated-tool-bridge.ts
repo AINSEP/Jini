@@ -9,7 +9,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
  * audit trail before any registered handler runs.
  */
 import { errorMessageOf } from '@jini-ai/core/primitives';
-import { type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
+import { type Principal, type RunRef, type SurfaceEmission, type SurfaceEmitter } from '@jini-ai/core';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { readDelegatedOperationReceipt, type RunAgentPayload } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
@@ -141,7 +141,30 @@ function linkCancellation({ lifecycle, runId }: Pick<DelegatedCall, 'lifecycle' 
    * this emitter could otherwise paint a surface onto a run whose `tool_result` is already on
    * screen, with no call left to answer it.
    */
+function createApprovalAudit({ lifecycle, runId, toolUseId }: DelegatedCall) {
+  let cardId: string | undefined;
+  let answered = false;
+  const recordApproval: NonNullable<SurfaceEmitter['recordApproval']> = async entry => {
+    // A concrete exchange reports before its generic approval handler. Keep the exchange ID
+    // and only one decision. The next gate starts a new pair on the same tool call.
+    if ('policy' in entry) {
+      answered = false;
+      cardId = undefined;
+    } else if (answered && !entry.cardId) return;
+    else answered = true;
+    const data = 'policy' in entry ? { label: 'approval_policy', policy: entry.policy }
+      : { label: 'confirmation_decision', ...(cardId ? { cardId } : {}), ...entry };
+    await lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', toolUseId, ...data } } });
+  };
+  return { recordApproval, noteCard(payload: unknown) {
+    // Legacy emitters have a public UI resource URI instead of an exchange ID. Never keep queries.
+    const uri = (payload as { resource?: { resource?: { uri?: unknown } } } | null)?.resource?.resource?.uri;
+    if (typeof uri === 'string' && uri.startsWith('ui://')) cardId = uri.split(/[?#]/)[0];
+  } };
+}
+
 function createSurfaceSeam({ lifecycle, runId, toolUseId }: DelegatedCall): { emitSurface: (emission: SurfaceEmission) => Promise<void>; settle: () => void; release: () => void } {
+  const audit = createApprovalAudit({ lifecycle, runId, toolUseId });
   let settled = false;
   // A handler emits a surface mid-call because it is about to WAIT on the human (a form, a card).
   // Nothing reaches the run's event stream while they answer, so the slow-run watchdog would read
@@ -174,6 +197,7 @@ function createSurfaceSeam({ lifecycle, runId, toolUseId }: DelegatedCall): { em
     // beside, not over — so both reserved keys are stripped rather than merely out-ordered.
     // Stripping, not reordering: the comparison adds no correlation for a channel that carries no
     // `toolUseId`, so spread order alone would still let a payload smuggle one onto those.
+    if (emission.channel === MCP_UI_EVENT_TYPE) audit.noteCard(emission.payload);
     const safePayload: Record<string, unknown> = { ...emission.payload };
     delete safePayload['type'];
     delete safePayload['toolUseId'];
@@ -192,7 +216,7 @@ function createSurfaceSeam({ lifecycle, runId, toolUseId }: DelegatedCall): { em
   const release = (): void => {
     if (slowRunSuspended) lifecycle.resumeSlowRunNotice({ runId: runId });
   };
-  return { emitSurface, settle, release };
+  return { emitSurface: Object.assign(emitSurface, { recordApproval: audit.recordApproval }), settle, release };
 }
 
 function splitDelegatedOutput({ output, operationId }: { output: unknown; operationId?: string | undefined }): ReturnType<typeof splitToolResultSurfaces> {

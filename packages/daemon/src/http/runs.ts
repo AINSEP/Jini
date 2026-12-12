@@ -262,6 +262,9 @@ export const runMessageRoute = defineJsonRoute<RunMessageRequest, RunMessageResp
     const deliver = input.attachmentIds?.length ? deps.deliverUserMessageWithAttachments : deps.deliverUserMessage;
     const id = randomUUID();
     const delivery = deliver ? await deliver({ ...input, id }) : 'unsupported';
+    if (delivery === 'delivered' && input.attachmentIds?.length) {
+      await deps.lifecycle.emit({ runId: input.runId, input: { event: 'agent', data: { type: 'status', label: 'attachment_accepted', count: input.attachmentIds.length } } });
+    }
     if (delivery === 'delivered') return ok({ value: { delivery, id } });
     return err({ error: createApiError({ code: 'CONFLICT', message: `run "${input.runId}" did not take the message` }, { details: { delivery } }) });
   }

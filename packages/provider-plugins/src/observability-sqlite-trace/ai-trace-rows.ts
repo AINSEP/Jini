@@ -81,6 +81,14 @@ function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: A
 /** One AI trace event as the row it belongs to. Exhaustive over the event union. */
 export function aiTraceStatement({ event, settings }: { event: AiTraceEvent; settings: AiTraceRowSettings }): Statement {
   switch (event.kind) {
+    case 'run_activity': {
+      const clean = (text?: string) => text ? mask({ text, secrets: settings.secrets }) : null;
+      return upsert({ table: 'run_activity', conflictOn: [...RUN_KEY, 'event_id'], row: {
+        ...settings.tags, trace_id: event.traceId, event_id: event.eventId, occurred_at: event.at, label: event.label,
+        tool_call_id: clean(event.toolUseId), card_id: clean(event.cardId), actor: event.actor, decision: clean(event.decision),
+        policy: clean(event.policy), attachment_count: event.count,
+      } });
+    }
     case 'run_started': return runStart({ event, settings });
     case 'model_turn': return modelTurn({ event, settings });
     case 'tool_call': return toolCall({ event, settings });

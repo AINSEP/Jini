@@ -187,6 +187,9 @@ export async function dispatchPrompt({ scope, streamFormat, input, def, child, m
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
   imageDelivery: ImagePromptDelivery; stdinHandle: StdinCloseHandle | null;
 }, _options = {}): Promise<void> {
+  // Image paths and inline data can describe the same files. Receipt counts never carry either.
+  const count = Math.max(input.imagePaths?.length ?? 0, input.imageContents?.length ?? 0);
+  if (count) await scope.lifecycle.emit({ runId: input.runId, input: { event: 'agent', data: { type: 'status', label: 'attachment_accepted', count } } });
   if (streamFormat === 'acp-json-rpc') {
     await dispatchAcpPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }, {});
     return;

@@ -228,3 +228,30 @@ describe('SQLite ErrorReporter wiring', () => {
     expect(reportError).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(['full', 'metadata', 'off'] as const)('fills missing run fields from turn zero under %s capture', async capture => {
+  using memory = openTestTraceDatabase();
+  const { db } = memory;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags, capture, exactSecrets: ['private-key'] });
+  store.recordAiTrace({ event: runStarted({ model: null }) });
+  for (const index of [0, 1]) store.recordAiTrace({ event: { kind: 'model_turn', traceId: 't1', turnId: 'turn' + index, index,
+    startedAt: 1, endedAt: 2, model: 'model' + index, input: { chars: 15, text: 'ask private-key' }, output: null,
+    reasoning: null, usage: null, costUsd: null, costSource: null, ttftMs: null, stopReason: null, error: null } });
+  await store.flush({});
+  const rows = await db.query({ sql: 'SELECT model,input_text,input_chars FROM runs' });
+  expect(rows).toEqual([{ model: 'model0', input_text: capture === 'full' ? expect.stringContaining('ask ') : null, input_chars: capture === 'off' ? null : 15 }]);
+  expect(JSON.stringify(rows)).not.toContain('private-key');
+});
+
+it('stores approval decisions and attachment acceptance in the trace without content', async () => {
+  using memory = openTestTraceDatabase();
+  const { db } = memory;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags });
+  store.recordAiTrace({ event: { kind: 'run_activity', traceId: 't1', eventId: '1', at: 20, label: 'confirmation_decision', decision: 'once', toolUseId: 'tool1', actor: 'user', cardId: 'card1' } });
+  store.recordAiTrace({ event: { kind: 'run_activity', traceId: 't1', eventId: '2', at: 21, label: 'attachment_accepted', count: 1 } });
+  await store.flush({});
+  expect(await db.query({ sql: 'SELECT * FROM run_activity ORDER BY occurred_at' })).toMatchObject([
+    { label: 'confirmation_decision', tool_call_id: 'tool1', card_id: 'card1', actor: 'user', decision: 'once', occurred_at: 20 },
+    { label: 'attachment_accepted', attachment_count: 1 },
+  ]);
+});

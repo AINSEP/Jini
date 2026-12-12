@@ -124,7 +124,14 @@ export interface AiTraceRunFinished {
   readonly totals: AiTraceTotals;
 }
 
-export type AiTraceEvent = AiTraceRunStarted | AiTraceModelTurn | AiTraceToolCall | AiTraceRunFinished;
+/** One committed, content-free activity from the run log. */
+export interface AiTraceActivity {
+  kind: 'run_activity'; traceId: string; eventId: string; at: number;
+  label: 'approval_policy' | 'confirmation_decision' | 'attachment_accepted';
+  toolUseId?: string; cardId?: string; actor?: 'user' | 'policy'; decision?: string; policy?: string; count?: number;
+}
+
+export type AiTraceEvent = AiTraceActivity | AiTraceRunStarted | AiTraceModelTurn | AiTraceToolCall | AiTraceRunFinished;
 
 /**
  * Backend port. `record` must not throw into the run (the recorder guards it anyway) and must not

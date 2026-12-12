@@ -82,7 +82,10 @@ export type RunAgentPayload =
   /** Host-assembled installed guidance, displayed only after successful delivery. */
   | { type: 'agent_plugins'; conversationId: string; state: { decision: { selected: readonly string[]; asked?: boolean } | null; excluded: readonly string[] }; plugins: readonly { id: string; name: string }[] }
   | {
-      type: 'status'; label: string; model?: string; ttftMs?: number; detail?: string;
+      type: 'status'; label: string;
+      /** Value-free audit fields for approval and attachment status receipts. */
+      toolUseId?: string; cardId?: string; decision?: string; actor?: 'user' | 'policy'; policy?: string; count?: number;
+      model?: string; ttftMs?: number; detail?: string;
       /** Concrete prior model on a structured `model_switch` receipt. */
       previousModel?: string;
       /** Agent CLI session/thread locator, reported early so hosts can checkpoint before terminal end. */

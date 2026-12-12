@@ -47,7 +47,7 @@ async function needsMigration({ db }: { db: SqliteTraceDatabase }): Promise<bool
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
   await db.exec({ sql: 'PRAGMA busy_timeout = 5000' });
-  if (!(await needsMigration({ db }))) return;
+  if (!(await needsMigration({ db }))) return installActivitySchema({ db });
   await db.transaction({ work: async () => {
     // A different process may have migrated the file while we acquired the write lock.
     if (!(await needsMigration({ db }))) return;
@@ -55,4 +55,21 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
     // A PRAGMA takes no parameters; the value is this module's own integer constant.
     await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
   } });
+  await installActivitySchema({ db });
+}
+
+// Additive objects also install on existing v1 files. The trigger copies only the already
+// capture-filtered first turn, and never overwrites a value supplied by run_started.
+async function installActivitySchema({ db }: { db: SqliteTraceDatabase }) {
+  await db.exec({ sql: `CREATE TABLE IF NOT EXISTS run_activity (
+    app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, trace_id TEXT NOT NULL,
+    event_id TEXT NOT NULL, occurred_at INTEGER, label TEXT, tool_call_id TEXT, card_id TEXT,
+    decision TEXT, actor TEXT, policy TEXT, attachment_count INTEGER,
+    PRIMARY KEY (app, scenario, "commit", trace_id, event_id))` });
+  await db.exec({ sql: `CREATE TRIGGER IF NOT EXISTS runs_first_turn AFTER INSERT ON turns
+    WHEN NEW.turn_index = 0 BEGIN
+      UPDATE runs SET model = COALESCE(NULLIF(model, ''), NEW.model),
+        input_text = COALESCE(input_text, NEW.input_text), input_chars = COALESCE(input_chars, NEW.input_chars)
+      WHERE app = NEW.app AND scenario = NEW.scenario AND "commit" = NEW."commit" AND trace_id = NEW.trace_id;
+    END` });
 }

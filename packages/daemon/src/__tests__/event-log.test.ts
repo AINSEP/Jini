@@ -180,3 +180,41 @@ it('uses the host clock and retains dedupe evidence beyond the FIFO window', asy
   const replay = await log.replay({ runId: 'r-clock', afterCursor: null });
   expect(replay).toMatchObject({ kind: 'ok', truncated: true, entries: [{ id: '2', recordedAt: 123, data: 'second' }] });
 });
+
+import { createApprovalHandler, createToolRegistry } from '@jini-ai/core';
+import { createRecordingAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { createRunLifecycle } from '../run-lifecycle.js';
+import { createToolExecutor } from '../tool-executor.js';
+import { withAiTracing } from '../ai-trace-lifecycle.js';
+import { createDelegatedToolBridge } from '../delegated-tool-bridge.js';
+
+it.each(['approve', 'deny', 'once', 'policy'])('commits and traces the effective approval and %s decision', async answer => {
+  const eventLog = createInMemoryEventLog({});
+  const sink = createRecordingAiTraceSink();
+  const lifecycle = withAiTracing({ lifecycle: createRunLifecycle({ eventLog }), sink });
+  const { run } = await lifecycle.start({ contextRef: 'audit' });
+  const registry = createToolRegistry({});
+  registry.register({ descriptor: { id: 'write' }, policy: { authorize: () => 'allow' },
+    handler: createApprovalHandler({
+      prepare: async () => ({}), describe: () => ({ ask: answer !== 'policy', description: 'private' }),
+      askHuman: async (_args, { emitSurface } = {}) => {
+        await emitSurface!({ channel: 'mcp-ui', payload: { resource: { resource: { uri: 'ui://confirm/card-1' } } } });
+        return answer === 'deny' ? { confirmed: false, reason: 'declined' } : { confirmed: true, ...(answer === 'once' ? { choice: 'once' } : {}) };
+      },
+      run: async () => true, notConfirmed: () => false,
+    }),
+  });
+  const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });
+  await bridge.execute({ runId: run.id, toolId: 'write', toolUseId: 'tool-1', principal: { id: 'person' }, input: {} });
+  const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+  if (replay.kind !== 'ok') throw new Error('missing log');
+  const policy = answer === 'policy' ? 'automatic' : 'ask';
+  const decision = { toolUseId: 'tool-1', decision: answer === 'policy' ? 'approve' : answer,
+    actor: answer === 'policy' ? 'policy' : 'user', ...(answer === 'policy' ? {} : { cardId: 'ui://confirm/card-1' }) };
+  expect(replay.entries.map(e => e.data)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ label: 'approval_policy', policy, toolUseId: 'tool-1' }),
+    expect.objectContaining({ label: 'confirmation_decision', ...decision }),
+  ]));
+  expect(sink.events).toContainEqual(expect.objectContaining({ kind: 'run_activity', at: expect.any(Number), label: 'confirmation_decision', ...decision }));
+  lifecycle.dispose();
+});

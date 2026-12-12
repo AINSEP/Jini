@@ -93,3 +93,12 @@ describe('POST /api/runs/:runId/messages — a message sent while the run is goi
     expect(response.status).toBe(403);
   });
 });
+
+it('records only the count of attachments accepted by a live driver', async () => {
+  const deps = makeDeps(() => 'delivered');
+  const { run } = await deps.lifecycle.start({ contextRef: 'ctx' });
+  await runMessageRoute.handle({ input: { runId: run.id, text: 'private', attachmentIds: ['attachment:1'] }, deps });
+  const payloads: unknown[] = [];
+  await deps.lifecycle.stream({ runId: run.id, onEvent: event => payloads.push(event.payload) });
+  expect(payloads).toContainEqual({ type: 'status', label: 'attachment_accepted', count: 1 });
+});

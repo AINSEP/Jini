@@ -7597,3 +7597,12 @@ it.each([['close', 1, null, 'exit code 1'], ['exit', null, 'SIGTERM', 'signal SI
     expect(diagnostic).toContain('last line');
     expect(diagnostic).not.toContain('SECRETSECRET');
   });
+
+it('records attachment acceptance without exposing the local file path', async () => {
+  const { lifecycle, executor, child } = createHarness();
+  const { run } = await lifecycle.start({ contextRef: 'upload' });
+  await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'go', cwd: '/work' }, { imagePaths: ['/uploads/reference.png'] });
+  child.emit('close', 0, null);
+  await lifecycle.waitForTerminal({ runId: run.id });
+  expect((await collectEvents(lifecycle, run.id)).map(event => event.payload)).toContainEqual({ type: 'status', label: 'attachment_accepted', count: 1 });
+});

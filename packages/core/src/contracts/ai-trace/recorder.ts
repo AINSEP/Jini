@@ -226,7 +226,23 @@ function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result:
   record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt });
 }
 
+// Project only the committed vocabulary, never a whole status, card or submission.
+function recordActivity(c: RecorderCtx, event: AgentEvent): void {
+  const { label, actor, count } = event;
+  if (label !== 'approval_policy' && label !== 'confirmation_decision' && label !== 'attachment_accepted') return;
+  const eventId = str(event.eventId);
+  if (!eventId) return;
+  const fields: Record<string, string> = {};
+  for (const key of ['toolUseId', 'cardId', 'decision', 'policy']) {
+    const value = str(event[key]);
+    if (value) fields[key] = captureText({ text: value }, { ...c.captureOptions, mode: 'full', maxChars: 256 })?.text ?? '';
+  }
+  record(c, { kind: 'run_activity', label, traceId: c.traceId, eventId, at: num(event.at) ?? c.now(), ...fields,
+    ...(actor === 'user' || actor === 'policy' ? { actor } : {}), ...(typeof count === 'number' ? { count } : {}) });
+}
+
 function onStatus(c: RecorderCtx, event: AgentEvent): void {
+  recordActivity(c, event);
   if (event.label === 'requesting') {
     c.requestBounded = true;
     closeTurn(c);
