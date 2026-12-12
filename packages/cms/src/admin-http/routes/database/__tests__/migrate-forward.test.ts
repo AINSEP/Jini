@@ -1,6 +1,7 @@
 import { ForbiddenError, PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { describe, expect, it, vi } from "vitest";
+import * as refusals from "../../../../refusal-message.js";
 
 import {
   databaseMigrateForwardConfirmRoute, databaseMigrateForwardExecuteRoute, databaseMigrateForwardPlanRoute,
@@ -106,6 +107,17 @@ describe("database migrate-forward route specs", () => {
     const plan = planDeps(async () => { throw err; });
     expect(await refusalOf(() => databaseMigrateForwardPlanRoute.handle({ input: undefined, deps: plan.deps, context: ctx }, {})))
       .toEqual({ status, body: { error: err.message, code } });
+  });
+
+  it("selects migration conflict copy through the shared refusal policy with the matched class", async () => {
+    const err = new MigrationInFlight("busy");
+    const select = vi.spyOn(refusals, "refusalMessage");
+    try {
+      const { deps } = planDeps(async () => { throw err; });
+      expect(await refusalOf(() => databaseMigrateForwardPlanRoute.handle({ input: undefined, deps, context: ctx }, {})))
+        .toEqual({ status: 409, body: { error: "busy", code: "OPERATION_IN_FLIGHT" } });
+      expect(select).toHaveBeenCalledExactlyOnceWith({ err, type: MigrationInFlight });
+    } finally { select.mockRestore(); }
   });
 
   it("rethrows an unmapped error unchanged (the host's redacted 500)", async () => {

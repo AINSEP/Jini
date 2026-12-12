@@ -81,7 +81,7 @@ async function runStep<T>({ deps, step }: { deps: MigrateForwardStepDeps; step: 
     if (err instanceof ForbiddenError) rejectRoute({ status: 403, error: refusalMessage({ err, type: ForbiddenError }), code: err.reasonCode });
     const conflict = conflictsFor({ errors: deps.migrateForwardErrors }).find(([cls]) => err instanceof cls);
     if (!conflict) throw err;
-    return rejectRoute({ status: 409, error: (err as Error).message, code: conflict[1] });
+    return rejectRoute({ status: 409, error: refusalMessage({ err: err as Error, type: conflict[0] }), code: conflict[1] });
   }
 }
 
