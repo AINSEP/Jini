@@ -577,3 +577,19 @@ it('masks a PII-shaped JSON number under redactPii, keeps ordinary numbers, and 
   expect(JSON.parse(JSON.stringify(redacted))).toEqual(redacted);
   expect(redactValue({ value }, { redactPii: false })).toEqual(value);
 });
+
+it('keeps timestamps, int32 max and IDs numeric even when their digits resemble phones or cards', () => {
+  const value = { seconds: 1700000000, at: 1700000000000, max: 2147483647, id: 12345678901, cardId: 4111111111111111 };
+  expect(redactValue({ value })).toEqual(value);
+  expect(redactValue({ value: value.seconds })).toBe(value.seconds);
+});
+
+it('masks numeric PII by field name while respecting the caller’s PII policy', () => {
+  const value = { phone: 14155550123, mobile: 4155550123, tel: 4155550123, ssn: 123456789, creditCardNumber: 4111111111111111 };
+  expect(redactValue({ value })).toEqual({
+    phone: '[REDACTED:phone]', mobile: '[REDACTED:phone]', tel: '[REDACTED:phone]',
+    ssn: '[REDACTED:ssn]', creditCardNumber: '[REDACTED:credit_card]',
+  });
+  expect(redactValue({ value }, { redactPii: false })).toEqual(value);
+  expect(redactValue({ value }, { policy: 'exact-only' })).toEqual(value);
+});

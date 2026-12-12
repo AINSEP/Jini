@@ -84,20 +84,33 @@ const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;
 const AUTHORIZATION_SETTINGS: ReadonlySet<string> = new Set(['permission']);
 const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
 
-function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean): JsonValue {
+function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean, key = ''): JsonValue {
   if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : redactSecrets({ input }, options);
-  if (typeof input === 'number') return labeled ? LABELED_MASK : redactNumber(input, options);
-  if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled));
+  if (typeof input === 'number') return labeled ? LABELED_MASK : redactNumber(input, options, key);
+  if (Array.isArray(input)) return input.map(value =>
+    typeof value === 'number' && !labeled ? redactArrayNumber(value, options) : redactJsonValue(value, options, labeled));
   if (input === null || typeof input !== 'object') return input;
   return redactJsonObject(input, options, labeled);
 }
 
+// Timestamps and IDs share the phone pattern's digit lengths. Only a field name
+// provides enough context to classify a numeric property as personal data.
+function redactNumber(input: number, options: SecretRedactionOptions, key: string): JsonValue {
+  if (options.redactPii === false || options.policy === 'exact-only') return input;
+  const field = key.replace(/[-_ ]/g, '').toLowerCase();
+  if (/^(?:ssn|socialsecuritynumber)$/.test(field)) return `[REDACTED:${CATEGORY.ssn}]`;
+  if (/^(?:credit|debit)?card(?:number|no)?$/.test(field)) return `[REDACTED:${CATEGORY.creditCard}]`;
+  if (/^(?:home|work|contact|billing|shipping|cell|mobile)?(?:phone|mobile|tel|telephone)(?:number|no)?$/.test(field)) return '[REDACTED:phone]';
+  return input;
+}
+
 /**
+ * Array elements have no individual field names, so retain the existing shape scan here.
  * A JSON number is a diagnostic and stays a number, unless its digits are a PII shape (a phone
  * number sent as 5551234567): then it becomes the same marker string a text scan would give, which
  * is still valid JSON. Exact secrets are not applied to numbers, so numeric ids keep their type.
  */
-function redactNumber(input: number, options: SecretRedactionOptions): JsonValue {
+function redactArrayNumber(input: number, options: SecretRedactionOptions): JsonValue {
   const masked = redactSecrets({ input: String(input) }, { ...options, exactSecrets: [] });
   return masked === String(input) ? input : masked;
 }
@@ -108,7 +121,7 @@ function redactJsonObject(input: Record<string, JsonValue>, options: SecretRedac
   for (const [key, value] of Object.entries(input)) {
     const masked = redactSecrets({ input: key }, options);
     const outputKey = masked === key ? key : uniqueMaskedKey(masked, input, entries, suffixes);
-    entries.set(outputKey, redactJsonValue(value, options, labeled || isLabeledValue(key, value, options)));
+    entries.set(outputKey, redactJsonValue(value, options, labeled || isLabeledValue(key, value, options), key));
   }
   return Object.fromEntries(entries);
 }
