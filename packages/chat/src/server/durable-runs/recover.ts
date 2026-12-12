@@ -1,3 +1,4 @@
+import { interruptedRunNotice } from '../../core/interrupted-run.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { recoveredRunEvents } from "../../core/index.js";
 import { classifyAgentServiceFailure, startupFailureMessage } from "@jini-ai/agent-runtime";
@@ -72,6 +73,8 @@ function lastDiagnosticLine({ diagnostics }: { diagnostics: string }, _optional 
   // complete stage/cause block; a last-line/300-character tail erased its useful context.
   const startup = diagnostics.lastIndexOf('Startup stage:');
   if (startup >= 0) return startupFailureMessage({ stage: 'saved startup failure', error: diagnostics.slice(startup) }, {});
+  const interruption = interruptedRunNotice({ text: diagnostics });
+  if (interruption) return interruption;
   return diagnostics.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).at(-1)?.slice(0, 300);
 }
 

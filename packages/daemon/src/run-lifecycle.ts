@@ -199,7 +199,7 @@ export interface CreateRunLifecycleInput {
 }
 
 export interface RunLifecycleInternalErrorContext {
-  readonly source: 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop';
+  readonly source: 'run-interrupted' | 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop';
   readonly runId: string;
   readonly error: unknown;
 }
@@ -232,7 +232,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const handleSlowRunNotice = createSlowRunNoticeHandler({ reportInternalError, getLifecycle: () => lifecycle });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun });
   const lifecycle: RunLifecycle = {
-    rehydrate: createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle: () => lifecycle }),
+    rehydrate: createRunRehydrateMethod({ eventLog, rehydrateOne, reportInternalError, getLifecycle: () => lifecycle }),
     start: createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice }),
     get: createRunGetMethod({ runs }),
     list: createRunListMethod({ runs }),

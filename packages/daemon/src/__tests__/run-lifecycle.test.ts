@@ -1258,3 +1258,17 @@ describe('RunLifecycle — terminal run retention', () => {
     expect(await second.get({ runId: 'old-run' })).toBeUndefined();
   });
 });
+
+it('reports an abandoned run once on restart and commits its reason before end', async () => {
+  const eventLog = createInMemoryEventLog({});
+  const { run } = await createRunLifecycle({ eventLog }).start({ contextRef: 'abandoned' });
+  const incidents: unknown[] = [];
+  const recovered = createRunLifecycle({ eventLog }, { onInternalError: incident => incidents.push(incident) });
+  await recovered.rehydrate({});
+  await recovered.rehydrate({});
+  expect(incidents).toEqual([expect.objectContaining({ runId: run.id, source: 'run-interrupted' })]);
+  expect(await recovered.get({ runId: run.id })).toMatchObject({ state: 'failed', endedAt: expect.anything() });
+  const events: RunProtocolEvent[] = [];
+  await recovered.stream({ runId: run.id, onEvent: event => events.push(event) });
+  expect(events.map(e => e.kind)).toEqual(['start', 'error', 'end']);
+});

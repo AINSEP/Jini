@@ -230,3 +230,9 @@ it('retains a meaningful explanation mentioning an exit code outside the diagnos
     events: [{ kind: 'status', code: 'run_terminal', label: 'Stopped.', detail: 'The previous exit code does not affect your saved work.' }] };
   expect(terminalMessageNotice({ message })).toBe('Stopped. The previous exit code does not affect your saved work.');
 });
+
+it('never uses a saved Codex stdin banner or event object as a failure notice', () => {
+  expect(terminalMessageNotice({ message: { id: 'm', role: 'assistant', content: '', runStatus: 'failed',
+    events: [{ kind: 'status', code: 'run_terminal', label: 'Reading prompt from stdin...', detail: '{"type":"item.completed","item":"private"}' }] } }))
+    .toBe('The Codex run stopped before finishing. Try again.');
+});

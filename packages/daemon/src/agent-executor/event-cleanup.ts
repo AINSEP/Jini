@@ -40,7 +40,7 @@ export function reportPostCloseFailure({ onCleanupFailure, context }: { onCleanu
   void orFallback({ work: () => onCleanupFailure(context), step: 'Report agent cleanup failure', fallback: undefined });
 }
 
-type ChildIoStep = 'Handle agent process error' | 'Write agent input';
+type ChildIoStep = 'Agent process stopped' | 'Handle agent process error' | 'Write agent input';
 
 export function bindChildIoReporter(
   { logger, reporter }: { logger: Pick<Logger, 'warn'>; reporter?: Pick<ErrorReporter, 'record'> | undefined },

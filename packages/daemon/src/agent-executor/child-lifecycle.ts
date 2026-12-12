@@ -1,3 +1,5 @@
+import { createTimeoutScheduler } from "../scheduler.js";
+import { afterSettled, orFallback } from '@jini-ai/core/errors/idioms';
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
@@ -191,12 +193,47 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   const streamHandler = createChildStreamHandler({ ctx: withCodexTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
   attachChildStdout({ ctx, onData: stdout.onData });
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, enqueueEmit });
-  child.on('close', (code, signal) => {
+  // A descendant can inherit the pipes and prevent close indefinitely. Allow queued
+  // diagnostics to drain first, then finish once even if close eventually follows exit.
+  const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     input.markClosed();
     void finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
       stdoutDiagnostics, unsubscribeCancel, output, code, signal });
-  });
+  };
+  observeProcessEnd({ child, finish });
   return input.handle;
+}
+
+function observeProcessEnd({ child, finish }: { child: ChildProcess; finish: (code: number | null, signal: NodeJS.Signals | null) => void }) {
+  let cancel: (() => void) | undefined;
+  const close = (code: number | null, signal: NodeJS.Signals | null) => {
+    cancel?.();
+    child.off('exit', exit);
+    child.off('close', close);
+    finish(code, signal);
+  };
+  const exit = (code: number | null, signal: NodeJS.Signals | null) => {
+    cancel = createTimeoutScheduler({}).schedule({ callback: () => close(code, signal), delayMs: 500 });
+  };
+  child.once('exit', exit);
+  child.once('close', close);
+}
+
+/** Report a failed process without a parser error. Never copy stderr into the public event. */
+async function reportInterruptedProcess({ ctx, code, signal, output }: {
+  ctx: WireChildLifecycleContext; code: number | null; signal: NodeJS.Signals | null; output: ReturnType<typeof observeRunOutput>;
+}) {
+  const diagnostic = output.interruptedDiagnostic();
+  if (diagnostic === undefined) return;
+  const cause = signal ? `signal ${signal}` : `exit code ${code ?? 'unknown'}`;
+  const agent = ctx.def.eventParser === 'codex' ? 'Codex' : ctx.def.name;
+  const reason = `The ${agent} run stopped before finishing (${cause}).`;
+  const { runId } = ctx;
+  const receipt = await orFallback({ step: 'Report interrupted process', fallback: undefined,
+    work: () => ctx.reportIo?.({ runId, step: 'Agent process stopped', error: new Error(`${reason} ${diagnostic}`) }) });
+  const reference = receipt && typeof receipt === 'object' && 'errorId' in receipt ? ` Reference ${receipt.errorId}` : '';
+  const message = `${reason} Try again.${reference}`;
+  await afterSettled({ promise: ctx.lifecycle.emit({ runId, input: { event: 'error', data: { message } } }) });
 }
 
 function attachChildStdout({ ctx, onData }: { ctx: WireChildLifecycleContext; onData: ReturnType<typeof createChildStdout>['onData'] },
@@ -292,6 +329,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
   const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
+  if (status === 'failed' && !bridge.bridgeUnavailable) await reportInterruptedProcess({ ctx, code, signal, output });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(signals.capturedSessionId !== undefined ? { sessionRef: signals.capturedSessionId } : {}) });

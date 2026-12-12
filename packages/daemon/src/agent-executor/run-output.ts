@@ -68,7 +68,7 @@ function failureReason(agentName: string, seen: OutputSeen): string {
 export function observeRunOutput(
   { lifecycle, runId, agentName }: { lifecycle: RunLifecycle; runId: string; agentName: string },
   { plainStdout = false }: { plainStdout?: boolean } = {},
-): { settle(input: { status: TerminalRunOutcome }, options?: Record<string, never>): Promise<TerminalRunOutcome> } {
+): { interruptedDiagnostic(): string | undefined; settle(input: { status: TerminalRunOutcome }, options?: Record<string, never>): Promise<TerminalRunOutcome> } {
   const seen: OutputSeen = { text: false, tool: false, error: false, noReply: false, diagnostic: undefined };
   const tails = { stdout: '', stderr: '' };
   const subscription = lifecycle.stream({ runId, onEvent: event => {
@@ -81,6 +81,12 @@ export function observeRunOutput(
   });
 
   return {
+    // Only the operator receipt gets the bounded diagnostic. A parsed reason already owns
+    // its error event and must not be displaced by a second generic process message.
+    interruptedDiagnostic() {
+      if (seen.error || seen.diagnostic) return undefined;
+      return redactSecrets({ input: tails.stderr.trim().split(/\r?\n/).at(-1) ?? '' }).slice(0, 500);
+    },
     async settle({ status }, _options = {}) {
       const observer = await subscription;
       // Without observation, missing events cannot prove an empty run; keep its real outcome.

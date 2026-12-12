@@ -119,6 +119,10 @@ function resetCodexAgentMessageBoundary(state: ParserState): void {
 function emitCodexErrorOnce(message: string, onEvent: StreamEventHandler, state: ParserState): void {
   if (state.codex.errorEmitted) return;
   state.codex.errorEmitted = true;
+  // Startup output and serialized stream frames are diagnostics, never a parser failure reason.
+  if (/^\s*(?:Reading prompt from stdin|\{\s*"type"\s*:)/i.test(message)) {
+    message = 'The Codex run stopped before finishing. Try again.';
+  }
   onEvent({ type: 'error', message });
 }
 

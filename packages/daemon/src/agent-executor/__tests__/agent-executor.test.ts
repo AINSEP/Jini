@@ -7574,3 +7574,26 @@ it.each([
   expect(JSON.stringify(events)).not.toContain('private-child-io-canary');
   expect(record).toHaveBeenCalledTimes(1);
 });
+
+it.each([['close', 1, null, 'exit code 1'], ['exit', null, 'SIGTERM', 'signal SIGTERM']] as const)(
+  'settles interrupted Codex on %s exactly once with a safe cause', async (event, code, signal, reason) => {
+    const record = vi.fn<ErrorReporter['record']>(() => ({ errorId: 'ERR-AAAA-BBBB-CCCC-0001' }));
+    const { lifecycle, executor, child } = createHarness({ reporter: { record } });
+    const { run } = await lifecycle.start({ contextRef: 'interrupted' });
+    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'go', cwd: '/work' });
+    child.stderr.emit('data', 'Reading prompt from stdin...\nlast line api_key=SECRETSECRETSECRETSECRET\n');
+    child.emit(event, code, signal);
+    await vi.waitFor(async () => expect(await lifecycle.get({ runId: run.id })).toMatchObject({ state: 'failed', endedAt: expect.anything() }), { timeout: 1800 });
+    child.emit('close', code, signal);
+    await flushAsync();
+    const events = await collectEvents(lifecycle, run.id);
+    expect(events.filter(e => e.kind === 'end')).toHaveLength(1);
+    expect(events.filter(e => e.kind === 'error').map(e => e.payload.message)).toEqual([
+      `The Codex run stopped before finishing (${reason}). Try again. Reference ERR-AAAA-BBBB-CCCC-0001`,
+    ]);
+    expect(record).toHaveBeenCalledTimes(1);
+    const diagnostic = String(record.mock.calls[0]![0].error);
+    expect(diagnostic).toContain(reason);
+    expect(diagnostic).toContain('last line');
+    expect(diagnostic).not.toContain('SECRETSECRET');
+  });

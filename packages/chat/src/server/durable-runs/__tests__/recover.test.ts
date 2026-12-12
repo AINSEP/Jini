@@ -379,3 +379,11 @@ describe("durable recovery: effect order and settled-run guard", () => {
     expect(h.settlements).toEqual([]);
   });
 });
+
+it('does not promote saved CLI startup and raw event lines to exhausted details', async () => {
+  const h = harness({ probe: 'dead', run: { recoveryCount: RECOVERY_LIMIT }, events: [
+    { kind: 'status', label: 'Run failed', detail: 'Reading prompt from stdin...\n{"type":"item.completed","item":"private"}' },
+  ] });
+  await h.recovery.recover({ messageId: 'answer', trigger: 'attempt-failed' }, {});
+  expect(h.settlements[0]!.events.at(-1)).toMatchObject({ detail: 'The Codex run stopped before finishing. Try again.' });
+});

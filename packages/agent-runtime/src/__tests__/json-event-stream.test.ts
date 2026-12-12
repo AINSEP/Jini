@@ -1775,3 +1775,8 @@ describe('pinned behaviour before the complexity refactor', () => {
     expect(feed('legacy-google-stream-json', geminiFrames)).toEqual(geminiFrames.map(frame => ({ type: 'raw', line: JSON.stringify(frame) })));
   });
 });
+
+it('keeps CLI startup chatter and event JSON out of a Codex terminal error', () => {
+  const events = feed('codex', [{ type: 'turn.failed', message: 'Reading prompt from stdin...\n{"type":"item.completed","item":"private"}' }]);
+  expect(events).toEqual([{ type: 'error', message: 'The Codex run stopped before finishing. Try again.' }]);
+});

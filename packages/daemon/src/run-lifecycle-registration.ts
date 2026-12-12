@@ -169,7 +169,7 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
   };
 }
 
-export function createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle }: { eventLog: EventLog; rehydrateOne: ReturnType<typeof createRunRecordRehydrator>; getLifecycle: () => RunLifecycle }): RunLifecycle["rehydrate"] {
+export function createRunRehydrateMethod({ eventLog, rehydrateOne, reportInternalError, getLifecycle }: { reportInternalError: NonNullable<CreateRunLifecycleInput["onInternalError"]>; eventLog: EventLog; rehydrateOne: ReturnType<typeof createRunRecordRehydrator>; getLifecycle: () => RunLifecycle }): RunLifecycle["rehydrate"] {
   let hydration: Promise<void> | null = null;
   return async function rehydrate(_args: Record<string, never>): Promise<void> {
     if (hydration) return hydration;
@@ -184,6 +184,9 @@ export function createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle 
       // A process restart cannot retain an in-memory child process or cancellation listener.
       // Persist an honest terminal outcome instead of advertising an orphaned run as still live.
       for (const runId of rehydratedNonTerminalRunIds) {
+        const message = 'The daemon restarted before the run finished. Try again.';
+        reportInternalError({ source: 'run-interrupted', runId, error: new Error(message) });
+        await getLifecycle().emit({ runId, input: { event: 'error', data: { message } } });
         await getLifecycle().finish({ runId, status: 'failed', code: null, signal: null, resumable: true });
       }
     })();
