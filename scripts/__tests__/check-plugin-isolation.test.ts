@@ -130,7 +130,7 @@ describe('plugin package installation isolation', () => {
         'vercel/targets/vercel.mjs', 'netlify/plugin.json', 'netlify/mcp.json'])).not.toThrow();
     });
 
-    it('checks the real software-engineering tarball with same-named skills and no nested plugins', () => {
+    it('checks the split plugin tarball and allows same-named skills but no nested plugins', () => {
       const scratch = mkdtempSync(join(tmpdir(), 'jini-isolation-test-'));
       try {
         const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--json',
@@ -140,12 +140,26 @@ describe('plugin package installation isolation', () => {
         const archive = join(scratch, filename);
         const manifest = JSON.parse(execFileSync('tar', ['-xzOf', archive, 'package/package.json'], { encoding: 'utf8' }));
         const packedPaths = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
-        const prefix = 'package/software-engineering/skills/';
-        expect(packedPaths).toEqual(expect.arrayContaining(['shadcn-ui', 'supabase', 'ui-ux-design']
-          .map(id => `${prefix}${id}/SKILL.md`)));
+        const siblings = ['shadcn-ui', 'supabase', 'ui-ux-design'];
+        const split = ['software-engineering', 'ai-engineering', 'database', 'design-taste', 'expo-rn', 'operations', 'react'];
+        for (const id of [...siblings, ...split]) {
+          expect(packedPaths).toContain(`package/${id}/skills/${id}/SKILL.md`);
+          expect(packedPaths).toContain(`package/${id}/plugin.json`);
+        }
+        expect(packedPaths).toContain('package/expo-rn/skills/expo-onboarding/SKILL.md');
         expect(() => assertPluginPackageIsolation({ manifest, packedPaths, pluginIds })).not.toThrow();
-        for (const file of [`${prefix}shadcn-ui/plugin.json`, `${prefix}shadcn-ui/plugins/payments-stripe/0.6.17/server/index.mjs`]) {
-          expect(() => assertPluginPackageIsolation({ manifest, packedPaths: [...packedPaths, file], pluginIds })).toThrow();
+        // Each skill now has one owner. Exercise the original name collisions against
+        // the packed manifest without shipping duplicate copies in the core plugin.
+        for (const id of siblings) {
+          const prefix = `package/software-engineering/skills/${id}/`;
+          const skill = `${prefix}SKILL.md`;
+          expect(packedPaths).not.toContain(skill);
+          const withSkill = [...packedPaths, skill];
+          expect(() => assertPluginPackageIsolation({ manifest, packedPaths: withSkill, pluginIds })).not.toThrow();
+          for (const file of ['plugin.json', 'plugins/payments-stripe/0.6.17/server/index.mjs']) {
+            expect(() => assertPluginPackageIsolation({ manifest, packedPaths: [...withSkill, prefix + file], pluginIds }))
+              .toThrow("another plugin's payload");
+          }
         }
       } finally { rmSync(scratch, { recursive: true, force: true }); }
     }, 20_000);
