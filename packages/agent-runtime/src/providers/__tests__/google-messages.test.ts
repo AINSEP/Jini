@@ -383,7 +383,7 @@ describe('runGoogleToolTurn', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(executeTool).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ finishReason: 'STOP', toolTurns: 1 });
-    expect(events.filter((e) => e.type === 'end')).toEqual([{ type: 'end', reason: 'max_tool_turns' }]);
+    expect(events.filter((e) => e.type === 'end')).toEqual([{ type: 'end', reason: 'max_tool_turns', toolTurns: 1 }]);
   });
 
   it('propagates an executeTool error result as isError: true in the tool_result event and the continuation message', async () => {

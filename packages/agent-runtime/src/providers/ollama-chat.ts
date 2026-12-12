@@ -189,7 +189,7 @@ export type OllamaTurnEvent =
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
   | { readonly type: 'error'; readonly message: string; readonly code?: string }
-  | { readonly type: 'end'; readonly reason: OllamaTurnEndReason };
+  | { readonly type: 'end'; readonly reason: OllamaTurnEndReason; readonly toolTurns?: number };
 
 export interface OllamaTurnOptions {
   /** Required — see module doc (OD's real handler rejects a request with no apiKey). */
@@ -574,7 +574,7 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
   const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
   const executeTool = options.executeTool;
 
-  const endGuard = createTurnEndGuard<OllamaTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
+  const endGuard = createTurnEndGuard<OllamaTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason, details) => ({ type: 'end', reason, ...details }) });
   const emitEnd = endGuard.emitEnd;
 
   let messages = options.messages.slice();
@@ -587,7 +587,7 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
 
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {
-      if (verdict.emit) emitEnd(verdict.emit);
+      if (verdict.emit) emitEnd(verdict.emit, toolTurns);
       break;
     }
     toolTurns += 1;

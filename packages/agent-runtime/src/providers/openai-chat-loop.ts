@@ -15,7 +15,7 @@ export async function runOpenAiCompatibleLoop({ options, request }: {
 }, toolResultOptions: Parameters<typeof executeOpenAiToolCalls>[1] = {}): Promise<OpenAiTurnResult> {
   const maxToolTurns = options.maxToolTurns ?? 100;
   const executeTool = options.executeTool;
-  const endGuard = createTurnEndGuard<OpenAiTurnEvent>({ onEvent: options.onEvent, makeEndEvent: reason => ({ type: 'end', reason }) });
+  const endGuard = createTurnEndGuard<OpenAiTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason, details) => ({ type: 'end', reason, ...details }) });
   const emitEnd = endGuard.emitEnd;
   let messages = options.messages.slice();
   let toolTurns = 0;
@@ -26,7 +26,7 @@ export async function runOpenAiCompatibleLoop({ options, request }: {
     lastFinishReason = outcome.finishReason;
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns, maxToolTurns }) });
     if (verdict.stop || !executeTool) {
-      if (verdict.emit) emitEnd(verdict.emit);
+      if (verdict.emit) emitEnd(verdict.emit, toolTurns);
       break;
     }
     toolTurns += 1;

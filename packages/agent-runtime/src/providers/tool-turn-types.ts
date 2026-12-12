@@ -53,6 +53,7 @@ export type ProviderTurnEvent = {
 } | {
   readonly type: "end";
   readonly reason: string;
+  readonly toolTurns?: number;
 };
 export interface ProviderToolCall {
   readonly id: string;

@@ -572,7 +572,7 @@ describe('runOllamaToolTurn', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(executeTool).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ finishReason: 'tool_calls', toolTurns: 1 });
-    expect(events.filter((e) => e.type === 'end')).toEqual([{ type: 'end', reason: 'max_tool_turns' }]);
+    expect(events.filter((e) => e.type === 'end')).toEqual([{ type: 'end', reason: 'max_tool_turns', toolTurns: 1 }]);
   });
 
   it('detects a fabricated role marker mid-stream, ends with reason contaminated, and never emits end twice even though a normal completion follows in the same stream', async () => {

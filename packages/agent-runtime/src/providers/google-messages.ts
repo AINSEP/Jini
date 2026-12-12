@@ -209,7 +209,7 @@ export type GoogleTurnEvent =
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
   | { readonly type: 'error'; readonly message: string; readonly code?: string }
-  | { readonly type: 'end'; readonly reason: GoogleTurnEndReason };
+  | { readonly type: 'end'; readonly reason: GoogleTurnEndReason; readonly toolTurns?: number };
 
 export interface GoogleTurnOptions {
   readonly apiKey: string;
@@ -693,7 +693,7 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
   const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
   const executeTool = options.executeTool;
 
-  const endGuard = createTurnEndGuard<GoogleTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
+  const endGuard = createTurnEndGuard<GoogleTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason, details) => ({ type: 'end', reason, ...details }) });
   const emitEnd = endGuard.emitEnd;
   let contents = options.contents.slice();
   let toolTurns = 0;
@@ -717,7 +717,7 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
 
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => turnExitReason(outcome, toolTurns) });
     if (verdict.stop || !executeTool) {
-      if (verdict.emit) emitEnd(verdict.emit);
+      if (verdict.emit) emitEnd(verdict.emit, toolTurns);
       break;
     }
     toolTurns += 1;

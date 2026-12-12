@@ -171,7 +171,7 @@ export type AnthropicTurnEvent =
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
   | { readonly type: 'error'; readonly message: string; readonly code?: string }
-  | { readonly type: 'end'; readonly reason: AnthropicTurnEndReason };
+  | { readonly type: 'end'; readonly reason: AnthropicTurnEndReason; readonly toolTurns?: number };
 
 export interface AnthropicTurnOptions {
   readonly apiKey: string;
@@ -674,7 +674,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
   const executeTool = options.executeTool;
 
-  const endGuard = createTurnEndGuard<AnthropicTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
+  const endGuard = createTurnEndGuard<AnthropicTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason, details) => ({ type: 'end', reason, ...details }) });
   const emitEnd = endGuard.emitEnd;
 
   let messages = options.messages.slice();
@@ -686,7 +686,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
     lastStopReason = outcome.stopReason;
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {
-      if (verdict.emit) emitEnd(verdict.emit);
+      if (verdict.emit) emitEnd(verdict.emit, toolTurns);
       break;
     }
     toolTurns += 1;

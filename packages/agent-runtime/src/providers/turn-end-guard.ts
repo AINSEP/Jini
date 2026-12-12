@@ -30,7 +30,7 @@ export type TurnEndReason = 'stop' | 'contaminated' | 'max_tool_turns' | 'error'
 
 interface TurnEndGuard {
   /** Emits the end event via `onEvent` on the first call; every subsequent call (any reason) is a silent no-op. */
-  readonly emitEnd: (reason: TurnEndReason) => void;
+  readonly emitEnd: (reason: TurnEndReason, toolTurns?: number) => void;
   /** True once `emitEnd` has fired. */
   readonly hasEnded: () => boolean;
 }
@@ -38,14 +38,16 @@ interface TurnEndGuard {
 /** Builds a fresh, single-use end guard. `makeEndEvent` lets each turn-runner's own event union shape (`AnthropicTurnEvent`/`OpenAiTurnEvent`) stay independent — this module has no opinion on it. */
 export function createTurnEndGuard<Event>(
   { onEvent,
-  makeEndEvent }: { onEvent: (event: Event) => void; makeEndEvent: (reason: TurnEndReason) => Event }, _optional: Record<string, never> = {},
+  makeEndEvent }: { onEvent: (event: Event) => void; makeEndEvent: (reason: TurnEndReason, details: { toolTurns?: number }) => Event }, _optional: Record<string, never> = {},
 ): TurnEndGuard {
   let ended = false;
   return {
-    emitEnd(reason: TurnEndReason): void {
+    emitEnd(reason: TurnEndReason, toolTurns?: number): void {
       if (ended) return;
       ended = true;
-      onEvent(makeEndEvent(reason));
+      // Only a capped run needs the completed count for Continue. Keep every other wire shape intact.
+      const details = reason === 'max_tool_turns' && toolTurns !== undefined ? { toolTurns } : {};
+      onEvent(makeEndEvent(reason, details));
     },
     hasEnded(): boolean {
       return ended;

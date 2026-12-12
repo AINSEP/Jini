@@ -407,6 +407,20 @@ describe('runAnthropicToolTurn', () => {
     expect(events.filter((e) => e.type === 'end')).toEqual([{ type: 'end', reason: 'stop' }]);
   });
 
+  it('reports two completed tool turns on the capped end event', async () => {
+    async function* body() {
+      yield new TextEncoder().encode(messageStart() + toolUseBlock(0, "toolu_x", "loop_tool", {}) + messageDelta("tool_use") + messageStop());
+    }
+    vi.mocked(pinnedFetch).mockImplementation(async () => ({ ok: true, status: 200, body: body(), text: async () => "" }));
+    const events: AnthropicTurnEvent[] = [];
+    const executeTool = vi.fn().mockResolvedValue({ content: 'again' });
+    await runAnthropicToolTurn({
+      apiKey: 'sk-ant', model: 'claude-opus-4-8', maxTokens: 256, messages: baseMessages, onEvent: e => events.push(e),
+    }, { maxToolTurns: 2, executeTool });
+    expect(executeTool).toHaveBeenCalledTimes(2);
+    expect(events.filter(e => e.type === 'end')).toEqual([{ type: 'end', reason: 'max_tool_turns', toolTurns: 2 }]);
+  });
+
   it('stops the loop with reason max_tool_turns once the bound is hit, without invoking executeTool for the turn that exceeds it', async () => {
     const roundBody = () => sseBody(messageStart(), toolUseBlock(0, 'toolu_x', 'loop_tool', {}), messageDelta('tool_use'), messageStop());
     const fetchMock = vi.fn().mockResolvedValueOnce(okResponse(roundBody())).mockResolvedValueOnce(okResponse(roundBody()));
@@ -417,7 +431,7 @@ describe('runAnthropicToolTurn', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(executeTool).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ stopReason: 'tool_use', toolTurns: 1 });
-    expect(events.filter((e) => e.type === 'end')).toEqual([{ type: 'end', reason: 'max_tool_turns' }]);
+    expect(events.filter((e) => e.type === 'end')).toEqual([{ type: 'end', reason: 'max_tool_turns', toolTurns: 1 }]);
   });
 
   it('detects a fabricated role marker mid-stream, emits the warning once, ends with reason contaminated, and never emits end twice even though a normal completion follows in the same stream', async () => {
