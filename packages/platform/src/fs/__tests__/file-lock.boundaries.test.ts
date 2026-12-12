@@ -349,3 +349,27 @@ test.each(["sync", "async"])("%s retries when link loses its source with ENOENT"
   expect(sleep).toHaveBeenCalledTimes(1);
   expect(fs.readdirSync(path.dirname(lockPath))).toEqual([]);
 });
+
+// A directory listing can outlive the first writer's private file.
+test.each(["sync", "async"])("%s sweep continues after a listed holder vanishes", async mode => {
+  const lockPath = target(), directory = path.dirname(lockPath);
+  const names = ["gone", "old", "older"].map(token => `${path.basename(lockPath)}.4242.${token}.holder`);
+  for (const name of names) {
+    const file = path.join(directory, name);
+    fs.writeFileSync(file, "orphan");
+    fs.utimesSync(file, 1, 1);
+  }
+  const listing = () => {
+    fs.unlinkSync(path.join(directory, names[0]!));
+    return names;
+  };
+  const request = { lockPath, run: () => "acquired" };
+  if (mode === "sync") {
+    const filesystem = { ...fs, readdirSync: listing as typeof fs.readdirSync };
+    expect(withFileLockSync(request, { filesystem })).toBe("acquired");
+  } else {
+    const filesystem = { ...asyncFs, readdir: (async () => listing()) as typeof asyncFs.readdir };
+    await expect(withFileLock(request, { filesystem })).resolves.toBe("acquired");
+  }
+  expect(fs.readdirSync(directory)).toEqual([]);
+});

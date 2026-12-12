@@ -267,7 +267,9 @@ function sweepOrphanHoldersSync(ctx: LockContext<FileLockSyncFilesystem>): void 
     for (const name of filesystem.readdirSync(path.dirname(lockPath))) {
       const pid = name === own ? undefined : orphanCandidatePid({ name, lockPath });
       const file = path.join(path.dirname(lockPath), name);
-      if (pid !== undefined && holderOrphaned(filesystem.statSync(file).mtimeMs, s)) filesystem.rmSync(file, { force: true });
+      try {
+        if (pid !== undefined && holderOrphaned(filesystem.statSync(file).mtimeMs, s)) filesystem.rmSync(file, { force: true });
+      } catch (error) { rethrowUnlessMissing(error); }
     }
   } catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ }
 }
@@ -354,7 +356,9 @@ async function sweepOrphanHoldersAsync(ctx: LockContext<FileLockAsyncFilesystem>
     for (const name of await filesystem.readdir(directory)) {
       const pid = name === own ? undefined : orphanCandidatePid({ name, lockPath });
       const file = path.join(directory, name);
-      if (pid !== undefined && holderOrphaned((await filesystem.stat(file)).mtimeMs, s)) await filesystem.rm(file, { force: true });
+      try {
+        if (pid !== undefined && holderOrphaned((await filesystem.stat(file)).mtimeMs, s)) await filesystem.rm(file, { force: true });
+      } catch (error) { rethrowUnlessMissing(error); }
     }
   } catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ }
 }
