@@ -122,9 +122,9 @@ describe("public orderTotal", () => {
     [{ minorUnits: -1, currency: "USD" }, "minorUnits must not be negative"],
     [{ minorUnits: 1.5, currency: "USD" }, "minorUnits must be a safe integer number of minor units"],
     [{ minorUnits: 1, currency: "US$" }, "currency must be an uppercase ISO-4217 alpha-3 code, got 'US$'"],
-  ] as const)("invalid unit amount %j is surfaced as checkout validation", (unitAmount, reason) => {
+  ] as const)("invalid unit amount %j hides the parse failure %s", (unitAmount) => {
     expect(() => orderTotal({ lines: [{ unitAmount, quantity: 1 }] })).toThrow(expect.objectContaining({
-      constructor: CommerceCheckoutValidationError, message: `invalid unit amount: ${reason}`, fieldErrors: [{ field: "unitAmount", reason }],
+      constructor: CommerceCheckoutValidationError, message: "Enter a valid unit amount.", fieldErrors: [{ field: "unitAmount", reason: "Enter a valid unit amount." }],
     }));
   });
 

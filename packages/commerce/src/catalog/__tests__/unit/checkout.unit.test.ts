@@ -143,7 +143,7 @@ test("orderTotal: validates each line itself (public API) — quantity positive 
       e.message === "quantity must be a positive integer" && e.fieldErrors?.[0]?.field === "quantity");
   }
   assert.throws(() => orderTotal({ lines: [usd(-50)] }), (e: Error & { fieldErrors?: { field: string }[] }) =>
-    /^invalid unit amount: minorUnits must not be negative/.test(e.message) && e.fieldErrors?.[0]?.field === "unitAmount");
+    e.message === "Enter a valid unit amount." && e.fieldErrors?.[0]?.field === "unitAmount");
   assert.deepEqual(orderTotal({ lines: [usd(100, "usd"), usd(50)] }), { minorUnits: 150, currency: "USD" });
   assert.deepEqual(orderTotal({ lines: [usd(0)] }), { minorUnits: 0, currency: "USD" });
 });

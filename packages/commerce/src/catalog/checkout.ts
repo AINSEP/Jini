@@ -80,8 +80,10 @@ function lineTotal({ unitAmount, quantity }: OrderLine, _optional: Record<string
   let unit: Money;
   try {
     unit = money(unitAmount, { allowZero: true });
-  } catch (error) {
-    throw new CommerceCheckoutValidationError({ message: `invalid unit amount: ${(error as Error).message}`, fieldErrors: [{ field: "unitAmount", reason: (error as Error).message }] });
+  } catch {
+    // The parser can quote the submitted currency or internal details. Buyers only need the field.
+    const reason = "Enter a valid unit amount.";
+    throw new CommerceCheckoutValidationError({ message: reason, fieldErrors: [{ field: "unitAmount", reason }] });
   }
   const minorUnits = unit.minorUnits * quantity;
   if (!Number.isSafeInteger(minorUnits)) {
