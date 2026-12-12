@@ -217,6 +217,17 @@ describe('handleByokFrame', () => {
     expect(r.errors.map((error) => error.message)).toEqual(['BYOK turn failed']);
   });
 
+  it('keeps the tool-turn count in the live and collected BYOK notice', () => {
+    const { internal } = harness();
+    const { r, collected, finish, ctx } = frameCtx();
+    const data = JSON.stringify({ type: 'end', reason: 'max_tool_turns', toolTurns: 2 });
+    createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'end', data }, ctx }, {});
+    const notice = { ...notices.toolStepLimit, code: 'max_tool_turns', data: { toolTurns: 2 } };
+    expect(r.events).toEqual([notice]);
+    expect(collected).toEqual([notice]);
+    expect(finish).toHaveBeenCalledTimes(1);
+  });
+
   it('emits the step-limit notice and finishes on an end frame with the tool-turn reason', () => {
     const { internal } = harness();
     const { r, collected, finish, ctx } = frameCtx();

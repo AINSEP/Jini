@@ -38,10 +38,20 @@ describe('ContinueNotices', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('shows the completed tool-turn count beside a working Continue button', async () => {
+    const onContinueRun = vi.fn();
+    const capped = reply(1000, { events: [{ kind: 'status', label: 'Step limit', code: 'max_tool_turns', data: { toolTurns: 2 } }] });
+    render(<ContinueNotices messages={[capped]} onContinueRun={onContinueRun} />);
+    expect(screen.getByText('Stopped after 2 tool turns.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(onContinueRun).toHaveBeenCalledTimes(1);
+  });
+
   it('offers Continue on a turn that stopped at the tool-turn cap and calls the send handler', async () => {
     const onContinueRun = vi.fn();
     const capped = reply(1000, { events: [{ kind: 'status', label: 'Step limit', code: 'max_tool_turns' }] });
     render(<ContinueNotices messages={[capped]} onContinueRun={onContinueRun} />);
+    expect(screen.getByRole('status').textContent).toBe('Continue');
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(onContinueRun).toHaveBeenCalledTimes(1);
   });

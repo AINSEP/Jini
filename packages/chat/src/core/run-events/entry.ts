@@ -244,8 +244,16 @@ export interface RunNotices {
 export const MAX_TOOL_TURNS_REASON = "max_tool_turns";
 
 /** A host notice for a run that used its tool-step budget. */
-export function terminalReasonNotice({ reason, notice }: { reason: string; notice: Extract<AgentEvent, { kind: "status" }> }, _options: Record<string, never> = {}): AgentEvent | null {
-  return reason === MAX_TOOL_TURNS_REASON ? { ...notice, code: MAX_TOOL_TURNS_REASON } : null;
+export function terminalReasonNotice(
+  input: { notice: Extract<AgentEvent, { kind: "status" }> } & ({ reason: string; toolTurns?: number } | { raw: string | undefined; wrapped: boolean }),
+  _options: Record<string, never> = {},
+): AgentEvent | null {
+  const { reason, toolTurns } = "reason" in input ? input : terminalFields(input);
+  if (reason !== MAX_TOOL_TURNS_REASON) return null;
+  const notice = { ...input.notice, code: MAX_TOOL_TURNS_REASON };
+  // Older daemons only supply the reason. Preserve the host's own data in either case.
+  if (toolTurns === undefined) return notice;
+  return { ...notice, data: { ...notice.data, toolTurns } };
 }
 /**
  * Reads that classification off a raw `end` frame, or `null` when the run succeeded, sent nothing,
@@ -375,14 +383,17 @@ export function terminalFailureError({ raw }: { raw: string | undefined }, _opti
 
 /** Read a wrapped daemon or bare provider terminal reason, failing soft. */
 export function readTerminalReason({ raw, wrapped }: { raw: string | undefined; wrapped: boolean }, _options: Record<string, never> = {}): string {
-  if (!raw) return "";
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const source = wrapped ? ((parsed.payload ?? {}) as Record<string, unknown>) : parsed;
-    return asString({ value: source.reason });
-  } catch {
-    return "";
-  }
+  return terminalFields({ raw, wrapped }).reason;
+}
+
+// Read both fields together so bare BYOK and wrapped end frames agree on what counts as a turn.
+function terminalFields({ raw, wrapped }: { raw: string | undefined; wrapped: boolean }): { reason: string; toolTurns?: number } {
+  const source: unknown = wrapped ? parseWirePayload(raw) : parseWire(raw);
+  if (!isRecord(source)) return { reason: "" };
+  const reason = asString({ value: source.reason });
+  const toolTurns = source.toolTurns;
+  return typeof toolTurns === "number" && Number.isSafeInteger(toolTurns) && toolTurns >= 0
+    ? { reason, toolTurns } : { reason };
 }
 
 /** Preserve chat's per-line trimming and default event name; omit data-less keepalives. */
@@ -610,7 +621,7 @@ function pieceStatus(piece: string): AgentEvent | null {
 
 function endOutcome(raw: string | undefined, notices: RunNotices): RunFrameOutcome {
   const events: AgentEvent[] = [];
-  const reasonNotice = terminalReasonNotice({ reason: readTerminalReason({ raw, wrapped: true }), notice: notices.toolStepLimit });
+  const reasonNotice = terminalReasonNotice({ raw, wrapped: true, notice: notices.toolStepLimit });
   if (reasonNotice) events.push(reasonNotice);
   const outcomeNotice = terminalOutcomeNotice({ raw, notices });
   if (outcomeNotice) events.push(outcomeNotice);

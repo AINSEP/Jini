@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import { contextContinueLevel, latestInputTokens, toolTurnCapMessageId } from '../../core/continue-notices.js';
+import { MAX_TOOL_TURNS_REASON } from '../../core/run-events/entry.js';
 import type { ChatMessage } from '../../core/index.js';
 import { useT } from '../hooks/context.js';
 import type { ForkMessageHandler } from './ForkMessageButton.js';
@@ -18,6 +19,12 @@ export interface ContinueNoticesProps {
   useTHook?: typeof useT;
 }
 
+// The cap rule only admits the last message. Never borrow a count from a previous run.
+function cappedToolTurns(message: ChatMessage | undefined) {
+  const event = message?.events?.findLast(item => item.kind === 'status' && item.code === MAX_TOOL_TURNS_REASON);
+  return event?.kind === 'status' ? event.data?.toolTurns : undefined;
+}
+
 /** Renders nothing when neither prompt applies. */
 export function ContinueNotices({ messages, onContinueRun, onFork, useTHook = useT }: ContinueNoticesProps) {
   const t = useTHook();
@@ -27,10 +34,12 @@ export function ContinueNotices({ messages, onContinueRun, onFork, useTHook = us
   const lastMessageId = messages[messages.length - 1]?.id;
   const showNewChat = onFork !== undefined && lastMessageId !== undefined && level > dismissedLevel;
   const showContinue = onContinueRun !== undefined && toolTurnCapMessageId({ messages }) !== null;
+  const toolTurns = showContinue ? cappedToolTurns(messages.at(-1)) : undefined;
   if (!showNewChat && !showContinue) return null;
   const why = t('Long chats get slower, cost more and are less accurate. A new chat starts fresh.');
   return (
     <div className="jini-chat-pane__notice jini-continue-notices" role="status">
+      {typeof toolTurns === 'number' ? <span>{t('Stopped after {n} tool turns.', { n: toolTurns })}</span> : null}
       {showContinue ? (
         <button type="button" className="jini-continue-notices__btn" onClick={() => onContinueRun()}>{t('Continue')}</button>
       ) : null}

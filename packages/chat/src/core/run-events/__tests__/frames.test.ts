@@ -91,6 +91,24 @@ describe('terminal readers', () => {
   it('terminalFailureError returns null for an absent body', () => {
     expect(terminalFailureError({ raw: undefined })).toBeNull();
   });
+  it('keeps the tool-turn count on a wrapped end frame notice', () => {
+    const raw = end({ status: 'succeeded', reason: 'max_tool_turns', toolTurns: 2 });
+    expect(translateRunFrame({ kind: 'end', raw, notices })).toEqual({
+      terminal: 'succeeded',
+      events: [{ ...notices.toolStepLimit, code: 'max_tool_turns', data: { toolTurns: 2 } }],
+    });
+  });
+
+  it('ignores a count on successful non-cap endings', () => {
+    const raw = end({ status: 'succeeded', reason: 'stop', toolTurns: 2 });
+    expect(translateRunFrame({ kind: 'end', raw, notices })).toEqual({ terminal: 'succeeded', events: [] });
+  });
+
+  it('keeps a cap notice without displaying a malformed count', () => {
+    const raw = end({ status: 'succeeded', reason: 'max_tool_turns', toolTurns: -1 });
+    expect(translateRunFrame({ kind: 'end', raw, notices }).events).toEqual([{ ...notices.toolStepLimit, code: 'max_tool_turns' }]);
+  });
+
   it('readTerminalReason reads a bare provider reason', () => {
     expect(readTerminalReason({ raw: '{"reason":"stop"}', wrapped: false })).toBe('stop');
   });

@@ -103,7 +103,7 @@ export function handleByokFrame(
     ctx.handlers.onError(new Error(runEvents.asString({ value: payload.message }, {}) || "BYOK turn failed"));
   } else {
     if (frame.event !== "end") return;
-    const notice = runEvents.terminalReasonNotice({ reason: runEvents.readTerminalReason({ raw: frame.data, wrapped: false }, {}), notice: transport.ports.notices.toolStepLimit }, {});
+    const notice = runEvents.terminalReasonNotice({ raw: frame.data, wrapped: false, notice: transport.ports.notices.toolStepLimit }, {});
     if (notice) {
       ctx.collected.push(notice);
       ctx.handlers.onEvent(notice);
