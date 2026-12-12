@@ -37,7 +37,8 @@ function typedRefusal({ status, refusal }: { status: number; refusal: ClientFaci
 export function knownImportErrorResponse({ err, host }: { err: unknown; host: ImportErrorHost }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): ImportErrorResponse | undefined {
   const forbidden = host.readForbiddenReason({ error: err });
   if (forbidden) return typedRefusal({ status: 403, refusal: new ClientFacingError({ apiError: { code: forbidden.reasonCode, message: forbidden.message } }) });
-  // The stale arm reads the message only when the host-confirmed error is an `Error`; anything else answers empty text.
+  // The typed message of a host-confirmed error; an unconfirmed value never renders.
+  // A non-Error value matched by the host still answers with empty text.
   if (host.isStalePlan({ error: err })) {
     return typedRefusal({ status: 409, refusal: new ClientFacingError({ apiError: { code: "PLAN_STALE", message: err instanceof Error ? err.message : "" } }) });
   }
