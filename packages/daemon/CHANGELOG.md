@@ -1,3 +1,7 @@
+## 0.7.17
+
+- Passes the detected Codex CLI version into run argument building, so the version-matched skill overrides apply on create and resume.
+
 ## 0.7.16
 
 - Extracts admitted tool-input preparation and carries the approval card contract through tool execution.

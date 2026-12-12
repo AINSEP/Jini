@@ -1,3 +1,8 @@
+## 0.7.17
+
+- Codex: `userSettings: false` no longer crashes codex-cli 0.175+ (which rejects `features.skills`). Skill overrides are now chosen by the detected CLI version on create and resume: `features.skills=false` below 0.80; that plus `skills.include_instructions=false` and `skills.bundled.enabled=false` for 0.80–0.174; only the two `skills.*` keys from 0.175 or for an unknown version. The staged CODEX_HOME also sets the legacy gate, so a pre-0.80 cold start still blocks skills.
+- Known limitation: since codex-cli 0.80, `features.skills=false` was inert, so earlier `userSettings: false` Codex runs did NOT block skills. Codex 0.176 has no global skills off switch: these keys hide the automatic catalog and the bundled system skills, but an explicit mention can still load a skill from `~/.agents/skills`, a project's `.agents/skills` or `.codex/skills`, or an admin skills root.
+
 ## 0.7.16
 
 - Tightens the Claude filesystem policy launch arguments; internal complexity refactors with no behavior change.
