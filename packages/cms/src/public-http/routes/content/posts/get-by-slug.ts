@@ -1,4 +1,3 @@
-import { hostRefusalMessage } from "../../../../refusal-message.js";
 import { ok, routeReply, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -28,7 +27,7 @@ export interface ContentPostGetRouteDeps<MemberContext = unknown> {
   readPresentationSettings(required: { workspaceId: string }): Promise<{ settings: { activeThemeId: string } }>;
   /**
    * True for the presentation domain's "no settings for this workspace" error, which this route answers as a 404.
-   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   * Keep messages caller-safe, with no filesystem paths, SQL, secrets or hostnames. This anonymous route hides the cause and slug.
    */
   isPresentationSettingsNotFound(error: unknown): error is Error;
   /** The caller's member session token, read per request from the host's member cookie. */
@@ -72,7 +71,7 @@ export const contentPostGetRoute: JsonRouteSpec<{ slug: string }, unknown, Conte
       // `routes/site/media-rendition.ts`'s gated branch both send the identical `private, no-store`.
       return ok({ value: routeReply({ status: 200, body: toContentPostResponse({ post, activeThemeId: settings.activeThemeId }), headers: { "Cache-Control": "private, no-store" } }) });
     } catch (err) {
-      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectRoute({ status: 404, error: hostRefusalMessage({ refusal: err }) });
+      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectRoute({ status: 404, error: "Could not find the published post." });
       throw err;
     }
   },
