@@ -11,7 +11,7 @@ const item = {
   start: '2026-03-03T09:00:00Z', end: '2026-03-03T10:00:00Z', allDay: false, etag: '42',
 };
 
-async function mount(t, reply = () => ({ events: [item] })) {
+async function mount(t, reply = () => ({ events: [item] }), timeZone = 'UTC') {
   const { window } = new JSDOM(html);
   const root = window.document.querySelector('.jini-calendar');
   Object.assign(root.dataset, { today: '2026-03-03', view: 'week' });
@@ -22,7 +22,7 @@ async function mount(t, reply = () => ({ events: [item] })) {
       calls.push({ name, input });
       return reply(name, input);
     },
-  }, { timeZone: 'UTC' });
+  }, { timeZone });
   t.after(() => { app.destroy(); window.close(); });
   await app.ready;
   const find = (selector) => root.querySelector(selector);
@@ -197,4 +197,33 @@ test('whole series editing loads the master before confirming a change', async t
   assert.equal(calls[2].input.scope, 'series');
   assert.equal(calls[2].input.etag, '43');
   assert.equal(Object.hasOwn(calls[2].input, 'occurrenceStart'), false);
+});
+
+test('timed editor uses workspace wall values, omits unchanged times and resolves local edits', async t => {
+  const { createCalendarStore } = await import('../lib/store.mjs');
+  const update = await import('../tools/update-event.mjs');
+  const store = createCalendarStore();
+  const timeZone = 'America/Los_Angeles';
+  const event = await store.create({ event: {
+    title: 'Call', start: '2026-03-03T17:00:00.123Z', end: '2026-03-03T18:00:00.123Z', timeZone,
+  } });
+  const tool = update.default.withWorkspace({ store, timeZone });
+  const { calls, action, find, fire } = await mount(t, async (name, input) => name === 'calendar_list_events'
+    ? { events: [await store.get({ id: event.id })] } : tool.invoke({ input }), timeZone);
+  action('select').click();
+  action('edit').click();
+  const { start, end, title } = find('form').elements;
+  assert.equal(start.type, 'datetime-local');
+  assert.equal(start.value, '2026-03-03T09:00');
+  assert.equal(end.value, '2026-03-03T10:00');
+  title.value = 'Revised';
+  fire(find('form'), 'submit');
+  await setImmediate();
+  for (const key of ['start', 'end', 'timeZone']) assert.equal(Object.hasOwn(calls[1].input, key), false);
+  assert.equal((await store.get({ id: event.id })).start, event.start);
+  action('edit').click();
+  find('[name=start]').value = '2026-03-03T09:30';
+  fire(find('form'), 'submit');
+  await setImmediate();
+  assert.equal((await store.get({ id: event.id })).start, '2026-03-03T17:30:00.000Z');
 });
