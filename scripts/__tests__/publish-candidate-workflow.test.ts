@@ -15,7 +15,10 @@ function gate(candidateUrl: string) {
          "$*" == *"head_sha=$GITHUB_SHA"* && "$*" == *"status=success"* ]] || return 1
       printf '%s' "$CANDIDATE_URL"
     }
+    GITHUB_OUTPUT=$(mktemp)
+    trap 'rm -f "$GITHUB_OUTPUT"' EXIT
     ${script}
+    cat "$GITHUB_OUTPUT"
   `], { encoding: 'utf8', env: { ...process.env, GITHUB_REPOSITORY: 'test/jini', GITHUB_SHA: sha, CANDIDATE_URL: candidateUrl } });
 }
 
@@ -26,5 +29,6 @@ it('requires a successful candidate for the selected commit without re-running n
   expect(missing.stdout).toContain(sha);
   const green = gate('https://github.com/test/jini/actions/runs/12');
   expect(green.status).toBe(0);
+  expect(green.stdout).toContain('run_id=12');
   expect(green.stdout).toContain('https://github.com/test/jini/actions/runs/12');
 });

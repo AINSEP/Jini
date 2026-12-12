@@ -199,7 +199,9 @@ export async function main(): Promise<void> {
     for (const name of pending) {
       const tarball = tarballs.get(name)!;
       execFileSync('npm', npmPublishArgs({ tarball, version: registry.get(name)!.pkg.version! }), { stdio: 'inherit' });
-      rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'published']);
+      const version = registry.get(name)!.pkg.version!;
+      rows.push([`${name}@${version}`, 'published']);
+      if (process.env.JINI_PUBLISHED) appendFileSync(process.env.JINI_PUBLISHED, `${name}/${version}\n`);
     }
   } catch (error) {
     rows.push(['Release', 'stopped before completion; see the step log']);

@@ -42,6 +42,8 @@ permissions:
 
 jobs:
   release-candidate:
+    outputs:
+      run_id: ${{ steps.candidate.outputs.run_id }}
     permissions:
       actions: read
     runs-on: ubuntu-latest
@@ -53,14 +55,17 @@ jobs:
             echo "::error::No successful Release candidate run for $GITHUB_SHA. Run Release candidate on that commit and try again."
             exit 1
           fi
+          echo "run_id=${candidate##*/}" >> "$GITHUB_OUTPUT"
           echo "Release candidate for $GITHUB_SHA: $candidate"
         env:
           GH_TOKEN: ${{ github.token }}
+        id: candidate
 
   publish:
     needs: release-candidate
     permissions:
       contents: read
+      actions: read
       id-token: write
     runs-on: ubuntu-latest
     steps:
@@ -79,7 +84,25 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm -r run build
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.release-candidate.outputs.run_id }}
+          name: rc-build-${{ github.sha }}
+          path: ${{ runner.temp }}/rc-build
+
+      - name: Verify and restore candidate build
+        working-directory: ${{ runner.temp }}/rc-build
+        run: |
+          if [[ "$(cat commit)" != "$GITHUB_SHA" ]]; then
+            echo "::error::Candidate build does not match $GITHUB_SHA"
+            exit 1
+          fi
+          sha256sum --check SHA256SUMS
+          tar -xzf packages.tar.gz -C "$GITHUB_WORKSPACE"
+
+      # Keep prepack hooks below. Providers rebuild and the catalog regenerates so the
+      # consistency check sees the exact post-hook archives selected for this release.
 
       # tsconfig.base.json emits source maps for local debugging; published tarballs carry none.
       # Several packages' "files" do not exclude them, so drop them here (publish-pending.ts
@@ -98,7 +121,9 @@ jobs:
       - run: pnpm guard:plugins:packed
 
       # Passed through env, not interpolated into the script, so the input cannot inject shell.
-      - run: |
+      - id: upload
+        run: |
+          : > "$JINI_PUBLISHED"
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == *.only.* ]]; then
             PACKAGES="${GITHUB_REF_NAME#*.only.}"
             PACKAGES="${PACKAGES//./,}"
@@ -106,3 +131,9 @@ jobs:
           pnpm exec tsx scripts/publish-pending.ts ${PACKAGES:+--only "$PACKAGES"}
         env:
           PACKAGES: ${{ inputs.packages }}
+          JINI_PUBLISHED: ${{ runner.temp }}/published.txt
+
+      # Even a partial release can leave successful uploads awaiting propagation.
+      - name: Wait for published versions on npm
+        if: ${{ !cancelled() && steps.upload.outcome != 'skipped' }}
+        run: pnpm exec tsx scripts/wait-for-npm.ts "$RUNNER_TEMP/published.txt"

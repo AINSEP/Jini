@@ -16,7 +16,7 @@ jobs:
 
   release-candidate:
     # The reusable workflow succeeds only after its checks and every workspace-tests matrix shard pass.
-    needs: full-suites
+    # Run alongside it. Publish requires success of this entire workflow, including both jobs.
     # Pinned: Playwright 1.58.2 cannot install Chromium on ubuntu-latest (26.04) — remove when Playwright supports it.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -36,6 +36,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm -r run build
+
+      # Capture before any fixture or pack hook can mutate the build. Tar preserves CLI modes.
+      - name: Archive workspace build
+        run: |
+          mkdir "$RUNNER_TEMP/rc-build"
+          tar -czf "$RUNNER_TEMP/rc-build/packages.tar.gz" \
+            packages/*/dist packages/cms/forms/dist \
+            packages/{provider-plugins,plugin-fixture-provider}/plugins \
+            packages/provider-plugins/{catalog,package}.json \
+            packages/agent-plugins/cloudflare/{lib/cms-forms,worker/portable-validation}.mjs \
+            packages/mcp/src/server/adapters/package-version.ts \
+            packages/ui/src/react/components/agent-icon-data-uris.generated.ts
+          cd "$RUNNER_TEMP/rc-build"
+          echo "$GITHUB_SHA" > commit
+          sha256sum packages.tar.gz > SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc-build-${{ github.sha }}
+          path: ${{ runner.temp }}/rc-build
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
 
       - name: Install Chromium for the packed browser fixture
         run: npx --yes --package=playwright@1.58.2 playwright install --with-deps chromium
