@@ -43,3 +43,23 @@ test('abort signal is forwarded and a malformed entry produces only a safe reaso
   assert.deepEqual(errors, [{ reason: 'INVALID_EVENT' }, { reason: 'INVALID_EVENT' }]);
   await assert.rejects(source.list({ ...range, signal: AbortSignal.abort() }), { name: 'AbortError' });
 });
+
+test('source hooks refuse broken declarations and throwing factories without exposing details', () => {
+  const hooks = calendarSourceContribution({ defineProviderContribution: input => input, ...workspace() });
+  for (const raw of ['{', 'null', '{"schemaVersion":1,"sources":[null]}']) {
+    assert.deepEqual(hooks.parse({ raw }), { ok: false, reason: 'Invalid calendar sources' });
+  }
+  assert.deepEqual(hooks.validate({ exported() { throw new Error('private'); } }),
+    { ok: false, reason: 'Calendar provider failed to initialize' });
+});
+
+test('the provider loader refuses a failed factory instead of registering its error', async () => {
+  const definition = calendarSourceContribution({ defineProviderContribution, ...workspace() });
+  const result = await definition.load({
+    plugin: { pluginId: 'calendar' },
+    descriptor: { id: 'workspace_calendar', module: 'providers/event-source.mjs' },
+    importModule: async () => ({ exported() { throw new Error('private'); } }),
+  });
+  assert.match(result, /Calendar provider failed to initialize/);
+  assert.doesNotMatch(result, /private/);
+});

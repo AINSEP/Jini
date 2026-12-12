@@ -41,17 +41,23 @@ export function createCalendarEventSource({ store, onOmitted }) {
 // The host supplies the existing contribution owner so the plugin never imports
 // executable files on its own or reaches into another workspace's registry.
 export function calendarSourceContribution({ defineProviderContribution, store, onOmitted }) {
-  return defineProviderContribution({
+  const definition = defineProviderContribution({
     contract: 'calendar.event-source',
     filename: 'jini-calendar-sources.json',
     parse({ raw }) {
-      const { schemaVersion, sources } = JSON.parse(raw);
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        return { ok: false, reason: 'Invalid calendar sources' };
+      }
+      const { schemaVersion, sources } = data ?? {};
       const valid =
         schemaVersion === 1 &&
         Array.isArray(sources) &&
         sources.every(
           (item) =>
-            item.id === 'workspace-calendar' &&
+            item?.id === 'workspace-calendar' &&
             item.module === 'providers/event-source.mjs' &&
             typeof item.label === 'string'
         );
@@ -60,11 +66,25 @@ export function calendarSourceContribution({ defineProviderContribution, store, 
       return valid ? { ok: true, descriptors } : { ok: false, reason: 'Invalid calendar sources' };
     },
     validate({ exported }) {
-      if (typeof exported !== 'function') return 'Invalid calendar provider';
-      const source = exported({ store, onOmitted });
-      return source?.id === 'workspace-calendar' && typeof source.list === 'function'
-        ? Object.freeze({ id: source.id, list: source.list.bind(source) })
-        : 'Invalid calendar source';
+      if (typeof exported !== 'function') return { ok: false, reason: 'Invalid calendar provider' };
+      try {
+        const source = exported({ store, onOmitted });
+        return source?.id === 'workspace-calendar' && typeof source.list === 'function'
+          ? Object.freeze({ id: source.id, list: source.list.bind(source) })
+          : { ok: false, reason: 'Invalid calendar source' };
+      } catch {
+        return { ok: false, reason: 'Calendar provider failed to initialize' };
+      }
     },
   });
+  // The lifecycle loader uses strings for refusals and treats any object as a provider.
+  if (!definition.load) return definition;
+  return {
+    ...definition,
+    async load(input) {
+      const result = await definition.load(input);
+      const provider = result.definition?.provider;
+      return provider?.ok === false ? provider.reason : result;
+    },
+  };
 }
