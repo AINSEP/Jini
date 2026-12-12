@@ -29,6 +29,7 @@ interface ExternalMcpPutRouteDeps {
   describeOwnership: ExternalMcpDescribeOwnershipFn;
   isToolAccessLoweringError: ExternalMcpErrorPredicate<ExternalMcpCodedError>;
   isValidationError: ExternalMcpErrorPredicate<ExternalMcpFieldError>;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isSecretStoreUnconfiguredError: ExternalMcpErrorPredicate<{ message: string }>;
 }
 

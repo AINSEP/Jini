@@ -41,7 +41,9 @@ export interface ExploreThemeLookupDeps<TTheme extends ExploreTheme = ExploreThe
 
 /** The two host error classes the file routes answer as client errors instead of a 500. */
 export interface ThemeFileErrorDeps {
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isThemeFileReadOnlyError(required: { err: unknown }): boolean;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isThemePathError(required: { err: unknown }): boolean;
 }
 

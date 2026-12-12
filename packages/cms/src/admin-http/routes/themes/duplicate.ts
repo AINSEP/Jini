@@ -52,7 +52,10 @@ export interface ThemeDuplicateRouteDeps {
   /** Asks the host's preview pipeline to re-capture card previews for the themes directory. */
   refreshThemePreviews: () => void;
   catalogThemeIds: () => string[];
-  /** The refusal code of a host duplication error, or `undefined` for any other failure. */
+  /**
+   * The refusal code of a host duplication error, or `undefined` for any other failure.
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   duplicateThemeErrorCode: (required: { err: unknown }) => ThemeDuplicateRefusalCode | undefined;
 }
 

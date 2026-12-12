@@ -21,6 +21,7 @@ export interface RedirectRoutePrincipal { id: string }
 /** One entry in a redirects route's `catch` block: which thrown error class maps to which HTTP
  *  status/code pair. */
 export interface RedirectErrorMapping {
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   readonly matches: (required: { err: unknown }, optional?: Record<string, never>) => boolean;
   readonly status: number;
   readonly code: string;

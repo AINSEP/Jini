@@ -18,7 +18,9 @@ export interface ImportErrorResponse {
  * The stale-plan 409 again uses the message when the confirmed value is an `Error`, preserving the host's recovery detail without recording an incident.
  */
 export interface ImportErrorHost {
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   readForbiddenReason: (required: { error: unknown }) => { message: string; reasonCode: string } | undefined;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isStalePlan: (required: { error: unknown }) => boolean;
   /** Answers only the fixed redacted plugin shape, never the plugin's own text. */
   pluginHookBody: (required: { error: unknown }) => ImportErrorResponse["body"] | undefined;

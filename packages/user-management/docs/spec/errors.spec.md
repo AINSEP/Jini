@@ -61,3 +61,9 @@ Trash/self-delete codes are accepted from host transports; no corresponding erro
 ## Evidence
 
 Source: `src/core/types.ts`, server guards/hasher/parser/seed, `src/react/errors.ts`, and screen rule modules. Existing service and screen tests corroborate domain rejection, grant clamp payloads, generic login failure, translated structural transport codes, and draft retention. Tests were read, not executed.
+
+## Host error classifiers
+
+A match by `isSelfDeleteError`, `isUserInTrashError`, `isUserDeleteUnsupportedError` or another `HostErrorPredicate` authorizes disclosure of the matched message. Hosts must supply caller-safe text with no filesystem paths, SQL, secrets or hostnames. This includes thrown strings and the 501 `NOT_SUPPORTED` response.
+
+For member sign-in, `isSenderNotConfigured` selects the host's caller-safe `senderNotConfiguredMessage`. The 503 records one incident and keeps provider diagnostics private.

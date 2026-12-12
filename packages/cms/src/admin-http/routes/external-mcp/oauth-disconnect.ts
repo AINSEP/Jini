@@ -25,6 +25,7 @@ export interface ExternalMcpOAuthDisconnectRouteDeps {
   isApiConnectionError: ExternalMcpErrorPredicate<ExternalMcpCodedError>;
   isValidationError: ExternalMcpErrorPredicate<ExternalMcpFieldError>;
   isReauthRequiredError: ExternalMcpErrorPredicate<ExternalMcpReauthRequiredError>;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isSecretStoreUnconfiguredError: ExternalMcpErrorPredicate<{ message: string }>;
   isOAuthError: ExternalMcpErrorPredicate<ExternalMcpProviderOAuthError>;
 }

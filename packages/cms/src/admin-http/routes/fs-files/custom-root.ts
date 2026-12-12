@@ -43,6 +43,7 @@ export type FsCustomRootWriteFn = (required: { workspaceId: string; path: string
 /**
  * True iff `err` is the host's "that path cannot be a root" refusal, whose message is safe to echo
  * to the operator. Injected because the error class belongs to the host's store.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
  */
 export type FsCustomRootRefusalMatcher = (required: { err: unknown }, optional?: Record<string, never>) => boolean;
 
@@ -61,6 +62,7 @@ export interface FsCustomRootPutRouteDeps {
   managePermission: string;
   readCustomRoot: FsCustomRootReadFn;
   writeCustomRoot: FsCustomRootWriteFn;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isInvalidRootError: FsCustomRootRefusalMatcher;
 }
 

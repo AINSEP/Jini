@@ -38,7 +38,10 @@ export interface ConsentRouteDeps {
   readConsentRequest: (required: { body: unknown; fields: readonly string[] }) => Record<string, unknown>;
   /** Required nullable revision token; throws `ToolInputError` when malformed. */
   consentRevisionToken: (required: { input: Record<string, unknown>; key: string }) => string | null;
-  /** Whether a failure is the service's lost compare-and-set (the host's conflict class). */
+  /**
+   * Whether a failure is the service's lost compare-and-set (the host's conflict class).
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   isConsentConflict: (error: unknown) => boolean;
 }
 

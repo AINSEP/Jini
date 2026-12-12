@@ -30,6 +30,7 @@ export interface WebhookDeliveryReadPort {
 /**
  * Tells one of the host service's anticipated failures from any other throw, so a route can map it
  * to a status without importing the host's error class.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
  */
 export type WebhookFailureMatcher = (required: { err: unknown }, optional?: Record<string, never>) => boolean;
 

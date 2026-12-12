@@ -24,7 +24,10 @@ export interface UserUpdateRouteDeps {
   updateUser: typeof updateUser;
   identityServices: IdentityServicesFn;
   isInTrash: IsInTrashFn;
-  /** Matches the host's "user is in the Trash" error, which its Trash index may throw itself. */
+  /**
+   * Matches the host's "user is in the Trash" error, which its Trash index may throw itself.
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   isUserInTrashError: HostErrorPredicate;
 }
 

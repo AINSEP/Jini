@@ -17,7 +17,10 @@ import { ceremonyPrincipal, ceremonyFields, parseCeremonyBody, preAuthorizeCerem
 /** `database.migrate` — the permission `execute` pre-checks (and the gateway re-checks). */
 const MIGRATE_PERMISSION = "database.migrate";
 
-/** A thrown-error class the ladder maps by `instanceof`. */
+/**
+ * A thrown-error class the ladder maps by `instanceof`.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+ */
 type MigrateForwardErrorClass = abstract new (...args: never[]) => Error;
 
 /** The database package's two execute refusals, injected (the spec never imports the database runtime). */

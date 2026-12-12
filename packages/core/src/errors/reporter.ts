@@ -116,14 +116,18 @@ export function isIncidentId(value: unknown): value is string {
   return typeof value === 'string' && /^ERR-[a-f0-9]{4}(?:-[a-f0-9]{4}){3}(?![\s\S])/i.test(value);
 }
 
+function usableIncidentId(reference: string | undefined): reference is string {
+  return isIncidentId(reference) && reference.toUpperCase() !== UNAVAILABLE_ERROR_ID;
+}
+
 /** Attach a known incident reference to boundary-owned copy. */
 export function formatIncidentCopy({ message, reference }: { message: string; reference: string | undefined }): string {
-  return reference === undefined ? message : `${message} (error ${reference})`;
+  return usableIncidentId(reference) ? `${message} (error ${reference})` : message;
 }
 
 /** Keep the typed failure's code in copy that a caller can paste into an issue. */
 export function formatTypedIncidentCopy({ message, code, reference }: { message: string; code: string; reference: string | undefined }): string {
-  const usable = isIncidentId(reference) && reference.toUpperCase() !== UNAVAILABLE_ERROR_ID;
+  const usable = usableIncidentId(reference);
   return `${message} (${code}${usable ? `, error ${reference}` : ''})`;
 }
 

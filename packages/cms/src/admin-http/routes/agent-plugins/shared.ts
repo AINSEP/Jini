@@ -55,6 +55,7 @@ interface AgentPluginCodedError { readonly message: string; readonly code: strin
 /**
  * The host's error classes set-enabled maps, as `instanceof` predicates bound by the registrar from
  * the real classes (they live in packages this one may not depend on, and in the host itself).
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
  */
 export interface AgentPluginSetEnabledErrorPredicates {
   /** The roster change would lower a running tool's access and could not be applied (503). */

@@ -146,3 +146,10 @@ CMS classes map per operation: PrincipalNotFoundError → 404 `PRINCIPAL_NOT_FOU
 
 Known CMS messages are disclosed; unknown errors are not. Feed poll/reauthorization failures are reported through `onError` or console and leave the stream available for subsequent ticks; denial closes. After headers, HTTP-wrapper failures end the response.
 
+## Host error classifiers
+
+A positive match authorizes disclosure of the error message. Hosts must supply caller-safe messages with no filesystem paths, SQL, secrets or hostnames. Keep private diagnostics in the reporter. Check literal strings and records as well as Error instances.
+
+This applies to `isConsentConflict`, `isThemeStylingRequired`, `isSecretStoreUnconfiguredError`, theme duplication and file/page classifiers, `isInvalidRootError`, `SettingsErrorMapping.matches`, `RedirectErrorMapping.matches` and `MemberErrorClassifier`. The same rule covers injected classes and predicates for publishing, imports, migration, credentials, agent plugins, external MCP, webhooks, posts and pages. Sender setup uses the host's caller-safe `senderNotConfiguredMessage`.
+
+The publishing transport authors its own redacted 502 diagnosis. It may identify the configured peer hostname and baseUrl to the operator.

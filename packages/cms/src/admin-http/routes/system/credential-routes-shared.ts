@@ -11,7 +11,10 @@ import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
  * store and its error classes, so they arrive as injected deps and are matched by identity here.
  */
 
-/** A host-owned error class the ladder matches with `instanceof`; the class itself never leaves the host. */
+/**
+ * A host-owned error class the ladder matches with `instanceof`; the class itself never leaves the host.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+ */
 export type CredentialErrorClass = abstract new (...args: never[]) => Error;
 
 /** One rung of a family's store-error ladder: the class and the `{ error, detail }` answer it maps to. */

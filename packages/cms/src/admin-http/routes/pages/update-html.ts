@@ -26,7 +26,10 @@ interface PageHtmlValidatorPort {
   validateHtml(required: { workspaceId: string; html: string }): Promise<unknown>;
 }
 
-/** A host error recognizer: true when `err` is the host's error of that kind. */
+/**
+ * A host error recognizer: true when `err` is the host's error of that kind.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+ */
 type PageHtmlErrorPredicate = (required: { err: unknown }) => boolean;
 
 /** The deps this route reads. */

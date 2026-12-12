@@ -42,6 +42,7 @@ export type MemberErrorKind = "not-found" | "validation" | "conflict" | "sign-in
  * Names the kind of a members-library failure, or `undefined` for anything else (an unexpected
  * failure the host answers as a redacted 500). Injected because the error classes belong to the host's
  * members library; the classes are plain siblings, so the order a host tests them in does not matter.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
  */
 export type MemberErrorClassifier = (required: { err: unknown }, optional?: Record<string, never>) => MemberErrorKind | undefined;
 

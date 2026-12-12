@@ -23,8 +23,12 @@ export interface UserDeleteRouteDeps {
   /** The seeded (bootstrap) owner's principal id, resolved by the host at boot. */
   ownerPrincipalId: PromiseLike<string> | string;
   trashUser: UserTrashFn;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isSelfDeleteError: HostErrorPredicate;
-  /** Matches the host's error for a composition root with no Trash wiring (answered 501). */
+  /**
+   * Matches the host's error for a composition root with no Trash wiring (answered 501).
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   isUserDeleteUnsupportedError: HostErrorPredicate;
 }
 

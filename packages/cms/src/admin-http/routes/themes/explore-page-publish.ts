@@ -13,7 +13,10 @@ interface ThemePagePublishResult { page: string; published: boolean; publishedPa
 export interface ThemePagePublishRouteDeps extends ExploreThemeLookupDeps, ThemeFileErrorDeps {
   /** The host's shared page-publication service (also behind the assistant's publish tool). */
   setThemePagePublished(required: { themeId: string; page: string; published: boolean }): ThemePagePublishResult;
-  /** The service's own refusal class; it carries its status and code, answered as-is. */
+  /**
+   * The service's own refusal class; it carries its status and code, answered as-is.
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   isThemePagePublicationError(required: { err: unknown }): boolean;
 }
 

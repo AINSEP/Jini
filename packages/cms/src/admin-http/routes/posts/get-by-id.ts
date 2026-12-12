@@ -10,6 +10,7 @@ import { authorizePostRead, type PostRoutePrincipal } from "./shared.js";
 export interface PostGetRouteDeps {
   workspaceId: string;
   readPost: (required: { workspaceId: string; idOrSlug: string }) => Promise<{ post: object; everPublished: boolean }>;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isPostNotFound: (required: { err: unknown }) => boolean;
   /** Words the classified not-found refusal for the caller (see {@link OutwardErrorMessage}). */
   outwardErrorMessage: OutwardErrorMessage;

@@ -1,6 +1,7 @@
 import { hostRefusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SettingsErrorMapping as SettingsErrorRung } from "@jini-ai/core/contracts/site/http-kit-settings";
+/** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
 export type { SettingsErrorRung };
 import { ok, type JsonRouteAuthorize, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit-settings";

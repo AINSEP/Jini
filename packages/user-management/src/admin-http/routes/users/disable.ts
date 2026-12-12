@@ -17,7 +17,10 @@ export interface UserDisableRouteDeps {
   /** The seeded (bootstrap) owner's principal id, resolved by the host at boot. */
   ownerPrincipalId: PromiseLike<string> | string;
   assertUserAccountAction: AssertUserAccountActionFn;
-  /** Matches the host's "you cannot disable your own account" error. */
+  /**
+   * Matches the host's "you cannot disable your own account" error.
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   isSelfDeleteError: HostErrorPredicate;
 }
 

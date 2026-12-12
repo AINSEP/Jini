@@ -19,10 +19,14 @@ export interface UserResetPasswordRouteDeps {
   /** The seeded (bootstrap) owner's principal id, resolved by the host at boot. */
   ownerPrincipalId: PromiseLike<string> | string;
   assertUserAccountAction: AssertUserAccountActionFn;
-  /** Matches the host's "user is in the Trash" error, which its Trash index may throw itself. */
+  /**
+   * Matches the host's "user is in the Trash" error, which its Trash index may throw itself.
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   isUserInTrashError: HostErrorPredicate;
   /** Matches the host's self-target error. The current guard exempts reset-password;
-   * keep its 409 mapping as defence-in-depth should that exemption change. */
+   * keep its 409 mapping as defence-in-depth should that exemption change.
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isSelfDeleteError: HostErrorPredicate;
 }
 

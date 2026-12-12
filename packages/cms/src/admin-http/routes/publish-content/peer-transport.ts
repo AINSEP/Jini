@@ -215,7 +215,8 @@ export function knownPeerActionRefusal({ err }: { err: unknown }, { reporter }: 
     // 502: this instance is fine and the request was well-formed; the PEER (or the path to it) is
     // what failed. A 500 here would send an operator looking in the wrong server's logs — and for
     // `EGRESS_REFUSED` specifically, the message is the `devHostAllowlist` diagnosis, which is only
-    // actionable if it reaches them intact. The fixed copy points to the same control without echoing the address.
+    // actionable if it reaches them intact. The previous fixed copy pointed to the same control without echoing the address.
+    // The redacted message can include the configured peer hostname and baseUrl so the operator can identify the destination.
     // The 502 now carries the transport's own locally authored, redacted diagnosis, its code and one incident reference.
     const { copy } = recordFailureOutcome({ error: err, message: err.message, code: err.code, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
     return { status: 502, body: { error: copy, code: err.code } };

@@ -11,7 +11,7 @@ import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
-import { createErrorReporter, describeActionFailureCopy, formatTypedIncidentCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, recordFailureOutcome, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
+import { createErrorReporter, describeActionFailureCopy, formatIncidentCopy, formatTypedIncidentCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, recordFailureOutcome, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
@@ -753,4 +753,11 @@ test('an incident being recorded is reused by a reentrant clock with no occurren
   expect(nestedIds).toEqual([ID]);
   expect(entries.map(entry => entry.meta?.errorId)).toEqual([ID]);
   expect(reports.map(report => report.context.incidentId)).toEqual([ID]);
+});
+
+test('plain incident copy omits invalid and unavailable references', () => {
+  const message = 'The export failed.';
+  expect(formatIncidentCopy({ message, reference: ID })).toBe('The export failed. (error ERR-0123-4567-89AB-CDEF)');
+  expect(formatIncidentCopy({ message, reference: ID + ' private detail' })).toBe(message);
+  expect(formatIncidentCopy({ message, reference: UNAVAILABLE_ERROR_ID })).toBe(message);
 });

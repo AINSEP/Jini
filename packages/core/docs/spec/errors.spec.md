@@ -42,3 +42,9 @@ Evidence: `src/tool-registry.ts`, `src/bindings.ts`, `src/pack-lifecycle.ts`, `s
 ## Primitive and registration-kit failures
 
 `toIsoDateTime`/`nowIso` can throw native `RangeError` for invalid dates. `pathContains` throws `RangeError('pathContains requires resolved absolute paths')` for unresolved inputs. Crypto and console adapter failures propagate. Timing comparison propagates the host comparator's exception after equal-length admission. Input readers throw `ToolInputError`; wiring gates and duplicate risk ownership throw plain `Error`. No transport/status mapping is introduced.
+
+## HTTP error disclosure
+
+Host predicates such as `SettingsErrorMapping.matches` authorize disclosure of matched messages. Hosts must supply caller-safe text with no filesystem paths, SQL, secrets or hostnames.
+
+Both `formatIncidentCopy` and `formatTypedIncidentCopy` omit malformed references and the all-zero placeholder. Typed copy retains the code. Pass the result of `recordFailureOutcome` to `markRouteErrorAnswer` to preserve incident ownership across host serialization of a route refusal.

@@ -26,7 +26,10 @@ export interface ContentPostGetRouteDeps<MemberContext = unknown> {
   /** The presentation domain's settings read for this workspace, bound to its repo by the host. This route lives in
    *  the posts domain and does not reach into presentation, so the read is injected rather than imported. */
   readPresentationSettings(required: { workspaceId: string }): Promise<{ settings: { activeThemeId: string } }>;
-  /** True for the presentation domain's "no settings for this workspace" error, which this route answers as a 404. */
+  /**
+   * True for the presentation domain's "no settings for this workspace" error, which this route answers as a 404.
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   isPresentationSettingsNotFound(error: unknown): error is Error;
   /** The caller's member session token, read per request from the host's member cookie. */
   sessionToken(): string | undefined;

@@ -35,7 +35,10 @@ export interface UserRoutePrincipal { id: string }
 /** Builds the identity services' deps bag per request (the host's assembler over its repo fields). */
 export type IdentityServicesFn = (required?: Record<string, never>) => AuthServiceDeps;
 
-/** Whether a thrown error is one of the host's own error classes (the engine cannot `instanceof` them). */
+/**
+ * Whether a thrown error is one of the host's own error classes (the engine cannot `instanceof` them).
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+ */
 export type HostErrorPredicate = (required: { err: unknown }, optional?: Record<string, never>) => boolean;
 
 /** Is this principal currently in the host's Trash? (`trashed_items` membership, host-owned.) */

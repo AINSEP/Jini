@@ -29,6 +29,7 @@ export interface PageGetRouteDeps {
   readPage: (required: { workspaceId: string; idOrSlug: string }) => Promise<{ post: AdminPageRecord }>;
   /** The host's admin post DTO. Method syntax: the host binds it with its own, richer row type. */
   toAdminPageResponse(required: { post: AdminPageRecord }): object;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isPostNotFound: (required: { err: unknown }) => boolean;
   /** Read per request: the host may wire (or replace) its plugin-export runtime after mounting. */
   pluginExports: () => PagePluginCatalogPort | undefined;

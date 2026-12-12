@@ -22,7 +22,10 @@ export interface UserEnableRouteDeps {
   ownerPrincipalId: PromiseLike<string> | string;
   /** The host's account guard, run with action `enable` (B151): only an owner may re-enable an admin or owner. */
   assertUserAccountAction: AssertUserAccountActionFn;
-  /** Matches the host's "user is in the Trash" error, which its Trash index may throw itself. */
+  /**
+   * Matches the host's "user is in the Trash" error, which its Trash index may throw itself.
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   isUserInTrashError: HostErrorPredicate;
 }
 

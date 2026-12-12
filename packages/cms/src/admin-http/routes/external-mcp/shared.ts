@@ -34,6 +34,7 @@ export type ExternalMcpDescribeOwnershipFn = <T extends { serverId: string }>(re
  * Host-bound classifier: whether a thrown error is an instance of one host/other-package error class.
  * A type guard over the object argument, so the registrar's binding still proves at compile time that
  * the real class carries the fields (`E`) the rung's body reads.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
  */
 export type ExternalMcpErrorPredicate<E> = (required: { err: unknown }, optional?: Record<string, never>) => required is { err: E };
 

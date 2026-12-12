@@ -33,7 +33,10 @@ export interface ContentWriteBaseDeps {
   toAdminPostResponse(required: { post: ContentEntry }): object;
 }
 
-/** Reads one of the host's error classes; the host owns them, the spec only maps them. */
+/**
+ * Reads one of the host's error classes; the host owns them, the spec only maps them.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+ */
 export type ContentErrorTest = (required: { err: unknown }) => boolean;
 
 /** What a mutation's `captureInverse` stores: the gateway's own inverse payload type. */

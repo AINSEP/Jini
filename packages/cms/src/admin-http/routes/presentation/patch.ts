@@ -32,7 +32,10 @@ export interface PresentationPatchRouteDeps {
   workspaceId: string;
   /** The host's active-theme write for this workspace, as `actorId` (source "admin"). */
   setActiveTheme: (required: { activeThemeId: string; actorId: string }) => Promise<{ settings: PresentationSettingsRecord }>;
-  /** Whether a write failure is the host's "this theme needs styling first" refusal (a 400). */
+  /**
+   * Whether a write failure is the host's "this theme needs styling first" refusal (a 400).
+   * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   isThemeStylingRequired: (required: { err: unknown }) => boolean;
   themes: () => readonly PresentationThemeView[];
   /** The READ catalogue of pickable theme ids (valid themes only — never the write allowlist). */

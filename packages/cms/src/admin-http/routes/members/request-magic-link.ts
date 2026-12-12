@@ -21,7 +21,10 @@ export interface MemberRequestMagicLinkRouteDeps {
   magicLinkPerEmailLimiter: Pick<RateLimiter, "check">;
   requestSignInLink: MemberRequestSignInLinkFn;
   classifyMemberError: MemberErrorClassifier;
-  /** The host's product copy for a site whose mailer has no sender identity, answered verbatim with the 503. */
+  /**
+   * The host's product copy for a site whose mailer has no sender identity, answered verbatim with the 503.
+   * The sender setup message must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+   */
   senderNotConfiguredMessage: string;
 }
 

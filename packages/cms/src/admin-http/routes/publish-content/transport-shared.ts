@@ -14,7 +14,10 @@ import { knownMappedErrorResponse, type MappedErrorClass } from "./route-helpers
  *  admin mount's session principal fits). */
 export interface PublishRoutePrincipal { id: string }
 
-/** A host-owned typed error class; the host injects the classes, the spec owns their status/code. */
+/**
+ * A host-owned typed error class; the host injects the classes, the spec owns their status/code.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+ */
 export type PublishErrorClass = abstract new (...args: never[]) => Error;
 
 /** One `catch` rung: which error class answers with which status and code. Order matters (first match wins). */

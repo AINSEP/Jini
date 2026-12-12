@@ -26,6 +26,7 @@ export function memberAuthRefusal({ error }: { error: unknown }, options: { rese
 
 /** `respondToSignInError`'s known answers: credential 401, site-wide setup 503, validation 400.
  * @returns The refusal (status + flat body), or `undefined` for an unexpected error (the 500).
+ * The sender setup message must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
  */
 export function memberSignInRefusal({ error, isSenderNotConfigured, senderNotConfiguredMessage }: { error: unknown; isSenderNotConfigured: (required: { error: unknown }) => boolean; senderNotConfiguredMessage: string }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): { status: number; body: { error: string; code?: string } } | undefined {
   if (error instanceof MemberAuthError) return memberAuthRefusal({ error });

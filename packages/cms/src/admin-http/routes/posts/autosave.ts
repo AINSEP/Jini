@@ -32,6 +32,7 @@ export interface PostAutosaveRoutePrincipal { id: string }
 export interface PostAutosaveReadAndClearRouteDeps {
   workspaceId: string;
   findPostId: EntryIdLookupFn;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isPostNotFound: (required: { err: unknown }) => boolean;
   readAutosave: (required: { workspaceId: string; id: string }) => Promise<object | null>;
   clearAutosave: (required: { workspaceId: string; id: string }) => Promise<void>;
@@ -47,6 +48,7 @@ export type PostAutosaveSnapshot = DomainPostAutosaveSnapshot;
 export interface PostAutosavePutRouteDeps extends Pick<PostAutosaveReadAndClearRouteDeps, "workspaceId" | "findPostId" | "isPostNotFound"> {
   /** The host's shared post-write author normalizer; throws the host's validation error on a bad byline. */
   normalizeAuthor: (required: { author: unknown }) => string | null;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   isPostValidation: (required: { err: unknown }) => boolean;
   nowIso: () => string;
   /** The host's conditional autosave write: `applied: false` when the row's version moved on or the row is gone. */

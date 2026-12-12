@@ -8,5 +8,6 @@
 export interface SettingsErrorMapping {
   /** Fixed caller-facing copy for this refusal. */
   readonly message?: string;
+  /** Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames. */
   readonly matches: (error: unknown) => boolean; readonly status: number; readonly code: string;
 }

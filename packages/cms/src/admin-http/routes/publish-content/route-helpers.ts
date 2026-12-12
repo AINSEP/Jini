@@ -9,7 +9,10 @@ export interface RouteRefusal {
   body: Record<string, unknown>;
 }
 
-/** A typed store/transport error class and the status/code it answers with. */
+/**
+ * A typed store/transport error class and the status/code it answers with.
+ * Matched messages reach callers and must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
+ */
 export type MappedErrorClass = readonly [errorClass: abstract new (...args: never[]) => Error, status: number, code: string];
 
 /** Map known refusals and record server-side failures at the peer boundary. */
