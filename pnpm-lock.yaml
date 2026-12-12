@@ -31,6 +31,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:packages/core
+      '@jini-ai/daemon':
+        specifier: workspace:^
+        version: link:packages/daemon
       '@jini-ai/devops':
         specifier: workspace:^
         version: link:packages/devops

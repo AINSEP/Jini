@@ -3,8 +3,8 @@ import { createPermanentDeleteAgentToolCatalog, createPermanentDeleteSpecs } fro
 import { buildPermanentDeleteRegistrations, type PermanentDeleteToolDeps } from "../../src/trash/permanent/tool-registrations.js";
 // Exercise the daemon's public exchange entries in the workspace test only. A CMS dependency
 // on the daemon would introduce a build cycle through the bundled provider plugins.
-import { createSurfaceExchangeStore } from "../../../daemon/src/surface-exchanges.js";
-import { approvalToolHandler, notConfirmedResult, requireHumanConfirm } from "../../../daemon/src/surface-exchanges/human-confirm.js";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { approvalToolHandler, notConfirmedResult, requireHumanConfirm } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 
 function deferred() {
   let resolve!: () => void;

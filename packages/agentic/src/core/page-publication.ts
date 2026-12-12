@@ -5,10 +5,12 @@ export function pageActionNeedsConfirmation({ capabilityId, element }: { capabil
   return ['page.fill', 'page.clear', 'page.select_option'].includes(capabilityId) || (capabilityId === 'page.click' && element?.action === 'submit');
 }
 
+type TargetRule = readonly PublishedPageAction[] | 'published' | 'no-target';
+
 /** Action classes a published element must carry before an automatic page tool may target it.
  * Automatic clicks are reviewed UI operations; anchors must use validated navigation, so a click
  * never reaches an element published only as `navigate`. Tools absent here cannot use a published handle. */
-const PUBLISHED_ACTION_CLASSES = new Map<string, readonly PublishedPageAction[] | 'published' | 'no-target'>([
+const PUBLISHED_ACTION_CLASSES: ReadonlyMap<string, TargetRule> = new Map<string, TargetRule>([
   ['page.navigate', 'no-target'], ['page.find_elements', 'no-target'],
   ['page.highlight', 'published'], ['page.scroll_to', 'published'], ['page.scroll', 'published'],
   ['page.wait_for', 'published'], ['page.read_text', 'published'],
