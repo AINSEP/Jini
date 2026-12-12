@@ -16,7 +16,7 @@
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { join } from 'node:path';
-import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntimeState, type NativeAgentRuntime } from '@jini-ai/agent-runtime';
+import { createAgentRuntimeBindings, createNativeAgentRuntime, nativeRuntimeOverrides, type NativeRuntimePolicy, type NativeAgentRuntime } from '@jini-ai/agent-runtime';
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
 import { type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 
@@ -83,13 +83,7 @@ export interface JiniKernelBase {
   close(): Promise<void>;
 }
 
-/** What the preset builds its native agent runtime from: an owned state and the Codex / Pi definition policies. The executor takes the bound runtime, never these. */
-export interface KernelAgentRuntimeOptions {
-  readonly runtimeState?: AgentRuntimeState;
-  readonly codexDisablePlugins?: boolean;
-  readonly piGracefulShutdownMs?: number;
-  /** Host-owned Codex state root. Defaults to a subdirectory of the host's persistent kernel data directory. */
-  readonly codexSessionStoreDir?: string;
+export interface KernelAgentRuntimeOptions extends NativeRuntimePolicy {
   /** Binds the preset's native runtime to the executor's port; default `createAgentRuntimeBindings`. A host decorating the port (or a test scripting one member) wraps the default binding it is handed. */
   readonly bindAgentRuntime?: (required: { runtime: NativeAgentRuntime; binding?: AgentRuntimePort }, optional?: Parameters<typeof createAgentRuntimeBindings>[1]) => AgentRuntimePort;
 }
@@ -153,18 +147,6 @@ async function closeFailedAcquisition(
   await Promise.allSettled(opened.map(async (log) => log.close?.({})));
 }
 
-function kernelRuntimeOverrides(
-  { agentExecutor }: Pick<CreateJiniKernelBaseOptions, 'agentExecutor'>,
-): Pick<NonNullable<Parameters<typeof createNativeAgentRuntime>[1]>, 'state' | 'codex' | 'pi'> {
-  const { runtimeState, codexDisablePlugins, piGracefulShutdownMs } = agentExecutor ?? {};
-  // Only absence inherits the native policy. Explicit false and zero are intentional overrides.
-  return {
-    ...(runtimeState ? { state: runtimeState } : {}),
-    ...(codexDisablePlugins !== undefined ? { codex: { disablePlugins: codexDisablePlugins } } : {}),
-    ...(piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: piGracefulShutdownMs } } : {}),
-  };
-}
-
 function createKernelAgentRuntime(
   { options }: { options: CreateJiniKernelBaseOptions },
   _optional: Record<string, never> = {},
@@ -172,8 +154,7 @@ function createKernelAgentRuntime(
   return createNativeAgentRuntime({ env: options.agentExecutor?.hostEnv ?? process.env }, {
     // Memory-only composition has no persistent directory to delegate unless the host supplies one.
     appDataDir: options.storage.kind === 'sqlite' ? options.storage.dataDir : undefined,
-    codexSessionStoreDir: options.agentExecutor?.codexSessionStoreDir,
-    ...kernelRuntimeOverrides(options),
+    ...nativeRuntimeOverrides(options.agentExecutor ?? {}),
   });
 }
 

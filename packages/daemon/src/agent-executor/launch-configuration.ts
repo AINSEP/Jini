@@ -93,22 +93,22 @@ function requireSlot<T>({ slot, name }: { slot: T | undefined; name: string }, _
 
 /**
  * Phase 6a/10c: the subprocess environment every env-riding mechanism uses — mechanism 3+4
- * (`'opencode-env-content'`/`'mimo-env-content'`, merged into whatever the host already set there,
+ * (`'env-content'`, merged into whatever the host already set there,
  * never a CLI argument: the config embeds `JINI_DAEMON_TOKEN`, and process arguments are readable
- * by any other local user through `ps`), mechanism 5 (`'codex-toml'`, `CODEX_HOME` relocation),
+ * by any other local user through `ps`), mechanism 5 (`staged home`, runtime home relocation),
  * mechanism 6 (`'env-passthrough'`, the bridge entry's flat env vars set directly with no carrier
  * document — see {@link McpBridgeDelivery}'s own doc), a
  * `systemPromptDelivery: 'env-var'` def's overlay (`reasonix`'s `REASONIX_ACP_SYSTEM_APPEND` today
  * — see `resolveSystemPromptOverlayDelivery`'s own doc), and a `'config-instructions-file'` def's
- * staged overlay file (`opencode` today — see `mergeEnvContentInstructions`'s own doc (agent-runtime opencode def)). Pure
+ * staged overlay file (the instructions strategy today — see `mergeEnvContentInstructions`'s own doc (agent-runtime instructions def)). Pure
  * — `stagedHome` and `stagedInstructionsFile` arrive already staged by
  * {@link prepareRunHomeIfNeeded} and {@link prepareSystemPromptOverlayFileIfNeeded} respectively,
  * the only parts of this mechanism that are NOT pure (real `mkdtemp`/`writeFile` calls).
  * @param spawnEnv - The env every other spawn-time step (launch-path resolution, `applyAgentLaunchEnv`) already computed.
  * @param mcpBridge - This run's resolved bridge delivery, or `null` for an unconfigured host / no-strategy def.
- * @param stagedHome - The staged scratch home path for a `'codex-toml'` def with the runtime's `withStagedHome` that points the child at it, or `undefined` for every other run (including a `'codex-toml'` def when `mcpJsonInjection` was never configured — see `prepareRunHomeIfNeeded`'s own gate).
- * @param systemPromptEnvOverrides - `resolveSystemPromptOverlayDelivery`'s `envOverrides` — `{}` (default) for every def but an `'env-var'`-strategy one with an overlay present, in which case it carries that one var. Applied after `stagedHome`, so it can never be shadowed by it — the two never share a key (`CODEX_HOME` vs. e.g. `REASONIX_ACP_SYSTEM_APPEND`), so the ordering is a documentation choice, not a correctness one.
- * @param stagedInstructionsFile - `varName` (from the def's own `systemPromptDelivery` declaration) and the staged overlay file's `path`, or `undefined` for every def but a `'config-instructions-file'` one with an overlay present. Merged into `varName`'s value AFTER the `mcp` merge above (reading `envContentApplied`, not the original `spawnEnv`, for that same key) so both a `mcp` entry and an `instructions` entry from the two mechanisms survive together in one document — confirmed live this coexistence is safe (see `mergeEnvContentInstructions`'s doc (agent-runtime opencode def)).
+ * @param stagedHome - The staged scratch home path for a `mcpHome` def with the runtime's `withStagedHome` that points the child at it, or `undefined` for every other run (including a `mcpHome` def when `mcpJsonInjection` was never configured — see `prepareRunHomeIfNeeded`'s own gate).
+ * @param systemPromptEnvOverrides - `resolveSystemPromptOverlayDelivery`'s `envOverrides` — `{}` (default) for every def but an `'env-var'`-strategy one with an overlay present, in which case it carries that one var. Applied after `stagedHome`, so it can never be shadowed by it — the two never share a key (runtime home vs. e.g. `REASONIX_ACP_SYSTEM_APPEND`), so the ordering is a documentation choice, not a correctness one.
+ * @param stagedInstructionsFile - `varName` (from the def's own `systemPromptDelivery` declaration) and the staged overlay file's `path`, or `undefined` for every def but a `'config-instructions-file'` one with an overlay present. Merged into `varName`'s value AFTER the `mcp` merge above (reading `envContentApplied`, not the original `spawnEnv`, for that same key) so both a `mcp` entry and an `instructions` entry from the two mechanisms survive together in one document — confirmed live this coexistence is safe (see `mergeEnvContentInstructions`'s doc (agent-runtime instructions def)).
  * @complexity O(1) plus `mergeEnvContentMcpConfig`'s and `mergeEnvContentInstructions`'s own `JSON.parse`/`JSON.stringify` cost.
  * @overallScore 100/100
  */
@@ -121,7 +121,7 @@ export function computeChildEnv({ spawnEnv, mcpBridge }: { readonly spawnEnv: No
           [mcpBridge.envVarName]: requireSlot({ slot: envContent, name: 'envContent' }).mergeMcp({ existingRaw: spawnEnv[mcpBridge.envVarName], entry: mcpBridge.serverEntry, serverName: JINI_MCP_SERVER_KEY }),
         }
       : spawnEnv;
-  // `'env-passthrough'` (antigravity): no document, no named carrier variable — the bridge
+  // `'env-passthrough'`: no document, no named carrier variable — the bridge
   // entry's own `env` keys (`JINI_RUN_ID`/`JINI_DAEMON_URL`/`JINI_DAEMON_TOKEN`) are set directly
   // on the child's environment, for the spawned CLI to inherit down to its own globally
   // pre-registered MCP child in turn. See `McpBridgeDelivery`'s own doc for why this def has no
@@ -136,21 +136,21 @@ export function computeChildEnv({ spawnEnv, mcpBridge }: { readonly spawnEnv: No
           [stagedInstructionsFile.varName]: requireSlot({ slot: instructionsDocument, name: 'instructionsDocument' }).merge({ existingRaw: envPassthroughApplied[stagedInstructionsFile.varName], instructionsFilePath: stagedInstructionsFile.path }
           ),
         };
-  const codexHomeApplied = stagedHome === undefined ? instructionsApplied : stagedHome.withStagedHome({ env: instructionsApplied, homeDir: stagedHome.dir });
+  const homeApplied = stagedHome === undefined ? instructionsApplied : stagedHome.withStagedHome({ env: instructionsApplied, homeDir: stagedHome.dir });
   // Finding 1 of SEC-assistant-env-isolation-2026-09-07: same "only set when staged" shape as
-  // codexHomeApplied above — mutually exclusive with it in practice (stagedHome is only ever set
-  // for a 'codex-toml' bridge, claudeConfigDir only ever for a `claude`-id run), so both existing
+  // homeApplied above — mutually exclusive with it in practice (stagedHome is only ever set
+  // for a staged home bridge, stagedConfigDir only ever for a config-directory run), so both existing
   // side by side here is a documentation convenience, not a real collision risk.
-  const claudeConfigDirApplied =
-    stagedConfigDir === undefined ? codexHomeApplied : withStagedConfigDir({ env: codexHomeApplied, stagedConfigDir });
-  return systemPromptEnvOverrides === undefined ? claudeConfigDirApplied : { ...claudeConfigDirApplied, ...systemPromptEnvOverrides };
+  const configDirApplied =
+    stagedConfigDir === undefined ? homeApplied : withStagedConfigDir({ env: homeApplied, stagedConfigDir });
+  return systemPromptEnvOverrides === undefined ? configDirApplied : { ...configDirApplied, ...systemPromptEnvOverrides };
 }
 
 /** Session fields use the same nonempty-string rule as the CLI buildArgs boundary. */
 export function sessionRuntimeContext(
   { resumeSessionId, newSessionId }: { resumeSessionId?: string | null | undefined; newSessionId?: string | undefined }, _options = {},
 ): Pick<RuntimeContext, 'resumeSessionId' | 'newSessionId'> {
-  // Matches claude.ts buildArgs' own `typeof x === 'string' && x` truthiness check, so an empty
+  // Matches the CLI's own `typeof x === 'string' && x` truthiness check, so an empty
   // string or explicit `null` (no resume target yet) is treated as absent here too, rather than
   // manufacturing a context that carries a session field the def would ignore anyway.
   return {
@@ -165,9 +165,9 @@ export function sessionRuntimeContext(
  *
  * `resumeSessionId`/`newSessionId` round-trip a prior run's `RunEndPayload.sessionRef` (see
  * `@jini-ai/protocol`'s doc on that field) back into this run's `RuntimeContext`, letting a
- * `resumesSessionViaCli` def (e.g. claude) continue its own CLI session across turns instead of
+ * `resumesSessionViaCli` def continue its own CLI session across turns instead of
  * spawning cold every time. Either one alone must still produce a context — a run supplying ONLY a
- * session id, with no prompt/log file staged and no claude-mcp-json bridge, is exactly the common
+ * session id, with no prompt/log file staged and no file-based MCP bridge, is exactly the common
  * case for a resumed turn.
  */
 export function computeRuntimeContext({ preparedPromptFile, preparedLogFile, mcpBridge }: { readonly preparedPromptFile: PreparedPromptFile | null; readonly preparedLogFile: PreparedAgentLogFile | null; readonly mcpBridge: McpBridgeDelivery | null }, { resumeSessionId, newSessionId }: { readonly resumeSessionId?: string | null; readonly newSessionId?: string } = {}
@@ -177,7 +177,7 @@ export function computeRuntimeContext({ preparedPromptFile, preparedLogFile, mcp
     ...(preparedLogFile ? { agentLogFilePath: preparedLogFile.path } : {}),
     // Safe to pass before the file exists: `writeMcpJsonForRun` runs after buildArgs but still
     // before spawn, so the path is real by the time the child process starts.
-    ...(mcpBridge?.kind === 'claude-mcp-json' ? { mcpJsonPath: mcpBridge.mcpJsonPath } : {}),
+    ...(mcpBridge && 'mcpJsonPath' in mcpBridge ? { mcpJsonPath: mcpBridge.mcpJsonPath } : {}),
     ...sessionRuntimeContext({ resumeSessionId, newSessionId }, {}),
   };
   return Object.keys(context).length === 0 ? undefined : context;
@@ -227,7 +227,7 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
       },
     );
     // Native argv flags/config overrides must be accepted after buildArgs' arguments (including
-    // Codex's resume session id). Env overrides are applied later when the spawn env is finalized.
+    // the CLI's resume session id). Env overrides are applied later when the spawn env is finalized.
     const argv = [...args, ...delivery.extraArgs];
     assertPerRunMcpIsolation({ def: input.def, options, argv });
     return argv;
@@ -243,12 +243,12 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
  * Phase 10b1: `systemPromptDelivery: { strategy: 'config-instructions-file' }`'s one effect —
  * stages the computed overlay to a fresh, run-scoped temp file, so `computeChildEnv` has a real
  * path to merge into that def's `instructions` config array (see
- * `mergeEnvContentInstructions`'s own doc (agent-runtime opencode def) for the live verification this mechanism rests on).
+ * `mergeEnvContentInstructions`'s own doc (agent-runtime instructions def) for the live verification this mechanism rests on).
  * `null` for every other strategy, an unset `systemPromptDelivery`, or no overlay present at all —
  * byte-identical to before this mechanism existed, matching {@link writeMcpJsonIfNeeded}'s and
  * {@link prepareRunHomeIfNeeded}'s identical no-op-when-inapplicable gate.
  *
- * `opencode`'s `instructions` field only accepts a file path or a remote URL — confirmed live
+ * The instructions strategy's `instructions` field only accepts a file path or a remote URL — confirmed live
  * (2026-09-01): a literal instruction string in the array is silently ignored (no error, just never
  * honored), so an inline-text shortcut is not available and this staging step is load-bearing, not
  * a defensive extra.
@@ -297,8 +297,8 @@ function nativeCapabilityInput({ input }: { input: AgentExecutorRunInput }, _opt
 }
 
 /** Paths are available only after staging; retain the strategy gate for instructions files. */
-function stagedChildEnvOptions({ def, mcpHome, preparedRunHome, preparedClaudeConfigDir, preparedSystemPromptOverlayFile, systemPromptEnvOverrides, envContent, instructionsDocument }: {
-  def: RuntimeAgentDef; envContent: AgentRuntimeStrategies['envContent']; instructionsDocument: AgentRuntimeStrategies['instructionsDocument']; mcpHome: AgentRuntimeStrategies['mcpHome']; preparedRunHome: PreparedRunHome | null; preparedClaudeConfigDir: StagedConfigDir | null;
+function stagedChildEnvOptions({ def, mcpHome, preparedRunHome, preparedConfigDir, preparedSystemPromptOverlayFile, systemPromptEnvOverrides, envContent, instructionsDocument }: {
+  def: RuntimeAgentDef; envContent: AgentRuntimeStrategies['envContent']; instructionsDocument: AgentRuntimeStrategies['instructionsDocument']; mcpHome: AgentRuntimeStrategies['mcpHome']; preparedRunHome: PreparedRunHome | null; preparedConfigDir: StagedConfigDir | null;
   preparedSystemPromptOverlayFile: PreparedSystemPromptOverlayFile | null; systemPromptEnvOverrides: Readonly<Record<string, string>>;
 }, _options = {}) {
   return {
@@ -307,13 +307,13 @@ function stagedChildEnvOptions({ def, mcpHome, preparedRunHome, preparedClaudeCo
     ...(preparedSystemPromptOverlayFile && def.systemPromptDelivery?.strategy === 'config-instructions-file'
       ? { stagedInstructionsFile: { varName: def.systemPromptDelivery.varName, path: preparedSystemPromptOverlayFile.path } }
       : {}),
-    ...(preparedClaudeConfigDir === null ? {} : { stagedConfigDir: preparedClaudeConfigDir }),
+    ...(preparedConfigDir === null ? {} : { stagedConfigDir: preparedConfigDir }),
     ...(envContent === undefined ? {} : { envContent }),
     ...(instructionsDocument === undefined ? {} : { instructionsDocument }),
   };
 }
 
-/** Supply the HTTP endpoint to this CLI's run-scoped home staging. `codex` receives the HTTP MCP endpoint through its staged home; every other def gets nothing extra.
+/** Supply the HTTP endpoint to this CLI's run-scoped home staging. The home strategy receives the HTTP MCP endpoint through its staged home; every other def gets nothing extra.
  * A def with a staged home receives the HTTP MCP endpoint through it, so the runtime's `mcpHome` slot is the gate. */
 function homeHttpMcpInput({ mcpHome, preparedHttpMcp }: { mcpHome: AgentRuntimeStrategies['mcpHome']; preparedHttpMcp: PreparedHttpMcp | null }, _options = {}) {
   return preparedHttpMcp && mcpHome ? { httpEndpoint: preparedHttpMcp.endpoint } : {};
@@ -333,15 +333,11 @@ function httpMcpSpawnEnv(
 /** Stage independent isolation files after the MCP home, before computing the child environment. */
 async function stageIsolatedLaunchConfiguration({ scope, prepared }: { scope: ExecutorScope; prepared: PreparedLaunch }, _optional: NoOptions = {}): Promise<void> {
   const { admitted: { input, def, overlay: { systemPromptOverlay } }, resources, lock: { releaseStagedResources } } = prepared;
-  // Finding 1 of SEC-assistant-env-isolation-2026-09-07's one effect — stage this run's scratch
-  // `CLAUDE_CONFIG_DIR` directory. Unconditional for a `claude`-id run (unlike CODEX_HOME above,
-  // this does not depend on `mcpJsonInjection` being configured at all — see
-  // `prepareClaudeConfigDirIfNeeded`'s own doc for why). Placed here only to stay adjacent to the
-  // other pre-`computeChildEnv` staging steps; `claude.ts`'s `buildArgs` needs no argv change for
-  // this (CLAUDE_CONFIG_DIR is an env var, not a flag), same as CODEX_HOME.
-  resources.preparedClaudeConfigDir = await prepareStagedConfigDirIfNeeded({ input: { runId: input.runId, def, configDir: scope.agentRuntime.strategies.for({ def }).configDir }, deps: {
-      enabled: scope.claudeConfigDirIsolationEnabled,
-      isolationSeams: scope.options.claudeConfigDirIsolation,
+  // The config directory is independent of MCP injection. Its key comes from the
+  // runtime strategy so staging and filesystem protection agree on the location.
+  resources.preparedConfigDir = await prepareStagedConfigDirIfNeeded({ input: { runId: input.runId, def, configDir: scope.agentRuntime.strategies.for({ def }).configDir }, deps: {
+      enabled: scope.configDirIsolationEnabled,
+      isolationSeams: scope.configDirSeams,
       hostEnv: scope.hostEnv,
       releaseStagedResources,
       failBeforeSpawn: scope.failBeforeSpawn,
@@ -358,16 +354,19 @@ async function stageIsolatedLaunchConfiguration({ scope, prepared }: { scope: Ex
 }
 
 /** Give the local-full filesystem policy the config paths it must protect. */
-function withLocalFullConfigPaths({ runtimeContext, def, resources, sourceConfigDir }: {
+function withLocalFullConfigPaths({ runtimeContext, resources, scope, def }: {
   runtimeContext: RuntimeContext | undefined;
+  resources: Pick<PreparedLaunch['resources'], 'preparedConfigDir'>;
+  scope: ExecutorScope;
   def: RuntimeAgentDef;
-  resources: Pick<PreparedLaunch['resources'], 'preparedClaudeConfigDir'>;
-  sourceConfigDir: string | undefined;
 }, _optional: NoOptions = {}): RuntimeContext {
+  // The config strategy owns the source key even when scratch isolation is disabled.
+  const configKey = scope.agentRuntime.strategies.for({ def }).configDir?.envKey;
+  const sourceConfigDir = configKey ? scope.hostEnv[configKey]?.trim() : undefined;
   return {
     ...runtimeContext,
-    ...(resources.preparedClaudeConfigDir ? { stagedConfigDir: resources.preparedClaudeConfigDir.path } : {}),
-    ...(sourceConfigDir && def.id === 'claude' ? { sourceConfigDir } : {}),
+    ...(resources.preparedConfigDir ? { stagedConfigDir: resources.preparedConfigDir.path } : {}),
+    ...(sourceConfigDir ? { sourceConfigDir } : {}),
   };
 }
 
@@ -375,7 +374,7 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   const { admitted: { input, def, imageDelivery, spawnEnv, overlay: { systemPromptOverlay, overlayDelivery } }, resources, mcpBridge, runtimeContext, lock: { releaseStagedResources } } = prepared;
 
   // Guarded, like every other step between staging and spawn: a `runtimeLock` def's `buildArgs` is
-  // guarded precisely *because* it performs real filesystem writes (antigravity writes its model
+  // guarded precisely *because* it performs real filesystem writes (a runtime writes its model
   // choice into a shared settings file), so EACCES on a read-only home, ENOSPC, or a malformed
   // existing settings file all reach here as a throw. Unguarded, that escaped `run()` as a bare
   // `Error` — breaking this driver's "never a bare throw, always an `AgentExecutorError`" contract
@@ -387,14 +386,13 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   // early and widens the context; a restricted run keeps its original order and exact context.
   const localFull = input.filesystemAccess === 'local-full';
   if (localFull) await stageIsolatedLaunchConfiguration({ scope, prepared });
-  const sourceConfigDir = scope.hostEnv.CLAUDE_CONFIG_DIR?.trim();
   const policyRuntimeContext = localFull
-    ? withLocalFullConfigPaths({ runtimeContext, def, resources, sourceConfigDir })
+    ? withLocalFullConfigPaths({ runtimeContext, resources, scope, def })
     : runtimeContext;
   const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext: policyRuntimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
 
   // Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
-  // `buildClaudeMcpDelivery`) before spawn so the `--mcp-config <path>` argv buildArgs just produced
+  // `mcpConfigFile.build`) before spawn so the `--mcp-config <path>` argv buildArgs just produced
   // points at a real file. Skipped entirely for the other four mechanisms and whenever no bridge
   // was resolved at all. `writtenMcpJsonPath` is set only once the write actually happens, so
   // `cleanupStagedFiles` knows there is a live-token file to remove afterward.
@@ -402,9 +400,9 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   resources.writtenMcpJsonPath = await writeMcpJsonIfNeeded({ input: { runId: input.runId, cwd: input.cwd, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge: resources.preparedPersonalMcp ? null : mcpBridge }, deps: { mcpJsonInjection: scope.options.mcpJsonInjection, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, ...mcpDeliveryDep({ agentRuntime: scope.agentRuntime, def }) } }
   );
 
-  // Mechanism 5 of 5's one effect — stage this run's scratch `CODEX_HOME` directory. Skipped
+  // Mechanism 5 of 5's one effect — stage this run's scratch runtime home directory. Skipped
   // entirely for the other four mechanisms and whenever no bridge was resolved at all.
-  // `codex.ts`'s `buildArgs` needs no argv change for this (CODEX_HOME is an env var, not a flag),
+  // The definition's `buildArgs` needs no argv change for this (the runtime home is set by an env var, not a flag),
   // so — unlike the `.mcp.json` staging above — this can run after `buildArgs` with no ordering
   // constraint of its own; it is placed here only to keep the two staging steps adjacent.
   // App-owned state also needs a home without a bridge. Staging reads the host env even in CLI
@@ -415,13 +413,13 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   if (!localFull) await stageIsolatedLaunchConfiguration({ scope, prepared });
   // Computed only now, not right after `mcpBridge` resolution: mechanism 5's directory path is
   // not known until the staging step directly above actually runs `mkdtemp` (see
-  // `McpBridgeDelivery`'s `'codex-toml'` variant doc for why it cannot be pre-computed the way
-  // `'claude-mcp-json'`'s deterministic path is). Nothing between the old, earlier call site and
+  // `McpBridgeDelivery`'s `staged home` variant doc for why it cannot be pre-computed the way
+  // the file-based MCP bridge's deterministic path is). Nothing between the old, earlier call site and
   // here ever read `childEnv`, so moving the call cost nothing.
   const boundStrategies = scope.agentRuntime.strategies.for({ def });
   const httpSpawnEnv = httpMcpSpawnEnv({ spawnEnv, preparedHttpMcp: resources.preparedHttpMcp, envVar: boundStrategies.mcpDelivery?.envContentVar, httpMcpEnv: boundStrategies.httpMcpEnv });
   const childEnv = computeChildEnv({ spawnEnv: httpSpawnEnv, mcpBridge }, stagedChildEnvOptions({
-    def, mcpHome, preparedRunHome: resources.preparedRunHome, preparedClaudeConfigDir: resources.preparedClaudeConfigDir, preparedSystemPromptOverlayFile: resources.preparedSystemPromptOverlayFile, systemPromptEnvOverrides: overlayDelivery.envOverrides, envContent: boundStrategies.envContent, instructionsDocument: boundStrategies.instructionsDocument,
+    def, mcpHome, preparedRunHome: resources.preparedRunHome, preparedConfigDir: resources.preparedConfigDir, preparedSystemPromptOverlayFile: resources.preparedSystemPromptOverlayFile, systemPromptEnvOverrides: overlayDelivery.envOverrides, envContent: boundStrategies.envContent, instructionsDocument: boundStrategies.instructionsDocument,
   }, {}));
 
   return { baseArgs, childEnv };

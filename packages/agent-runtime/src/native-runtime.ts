@@ -11,6 +11,28 @@ import { codexDefOptionsFromEnv, codexOptionsWithAppStore, type CodexDefOptions 
 import { piDefOptionsFromEnv, type PiDefOptions } from './defs/pi/options.js';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
 
+/** What the preset builds its native agent runtime from: an owned state and the Codex / Pi definition policies. The executor takes the bound runtime, never these. */
+export interface NativeRuntimePolicy {
+  readonly runtimeState?: AgentRuntimeState;
+  readonly codexDisablePlugins?: boolean;
+  readonly piGracefulShutdownMs?: number;
+  /** Host-owned Codex state root. Defaults to a subdirectory of the host's persistent kernel data directory. */
+  readonly codexSessionStoreDir?: string;
+}
+
+/** Convert host policy into the definition options owned by this runtime. */
+export function nativeRuntimeOverrides(
+  { runtimeState, codexDisablePlugins, piGracefulShutdownMs, codexSessionStoreDir }: NativeRuntimePolicy,
+): Pick<NonNullable<Parameters<typeof createNativeAgentRuntime>[1]>, 'state' | 'codex' | 'pi' | 'codexSessionStoreDir'> {
+  // Only absence inherits the native policy. Explicit false and zero are intentional overrides.
+  return {
+    codexSessionStoreDir,
+    ...(runtimeState ? { state: runtimeState } : {}),
+    ...(codexDisablePlugins !== undefined ? { codex: { disablePlugins: codexDisablePlugins } } : {}),
+    ...(piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: piGracefulShutdownMs } } : {}),
+  };
+}
+
 export interface NativeAgentRuntime {
   readonly state: AgentRuntimeState;
   readonly hostEnv: RuntimeEnv;

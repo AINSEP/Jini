@@ -9,7 +9,7 @@ export type PreparedClaudeConfigDir = Awaited<ReturnType<ConfigDirSlot['stage']>
 /** Filesystem seams accepted by that same strategy. */
 export type ClaudeConfigDirSeams = Required<ClaudeConfigDirIsolationOptions>;
 
-export interface ClaudeExecutorOptions {
+export interface ConfigIsolationOptions {
   /**
    * Finding 1 of SEC-assistant-env-isolation-2026-09-07's injectable filesystem seams — see
    * {@link ClaudeConfigDirIsolationOptions}'s own doc. This bag itself is still NOT a gate (supplying
@@ -44,3 +44,6 @@ export interface ClaudeExecutorOptions {
    */
   readonly claudeConfigDirIsolationEnabled?: boolean;
 }
+
+/** Keep the host-facing option type available to callers of the definition module. */
+export type ClaudeExecutorOptions = ConfigIsolationOptions;

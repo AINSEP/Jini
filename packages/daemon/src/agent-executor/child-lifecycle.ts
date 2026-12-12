@@ -41,8 +41,8 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   readonly reportIo?: ReturnType<typeof bindChildIoReporter>;
   /**
    * Removes every temp file `run()` staged for this run — a `promptViaFile`
-   * def's prompt file (grok-build) and a `needsAgentLogFile` def's log file
-   * (antigravity) — after the child exits. Deliberately one composed closure
+   * def's prompt file and a `needsAgentLogFile` def's log file
+   * — after the child exits. Deliberately one composed closure
    * rather than one field per file: the two are staged at the same point and
    * must be released on the same set of paths, and a second parallel field
    * is exactly how one of them ends up forgotten on a path the other covers.
@@ -86,23 +86,23 @@ export interface ChildBridgeState {
   bridgeUnavailable: boolean;
 }
 
-const codexTiming = debuglog('jini-codex');
+const firstEventTiming = debuglog('jini-codex');
 
 /** Time the actual spawn event, not bridge or filesystem staging. Ignore the parser's raw fallback. */
-function timeFirstCodexEvent({ child, runId }: Pick<WireChildLifecycleContext, 'child' | 'runId'>): (event: Record<string, unknown>) => void {
+function timeFirstParsedEvent({ child, runId }: Pick<WireChildLifecycleContext, 'child' | 'runId'>): (event: Record<string, unknown>) => void {
   let spawnedAt: number | undefined;
   child.once('spawn', () => { spawnedAt = performance.now(); });
   return event => {
     if (spawnedAt === undefined || event.type === 'raw' || event.raw === '') return;
     const elapsedMs = Math.round(performance.now() - spawnedAt);
     spawnedAt = undefined;
-    codexTiming('runId=%s spawnToFirstEventMs=%d', runId, elapsedMs);
+    firstEventTiming('runId=%s spawnToFirstEventMs=%d', runId, elapsedMs);
   };
 }
 
-function withCodexTiming({ ctx }: { ctx: WireChildLifecycleContext }): WireChildLifecycleContext {
-  if (ctx.def.eventParser !== 'codex' || ctx.streamFormat !== 'json-event-stream' || !codexTiming.enabled) return ctx;
-  const observe = timeFirstCodexEvent(ctx);
+function withFirstEventTiming({ ctx }: { ctx: WireChildLifecycleContext }): WireChildLifecycleContext {
+  if (ctx.def.eventParser !== 'codex' || ctx.streamFormat !== 'json-event-stream' || !firstEventTiming.enabled) return ctx;
+  const observe = timeFirstParsedEvent(ctx);
   return { ...ctx, streams: { ...ctx.streams, jsonEvents: ({ kind, onEvent }, optional) => ctx.streams.jsonEvents({
     kind, onEvent: event => { observe(event); onEvent(event); },
   }, optional) } };
@@ -188,7 +188,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
     scanControlLines: text => input.scanControlLines(text), getParser: () => streamHandler });
   if (ctx.startingModel) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.startingModel! } } }));
   const input = createChildInput({ ctx, enqueueEmit, parserFeed: chunk => streamHandler!.feed({ chunk }) });
-  const streamHandler = createChildStreamHandler({ ctx: withCodexTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
+  const streamHandler = createChildStreamHandler({ ctx: withFirstEventTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
   attachChildStdout({ ctx, onData: stdout.onData });
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, enqueueEmit });
   child.on('close', (code, signal) => {

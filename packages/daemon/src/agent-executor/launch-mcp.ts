@@ -72,7 +72,7 @@ async function stagePrivatePersonalMcp({ input, mcpBridge, personal, personalSer
   input: AgentExecutorRunInput; mcpBridge: McpBridgeDelivery | null; personal: PersonalMcpSlot;
   personalServers: Readonly<Record<string, unknown>>; deps: Pick<LaunchMcpDeps, 'cleanupStagedFiles' | 'failBeforeSpawn'>;
 }, io: Parameters<PersonalMcpSlot['stage']>[1] = {}): Promise<PreparedPersonalMcp> {
-  const bridge = mcpBridge?.kind === 'claude-mcp-json' ? { serverName: JINI_MCP_SERVER_KEY, serverEntry: mcpBridge.serverEntry } : undefined;
+  const bridge = mcpBridge && 'mcpJsonPath' in mcpBridge ? { serverName: JINI_MCP_SERVER_KEY, serverEntry: mcpBridge.serverEntry } : undefined;
   try {
     return await personal.stage({ cwd: input.cwd, personalServers, ...(bridge ? { bridge } : {}) }, io);
   } catch {
@@ -126,5 +126,5 @@ export function withPrivateMcpJsonPath({ runtimeContext, resources }: {
 export function privateBridgeConfigPath({ resources, mcpBridge }: {
   resources: LaunchMcpResources; mcpBridge: McpBridgeDelivery | null;
 }): string | undefined {
-  return mcpBridge?.kind === 'claude-mcp-json' ? resources.preparedPersonalMcp?.path : undefined;
+  return mcpBridge && 'mcpJsonPath' in mcpBridge ? resources.preparedPersonalMcp?.path : undefined;
 }

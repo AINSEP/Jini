@@ -82,7 +82,7 @@ export async function confirmChildSpawned({ input, deps }: { readonly input: { r
 
 function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mcpBridge: McpBridgeDelivery | null }, _options = {}) {
   // probeMcpBridge itself strips the run credential and swaps in a diagnostic run id.
-  return mcpBridge?.kind === 'claude-mcp-json' && scope.options.mcpJsonInjection?.probeOnFailure !== false
+  return mcpBridge && 'mcpJsonPath' in mcpBridge && scope.options.mcpJsonInjection?.probeOnFailure !== false
     ? mcpBridge.serverEntry
     : undefined;
 }

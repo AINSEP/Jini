@@ -1,7 +1,7 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Logger } from "@jini-ai/core/primitives";
 import type { RunHomeSeams } from '../ports/agent-runtime.js';
-import type { ClaudeExecutorOptions } from './claude/contracts.js';
+import type { ConfigIsolationOptions } from './claude/contracts.js';
 import type { McpJsonServerEntry } from './mcp-json-file.js';
 export type { PreparedClaudeConfigDir, ClaudeConfigDirSeams, ClaudeConfigDirIsolationOptions } from './claude/contracts.js';
 
@@ -587,7 +587,7 @@ export interface FailureClassificationContext {
  */
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
-export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
+export interface CreateAgentExecutorOptions extends ConfigIsolationOptions {
   /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** Required with correlation + byte journal: exact stdout blobs and durable reference records. */
