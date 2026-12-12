@@ -6,6 +6,8 @@
 // The chat-pane feature renders this glyph set; a consumer composing the same surface needs the same icons.
 export { Icon } from './components/Icon.js';
 export type { IconName } from './components/Icon.js';
+// Hosts composing ChatPane need the same conversation type as its continuation prop.
+export type { ChatConversation } from '../store/ports.js';
 export { ChatSettingsDialog } from './components/ChatSettingsDialog.js';
 export { ChatSettingsSegmented } from './components/ChatSettingsSegmented.js';
 export { useChatSettingsDialog } from './components/ChatSettingsDialog.hooks.js';
