@@ -196,9 +196,10 @@ type LinkOutcome = "linked" | "busy" | "unsupported";
 /** Classifies a failed link: contention loses the race; a filesystem without hard links
  * (FAT, some network shares) is not contention and falls back to an in-place exclusive create. */
 function linkFailure(error: unknown): LinkOutcome {
+  // Windows EPERM on link needs the fallback. Exclusive open still treats it as contention.
+  if (LINK_UNSUPPORTED.has(errorCodeOf({ error }) ?? "")) return "unsupported";
   // A concurrent sweep can remove our source before publication. Retry with a fresh file.
   if (isAbsentOrContended(error)) return "busy";
-  if (LINK_UNSUPPORTED.has(errorCodeOf({ error }) ?? "")) return "unsupported";
   throw error;
 }
 /** The owner pid of a leftover `<lock>.<pid>.<token>.holder` sibling, or undefined for any other name. */

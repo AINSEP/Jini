@@ -365,11 +365,31 @@ test.each(["sync", "async"])("%s sweep continues after a listed holder vanishes"
   };
   const request = { lockPath, run: () => "acquired" };
   if (mode === "sync") {
-    const filesystem = { ...fs, readdirSync: listing as typeof fs.readdirSync };
+    const filesystem = { ...fs, readdirSync: new Proxy(fs.readdirSync, { apply: listing }) };
     expect(withFileLockSync(request, { filesystem })).toBe("acquired");
   } else {
-    const filesystem = { ...asyncFs, readdir: (async () => listing()) as typeof asyncFs.readdir };
+    const filesystem = { ...asyncFs, readdir: new Proxy(asyncFs.readdir, { apply: async () => listing() }) };
     await expect(withFileLock(request, { filesystem })).resolves.toBe("acquired");
   }
   expect(fs.readdirSync(directory)).toEqual([]);
+});
+
+// Windows also reports EPERM for a contended exclusive open. Only link should fall back.
+test.each(["sync", "async"])("%s Windows link EPERM falls back to exclusive creation", async mode => {
+  const lockPath = target(), platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  const request = { lockPath, run: () => fs.readFileSync(lockPath, "utf8") };
+  const options = { timeoutMs: 0, process: deadOwner.process, token: () => "windows", format: "token" as const };
+  try {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    if (mode === "sync") {
+      vi.spyOn(fs, "linkSync").mockImplementation(() => { throw coded("EPERM"); });
+      expect(withFileLockSync(request, options)).toBe(`${process.pid}:windows`);
+    } else {
+      const filesystem = { ...asyncFs, link: async () => { throw coded("EPERM"); } };
+      await expect(withFileLock(request, { ...options, filesystem })).resolves.toBe(`${process.pid}:windows`);
+    }
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+  }
+  expect(fs.readdirSync(path.dirname(lockPath))).toEqual([]);
 });
