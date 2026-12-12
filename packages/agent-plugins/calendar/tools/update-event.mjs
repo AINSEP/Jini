@@ -2,6 +2,10 @@ import { getOccurrence } from '../lib/recurrence.mjs';
 import { fields, normalizeEvent } from '../lib/schemas.mjs';
 import { calendarTool, check, target, timeKind } from '../lib/validate.mjs';
 
+function isAllDayUpdate(event) {
+  return event.start?.length === 10 || event.allDay === true;
+}
+
 function needsTimeZone(event) {
   return !event.timeZone && [event.start, event.end].some((v) => v && timeKind(v) === 'wall');
 }
@@ -21,7 +25,7 @@ export default calendarTool(
     target(input, ['eventId', 'etag', 'occurrenceStart', 'scope', ...fields], true);
     const { eventId: id, etag, scope, occurrenceStart, ...event } = input;
     check(Object.keys(event).length);
-    if (event.start?.length === 10 || event.allDay === true) delete event.timeZone;
+    if (isAllDayUpdate(event)) delete event.timeZone;
     if (needsTimeZone(event)) {
       const current = await store.get({ id, signal });
       event.timeZone = current?.timeZone ?? zone;

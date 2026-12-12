@@ -241,6 +241,9 @@ test('updates look up a zone only for unzoned wall times, including end-only edi
   for (const patch of [{ end, timeZone: 'UTC' }, { end: end + 'Z' }, { title: 'Later' }]) {
     assert.deepEqual(await call('update_event', { ...ref, ...patch }), { event: patch });
   }
+  for (const patch of [{ start: '2026-03-08' }, { allDay: true }]) {
+    assert.deepEqual(await call('update_event', { ...ref, ...patch, timeZone: zone }), { event: patch });
+  }
   assert.deepEqual(reads, []);
   assert.deepEqual(await call('update_event', { ...ref, end }), { event: { end, timeZone: 'Asia/Tokyo' } });
   assert.deepEqual(reads, [ref.eventId]);
