@@ -50,11 +50,36 @@ export interface SyntheticNotificationsFixtureOptions {
   readonly nowMs?: number;
 }
 
-/** The preview fake must never be pointed at a host's real test or live partition. */
+/**
+ * The preview fake must never be pointed at a host's real test or live partition.
+ *
+ * At fixture creation this guards the options and `clientFor`; the producer wrapper below calls it
+ * again on every notify request, so the refusal also covers the scope a JavaScript caller passes
+ * at call time.
+ */
 function assertPreviewOnly({ environment }: { environment: unknown }): void {
   if (environment !== undefined && environment !== 'preview') {
     throw new NotificationInputError({ message: 'the synthetic fixture is preview-only; bind a host store for test or live data' });
   }
+}
+
+/**
+ * Wraps the trusted producer so a non-preview request is refused before any digest, render or
+ * store effect. `notify` is asynchronous, so the refusal rejects the returned promise exactly like
+ * a generic producer failure; a synchronous throw here would escape a JavaScript caller's catch.
+ *
+ * The caller's scope is read exactly once through {@link normalizeNotificationScope}, which returns
+ * a frozen copy. That snapshot is both checked and forwarded, so a mutable scope accessor that
+ * changed its environment between reads could never smuggle a live scope past the check.
+ */
+function previewOnlyProducer({ producer }: { producer: NotificationProducer }): NotificationProducer {
+  return {
+    async notify(request) {
+      const scope = normalizeNotificationScope({ scope: request.scope });
+      assertPreviewOnly({ environment: scope.environment });
+      return producer.notify({ ...request, scope });
+    },
+  };
 }
 
 /**
@@ -78,12 +103,14 @@ export function createSyntheticNotificationsFixture(required: SyntheticNotificat
   });
   const store = createInMemoryNotificationsStore();
   const clock = createSyntheticClock(required.nowMs === undefined ? {} : { nowMs: required.nowMs });
-  const producer = createNotificationProducer({
-    store,
-    templates: createSyntheticTemplateSource(),
-    digest: createSyntheticEventDigest(),
-    clock,
-    newId: createSyntheticIdGenerator(),
+  const producer = previewOnlyProducer({
+    producer: createNotificationProducer({
+      store,
+      templates: createSyntheticTemplateSource(),
+      digest: createSyntheticEventDigest(),
+      clock,
+      newId: createSyntheticIdGenerator(),
+    }),
   });
   return {
     mode: 'preview',

@@ -82,7 +82,9 @@ export function createNotificationsClient(required: NotificationsClientDependenc
     getPreferences(): Promise<NotificationPreferences> {
       return required.store.readPreferences({ scope });
     },
-    setPreferences(request: { value: NotificationPreferencesValue; expectedRevision: number }): Promise<NotificationPreferences> {
+    async setPreferences(request: { value: NotificationPreferencesValue; expectedRevision: number }): Promise<NotificationPreferences> {
+      // Validation stays first and keeps its typed error, but `async` makes a synchronous throw
+      // reject the returned Promise instead of escaping a caller that only awaited it.
       const value = normalizeNotificationPreferencesValue({ value: request.value });
       const expectedRevision = requiredRevision({ value: request.expectedRevision });
       return required.store.compareAndSetPreferences({ scope, expectedRevision, value });

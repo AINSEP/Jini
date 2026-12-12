@@ -48,7 +48,14 @@ Behavior the contract guarantees:
 - Stored and returned records are frozen snapshots; mutating a returned row throws instead of
   corrupting the store.
 - The synthetic fixture is `preview`-only and holds a private in-memory store. It refuses `test`
-  and `live` scopes. There is no push or email transport in this slice.
+  and `live` scopes at creation, in `clientFor`, and on every `producer.notify` call (the refusal
+  rejects the returned promise before any digest, render or store effect). There is no push or
+  email transport in this slice.
+- The generated item id is canonicalized once: the stored row, the pagination sequence key, the
+  event record and the receipt all carry the same id.
+- The event digest is opaque. The producer only refuses a blank digest; a nonblank digest is
+  compared and persisted byte for byte, so a digest with surrounding whitespace replays exactly.
+  The preview digest keeps identity text in process memory and persists only its token.
 
 Preferences live behind this module's own port with Jini's revision semantics. They are not a
 second general settings ledger.

@@ -14,6 +14,18 @@ describe.skipIf(!existsSync(builtCore))('built public entries', () => {
     expect(() => fixture.clientFor({ environment: 'test' as never })).toThrow(/preview-only/);
   });
 
+  it('rejects a test or live producer call before any effect through the built entry', async () => {
+    const { createSyntheticNotificationsFixture } = await import('@jini-ai/rn-app-modules/notifications/testing');
+    const fixture = createSyntheticNotificationsFixture();
+    const base = { eventId: 'event-1', templateId: 'welcome', variables: { name: 'Ada' }, category: 'account' };
+    for (const environment of ['test', 'live'] as const) {
+      // A rejected promise, not a synchronous throw: a JavaScript caller can await/catch it.
+      const refused = await Promise.allSettled([fixture.producer.notify({ ...base, scope: { ...fixture.scope, environment } })]);
+      expect(refused[0]).toMatchObject({ status: 'rejected', reason: { code: 'NOTIFICATION_INPUT_INVALID' } });
+    }
+    expect((await fixture.client.listInbox()).items).toHaveLength(0);
+  });
+
   it('settles a concurrent replay through the built producer', async () => {
     const { createSyntheticNotificationsFixture } = await import('@jini-ai/rn-app-modules/notifications/testing');
     const fixture = createSyntheticNotificationsFixture();

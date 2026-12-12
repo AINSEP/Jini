@@ -87,6 +87,12 @@ export function createSyntheticClock(required: { nowMs?: number } = {}): Synthet
  * This is deliberately NOT a hash. It never stores or returns the identity text, is stable for
  * repeated input, and gives distinct tokens to distinct payloads, which is all a preview or test
  * needs. A host injects its established irreversible digest for durable storage.
+ *
+ * Truthfully, it is not equivalent to a production digest: the identity text is kept in this
+ * process's memory for the lifetime of the instance (in `tokens`, never persisted), and only the
+ * token is written to the event record. Its tokens are sequential and guessable, while a
+ * production digest is fixed-width and cryptographically irreversible, so tokens must never be
+ * treated as production evidence.
  */
 export function createSyntheticEventDigest(): NotificationEventDigest {
   const tokens = new Map<string, string>();

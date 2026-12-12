@@ -34,6 +34,41 @@ describe('notification scope isolation', () => {
     expect(() => createSyntheticNotificationsFixture({ environment: 'live' } as never)).toThrow(/preview-only/);
   });
 
+  it('refuses a test or live producer call before any effect', async () => {
+    const fixture = createSyntheticNotificationsFixture();
+    const request = { eventId: 'event-1', templateId: 'welcome', variables: { name: 'Ada' }, category: 'account' };
+    for (const environment of ['test', 'live'] as const) {
+      // The wrapper's `notify` is async, so the refusal rejects the promise like generic notify.
+      const refused = await failure(fixture.producer.notify({ ...request, scope: { ...fixture.scope, environment } }));
+      expect(refused).toMatchObject({ name: 'NotificationInputError', code: 'NOTIFICATION_INPUT_INVALID' });
+    }
+    // No effect: neither the event id nor an item id was consumed by the refused calls.
+    const accepted = await fixture.producer.notify({ ...request, scope: fixture.scope });
+    expect(accepted.replayed).toBe(false);
+    expect((await fixture.client.listInbox()).items).toHaveLength(1);
+  });
+
+  it('checks and forwards one normalized scope snapshot, not a re-read mutable scope', async () => {
+    const fixture = createSyntheticNotificationsFixture();
+    // A hostile accessor: the first read looks like preview, every later read would be live.
+    let reads = 0;
+    const scope = {
+      appId: 'synthetic-app',
+      memberId: 'synthetic-member',
+      get environment() {
+        reads += 1;
+        return reads === 1 ? 'preview' : 'live';
+      },
+    } as const;
+    const receipt = await fixture.producer.notify({
+      scope, eventId: 'event-1', templateId: 'welcome', variables: { name: 'Ada' }, category: 'account',
+    });
+    expect(reads).toBe(1);
+    // The store received the accepted preview partition: the item is visible to the preview client.
+    expect((await fixture.client.listInbox()).items.map(item => item.itemId)).toEqual([receipt.itemId]);
+    expect(fixture.scope.environment).toBe('preview');
+  });
+
   it('refuses another member or app with the same not-found answer as an absent id', async () => {
     const fixture = createSyntheticNotificationsFixture();
     await fixture.producer.notify({

@@ -56,6 +56,15 @@ function requiredText({ value, field }: { value: unknown; field: string }): stri
   return trimmed;
 }
 
+/**
+ * The digest is opaque: a blank value is refused, but a nonblank value is kept byte for byte.
+ * Trimming it here would turn a padded digest that the producer accepts into a replay conflict.
+ */
+function requiredOpaque({ value, field }: { value: unknown; field: string }): string {
+  if (typeof value !== 'string' || value.trim().length === 0) throw new NotificationInputError({ message: `${field} must be a non-empty string` });
+  return value;
+}
+
 function requiredInstant({ value, field }: { value: unknown; field: string }): string {
   const text = requiredText({ value, field });
   if (Number.isNaN(Date.parse(text))) throw new NotificationInputError({ message: `${field} must be an ISO timestamp` });
@@ -103,7 +112,7 @@ export function createInMemoryNotificationsStore(): NotificationsStore {
     async appendEvent({ scope: rawScope, eventId, digest, item }): Promise<AppendNotificationEventResult> {
       const scope = normalizeNotificationScope({ scope: rawScope });
       const id = requiredText({ value: eventId, field: 'eventId' });
-      const identity = requiredText({ value: digest, field: 'digest' });
+      const identity = requiredOpaque({ value: digest, field: 'digest' });
       if (!item || typeof item !== 'object') throw new NotificationInputError({ message: 'item must be an inbox item' });
       const itemId = requiredText({ value: item.itemId, field: 'item.itemId' });
       if (item.eventId !== id) throw new NotificationInputError({ message: 'item.eventId must match the event id' });
@@ -117,7 +126,9 @@ export function createInMemoryNotificationsStore(): NotificationsStore {
       const state = writeState({ scope });
       // A colliding generator must never replace another event's item.
       if (state.items.has(itemId)) throw new NotificationIdCollisionError({ itemId });
-      const stored = snapshotItem({ item: { ...item, eventId: id, createdAt } });
+      // The row carries the accepted canonical id, never a caller's raw pad: the key, the sequence
+      // and the receipt already use it, so a direct appendEvent stays addressable by markRead.
+      const stored = snapshotItem({ item: { ...item, itemId, eventId: id, createdAt } });
       const event = Object.freeze({ eventId: id, digest: identity, itemId });
       state.items.set(itemId, stored);
       state.sequences.set(itemId, state.nextSequence);

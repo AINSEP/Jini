@@ -67,12 +67,16 @@ function canonicalEventIdentity(required: {
 /**
  * A digest that returns its own input would persist the reversible identity (and every raw
  * variable) in the event row. Refuse it instead of trusting the injected implementation.
+ *
+ * The digest is opaque: only an explicit blank check runs here, and the exact nonblank value is
+ * returned unchanged so replay comparison and store persistence see the same bytes. Trimming it
+ * would let a padded digest satisfy replay here and then conflict in a store that trims.
  */
 function eventDigest(required: {
   digest: NotificationEventDigest; identity: string;
 }): string {
   const value = required.digest.digest({ text: required.identity });
-  if (typeof value !== 'string' || value.length === 0) throw new NotificationInputError({ message: 'digest must return a non-empty string' });
+  if (typeof value !== 'string' || value.trim().length === 0) throw new NotificationInputError({ message: 'digest must return a non-empty string' });
   if (value === required.identity) throw new NotificationInputError({ message: 'digest must not return its input; supply an established irreversible digest' });
   return value;
 }
@@ -128,8 +132,12 @@ export function createNotificationProducer(required: NotificationProducerDepende
       const content = renderContent({ templates: required.templates, templateId, variables, category });
       // One clock sample keeps the item timestamp consistent.
       const createdAt = toIsoDateTime({ epochMs: required.clock.nowMs() });
+      // Canonicalize the generated id once: the row, the sequence key, the event and the receipt all
+      // carry this exact value, so a padded generator cannot create an id the client (which trims on
+      // read) can never address.
+      const itemId = requiredText({ value: required.newId.newId(), field: 'itemId' });
       const item: InboxItem = {
-        itemId: required.newId.newId(), eventId, category, title: content.title, body: content.body, createdAt, readAt: null,
+        itemId, eventId, category, title: content.title, body: content.body, createdAt, readAt: null,
       };
       const appended = await required.store.appendEvent({ scope, eventId, digest, item });
       if (appended.status === 'replayed' && appended.event.digest !== digest) {

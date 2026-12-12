@@ -46,6 +46,21 @@ function standalone(options: {
   return { store, clock, scope, producer, client: createNotificationsClient({ store, scope, clock }) };
 }
 
+/** A producer stack whose generated ids are injected, so a padded id can be exercised directly. */
+function withGeneratedId(id: string, digest?: NotificationEventDigest) {
+  const store = createInMemoryNotificationsStore();
+  const clock = createSyntheticClock();
+  const scope: NotificationScope = { appId: 'app-1', environment: 'preview', memberId: 'member-1' };
+  const producer = createNotificationProducer({
+    store,
+    templates: createSyntheticTemplateSource(),
+    digest: digest ?? createSyntheticEventDigest(),
+    clock,
+    newId: { newId: () => id },
+  });
+  return { store, clock, scope, producer, client: createNotificationsClient({ store, scope, clock }) };
+}
+
 describe('notifications producer and member client', () => {
   it('returns the first result for an exact replay after intervening reads and preference writes', async () => {
     const fixture = createSyntheticNotificationsFixture();
@@ -159,6 +174,84 @@ describe('notifications producer and member client', () => {
     const page = await client.listInbox();
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({ eventId: 'event-a', body: 'Hello Ada, your inbox is ready.' });
+  });
+
+  it('canonicalizes a padded generated id in the row, receipt and mark-read', async () => {
+    const { scope, producer, client, store } = withGeneratedId('  spaced-id  ');
+    const receipt = await producer.notify({ scope, eventId: 'event-1', templateId: 'welcome', variables: { name: 'Ada' }, category: 'account' });
+    expect(receipt.itemId).toBe('spaced-id');
+    // The stored row, the event record and the receipt all carry the accepted id, never the raw pad.
+    expect((await store.readEvent({ scope, eventId: 'event-1' }))?.itemId).toBe('spaced-id');
+    const [item] = (await client.listInbox()).items;
+    expect(item).toMatchObject({ itemId: 'spaced-id' });
+    // The emitted id is addressable: mark-read resolves it rather than returning not-found.
+    const read = await client.markRead({ itemId: receipt.itemId });
+    expect(read).toMatchObject({ itemId: 'spaced-id', changed: true });
+  });
+
+  it('keeps paginated ordering stable for canonicalized ids', async () => {
+    const store = createInMemoryNotificationsStore();
+    const clock = createSyntheticClock();
+    const scope: NotificationScope = { appId: 'app-1', environment: 'preview', memberId: 'member-1' };
+    let next = 0;
+    const padded = ['  b-id  ', ' a-id ', 'c-id  '];
+    const producer = createNotificationProducer({
+      store, templates: createSyntheticTemplateSource(), digest: createSyntheticEventDigest(), clock,
+      newId: { newId: () => padded[next++]! },
+    });
+    for (let index = 0; index < padded.length; index += 1) {
+      await producer.notify({ scope, eventId: `event-${index}`, templateId: 'welcome', variables: { name: `m-${index}` }, category: 'account' });
+    }
+    const client = createNotificationsClient({ store, scope, clock });
+    // Newest insertion first, keyed by the canonical id (string order would put a-id first).
+    const first = await client.listInbox({ limit: 2 });
+    expect(first.items.map(item => item.itemId)).toEqual(['c-id', 'a-id']);
+    const rest = await client.listInbox({ limit: 2, cursor: first.nextCursor });
+    expect(rest.items.map(item => item.itemId)).toEqual(['b-id']);
+    expect(rest.nextCursor).toBeNull();
+  });
+
+  it('preserves an opaque padded digest across replay through the producer and fake store', async () => {
+    const seen: string[] = [];
+    const opaque: NotificationEventDigest = {
+      digest: ({ text }) => { seen.push(text); return `  token:${text.length}  `; },
+    };
+    const { scope, producer, store, client } = withGeneratedId('item-1', opaque);
+    const request = { scope, eventId: 'event-1', templateId: 'welcome', variables: { name: 'Ada' }, category: 'account' };
+    const first = await producer.notify(request);
+    const returned = opaque.digest({ text: seen[0]! });
+    // The exact nonblank bytes are persisted, not a trimmed copy.
+    expect((await store.readEvent({ scope, eventId: 'event-1' }))?.digest).toBe(returned);
+    expect(returned.trim()).not.toBe(returned);
+    const replay = await producer.notify(request);
+    expect(replay).toEqual({ ...first, replayed: true });
+    expect((await client.listInbox()).items).toHaveLength(1);
+  });
+
+  it('refuses a blank digest but keeps a padded one, unlike the identity refusal', async () => {
+    const { scope, producer } = standalone({ digest: { digest: () => '   ' } });
+    const blank = await failure(producer.notify({ scope, eventId: 'event-1', templateId: 'welcome', variables: { name: 'Ada' }, category: 'account' }));
+    expect(blank).toMatchObject({ name: 'NotificationInputError', code: 'NOTIFICATION_INPUT_INVALID' });
+  });
+
+  it('persists the accepted canonical id for a direct appendEvent with a padded id', async () => {
+    const { store, scope, client } = standalone();
+    const appended = await store.appendEvent({
+      scope,
+      eventId: 'event-1',
+      digest: 'opaque-digest',
+      item: {
+        itemId: '  padded-id  ', eventId: 'event-1', category: 'account',
+        title: 'Title', body: 'Body', createdAt: '2026-01-15T12:00:00.000Z', readAt: null,
+      },
+    });
+    // The receipt, the listed row and the stored event agree on the canonical id.
+    expect(appended.event.itemId).toBe('padded-id');
+    expect((await store.readEvent({ scope, eventId: 'event-1' }))?.itemId).toBe('padded-id');
+    const [item] = (await client.listInbox()).items;
+    expect(item).toMatchObject({ itemId: 'padded-id' });
+    // Addressable: mark-read on the accepted id resolves instead of returning not-found.
+    expect(await client.markRead({ itemId: 'padded-id' })).toMatchObject({ itemId: 'padded-id', changed: true });
   });
 });
 
