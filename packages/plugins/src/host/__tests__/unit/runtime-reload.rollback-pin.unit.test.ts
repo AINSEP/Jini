@@ -96,7 +96,7 @@ describe('plugin reload rollback pin', () => {
     const row = await repo.getActivation({ workspaceId: WS as never, pluginId: ID });
     expect(row).toMatchObject({ version: '0.1.0', enabled: false, quarantineReason: 'acme restore failed', quarantineFailureCount: 0 });
     expect(row?.quarantinedAt).toBeDefined();
-    expect(warn).toHaveBeenCalledWith(`[plugin-runtime] Plugin '${ID}' restored-version reload failed. (error ERR-0000-0000-0000-0000)`);
+    expect(warn).toHaveBeenCalledWith(`[plugin-runtime] Plugin '${ID}' restored-version reload failed.`);
     await runtime.dispose({}, {});
     warn.mockRestore();
   });

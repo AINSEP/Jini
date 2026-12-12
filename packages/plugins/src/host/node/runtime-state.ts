@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { formatErrorForLog } from "@jini-ai/core";
 import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
-import { formatIncidentCopy, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { formatIncidentCopy, tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 /**
  * @file The ONE typed state object every phase helper of the plugin runtime core shares (G08 split of
@@ -48,7 +48,7 @@ export function warnPluginRuntimeFailure(
   const recorded = tryRecordFailureReference({ error: failure, step, operation: "plugin.runtime" }, { reporter: state.optional.reporter });
   // Bundled admission happens before a host may have connected its reporter. Give the
   // operator a searchable reference and the redacted reason without dumping a stack.
-  const reference = recorded ?? (includeCause ? mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString("hex") }) : UNAVAILABLE_ERROR_ID);
+  const reference = recorded ?? (includeCause ? mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString("hex") }) : undefined);
   const diagnostic = includeCause ? message + " " + formatErrorForLog({ error: failure }).split("\n", 1)[0] : message;
   const copy = formatIncidentCopy({ message: diagnostic, reference });
   try { state.logger.warn({ message: copy }); } catch { /* Activation and rollback own their outcomes. */ }
