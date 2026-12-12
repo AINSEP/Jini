@@ -47,7 +47,7 @@ import { ToolInputError } from '@jini-ai/core';
  *    so the existing `timeoutMs` on a tool descriptor covers this for free.
  */
 import { randomUUID } from 'node:crypto';
-import type { ToolApprovalDecision, ToolExecutionOptions } from '@jini-ai/core';
+import type { SurfaceEmitter, ToolApprovalDecision, ToolExecutionOptions } from '@jini-ai/core';
 import type { FrontendSessionOwner } from "@jini-ai/core/contracts/site/daemon";
 
 export type { FrontendSessionOwner } from "@jini-ai/core/contracts/site/daemon";
@@ -170,7 +170,7 @@ export interface FrontendSessionRegistry {
    * @throws If no surface is bound to `runId`, if the bound surface does not claim `capabilityId`,
    * if delivery fails, if the surface answers with a refusal, or if `signal` aborts first.
    */
-  invoke(args: { readonly runId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }, optionalArgs?: { readonly toolCallId?: string; readonly signal?: AbortSignal; readonly onApprovalStateChange?: ToolExecutionOptions["onApprovalStateChange"] }
+  invoke(args: { readonly runId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }, optionalArgs?: InvocationOptions
   ): Promise<unknown>;
   /**
    * Settles a pending invocation with the surface's answer.
@@ -204,7 +204,15 @@ export interface CreateFrontendSessionRegistryOptions {
   readonly newBindToken?: () => string;
 }
 
+interface InvocationOptions {
+  readonly recordApproval?: SurfaceEmitter['recordApproval'];
+  readonly toolCallId?: string;
+  readonly signal?: AbortSignal;
+  readonly onApprovalStateChange?: ToolExecutionOptions['onApprovalStateChange'];
+}
+
 interface PendingInvocation {
+  readonly recordApproval?: SurfaceEmitter['recordApproval'];
   readonly toolCallId?: string;
   readonly runId: string;
   /** Set only for opted-in delivery: the exact binding that delivered it, which alone may claim it. */
@@ -411,7 +419,7 @@ function createFrontendInvoker(state: ReturnType<typeof createFrontendRegistrySt
   // every other failure here. Throwing synchronously out of a Promise-returning function would
   // make `invoke(...).catch(...)` an uncaught exception for exactly the fail-closed cases this
   // registry exists to report.
-  async function invoke({ runId, capabilityId, input }: { readonly runId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }, { signal, toolCallId, onApprovalStateChange }: { readonly toolCallId?: string; readonly signal?: AbortSignal; readonly onApprovalStateChange?: ToolExecutionOptions["onApprovalStateChange"] } = {}
+  async function invoke({ runId, capabilityId, input }: { readonly runId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }, { signal, toolCallId, recordApproval, onApprovalStateChange }: InvocationOptions = {}
   ): Promise<unknown> {
     const binding = resolveTarget(runId, capabilityId, runBindings);
     const target = binding.session;
@@ -433,7 +441,7 @@ function createFrontendInvoker(state: ReturnType<typeof createFrontendRegistrySt
         return;
       }
       signal?.addEventListener('abort', onAbort, { once: true });
-      target.pending.set(invocationId, { runId, resolve, reject, dispose, ...(toolCallId ? { toolCallId } : {}), ...(onApprovalStateChange ? { onApprovalStateChange } : {}),
+      target.pending.set(invocationId, { runId, resolve, reject, dispose, recordApproval, ...(toolCallId ? { toolCallId } : {}), ...(onApprovalStateChange ? { onApprovalStateChange } : {}),
         ...(binding.deliverInvocation ? { binding } : {}) });
 
       try {
@@ -451,6 +459,19 @@ function createFrontendInvoker(state: ReturnType<typeof createFrontendRegistrySt
   return invoke;
 }
 
+/** The modal's invocation ID is the only card ID on the page transport. Duplicated
+ * progress frames must not record a second decision or restart an answered gate. */
+function recordModalProgress({ entry, invocationId, pending, decision }: {
+  entry: PendingInvocation; invocationId: string; pending: boolean; decision: ToolApprovalDecision | undefined;
+}) {
+  const record = entry.recordApproval;
+  if (!record || entry.approvalRecorded) return;
+  if (pending && !entry.approvalPending) void record({ policy: 'ask' });
+  if (decision === 'approved' || decision === 'declined') {
+    void record({ actor: 'user', decision: decision === 'approved' ? 'approve' : 'deny', cardId: invocationId });
+  }
+}
+
 function createFrontendSessionAccess(state: ReturnType<typeof createFrontendRegistryState>) {
   const { sessions, runBindings, bindTokens } = state;
   function progress({ sessionId, invocationId, pending, decision }: { sessionId: string; invocationId: string; pending: boolean; decision?: ToolApprovalDecision }): boolean {
@@ -458,6 +479,7 @@ function createFrontendSessionAccess(state: ReturnType<typeof createFrontendRegi
     if (!entry) return false;
     // Only the first outcome following a real wait is recorded; replayed frames are observation-free.
     const settledDecision = entry.approvalPending && !pending ? decision : undefined;
+    recordModalProgress({ entry, invocationId, pending, decision: settledDecision });
     if (settledDecision) entry.approvalRecorded = true;
     entry.approvalPending = pending && !entry.approvalRecorded;
     entry.onApprovalStateChange?.({ pending, ...(settledDecision ? { decision: settledDecision } : {}) });

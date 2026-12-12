@@ -551,3 +551,21 @@ it.each([
   expect(await pending).toMatchObject({ message: expect.stringContaining(check) });
   expect(trackOperation).toHaveBeenCalledWith(expect.objectContaining({ attributes: expect.objectContaining({ 'request.id': 'inv-1', 'tool.call_id': 'call-1' }) }));
 });
+
+it('refuses conflicting response ids without delivering the output to a different pending call', async () => {
+  const ids = ['first', 'second'];
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => ids.shift()! });
+  registry.attach({ descriptor: { sessionId: 's', capabilities: ['page.read'] }, deliver() {} });
+  registry.bindRun({ runId: 'r', sessionId: 's' });
+  const invoke = () => registry.invoke({ runId: 'r', capabilityId: 'page.read', input: {} }).catch(error => error);
+  const first = invoke();
+  const second = invoke();
+  const response = await setup({ registry }).fetch(new Request('http://local/api/frontend-sessions/s/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-invocation-id': 'first' },
+    body: JSON.stringify({ invocationId: 'second', ok: true, output: 'wrong' }),
+  }));
+  expect(response.status).toBe(400);
+  expect(await first).toMatchObject({ message: expect.stringContaining('FRONTEND_INVOCATION_MISMATCH') });
+  expect(registry.settle({ sessionId: 's', invocationId: 'second', outcome: { ok: true, output: 'right' } })).toBe(true);
+  expect(await second).toBe('right');
+});

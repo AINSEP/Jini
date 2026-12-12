@@ -118,7 +118,7 @@ export type StreamSubscribeResult = { readonly kind: 'ok'; readonly unsubscribe:
 
 export interface RunLifecycle {
   /** Rebuilds the in-memory run index from durable EventLog records. Hosts must await this once during boot before accepting run requests. */
-  rehydrate(_args: Record<string, never>): Promise<void>;
+  rehydrate(_args: Record<string, never>, options?: { onInterrupted?: (run: RunStatus) => Promise<void> }): Promise<void>;
   start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs?: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs">): Promise<StartRunResult>;
   get(args: { readonly runId: string }): Promise<RunStatus | undefined>;
   list(args: Record<string, never>, optionalArgs?: { readonly contextRef?: string }): Promise<readonly RunStatus[]>;

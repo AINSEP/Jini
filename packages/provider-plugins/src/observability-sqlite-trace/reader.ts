@@ -18,7 +18,8 @@ const EVENTS = {
 
 type EventKind = keyof typeof EVENTS;
 const EVENT_KINDS = Object.keys(EVENTS) as EventKind[];
-const TRACE_TABLES = ['runs', ...Object.values(EVENTS).map(event => event.table)];
+// Activity always belongs to a run. Legacy read-only v1 files predate this additive table.
+const TRACE_TABLES = ['runs', ...EVENT_KINDS.filter(kind => kind !== 'run_activity').map(kind => EVENTS[kind].table)];
 
 export type TraceTimelineEvent = SqliteTraceRow & { readonly kind: EventKind };
 
@@ -115,7 +116,9 @@ async function readChain({ db, match, matches }: { db: TraceQuery; match: Sqlite
   const params = [...tags, JSON.stringify(traces)];
   const run = await db.query({ sql: `SELECT * FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
   const events: TraceTimelineEvent[] = [];
+  const activity = await db.query({ sql: "SELECT name FROM sqlite_master WHERE type='table' AND name='run_activity'" });
   for (const kind of EVENT_KINDS) {
+    if (kind === 'run_activity' && !activity.length) continue;
     const rows = await db.query({ sql: `SELECT * FROM ${EVENTS[kind].table} ${where}`, params });
     for (const row of rows) events.push(asEvent(row, kind));
   }

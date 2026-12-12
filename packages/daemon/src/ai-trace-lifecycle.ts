@@ -83,6 +83,20 @@ function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; record
   if (event.kind === 'error') recorder?.observe({ type: 'error', message: event.payload.message, code: event.payload.error?.code });
 }
 
+// The previous process already wrote the start and individual calls. Replay only to
+// rebuild totals, forwarding just the terminal record with its durable timestamp.
+async function finishInterruptedTrace({ lifecycle, sink, runId, at, recorderOptions }: {
+  lifecycle: RunLifecycle; sink: AiTraceSink; runId: string; at: number; recorderOptions: AiTraceRecorderOptions;
+}) {
+  const recorder = createAiTraceRecorder({ runId, agentId: 'unknown', sink: {
+    record(event) { if (event.kind === 'run_finished') sink.record(event); },
+  } }, { ...recorderOptions, now: () => at });
+  const replay = await lifecycle.stream({ runId, onEvent: event => recordTraceEvent({ event, recorder }) });
+  if (replay.kind !== 'ok') throw new Error(`Interrupted AI trace replay refused: ${replay.kind}`);
+  replay.unsubscribe();
+  recorder.finish({ outcome: 'failed' });
+}
+
 /**
  * Records the lifecycle's committed stream, including internal terminal transitions.
  * @param required - Existing lifecycle owner and vendor-neutral sink.
@@ -138,6 +152,13 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
 
   return {
     ...lifecycle,
+    rehydrate: (args, optional = {}) => lifecycle.rehydrate(args, {
+      onInterrupted: async run => {
+        await finishInterruptedTrace({ lifecycle, sink, runId: run.id, at: run.endedAt!, recorderOptions })
+          .catch(error => safely({ action: () => { throw error; } }));
+        await optional.onInterrupted?.(run);
+      },
+    }),
     async start(required, optional = {}) {
       const result = await lifecycle.start(required, optional);
       // dispose() may run while the underlying start is pending; opening afterwards would leave a

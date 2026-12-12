@@ -7578,7 +7578,7 @@ it.each([
 it.each([['close', 1, null, 'exit code 1'], ['exit', null, 'SIGTERM', 'signal SIGTERM']] as const)(
   'settles interrupted Codex on %s exactly once with a safe cause', async (event, code, signal, reason) => {
     const record = vi.fn<ErrorReporter['record']>(() => ({ errorId: 'ERR-AAAA-BBBB-CCCC-0001' }));
-    const { lifecycle, executor, child } = createHarness({ reporter: { record } });
+    const { lifecycle, executor, child } = createHarness({ reporter: { record }, def: createFakeDef({ name: 'Codex CLI' }) });
     const { run } = await lifecycle.start({ contextRef: 'interrupted' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'go', cwd: '/work' });
     child.stderr.emit('data', 'Reading prompt from stdin...\nlast line api_key=SECRETSECRETSECRETSECRET\n');

@@ -1,3 +1,4 @@
+import { afterSettled } from '@jini-ai/core/errors/idioms';
 import { frontendCallIds } from './frontend-call-ids.js';
 /**
  * @module frontend-capability-tools
@@ -226,6 +227,17 @@ function pageBatchRegistration({ capabilities, policy, maxOutputBytes }: {
   };
 }
 
+function modalAudit(options: ToolExecutionOptions | undefined, run: object) {
+  const toolCallId = frontendCallIds.get(run);
+  const record = options?.emitSurface?.recordApproval;
+  let tail = Promise.resolve();
+  const recordApproval = record && ((entry: Parameters<typeof record>[0]) => {
+    tail = afterSettled({ promise: tail.then(() => record(entry)) });
+    return tail;
+  });
+  return { fields: { ...(toolCallId ? { toolCallId } : {}), ...(recordApproval ? { recordApproval } : {}) }, drain: () => tail };
+}
+
 /**
  * Builds one `ToolRegistration` per capability, each routing through `registry.invoke` on the
  * calling run's bound surface. Adds one server-side batch coordinator when page tools are present.
@@ -274,10 +286,14 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
       if (session && !session.capabilities.includes('page.approval')) {
         throw new Error('Attached frontend has no page approval dialog; reload the page.');
       }
-      return registry.invoke(
+      // Progress is synchronous. Serialize its durable receipts and drain them before
+      // returning the result so a fast modal cannot finish the run ahead of its audit.
+      const audit = modalAudit(options, ctx.run);
+      const result = registry.invoke(
         { runId: ctx.run.id, capabilityId: capability.id, input: toCapabilityInput(capability.id, ctx.input) },
-        { signal: ctx.signal, toolCallId: frontendCallIds.get(ctx.run) ?? ctx.executionId, ...(options?.onApprovalStateChange ? { onApprovalStateChange: options.onApprovalStateChange } : {}) },
+        { signal: ctx.signal, ...audit.fields, ...(options?.onApprovalStateChange ? { onApprovalStateChange: options.onApprovalStateChange } : {}) },
       );
+      return result.finally(audit.drain);
     },
   }));
   const batchCapabilities = capabilities.filter(({ id }) => id.startsWith('page.') && id !== PAGE_BATCH_ID && id !== 'page.approval');

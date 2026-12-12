@@ -141,6 +141,11 @@ export function createApprovalHandler<TPrepared, TDescription>(
     plan.kind !== 'access' && plan.rememberKey !== undefined && remembered ? { store: remembered, key: plan.rememberKey } : undefined;
 
   /** Ask the host transport; record the choice and any reusable grant only on an explicit yes. */
+  const recordAnswer = async (answer: ApprovalAnswer, options: ToolExecutionOptions) => {
+    const audit = options.emitSurface?.recordApproval;
+    if (!audit || (!answer.confirmed && answer.reason !== 'declined')) return;
+    await audit({ actor: 'user', decision: answer.confirmed ? answer.choice ?? 'approve' : 'deny' });
+  };
   const askFresh = async (
     { prepared, plan }: { prepared: Prepared; plan: ApprovalPlan<TDescription> }, options: ToolExecutionOptions = {},
   ): Promise<HumanConfirmationAnswer> => {
@@ -149,9 +154,7 @@ export function createApprovalHandler<TPrepared, TDescription>(
     if (audit) await audit({ policy: 'ask' });
     const answer = await resolveApproval({ signal: ctx.signal, askHuman: () => steps.askHuman({ ctx, description: plan.description }, options) }, options);
     if (ctx.signal.aborted) return abandoned(prepared);
-    if (audit && (answer.confirmed || answer.reason === 'declined')) {
-      await audit({ actor: 'user', decision: answer.confirmed ? answer.choice ?? 'approve' : 'deny' });
-    }
+    if (audit) await recordAnswer(answer, options);
     if (answer.confirmed !== true) return { confirmed: false, result: steps.notConfirmed({ reason: answer.reason, prepared: prepared.value }) };
     prepared.choice = answer.choice;
     const slot = grantSlot(plan);

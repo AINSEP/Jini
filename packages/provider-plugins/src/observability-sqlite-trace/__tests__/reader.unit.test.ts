@@ -160,3 +160,13 @@ it('shows successful runs with errors and the wrapper link beside the single inn
   expect(timeline.run[0]).toMatchObject({ outcome: 'succeeded', outcome_label: 'Finished with 1 tool error.' });
   expect(timeline.events).toContainEqual(expect.objectContaining({ kind: 'run_activity', wrapper_id: 'outer', tool_call_id: 'call-1' }));
 });
+
+it('reads a pre-activity v1 trace on a read-only connection', async () => {
+  using memory = openTestTraceDatabase();
+  const { db } = memory;
+  await migrate({ db });
+  await db.exec({ sql: traceFixture });
+  await db.exec({ sql: 'DROP TABLE run_activity' });
+  await db.exec({ sql: 'PRAGMA query_only = ON' });
+  expect(eventKeys(await readTraceTimeline({ db, by: { traceId: 'trace-1' } }))).toEqual(expectedEvents);
+});

@@ -220,13 +220,15 @@ function observeProcessEnd({ child, finish }: { child: ChildProcess; finish: (co
 }
 
 /** Report a failed process without a parser error. Never copy stderr into the public event. */
-async function reportInterruptedProcess({ ctx, code, signal, output }: {
+async function reportInterruptedProcess({ ctx, code, signal, output, status, bridge }: {
+  status: string; bridge: ChildBridgeState;
   ctx: WireChildLifecycleContext; code: number | null; signal: NodeJS.Signals | null; output: ReturnType<typeof observeRunOutput>;
 }) {
+  if (status !== 'failed' || bridge.bridgeUnavailable || code === 0) return;
   const diagnostic = output.interruptedDiagnostic();
   if (diagnostic === undefined) return;
   const cause = signal ? `signal ${signal}` : `exit code ${code ?? 'unknown'}`;
-  const agent = ctx.def.eventParser === 'codex' ? 'Codex' : ctx.def.name;
+  const agent = ctx.def.name.replace(/ CLI$/, '');
   const reason = `The ${agent} run stopped before finishing (${cause}).`;
   const { runId } = ctx;
   const receipt = await orFallback({ step: 'Report interrupted process', fallback: undefined,
@@ -329,7 +331,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
   const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
-  if (status === 'failed' && !bridge.bridgeUnavailable) await reportInterruptedProcess({ ctx, code, signal, output });
+  await reportInterruptedProcess({ ctx, code, signal, output, status, bridge });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(signals.capturedSessionId !== undefined ? { sessionRef: signals.capturedSessionId } : {}) });

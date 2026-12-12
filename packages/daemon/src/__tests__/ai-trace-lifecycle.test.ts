@@ -60,3 +60,21 @@ describe('withAiTracing(RunLifecycle)', () => {
     expect(JSON.stringify(sink.events)).not.toMatch(/SECRET/);
   });
 });
+
+it('finishes the previous process trace once when rehydration commits an abandoned run', async () => {
+  const eventLog = createInMemoryEventLog({});
+  const sink = createRecordingAiTraceSink();
+  const first = withAiTracing({ lifecycle: createRunLifecycle({ eventLog }), sink });
+  const { run } = await first.start({ contextRef: 'unfinished' }, { agentId: 'codex' });
+  await first.emit({ runId: run.id, input: { event: 'agent', data: { type: 'tool_use', id: 'call', name: 'page.read', input: {} } } });
+  await first.emit({ runId: run.id, input: { event: 'agent', data: { type: 'tool_result', toolUseId: 'call', content: 'refused', isError: true } } });
+  first.dispose();
+  const next = withAiTracing({ lifecycle: createRunLifecycle({ eventLog }, { onInternalError: () => {} }), sink });
+  await next.rehydrate({});
+  await next.rehydrate({});
+  expect(sink.events.filter(e => e.kind === 'run_started')).toHaveLength(1);
+  expect(sink.events.filter(e => e.kind === 'run_finished')).toEqual([expect.objectContaining({
+    traceId: run.id, outcome: 'failed', at: (await next.get({ runId: run.id }))!.endedAt,
+    totals: expect.objectContaining({ toolErrors: 1 }),
+  })]);
+});

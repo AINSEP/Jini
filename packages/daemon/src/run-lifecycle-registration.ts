@@ -171,7 +171,7 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
 
 export function createRunRehydrateMethod({ eventLog, rehydrateOne, reportInternalError, getLifecycle }: { reportInternalError: NonNullable<CreateRunLifecycleInput["onInternalError"]>; eventLog: EventLog; rehydrateOne: ReturnType<typeof createRunRecordRehydrator>; getLifecycle: () => RunLifecycle }): RunLifecycle["rehydrate"] {
   let hydration: Promise<void> | null = null;
-  return async function rehydrate(_args: Record<string, never>): Promise<void> {
+  return async function rehydrate(_args: Record<string, never>, { onInterrupted } = {}): Promise<void> {
     if (hydration) return hydration;
     hydration = (async () => {
       const rehydratedNonTerminalRunIds: string[] = [];
@@ -187,7 +187,8 @@ export function createRunRehydrateMethod({ eventLog, rehydrateOne, reportInterna
         const message = 'The daemon restarted before the run finished. Try again.';
         reportInternalError({ source: 'run-interrupted', runId, error: new Error(message) });
         await getLifecycle().emit({ runId, input: { event: 'error', data: { message } } });
-        await getLifecycle().finish({ runId, status: 'failed', code: null, signal: null, resumable: true });
+        const terminal = await getLifecycle().finish({ runId, status: 'failed', code: null, signal: null, resumable: true });
+        await onInterrupted?.(terminal);
       }
     })();
     return hydration;

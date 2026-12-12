@@ -218,3 +218,31 @@ it.each(['approve', 'deny', 'once', 'policy'])('commits and traces the effective
   expect(sink.events).toContainEqual(expect.objectContaining({ kind: 'run_activity', at: expect.any(Number), label: 'confirmation_decision', ...decision }));
   lifecycle.dispose();
 });
+
+import { createFrontendSessionRegistry } from '../frontend-session-registry.js';
+import { createFrontendCapabilityRegistrations } from '../frontend-capability-tools.js';
+
+it('records a browser modal decision against the invocation and delegated tool ids', async () => {
+  const eventLog = createInMemoryEventLog({});
+  const lifecycle = createRunLifecycle({ eventLog });
+  const { run } = await lifecycle.start({ contextRef: 'browser' });
+  const sessions = createFrontendSessionRegistry({}, { newInvocationId: () => 'modal' });
+  const registry = createToolRegistry({});
+  const [tool] = createFrontendCapabilityRegistrations({ registry: sessions,
+    capabilities: [{ id: 'page.write', description: 'Update page', requiresFrontendApproval: true }] }, { policy: { authorize: () => 'allow' } });
+  registry.register(tool!);
+  sessions.attach({ descriptor: { sessionId: 's', capabilities: ['page.write', 'page.approval'] }, deliver({ invocationId }) {
+    sessions.progress({ sessionId: 's', invocationId, pending: true });
+    sessions.progress({ sessionId: 's', invocationId, pending: false, decision: 'declined' });
+    sessions.settle({ sessionId: 's', invocationId, outcome: { ok: true, output: { executed: false } } });
+  } });
+  sessions.bindRun({ runId: run.id, sessionId: 's' });
+  const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });
+  await bridge.execute({ runId: run.id, toolId: 'page.write', toolUseId: 'page-call', principal: { id: 'person' }, input: {} });
+  const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+  if (replay.kind !== 'ok') throw new Error('missing log');
+  expect(replay.entries.map(e => e.data)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ label: 'approval_policy', policy: 'ask', toolUseId: 'page-call' }),
+    expect.objectContaining({ label: 'confirmation_decision', actor: 'user', decision: 'deny', cardId: 'modal', toolUseId: 'page-call' }),
+  ]));
+});

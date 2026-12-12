@@ -40,9 +40,15 @@ function parseInvocation() {
   return { path, by, json: values.json ?? false };
 }
 
+function turnDetails(event: TraceTimelineEvent) {
+  return { name: event.model ?? 'model', mark: event.error_message != null || event.error_code != null ? '[ERROR]' : '' };
+}
+
 function eventDetails(event: TraceTimelineEvent) {
   switch (event.kind) {
-    case 'turn': return { name: event.model ?? 'model', mark: event.error_message != null || event.error_code != null ? '[ERROR]' : '' };
+    case 'run_activity': return { name: event.label,
+      mark: [event.tool_call_id, event.wrapper_id, event.card_id, event.policy, event.actor, event.decision, event.attachment_count].filter(value => value != null).join(' ') };
+    case 'turn': return turnDetails(event);
     case 'tool_call': return { name: event.name, mark: event.is_error === 1 ? '[ERROR]' : '' };
     case 'span': return { name: event.name, mark: event.failed === 1 ? '[ERROR]' : '' };
     case 'error': return { name: event.operation, mark: `[ERROR ${String(event.error_id)}] ${String(event.message)}` };
@@ -60,7 +66,7 @@ function formatDuration(start: unknown, end: unknown): string {
 }
 
 function formatEvent(event: TraceTimelineEvent): string {
-  const start = event.kind === 'error' ? event.occurred_at : event.started_at;
+  const start = event.kind === 'error' || event.kind === 'run_activity' ? event.occurred_at : event.started_at;
   const { name, mark } = eventDetails(event);
   const duration = formatDuration(start, event.ended_at);
   const line = `${formatTime(start)} ${event.kind} ${String(name)} ${duration} ${mark}`;
@@ -100,6 +106,9 @@ async function main(): Promise<void> {
     return;
   }
   for (const event of timeline.events) printLine({ text: formatEvent(event) });
+  for (const run of timeline.run) {
+    if (typeof run.outcome_label === 'string') printLine({ text: run.outcome_label });
+  }
   if (timeline.notice !== undefined) printLine({ text: timeline.notice });
 }
 

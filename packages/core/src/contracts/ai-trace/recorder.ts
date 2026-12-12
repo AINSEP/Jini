@@ -231,17 +231,22 @@ function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result:
   record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt });
 }
 
+function activityIdentifiers(c: RecorderCtx, event: AgentEvent): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const key of ['toolUseId', 'cardId', 'decision', 'policy']) {
+    const value = str(event[key]);
+    if (value) fields[key] = captureText({ text: value }, { ...c.captureOptions, mode: 'full', maxChars: 256 })?.text ?? '';
+  }
+  return fields;
+}
+
 // Project only the committed vocabulary, never a whole status, card or submission.
 function recordActivity(c: RecorderCtx, event: AgentEvent): void {
   const { label, actor, count } = event;
   if (label !== 'approval_policy' && label !== 'confirmation_decision' && label !== 'attachment_accepted') return;
   const eventId = str(event.eventId);
   if (!eventId) return;
-  const fields: Record<string, string> = {};
-  for (const key of ['toolUseId', 'cardId', 'decision', 'policy']) {
-    const value = str(event[key]);
-    if (value) fields[key] = captureText({ text: value }, { ...c.captureOptions, mode: 'full', maxChars: 256 })?.text ?? '';
-  }
+  const fields = activityIdentifiers(c, event);
   record(c, { kind: 'run_activity', label, traceId: c.traceId, eventId, at: num(event.at) ?? c.now(), ...fields,
     ...(actor === 'user' || actor === 'policy' ? { actor } : {}), ...(typeof count === 'number' ? { count } : {}) });
 }
@@ -283,7 +288,8 @@ function wrapperTarget(event: AgentEvent): string | undefined {
   if (/^(?:mcp__.+__)?execute_(?:readonly_)?delegated_tool$/.test(name)) {
     return str((event.input as { toolId?: unknown } | null)?.toolId) ?? undefined;
   }
-  return /^mcp__.+?__(.+)$/.exec(name)?.[1];
+  const separator = name.startsWith('mcp__') ? name.indexOf('__', 6) : -1;
+  return separator < 0 ? undefined : name.slice(separator + 2);
 }
 
 function linkWrapper(c: RecorderCtx, tool: PendingTool, event: AgentEvent): boolean {
@@ -315,15 +321,29 @@ function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   c.pending.set(id, tools);
 }
 
+function orphanResult(c: RecorderCtx, id: string): PendingTool | undefined {
+  const turnId = ensureTurn(c).id;
+  // A replay can follow either an emitted call or a folded wrapper. The same ID
+  // in a later turn still identifies a fresh attempt.
+  const scopedId = `${turnId}:tool:${id}`;
+  if (c.seenTools.has(scopedId)) return undefined;
+  c.seenTools.add(scopedId);
+  return { id: scopedId, name: 'unknown', input: null, startedAt: c.now(), turnId };
+}
+
+function rememberCompletedTool(c: RecorderCtx, tool: PendingTool, id: string, failed: boolean): void {
+  if (tool.sequence && tool.turnId === c.turn?.id) {
+    c.completedTools.push({ id, sequence: tool.sequence, name: tool.name, failed, bridge: Boolean(tool.bridge) });
+  }
+}
+
 function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   const id = str(event.toolUseId) ?? 'unknown';
   const tools = c.pending.get(id);
-  const tool: PendingTool = tools?.shift() ?? { id: `${ensureTurn(c).id}:tool:${id}`, name: 'unknown', input: null, startedAt: c.now(), turnId: ensureTurn(c).id };
+  const tool = tools?.shift() ?? orphanResult(c, id);
   if (!tools?.length) c.pending.delete(id);
-  if (linkWrapper(c, tool, event)) return;
-  if (tool.sequence && tool.turnId === c.turn?.id) {
-    c.completedTools.push({ id, sequence: tool.sequence, name: tool.name, failed: event.isError === true, bridge: Boolean(tool.bridge) });
-  }
+  if (!tool || linkWrapper(c, tool, event)) return;
+  rememberCompletedTool(c, tool, id, event.isError === true);
   emitTool(c, { tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage } });
 }
 

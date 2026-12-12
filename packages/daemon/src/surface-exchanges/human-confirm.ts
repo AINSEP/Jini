@@ -21,6 +21,17 @@ export const HUMAN_CONFIRM_CHOICE_PARAM = "choice";
  */
 export type HumanConfirmOutcome = { confirmed: true; choice?: string } | Extract<ConfirmationOutcome, { confirmed: false }>;
 
+async function recordCardAnswer({ answer, alternatives, emitSurface, cardId, outcome }: {
+  answer: Awaited<ReturnType<typeof askOnce>>; alternatives: readonly HumanConfirmAlternative[];
+  emitSurface: SurfaceEmitter; cardId: string; outcome: ConfirmationOutcome;
+}) {
+  // Only an offered choice may enter the audit. Never persist arbitrary submitted parameters.
+  if (answer.status !== 'received' || !emitSurface.recordApproval) return;
+  const selected = answer.params[HUMAN_CONFIRM_CHOICE_PARAM];
+  const accepted = alternatives.find(option => option.choice === selected);
+  await emitSurface.recordApproval({ cardId, actor: 'user', decision: outcome.confirmed ? accepted?.choice ?? 'approve' : 'deny' });
+}
+
 /**
  * Shows the confirmation dialog and waits for the human's answer.
  *
@@ -52,12 +63,7 @@ export async function requireHumanConfirm(
   try {
     const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource } } });
     const outcome = classifyConfirmationAnswer({ answer });
-    // Only an offered choice may enter the audit. Never persist arbitrary submitted parameters.
-    if (answer.status === 'received' && emitSurface.recordApproval) {
-      const selected = answer.params[HUMAN_CONFIRM_CHOICE_PARAM];
-      const accepted = alternatives.find(option => option.choice === selected);
-      await emitSurface.recordApproval({ cardId: exchange.id, actor: 'user', decision: outcome.confirmed ? accepted?.choice ?? 'approve' : 'deny' });
-    }
+    await recordCardAnswer({ answer, alternatives, emitSurface, cardId: exchange.id, outcome });
     if (!outcome.confirmed || answer.status !== "received") return outcome;
     await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
     // A revoke while the human reads the card takes effect before the domain effect resumes.

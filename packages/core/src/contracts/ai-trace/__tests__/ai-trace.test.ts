@@ -234,3 +234,18 @@ it.each(['mcp__jini__execute_delegated_tool', 'mcp__jini__page.navigate'])('coun
   expect(sink.events).toContainEqual(expect.objectContaining({ kind: 'model_turn', toolCallCount: 2 }));
   expect(sink.events.at(-1)).toMatchObject({ outcome: 'succeeded', totals: { toolCalls: 2, toolErrors: 2 } });
 });
+
+it('counts a replayed result once while preserving distinct failed attempts', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'retry', agentId: 'codex' });
+  recorder.start({});
+  for (const id of ['first', 'retry']) {
+    recorder.observe({ type: 'tool_use', id, name: 'page.navigate', input: {} });
+    const result = { type: 'tool_result', toolUseId: id, isError: true, content: 'refused' };
+    recorder.observe(result);
+    recorder.observe(result);
+  }
+  recorder.finish({ outcome: 'succeeded' });
+  expect(sink.events.filter(event => event.kind === 'tool_call')).toHaveLength(2);
+  expect(sink.events.at(-1)).toMatchObject({ totals: { toolCalls: 2, toolErrors: 2 } });
+});

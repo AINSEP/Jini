@@ -34,7 +34,7 @@ import { randomUUID } from 'node:crypto';
 import type { ToolApprovalDecision } from '@jini-ai/core';
 import type { FrontendSessionHandle, FrontendSessionRegistry, FrontendSessionOwner } from '../frontend-session-registry.js';
 import { FrontendSessionCapacityError } from '../frontend-session-registry.js';
-import { readJsonBody, defineJsonRoute, jsonResponse, createSseStream, sameOriginRefusal, validationError, err, ok, type Result, type RouteInputContext, type ServerMiddleware, type SseEvent } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, readJsonBody, defineJsonRoute, jsonResponse, createSseStream, sameOriginRefusal, validationError, err, ok, type Result, type RouteInputContext, type ServerMiddleware, type SseEvent } from '@jini-ai/core/contracts/server';
 import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -419,6 +419,16 @@ function sessionOwnerGate({ deps, host, resolveOwner }: { readonly deps: Fronten
   };
 }
 
+const MISMATCH = 'FRONTEND_INVOCATION_MISMATCH: the response invocationId does not match the request header.';
+
+function conflictingIds(request: Request, value: unknown): boolean {
+  const header = request.headers.get('x-frontend-invocation-id');
+  const body = { value };
+  if (!header || !isNonArrayRecord(body)) return false;
+  const id = body.value.invocationId;
+  return boundedId(id) && id !== header;
+}
+
 /** A refused answer may fail only the exact session and unguessable invocation it names.
  * Never guess from the remaining pending calls, even when there is only one. */
 async function rejectFrontendAnswer({ request, sessionId, status, deps, host }: {
@@ -429,7 +439,7 @@ async function rejectFrontendAnswer({ request, sessionId, status, deps, host }: 
   const invocationId = request.headers.get('x-frontend-invocation-id') ?? (isNonArrayRecord(record) ? record.value['invocationId'] : undefined);
   if (!boundedId(invocationId)) return;
   const parsed = body.ok ? parseFrontendSessionResponse({ params: { sessionId }, query: {}, body: record.value }) : body;
-  const reason = responseFailureReason({ status, owner: Boolean(deps.resolveOwner), parsed });
+  const reason = status === 400 && conflictingIds(request, record.value) ? MISMATCH : responseFailureReason({ status, owner: Boolean(deps.resolveOwner), parsed });
   deps.registry.settle({ sessionId, invocationId, outcome: {
     ok: false, message: reason,
     onRefusal: toolCallId => {
@@ -452,7 +462,11 @@ function responseFailureReason({ status, owner, parsed }: {
 
 /** `POST <prefix>/:sessionId/responses`, behind the owner gate when the host has an owner hook, else behind the same-origin check. */
 function frontendResponseRoute({ deps, host, prefix }: { readonly deps: FrontendSessionsHttpDeps; readonly host: DaemonRouteHost; readonly prefix: string }): DaemonRoute {
-  const route = gatedJsonRoute({ spec: { ...frontendSessionResponseRoute, path: `${prefix}/:sessionId/responses`, requireSameOrigin: !deps.resolveOwner }, deps, host });
+  const route = gatedJsonRoute({ spec: { ...frontendSessionResponseRoute,
+    ports: { authenticate: ({ request, raw }) => {
+      if (conflictingIds(request, raw.body)) throw new ClientFacingError({ apiError: validationError({ message: MISMATCH }) });
+      return undefined;
+    } }, path: `${prefix}/:sessionId/responses`, requireSameOrigin: !deps.resolveOwner }, deps, host });
   const guarded = deps.resolveOwner
     ? gated({ route, gates: [{ name: 'frontend-session-owner', middleware: sessionOwnerGate({ deps, host, resolveOwner: deps.resolveOwner }) }] })
     : route;
