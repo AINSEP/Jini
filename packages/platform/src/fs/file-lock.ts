@@ -196,7 +196,8 @@ type LinkOutcome = "linked" | "busy" | "unsupported";
 /** Classifies a failed link: contention loses the race; a filesystem without hard links
  * (FAT, some network shares) is not contention and falls back to an in-place exclusive create. */
 function linkFailure(error: unknown): LinkOutcome {
-  if (isContended(error)) return "busy";
+  // A concurrent sweep can remove our source before publication. Retry with a fresh file.
+  if (isAbsentOrContended(error)) return "busy";
   if (LINK_UNSUPPORTED.has(errorCodeOf({ error }) ?? "")) return "unsupported";
   throw error;
 }
@@ -207,9 +208,12 @@ function orphanCandidatePid({ name, lockPath }: { name: string; lockPath: string
   const pid = Number(/^(\d+)\./.exec(name.slice(prefix.length))?.[1]);
   return validPid(pid) ? pid : undefined;
 }
-/** A temp holder is an orphan once its writer is dead or it has outlived the stale threshold. */
-function holderOrphaned({ pid, mtimeMs }: { pid: number; mtimeMs: number }, s: Settings): boolean {
-  return !s.processPort.isAlive({ pid }) || s.clock.nowMs() - mtimeMs > s.staleMs;
+/** Previously: A temp holder is an orphan once its writer is dead or it has outlived the stale threshold.
+ * A filename has no host or boot identity, so a local PID probe cannot establish death.
+ * Publication normally takes milliseconds. Allow a full minute regardless of lock staleMs. */
+const HOLDER_ORPHAN_AGE_MS = 60_000;
+function holderOrphaned(mtimeMs: number, s: Settings): boolean {
+  return s.clock.nowMs() - mtimeMs >= HOLDER_ORPHAN_AGE_MS;
 }
 /** Private holder file beside the lock, so the final link stays on one filesystem. */
 function holderFilePath({ lockPath, s }: { lockPath: string; s: Settings }): string {
@@ -263,7 +267,7 @@ function sweepOrphanHoldersSync(ctx: LockContext<FileLockSyncFilesystem>): void 
     for (const name of filesystem.readdirSync(path.dirname(lockPath))) {
       const pid = name === own ? undefined : orphanCandidatePid({ name, lockPath });
       const file = path.join(path.dirname(lockPath), name);
-      if (pid !== undefined && holderOrphaned({ pid, mtimeMs: filesystem.statSync(file).mtimeMs }, s)) filesystem.rmSync(file, { force: true });
+      if (pid !== undefined && holderOrphaned(filesystem.statSync(file).mtimeMs, s)) filesystem.rmSync(file, { force: true });
     }
   } catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ }
 }
@@ -350,7 +354,7 @@ async function sweepOrphanHoldersAsync(ctx: LockContext<FileLockAsyncFilesystem>
     for (const name of await filesystem.readdir(directory)) {
       const pid = name === own ? undefined : orphanCandidatePid({ name, lockPath });
       const file = path.join(directory, name);
-      if (pid !== undefined && holderOrphaned({ pid, mtimeMs: (await filesystem.stat(file)).mtimeMs }, s)) await filesystem.rm(file, { force: true });
+      if (pid !== undefined && holderOrphaned((await filesystem.stat(file)).mtimeMs, s)) await filesystem.rm(file, { force: true });
     }
   } catch { /* housekeeping only: a vanished file or unreadable directory must not block acquiring */ }
 }

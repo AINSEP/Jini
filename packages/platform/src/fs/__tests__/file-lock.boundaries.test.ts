@@ -309,17 +309,43 @@ test("an unexpected link failure still surfaces rather than silently falling bac
 });
 
 // REGRESSION: fails if a crashed attempt's temp holder is never swept.
-test("acquiring removes temp holders of dead or aged writers, keeps live young ones and the lock itself", async () => {
+test("acquiring removes aged temp holders of both dead and live writers, keeps young ones and the lock itself", async () => {
   const lockPath = target(); const dir = path.dirname(lockPath); const base = path.basename(lockPath);
   const plant = (name: string, ageMs = 0) => { const file = path.join(dir, name); fs.writeFileSync(file, "{"); const at = new Date(Date.now() - ageMs); fs.utimesSync(file, at, at); };
   const alivePids = new Set([4001, 4003]);
   const processPort = { pid: process.pid, isAlive: ({ pid }: { pid: number }) => alivePids.has(pid) };
-  const setup = () => { plant(`${base}.4001.young.holder`); plant(`${base}.4002.dead.holder`); plant(`${base}.4003.aged.holder`, 60_000); plant(`${base}.notes`); plant(`other.4002.dead.holder`); };
+  const setup = () => { plant(`${base}.4001.young.holder`); plant(`${base}.4002.dead.holder`, 90_000); plant(`${base}.4003.aged.holder`, 60_000); plant(`${base}.notes`); plant(`other.4002.dead.holder`); };
   const expected = [`${base}.4001.young.holder`, `${base}.notes`, "other.4002.dead.holder"];
   setup();
   withFileLockSync({ lockPath, run: () => undefined }, { process: processPort, staleMs: 30_000 });
   expect(fs.readdirSync(dir).sort()).toEqual(expected);
-  setup(); plant(`${base}.4002.dead.holder`);
+  setup(); plant(`${base}.4002.dead.holder`, 90_000);
   await withFileLock({ lockPath, run: () => undefined }, { process: processPort, staleMs: 30_000 });
   expect(fs.readdirSync(dir).sort()).toEqual(expected);
+});
+
+// A shared directory can contain a live writer whose PID is unknown on this host.
+test.each(["sync", "async"])("%s sweep preserves a fresh holder with a locally dead PID", async mode => {
+  const lockPath = target(), holder = `${lockPath}.4242.foreign.holder`;
+  fs.writeFileSync(holder, "in progress");
+  const options = { ...deadOwner, staleMs: 1 };
+  const request = { lockPath, run: () => fs.readFileSync(holder, "utf8") };
+  const content = mode === "sync" ? withFileLockSync(request, options) : await withFileLock(request, options);
+  expect(content).toBe("in progress");
+});
+
+test.each(["sync", "async"])("%s retries when link loses its source with ENOENT", async mode => {
+  const lockPath = target(), sleep = vi.fn();
+  const request = { lockPath, run: () => "acquired" };
+  if (mode === "sync") {
+    const link = vi.spyOn(fs, "linkSync").mockImplementationOnce(() => { throw coded("ENOENT"); });
+    expect(withFileLockSync(request, { sleep })).toBe("acquired");
+    expect(link).toHaveBeenCalledTimes(2);
+  } else {
+    const link = vi.fn(asyncFs.link).mockRejectedValueOnce(coded("ENOENT"));
+    await expect(withFileLock(request, { sleep, filesystem: { ...asyncFs, link } })).resolves.toBe("acquired");
+    expect(link).toHaveBeenCalledTimes(2);
+  }
+  expect(sleep).toHaveBeenCalledTimes(1);
+  expect(fs.readdirSync(path.dirname(lockPath))).toEqual([]);
 });
