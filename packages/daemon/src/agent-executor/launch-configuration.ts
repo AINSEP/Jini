@@ -209,6 +209,7 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
     readonly def: RuntimeAgentDef;
     readonly imageDelivery: ImagePromptDelivery;
     readonly imagePaths: readonly string[] | undefined;
+    readonly cliVersion?: string | undefined;
     readonly runInput: AgentBuildInput & Pick<AgentExecutorRunInput, 'subagentStartContext'>;
     readonly systemPromptOverlay: string | null | undefined;
     readonly overlayDelivery: SystemPromptOverlayDelivery;
@@ -218,6 +219,7 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
   try {
     const delivery = input.overlayDelivery;
     const options = buildAgentBuildArgsOptions({ input: input.runInput, systemPromptOverlay: input.systemPromptOverlay });
+    if (input.cliVersion) options.cliVersion = input.cliVersion;
     await addSubagentStartSettings({ def: input.def, runInput: input.runInput, options, subagentStart: deps.subagentStart });
     const args = input.def.buildArgs(
       { prompt: delivery.prompt, imagePaths: [...(input.imagePaths ?? [])] }, {
@@ -391,7 +393,7 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   const policyRuntimeContext = localFull
     ? withLocalFullConfigPaths({ runtimeContext, def, resources, sourceConfigDir })
     : runtimeContext;
-  const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext: policyRuntimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
+  const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, cliVersion: prepared.admitted.launch.cliVersion, systemPromptOverlay, overlayDelivery, runtimeContext: policyRuntimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
 
   // Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
   // `buildClaudeMcpDelivery`) before spawn so the `--mcp-config <path>` argv buildArgs just produced

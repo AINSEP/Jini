@@ -226,6 +226,17 @@ const CODEX_NATIVE_TOOLS_LOCKED_ARGS: readonly string[] = [
   '-c', 'approval_policy="never"',
 ];
 
+// Unknown versions must survive strict validation. The staged home also sets the legacy
+// gate in config.toml so a cold start on a pre-0.80 CLI still blocks skill loading.
+function codexSkillOverrides(version: string | undefined): readonly string[] {
+  const match = /^(?:codex-cli\s+)?v?0\.(\d+)\.\d+(?:[-+\s]|$)/.exec(version?.trim() ?? '');
+  const minor = Number(match?.[1]);
+  const current = ['skills.include_instructions=false', 'skills.bundled.enabled=false'];
+  if (minor < 80) return ['features.skills=false'];
+  // Keep the tolerated legacy override until strict validation, alongside the newer controls.
+  return minor < 175 ? ['features.skills=false', ...current] : current;
+}
+
 // Per-turn overrides also apply to resumed sessions, ahead of persisted CLI defaults.
 // One `-c` override per value, emitted in this order for each capability the host set to false.
 // userSettings=false: codex-rs core/src/features.rs still has skills at rust-v0.79.0.
@@ -250,7 +261,7 @@ const CODEX_CAPABILITY_OVERRIDES: ReadonlyArray<readonly [keyof NativeCapabiliti
   ['subagents', ['features.multi_agent=false', 'features.collab=false']],
   ['web', ['web_search="disabled"']],
   ['workflows', ['features.worktrees=false', 'features.remote_control=false']],
-  ['userSettings', ['features.skills=false', 'features.plugins=false']],
+  ['userSettings', ['features.plugins=false']],
   // The staged CODEX_HOME drops config-file MCP servers; plugin-bundled servers and ChatGPT apps
   // (connectors) are other MCP sources, and only this CLI layer outranks a trusted project's config.
   // `codex_apps` is a runtime-only server gated by `features.apps` alone (codex-rs `ext/mcp/src/lib.rs`,
@@ -283,14 +294,21 @@ function codexSandboxTier(options: RuntimeBuildOptions): CodexSandboxTier {
   return trustedBypass || codexNeedsDangerFullAccessSandbox({  }) ? 'danger-full-access' : 'workspace-write';
 }
 
+function codexCapabilityArgs({ nativeCapabilities, cliVersion }: RuntimeBuildOptions): string[] {
+  return CODEX_CAPABILITY_OVERRIDES.flatMap(([key, values]) => {
+    if (nativeCapabilities?.[key] !== false) return [];
+    const overrides = key === 'userSettings' ? [...codexSkillOverrides(cliVersion), ...values] : values;
+    return overrides.flatMap(value => ['-c', value]);
+  });
+}
+
 /** Approval, native-tool lock, per-capability overrides and plugin policy, in that order. */
 function codexPolicyArgs(options: RuntimeBuildOptions, { codex }: { codex: CodexDefOptions }): string[] {
   const nativeToolsLocked = options.nativeToolAccess === false;
-  const native = options.nativeCapabilities;
   return [
     ...(options.cliParity && options.permissionMode === 'bypass' && !nativeToolsLocked ? ['-c', 'approval_policy="never"'] : []),
     ...(nativeToolsLocked ? CODEX_NATIVE_TOOLS_LOCKED_ARGS : []),
-    ...CODEX_CAPABILITY_OVERRIDES.flatMap(([key, values]) => (native?.[key] === false ? values.flatMap((value) => ['-c', value]) : [])),
+    ...codexCapabilityArgs(options),
     ...(codex.disablePlugins === true ? ['--disable', 'plugins'] : []),
   ];
 }
