@@ -32,6 +32,7 @@ const MAX_TRANSCRIPT_TURNS = 40;
  * Bounded deliberately: each run is billed, and an unbounded transcript grows the input cost of
  * every subsequent turn in a conversation that has no natural end. {@link MAX_TRANSCRIPT_TURNS}
  * keeps a long-running chat from silently becoming the most expensive thing in the product.
+ * Announce the clip so a fresh subprocess knows the visible history starts mid-conversation.
  * Failed turns are labeled outcomes so another agent can explain and recover from them.
  */
 export function runPrompt({ history }: { history: StartRunInput["history"] }, _optional: Record<string, never> = {}): string {
@@ -43,7 +44,7 @@ export function runPrompt({ history }: { history: StartRunInput["history"] }, _o
     const outcome = [message.content.slice(0, 6000), detail].filter(Boolean).join('\n\n');
     return { ...message, content: `[${message.agentName ?? message.agentId ?? 'Assistant'} run ${message.runStatus}; not a completed answer]\n${outcome || 'No assistant reply was produced.'}` };
   });
-  return buildTranscript({ history: recent });
+  return buildTranscript({ history: recent }, { omittedEarlierMessages: history.length - recent.length });
 }
 
 /**

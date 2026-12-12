@@ -178,6 +178,16 @@ describe('buildTranscript context-warning boundaries', () => {
   const usage = (inputTokens: number): ChatMessage => ({ id: `u${inputTokens}`, role: 'assistant', content: 'a', events: [{ kind: 'usage', inputTokens }] });
   const result = (chars: number): ChatMessage => ({ id: `r${chars}`, role: 'assistant', content: 'b', events: [{ kind: 'tool_result', toolUseId: 't', content: 'x'.repeat(chars), isError: false }] });
 
+  it('places a single omission notice between the context warning and the first turn', () => {
+    const history = [usage(250_000)];
+    const original = buildTranscript({ history });
+    expect(original).toMatch(/^## context warning/);
+    expect(buildTranscript({ history }, { omittedEarlierMessages: 1 })).toBe(original.replace(
+      '## assistant',
+      '[1 earlier message omitted from this transcript to bound its size. Full history remains in the chat.]\n\n## assistant',
+    ));
+  });
+
   it('fires at exactly the input-token threshold, reporting the highest count seen', () => {
     expect(buildTranscript({ history: [usage(300), usage(100)] }, { highInputTokenWarningThreshold: 300 })).toBe(
       '## context warning\nDetected a previous run reported 300 input tokens.\nKeep this turn compact: summarize prior tool output, read large references from temp files, and quote only task-relevant lines.\n\n## assistant\na\n\n## assistant\na',

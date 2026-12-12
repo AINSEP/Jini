@@ -77,8 +77,19 @@ it('carries a bounded complete cold-start prompt even when a resumed agent only 
   many.push({ id: 'latest', role: 'user', content: 'latest request' });
   const { prompt, coldStartContext } = await dispatch(many);
   expect(prompt).toBe('latest request');
+  expect(coldStartContext!.split('## ')[0]).toBe(
+    '[51 earlier messages omitted from this transcript to bound its size. Full history remains in the chat.]\n\n',
+  );
   expect(coldStartContext).toContain('turn-89-end');
   expect(coldStartContext).not.toContain('turn-0-end');
   expect(coldStartContext!.split('latest request')).toHaveLength(2);
   expect((coldStartContext!.match(/^## (user|assistant)$/gm) ?? []).length).toBeLessThanOrEqual(40);
+});
+
+it('keeps short cold-start history across agent switches without an omission marker', async () => {
+  const { coldStartContext } = await dispatch(history);
+  expect(coldStartContext).not.toContain('omitted from this transcript');
+  expect(coldStartContext).toMatch(/^## user\nold request\n\n## assistant\nold answer/);
+  expect(coldStartContext).toContain('I will inspect the page');
+  expect(coldStartContext!.match(/^## (user|assistant)$/gm)).toHaveLength(history.length);
 });
