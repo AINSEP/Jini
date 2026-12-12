@@ -1,0 +1,70 @@
+import { once } from 'node:events';
+import { createServer, request } from 'node:http';
+import express from 'express';
+import { expect, it, vi } from 'vitest';
+import {
+  createLocalAccessMiddleware, createLocalAccessSecretStore, createLocalAccessUpgradeGuard,
+  type LocalAccessMode,
+} from '../local-access.js';
+
+async function fixture() {
+  const app = express();
+  const server = createServer(app).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+  const origin = 'http://127.0.0.1:' + address.port;
+  let mode: LocalAccessMode = 'open';
+  const modes = {
+    get: () => mode,
+    set: async (change: { mode: LocalAccessMode }) => mode = change.mode,
+    subscribe: () => () => {},
+  };
+  const options = { origin, modes, secret: createLocalAccessSecretStore() };
+  app.use(createLocalAccessMiddleware({ ...options, isUpload: req => req.url === '/upload' }));
+  app.use((_req, res) => res.sendStatus(204));
+  const accepted = vi.fn();
+  server.on('upgrade', createLocalAccessUpgradeGuard({
+    ...options, accept: (_req, socket, head) => {
+      accepted(head);
+      socket.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n');
+    },
+  }));
+  return { ...options, accepted, server };
+}
+
+async function upgrade({ origin, from }: { origin: string; from: string }) {
+  const req = request(origin, { agent: false, headers: { Connection: 'Upgrade', Upgrade: 'websocket', Origin: from } });
+  req.end();
+  const [response] = await once(req, 'response');
+  response.resume();
+  return response.statusCode;
+}
+
+it('guards actual upgrades and preflights across live mode changes', async () => {
+  const { server, accepted, origin, modes, secret } = await fixture();
+  const from = 'https://foreign.example';
+  try {
+    expect(await upgrade({ origin, from: origin })).toBe(204);
+    expect(accepted).toHaveBeenCalledOnce();
+    expect((await fetch(origin + '/upload', { method: 'POST' })).status).toBe(204);
+    expect((await fetch(origin, { method: 'POST' })).status).toBe(415);
+    for (const mode of ['open', 'locked'] as const) {
+      await modes.set({ mode });
+      expect(await upgrade({ origin, from })).toBe(403);
+      const response = await fetch(origin, { method: 'OPTIONS', headers: {
+        Origin: from, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Private-Network': 'true',
+      } });
+      expect(response.status).toBe(403);
+      expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
+      expect(response.headers.has('Access-Control-Allow-Private-Network')).toBe(false);
+      expect(await response.json()).toMatchObject({ code: 'ORIGIN_MISMATCH' });
+    }
+    expect(await upgrade({ origin, from: origin })).toBe(401);
+    expect(accepted).toHaveBeenCalledOnce();
+    expect((await fetch(origin)).status).toBe(401);
+    expect((await fetch(origin, { headers: { Authorization: 'Bearer ' + secret.token() } })).status).toBe(204);
+  } finally {
+    server.close();
+  }
+});
