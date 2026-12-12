@@ -21,6 +21,9 @@ export interface MemberRequestMagicLinkRouteDeps {
   magicLinkPerEmailLimiter: Pick<RateLimiter, "check">;
   requestSignInLink: MemberRequestSignInLinkFn;
   classifyMemberError: MemberErrorClassifier;
+  /** Inject the library's MemberSignInUnavailableError to share its caller-safe setup message.
+   * Classification alone sets the status and code, since a mailer error can expose host details. */
+  signInUnavailableError?: abstract new (...args: never[]) => Error;
   /**
    * The host's product copy for a site whose mailer has no sender identity, answered verbatim with the 503.
    * The sender setup message must be caller-safe, with no filesystem paths, SQL, secrets or hostnames.
@@ -67,7 +70,8 @@ function rejectMagicLinkError({ err, deps }: { err: unknown; deps: MemberRequest
   const kind = deps.classifyMemberError({ err });
   if (kind === "sender-not-configured" || kind === "sign-in-unavailable") {
     const callerCopy = kind === "sender-not-configured" ? { message: deps.senderNotConfiguredMessage, code: SIGN_IN_UNAVAILABLE }
-      : err instanceof Error ? { message: err.message, code: SIGN_IN_UNAVAILABLE }
+      : deps.signInUnavailableError && err instanceof Error && err instanceof deps.signInUnavailableError
+      ? { message: err.message, code: SIGN_IN_UNAVAILABLE }
       : { message: "The site could not send the sign-in link. Check the mail configuration." };
     const { copy } = recordFailureOutcome({ error: err, ...callerCopy, step: "Send member sign-in link", operation: "http.route" }, { reporter });
     rejectRoute({ status: 503, error: copy, code: SIGN_IN_UNAVAILABLE });

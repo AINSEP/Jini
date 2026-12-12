@@ -1,3 +1,4 @@
+import { ToolInputError as CoreToolInputError } from "@jini-ai/core";
 import { describe, expect, it } from "vitest";
 import { projectKeyUseRoute, type ProjectKeyUseRouteDeps } from "../project-key-use.js";
 import { PRINCIPAL, raw, refusalOf, signal } from "./helpers.js";
@@ -10,6 +11,7 @@ function deps(overrides: Partial<ProjectKeyUseRouteDeps> = {}) {
   const uses: unknown[] = [];
   const lookups: string[] = [];
   const value: ProjectKeyUseRouteDeps = {
+    toolInputError: ToolInputError,
     ownerOnlyMessage: "owner only (host copy)",
     ownerPrincipalId: async () => PRINCIPAL.id,
     projectKeys: {
@@ -73,9 +75,17 @@ describe("projectKeyUseRoute", () => {
     expect(d.uses).toEqual([]);
   });
 
-  it("maps a ToolInputError (by name) to a flat 400; anything else is rethrown; fails closed without authorizer or principal", async () => {
+  it("leaves a name-only ToolInputError to the host's redacted 500", async () => {
+    const failure = Object.assign(new Error("private vault location"), { name: "ToolInputError" });
+    const { value } = deps();
+    value.projectKeys!.permissionFor = async () => { throw failure; };
+    await expect(run(value, { use: true })).rejects.toBe(failure);
+  });
+
+  it("maps an injected ToolInputError (by class) to a flat 400; anything else is rethrown; fails closed without authorizer or principal", async () => {
     const failing = (error: Error) => deps({ projectKeys: { permissionFor: async () => { throw error; }, use: async () => { throw new Error("unreachable"); } } }).value;
     expect(await refusalOf(() => run(failing(new ToolInputError("Unknown project key")), { use: true }))).toEqual({ status: 400, body: { error: "Unknown project key" } });
+    expect(await refusalOf(() => run(failing(new CoreToolInputError({ message: "Invalid key" })), { use: true }))).toEqual({ status: 400, body: { error: "Invalid key" } });
     await expect(run(failing(new Error("private vault location")), { use: true })).rejects.toThrow("private vault location");
     await expect(projectKeyUseRoute.handle({ input: { keyId: "k1", body: { use: true } }, deps: deps().value, context: PRINCIPAL })).rejects.toThrow(/no authorizer/);
     await expect(projectKeyUseRoute.handle({ input: { keyId: "k1", body: { use: true } }, deps: deps().value, authorize: recorder().authorize })).rejects.toThrow(/no authenticated principal/);

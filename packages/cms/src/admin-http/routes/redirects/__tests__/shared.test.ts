@@ -18,9 +18,9 @@ describe("redirect write-error mapping", () => {
     }
   });
 
-  it("matches a non-Error value by its string form, and nothing for an unmapped error", () => {
+  it("uses fixed copy for a matched string and returns nothing for an unmapped error", () => {
     const custom: RedirectErrorMapping[] = [{ matches: ({ err }) => err === "teapot", status: 418, code: "TEAPOT" }];
-    expect(matchRedirectError({ err: "teapot", mappings: custom })).toEqual({ status: 418, error: "teapot", code: "TEAPOT" });
+    expect(matchRedirectError({ err: "teapot", mappings: custom })).toEqual({ status: 418, error: "The server could not finish this request.", code: "TEAPOT" });
     expect(matchRedirectError({ err: new Error("x"), mappings: REDIRECT_WRITE_ERROR_MAPPINGS })).toBeUndefined();
   });
 

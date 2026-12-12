@@ -4,7 +4,7 @@ import { memberRequestMagicLinkRoute, type MemberRequestSignInLinkFn, type Membe
 import type { MemberErrorClassifier } from "../shared.js";
 import { classifyMemberError, FakeMemberValidationError, PRINCIPAL, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
 
-/** The host's members library and mailer own these classes; the spec only sees them through the classifier. */
+/** The host's members library and mailer own these classes; the spec sees them through the classifier and the injected sign-in error class. */
 class FakeSignInUnavailableError extends Error {}
 class FakeSenderNotConfiguredError extends Error {}
 const classify: MemberErrorClassifier = ({ err }) => {
@@ -21,7 +21,7 @@ type Limit = Awaited<ReturnType<MemberRequestMagicLinkRouteDeps["magicLinkPerEma
 function fixture({ send, limit = { allowed: true } }: { send?: MemberRequestSignInLinkFn; limit?: Limit } = {}) {
   const order: unknown[] = [];
   const deps: MemberRequestMagicLinkRouteDeps = {
-    workspaceId: WORKSPACE_ID, classifyMemberError: classify, senderNotConfiguredMessage: SENDER_COPY,
+    workspaceId: WORKSPACE_ID, classifyMemberError: classify, signInUnavailableError: FakeSignInUnavailableError, senderNotConfiguredMessage: SENDER_COPY,
     magicLinkPerEmailLimiter: { check: async (input) => { order.push(input); return limit; } },
     requestSignInLink: async (input) => { order.push(input); return send ? send(input) : { delivered: true, challengeId: "ch-1" }; },
   };
@@ -126,8 +126,10 @@ describe("memberRequestMagicLinkRoute", () => {
   });
 });
 
-it("uses fixed copy and records the failure if the mailer rejects with a string", async () => {
-  const failure = "Sign-in mail is temporarily disabled";
+it.each([
+  ["a string", "Sign-in mail is temporarily disabled"],
+  ["a name-only match", Object.assign(new Error("SMTP failed on private.internal"), { name: "MemberSignInUnavailableError" })],
+])("uses fixed copy and records the failure if the mailer rejects with %s", async (_label, failure) => {
   const { deps, order } = fixture({ send: async () => { throw failure; } });
   const classifyMemberError: MemberErrorClassifier = ({ err }) => err === failure ? "sign-in-unavailable" : undefined;
   const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));

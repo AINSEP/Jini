@@ -1,9 +1,10 @@
+import { ToolInputError } from "@jini-ai/core";
 import { hostRefusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { pluginActorId, type PluginsRoutePrincipal } from "./shared.js";
+import { pluginActorId, type PluginErrorClass, type PluginsRoutePrincipal } from "./shared.js";
 
 /**
  * @file `PUT /api/admin/v1/workspaces/:workspaceId/project-keys/:keyId/use` — attach or detach one saved
@@ -14,7 +15,7 @@ import { pluginActorId, type PluginsRoutePrincipal } from "./shared.js";
 
 /** The project key store fields this route reads. */
 interface ProjectKeyUsePort {
-  /** The save permission of the key's kind. @throws An error named `ToolInputError` for an unknown key (answered 400). */
+  /** The save permission of the key's kind. @throws A `ToolInputError` instance for an unknown key (answered 400). */
   permissionFor(required: { keyId: string }): Promise<string>;
   use(required: { keyId: string; use: boolean }): Promise<unknown>;
 }
@@ -27,6 +28,8 @@ export interface ProjectKeyUseRouteDeps {
   ownerOnlyMessage: string;
   /** The project key store; absent answers 503. */
   projectKeys: ProjectKeyUsePort | undefined;
+  /** Supply the host's caller-safe input class if the store uses its own ToolInputError. */
+  toolInputError?: PluginErrorClass;
 }
 
 function isProjectKeyUseInput(input: unknown, _optional: Record<string, never> = {}): input is { use: boolean } {
@@ -34,9 +37,12 @@ function isProjectKeyUseInput(input: unknown, _optional: Record<string, never> =
   return !!record && typeof record.use === "boolean" && !Object.keys(record).some((key) => key !== "use");
 }
 
-/** Typed input refusals the key store raises are matched by name (the class lives in the host's tool layer). */
-function rejectToolInput({ err }: { err: unknown }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
-  if (err instanceof Error && err.name === "ToolInputError") rejectRoute({ status: 400, error: hostRefusalMessage({ refusal: err }) });
+/** Typed input refusals the key store raises can live in the host's tool layer.
+ * A name-only match goes to the host's redacted 500 like any other unexpected error. */
+function rejectToolInput({ err, deps }: { err: unknown; deps: ProjectKeyUseRouteDeps }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
+  if (err instanceof ToolInputError || (deps.toolInputError && err instanceof Error && err instanceof deps.toolInputError)) {
+    rejectRoute({ status: 400, error: hostRefusalMessage({ refusal: err }) });
+  }
   throw err;
 }
 
@@ -69,7 +75,7 @@ export const projectKeyUseRoute = defineJsonRoute<{ keyId: string; body: unknown
     try {
       return ok({ value: await useProjectKey({ deps, authorize, principalId, ...input }) });
     } catch (err) {
-      return rejectToolInput({ err }, { reporter });
+      return rejectToolInput({ err, deps }, { reporter });
     }
   },
 });

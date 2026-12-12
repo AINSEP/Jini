@@ -69,9 +69,9 @@ describe("users route shared rungs", () => {
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ error: err }));
   });
 
-  it("answers a matched non-Error throw with its string form as the error text", async () => {
+  it("answers a matched non-Error throw with fixed copy", async () => {
     const rung = hostRung({ matches: ({ err }) => err === "quota-exceeded", status: 503, code: "HOST_BUSY" });
-    expect(await refusalOf(() => rejectUserError({ err: "quota-exceeded", rungs: [rung] }))).toEqual({ status: 503, body: { error: "quota-exceeded", code: "HOST_BUSY" } });
+    expect(await refusalOf(() => rejectUserError({ err: "quota-exceeded", rungs: [rung] }))).toEqual({ status: 503, body: { error: "User request failed.", code: "HOST_BUSY" } });
   });
 
   it("adminUserForPrincipal answers the paired user with grants and refuses a principal without a users row", async () => {

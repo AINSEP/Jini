@@ -28,7 +28,7 @@ export interface RedirectErrorMapping {
 }
 
 /**
- * The first matching mapping's status/code with the error's own message, or `undefined` when none
+ * The first matching mapping's status/code with the Error instance's own message (fixed copy for non-Errors), or `undefined` when none
  * match (the caller then treats it as an unexpected failure).
  *
  * @complexity O(n) in the mapping table length, which is a small fixed list per caller.
@@ -39,7 +39,8 @@ export function matchRedirectError(
 ): { status: number; error: string; code: string } | undefined {
   const mapping = mappings.find((candidate) => candidate.matches({ err }));
   if (!mapping) return undefined;
-  return { status: mapping.status, error: hostRefusalMessage({ refusal: err }), code: mapping.code };
+  const error = hostRefusalMessage({ refusal: err instanceof Error ? err : undefined });
+  return { status: mapping.status, error, code: mapping.code };
 }
 
 /**

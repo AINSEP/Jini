@@ -96,12 +96,12 @@ export function hostRung(
   return required.code === undefined ? { matches: required.matches, status: required.status } : { matches: required.matches, status: required.status, code: required.code };
 }
 
-/** Only a matched class or host literal is caller-safe. Never stringify an arbitrary object. */
+/** Only a matched Error instance is caller-safe. Never echo a thrown string or stringify an arbitrary object. */
 function userFailure(
   { err, status, code }: { err: unknown; status: number; code: string | undefined },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined },
 ) {
-  const message = err instanceof Error || typeof err === "string" ? errorMessageOf({ error: err }) : "User request failed.";
+  const message = err instanceof Error ? errorMessageOf({ error: err }) : "User request failed.";
   if (status < 500 || !reporter) return { copy: message, reference: undefined };
   return recordFailureOutcome({
     error: err, message, ...(code === undefined ? {} : { code }), step: "Manage user", operation: "users.manage",
