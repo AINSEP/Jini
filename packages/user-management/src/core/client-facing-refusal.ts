@@ -6,7 +6,7 @@
 import type { ClientFacingError } from "@jini-ai/core/contracts/server";
 
 /** The wire shape every refusal here keeps: `code` and `details` present only when the route sends them. */
-export interface ClientFacingRefusalBody { error: string; code?: string; details?: unknown }
+export type ClientFacingRefusalBody = { error: string; code?: string; details?: unknown };
 
 /**
  * Answer a classified refusal with the carrier's own text and code.
