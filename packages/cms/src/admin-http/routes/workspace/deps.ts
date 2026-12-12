@@ -1,5 +1,6 @@
-import type { JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, type JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
+import { clientFacingRefusalBody } from '../../../core/client-facing-refusal.js';
 
 import { WorkspaceConflictError, WorkspaceValidationError, type WorkspaceRepoPort } from '../../../workspace/index.js';
 
@@ -47,10 +48,17 @@ export function workspaceRefusal({ status, error, code, details }: { status: num
   return new RouteRefusalError({ status, body });
 }
 
+/** A typed workspace refusal answered from its carrier at `status`. @complexity O(1). */
+export function workspaceClientFacingRefusal({ status, refusal }: { status: number; refusal: ClientFacingError }, { details }: { details?: Record<string, unknown> } = {}): RouteRefusalError {
+  return new RouteRefusalError({ status, body: clientFacingRefusalBody({ refusal }, { details }) });
+}
+
 /** Common create/update refusals; update adds its own not-found mapping. Unknown errors pass
  * through to the host's opaque failure mapping. @complexity O(1). */
 export function workspaceCreateFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof WorkspaceValidationError) return workspaceRefusal({ status: 400, error: error.message, code: 'VALIDATION_ERROR' });
-  if (error instanceof WorkspaceConflictError) return workspaceRefusal({ status: 409, error: error.message, code: 'RESOURCE_CONFLICT', details: { field: 'slug' } });
+  if (error instanceof WorkspaceValidationError) return workspaceClientFacingRefusal({ status: 400, refusal: new ClientFacingError({ apiError: { code: 'VALIDATION_ERROR', message: error.message } }) });
+  if (error instanceof WorkspaceConflictError) {
+    return workspaceClientFacingRefusal({ status: 409, refusal: new ClientFacingError({ apiError: { code: 'RESOURCE_CONFLICT', message: error.message } }) }, { details: { field: 'slug' } });
+  }
   return error;
 }

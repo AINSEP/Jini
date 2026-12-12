@@ -7,7 +7,8 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
  * request-bound fact (credential, content type, site origin, client rate key) is a per-request host
  * port; the service functions and the MFA composition are injected (they are node code).
  */
-import type { RateLimitResult, RawRouteInputContext } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, type RateLimitResult, type RawRouteInputContext } from '@jini-ai/core/contracts/server';
+import { clientFacingRefusalBody } from '../../core/client-facing-refusal.js';
 import { bodyText } from '../body-text.js';
 import { acceptsOwnerRequest, jsonReply, OWNER_RESPONSE_HEADERS, type OwnerRawRoute } from './raw-route.js';
 import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
@@ -61,7 +62,8 @@ function refusal({ error }: { error: unknown }, _optional: { reporter?: Pick<Err
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   if (!expected) throw error;
   const status = error instanceof OwnerRequiredError ? 403 : 400;
-  return jsonReply({ status, body: { error: error.message, code: 'MFA_REFUSED', details: { operation: 'owner-authenticator' } } });
+  const refusal = new ClientFacingError({ apiError: { code: 'MFA_REFUSED', message: error.message } });
+  return jsonReply({ status, body: clientFacingRefusalBody({ refusal }, { details: { operation: 'owner-authenticator' } }) });
 }
 
 /** Reject cross-origin or machine credentials before any secret lookup. O(1), bounded headers.

@@ -1,5 +1,6 @@
 import { ToolInputError } from '@jini-ai/core';
-import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
+import { rejectClientFacing } from '../../../../core/client-facing-refusal.js';
 import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
 
 import { authorizePublish, type PublishSitePrincipal } from './shared.js';
@@ -37,7 +38,7 @@ export const publishPreviewRoute = defineJsonRoute<{ query: Readonly<Record<stri
       if (!result.ok) rejectRoute({ status: 400, error: result.error });
       return ok({ value: result.value });
     } catch (err) {
-      if (err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: 'PROVIDER_INSPECTION_FAILED' });
+      if (err instanceof ToolInputError) rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: 'PROVIDER_INSPECTION_FAILED', message: err.message } }) });
       throw err;
     }
   },

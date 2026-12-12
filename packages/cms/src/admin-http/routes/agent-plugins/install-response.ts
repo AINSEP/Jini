@@ -1,4 +1,6 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
+import { clientFacingRefusalBody } from "../../../core/client-facing-refusal.js";
 import { agentPluginRowFields, type AgentPluginRowFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
 import type { AgentPluginInstallRefusal } from "./install.js";
 import type { AgentPluginSetEnabledErrorPredicates } from "./shared.js";
@@ -99,7 +101,10 @@ export function knownInstallRefusal(
   },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): InstallRefusal | undefined {
-  if (lifecycleErrors.update(error) || lifecycleErrors.hostIncompatible(error)) return { status: 409, body: { code: error.code, error: error.message } };
+  if (lifecycleErrors.update(error) || lifecycleErrors.hostIncompatible(error)) {
+    const refusal = new ClientFacingError({ apiError: { code: error.code, message: error.message } });
+    return { status: 409, body: { code: refusal.apiError.code, ...clientFacingRefusalBody({ refusal }, { includeCode: false }) } };
+  }
   const hostError = classifyHostError({ error });
   if (hostError) return hostError.kind === "upload" ? uploadErrorRefusal(hostError) : installErrorRefusal(hostError);
   if (lifecycleErrors.activationsUnreadable(error) || lifecycleErrors.activationsBusy(error)) {

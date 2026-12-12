@@ -1,4 +1,5 @@
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { integrationsDeleteRoute, type WebhookSubscriptionDeleteFn } from "../delete.js";
 import { fakeSubscription, fakeSubscriptionDto, FakeNotFoundError, FakeValidationError, isNotFoundError, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
@@ -32,9 +33,14 @@ describe("integrationsDeleteRoute", () => {
   it("maps the host's not-found failure to a code-less 404 carrying its own message", async () => {
     const { authorize } = recordingAuthorize();
     const deleteSubscription: WebhookSubscriptionDeleteFn = async () => { throw new FakeNotFoundError("webhook subscription 'sub-1' was not found"); };
-    expect(await refusalOf(() => integrationsDeleteRoute.handle({ input: { subscriptionId: "sub-1" }, deps: makeDeps(deleteSubscription), authorize }))).toEqual({
-      status: 404, body: { error: "This webhook subscription could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)" },
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const refusal = await refusalOf(() => integrationsDeleteRoute.handle({ input: { subscriptionId: "sub-1" }, deps: makeDeps(deleteSubscription), authorize }, { reporter }));
+    expect(refusal).toEqual({
+      status: 404, body: { error: "webhook subscription 'sub-1' was not found" },
     });
+    // A typed not-found refusal records nothing and carries no incident reference.
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("maps a lost compare-and-set to the shared 409 version-conflict body, details included", async () => {
@@ -65,10 +71,14 @@ describe("integrationsDeleteRoute", () => {
   });
 });
 
-it("uses fixed copy for a host-classified non-Error in the webhook not-found refusal", async () => {
+it("answers a host-classified non-Error webhook not-found refusal with its own text", async () => {
   const failure = "subscription 'gone' was not found";
   const deps = { ...makeDeps(async () => { throw failure; }), isNotFoundError: ({ err }: { err: unknown }) => err === failure };
-  expect(await refusalOf(() => integrationsDeleteRoute.handle({
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const refusal = await refusalOf(() => integrationsDeleteRoute.handle({
     input: { subscriptionId: "gone" }, deps, authorize: recordingAuthorize().authorize,
-  }, { signal }))).toStrictEqual({ status: 404, body: { error: "This webhook subscription could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)" } });
+  }, { signal, reporter }));
+  expect(refusal).toStrictEqual({ status: 404, body: { error: "subscription 'gone' was not found" } });
+  expect(JSON.stringify(refusal)).not.toContain("ERR-");
+  expect(reports).toHaveLength(0);
 });

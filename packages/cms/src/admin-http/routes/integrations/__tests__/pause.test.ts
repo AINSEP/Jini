@@ -1,4 +1,5 @@
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { integrationsPauseRoute, type WebhookSubscriptionPauseFn } from "../pause.js";
 import { fakeSubscription, fakeSubscriptionDto, FakeNotFoundError, FakeValidationError, isNotFoundError, isValidationError, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
@@ -40,15 +41,19 @@ describe("integrationsPauseRoute", () => {
     expect(result).toEqual({ ok: true, value: { subscription: fakeSubscriptionDto({ status: "paused", version: 4 }) } });
   });
 
-  it("maps not-found to 404 and validation to 400, each with fixed copy and no code", async () => {
+  it("maps not-found to 404 and validation to 400, each with its own message, no code and nothing recorded", async () => {
     const { authorize } = recordingAuthorize();
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
     for (const [failure, status, message] of [
-      [new FakeNotFoundError("webhook subscription 'sub-1' was not found"), 404, "This webhook subscription could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)"],
-      [new FakeValidationError("webhook subscription 'sub-1' is disabled and cannot be paused or resumed"), 400, "Check the webhook label and destination before saving. (error ERR-0000-0000-0000-0000)"],
+      [new FakeNotFoundError("webhook subscription 'sub-1' was not found"), 404, "webhook subscription 'sub-1' was not found"],
+      [new FakeValidationError("webhook subscription 'sub-1' is disabled and cannot be paused or resumed"), 400, "webhook subscription 'sub-1' is disabled and cannot be paused or resumed"],
     ] as const) {
       const pauseSubscription: WebhookSubscriptionPauseFn = async () => { throw failure; };
-      expect(await refusalOf(() => integrationsPauseRoute.handle({ input: INPUT, deps: makeDeps(pauseSubscription), authorize }))).toEqual({ status, body: { error: message } });
+      const refusal = await refusalOf(() => integrationsPauseRoute.handle({ input: INPUT, deps: makeDeps(pauseSubscription), authorize }, { reporter }));
+      expect(refusal).toEqual({ status, body: { error: message } });
+      expect(JSON.stringify(refusal)).not.toContain("ERR-");
     }
+    expect(reports).toHaveLength(0);
   });
 
   it("maps a lost compare-and-set to the shared 409 version-conflict body, details included", async () => {

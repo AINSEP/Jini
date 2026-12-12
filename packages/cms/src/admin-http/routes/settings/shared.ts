@@ -1,7 +1,8 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SettingsErrorMapping as SettingsErrorRung } from "@jini-ai/core/contracts/site/http-kit-settings";
 export type { SettingsErrorRung };
-import { ok, type JsonRouteAuthorize, type RouteInputContext } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, ok, type JsonRouteAuthorize, type RouteInputContext } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit-settings";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import {
@@ -107,7 +108,7 @@ export type SettingsReadTargetFn = (required: { requestedPrincipalId: string | u
 export function rejectSettingsError({ err, mappings }: { err: unknown; mappings: readonly SettingsErrorMapping[] }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const mapping = mappings.find((candidate) => candidate.matches(err));
   if (!mapping) throw err;
-  rejectRoute({ status: mapping.status, error: err instanceof Error ? err.message : String(err), code: mapping.code });
+  rejectClientFacing({ status: mapping.status, refusal: new ClientFacingError({ apiError: { code: mapping.code, message: err instanceof Error ? err.message : String(err) } }) });
 }
 
 /**

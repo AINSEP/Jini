@@ -1,4 +1,6 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { ClientFacingError } from '@jini-ai/core/contracts/server';
+import { clientFacingRefusalBody } from '../../core/client-facing-refusal.js';
 import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
 import type { OwnerPasskeyDeps } from '../../server/mfa/passkey-ports.js';
 
@@ -44,6 +46,7 @@ export function answerOwnerPasskeyFailure({ error, json, incident, operation, in
     incident(error, incidentOptions);
     return;
   }
-  json({ error: error.message, code: "PASSKEY_REFUSED", details: { operation } }, error instanceof OwnerRequiredError ? 403 : 400);
+  const refusal = new ClientFacingError({ apiError: { code: "PASSKEY_REFUSED", message: error.message } });
+  json(clientFacingRefusalBody({ refusal }, { details: { operation } }), error instanceof OwnerRequiredError ? 403 : 400);
 }
 

@@ -1,5 +1,6 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { pluginActorId, type PluginsRoutePrincipal } from "./shared.js";
@@ -33,9 +34,12 @@ function isProjectKeyUseInput(input: unknown, _optional: Record<string, never> =
   return !!record && typeof record.use === "boolean" && !Object.keys(record).some((key) => key !== "use");
 }
 
+/** The carrier's code for this route's message-only 400; `includeCode: false` keeps it off the wire. */
+const UNCODED_KEY_USE_REFUSAL = "PROJECT_KEY_USE_REFUSED";
+
 /** Typed input refusals the key store raises are matched by name (the class lives in the host's tool layer). */
 function rejectToolInput({ err }: { err: unknown }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
-  if (err instanceof Error && err.name === "ToolInputError") rejectRoute({ status: 400, error: err.message });
+  if (err instanceof Error && err.name === "ToolInputError") rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: UNCODED_KEY_USE_REFUSAL, message: err.message } }) }, { includeCode: false });
   throw err;
 }
 

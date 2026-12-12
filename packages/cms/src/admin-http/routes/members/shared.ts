@@ -1,5 +1,6 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, type JsonRouteAuthorize, type JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import type { ListPage } from "@jini-ai/core/list-page";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -55,6 +56,9 @@ const MEMBER_FAILURE_COPY: Record<MemberErrorKind, string> = {
   "sender-not-configured": "Set up a mail sender before sending a sign-in link.",
 };
 
+/** The carrier's code for a classified member refusal; `includeCode: false` keeps it off the wire. */
+const UNCODED_MEMBER_REFUSAL = "MEMBER_REFUSED";
+
 /**
  * Refuses with the route's status for the classified kind: the error's own message for a 4xx, fixed copy and an incident reference for a 5xx (never a code,
  * as the host never sent one); anything unclassified or unlisted is rethrown unchanged so the host's
@@ -70,7 +74,10 @@ export function rejectMemberError(
   const status = statuses[kind];
   if (status === undefined) throw err;
   // A 4xx is the typed refusal's own caller-safe message and records nothing.
-  if (status < 500) rejectRoute({ status, error: err instanceof Error ? err.message : String(err) });
+  if (status < 500) {
+    const refusal = new ClientFacingError({ apiError: { code: UNCODED_MEMBER_REFUSAL, message: err instanceof Error ? err.message : String(err) } });
+    rejectClientFacing({ status, refusal }, { includeCode: false });
+  }
   rejectRoute({ status, error: recordFailureCopy({ error: err, step: "Manage member", operation: "http.route", message: MEMBER_FAILURE_COPY[kind] }, { reporter }) });
 }
 

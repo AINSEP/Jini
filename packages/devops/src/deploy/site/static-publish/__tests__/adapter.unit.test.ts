@@ -3,7 +3,13 @@ import type { StaticPublishFormDestinationPort } from "../adapter.js";
 import { publishFixture } from "./publish.fixture.js";
 import assert from 'node:assert/strict';
 import { expect, test, vi } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { adaptInstalledTarget, publishStaticSite, type StaticPublishDeps, type StaticPublishInput } from '../adapter.js';
+
+/** A recording reporter handing out `count` real incident ids, ERR-1111-1111-1111-0001 upward. */
+function recording(count = 1) {
+  return createRecordingReporter({ ids: Array.from({ length: count }, (_, index) => `ERR-1111-1111-1111-${String(index + 1).padStart(4, '0')}`), iso: '2026-01-01T00:00:00.000Z' });
+}
 
 test('a credential changed since domain review cannot reach export or publication', async () => {
   let writes = 0;
@@ -41,12 +47,14 @@ test('returns credential setup for a refusal, an unreadable connection, or an un
     .mockRejectedValueOnce(new Error('vault is locked'));
   f.create.mockImplementationOnce(() => { throw new Error('private configuration'); });
   const setup = { setupToolId: 'credential_save', prefill: { kind: 'publish-host', target: 'host' } };
-  for (const message of ['Connection is disabled.', 'The saved publishing credential could not be read. (error ERR-0000-0000-0000-0000)', 'credential is not usable for host']) {
-    expect(await publishStaticSite(f.deps, input)).toEqual({
+  const { reporter, reports } = recording();
+  for (const message of ['Connection is disabled.', 'The saved publishing credential could not be read. (error ERR-1111-1111-1111-0001)', 'credential is not usable for host']) {
+    expect(await publishStaticSite({ ...f.deps, reporter }, input)).toEqual({
       ok: false, code: 'NO_CREDENTIALS_CONFIGURED', credentialSetup: setup, message: message === 'credential is not usable for host' ? message : `${message} If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.`,
     });
   }
   expect(f.resolve.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ workspaceId: 'workspace-7', target: 'host', credentialId: 'selection' }]));
+  expect(reports).toHaveLength(1);
   expect(f.exportSiteBound).not.toHaveBeenCalled();
   expect(f.publish).not.toHaveBeenCalled();
 });
@@ -77,13 +85,15 @@ test('distinguishes failed provider jobs from uploads still awaiting reachabilit
     .mockResolvedValueOnce({ targetId: 'host', url: f.url, status: 'failed', deploymentId: 'dead-3' })
     .mockResolvedValueOnce({ targetId: 'host', url: f.url, status: 'link-delayed', deploymentId: 'new-6', providerMetadata: { branch: 'docs' } })
     .mockRejectedValueOnce('remote disconnected');
-  const run = () => publishStaticSite(f.deps, f.input);
-  expect(await run()).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: dead-3. (error ERR-0000-0000-0000-0000)' });
+  const { reporter, reports } = recording(2);
+  const run = () => publishStaticSite({ ...f.deps, reporter }, f.input);
+  expect(await run()).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: dead-3. (error ERR-1111-1111-1111-0001)' });
   expect(await run()).toEqual({
     ok: 'partial', targetId: 'host', url: f.url, status: 'link-delayed', deploymentId: 'new-6', basePath: '/docs', providerMetadata: { branch: 'docs' },
     message: 'Published to host, but the public URL is not confirmed reachable yet (status: link-delayed).',
   });
-  expect(await run()).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'The hosting provider could not publish the site. Check its dashboard before publishing again. (error ERR-0000-0000-0000-0000)' });
+  expect(await run()).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'The hosting provider could not publish the site. Check its dashboard before publishing again. (error ERR-1111-1111-1111-0002)' });
+  expect(reports).toHaveLength(2);
 });
 
 test('a refused export never publishes and its explanation cannot disclose a credential', async () => {
@@ -106,7 +116,8 @@ test('prepares the external forms destination, publishes rewritten pages, and sa
   const rewriteFormActions = vi.fn(() => rewritten);
   const exportSiteBound: StaticPublishInput['exportSiteBound'] = async options => ({ ...await f.exportSiteBound(options), consentWarning: 'Tag consent is not enabled.' });
   const pluginExportHosts = vi.fn<NonNullable<StaticPublishDeps['pluginExportHosts']>>().mockRejectedValue(new Error('catalog unavailable'));
-  const deps = { ...f.deps, formDestination: { prepare, previewInput }, rewriteFormActions, pluginExportHosts };
+  const { reporter, reports } = recording(2);
+  const deps = { ...f.deps, reporter, formDestination: { prepare, previewInput }, rewriteFormActions, pluginExportHosts };
   const result = await publishStaticSite(deps, { ...f.input, exportSiteBound });
   expect(result).toEqual({ ok: true, targetId: 'host', url: f.url, status: 'ready', basePath: '/docs', consentWarning: 'Tag consent is not enabled.' });
   expect(prepare).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'workspace-7', hostingTargetId: 'host', projectName: 'Studio', kit: f.kit });
@@ -115,18 +126,21 @@ test('prepares the external forms destination, publishes rewritten pages, and sa
   expect(save).toHaveBeenCalledExactlyOnceWith({ url: f.url });
   expect(save.mock.invocationCallOrder[0]!).toBeGreaterThan(f.publish.mock.invocationCallOrder[0]!);
   expect(f.warn.mock.calls.map(([message]) => message)).toEqual([
-    '[static-publish] Could not read plugin export hosts. (error ERR-0000-0000-0000-0000)',
-    '[static-publish] The form receiver key could not be saved. The next publish will replace it. (error ERR-0000-0000-0000-0000)',
+    '[static-publish] Could not read plugin export hosts. (error ERR-1111-1111-1111-0001)',
+    '[static-publish] The form receiver key could not be saved. The next publish will replace it. (error ERR-1111-1111-1111-0002)',
   ]);
+  expect(reports).toHaveLength(2);
 });
 
 test('does not publish when the forms destination cannot be prepared', async () => {
   const f = publishFixture();
   const prepare = vi.fn<StaticPublishFormDestinationPort['prepare']>().mockRejectedValue('receiver is not configured');
   const previewInput = vi.fn<StaticPublishFormDestinationPort['previewInput']>();
-  expect(await publishStaticSite({ ...f.deps, formDestination: { prepare, previewInput } }, f.input)).toEqual({
-    ok: false, code: 'EXPORT_FAILED', message: "Could not prepare form submissions. Check the site's forms, then publish again. (error ERR-0000-0000-0000-0000)",
+  const { reporter, reports } = recording();
+  expect(await publishStaticSite({ ...f.deps, reporter, formDestination: { prepare, previewInput } }, f.input)).toEqual({
+    ok: false, code: 'EXPORT_FAILED', message: "Could not prepare form submissions. Check the site's forms, then publish again. (error ERR-1111-1111-1111-0001)",
   });
+  expect(reports).toHaveLength(1);
   expect(f.publish).not.toHaveBeenCalled();
 });
 
@@ -138,8 +152,9 @@ test('adds plugin-declared hosts to report-only CSP and forwards the co-hosted r
   const save = vi.fn<NonNullable<Awaited<ReturnType<StaticPublishFormDestinationPort['prepare']>>['save']>>();
   const prepare = vi.fn<StaticPublishFormDestinationPort['prepare']>().mockResolvedValue({ hosting, save });
   const previewInput = vi.fn<StaticPublishFormDestinationPort['previewInput']>();
+  const { reporter, reports } = recording();
   const deps: StaticPublishDeps = {
-    ...f.deps, hostKit: f.kit,
+    ...f.deps, hostKit: f.kit, reporter,
     formDestination: { prepare, previewInput },
     publicPageSecurityHeaders: () => ({
       [reportOnlyHeader]: initialPolicy,
@@ -159,7 +174,8 @@ test('adds plugin-declared hosts to report-only CSP and forwards the co-hosted r
       'Content-Security-Policy': initialPolicy, 'X-Frame-Options': 'DENY',
     },
   });
-  expect(result).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: unknown. (error ERR-0000-0000-0000-0000)' });
+  expect(result).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: unknown. (error ERR-1111-1111-1111-0001)' });
+  expect(reports).toHaveLength(1);
   expect(save).not.toHaveBeenCalled();
 });
 
@@ -199,10 +215,12 @@ test.each([
 ])('a $label from credential resolution yields setup guidance without exporting', async ({ error }) => {
   const f = publishFixture();
   f.resolve.mockRejectedValueOnce(error);
-  expect(await publishStaticSite(f.deps, f.input)).toEqual({
+  const { reporter, reports } = recording();
+  expect(await publishStaticSite({ ...f.deps, reporter }, f.input)).toEqual({
     ok: false, code: 'NO_CREDENTIALS_CONFIGURED', credentialSetup: { setupToolId: 'credential_save', prefill: { kind: 'publish-host', target: 'host' } },
-    message: `The saved publishing credential could not be read. (error ERR-0000-0000-0000-0000) If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.`,
+    message: `The saved publishing credential could not be read. (error ERR-1111-1111-1111-0001) If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.`,
   });
+  expect(reports).toHaveLength(1);
   expect(f.exportSiteBound).not.toHaveBeenCalled();
 });
 
@@ -210,8 +228,10 @@ test('a provider error uses fixed recovery copy and a failed job without identit
   const f = publishFixture();
   f.publish.mockRejectedValueOnce(new Error('provider rejected deployment'))
     .mockResolvedValueOnce({ targetId: 'host', url: f.url, status: 'failed' });
-  expect(await publishStaticSite(f.deps, f.input)).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'The hosting provider could not publish the site. Check its dashboard before publishing again. (error ERR-0000-0000-0000-0000)' });
-  expect(await publishStaticSite(f.deps, f.input)).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: unknown. (error ERR-0000-0000-0000-0000)' });
+  const { reporter, reports } = recording(2);
+  expect(await publishStaticSite({ ...f.deps, reporter }, f.input)).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'The hosting provider could not publish the site. Check its dashboard before publishing again. (error ERR-1111-1111-1111-0001)' });
+  expect(await publishStaticSite({ ...f.deps, reporter }, f.input)).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: unknown. (error ERR-1111-1111-1111-0002)' });
+  expect(reports).toHaveLength(2);
 });
 
 test('default kit construction forwards observability to both the host and forms receiver', async () => {
@@ -235,9 +255,11 @@ test('default kit construction forwards observability to both the host and forms
 test('an Error preparing forms gives an actionable export failure and does not publish', async () => {
   const f = publishFixture();
   const prepare: StaticPublishFormDestinationPort['prepare'] = async () => { throw new Error('receiver missing'); };
-  expect(await publishStaticSite({ ...f.deps, hostKit: f.kit, formDestination: { prepare, previewInput: async () => ({}) } }, f.input)).toEqual({
-    ok: false, code: 'EXPORT_FAILED', message: "Could not prepare form submissions. Check the site's forms, then publish again. (error ERR-0000-0000-0000-0000)",
+  const { reporter, reports } = recording();
+  expect(await publishStaticSite({ ...f.deps, hostKit: f.kit, reporter, formDestination: { prepare, previewInput: async () => ({}) } }, f.input)).toEqual({
+    ok: false, code: 'EXPORT_FAILED', message: "Could not prepare form submissions. Check the site's forms, then publish again. (error ERR-1111-1111-1111-0001)",
   });
+  expect(reports).toHaveLength(1);
   expect(f.publish).not.toHaveBeenCalled();
 });
 

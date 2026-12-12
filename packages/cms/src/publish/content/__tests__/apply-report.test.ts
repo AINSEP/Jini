@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createHash } from "node:crypto";
 
 import { applyPublishContentReport, type ApplyReportHost } from "../apply-report.js";
@@ -29,7 +30,10 @@ function reportOf(ids: string[], refused = false): PublishContentReport {
   return { refused, refusalReason: refused ? "refused at plan" : null, applyOrder: ["note"], rows: ids.map(row) };
 }
 
-async function setup(options: { failOn?: { id: string; error: Error }; backstop?: boolean; ports?: BackstopPorts; handler?: Partial<PublishContentHandler>; entities?: PackedEntity[] } = {}) {
+/** A reporter that hands out sequential incident ids, so recorded copy can be pinned exactly. */
+const recordingReporter = () => createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002", "ERR-1111-1111-1111-0003"], iso: "2026-01-01T00:00:00.000Z" });
+
+async function setup(options: { failOn?: { id: string; error: Error }; backstop?: boolean; ports?: BackstopPorts; handler?: Partial<PublishContentHandler>; entities?: PackedEntity[]; reporter?: ReturnType<typeof recordingReporter>["reporter"] } = {}) {
   const store = new Map<string, { version: number; hash: string }>();
   const applied: string[] = [];
   const builtWith: unknown[] = [];
@@ -72,7 +76,7 @@ async function setup(options: { failOn?: { id: string; error: Error }; backstop?
     workspaceId: "ws", bundleRepo, runRepo: {
       findById: (input: { workspaceId: string; id: string }) => runRepo.findById(input),
       save: async ({ record }: { record: PublishContentRunRecord }) => { snapshots.push(record); await runRepo.save({ record }); },
-    }, baselineRepo, clock, idGen,
+    }, baselineRepo, clock, idGen, ...(options.reporter ? { reporter: options.reporter } : {}),
     publishContentDeps: { workspaceId: "ws", clock, idGen, ports: {}, ...(options.ports ? { backstop: options.ports } : {}) },
   };
   const run = (overrides: { report?: PublishContentReport; bundleId?: string } = {}) =>
@@ -182,16 +186,18 @@ it.each(["success", "failure"] as const)("repoints references after a landed ret
   }));
   const verifyApplied = vi.fn<NonNullable<PublishContentHandler["verifyApplied"]>>(async () => { throw new Error("asset catalog offline"); });
   const laterFailure = new Error("later row could not write");
+  const { reporter, reports } = recordingReporter();
   const s = await setup({ ...(outcome === "failure" ? { failOn: { id: "n2", error: laterFailure } } : {}),
     handler: { planRetire: async () => retires, retire: async () => ({ changeSetId: "retired-1", undo: async () => {} }),
-      repointReferences, verifyApplied },
+      repointReferences, verifyApplied }, reporter,
   });
   const report = { ...reportOf([]), rows: [{ ...row("n1"), outcome: "forced" as const, retires }, row("n2")] };
   if (outcome === "failure") await expect(s.run({ report })).rejects.toBe(laterFailure);
   else {
     const result = await s.run({ report });
     expect(result).toMatchObject({ retiredChangeSetIds: ["retired-1"], repointChangeSetIds: ["repoint-1"], menuLinksUpdated: 2,
-      menuLinksNotUpdated: ["Footer was edited again."], verificationProblems: ["Note could not be checked after publishing. (error ERR-0000-0000-0000-0000)"] });
+      menuLinksNotUpdated: ["Footer was edited again."], verificationProblems: ["Note could not be checked after publishing. (error ERR-1111-1111-1111-0001)"] });
+    expect(reports).toHaveLength(1);
     expect(verifyApplied).toHaveBeenCalledExactlyOnceWith({ entities: [entity("n1"), entity("n2")] });
   }
   const snapshot = s.snapshots.at(-1)!;
@@ -207,11 +213,13 @@ it("reports a reference repair failure without undoing the landed replacement", 
   const retires = { entityType: "note", entityId: "old", entityLabel: "Old note", hash: "hash-old" };
   const undo = vi.fn(async () => {});
   const repointReferences = vi.fn<NonNullable<PublishContentHandler["repointReferences"]>>(async () => { throw "reference adapter offline"; });
+  const { reporter, reports } = recordingReporter();
   const s = await setup({ handler: { planRetire: async () => retires,
-    retire: async () => ({ changeSetId: "retire-old", undo }), repointReferences } });
+    retire: async () => ({ changeSetId: "retire-old", undo }), repointReferences }, reporter });
   const result = await s.run({ report: { ...reportOf([]), rows: [{ ...row("n1"), outcome: "forced", retires }] } });
   expect(result).toMatchObject({ changeSetIds: ["cs-n1"], retiredChangeSetIds: ["retire-old"],
-    repointChangeSetIds: [], menuLinksUpdated: 0, menuLinksNotUpdated: ["Note links were not updated. (error ERR-0000-0000-0000-0000)"] });
+    repointChangeSetIds: [], menuLinksUpdated: 0, menuLinksNotUpdated: ["Note links were not updated. (error ERR-1111-1111-1111-0001)"] });
+  expect(reports).toHaveLength(1);
   expect(repointReferences).toHaveBeenCalledExactlyOnceWith({ replacements: [{ entityType: "note", oldId: "old", newId: "n1" }],
     skipIds: new Set(["n1"]), principalId: "op", runId: result.runId });
   expect(undo).not.toHaveBeenCalled();
@@ -281,6 +289,7 @@ it("compensates files in reverse order when a raw transaction fails and records 
   const inverses: BackstopInverse[] = [];
   const rows: RawRowPort = { read: async () => null, columns: async () => null, upsert: vi.fn(), removeCreated: vi.fn(),
     transaction: async ({ work }) => { await work(); throw originalError; } };
+  const { reporter, reports } = recordingReporter();
   const s = await setup({ backstop: true, entities: [raw], handler: { entityType: "raw-file",
       apply: async ({ entity }) => {
         liveFiles.set(entity.id, "new");
@@ -291,7 +300,10 @@ it("compensates files in reverse order when a raw transaction fails and records 
       fileRollbacks: [async () => { compensation.push("first"); }, async () => { compensation.push("second"); throw new Error("backup missing"); }],
       audit: { ready: async () => true, save: async ({ record }) => { auditRecords.push(record); }, get: async () => null, gaps: async () => [] },
     },
+    reporter,
   });
+  const ROLLED_BACK = "This send was rolled back. Review the current content before publishing again. (error ERR-1111-1111-1111-0001)";
+  const FILE_NOT_ROLLED_BACK = "A file could not be rolled back. Check the destination file before publishing again. (error ERR-1111-1111-1111-0002)";
   const rawRow: PublishContentOutcomeRow = { ...row("theme.css"), entityType: "raw-file" };
   await expect(s.run({ report: { ...reportOf([]), applyOrder: ["raw-file"], rows: [rawRow] } })).rejects.toBe(originalError);
   expect(compensation).toEqual(["second", "first"]);
@@ -299,19 +311,21 @@ it("compensates files in reverse order when a raw transaction fails and records 
   const last = s.snapshots.at(-1)!;
   expect(last.phase).toBe("failed");
   expect(JSON.parse(last.reportJson!)).toMatchObject({ rows: [{ entityId: "theme.css", outcome: "blocked",
-    writes: true, reason: "This send was rolled back. Review the current content before publishing again. (error ERR-0000-0000-0000-0000) A file could not be rolled back. Check the destination file before publishing again. (error ERR-0000-0000-0000-0000)" }] });
+    writes: true, reason: `${ROLLED_BACK} ${FILE_NOT_ROLLED_BACK}` }] });
   expect(auditRecords.at(-1)).toMatchObject({ result: "failure", inverses: [inverse], details: {
-    error: "This send was rolled back. Review the current content before publishing again. (error ERR-0000-0000-0000-0000)", rollbackErrors: ["A file could not be rolled back. Check the destination file before publishing again. (error ERR-0000-0000-0000-0000)"],
+    error: ROLLED_BACK, rollbackErrors: [FILE_NOT_ROLLED_BACK],
   } });
+  expect(reports).toHaveLength(2);
 });
 
 it("refuses a raw file send without a transaction and records the failed attempt before any file write", async () => {
   const raw: PackedEntity = { ...entity("footer.html"), entityType: "raw-file" };
   const audits: BackstopAuditRecord[] = [];
+  const { reporter, reports } = recordingReporter();
   const s = await setup({ backstop: true, entities: [raw], handler: { entityType: "raw-file" }, ports: {
     coveredRoots: [], coveredTables: [],
     audit: { ready: async () => true, save: async ({ record }) => { audits.push(record); }, get: async () => null, gaps: async () => [] },
-  } });
+  }, reporter });
   const message = "The raw-row transaction port is not wired.";
   const report: PublishContentReport = { ...reportOf([]), applyOrder: ["raw-file"], rows: [{ ...row(raw.id), entityType: "raw-file" }] };
   await expect(s.run({ report })).rejects.toThrow(message);
@@ -320,6 +334,7 @@ it("refuses a raw file send without a transaction and records the failed attempt
   expect(s.snapshots.map(({ phase }) => phase)).toEqual(["applying", "failed"]);
   expect(audits.map(({ result, details, inverses }) => ({ result, details, inverses }))).toEqual([
     { result: "pending", details: {}, inverses: [] },
-    { result: "failure", details: { error: "This send was rolled back. Review the current content before publishing again. (error ERR-0000-0000-0000-0000)", rollbackErrors: [] }, inverses: [] },
+    { result: "failure", details: { error: "This send was rolled back. Review the current content before publishing again. (error ERR-1111-1111-1111-0001)", rollbackErrors: [] }, inverses: [] },
   ]);
+  expect(reports).toHaveLength(1);
 });

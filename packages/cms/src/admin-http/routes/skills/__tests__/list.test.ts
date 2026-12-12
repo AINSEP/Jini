@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { ToolInputError } from "@jini-ai/core";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { skillListRoute, type SkillListRouteDeps } from "../list.js";
 import { PRINCIPAL, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
@@ -26,8 +27,8 @@ function deps(skills: readonly unknown[] = SKILLS) {
   return { deps: d, lists };
 }
 
-const run = (d: SkillListRouteDeps, ifNoneMatch?: string, authorize = recorder().authorize) =>
-  skillListRoute.handle({ input: { ifNoneMatch }, deps: d, context: PRINCIPAL, authorize }, { signal });
+const run = (d: SkillListRouteDeps, ifNoneMatch?: string, authorize = recorder().authorize, reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) =>
+  skillListRoute.handle({ input: { ifNoneMatch }, deps: d, context: PRINCIPAL, authorize }, { signal, reporter });
 
 describe("skillListRoute", () => {
   it("keeps the method, path, status and no body cap; opts into If-None-Match only", () => {
@@ -82,7 +83,9 @@ describe("skillListRoute", () => {
   it("answers a discovery input failure with fixed recovery copy as a flat 500 INTERNAL_ERROR; rethrows anything else unchanged", async () => {
     const message = "skills: 'x' is declared by more than one installed skill folder";
     const failing = (error: unknown): SkillListRouteDeps => ({ workspaceId: WORKSPACE_ID, listManagedSkills: async () => { throw error; } });
-    expect(await refusalOf(() => run(failing(new ToolInputError({ message }))))).toEqual({ status: 500, body: { error: "Could not list skills. Check for duplicate names in the installed skills. (error ERR-0000-0000-0000-0000)", code: "INTERNAL_ERROR" } });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    expect(await refusalOf(() => run(failing(new ToolInputError({ message })), undefined, undefined, reporter))).toEqual({ status: 500, body: { error: "Could not list skills. Check for duplicate names in the installed skills. (error ERR-1111-1111-1111-0001)", code: "INTERNAL_ERROR" } });
+    expect(reports).toHaveLength(1);
     const secret = new Error("EACCES /private/path");
     await expect(run(failing(secret))).rejects.toBe(secret);
   });
