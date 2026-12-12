@@ -379,7 +379,7 @@ function clientFacingFailure(error: unknown, copy: RouteCopy, { mapActive, repor
     const reason = (error.apiError.details as { reason?: string } | undefined)?.reason;
     // The host may localize routine client refusals by reason.
     const localized = reason !== undefined && Object.hasOwn(copy, reason) ? copy[reason] : undefined;
-    return err({ error: { ...error.apiError, message: localized ?? error.apiError.message } });
+    return err({ error: localized === undefined ? error.apiError : { ...error.apiError, message: localized } });
   }
   if (mapActive && error instanceof RoutineActiveError) return err({ error: { code: 'CONFLICT', message: copy.ROUTINE_RUN_ACTIVE ?? 'Routine already has an active run', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
   return null;
