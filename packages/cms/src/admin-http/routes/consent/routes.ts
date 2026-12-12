@@ -1,4 +1,4 @@
-import { refusalMessage } from "../../../refusal-message.js";
+import { hostRefusalMessage, refusalMessage } from "../../../refusal-message.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError, ToolPermissionDeniedError } from "@jini-ai/core";
 import { defineJsonRoute, ok, type JsonRouteAuthorize, type JsonRouteSpec, type RouteInputContext } from "@jini-ai/core/contracts/server";
@@ -51,7 +51,7 @@ type ConsentRouteSpec = JsonRouteSpec<RouteInputContext, unknown, ConsentRouteDe
 /** The hand-written catch ladder, in its order; `undefined` means "not mine" (rethrow to the host 503). */
 function mapConsentError({ error, deps }: { error: unknown; deps: ConsentRouteDeps }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusalError | undefined {
   if (error instanceof ToolInputError) return new RouteRefusalError({ status: 400, body: { code: "CONSENT_VALIDATION_FAILED", error: refusalMessage({ err: error, type: ToolInputError }) } });
-  if (deps.isConsentConflict(error)) return new RouteRefusalError({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: (error as Error).message } });
+  if (deps.isConsentConflict(error)) return new RouteRefusalError({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: hostRefusalMessage({ refusal: error }, { fallback: "Cookie consent settings changed. Reload the latest settings before trying again." }) } });
   // The service's own permission denial carries an internal reason; the operator sees fixed copy.
   if (error instanceof ToolPermissionDeniedError) return new RouteRefusalError({ status: 403, body: { code: "FORBIDDEN", error: "Permission to access cookie consent was denied." } });
   return undefined;

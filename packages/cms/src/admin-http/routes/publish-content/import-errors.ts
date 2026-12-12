@@ -25,7 +25,8 @@ export interface ImportErrorHost {
 }
 
 /** The typed message of a host-confirmed error; an unconfirmed value never renders. */
-const typedMessage = ({ error }: { error: unknown }): string => (error instanceof Error ? error.message : "");
+const typedMessage = ({ error }: { error: unknown }): string =>
+  error instanceof Error && error.message.trim() ? error.message : "The import plan changed. Check what would change again.";
 
 /**
  * The typed arms of an import route's error mapping; `undefined` for anything the host would answer as the redacted 500.

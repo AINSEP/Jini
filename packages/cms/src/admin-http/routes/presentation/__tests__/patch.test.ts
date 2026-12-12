@@ -76,6 +76,15 @@ describe("presentationPatchRoute", () => {
     expect(result.value).toMatchObject({ wrapped: { activeThemeTemplates: [], activeThemeStaticPageIds: [] } });
   });
 
+  it("gives theme-specific guidance for a host styling refusal without a message", async () => {
+    const missing = { kind: "styling" };
+    const { deps } = fakeDeps({
+      setActiveTheme: async () => { throw missing; },
+      isThemeStylingRequired: ({ err }) => err === missing,
+    });
+    expect(await refusalOf(() => run(deps))).toStrictEqual({ status: 400, body: { error: "Choose a valid theme and check its presentation settings." } });
+  });
+
   it("maps validation and styling errors to a flat 400, a missing row to a flat 404, and rethrows the rest", async () => {
     const failing = (err: Error) => fakeDeps({ setActiveTheme: async () => { throw err; } }).deps;
     expect(await refusalOf(() => run(failing(new PresentationSettingsValidationError({ message: "bad id ''" }))))).toEqual({ status: 400, body: { error: "bad id ''" } });

@@ -117,6 +117,15 @@ describe("consent route specs", () => {
     expect(Object.keys(refusal.body as object)).toEqual(["code", "error"]);
   });
 
+  it("gives recovery instructions for a host conflict without a message", async () => {
+    const conflict = { kind: "revision" };
+    const { deps } = fakeDeps(() => { throw conflict; });
+    deps.isConsentConflict = (error) => error === conflict;
+    expect(await refusalOf(() => run(consentSettingsGetRoute, { deps }))).toStrictEqual({
+      status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: "Cookie consent settings changed. Reload the latest settings before trying again." },
+    });
+  });
+
   it("maps a revision conflict to 409 and a permission denial to the fixed 403 copy; rethrows anything else", async () => {
     const conflict = fakeDeps(() => { throw new ConflictFake("draft moved"); }).deps;
     expect(await refusalOf(() => run(consentSettingsPutRoute, { deps: conflict, body: { config: {}, expectedDraftId: null } }))).toEqual({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: "draft moved" } });

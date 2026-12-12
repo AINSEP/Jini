@@ -35,5 +35,12 @@ it("keeps the exact 403/409/404 distinction and answers undefined for unknown fa
 it("keeps the stale-plan code without leaking a non-Error classifier value", () => {
   const stale = "private upstream detail";
   expect(knownImportErrorResponse({ err: stale, host: { ...host, isStalePlan: ({ error }) => error === stale } }))
-    .toStrictEqual({ status: 409, body: { code: "PLAN_STALE", error: "" } });
+    .toStrictEqual({ status: 409, body: { code: "PLAN_STALE", error: "The import plan changed. Check what would change again." } });
+});
+
+it("gives stale-plan recovery instructions for a classified record or blank error", () => {
+  for (const stale of [{ message: "private detail" }, new FakeStale("  ")]) {
+    expect(knownImportErrorResponse({ err: stale, host: { ...host, isStalePlan: ({ error }) => error === stale } }))
+      .toStrictEqual({ status: 409, body: { code: "PLAN_STALE", error: "The import plan changed. Check what would change again." } });
+  }
 });

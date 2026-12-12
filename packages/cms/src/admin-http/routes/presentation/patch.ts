@@ -1,4 +1,4 @@
-import { refusalMessage } from "../../../refusal-message.js";
+import { hostRefusalMessage, refusalMessage } from "../../../refusal-message.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -75,7 +75,7 @@ export const presentationPatchRoute = defineJsonRoute<{ activeThemeId: string },
       const { settings } = await deps.setActiveTheme({ activeThemeId: input.activeThemeId, actorId: context.id });
       return ok({ value: patchResponse({ settings, deps }) });
     } catch (err) {
-      if (err instanceof PresentationSettingsValidationError || deps.isThemeStylingRequired({ err })) rejectRoute({ status: 400, error: (err as Error).message });
+      if (err instanceof PresentationSettingsValidationError || deps.isThemeStylingRequired({ err })) rejectRoute({ status: 400, error: hostRefusalMessage({ refusal: err }, { fallback: "Choose a valid theme and check its presentation settings." }) });
       if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: refusalMessage({ err, type: PresentationSettingsNotFoundError }) });
       throw err;
     }

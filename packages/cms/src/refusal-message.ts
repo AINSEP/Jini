@@ -6,10 +6,10 @@ import { httpFallbackCopy } from "@jini-ai/core/contracts/server";
  * match literal strings, others return typed records. Never coerce an arbitrary
  * thrown object or invoke a message getter to construct a response.
  */
-export function hostRefusalMessage({ refusal }: { refusal: unknown }, _optional: Record<string, never> = {}): string {
-  if (typeof refusal === "string") return refusal;
-  const message = Object.getOwnPropertyDescriptor(refusal ?? {}, "message")?.value;
-  return typeof message === "string" ? message : httpFallbackCopy({ method: "POST" }).message;
+export function hostRefusalMessage({ refusal }: { refusal: unknown }, { fallback }: { fallback?: string } = {}): string {
+  const message = typeof refusal === "string" ? refusal : Object.getOwnPropertyDescriptor(refusal ?? {}, "message")?.value;
+  if (typeof message === "string" && message.trim()) return message;
+  return fallback ?? httpFallbackCopy({ method: "POST" }).message;
 }
 
 /** Keep each route's class check and the core disclosure rule tied to the same error type. */
