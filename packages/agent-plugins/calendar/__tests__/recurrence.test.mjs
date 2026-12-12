@@ -1,8 +1,33 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  cronExpressionForTiming, expandOccurrences, getOccurrence, nextOccurrence, validateRecurrence,
+  expandOccurrences, getOccurrence, validateRecurrence,
 } from '../lib/recurrence.mjs';
+
+import { compile, starts } from '../lib/recurrence-rule.mjs';
+import { check } from '../lib/validate.mjs';
+import { DAY } from '../lib/timing.mjs';
+
+const MAX_DATE = 8_640_000_000_000_000;
+
+// Exercise the production compiler and iterator directly without shipping scheduling shortcuts.
+function cronExpressionForTiming(timing) {
+  const { expression } = compile({ timing, timeZone: 'UTC' });
+  check(expression !== undefined, invalid.code);
+  return expression;
+}
+
+function nextOccurrence({ timing, timeZone: zone, after, signal }) {
+  signal?.throwIfAborted();
+  check(Number.isInteger(after) && after >= -MAX_DATE && after < MAX_DATE, invalid.code);
+  const rule = compile({ timing, timeZone: zone }, true);
+  // Leap days can be eight years apart at a non-leap century. Keep the
+  // search finite even if a rule always falls into a local time gap.
+  const high = rule.at ?? Math.min(MAX_DATE, after + 366 * 9 * DAY);
+  const { value } = starts(rule, after + 1, high, false, signal).next();
+  check(value !== undefined, invalid.code);
+  return value;
+}
 
 const zone = 'America/Los_Angeles';
 const daily = (time = '09:00') => ({ kind: 'daily', time });
@@ -129,4 +154,10 @@ test('rrule never produces a partial calendar', () => {
   assert.throws(() => expandOccurrences({ event: { ...event, rrule }, range }), unsupported);
   assert.throws(() => expandOccurrences({ event: { ...event, recurrence: { ...event.recurrence, rrule } }, range }), unsupported);
   assert.throws(() => next({ ...daily(), rrule }, event.start), unsupported);
+});
+
+test('the shipped recurrence API excludes test-only scheduling helpers', async () => {
+  const api = await import('../lib/recurrence.mjs');
+  assert.equal(Object.hasOwn(api, 'nextOccurrence'), false);
+  assert.equal(Object.hasOwn(api, 'cronExpressionForTiming'), false);
 });
