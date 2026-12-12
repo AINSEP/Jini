@@ -1,4 +1,4 @@
-import { bounds, todayRange } from '../lib/range.mjs';
+import { bounds, dayStartMs, todayRange } from '../lib/range.mjs';
 import { expandOccurrences } from '../lib/recurrence.mjs';
 import { calendarTool, check, keys } from '../lib/validate.mjs';
 
@@ -20,6 +20,13 @@ export default calendarTool(async ({ store, input, signal, zone, nowMs = Date.no
       if (matches) events.push(row);
     }
   }
-  events.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  // Floating dates begin in the bound workspace zone. Resolve each local day only once per list.
+  const days = new Map();
+  function startMs(row) {
+    if (!row.allDay) return Date.parse(row.start);
+    if (!days.has(row.start)) days.set(row.start, dayStartMs(Date.parse(row.start), zone));
+    return days.get(row.start);
+  }
+  events.sort((a, b) => startMs(a) - startMs(b));
   return { events: events.slice(0, limit) };
 });

@@ -30,19 +30,20 @@ export function overlaps(event, range) {
   );
 }
 
+export function dayStartMs(date, zone) {
+  // Some zones advance their clocks at midnight.
+  for (let minute = 0; minute < 1440; minute++) {
+    const wall = new Date(date + minute * 60000).toISOString().slice(0, -1);
+    const [ms] = wallCandidates(wall, zone);
+    if (ms !== undefined) return ms;
+  }
+  check(false, 'TIME_GAP');
+}
+
 export function todayRange(now, zone) {
   const day = Date.parse(localTime(now, zone).slice(0, 10));
-  function boundary(date) {
-    // Some zones advance their clocks at midnight.
-    for (let minute = 0; minute < 1440; minute++) {
-      const wall = new Date(date + minute * 60000).toISOString().slice(0, -1);
-      const [ms] = wallCandidates(wall, zone);
-      if (ms !== undefined) return new Date(ms).toISOString();
-    }
-    check(false, 'TIME_GAP');
-  }
-  const start = boundary(day);
-  const end = boundary(day + DAY);
+  const start = new Date(dayStartMs(day, zone)).toISOString();
+  const end = new Date(dayStartMs(day + DAY, zone)).toISOString();
   check(Date.parse(start) < Date.parse(end), 'TIME_GAP');
   return { start, end, timeZone: zone };
 }

@@ -248,3 +248,21 @@ test('updates look up a zone only for unzoned wall times, including end-only edi
   assert.deepEqual(await call('update_event', { ...ref, end }), { event: { end, timeZone: 'Asia/Tokyo' } });
   assert.deepEqual(reads, [ref.eventId]);
 });
+
+for (const timeZone of ['America/Los_Angeles', 'Asia/Tokyo']) {
+  test(`list orders all-day events at local day start before applying limit in ${timeZone}`, async () => {
+    const call = bind({ ...workspace(), timeZone });
+    const range = { start: '2026-03-08T00:00:00Z', end: '2026-03-10T00:00:00Z' };
+    for (const [title, start] of [
+      ['Morning', '2026-03-09T01:00'],
+      ['All day', '2026-03-09'],
+      ['Evening', '2026-03-08T22:00'],
+    ]) {
+      assert.equal((await call('create_event', { title, start })).event.title, title);
+    }
+    const titles = async (limit) => (await call('list_events', { range, limit })).events.map(row => row.title);
+    assert.deepEqual(await titles(3), ['Evening', 'All day', 'Morning']);
+    assert.deepEqual(await titles(1), ['Evening']);
+    assert.deepEqual(await titles(2), ['Evening', 'All day']);
+  });
+}
