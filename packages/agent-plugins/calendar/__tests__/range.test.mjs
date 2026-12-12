@@ -36,3 +36,12 @@ test('timed spans and point events use half-open overlap', () => {
   }
   assert.throws(() => bounds({ ...range, end: '2026-05-01T00:00Z' }), { code: 'INVALID_RANGE' });
 });
+
+test('a fully skipped local boundary refuses instead of rolling into the following day', () => {
+  // Apia jumps from December 29 to 31. No instant can be on local December 30.
+  const apia = 'Pacific/Apia';
+  assert.throws(() => todayRange(Date.parse('2011-12-29T18:00Z'), apia), { code: 'TIME_GAP' });
+  const after = todayRange(Date.parse('2011-12-30T18:00Z'), apia);
+  assert.equal(after.start, '2011-12-30T10:00:00.000Z');
+  assert.ok(Date.parse(after.start) < Date.parse(after.end));
+});

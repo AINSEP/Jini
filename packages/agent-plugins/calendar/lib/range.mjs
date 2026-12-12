@@ -34,12 +34,15 @@ export function todayRange(now, zone) {
   const day = Date.parse(localTime(now, zone).slice(0, 10));
   function boundary(date) {
     // Some zones advance their clocks at midnight.
-    for (let minute = 0; minute <= 1440; minute++) {
+    for (let minute = 0; minute < 1440; minute++) {
       const wall = new Date(date + minute * 60000).toISOString().slice(0, -1);
       const [ms] = wallCandidates(wall, zone);
       if (ms !== undefined) return new Date(ms).toISOString();
     }
     check(false, 'TIME_GAP');
   }
-  return { start: boundary(day), end: boundary(day + DAY), timeZone: zone };
+  const start = boundary(day);
+  const end = boundary(day + DAY);
+  check(Date.parse(start) < Date.parse(end), 'TIME_GAP');
+  return { start, end, timeZone: zone };
 }
