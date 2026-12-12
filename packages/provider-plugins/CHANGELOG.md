@@ -1,3 +1,7 @@
+## 0.7.17
+
+- Re-bundles core 0.7.17 into the observability-opentelemetry, observability-sentry, observability-sqlite-trace and xai plugins. No API change; peers stay `^0.7.16`.
+
 ## 0.7.16
 
 - Adds `@jini-ai/provider-plugins/observability-sqlite-trace`: a SQLite trace plugin with a host-supplied open factory, a timeline reader and the `trace-run` CLI.
