@@ -528,19 +528,19 @@ it('validates the fixed modal decision vocabulary on progress frames', () => {
   for (const decision of ['operator secret', ['approved'], { confirmed: true }]) expect(parse(input(decision)).ok).toBe(false);
 });
 
-it.each([['origin'], ['session']] as const)('leaves the waiting invocation untouched when the %s gate refuses, then completes it with a legitimate answer', async (gate) => {
+it.each([['origin'], ['session'], ['bind-token']] as const)('leaves the waiting invocation untouched when the %s gate refuses, then completes it with a legitimate answer', async (gate) => {
   const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1', newBindToken: () => 'bind-1' });
   registry.attach({ descriptor: { sessionId: 's', capabilities: ['page.click'], owner: OWNER }, deliver() {} });
   registry.bindRun({ runId: 'r', sessionId: 's' });
   const originPolicy = createRecordingOriginPolicy();
   originPolicy.set({ allow: gate !== 'origin' });
   let refuseOwner = gate === 'session';
-  const { fetch, host } = setup({ registry, ...(gate === 'session' ? { resolveOwner: async () => refuseOwner ? null : OWNER } : {}) }, { originPolicy });
+  const { fetch, host } = setup({ registry, ...(gate === 'origin' ? {} : { resolveOwner: async () => refuseOwner ? null : OWNER }) }, { originPolicy });
   const trackOperation = vi.fn(() => ({ run: <T>(work: () => T) => work(), end() {} }));
   Object.assign(host.context, { errors: { ...createRouteTestErrors().errors, observability: { trackOperation } } });
   const pending = registry.invoke({ runId: 'r', capabilityId: 'page.click', input: {} }, { toolCallId: 'call-1' });
   const refused = new Request('http://local/api/frontend-sessions/s/responses', {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-bind-token': 'bind-1', 'x-frontend-invocation-id': 'inv-1' }, body: JSON.stringify({ invocationId: 'inv-1', ok: true }),
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-bind-token': gate === 'bind-token' ? 'dummy-token' : 'bind-1', 'x-frontend-invocation-id': 'inv-1' }, body: JSON.stringify({ invocationId: 'inv-1', ok: true }),
   });
   const response = await fetch(refused);
   expect(response.status).toBe(403);
