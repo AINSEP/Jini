@@ -100,7 +100,7 @@
     "version": "0.7.15",
     "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
     "expectedDigests": {
-      "README.md": "sha256-e3d2bdb63b29a8b71226f8b52f86291d8b3c37dc96b70a95a927f9206310ce5c",
+      "README.md": "sha256-b1a61e6d53f84d2c67250eeceaeed76f42bbeb28aeac66c419a4416d14f223c2",
       "exports/events-calendar.css": "sha256-8d78e49c076d40d9536d2f6435114ef70babb42ce4a5eeb1efe8a6039c4c8175",
       "exports/events-calendar.html": "sha256-b9ab8172567b99b317b8224156aeb0293bde9570ca98685889dd4bd5dfe5437b",
       "jini-agent-tools.json": "sha256-7ebb1714f9bfe914e6b429e0b1b54c095d868f5a8b96604417e9f1da77da6d85",

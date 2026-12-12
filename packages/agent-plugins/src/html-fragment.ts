@@ -80,6 +80,22 @@ export async function readAgentPluginHtmlFragment(
   return { html, assets: [...files.keys()] as readonly string[] };
 }
 
+// Tokenize quoted literals separately so examples inside strings and comments stay intact.
+// "from" covers both import declarations and re-exports. Dynamic imports also have a "(".
+function rewriteModulePaths(text: string) {
+  const tokens = /\/\/[^\n\r]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[\w$]+|[^\s]/g;
+  let previous = '';
+  let before = '';
+  return text.replace(tokens, token => {
+    if (token.startsWith('//') || token.startsWith('/*')) return token;
+    const specifier = previous === 'from' || previous === 'import' || (previous === '(' && before === 'import');
+    before = previous;
+    previous = token;
+    if (!specifier || !/^['"]\.{1,2}\//.test(token)) return token;
+    return token.replace(/\.mjs(?=[?#]|['"]$)/, '.js');
+  });
+}
+
 /** Serve only URLs declared by the validated fragment. Shipped ESM uses .mjs
  * on disk and relative static imports, while the public route allows .js and .css.
  * @complexity O(n) in bounded asset bytes. */
@@ -92,9 +108,7 @@ export async function readAgentPluginAsset(
   requireSafe(file);
   const text = await read(plugin, file, limit);
   const css = file.endsWith('.css');
-  const body = encoder.encode(
-    file.endsWith('.mjs') ? text.replace(/(\bfrom\s+['"]\.\/[\w./-]+)\.mjs(?=['"])/g, '$1.js') : text
-  );
+  const body = encoder.encode(css ? text : rewriteModulePaths(text));
   const contentType = css
     ? ('text/css; charset=utf-8' as const)
     : ('text/javascript; charset=utf-8' as const);

@@ -33,7 +33,7 @@ The host closes the database.
    with `readAgentPluginAsset({plugin,assetPath})` on that same verdict.
    Recheck activation and digest for each request. Send the returned contentType,
    headers and body without credentials or cookies. The reader maps declared
-   .mjs files and relative static imports to .js URLs.
+   .mjs files and relative imports and re-exports to .js URLs.
 4. Mount the inert section in the host DOM under the host CSP. Load ui/calendar.css
    and import ui/calendar.js. Set data-today, data-selected or data-view as needed.
    Call `mountCalendar({root,invoke},{timeZone,locale})` with the section and an
