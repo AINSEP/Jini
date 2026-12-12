@@ -38,11 +38,11 @@ function positional(bindings: SqliteBinding[]): SqliteBinding[] {
   return bindings;
 }
 
-export function loadNodeSqlite(): typeof DatabaseSync {
+export function loadNodeSqlite() {
   // An import of the SQLite entry or a call with an injected opener must not load the builtin.
   const sqlite = typeof process === 'undefined' ? undefined : process.getBuiltinModule?.('node:sqlite');
   if (typeof sqlite?.DatabaseSync !== 'function') throw new NodeSqliteUnavailableError();
-  return sqlite.DatabaseSync;
+  return sqlite;
 }
 
 export function wrapNodeSqlite(db: DatabaseSync, filePath: string): NodeSqliteConnection {

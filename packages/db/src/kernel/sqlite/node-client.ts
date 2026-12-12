@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import type { SqliteOpenOptions } from '@jini-ai/core/contracts/storage';
+import type { SqliteOpenOptions, SqliteSyncClient } from '@jini-ai/core/contracts/storage';
 import { loadNodeSqlite } from '../../sqlite/node-sqlite.js';
 
 // Node exposes numeric SQLite result codes. Preserve extended constraints and
@@ -96,10 +96,10 @@ function transaction<Args extends unknown[], Result>(db: DatabaseSync, body: (..
   });
 }
 
-export function openNodeSqliteClient(filePath: string, options: SqliteOpenOptions & { timeout?: number } = {}) {
+export function openNodeSqliteClient(filePath: string, options: SqliteOpenOptions & { timeout?: number } = {}): SqliteSyncClient {
   const memory = filePath === ':memory:' || filePath === '';
   if (memory && options.readonly) throw new TypeError('Cannot open an in-memory SQLite database readonly');
-  const Database = loadNodeSqlite();
+  const { DatabaseSync: Database, backup } = loadNodeSqlite();
   // SQLite itself must check existence at open time to avoid a check/create race.
   const path = options.fileMustExist && !options.readonly && !memory
     ? `${pathToFileURL(filePath).href}?mode=rw` : filePath;
@@ -112,13 +112,16 @@ export function openNodeSqliteClient(filePath: string, options: SqliteOpenOption
     get open() { return db.isOpen; },
     get inTransaction() { return db.isTransaction; },
     exec: (source: string) => mapped(() => db.exec(source)),
-    prepare: (source: string) => prepare(db, source),
+    prepare: ((source: string) => prepare(db, source)) as SqliteSyncClient['prepare'],
     pragma(source: string, { simple = false } = {}) {
       const statement = prepare(db, `PRAGMA ${source}`);
       return simple ? Object.values(statement.get() ?? {})[0] : statement.all();
     },
     transaction<Args extends unknown[], Result>(body: (...args: Args) => Result) {
       return transaction(db, body);
+    },
+    async backup(destination) {
+      try { return await backup(db, destination); } catch (error) { rethrow(error); }
     },
     close: () => mapped(() => db.close()),
   };

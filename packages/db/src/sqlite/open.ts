@@ -85,7 +85,7 @@ export function openSqliteConnection(
     return configure(connection, options, (pragma) => connection.pragma(pragma));
   }
 
-  const Database = loadNodeSqlite();
+  const Database = loadNodeSqlite().DatabaseSync;
   options.recover?.({ filePath }, {});
   const connection = wrapNodeSqlite(new Database(filePath), filePath);
   return configure(connection, options, (pragma) => connection.exec(`PRAGMA ${pragma}`));
