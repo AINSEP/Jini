@@ -7,7 +7,7 @@ import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMEN
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
 import { invalidConsentCopy } from './copy-validation.js';
 
-const FIELDS = [...Object.keys(SITE_CONSENT_DEFAULTS), 'appearance', 'customCss', 'allowUnsafeEval', 'reopen', 'bannerMode'];
+const FIELDS = [...Object.keys(SITE_CONSENT_DEFAULTS), 'appearance', 'customCss', 'allowUnsafeEval', 'reopen', 'bannerMode', 'heldWhenConsentOff'];
 
 /** Strict full configuration input; every host field is explicit, including the on/off choice.
  * Missing fields, unknown fields and type mismatches never reach persistence.
@@ -61,6 +61,7 @@ export function consentConfigProblems({ config }: { config: ConsentConfig; trust
 /** Optional engine fields stay outside required defaults so older snapshots still parse. */
 function validateConsentOptions({ raw, bannerModeRefusal }: { raw: Record<string, unknown>; bannerModeRefusal?: string | undefined }, _options = {}): void {
   if ('allowUnsafeEval' in raw && typeof raw.allowUnsafeEval !== 'boolean') throw new ToolInputError({ message: 'allowUnsafeEval must be a boolean.' });
+  if ('heldWhenConsentOff' in raw && typeof raw.heldWhenConsentOff !== 'boolean') throw new ToolInputError({ message: 'heldWhenConsentOff must be a boolean.' });
   if ('reopen' in raw && raw.reopen !== 'link') throw new ToolInputError({ message: 'Cookie preferences reopen through a link.' });
   if ('bannerMode' in raw && !SITE_CONSENT_BANNER_MODES.includes(raw.bannerMode as never)) throw new ToolInputError({ message: bannerModeRefusal ?? 'Choose the built-in banner, your own banner, or none.' });
 }
