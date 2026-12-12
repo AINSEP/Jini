@@ -62,3 +62,15 @@ it('refuses conflicting public URLs across active entries', async () => {
   await expect(admit('b.html')).rejects.toThrow('Plugin page refused');
   expect(await asset('a.js')).toBe('Approved');
 });
+
+it('requires a fresh verdict to read the fragment before serving its declared asset', async () => {
+  const files = { 'page.html': '<div data-assets="page.css"></div>', 'page.css': 'div { color: blue }' };
+  const original = fixture(files);
+  await original.admit('page.html');
+  expect(await original.asset('page.css')).toBe(files['page.css']);
+
+  const fresh = fixture(files);
+  await expect(fresh.asset('page.css')).rejects.toThrow('Plugin page refused');
+  await fresh.admit('page.html');
+  expect(await fresh.asset('page.css')).toBe(files['page.css']);
+});

@@ -29,10 +29,12 @@ The host closes the database.
    `findTrustedPluginPackages` using `requireActive:true` and the manifest
    filename. Pass its original trusted object as plugin to
    `readAgentPluginHtmlFragment({plugin,entryPath:'ui/calendar.html'})` from
-   `@jini-ai/agent-plugins/html-fragment`. Serve only the returned asset paths
-   with `readAgentPluginAsset({plugin,assetPath})` on that same verdict.
-   Recheck activation and digest for each request. Send the returned contentType,
-   headers and body without credentials or cookies. The reader maps declared
+   `@jini-ai/agent-plugins/html-fragment`. Under the host’s CSP, serve only the
+   declared asset paths returned by the fragment reader. Call
+   `readAgentPluginAsset({plugin,assetPath})` with the same verdict object used
+   to read the fragment. If the host obtains a new verdict, read the fragment
+   again on that object before serving any assets, even if the digest is unchanged.
+   Send the returned contentType, headers and body without credentials or cookies. The reader maps declared
    .mjs files and relative imports and re-exports to .js URLs.
 4. Mount the inert section in the host DOM under the host CSP. Load ui/calendar.css
    and import ui/calendar.js. Set data-today, data-selected or data-view as needed.
