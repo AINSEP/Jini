@@ -85,11 +85,11 @@ describe("externalMcpPutRoute", () => {
 
   const conflict = new RecordVersionConflictError({ recordKind: "MCP server", recordId: "s1", expectedVersion: 1, currentVersion: 2 });
   const cases: Array<[string, Error, number, unknown]> = [
-    ["a lowering failure", new FakeLoweringError("lowering failed"), 503, { error: "Could not reduce tool access. Try turning off the connection again. (error ERR-0000-0000-0000-0000)", code: "TOOL_ACCESS_LOWERING_FAILED" }],
+    ["a lowering failure", new FakeLoweringError("lowering failed"), 503, { error: "Could not reduce tool access. Try turning off the connection again. (error ERR-1111-1111-1111-0001)", code: "TOOL_ACCESS_LOWERING_FAILED" }],
     ["a version conflict", conflict, 409, { error: conflict.message, code: "VERSION_CONFLICT", details: { recordKind: "MCP server", recordId: "s1", expectedVersion: 1, currentVersion: 2 } }],
     ["a tool-input error", new ToolInputError({ message: "bad input" }), 400, { error: "bad input", code: "VALIDATION_ERROR" }],
     ["a validation error", new FakeValidationError("bad url", "url"), 400, { error: "bad url", code: "INVALID_MCP_SERVER", details: { field: "url" } }],
-    ["a missing secret store", new FakeSecretStoreError("no key"), 503, { error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" }],
+    ["a missing secret store", new FakeSecretStoreError("no key"), 503, { error: "Set up or restore the site key before reconnecting. (error ERR-1111-1111-1111-0001)", code: "SECRET_STORE_UNCONFIGURED" }],
   ];
   for (const [name, error, status, body] of cases) {
     // Typed 4xx refusals answer their own message and record nothing; the 503s carry fixed copy and
@@ -107,7 +107,9 @@ describe("externalMcpPutRoute", () => {
   it("maps a lowering failure thrown by the awaited roster change, and rethrows anything unmapped", async () => {
     const { d } = deps({ serverId: "s2", enabled: false });
     d.notifyRosterChanged = async () => { throw new FakeLoweringError("stop failed"); };
-    expect(await refusalOf(() => call(d))).toEqual({ status: 503, body: { error: "Could not reduce tool access. Try turning off the connection again. (error ERR-0000-0000-0000-0000)", code: "TOOL_ACCESS_LOWERING_FAILED" } });
+    const { reporter, reports } = recordingReporter();
+    expect(await refusalOf(() => call(d, {}, undefined, reporter))).toEqual({ status: 503, body: { error: "Could not reduce tool access. Try turning off the connection again. (error ERR-1111-1111-1111-0001)", code: "TOOL_ACCESS_LOWERING_FAILED" } });
+    expect(reports).toHaveLength(1);
     await expect(call(deps(new Error("db down")).d)).rejects.toThrow("db down");
   });
 

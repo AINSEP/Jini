@@ -74,14 +74,14 @@ describe("agentPluginSetEnabledRoute", () => {
   });
 
   const LADDER: [string, Error, { status: number; body: unknown }, "activationsUnreadable" | "activationsBusy" | null][] = [
-    ["tool-access lowering", new ToolAccessLoweringTestError("lowering", "TOOL_ACCESS_LOWERING"), { status: 503, body: { error: "Could not reduce this plugin's tool access. Try turning it off again. (error ERR-0000-0000-0000-0000)", code: "TOOL_ACCESS_LOWERING" } }, null],
+    ["tool-access lowering", new ToolAccessLoweringTestError("lowering", "TOOL_ACCESS_LOWERING"), { status: 503, body: { error: "Could not reduce this plugin's tool access. Try turning it off again. (error ERR-1111-1111-1111-0001)", code: "TOOL_ACCESS_LOWERING" } }, null],
     ["host incompatible", new HostIncompatibleTestError("not this host", "PLUGIN_HOST_INCOMPATIBLE"), { status: 409, body: { code: "PLUGIN_HOST_INCOMPATIBLE", error: "not this host" } }, null],
     ["update pending", new UpdateTestError("pending", "PLUGIN_UPDATE_PENDING"), { status: 409, body: { code: "PLUGIN_UPDATE_PENDING", error: "pending" } }, null],
     ["not ready", new NotReadyTestError("soon", "AGENT_PLUGIN_NOT_READY"), { status: 409, body: { code: "AGENT_PLUGIN_NOT_READY", error: "soon" } }, null],
     ["linked", new LinkedTestError("follows acme", "AGENT_PLUGIN_LINKED", "provider"), { status: 409, body: { code: "AGENT_PLUGIN_LINKED", error: "follows acme", providerPluginId: "provider" } }, null],
     ["not installed (raced)", new NotInstalledTestError("gone"), { status: 404, body: { error: "gone", code: "AGENT_PLUGIN_NOT_FOUND" } }, null],
-    ["activations unreadable", new UnreadableTestError("/srv/activations.json: bad"), { status: 409, body: { error: TEST_COPY.activationsUnreadable + " (error ERR-0000-0000-0000-0000)", code: "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE" } }, "activationsUnreadable"],
-    ["activations busy", new BusyTestError("/srv/lock held"), { status: 409, body: { error: TEST_COPY.activationsBusy + " (error ERR-0000-0000-0000-0000)", code: "AGENT_PLUGIN_ACTIVATIONS_BUSY" } }, "activationsBusy"],
+    ["activations unreadable", new UnreadableTestError("/srv/activations.json: bad"), { status: 409, body: { error: TEST_COPY.activationsUnreadable + " (error ERR-1111-1111-1111-0001)", code: "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE" } }, "activationsUnreadable"],
+    ["activations busy", new BusyTestError("/srv/lock held"), { status: 409, body: { error: TEST_COPY.activationsBusy + " (error ERR-1111-1111-1111-0001)", code: "AGENT_PLUGIN_ACTIVATIONS_BUSY" } }, "activationsBusy"],
   ];
   // The route reports structured facts only; the log label and message wording are the host's.
   // Typed lifecycle refusals answer with their own caller-safe message and record no incident;
@@ -95,7 +95,7 @@ describe("agentPluginSetEnabledRoute", () => {
     expect(recorded).toHaveLength(recordsIncident ? 1 : 0);
     expect(JSON.stringify(actual).includes("ERR-")).toBe(recordsIncident);
     const reports = log.filter((entry) => Array.isArray(entry) && entry[0] === "diagnose");
-    expect(reports).toEqual(refusal ? [["diagnose", { pluginId: "acme", refusal, causeMessage: (refusal === "activationsUnreadable" ? TEST_COPY.activationsUnreadable : TEST_COPY.activationsBusy) + " (error ERR-0000-0000-0000-0000)" }]] : []);
+    expect(reports).toEqual(refusal ? [["diagnose", { pluginId: "acme", refusal, causeMessage: (refusal === "activationsUnreadable" ? TEST_COPY.activationsUnreadable : TEST_COPY.activationsBusy) + " (error ERR-1111-1111-1111-0001)" }]] : []);
   });
 
   it("rethrows an unmapped failure unchanged, so the host's error port answers the 500", async () => {

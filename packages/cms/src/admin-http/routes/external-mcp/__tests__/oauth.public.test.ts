@@ -28,7 +28,10 @@ it("refuses browser device sign-in without a cookie and projects only safe provi
   const route = createExternalMcpBrowserSignInRoute({ path: "/host-signin" });
   const response = await route.handle({ raw: { params: { serverId: "s" }, query: {}, body: undefined }, context: { id: "owner" }, authorize: async () => {}, deps: { beginConnect: vi.fn(async () => ({ kind: "device_code" } as never)), makeBinding: () => "binding", callbackUrl: () => "url", bindingCookie, deviceSignInRefusal: { error: "Use device sign-in", code: "MCP_DEVICE_SIGN_IN_REQUIRED" } } });
   expect(response.status).toBe(400); expect(response.headers.has("set-cookie")).toBe(false); expect(bindingCookie).not.toHaveBeenCalled();
-  expect(externalMcpProviderRefusal({ error: { code: "OAUTH_PROVIDER_UNREACHABLE", message: "safe", retryable: true, operatorAction: "retry", retryAfterSeconds: 3 } })).toMatchObject({ status: 502, body: { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
+  // An unreachable provider is a 5xx fault: exactly one incident, whose id the copy names.
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  expect(externalMcpProviderRefusal({ error: { code: "OAUTH_PROVIDER_UNREACHABLE", message: "safe", retryable: true, operatorAction: "retry", retryAfterSeconds: 3 } }, { reporter })).toMatchObject({ status: 502, body: { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-1111-1111-1111-0001)", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
+  expect(reports).toHaveLength(1);
 });
 
 it.each([

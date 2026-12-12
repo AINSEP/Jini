@@ -36,7 +36,7 @@ it.each([
   { kind: "bad-input", message: "Safe operator copy", status: 400, code: "bad-input", detail: {} },
   { kind: "validation", message: "Safe operator copy", status: 400, code: "INVALID_MCP_SERVER", detail: { details: { field: "endpoint" } } },
   { kind: "reauth", message: "Safe operator copy", status: 409, code: "REAUTH", detail: { details: { retryable: false, settingsLink: "/settings/integrations" } } },
-  { kind: "oauth", message: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", status: 502, code: "OAUTH_PROVIDER_UNREACHABLE", detail: { details: {
+  { kind: "oauth", message: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-1111-1111-1111-0001)", status: 502, code: "OAUTH_PROVIDER_UNREACHABLE", detail: { details: {
     retryable: true, operatorAction: "Retry later", retryAfterSeconds: 8,
   } } },
 ])("preserves the external MCP $kind recovery contract", ({ kind, status, code, detail, message }) => {

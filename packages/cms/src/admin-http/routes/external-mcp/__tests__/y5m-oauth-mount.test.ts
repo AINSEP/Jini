@@ -92,8 +92,9 @@ it("binds the saved-selection service receiver lazily and handles classified ver
       try { await run(); } catch (error) { binding.failure({ error, json, incident }); }
     });
   };
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
   registerExternalMcpOAuthConnectRoutes({
-    mountJson, mountRaw: () => {}, browserPath: "/browser", sharedPermission: "owner-only", operation: "external-mcp-oauth",
+    mountJson, mountRaw: () => {}, browserPath: "/browser", sharedPermission: "owner-only", operation: "external-mcp-oauth", reporter,
     service, makeBinding: () => "binding", bindingCookie: () => "cookie",
     errors: { apiConnection: Connection, validation: Validation, reauth: Reauth, secretStoreUnconfigured: SecretStoreUnconfigured, oauth: OAuth },
     invalidDestination: () => new Error("destination"), invalidCredential: () => new Error("credential"),
@@ -117,7 +118,9 @@ it("binds the saved-selection service receiver lazily and handles classified ver
   await useSaved();
   failure = privateFailure;
   await useSaved();
-  expect(json.mock.calls).toEqual([[{ error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" }, 503]]);
+  expect(json.mock.calls).toEqual([[{ error: "Set up or restore the site key before reconnecting. (error ERR-1111-1111-1111-0001)", code: "SECRET_STORE_UNCONFIGURED" }, 503]]);
+  // Only the classified secret-store fault records through the reporter; the private failure goes to the host's incident port.
+  expect(reports).toHaveLength(1);
   expect(incident.mock.calls).toEqual([[privateFailure, { operation: "external-mcp-oauth", code: "INTERNAL_ERROR" }]]);
 });
 

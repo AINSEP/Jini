@@ -62,8 +62,10 @@ describe("external-mcp wire DTOs", () => {
     expect(JSON.stringify(invalid)).not.toContain("ERR-");
     expect(reports).toHaveLength(0);
     expect(await refusalOf(() => call({ error: new FakeSecretStoreError("no key") }))).toEqual({
-      status: 503, body: { error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" },
+      status: 503, body: { error: "Set up or restore the site key before reconnecting. (error ERR-1111-1111-1111-0001)", code: "SECRET_STORE_UNCONFIGURED" },
     });
+    // A missing secret store is a 5xx fault: exactly one incident, whose id the copy names.
+    expect(reports).toHaveLength(1);
     const unmapped = new Error("boom");
     await expect(call({ error: unmapped })).rejects.toThrow(unmapped);
   });

@@ -31,7 +31,10 @@ it("refuses browser device sign-in without a cookie and projects only safe provi
   const deps = providerErrorClasses({});
   const error = new deps.oauth("safe");
   error.retryAfterSeconds = 3;
-  expect(externalMcpErrorStatus({ error, deps })).toMatchObject({ status: 502, body: { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
+  // An unreachable provider is a 5xx fault: exactly one incident, whose id the copy names.
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  expect(externalMcpErrorStatus({ error, deps }, { reporter })).toMatchObject({ status: 502, body: { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-1111-1111-1111-0001)", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
+  expect(reports).toHaveLength(1);
 });
 
 it.each([

@@ -34,7 +34,9 @@ it("keeps parser, archive and lifecycle refusal bodies stable without exposing w
   expect(JSON.stringify([refuse(new UpdateError("changed since you looked")), refuse(new HostUploadError("OTHER", "own message")), unknownInstall])).not.toContain("ERR-");
   expect(reports).toHaveLength(0);
   const busy = refuse(new BusyError("lock at /srv/host/activations.lock"));
-  expect(busy?.body).toEqual({ code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again. (error ERR-0000-0000-0000-0000)" });
+  expect(busy?.body).toEqual({ code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again. (error ERR-1111-1111-1111-0001)" });
+  // The busy lock is an unexpected fault: it records exactly one incident, whose id the copy names.
+  expect(reports).toHaveLength(1);
   expect(JSON.stringify(busy?.body)).not.toContain("/srv/host");
   expect(busy?.warning).toEqual(busy?.body.error);
   expect(busy?.warning).not.toContain("/srv/host/activations.lock");

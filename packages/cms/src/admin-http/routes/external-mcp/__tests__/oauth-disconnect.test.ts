@@ -43,8 +43,8 @@ describe("externalMcpOAuthDisconnectRoute", () => {
     ["another connection error", new FakeApiConnectionError("bad state", "invalid-state"), 400, { error: "bad state", code: "invalid-state" }],
     ["a validation error", new FakeValidationError("bad id", "credentialId"), 400, { error: "bad id", code: "INVALID_MCP_SERVER", details: { field: "credentialId" } }],
     ["a reauth-required error", new FakeReauthError("sign in again"), 409, { error: "sign in again", code: "EXTERNAL_MCP_REAUTH_REQUIRED", details: { retryable: false, settingsLink: "/settings/mcp" } }],
-    ["a missing secret store", new FakeSecretStoreError("no key"), 503, { error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" }],
-    ["an unreachable provider", new FakeOAuthError("down", "OAUTH_PROVIDER_UNREACHABLE", true, "wait", 30), 502, { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", code: "OAUTH_PROVIDER_UNREACHABLE", details: { retryable: true, operatorAction: "wait", retryAfterSeconds: 30 } }],
+    ["a missing secret store", new FakeSecretStoreError("no key"), 503, { error: "Set up or restore the site key before reconnecting. (error ERR-1111-1111-1111-0001)", code: "SECRET_STORE_UNCONFIGURED" }],
+    ["an unreachable provider", new FakeOAuthError("down", "OAUTH_PROVIDER_UNREACHABLE", true, "wait", 30), 502, { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-1111-1111-1111-0001)", code: "OAUTH_PROVIDER_UNREACHABLE", details: { retryable: true, operatorAction: "wait", retryAfterSeconds: 30 } }],
     ["a provider refusal", new FakeOAuthError("no", "OAUTH_INVALID_CLIENT", false, "check id"), 400, { error: "no", code: "OAUTH_INVALID_CLIENT", details: { retryable: false, operatorAction: "check id" } }],
   ];
   for (const [name, error, status, body] of cases) {
