@@ -7,7 +7,7 @@ import { assertPackedSiblingImports, verifyPackedProbe, planPackedProbeRetries }
 import { probePackedBrowserImport } from '../lib/packed-browser-import.js';
 import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
-  allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+  allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedNativeAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from '../lib/packed-install-policy.js';
 
 const manifest = {
@@ -352,6 +352,53 @@ it('checks the Electron preload as a file, not a Node module, and leaves ordinar
     expect(run(directory, "import './probe.mjs';").status).toBe(0);
     expect(JSON.parse(readFileSync(join(directory, 'probe-result.json'), 'utf8'))).toEqual([]);
   } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+it('checks a React Native-only entry as a host file resolved by the react-native condition', () => {
+  const native = {
+    name: manifest.name,
+    exports: { './view': { types: './view.d.ts', 'react-native': './view.js' } },
+    peerDependencies: { 'react-native': '*' },
+    peerDependenciesMeta: { 'react-native': { optional: true } },
+    jini: {
+      entries: { './view': 'react-native' },
+      optionalPeerEntries: { 'react-native': ['./view'] },
+      optionalPeers: { 'react-native': 'opt-in: native view; import @jini-ai/sample/view — Install react-native for the view.' },
+    },
+  };
+  expect(isPackedNativeAsset({ manifest: native, subpath: './view' })).toBe(true);
+  expect(isPackedNativeAsset({ manifest: native, subpath: '.' })).toBe(false);
+  // Any Node-reachable alias - even to the SAME file - would let Node load and execute the entry.
+  const withDefault = { ...native, exports: { './view': { types: './view.d.ts', 'react-native': './view.js', default: './view.js' } } };
+  expect(isPackedNativeAsset({ manifest: withDefault, subpath: './view' })).toBe(false);
+  const withImport = { ...native, exports: { './view': { types: './view.d.ts', 'react-native': './view.js', import: './view.js' } } };
+  expect(isPackedNativeAsset({ manifest: withImport, subpath: './view' })).toBe(false);
+  // React Native is a host peer: the native entry needs the structured opt-in record, not prose.
+  expect(isPackedNativeAsset({ manifest: { ...native, jini: { ...native.jini, optionalPeerEntries: {} } }, subpath: './view' })).toBe(false);
+});
+
+it('resolves a native-only export with the react-native condition without executing it', () => {
+  const directory = fixture('packed-native-probe-');
+  const name = '@jini-ai/native-probe';
+  try {
+    writeFileSync(join(directory, 'package.json'), JSON.stringify({ name, type: 'module', exports: { './view': { 'react-native': './view.mjs' } } }));
+    // Importing this in Node would fail: react-native is absent and its Flow source cannot be parsed.
+    writeFileSync(join(directory, 'view.mjs'), "import 'react-native'; export const view = 1;");
+    writeFileSync(join(directory, 'probe-input.json'), JSON.stringify({ name, entries: [{ subpath: './view', native: true, asset: true }] }));
+    cpSync(new URL('../lib/packed-install-probe.mjs', import.meta.url), join(directory, 'probe.mjs'));
+    expect(run(directory, "import './probe.mjs';").status).toBe(0);
+    expect(JSON.parse(readFileSync(join(directory, 'probe-result.json'), 'utf8'))).toEqual([]);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+it('classifies the real app-modules native entry as a native asset, not its universal entries', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../../packages/rn-app-modules/package.json', import.meta.url), 'utf8')) as PackedInstallManifest;
+  expect(isPackedNativeAsset({ manifest, subpath: './notifications' })).toBe(true);
+  expect(isPackedNativeAsset({ manifest, subpath: './notifications/core' })).toBe(false);
+  expect(isPackedNativeAsset({ manifest, subpath: './notifications/testing' })).toBe(false);
+  expect(allowsMissingPackedPeer({ manifest, subpath: './notifications', peer: 'react-native' })).toBe(true);
+  expect(allowsMissingPackedPeer({ manifest, subpath: './notifications', peer: 'react' })).toBe(true);
+  expect(allowsMissingPackedPeer({ manifest, subpath: './notifications/core', peer: 'react' })).toBe(false);
 });
 
 it('bundles the explicit browser module without evaluating its window access or hiding an undeclared dependency', () => {

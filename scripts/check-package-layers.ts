@@ -24,6 +24,8 @@ const layers: Readonly<Record<string, number>> = {
   integrations: 4, 'agent-plugins': 4, devops: 4, chat: 4, plugins: 4, analytics: 4,
   // The search contribution entry composes agent-plugins (L4), so L5 is its lowest valid layer.
   ui: 5, admin: 5, search: 5,
+  // App-facing reusable modules: universal contracts plus an opt-in native view, peers only.
+  'rn-app-modules': 5,
   // OD-3 runtime-adapter packages bind platform functions to domain ports and may name those ports'
   // types, so they sit above every domain they bind; only a host or host preset imports them.
   'node-adapters': 5,

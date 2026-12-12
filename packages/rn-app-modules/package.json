@@ -1,0 +1,139 @@
+{
+  "name": "@jini-ai/rn-app-modules",
+  "version": "0.0.0",
+  "description": "Reusable React Native app modules: a synthetic notifications inbox and preferences module with a universal contract, a member-scoped client, a persistence port and a thin native view.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/rn-app-modules"
+  },
+  "jini": {
+    "domain": "capability",
+    "kind": "app-modules",
+    "runtime": "universal",
+    "entries": {
+      "./notifications/core": "universal",
+      "./notifications/testing": "universal",
+      "./notifications": "react-native"
+    },
+    "neutralEntries": [
+      "src/notifications/core"
+    ],
+    "optionalPeerEntries": {
+      "react": [
+        "./notifications"
+      ],
+      "react-native": [
+        "./notifications"
+      ]
+    },
+    "optionalPeers": {
+      "react": "opt-in: native notifications view; import @jini-ai/rn-app-modules/notifications — The notifications view could not load react. Install react to enable it.",
+      "react-native": "opt-in: native notifications view; import @jini-ai/rn-app-modules/notifications — The notifications view could not load react-native. Install react-native to enable it."
+    },
+    "isolation": {
+      "entries": {
+        "./notifications/core": "notifications",
+        "./notifications/testing": "notifications",
+        "./notifications": "notifications"
+      },
+      "domains": {
+        "notifications": [
+          "src/notifications"
+        ]
+      },
+      "forbidden": {
+        "./notifications/core": [
+          "react",
+          "react-dom",
+          "react-native",
+          "node:",
+          "expo",
+          "expo-audio",
+          "expo-image-picker",
+          "expo-document-picker",
+          "expo-sqlite",
+          "expo-maps"
+        ],
+        "./notifications/testing": [
+          "react",
+          "react-dom",
+          "react-native",
+          "node:",
+          "expo",
+          "expo-audio",
+          "expo-image-picker",
+          "expo-document-picker",
+          "expo-sqlite",
+          "expo-maps"
+        ],
+        "./notifications": [
+          "react-dom",
+          "node:",
+          "expo",
+          "expo-audio",
+          "expo-image-picker",
+          "expo-document-picker",
+          "expo-sqlite",
+          "expo-maps"
+        ]
+      }
+    }
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./notifications/core": {
+      "types": "./dist/notifications/core/index.d.ts",
+      "import": "./dist/notifications/core/index.js",
+      "default": "./dist/notifications/core/index.js"
+    },
+    "./notifications/testing": {
+      "types": "./dist/notifications/testing/index.d.ts",
+      "import": "./dist/notifications/testing/index.js",
+      "default": "./dist/notifications/testing/index.js"
+    },
+    "./notifications": {
+      "types": "./dist/notifications/index.d.ts",
+      "react-native": "./dist/notifications/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "!dist/**/*.map",
+    "!dist/**/__tests__/**",
+    "!dist/**/*.test.*"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "react": "^19.2.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.2.6"
+  },
+  "peerDependencies": {
+    "react": "^18.3.0 || ^19.0.0",
+    "react-native": "*"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    }
+  }
+}

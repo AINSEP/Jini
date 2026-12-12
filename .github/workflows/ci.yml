@@ -131,6 +131,11 @@ jobs:
       - name: Canvas design and editor tests
         run: pnpm --filter @jini-ai/canvas run test
 
+      # Universal notifications contracts, the synthetic fixture and the member-scoped client.
+      # The native view is bundled by the Metro smoke job, never executed in Node.
+      - name: React Native app modules tests
+        run: pnpm --filter @jini-ai/rn-app-modules run test
+
       # The plugin-folder node:test suites (packages/agent-plugins/<id>/__tests__/*.test.mjs) are
       # excluded from every vitest config; this is their only automated caller besides publishing.
       # After the build: they import sibling `@jini-ai/*` packages through `dist/`.
@@ -208,6 +213,43 @@ jobs:
           scripts/__tests__/injection-exceptions.q2.test.ts
       - name: Install and import each standalone npm tarball
         run: pnpm check:packed-install
+
+  # The native entry cannot run in Node (it loads React Native). This lane bundles a fresh
+  # synthetic screen from the INSTALLED tarball in the pinned Expo consumer and asserts Metro
+  # resolved the native entry to that installed dist target for Android and iOS.
+  metro-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run build
+      - name: Pack the native app modules and their Jini sibling
+        run: node packages/rn-app-modules/scripts/pack-metro-tarballs.mjs "$RUNNER_TEMP/metro-pack"
+      # Anonymous clone of the public consumer keeps the Jini token out of another repository.
+      # It lives outside this workspace so its own npm lock and workspace file are authoritative;
+      # a sibling Jini entry covers any linked dependency its fixture declares.
+      - name: Check out the pinned Expo consumer
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/AINSEP/Jenzi.git "$RUNNER_TEMP/expo-consumer"
+          git -C "$RUNNER_TEMP/expo-consumer" checkout --detach 39ea4f0daf6d3713f36fd60f423185dacebc01db
+          ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/Jini"
+      # The pinned fixture's shipped CI path: npm's own adjacent lock, in examples/linked-task-list.
+      - name: Install the pinned Expo fixture (npm lock)
+        working-directory: ${{ runner.temp }}/expo-consumer/examples/linked-task-list
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Metro Android and iOS smoke (installed archive, not a workspace link)
+        env:
+          EXPO_CONSUMER_ROOT: ${{ runner.temp }}/expo-consumer
+          METRO_PACK_DIR: ${{ runner.temp }}/metro-pack
+        run: node packages/rn-app-modules/scripts/metro-smoke.mjs
 
   secrets-report:
     if: github.event_name != 'workflow_dispatch'
