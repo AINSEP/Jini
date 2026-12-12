@@ -1,5 +1,6 @@
 import type { ToolApprovalMetadata, ToolMetadata, ToolMetadataById } from './tool-metadata-types.js';
-export type { ToolApprovalMetadata, ToolMetadata, ToolMetadataById } from './tool-metadata-types.js';
+export type { ToolApprovalFact, ToolApprovalMetadata, ToolMetadata, ToolMetadataById } from './tool-metadata-types.js';
+export { describeToolApproval, type ToolApprovalFormatter, type ToolApprovalPresentation } from './tool-approval-presentation.js';
 /** Own-property lookup: inherited object keys can never declare a tool's approval or callback access. */
 export function toolMetadataFor(
   { toolId, metadata }: { toolId: string; metadata: ToolMetadataById | undefined },

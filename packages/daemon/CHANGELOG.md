@@ -1,3 +1,8 @@
+## 0.7.16
+
+- Extracts admitted tool-input preparation and carries the approval card contract through tool execution.
+- AI traces carry the host request trace as correlation.
+
 ## 0.7.15
 
 - Stages the isolated config dir early only for `local-full` runs.
