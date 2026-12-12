@@ -57,7 +57,9 @@ export function redactSecrets({ input }: { input: string }, options: SecretRedac
 /** Scrub keys and strings in the value's JSON form, including the output of toJSON. */
 export function redactValue({ value }: { value: unknown }, options: SecretRedactionOptions = {}): JsonValue {
   try {
-    return redactJsonValue(JSON.parse(jsonForRedaction(value) ?? 'null') as JsonValue, options, false);
+    // JSON fields carry ordinary words and identifiers, even when a supplied token is long.
+    const structured = { ...options, wholeTokensOnly: true };
+    return redactJsonValue(JSON.parse(jsonForRedaction(value) ?? 'null') as JsonValue, structured, false);
   } catch {
     // Result hooks can throw with sensitive details. Never return the raw value or error.
     return '[Unserializable]';
@@ -84,10 +86,20 @@ const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;
 const AUTHORIZATION_SETTINGS: ReadonlySet<string> = new Set(['permission']);
 const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
 
-function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean): JsonValue {
+// A timestamp or counter can have the same digits as a phone or a Luhn-valid card.
+// Only a field naming that kind of PII gives a JSON number the necessary context.
+function redactNumber(value: number, key: string, options: SecretRedactionOptions): JsonValue {
+  if (options.redactPii === false || options.policy === 'exact-only') return value;
+  if (/^(?:(?:mobile|home|work|cell)[_-]?)?(?:phone|tel|telephone|mobile)(?:[_-]?number)?s?$/i.test(key)) return '[REDACTED:phone]';
+  if (/^(?:(?:credit|debit)[_-]?)?card(?:[_-]?number)?s?$/i.test(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
+  if (/^(?:ssn|social[_-]?security(?:[_-]?number)?)s?$/i.test(key)) return `[REDACTED:${CATEGORY.ssn}]`;
+  return value;
+}
+
+function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean, key = ''): JsonValue {
   if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : redactSecrets({ input }, options);
-  if (typeof input === 'number') return labeled ? LABELED_MASK : input;
-  if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled));
+  if (typeof input === 'number') return labeled ? LABELED_MASK : redactNumber(input, key, options);
+  if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled, key));
   if (input === null || typeof input !== 'object') return input;
   return redactJsonObject(input, options, labeled);
 }
@@ -98,7 +110,7 @@ function redactJsonObject(input: Record<string, JsonValue>, options: SecretRedac
   for (const [key, value] of Object.entries(input)) {
     const masked = redactSecrets({ input: key }, options);
     const outputKey = masked === key ? key : uniqueMaskedKey(masked, input, entries, suffixes);
-    entries.set(outputKey, redactJsonValue(value, options, labeled || isLabeledValue(key, value, options)));
+    entries.set(outputKey, redactJsonValue(value, options, labeled || isLabeledValue(key, value, options), key));
   }
   return Object.fromEntries(entries);
 }

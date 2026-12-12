@@ -272,6 +272,11 @@ The daemon records redacted tool results by default. Use
 `createToolExecutor({ registry }, { redactModelResults: true })` to also mask
 the value returned to the caller.
 
+For `redactValue`, supply only known credentials in `exactSecrets`. They match
+whole tokens in keys and strings at any length. Numeric PII is masked under
+phone, card and SSN field names when PII masking is enabled. Ordinary numbers
+retain their type, and credential fields such as `password` remain protected.
+
 Exact secrets are literal strings (including regex metacharacters), applied longest first;
 null/undefined/empty entries are ignored. Extra patterns are `{ name, regex }` entries, cloned
 and made global so caller `lastIndex` state is unchanged. `SECRET_SHAPE_PATTERNS` exports

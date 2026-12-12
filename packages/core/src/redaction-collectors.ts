@@ -28,16 +28,17 @@ function isLuhnValid(digits: string): boolean {
 }
 
 /** Every rule's spans over the original text, in rule-precedence order (see {@link mergeSpans}). */
-export function collectSpans({ text }: { text: string }, options: SecretRedactionOptions): Span[] {
+export function collectSpans({ text }: { text: string }, options: SecretRedactionOptions & { wholeTokensOnly?: boolean }): Span[] {
   const spans: Span[] = [];
   const add: AddSpan = (start, end, category, suffix) => {
     if (end > start || (end === start && suffix !== undefined)) spans.push({ start, end, category, suffix });
   };
+  const wholeTokensOnly = options.wholeTokensOnly === true;
   if (options.policy === 'exact-only') {
-    collectExactSecrets({ text, add, secrets: options.exactSecrets ?? [] }, { literalOnly: true });
+    collectExactSecrets({ text, add, secrets: options.exactSecrets ?? [] }, { literalOnly: true, wholeTokensOnly });
     return spans;
   }
-  collectExactSecrets({ text, add, secrets: options.exactSecrets ?? [] });
+  collectExactSecrets({ text, add, secrets: options.exactSecrets ?? [] }, { wholeTokensOnly });
   // Whole PEM blocks use the existing shared vocabulary; every rule sees their original delimiters.
   const hints = collectEmptyQuotedAssignments({ text, add });
   collectUrlCredentials({ text, add });

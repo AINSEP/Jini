@@ -572,3 +572,22 @@ it('omits the payload when a tool result throws during JSON conversion', () => {
   const value = { toJSON() { throw new Error('raw diagnostic'); } };
   expect(redactValue({ value })).toBe('[Unserializable]');
 });
+
+it('matches supplied secrets only at whole tokens in structured keys and strings', () => {
+  const value = { replanted: 'replanted plante added add internationalization international', plante: true };
+  for (const policy of ['conservative', 'exact-only'] as const) {
+    expect(core.redactValue({ value }, { policy, exactSecrets: ['plante', 'add', 'international'] })).toEqual({
+      replanted: 'replanted [REDACTED:exact_secret] added [REDACTED:exact_secret] internationalization [REDACTED:exact_secret]',
+      '[REDACTED:exact_secret]': true,
+    });
+  }
+});
+
+it('masks numeric PII by field while retaining identical numbers in ordinary fields', () => {
+  const value = { phoneNumber: 12345678901, count: 12345678901, credit_card_number: 4111111111111111,
+    orderId: 4111111111111111, ssn: 123456789, createdAt: 1700000000000, score: 123456789 };
+  expect(core.redactValue({ value })).toEqual({ ...value, phoneNumber: '[REDACTED:phone]',
+    credit_card_number: '[REDACTED:credit_card]', ssn: '[REDACTED:ssn]' });
+  expect(core.redactValue({ value }, { redactPii: false })).toEqual(value);
+  expect(core.redactValue({ value }, { policy: 'exact-only' })).toEqual(value);
+});

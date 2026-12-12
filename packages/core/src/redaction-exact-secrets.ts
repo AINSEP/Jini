@@ -37,6 +37,8 @@ function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literal
 }
 
 /** Caller-supplied secrets masked at whole-token occurrences, with overlapping matches included.
+ * Structured values require boundaries at every length to preserve words in keys and values.
+ * For unstructured text, the following rule protects embedded credentials.
  * Needles of six or more characters also match as substrings so long real credentials cannot
  * leak merely because they were echoed against adjacent text. Shorter needles require token
  * boundaries so ordinary words are not mangled (for example, "I [REDACTED]ded"). The six-character
@@ -49,7 +51,7 @@ function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literal
  * exactly the union of all occurrences.
  * @complexity O(e·n + s) for e needles, n text chars and s needle chars; consecutive overlapping
  * hits of one needle share a span. */
-export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets: ReadonlyArray<string | undefined | null> }, options: { literalOnly?: boolean } = {}): void {
+export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets: ReadonlyArray<string | undefined | null> }, options: { literalOnly?: boolean; wholeTokensOnly?: boolean } = {}): void {
   const needles = exactNeedles(secrets, options.literalOnly);
   if (needles.size === 0) return;
   const protectedSyntax = options.literalOnly ? [] : exactSyntaxRanges({ text });
@@ -59,7 +61,7 @@ export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets
     let runEnd = -1;
     forEachOccurrence({ text, needle, visit: (at) => {
       if (insideSyntax(at, at + needle.length)
-        || (!substring && !isWholeToken({ text, needle, start: at }))) return;
+        || ((options.wholeTokensOnly || !substring) && !isWholeToken({ text, needle, start: at }))) return;
       if (startsSeparateSpan({ start: at, end: runEnd, keepAdjacent: options.literalOnly === true })) {
         add(runStart, runEnd, CATEGORY.exactSecret);
         runStart = at;

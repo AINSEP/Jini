@@ -105,6 +105,7 @@ export const CATEGORY = {
   urlSecretParam: 'url_secret_param',
   opaqueToken: 'opaque_token',
   creditCard: 'credit_card',
+  ssn: 'ssn',
 } as const;
 
 // Only markers redact itself generates count as masked: arbitrary `[REDACTED:<text>]` would let

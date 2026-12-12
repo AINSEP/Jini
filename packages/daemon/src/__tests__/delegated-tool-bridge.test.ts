@@ -602,6 +602,17 @@ describe('executor result redaction', () => {
     expect(JSON.stringify(events)).not.toContain('private');
   });
 
+  it('does not treat NODE_ENV as a tool result secret', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const { model, recorded } = await execute('production build ok', true);
+      expect(recorded).toBe('production build ok');
+      expect(model).toBe('production build ok');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps model strings intact and scrubs recorded text', async () => {
     const { model, recorded } = await execute('password=private');
     expect(model).toBe('password=private');
