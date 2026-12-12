@@ -93,6 +93,8 @@ function byteLength(text: string): number {
 }
 
 function scalarType(schema: Schema): string {
+  // 5 Whys Root — the declared type alone hides the literal that selects a union variant.
+  if (schema.const !== undefined) return JSON.stringify(schema.const);
   if (Array.isArray(schema.enum)) {
     const values = schema.enum.map(value => JSON.stringify(value)).join('|');
     return values.length <= MAX_ENUM_CHARS ? values : 'enum';
@@ -144,25 +146,51 @@ function stringRequirements(schema: unknown): string[] {
   return schema.required as string[];
 }
 
-/**
- * A bounded one-line argument signature for a search hit, e.g. `themeId: string, includeTrash?: boolean`.
- * Required fields come first; optional ones are dropped before the line exceeds the byte cap, and a
- * line whose required part alone is too long tells the model to call describe_tool.
- * @returns The signature, or undefined for a schema-less or non-object descriptor.
- * @complexity O(p + e) for p properties and e enum values; pure.
- */
-export function inputSignature({ inputSchema }: { inputSchema: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  if (!isSchema(inputSchema) || !isSchema(inputSchema.properties)) return undefined;
-  const properties = inputSchema.properties;
+function signatureFields(inputSchema: Schema, properties: Schema) {
   const { names, alternatives } = requiredNames(inputSchema);
   const required = names.map(name => `${name}: ${typeLabel(properties[name])}`);
   const optional = Object.keys(properties).filter(name => !names.includes(name)).map(name => `${name}?: ${typeLabel(properties[name])}`);
   const suffix = alternatives ? ' (other forms: describe_tool)' : '';
   const full = [...required, ...optional].join(', ') + suffix;
-  if (full === '') return 'no arguments';
+  return { full, required: required.join(', ') };
+}
+
+function boundedSignature(full: string, required: string): string {
   if (byteLength(full) <= MAX_SIGNATURE_BYTES) return full;
-  const requiredOnly = `${required.length > 0 ? required.join(', ') : 'no required arguments'}; optional fields: describe_tool`;
+  const requiredOnly = `${required}; optional fields: describe_tool`;
   return byteLength(requiredOnly) <= MAX_SIGNATURE_BYTES ? requiredOnly : DESCRIBE;
+}
+
+function unionSignature(arms: unknown): string | undefined {
+  if (!Array.isArray(arms) || arms.length === 0) return undefined;
+  const full: string[] = [];
+  const required: string[] = [];
+  for (const arm of arms) {
+    // 5 Whys Root — skipping an unsupported arm would advertise only part of the accepted input.
+    if (!isSchema(arm) || !isSchema(arm.properties)) return undefined;
+    const fields = signatureFields(arm, arm.properties);
+    full.push(`{${fields.full}}`);
+    required.push(`{${fields.required}}`);
+  }
+  return boundedSignature(full.join(' | '), required.join(' | '));
+}
+
+/**
+ * A bounded one-line argument signature for a search hit, e.g. `themeId: string, includeTrash?: boolean`.
+ * Required fields come first; optional ones are dropped before the line exceeds the byte cap, and a
+ * line whose required part alone is too long tells the model to call describe_tool.
+ * Without top-level properties, anyOf/oneOf object variants share one byte budget. Keep each
+ * arm in braces and drop optional fields across all arms together before deferring to describe_tool.
+ * @returns The signature, or undefined for a schema-less or non-object descriptor.
+ * @complexity O(p + e) for p properties and e enum values; pure.
+ */
+export function inputSignature({ inputSchema }: { inputSchema: unknown }, _optional: Record<string, never> = {}): string | undefined {
+  if (!isSchema(inputSchema)) return undefined;
+  // 5 Whys Root — unions put fields on each arm, while aliases share top-level properties.
+  if (!isSchema(inputSchema.properties)) return unionSignature(inputSchema.anyOf ?? inputSchema.oneOf);
+  const { full, required } = signatureFields(inputSchema, inputSchema.properties);
+  if (full === '') return 'no arguments';
+  return boundedSignature(full, required || 'no required arguments');
 }
 
 /** Required public search preview, including when there is no reliable short signature. */
