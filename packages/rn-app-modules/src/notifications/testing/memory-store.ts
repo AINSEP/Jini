@@ -82,6 +82,50 @@ function boundedRevision({ value }: { value: number }): number {
 }
 
 /**
+ * One synchronous atomic append over an explicit partition of the factory's state map.
+ *
+ * Validates, then looks up a prior event for replay, before ever calling `writeState`. The digest
+ * is compared byte for byte (it is opaque), and the accepted canonical item id goes into the row,
+ * the sequence index and the returned event together, with no `await` in between.
+ *
+ * @complexity O(1) map operations.
+ */
+function appendEventToState(required: {
+  scope: NotificationScope;
+  eventId: string;
+  digest: string;
+  item: InboxItem;
+  readState: (args: { scope: NotificationScope }) => ScopeState | undefined;
+  writeState: (args: { scope: NotificationScope }) => ScopeState;
+}): AppendNotificationEventResult {
+  const id = requiredText({ value: required.eventId, field: 'eventId' });
+  const identity = requiredOpaque({ value: required.digest, field: 'digest' });
+  const { item } = required;
+  if (!item || typeof item !== 'object') throw new NotificationInputError({ message: 'item must be an inbox item' });
+  const itemId = requiredText({ value: item.itemId, field: 'item.itemId' });
+  if (item.eventId !== id) throw new NotificationInputError({ message: 'item.eventId must match the event id' });
+  const createdAt = requiredInstant({ value: item.createdAt, field: 'item.createdAt' });
+
+  const existing = required.readState({ scope: required.scope })?.events.get(id);
+  if (existing) {
+    if (existing.digest !== identity) throw new NotificationEventConflictError({ eventId: id });
+    return { status: 'replayed', event: snapshotEvent({ event: existing }) };
+  }
+  const state = required.writeState({ scope: required.scope });
+  // A colliding generator must never replace another event's item.
+  if (state.items.has(itemId)) throw new NotificationIdCollisionError({ itemId });
+  // The row carries the accepted canonical id, never a caller's raw pad: the key, the sequence
+  // and the receipt already use it, so a direct appendEvent stays addressable by markRead.
+  const stored = snapshotItem({ item: { ...item, itemId, eventId: id, createdAt } });
+  const event = Object.freeze({ eventId: id, digest: identity, itemId });
+  state.items.set(itemId, stored);
+  state.sequences.set(itemId, state.nextSequence);
+  state.nextSequence += 1;
+  state.events.set(id, event);
+  return { status: 'created', event: snapshotEvent({ event }) };
+}
+
+/**
  * Creates an empty in-memory store. Scopes are fully isolated: one store instance can hold two
  * apps, two members and every environment without an item ever crossing partitions.
  *
@@ -110,31 +154,9 @@ export function createInMemoryNotificationsStore(): NotificationsStore {
       return event === undefined ? null : snapshotEvent({ event });
     },
     async appendEvent({ scope: rawScope, eventId, digest, item }): Promise<AppendNotificationEventResult> {
+      // Normalization rejects outside the helper; the append itself stays one synchronous turn.
       const scope = normalizeNotificationScope({ scope: rawScope });
-      const id = requiredText({ value: eventId, field: 'eventId' });
-      const identity = requiredOpaque({ value: digest, field: 'digest' });
-      if (!item || typeof item !== 'object') throw new NotificationInputError({ message: 'item must be an inbox item' });
-      const itemId = requiredText({ value: item.itemId, field: 'item.itemId' });
-      if (item.eventId !== id) throw new NotificationInputError({ message: 'item.eventId must match the event id' });
-      const createdAt = requiredInstant({ value: item.createdAt, field: 'item.createdAt' });
-
-      const existing = readState({ scope })?.events.get(id);
-      if (existing) {
-        if (existing.digest !== identity) throw new NotificationEventConflictError({ eventId: id });
-        return { status: 'replayed', event: snapshotEvent({ event: existing }) };
-      }
-      const state = writeState({ scope });
-      // A colliding generator must never replace another event's item.
-      if (state.items.has(itemId)) throw new NotificationIdCollisionError({ itemId });
-      // The row carries the accepted canonical id, never a caller's raw pad: the key, the sequence
-      // and the receipt already use it, so a direct appendEvent stays addressable by markRead.
-      const stored = snapshotItem({ item: { ...item, itemId, eventId: id, createdAt } });
-      const event = Object.freeze({ eventId: id, digest: identity, itemId });
-      state.items.set(itemId, stored);
-      state.sequences.set(itemId, state.nextSequence);
-      state.nextSequence += 1;
-      state.events.set(id, event);
-      return { status: 'created', event: snapshotEvent({ event }) };
+      return appendEventToState({ scope, eventId, digest, item, readState, writeState });
     },
     async listInbox({ scope: rawScope, limit, cursor }): Promise<ListPage<InboxItem>> {
       const scope = normalizeNotificationScope({ scope: rawScope });
