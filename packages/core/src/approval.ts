@@ -237,7 +237,9 @@ export async function prepareBatchEntries<TPrepared>(
 /** Prepare every item before asking once for the complete batch. Reuses the single-call approval
  * lifecycle, including its detached inputs, authenticated confirmer and abort checks.
  * Single inputs preserve their result shape. Batch effects run in order and stop on the first
- * failure; earlier effects are not rolled back. No remembered approval is accepted for a batch.
+ * failure; earlier effects are not rolled back. An abort between effects returns a partial batch
+ * with the original total, ordered completed results and an abandoned count for the remaining entries.
+ * No remembered approval is accepted for a batch.
  * @throws ToolInputError for malformed, duplicate or over-cap batches, before preparation/effects.
  * @complexity O(s + n p log p) local time and O(s) snapshot space for s input/description bytes,
  * p top-level fields per item and n items (default cap 25), plus the injected preparation/effects. */
@@ -266,7 +268,11 @@ export function createBatchApprovalHandler<TPrepared, TDescription>(
       if (!prepared.batch) return steps.run({ ...prepared.entries[0]!, confirmer, choice }, options);
       const results: unknown[] = [];
       for (const entry of prepared.entries) {
-        if (entry.ctx.signal.aborted) return steps.notConfirmed({ reason: 'abandoned' });
+        if (entry.ctx.signal.aborted) {
+          if (results.length === 0) return steps.notConfirmed({ reason: 'abandoned' });
+          const total = prepared.entries.length;
+          return { batch: true, total, results, abandoned: total - results.length };
+        }
         results.push(await steps.run({ ...entry, confirmer, choice }, options));
       }
       return { batch: true, total: results.length, results };

@@ -67,3 +67,26 @@ it('accepts the exact batch cap and isolates the confirmed selection from caller
   expect(result.results).toEqual(Array.from({ length: 25 }, (_, id) => String(id)));
   expect(f.events.filter(event => event.startsWith('ask:'))).toHaveLength(1);
 });
+
+it('reports the completed effect and two abandoned entries when a batch aborts after the first run', async () => {
+  const controller = new AbortController();
+  const effects: string[] = [];
+  const handler = createBatchApprovalHandler({
+    steps: {
+      prepare: async ({ ctx }) => (ctx.input as { id: string }).id,
+      describe: ({ prepared }) => ({ ask: true, description: prepared }),
+      askHuman: async () => ({ confirmed: true }),
+      run: async ({ prepared }) => {
+        effects.push(prepared);
+        controller.abort();
+        return { removed: prepared };
+      },
+      notConfirmed: ({ reason }) => ({ performed: false, reason }),
+    },
+    combineDescriptions: ({ descriptions }) => descriptions.join(','),
+  });
+  const result = await handler({ executionId: 'exec', run: { id: 'run' }, principal: { id: 'owner' },
+    input: { items: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }, signal: controller.signal });
+  expect(effects).toEqual(['a']);
+  expect(result).toEqual({ batch: true, total: 3, results: [{ removed: 'a' }], abandoned: 2 });
+});
