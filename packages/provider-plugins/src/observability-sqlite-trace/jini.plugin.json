@@ -1,0 +1,73 @@
+{
+  "id": "observability-sqlite-trace",
+  "name": "SQLite trace",
+  "version": "0.7.15",
+  "sdkRange": "^0.1.0 || ^1.0.0",
+  "engine": 1,
+  "tier": "tier-3",
+  "extensions": {
+    "jini": {
+      "id": "jini/observability-sqlite-trace"
+    }
+  },
+  "capabilities": [
+    "providers.register"
+  ],
+  "contributes": {
+    "providers": [
+      {
+        "contract": "ai_trace",
+        "id": "sqlite_trace",
+        "contractVersion": 1,
+        "settings": [
+          {
+            "name": "path",
+            "label": "SQLite file",
+            "required": true,
+            "hint": "A separate trace file, never the application database."
+          },
+          {
+            "name": "app",
+            "label": "App tag",
+            "hint": "Stored on every row. Defaults to jini."
+          },
+          {
+            "name": "scenario",
+            "label": "Scenario tag",
+            "hint": "Stored on every row. Defaults to default."
+          },
+          {
+            "name": "commit",
+            "label": "Commit tag",
+            "hint": "Stored on every row. Defaults to unknown."
+          },
+          {
+            "name": "capture",
+            "label": "Content capture",
+            "default": "full",
+            "options": [
+              { "value": "off", "label": "Off" },
+              { "value": "metadata", "label": "Metadata" },
+              { "value": "full", "label": "Full" }
+            ],
+            "hint": "Full keeps redacted prompt, response and tool text; metadata keeps character counts only."
+          }
+        ]
+      },
+      {
+        "contract": "observability",
+        "id": "sqlite_trace",
+        "contractVersion": 1,
+        "settings": [
+          { "name": "path", "label": "SQLite file", "required": true, "hint": "A separate trace file, never the application database." },
+          { "name": "app", "label": "App tag", "hint": "Stored on every row. Defaults to jini." },
+          { "name": "scenario", "label": "Scenario tag", "hint": "Stored on every row. Defaults to default." },
+          { "name": "commit", "label": "Commit tag", "hint": "Stored on every row. Defaults to unknown." }
+        ]
+      }
+    ]
+  },
+  "hooks": [],
+  "fields": [],
+  "integrity": {}
+}

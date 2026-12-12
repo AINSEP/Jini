@@ -1,3 +1,7 @@
+## 0.7.16
+
+- Parses the `alwaysLoaded` manifest flag and excludes it from the one-shot preflight gate; credential-save tool wording update.
+
 ## 0.7.15
 
 - Plugin persistent-state and memory locks held by an owner of unknown liveness go stale after 30 seconds.

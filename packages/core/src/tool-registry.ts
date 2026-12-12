@@ -31,6 +31,7 @@ import type { ToolMetadata } from './tool-metadata-types.js';
 import type { JsonValue } from './primitives/json.js';
 import { normalizeToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
 import type { CommandInspection } from './tool-command-validation.js';
+import type { ToolApprovalFormatter } from './tool-approval-presentation.js';
 
 /** A structural run reference — anything with a stable `id` satisfies this (e.g. `@jini-ai/protocol`'s `RunStatus`). No import needed to satisfy it; see the module doc. */
 export interface RunRef {
@@ -265,6 +266,8 @@ export interface ToolRegistration {
   readonly invocationSchema?: unknown;
   /** Domain-owned aliases, read by the single execution gate before validation/authorization. */
   readonly normalizeInput?: ToolInputNormalizer;
+  /** Trusted presentation code stays on the registration so discovery descriptors remain serializable. */
+  readonly summarizeApproval?: ToolApprovalFormatter;
   readonly descriptor: ToolDescriptor;
   readonly handler: ToolHandler;
   readonly policy: ToolPolicy;
@@ -399,7 +402,7 @@ export interface ToolAuthorizationDelegate {
  * to use it after checking the decision.
  */
 export type ToolInvocationAuthorization =
-  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly commandContract?: CommandInspection }
+  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly commandContract?: CommandInspection; readonly summarizeApproval?: ToolApprovalFormatter }
   | { readonly descriptor: ToolDescriptor; readonly decision: 'deny' };
 
 /** Whether a registration has no schema or domain input-normalization hook. O(1), no effects. */
@@ -418,12 +421,12 @@ function normalizeInvocation({ registration, input, validateCommandInput }: {
   return normalizeToolInput({ input, registration });
 }
 
-function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, commandContract }: {
+function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, commandContract, summarizeApproval }: {
   decision: AuthorizationDecision; descriptor: ToolDescriptor; handler: ToolHandler; input: unknown;
-  normalizationNotes: readonly string[]; commandContract: CommandInspection | undefined;
+  normalizationNotes: readonly string[]; commandContract: CommandInspection | undefined; summarizeApproval: ToolApprovalFormatter | undefined;
 }): ToolInvocationAuthorization {
   return decision === 'allow' ? { descriptor, decision, handler, input, normalizationNotes,
-    ...(commandContract ? { commandContract } : {}) } : { descriptor, decision: 'deny' };
+    ...(commandContract ? { commandContract } : {}), ...(summarizeApproval ? { summarizeApproval } : {}) } : { descriptor, decision: 'deny' };
 }
 
 /**
@@ -467,7 +470,8 @@ export async function authorizeToolInvocation(
   const context = { principal, run, tool: descriptor, input };
   let decision = await policy.authorize(context);
   if (decision === 'allow' && delegate?.onAuthorize) decision = await delegate.onAuthorize(context);
-  return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes, commandContract: selected });
+  return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes,
+    commandContract: selected, summarizeApproval: registration.summarizeApproval });
 }
 
 function hostOnlyCommandCall(descriptor: ToolDescriptor, validateCommandInput: true | undefined): boolean {
