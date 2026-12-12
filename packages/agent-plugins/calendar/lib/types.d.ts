@@ -1,3 +1,10 @@
+export interface SqliteCalendarStoreOptions {
+  db: Pick<import('node:sqlite').DatabaseSync, 'exec' | 'prepare'>;
+  workspaceId: string;
+  nowMs?: () => number;
+  newId?: () => string;
+}
+
 export interface CalendarStore {
   listByRange(input: {
     start: string;

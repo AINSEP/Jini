@@ -1,6 +1,6 @@
 export class CalendarRefusal extends Error {
-  constructor(code) {
-    super(code);
+  constructor(code, message = code) {
+    super(message);
     this.name = 'CalendarRefusal';
     this.code = code;
   }

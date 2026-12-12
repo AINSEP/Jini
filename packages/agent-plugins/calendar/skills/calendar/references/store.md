@@ -9,3 +9,7 @@ Results are capped at 200. Narrow the range if it fills the limit.
 
 Use the id and etag from the current master for writes. NOT_FOUND means the
 master no longer exists. A deletion is permanent.
+
+SQLite scopes all reads and writes by the nonblank workspaceId bound at
+construction. The host may share a database across workspaces. In memory,
+each instance represents one workspace.

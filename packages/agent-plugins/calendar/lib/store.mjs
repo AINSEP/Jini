@@ -60,6 +60,7 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
   };
 }
 
+/** Each in-memory instance represents one workspace. */
 export function createCalendarStore({ nowMs, newId } = {}) {
   const events = new Map();
   const rows = {

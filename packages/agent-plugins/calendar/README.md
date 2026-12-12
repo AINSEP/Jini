@@ -1,10 +1,11 @@
 # Calendar
 
-Use one store per workspace. Keep the instance for the lifetime of that workspace.
-For memory, call `createCalendarStore()` from `lib/store.mjs`. For persistence,
-pass a workspace-owned synchronous SQLite database to
-`createSqliteCalendarStore({ db })` from `lib/sqlite-store.mjs`. It migrates
-on construction. The host closes the database.
+Each in-memory instance of `createCalendarStore()` from `lib/store.mjs` represents
+one workspace. For persistence, call `createSqliteCalendarStore({ db, workspaceId })`
+from `lib/sqlite-store.mjs` with a synchronous SQLite connection and a nonblank
+workspace ID. Workspaces can share the connection. Construction initializes
+`agent_plugin_calendar_events` and `agent_plugin_calendar_migrations` in a savepoint.
+The host closes the database.
 
 ## Host integration
 
