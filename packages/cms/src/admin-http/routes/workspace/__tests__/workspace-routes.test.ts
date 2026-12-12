@@ -92,7 +92,9 @@ describe('workspace admin route specs', () => {
     expect(await refusal(fixture([other]).run(workspaceUpdateRoute, { body: { name: 'x' } }))).toMatchObject({ status: 404, body: { code: 'RESOURCE_NOT_FOUND' } });
     const boom = new Error('db exploded');
     expect(workspaceUpdateFailure({ error: boom })).toBe(boom);
-    expect((workspaceUpdateFailure({ error: new WorkspaceValidationError({ message: 'bad' }) }) as RouteRefusalError).response).toEqual({ status: 400, body: { error: "Check the workspace name and URL name and try again. (error ERR-0000-0000-0000-0000)", code: 'VALIDATION_ERROR' } });
+    const invalid = (workspaceUpdateFailure({ error: new WorkspaceValidationError({ message: 'bad' }) }) as RouteRefusalError).response;
+    expect(invalid).toEqual({ status: 400, body: { error: 'bad', code: 'VALIDATION_ERROR' } });
+    expect(JSON.stringify(invalid)).not.toContain('ERR-');
   });
 
   it('delete parse reads a missing :workspaceId as an empty string, never "undefined"', () => {
@@ -125,10 +127,12 @@ describe('workspace admin route specs', () => {
   });
 
   it('deleteWorkspaceFailure maps NotFound to 404 RESOURCE_NOT_FOUND, LastRemaining to 409 LAST_WORKSPACE, and returns anything else unchanged', () => {
-    expect((deleteWorkspaceFailure({ error: new WorkspaceNotFoundError({ message: "workspace 'nope' was not found" }) }) as RouteRefusalError).response)
-      .toEqual({ status: 404, body: { error: "This workspace could not be found. Refresh the workspace list. (error ERR-0000-0000-0000-0000)", code: 'RESOURCE_NOT_FOUND' } });
-    expect((deleteWorkspaceFailure({ error: new WorkspaceLastRemainingError({ message: 'last' }) }) as RouteRefusalError).response)
-      .toEqual({ status: 409, body: { error: "This is the last workspace and cannot be deleted. (error ERR-0000-0000-0000-0000)", code: 'LAST_WORKSPACE' } });
+    const missing = (deleteWorkspaceFailure({ error: new WorkspaceNotFoundError({ message: "workspace 'nope' was not found" }) }) as RouteRefusalError).response;
+    expect(missing).toEqual({ status: 404, body: { error: "workspace 'nope' was not found", code: 'RESOURCE_NOT_FOUND' } });
+    expect(JSON.stringify(missing)).not.toContain('ERR-');
+    const last = (deleteWorkspaceFailure({ error: new WorkspaceLastRemainingError({ message: 'last' }) }) as RouteRefusalError).response;
+    expect(last).toEqual({ status: 409, body: { error: 'last', code: 'LAST_WORKSPACE' } });
+    expect(JSON.stringify(last)).not.toContain('ERR-');
     const leak = new Error('db exploded: connection string postgres://user:pw@host');
     expect(deleteWorkspaceFailure({ error: leak })).toBe(leak);
     expect(deleteWorkspaceFailure({ error: 'plain string failure' })).toBe('plain string failure');
