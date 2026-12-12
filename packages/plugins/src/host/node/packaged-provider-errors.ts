@@ -1,7 +1,7 @@
 import type { PluginLoadFailureReason } from './loader.js';
 
 type Failure = 'MANIFEST_UNREADABLE' | 'MANIFEST_INVALID' | 'ENTRY_MISSING' | 'INTEGRITY_FAILED'
-  | 'SDK_RANGE_UNSATISFIED' | 'NOT_CONTRIBUTED' | 'PORT_INVALID' | 'ADMISSION_FAILED' | 'LOAD_FAILED';
+  | 'SDK_RANGE_UNSATISFIED' | 'NOT_CONTRIBUTED' | 'PORT_INVALID' | 'TIER_UNSUPPORTED' | 'ADMISSION_FAILED' | 'LOAD_FAILED';
 
 export interface ArtifactLocation {
   pluginId: string | undefined;
