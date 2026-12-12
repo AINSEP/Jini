@@ -1,4 +1,3 @@
-import { refusalMessage } from "../../../../refusal-message.js";
 import { ToolInputError } from '@jini-ai/core';
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
@@ -38,7 +37,8 @@ export const publishPreviewRoute = defineJsonRoute<{ query: Readonly<Record<stri
       if (!result.ok) rejectRoute({ status: 400, error: result.error });
       return ok({ value: result.value });
     } catch (err) {
-      if (err instanceof ToolInputError) rejectRoute({ status: 400, error: refusalMessage({ err, type: ToolInputError }), code: 'PROVIDER_INSPECTION_FAILED' });
+      // Inspection can quote a provider API response even in a ToolInputError.
+      if (err instanceof ToolInputError) rejectRoute({ status: 400, error: 'Could not inspect the hosting provider. Check its configuration and try again.', code: 'PROVIDER_INSPECTION_FAILED' });
       throw err;
     }
   },

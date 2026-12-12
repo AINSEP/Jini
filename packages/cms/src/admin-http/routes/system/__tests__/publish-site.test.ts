@@ -73,8 +73,8 @@ describe('publishPreviewRoute', () => {
       .toEqual({ status: 400, body: { error: "'target' query param (non-empty string) is required" } });
   });
   it('a provider input rejection is a 400 PROVIDER_INSPECTION_FAILED', async () => {
-    expect(await refusalOf(run(publishPreviewRoute, deps(async () => { throw new ToolInputError({ message: 'stale connection' }); })).result))
-      .toEqual({ status: 400, body: { error: 'stale connection', code: 'PROVIDER_INSPECTION_FAILED' } });
+    expect(await refusalOf(run(publishPreviewRoute, deps(async () => { throw new ToolInputError({ message: 'Provider API: secret response' }); })).result))
+      .toEqual({ status: 400, body: { error: 'Could not inspect the hosting provider. Check its configuration and try again.', code: 'PROVIDER_INSPECTION_FAILED' } });
   });
   it('anything else is rethrown unchanged; a refusal previews nothing', async () => {
     await expect(run(publishPreviewRoute, deps(async () => { throw new Error('db gone'); })).result).rejects.toThrow('db gone');
