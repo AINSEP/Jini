@@ -227,3 +227,32 @@ test('timed editor uses workspace wall values, omits unchanged times and resolve
   await setImmediate();
   assert.equal((await store.get({ id: event.id })).start, '2026-03-03T17:30:00.000Z');
 });
+
+test('today restores the current week and stale scope or confirmation buttons are inert', async t => {
+  const { root, calls, action, find } = await mount(t);
+  action('next').click();
+  await setImmediate();
+  assert.equal(calls[1].input.range.start, '2026-03-09T00:00:00.000Z');
+  action('today').click();
+  await setImmediate();
+  assert.deepEqual(calls[2], calls[0]);
+  action('select').click();
+  const panel = find('aside');
+  root.click();
+  const outer = root.ownerDocument.createElement('button');
+  outer.dataset.action = 'cancel';
+  root.before(outer);
+  outer.append(root);
+  root.click();
+  assert.equal(find('aside'), panel);
+  const button = root.ownerDocument.createElement('button');
+  root.append(button);
+  for (const key of ['series', 'occurrence', 'confirm-delete', '__proto__']) {
+    button.dataset.action = key;
+    button.click();
+    assert.equal(find('aside'), panel);
+    assert.equal(calls.length, 3);
+  }
+  action('cancel').click();
+  assert.equal(find('aside'), null);
+});

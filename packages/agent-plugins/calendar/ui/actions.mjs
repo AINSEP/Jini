@@ -32,6 +32,18 @@ function changePeriod({ view, date }, step) {
   return shiftDate({ date, ...delta });
 }
 
+function intentChange(state, action) {
+  switch (action) {
+    case 'edit':
+    case 'delete':
+      return { intent: action, mode: state.originalStart ? 'choose' : action };
+    case 'occurrence':
+    case 'series':
+      if (state.mode !== 'choose') return;
+      return { scope: action, mode: state.intent };
+  }
+}
+
 function openPanel(state, { action, date, index }) {
   switch (action) {
     case 'select': {
@@ -47,45 +59,51 @@ function openPanel(state, { action, date, index }) {
       state.mode = 'new';
       state.draftDate = date ?? state.date;
       break;
-    case 'edit':
-    case 'delete':
-      state.intent = action;
-      state.mode = state.originalStart ? 'choose' : action;
-      break;
-    case 'occurrence':
-    case 'series':
-      if (state.mode !== 'choose') return false;
-      state.scope = action;
-      state.mode = state.intent;
-      break;
     case 'cancel':
       reset(state);
       break;
-    default:
-      return false;
+    default: {
+      const change = intentChange(state, action);
+      if (!change) return false;
+      Object.assign(state, change);
+    }
   }
   return true;
 }
 
-function activate(context, element) {
-  const { root, state, save, render } = context;
-  const button = element.closest('button[data-action]');
-  if (!button || !root.contains(button)) return;
-  const { action } = button.dataset;
+function navigationTarget(state, action) {
   switch (action) {
     case 'prev':
     case 'next':
-      return navigate(context, changePeriod(state, action === 'prev' ? -1 : 1));
+      return { date: changePeriod(state, action === 'prev' ? -1 : 1) };
     case 'today':
-      return navigate(context, state.today);
+      return { date: state.today };
+  }
+}
+
+function activeButton(root, element, mode) {
+  const button = element.closest('button[data-action]');
+  if (!button || !root.contains(button)) return;
+  const { action } = button.dataset;
+  if (action === 'series' && mode !== 'choose') return;
+  if (action === 'confirm-delete' && mode !== 'delete') return;
+  return button;
+}
+
+function activate(context, element) {
+  const { root, state, save, render } = context;
+  const button = activeButton(root, element, state.mode);
+  if (!button) return;
+  const { action } = button.dataset;
+  const destination = navigationTarget(state, action);
+  if (destination) return navigate(context, destination.date);
+  switch (action) {
     case 'series':
-      if (state.mode !== 'choose') return;
       if (state.intent === 'edit') return context.editSeries();
       openPanel(state, button.dataset);
       return render();
     case 'confirm-delete':
-      if (state.mode === 'delete') return save('calendar_delete_event', writeTarget(state));
-      return;
+      return save('calendar_delete_event', writeTarget(state));
     default:
       if (!openPanel(state, button.dataset)) return;
       render();

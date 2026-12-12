@@ -72,6 +72,14 @@ function statusText(pending, count) {
   return count ? '' : empty;
 }
 
+function calendarHeading({ locale, view, days, date }) {
+  const caption = new Intl.DateTimeFormat(locale, {
+    month: 'long', year: 'numeric', timeZone: 'UTC', day: view === 'month' || view === 'list' ? undefined : 'numeric',
+  });
+  return view === 'week'
+    ? caption.formatRange(new Date(days[0]), new Date(days.at(-1))) : caption.format(new Date(date));
+}
+
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale,
   pending, mode, scope, master, originalStart, draftDate, days = visibleRange({ date, view, timeZone }).days,
@@ -80,12 +88,8 @@ export function renderCalendarFragment({
   const entries = events.map((event) => displayEvent(event, wall));
   const current = entries.find((event) =>
     event.id === selected && (!originalStart || originalStart === event.originalStart));
-  const caption = new Intl.DateTimeFormat(locale, {
-    month: 'long', year: 'numeric', timeZone: 'UTC', day: view === 'month' || view === 'list' ? undefined : 'numeric',
-  });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
-  const heading = view === 'week'
-    ? caption.formatRange(new Date(days[0]), new Date(days.at(-1))) : caption.format(new Date(date));
+  const heading = calendarHeading({ locale, view, days, date });
   const cells = days.map((day) => {
     const content = entries.map((event, index) =>
       event.start.slice(0, 10) <= day && event.last >= day ? entry(event, index, current === event) : '',

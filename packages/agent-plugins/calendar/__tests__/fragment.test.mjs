@@ -191,3 +191,14 @@ test('host event background overrides normal and selected calendar rules', async
   assert.ok(rules.some(rule => rule.selectorText.includes('__event')));
   for (const rule of rules) assert.match(rule.selectorText, /^:where\(/);
 });
+
+test('toolbar headings distinguish daily and weekly dates from month and list captions', () => {
+  function heading(view) {
+    const html = renderCalendarFragment({ today, timeZone, view, locale: 'en-US' });
+    return JSDOM.fragment(html).querySelector('h2').textContent;
+  }
+  assert.equal(heading('day'), 'March 8, 2026');
+  assert.equal(heading('month'), 'March 2026');
+  assert.equal(heading('list'), 'March 2026');
+  assert.match(heading('week'), /^March 2\s*–\s*8, 2026$/);
+});
