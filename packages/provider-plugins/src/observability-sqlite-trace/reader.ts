@@ -9,6 +9,7 @@ type TraceQuery = Pick<SqliteTraceDatabase, 'query'>;
 type TagFilter = Partial<SqliteTraceTags>;
 
 const EVENTS = {
+  run_activity: { table: 'run_activity', time: 'occurred_at', id: 'event_id', order: 4 },
   turn: { table: 'turns', time: 'started_at', id: 'turn_id', order: 0 },
   tool_call: { table: 'tool_calls', time: 'started_at', id: 'tool_call_id', order: 1 },
   span: { table: 'spans', time: 'started_at', id: 'span_id', order: 2 },
@@ -95,6 +96,13 @@ function compareEvents(a: TraceTimelineEvent, b: TraceTimelineEvent): number {
   return left.order - right.order || compareIds(a[left.id], b[right.id]) || compareIds(a.trace_id, b.trace_id);
 }
 
+/** Preserve the machine outcome alongside a human summary of failed attempts. */
+function describeRun(row: SqliteTraceRow): SqliteTraceRow {
+  const count = Number(row.tool_errors);
+  if (row.outcome !== 'succeeded' || !(count > 0)) return row;
+  return { ...row, outcome_label: `Finished with ${count} tool error${count === 1 ? '' : 's'}.` };
+}
+
 async function readChain({ db, match, matches }: { db: TraceQuery; match: SqliteTraceRow; matches: readonly SqliteTraceRow[] }): Promise<TraceTimeline> {
   const tags = [match.app, match.scenario, match.commit] as string[];
   const traces = await traceChain({ db, traceId: match.trace_id as string, tags });
@@ -111,7 +119,7 @@ async function readChain({ db, match, matches }: { db: TraceQuery; match: Sqlite
     const rows = await db.query({ sql: `SELECT * FROM ${EVENTS[kind].table} ${where}`, params });
     for (const row of rows) events.push(asEvent(row, kind));
   }
-  return { traces, run, events: events.sort(compareEvents) };
+  return { traces, run: run.map(describeRun), events: events.sort(compareEvents) };
 }
 
 /** Reads one conversation using only the database's query port. Tags narrow the lookup and scope every resumed segment. */

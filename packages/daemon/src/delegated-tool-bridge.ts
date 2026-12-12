@@ -9,7 +9,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
  * audit trail before any registered handler runs.
  */
 import { errorMessageOf } from '@jini-ai/core/primitives';
-import { type Principal, type RunRef, type SurfaceEmission, type SurfaceEmitter } from '@jini-ai/core';
+import { type Principal, type RunRef, type SurfaceEmission, type SurfaceEmitter, type ToolRegistry } from '@jini-ai/core';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { readDelegatedOperationReceipt, type RunAgentPayload } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
@@ -58,6 +58,7 @@ export interface DelegatedToolBridge {
 }
 
 export interface CreateDelegatedToolBridgeOptions {
+  readonly toolRegistry?: Pick<ToolRegistry, 'list'>;
   readonly lifecycle: RunLifecycle;
   readonly toolExecutor: ToolExecutor;
   /** Share with the executor and lifecycle only after the host negotiates marker v1. */
@@ -282,9 +283,10 @@ function isContentEnvelope(output: unknown): output is { content: readonly unkno
  * concrete protocol calls this bridge after it has decoded and authenticated a
  * delegated tool request.
  */
-export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedToolBridgeOptions, 'lifecycle' | 'toolExecutor'>, optionalArgs: Pick<CreateDelegatedToolBridgeOptions, 'delegatedResultCorrelation'> = {}): DelegatedToolBridge {
+export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedToolBridgeOptions, 'lifecycle' | 'toolExecutor'>, optionalArgs: Pick<CreateDelegatedToolBridgeOptions, 'delegatedResultCorrelation' | 'toolRegistry'> = {}): DelegatedToolBridge {
   // A route may pass its broader deps as options; its wrapped executor remains authoritative.
   const { lifecycle, toolExecutor } = requiredArgs;
+  const { toolRegistry } = optionalArgs;
   const { delegatedResultCorrelation } = { ...requiredArgs, ...optionalArgs };
 
   async function execute(requiredArgs: Parameters<DelegatedToolBridge['execute']>[0], optionalArgs: Pick<DelegatedToolInvocation, "signal"> = {}): Promise<ToolExecutionResult> {
@@ -293,10 +295,12 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
     const invocation: DelegatedToolInvocation = { ...requiredArgs, ...optionalArgs };
     const { runId, toolUseId, toolId, principal, input, operationId } = invocation;
     const identity = operationId === undefined ? {} : { operationId };
+    // Read the descriptor from the original dependency object: the route inherits host ports.
+    const displayName = toolRegistry?.list({}).find(tool => tool.id === toolId)?.metadata?.title;
     const call: DelegatedCall = { lifecycle, runId, toolUseId, ...identity, ...(delegatedResultCorrelation ? { delegatedResultCorrelation } : {}) };
     await lifecycle.emit({ runId: runId, input: {
       event: 'agent',
-      data: { type: 'tool_use', id: toolUseId, name: toolId, input, ...{ toolOrigin: 'bridge' as const } },
+      data: { type: 'tool_use', id: toolUseId, name: toolId, input, ...(displayName ? { displayName } : {}), ...{ toolOrigin: 'bridge' as const } },
     } });
 
     const cancellation = linkCancellation(call, invocation);

@@ -255,3 +255,13 @@ it('stores approval decisions and attachment acceptance in the trace without con
     { label: 'attachment_accepted', attachment_count: 1 },
   ]);
 });
+
+it('keeps the successful run enum and stores its tool error count', async () => {
+  using memory = openTestTraceDatabase();
+  const { db } = memory;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags });
+  store.recordAiTrace({ event: runStarted({}) });
+  store.recordAiTrace({ event: { kind: 'run_finished', traceId: 't1', at: 2, outcome: 'succeeded', error: null, totals: { turns: 1, toolCalls: 5, toolErrors: 4, inputTokens: null, outputTokens: null, costUsd: null } } });
+  await store.flush({});
+  expect(await db.query({ sql: 'SELECT tool_errors,outcome FROM runs' })).toEqual([{ tool_errors: 4, outcome: 'succeeded' }]);
+});

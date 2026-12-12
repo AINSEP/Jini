@@ -5,7 +5,7 @@
  * waiting on the person's answer) is left without a readable call.
  */
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { formatToolOutputForDisplay } from './tool-output.js';
+import { formatToolOutputForDisplay, prettyToolJson } from './tool-output.js';
 import { redactUserText, type RedactUserText } from './user-text-redaction.js';
 
 /** The note keys a row shows instead of (or beside) a result. English text doubles as the i18n key, as everywhere else in this package. */
@@ -136,7 +136,7 @@ function missingResultNote({ runStreaming, runSucceeded }: { runStreaming: boole
 function serializeInput(input: unknown): string | null {
   if (input === null || input === undefined) return null;
   if (typeof input === 'string') return formatToolOutputForDisplay({ text: input });
-  return orFallbackSync({ work: () => JSON.stringify(input, null, 2) ?? null, fallback: null, step: 'Format tool input for display' });
+  return orFallbackSync({ work: () => prettyToolJson(input) ?? null, fallback: null, step: 'Format tool input for display' });
 }
 
 export function truncateToolText({ text, max }: { text: string; max: number }): string {

@@ -86,7 +86,7 @@ export function aiTraceStatement({ event, settings }: { event: AiTraceEvent; set
       return upsert({ table: 'run_activity', conflictOn: [...RUN_KEY, 'event_id'], row: {
         ...settings.tags, trace_id: event.traceId, event_id: event.eventId, occurred_at: event.at, label: event.label,
         tool_call_id: clean(event.toolUseId), card_id: clean(event.cardId), actor: event.actor, decision: clean(event.decision),
-        policy: clean(event.policy), attachment_count: event.count,
+        policy: clean(event.policy), attachment_count: event.count, wrapper_id: clean(event.wrapperId),
       } });
     }
     case 'run_started': return runStart({ event, settings });

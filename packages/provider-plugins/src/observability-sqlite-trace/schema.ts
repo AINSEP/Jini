@@ -64,7 +64,7 @@ async function installActivitySchema({ db }: { db: SqliteTraceDatabase }) {
   await db.exec({ sql: `CREATE TABLE IF NOT EXISTS run_activity (
     app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, trace_id TEXT NOT NULL,
     event_id TEXT NOT NULL, occurred_at INTEGER, label TEXT, tool_call_id TEXT, card_id TEXT,
-    decision TEXT, actor TEXT, policy TEXT, attachment_count INTEGER,
+    decision TEXT, actor TEXT, policy TEXT, attachment_count INTEGER, wrapper_id TEXT,
     PRIMARY KEY (app, scenario, "commit", trace_id, event_id))` });
   await db.exec({ sql: `CREATE TRIGGER IF NOT EXISTS runs_first_turn AFTER INSERT ON turns
     WHEN NEW.turn_index = 0 BEGIN

@@ -68,7 +68,7 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   const presentation = toolPresentation(use);
   use = { ...use, ...presentation };
   const name = use.name;
-  const card: CardProps = { input: use.input, result: result, runStreaming: runStreaming ?? false, runSucceeded: runSucceeded ?? false };
+  const card: CardProps = { displayName: use.displayName, input: use.input, result: result, runStreaming: runStreaming ?? false, runSucceeded: runSucceeded ?? false };
   // Classified on the normalized name and ahead of every registered or family renderer: a failed
   // choice's protocol text must not reach any renderer, including one a host registers later.
   const content = result?.isError === true && isChoiceToolName({ name: name })
@@ -81,7 +81,7 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   // stable identifier (unique per call within a message), never reused, so this handle is never
   // ambiguous the way a repeated literal handle would be.
   return (
-    <div data-agent-element={`tool-call-${use.id}`} data-agent-role="region" data-agent-label={`A ${humanizeToolName({ name: name })} tool call the AI made`}>
+    <div data-agent-element={`tool-call-${use.id}`} data-agent-role="region" data-agent-label={`A ${use.displayName ?? humanizeToolName({ name: name })} tool call the AI made`}>
       <RetriedContext.Provider value={retried}>{content}</RetriedContext.Provider>
     </div>
   );
@@ -225,7 +225,7 @@ function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
  * target ({@link toolRowTarget}). One place, so a tool id the family table doesn't know (`content_post_update`,
  * `mcp__acme__theme_list_files`) still reads as a label and never as its raw name and JSON args.
  */
-function ToolRowHead({ name, input, result, runStreaming, runSucceeded, useTHook = useT }: CardProps & { name: string } & { useTHook?: typeof useT }) {
+function ToolRowHead({ name, displayName, input, result, runStreaming, runSucceeded, useTHook = useT }: CardProps & { name: string } & { useTHook?: typeof useT }) {
   const t = useTHook();
   // Streaming deltas recreate result envelopes; parse only when the target's inputs change.
   // A failed event's payload describes the error even when it contains human-looking names.
@@ -234,7 +234,7 @@ function ToolRowHead({ name, input, result, runStreaming, runSucceeded, useTHook
   const target = useMemo(() => toolRowTarget({ input: input, resultContent: resultIsError ? undefined : resultContent }), [input, resultContent, resultIsError]);
   const summary = target ? headSummary({ text: target }) : undefined;
   const prefix = `${t('Tool call')} · `;
-  const toolName = humanizeToolName({ name: name });
+  const toolName = displayName ?? humanizeToolName({ name: name });
   const isRunning = runStreaming && !result;
   // Name and target each carry their full text as a tooltip: on a narrow dock the name truncates
   // first and the target is capped (styles.ts `.op-title`/`.op-meta`), so either can be cut.
@@ -262,7 +262,7 @@ interface DelegatedToolCardProps extends CardProps {
  * accordion pattern rather than the raw `execute_delegated_tool{"toolId":...,"input":{...}}` JSON
  * blob this replaces.
  */
-function DelegatedToolCard({ name, input, result, runStreaming, runSucceeded }: DelegatedToolCardProps) {
+function DelegatedToolCard({ name, displayName, input, result, runStreaming, runSucceeded }: DelegatedToolCardProps) {
   // Wrapper form (only reached on a failed wrapper call, per ToolCard's suppression comment):
   // the real id and args are nested under {toolId, input}, not `input` itself.
   const wrapper = (input ?? {}) as { toolId?: string; input?: unknown };
@@ -272,7 +272,7 @@ function DelegatedToolCard({ name, input, result, runStreaming, runSucceeded }: 
     <ExpandableCard
       className="jini-op-jini-tool"
       call={{ input: args ?? {}, result: result, runStreaming: runStreaming, runSucceeded: runSucceeded }}
-      head={<ToolRowHead name={toolId} input={args} result={result} runStreaming={runStreaming} runSucceeded={runSucceeded} />}
+      head={<ToolRowHead displayName={displayName} name={toolId} input={args} result={result} runStreaming={runStreaming} runSucceeded={runSucceeded} />}
       after={<FileErrorDetail result={result} />}
     >
       <ToolCallDetail input={args ?? {}} result={result} runStreaming={runStreaming} runSucceeded={runSucceeded}>
@@ -333,6 +333,7 @@ function OpenInTabButton({ filePath, ctx, useTHook = useT }: { filePath: string;
 }
 
 interface CardProps {
+  displayName?: string | undefined;
   input: unknown;
   result?: ToolResultEvent | undefined;
   runStreaming: boolean;
@@ -401,12 +402,12 @@ function WebLookupCard({ operation, useTHook = useT, ...call }: CardProps & { op
 }
 
 /** Any tool this package has no family card for — an MCP tool, or a card tool such as `assistant_ask_choice` whose form renders elsewhere in the turn. The row still opens to the full call. */
-function GenericCard({ name, input, result, runStreaming, runSucceeded }: CardProps & { name: string }) {
+function GenericCard({ name, displayName, input, result, runStreaming, runSucceeded }: CardProps & { name: string }) {
   return (
     <ExpandableCard
       className="jini-op-generic"
       call={{ input: input, result: result, runStreaming: runStreaming, runSucceeded: runSucceeded }}
-      head={<ToolRowHead name={name} input={input} result={result} runStreaming={runStreaming} runSucceeded={runSucceeded} />}
+      head={<ToolRowHead displayName={displayName} name={name} input={input} result={result} runStreaming={runStreaming} runSucceeded={runSucceeded} />}
       after={<ToolResultMedia result={result} />}
     >
       <ToolCallDetail input={input} result={result} runStreaming={runStreaming} runSucceeded={runSucceeded} />

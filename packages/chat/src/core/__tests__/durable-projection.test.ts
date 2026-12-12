@@ -236,3 +236,15 @@ it('never uses a saved Codex stdin banner or event object as a failure notice', 
     events: [{ kind: 'status', code: 'run_terminal', label: 'Reading prompt from stdin...', detail: '{"type":"item.completed","item":"private"}' }] } }))
     .toBe('The Codex run stopped before finishing. Try again.');
 });
+
+it('summarizes failed attempts once per logical tool even if the run succeeded', () => {
+  const events: AgentEvent[] = [
+    { kind: 'tool_use', id: 'wrapper', name: 'mcp__jini__page.navigate', input: {} },
+    { kind: 'tool_use', id: 'inner', name: 'page.navigate', input: {}, toolOrigin: 'bridge' },
+    { kind: 'tool_result', toolUseId: 'inner', content: 'denied', isError: true },
+    { kind: 'tool_result', toolUseId: 'wrapper', content: 'denied', isError: true },
+    { kind: 'tool_use', id: 'other', name: 'page.read', input: {} },
+    { kind: 'tool_result', toolUseId: 'other', content: 'timeout', isError: true },
+  ];
+  expect(terminalMessageNotice({ message: { id: 'm', role: 'assistant', content: '', events, runStatus: 'succeeded' } })).toBe('Finished with 2 tool errors.');
+});

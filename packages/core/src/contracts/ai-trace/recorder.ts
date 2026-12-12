@@ -45,6 +45,9 @@ interface OpenTurn {
 }
 
 interface PendingTool {
+  readonly wrapperTarget?: string;
+  readonly sequence?: number;
+  readonly bridge?: boolean;
   readonly id: string;
   readonly name: string;
   readonly input: unknown;
@@ -98,6 +101,7 @@ interface RecorderCtx {
   captureOptions: { mode: NonNullable<AiTraceRecorderOptions['capture']>; maxChars: AiTraceRecorderOptions['maxCapturedChars']; exactSecrets: AiTraceRecorderOptions['exactSecrets'] };
   pending: Map<string, PendingTool[]>;
   seenTools: Set<string>;
+  completedTools: { id: string; name: string; failed: boolean; sequence: number; bridge: boolean }[];
   totals: Totals;
   model: string | null;
   turn: OpenTurn | null;
@@ -212,6 +216,7 @@ function closeTurn(c: RecorderCtx): void {
   const errorContent = capture({ c, text: open.error });
   record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
   addToTotals({ c, usage, costUsd });
+  c.completedTools.length = 0;
   c.turn = null;
   c.lastBoundary = endedAt;
 }
@@ -271,6 +276,29 @@ function onThinkingDelta(c: RecorderCtx, event: AgentEvent): void {
   if (c.captureOptions.mode === 'full') open.reasoning += delta;
 }
 
+// A wrapper refusal before reaching the bridge remains an independent attempt. Only
+// consume a completed inner call in the same turn, inside this wrapper's lifetime.
+function wrapperTarget(event: AgentEvent): string | undefined {
+  const name = str(event.name) ?? '';
+  if (/^(?:mcp__.+__)?execute_(?:readonly_)?delegated_tool$/.test(name)) {
+    return str((event.input as { toolId?: unknown } | null)?.toolId) ?? undefined;
+  }
+  return /^mcp__.+?__(.+)$/.exec(name)?.[1];
+}
+
+function linkWrapper(c: RecorderCtx, tool: PendingTool, event: AgentEvent): boolean {
+  if (!tool.wrapperTarget || !c.turn || c.turn.id !== tool.turnId) return false;
+  const index = c.completedTools.findIndex(inner => inner.name === tool.wrapperTarget &&
+    inner.sequence > (tool.sequence ?? 0) && inner.failed === (event.isError === true) &&
+    (inner.bridge || inner.id === event.delegatedToolUseId || tool.name.endsWith('delegated_tool')));
+  if (index < 0) return false;
+  const [inner] = c.completedTools.splice(index, 1);
+  c.turn.toolCallCount -= 1;
+  record(c, { kind: 'run_activity', traceId: c.traceId, eventId: tool.id, at: c.now(),
+    label: 'delegated_wrapper', wrapperId: String(event.toolUseId), toolUseId: inner!.id });
+  return true;
+}
+
 function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   const id = str(event.id);
   if (!id) return;
@@ -282,15 +310,20 @@ function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   // HTTP adapters report usage while streaming and emit tool_use only after the stream ends,
   // so usage leaves this request open until its delayed calls have been attributed.
   const tools = c.pending.get(id) ?? [];
-  tools.push({ id: scopedId, name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId });
+  const target = wrapperTarget(event);
+  tools.push({ id: scopedId, sequence: c.seenTools.size, bridge: event.toolOrigin === 'bridge', ...(target ? { wrapperTarget: target } : {}), name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId });
   c.pending.set(id, tools);
 }
 
 function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   const id = str(event.toolUseId) ?? 'unknown';
   const tools = c.pending.get(id);
-  const tool = tools?.shift() ?? { id: `${ensureTurn(c).id}:tool:${id}`, name: 'unknown', input: null, startedAt: c.now(), turnId: ensureTurn(c).id };
+  const tool: PendingTool = tools?.shift() ?? { id: `${ensureTurn(c).id}:tool:${id}`, name: 'unknown', input: null, startedAt: c.now(), turnId: ensureTurn(c).id };
   if (!tools?.length) c.pending.delete(id);
+  if (linkWrapper(c, tool, event)) return;
+  if (tool.sequence && tool.turnId === c.turn?.id) {
+    c.completedTools.push({ id, sequence: tool.sequence, name: tool.name, failed: event.isError === true, bridge: Boolean(tool.bridge) });
+  }
   emitTool(c, { tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage } });
 }
 
@@ -372,7 +405,7 @@ function createRecorderCtx(
     traceId: options.traceId ?? runId,
     captureOptions: { mode, maxChars: options.maxCapturedChars, exactSecrets: options.exactSecrets },
     pending: new Map<string, PendingTool[]>(),
-    seenTools: new Set<string>(),
+    seenTools: new Set<string>(), completedTools: [],
     totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null },
     model: options.model ?? null,
     turn: null,

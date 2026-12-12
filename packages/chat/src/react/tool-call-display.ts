@@ -23,7 +23,7 @@ export interface ToolDisplayRow {
   readonly id: string;
   readonly name: string;
   readonly status: ToolStatus;
-  readonly use?: { readonly input: unknown };
+  readonly use?: { readonly displayName?: string; readonly input: unknown };
 }
 
 /**

@@ -36,7 +36,7 @@ function RepeatedToolCalls<Row extends ToolDisplayRow>({ calls, renderRow, t }: 
 }): ReactNode {
   const first = calls[0]!;
   const [open, setOpen] = useState(false);
-  const name = humanizeToolName({ name: first.name }, { input: first.use?.input });
+  const name = first.use?.displayName ?? humanizeToolName({ name: first.name }, { input: first.use?.input });
   // The turn summary excludes retries already recovered. This disclosure counts the actual failed calls inside it.
   const failed = calls.filter((row) => isFailedToolRow({ row })).length;
   const label = `${name} ×${calls.length}${failed ? ` · ${t('{count} failed', { count: failed })}` : ''}`;

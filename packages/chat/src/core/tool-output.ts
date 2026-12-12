@@ -13,6 +13,27 @@ import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 export function formatToolOutputForDisplay({ text }: { text: string }): string {
   const trimmed = text.trim();
   const first = trimmed[0];
-  if (first !== '{' && first !== '[') return text;
-  return orFallbackSync({ work: () => JSON.stringify(JSON.parse(trimmed), null, 2), fallback: text, step: 'Format tool output for display' });
+  if (first !== '{' && first !== '[' && first !== '"') return text;
+  return orFallbackSync({ work: () => {
+    const parsed: unknown = JSON.parse(trimmed);
+    const value = decodeToolJson(parsed);
+    return typeof value === 'object' && value !== null ? prettyToolJson(value) : text;
+  }, fallback: text, step: 'Format tool output for display' });
+}
+
+/** Decode only structured JSON, never strings such as "42" or ordinary CLI output. */
+function decodeToolJson(value: unknown): unknown {
+  if (typeof value !== 'string' || !/^\s*[{[]/.test(value)) return value;
+  return orFallbackSync({ work: () => JSON.parse(value) as unknown, fallback: value, step: 'Read nested tool JSON' });
+}
+
+/** Expand one layer of encoded arguments or MCP text blocks. Bound repeated decoding
+ * so recursively quoted input cannot trigger unbounded reparsing. */
+export function prettyToolJson(value: unknown): string {
+  const decoded = new WeakSet<object>();
+  return JSON.stringify(value, function (this: object, _key, item: unknown) {
+    const next = decoded.has(this) ? item : decodeToolJson(item);
+    if (next && typeof next === 'object' && (next !== item || decoded.has(this))) decoded.add(next);
+    return next;
+  }, 2);
 }

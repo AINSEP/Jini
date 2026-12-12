@@ -221,3 +221,8 @@ describe("translateRunAgentPayload — slow_running falls through to the ext def
     });
   });
 });
+
+test('preserves a catalog title for history', () => {
+  expect(translateRunAgentPayload({ type: 'tool_use', id: 't', name: 'page.navigate', displayName: 'Open a page', input: {} }))
+    .toMatchObject({ name: 'page.navigate', displayName: 'Open a page' });
+});

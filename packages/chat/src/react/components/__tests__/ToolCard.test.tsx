@@ -1293,3 +1293,8 @@ it.each([false, null, undefined])('uses the built-in Bash card when a registered
   expect(container.textContent).toContain('printf fallback');
   expect(renderer.mock.calls).toHaveLength(1);
 });
+
+it('shows the tool display name in saved history', () => {
+  render(<ToolCard use={{ kind: 'tool_use', id: 'nav', name: 'page.navigate', displayName: 'Open a page', input: {} }} runSucceeded />);
+  expect(screen.getByText('Open a page')).toBeInTheDocument();
+});

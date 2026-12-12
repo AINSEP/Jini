@@ -549,3 +549,13 @@ describe('DelegatedToolBridge remote tool RPC failures', () => {
     });
   });
 });
+
+it('carries the descriptor title separately from the stable tool id', async () => {
+  const registry = createToolRegistry({});
+  registry.register({ descriptor: { id: 'page.navigate', metadata: { title: 'Open a page' } }, policy: { authorize: () => 'allow' }, handler: async () => true });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) }, { toolRegistry: registry });
+  const { run } = await lifecycle.start({ contextRef: 'history' });
+  await bridge.execute({ runId: run.id, toolId: 'page.navigate', toolUseId: 'call', principal: { id: 'owner' }, input: {} });
+  expect((await collectEvents(lifecycle, run.id)).map(e => e.payload)).toContainEqual(expect.objectContaining({ name: 'page.navigate', displayName: 'Open a page' }));
+});

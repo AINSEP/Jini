@@ -127,7 +127,8 @@ export interface AiTraceRunFinished {
 /** One committed, content-free activity from the run log. */
 export interface AiTraceActivity {
   kind: 'run_activity'; traceId: string; eventId: string; at: number;
-  label: 'approval_policy' | 'confirmation_decision' | 'attachment_accepted';
+  label: 'approval_policy' | 'confirmation_decision' | 'attachment_accepted' | 'delegated_wrapper';
+  wrapperId?: string;
   toolUseId?: string; cardId?: string; actor?: 'user' | 'policy'; decision?: string; policy?: string; count?: number;
 }
 

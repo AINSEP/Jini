@@ -148,3 +148,15 @@ describe('readTraceTimeline', () => {
     expect(eventKeys(timeline)).toEqual(expectedEvents);
   });
 });
+
+it('shows successful runs with errors and the wrapper link beside the single inner call', async () => {
+  using memory = openTestTraceDatabase();
+  const { db } = memory;
+  await migrate({ db });
+  await db.exec({ sql: traceFixture });
+  await db.exec({ sql: "UPDATE runs SET outcome='succeeded', tool_errors=1" });
+  await db.exec({ sql: "INSERT INTO run_activity (app,scenario,\"commit\",trace_id,event_id,label,tool_call_id,wrapper_id) VALUES ('jini','checkout','abc123','trace-1','link','delegated_wrapper','call-1','outer')" });
+  const timeline = await readTraceTimeline({ db, by: { runId: 'run-1' } });
+  expect(timeline.run[0]).toMatchObject({ outcome: 'succeeded', outcome_label: 'Finished with 1 tool error.' });
+  expect(timeline.events).toContainEqual(expect.objectContaining({ kind: 'run_activity', wrapper_id: 'outer', tool_call_id: 'call-1' }));
+});

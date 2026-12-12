@@ -149,3 +149,10 @@ describe('describeCollapsedToolCall', () => {
     expect(describeCollapsedToolCall({ input: 'key', result: { content: 'ok' } }, { redact: ({ text }) => ({ text: text.toUpperCase(), secretRedacted: false, count: 0 }) })).toBe('KEY\nOK');
   });
 });
+
+it('formats JSON encoded inside call arguments and a quoted JSON result', () => {
+  const value = { path: '/about' };
+  const detail = describeToolCallDetail({ input: { arguments: JSON.stringify(value) }, result: { content: JSON.stringify(JSON.stringify(value)) } });
+  expect(detail.inputText).toBe(JSON.stringify({ arguments: value }, null, 2));
+  expect(detail.outputText).toBe(JSON.stringify(value, null, 2));
+});

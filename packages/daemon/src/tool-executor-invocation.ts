@@ -25,14 +25,9 @@ async function confirmAndRun(
   const { executionId, principal, run, descriptor, input } = call;
   // Do not await a confirmation step on the ungated path; the handler must start on the same tick.
   if (needsConfirmation({ descriptor, requireConfirmation })) {
-    const audit = emitSurface?.recordApproval;
-    if (audit) await audit({ policy: 'ask' });
     const presentation = describeToolApproval({ descriptor, input, format: call.summarizeApproval });
     const confirmationInput = call.summarizeApproval === undefined ? input : structuredClone(input);
     const declined = await confirmGate({ executionId, principal, run, tool: descriptor, input: confirmationInput, presentation });
-    if (audit && (!declined || declined.status === 'confirmation-denied')) {
-      await audit({ actor: 'user', cardId: executionId, decision: declined ? 'deny' : 'approve' });
-    }
     if (declined) {
       cleanupCancellation();
       return declined;

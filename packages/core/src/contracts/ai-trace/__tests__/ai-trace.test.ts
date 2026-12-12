@@ -217,3 +217,20 @@ it('keeps missing cost null and labels reported provider cost', () => {
   const turns = sink.events.filter((e) => e.kind === 'model_turn');
   expect(turns.map((t) => [t.costUsd, t.costSource])).toEqual([[null, null], [0.5, 'provider']]);
 });
+
+it.each(['mcp__jini__execute_delegated_tool', 'mcp__jini__page.navigate'])('counts a failed %s pair once and links both ids, retaining an independent refusal', name => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'codex' });
+  recorder.start({});
+  const input = name.endsWith('delegated_tool') ? { toolId: 'page.navigate', input: {} } : {};
+  recorder.observe({ type: 'tool_use', name, id: 'outer', input });
+  recorder.observe({ type: 'tool_use', id: 'inner', name: 'page.navigate', input: {}, toolOrigin: 'bridge' });
+  for (const toolUseId of ['inner', 'outer']) recorder.observe({ type: 'tool_result', toolUseId, content: 'no', isError: true });
+  recorder.observe({ type: 'tool_use', name, id: 'refused', input });
+  recorder.observe({ type: 'tool_result', toolUseId: 'refused', content: 'denied before bridge', isError: true });
+  recorder.finish({ outcome: 'succeeded' });
+  expect(sink.events.filter(e => e.kind === 'tool_call').map(e => e.toolCallId)).toEqual(['r:turn:0:tool:inner', 'r:turn:0:tool:refused']);
+  expect(sink.events).toContainEqual(expect.objectContaining({ kind: 'run_activity', label: 'delegated_wrapper', toolUseId: 'inner', wrapperId: 'outer' }));
+  expect(sink.events).toContainEqual(expect.objectContaining({ kind: 'model_turn', toolCallCount: 2 }));
+  expect(sink.events.at(-1)).toMatchObject({ outcome: 'succeeded', totals: { toolCalls: 2, toolErrors: 2 } });
+});
