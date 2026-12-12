@@ -6,7 +6,7 @@ import { createPluginContributionRegistry } from '../contributions.js';
 import { InvalidProviderPortError } from '../provider-errors.js';
 import { createPluginProviderHost, type PluginProviderContract } from '../provider-host.js';
 import type { PluginProviderResource, HookPoints } from '@jini-ai/core/contracts/plugin-sdk';
-import { loadPlugin, type LoadPluginRequired } from './loader.js';
+import { loadPlugin, type LoadPluginRequired, type LoadPluginResult } from './loader.js';
 
 /**
  * Load one already-discovered provider artifact and initialize its selected contract.
@@ -36,15 +36,9 @@ export async function loadProviderPluginArtifact<H extends HookPoints>(required:
   const host = createPluginProviderHost({ contributions, contracts: required.contracts });
   try {
     const loaded = await loadPlugin({ ...required.load, providerContributions: { registry: contributions, isSelected: () => true } });
-    // loadPlugin also reports importer exceptions as CODE_ENTRY_MISSING.
-    if (!loaded.loaded && loaded.reason === 'CODE_ENTRY_MISSING' && optional.checkedManifestPath) {
-      throw new PackagedProviderPluginError({
-        ...location, code: 'PROVIDER_PLUGIN_LOAD_FAILED',
-        message: `Provider plugin ${record.id} could not import server/index.mjs.`,
-      });
-    }
-    if (!loaded.loaded) throw artifactLoadError({
-      ...location, reason: loaded.reason, sdkRange: manifest.sdkRange, hostSdkVersion: pluginSdkBinding.runtimeSdkVersion,
+    assertProviderPluginLoaded(loaded, {
+      location, sdkRange: manifest.sdkRange,
+      hostSdkVersion: pluginSdkBinding.runtimeSdkVersion, checkedManifestPath: optional.checkedManifestPath,
     });
     const resource = await host.initialize({ contract: required.contract, id: required.id, input: required.input }, optional);
     if (!resource) throw new PackagedProviderPluginError({
@@ -60,4 +54,21 @@ export async function loadProviderPluginArtifact<H extends HookPoints>(required:
     }, { cause: error });
     throw error;
   }
+}
+
+/** Assert the ordered loader returned a loaded provider plugin, preserving rejection precedence. */
+function assertProviderPluginLoaded(loaded: LoadPluginResult, required: {
+  location: { pluginId: string; manifestPath: string };
+  sdkRange: string; hostSdkVersion: string; checkedManifestPath: string | undefined;
+}): void {
+  // loadPlugin also reports importer exceptions as CODE_ENTRY_MISSING.
+  if (!loaded.loaded && loaded.reason === 'CODE_ENTRY_MISSING' && required.checkedManifestPath) {
+    throw new PackagedProviderPluginError({
+      ...required.location, code: 'PROVIDER_PLUGIN_LOAD_FAILED',
+      message: `Provider plugin ${required.location.pluginId} could not import server/index.mjs.`,
+    });
+  }
+  if (!loaded.loaded) throw artifactLoadError({
+    ...required.location, reason: loaded.reason, sdkRange: required.sdkRange, hostSdkVersion: required.hostSdkVersion,
+  });
 }
