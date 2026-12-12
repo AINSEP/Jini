@@ -24,6 +24,28 @@ describe('publishedPageActionNeedsConfirmation', () => {
 });
 
 describe('pageActionPublishedForTarget', () => {
+  test('a published handle cannot authorize an unreviewed or trusted-only verb', () => {
+    for (const capabilityId of ['page.unreviewed', 'constructor', 'page.context', 'page.press_key', 'page.upload_file', 'page.go_back',
+      'page.hover', 'page.drag', 'page.set_checked', 'page.screenshot']) {
+      expect(pageActionPublishedForTarget({ capabilityId, element: publication.elements[1] })).toBe(false);
+    }
+    expect(acceptsPublishedPageInput({ capability: { ...capability('page.click'), id: 'page.unreviewed' }, input: { handle: 'menu' }, publication })).toBe(false);
+  });
+
+  test('reads need published targets and writes need their reviewed action class', () => {
+    for (const capabilityId of ['page.highlight', 'page.scroll_to', 'page.scroll', 'page.wait_for', 'page.read_text']) {
+      expect(pageActionPublishedForTarget({ capabilityId })).toBe(false);
+      expect(pageActionPublishedForTarget({ capabilityId, element: { handle: 'region', action: 'read' } })).toBe(true);
+      expect(pageActionPublishedForTarget({ capabilityId, element: publication.elements[1] })).toBe(true);
+    }
+    for (const action of ['menu', 'tab', 'accordion', 'carousel', 'media', 'submit'] as const) {
+      expect(pageActionPublishedForTarget({ capabilityId: 'page.click', element: { handle: 'button', action } })).toBe(true);
+    }
+    for (const capabilityId of ['page.fill', 'page.clear']) {
+      expect(pageActionPublishedForTarget({ capabilityId, element: publication.elements[2] })).toBe(true);
+    }
+  });
+
   test('navigation and discovery need no element; gated tools need a reviewed class', () => {
     expect(pageActionPublishedForTarget({ capabilityId: 'page.navigate' })).toBe(true);
     expect(pageActionPublishedForTarget({ capabilityId: 'page.find_elements' })).toBe(true);
