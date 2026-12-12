@@ -1,0 +1,13 @@
+:where(.jini-calendar-export, .jini-calendar-export ul) {
+  list-style: none;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+:where(.jini-calendar-export > li) { border-block-start: 1px solid; padding: .5rem; }
+:where(.jini-calendar-export time) { font-weight: bold; }
+@media (min-width: 48rem) {
+  :where(.jini-calendar-export[data-view="month"]) {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}

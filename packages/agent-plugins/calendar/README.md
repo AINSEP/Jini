@@ -42,3 +42,18 @@ The host closes the database.
    explicit whole-series intent through the tools.
 
 See [the calendar skill](skills/calendar/SKILL.md) for time and exception rules.
+
+## Publishing events
+
+The `events-calendar` template shows a fallback because template slots accept
+scalars and cannot iterate over events. Static mode keeps the host marker's
+fallback, so give it a clear message such as “No events have been published.”
+The first-party display uses no scripts, cookies or tracking (`necessary`).
+
+At publish time, select only public expanded occurrences. Import
+`renderCalendarExportHtml` from `@jini-ai/agent-plugins/calendar/lib/export.mjs`
+and pass `{ events, view, rangeStart, rangeEnd, timeZone, locale }`. Use an
+exclusive instant range up to 50 days, starting on Monday for a full month grid.
+Choose `month` or `list`. Omit locale for ISO dates. Replace the fallback with
+the returned HTML and include `exports/events-calendar.css` in the published page.
+Only dates, start times and titles are published.

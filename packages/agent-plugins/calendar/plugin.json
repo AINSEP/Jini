@@ -11,7 +11,21 @@
       "id": "jini/calendar",
       "displayName": "Calendar",
       "summary": "Keep events in this workspace and expand recurring ones.",
-      "provides": ["calendar", "calendar.event-source"]
+      "provides": ["calendar", "calendar.event-source"],
+      "exports": {
+        "events-calendar": {
+          "template": "exports/events-calendar.html",
+          "styles": "exports/events-calendar.css",
+          "version": 1,
+          "consent": "necessary",
+          "staticExport": "fallback-only",
+          "props": {
+            "type": "object",
+            "properties": { "view": { "type": "string", "enum": ["month", "list"] } },
+            "additionalProperties": false
+          }
+        }
+      }
     }
   }
 }
