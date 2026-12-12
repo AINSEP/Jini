@@ -49,13 +49,13 @@ const INSTALL_ERROR_FALLBACK_MESSAGE = "This .zip contains files or links that p
 const INSTALL_ERROR_STATUSES: Readonly<Partial<Record<string, number>>> = { ARCHIVE_TOO_LARGE: 413, PUBLISH_FAILED: 500 };
 
 /**
- * The old route used upload refusals with their own text; any other upload code answers with its own message only under that legacy policy. These responses use fixed copy.
- * Upload 4xx refusals now use the listed recovery copy or the refusal's own caller-safe message without recording an incident.
+ * The old route used upload refusals with their own text, which can include a host path.
+ * Use fixed recovery copy for every upload code, including unfamiliar ones, without recording an incident.
  */
-const UPLOAD_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
-  PLUGIN_ID_TAKEN: "This plugin ID is already installed. Choose Replace existing version to upgrade it.",
-  ARCHIVE_UNREADABLE: "This file is not a readable .zip.",
-};
+const UPLOAD_ERROR_MESSAGES: ReadonlyMap<string, string> = new Map([
+  ["PLUGIN_ID_TAKEN", "This plugin ID is already installed. Choose Replace existing version to upgrade it."],
+  ["ARCHIVE_UNREADABLE", "This file is not a readable .zip."],
+]);
 
 const ARCHIVE_TOO_LARGE_REFUSAL: InstallRefusal = { status: 413, body: { code: "AGENT_PLUGIN_ARCHIVE_TOO_LARGE", error: TOO_LARGE_MESSAGE } };
 const ARCHIVE_UNREADABLE_REFUSAL: InstallRefusal = { status: 400, body: { code: "AGENT_PLUGIN_ARCHIVE_UNREADABLE", error: "The upload could not be read." } };
@@ -70,10 +70,10 @@ export function bodyParseRefusal({ parseError }: { parseError: unknown }, _optio
 }
 
 /** @complexity O(1). */
-function uploadErrorRefusal({ code, message }: InstallHostErrorClass): InstallRefusal {
+function uploadErrorRefusal({ code }: InstallHostErrorClass): InstallRefusal {
   return {
     status: code === "ARCHIVE_UNREADABLE" ? 400 : 409,
-    body: { code: `AGENT_PLUGIN_${code}`, error: UPLOAD_ERROR_MESSAGES[code] ?? message },
+    body: { code: `AGENT_PLUGIN_${code}`, error: UPLOAD_ERROR_MESSAGES.get(code) ?? "Could not save the plugin upload. Check the package and try again." },
   };
 }
 

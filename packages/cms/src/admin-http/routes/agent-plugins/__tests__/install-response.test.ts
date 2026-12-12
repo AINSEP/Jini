@@ -22,7 +22,7 @@ it("keeps parser, archive and lifecycle refusal bodies stable without exposing w
   expect(refuse(new UpdateError("changed since you looked"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_UPDATE_DIGEST_MISMATCH", error: "changed since you looked" } });
   expect(refuse(new HostUploadError("PLUGIN_ID_TAKEN", "raw"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_PLUGIN_ID_TAKEN", error: "This plugin ID is already installed. Choose Replace existing version to upgrade it." } });
   expect(refuse(new HostUploadError("ARCHIVE_UNREADABLE", "raw"))?.status).toBe(400);
-  expect(refuse(new HostUploadError("OTHER", "own message"))?.body.error).toBe("own message");
+  expect(refuse(new HostUploadError("OTHER", "write /srv/private failed"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_OTHER", error: "Could not save the plugin upload. Check the package and try again." } });
   expect(refuse(new HostInstallError("ARCHIVE_TOO_LARGE"))?.status).toBe(413);
   expect(refuse(new HostInstallError("PUBLISH_FAILED"))?.status).toBe(500);
   const unknownInstall = refuse(new HostInstallError("SYMLINK"));
