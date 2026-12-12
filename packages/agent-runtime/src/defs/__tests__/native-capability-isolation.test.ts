@@ -41,7 +41,7 @@ describe('A5: isolated native permissions in the actual provider argument builde
     for (const resume of [false, true]) {
       it(`Codex ${key} OFF changes only its own policy on ${resume ? 'resume' : 'create'}`, () => {
         const args = codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, {
-          options: { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass', nativeCapabilities: { ...allOn, [key]: false } },
+          options: { cliVersion: 'codex-cli 0.79.0', nativeToolAccess: true, cliParity: true, permissionMode: 'bypass', nativeCapabilities: { ...allOn, [key]: false } },
           runtimeContext: resume ? { resumeSessionId: 'saved-thread' } : {},
         });
         expect(args).toEqual([
@@ -55,3 +55,30 @@ describe('A5: isolated native permissions in the actual provider argument builde
     }
   }
 });
+
+// The legacy key stopped working before the CLI started rejecting it. Pin both boundaries.
+const currentSkills = ['skills.include_instructions=false', 'skills.bundled.enabled=false'];
+const transitionalSkills = ['features.skills=false', ...currentSkills];
+for (const resume of [false, true]) {
+  it.each([
+    ['0.80.0', transitionalSkills],
+    ['codex-cli 0.174.0', transitionalSkills],
+    ['0.175.0', currentSkills],
+    ['codex-cli 0.176.0', currentSkills],
+    ['1.0.0', currentSkills],
+    ['unknown', currentSkills],
+    [undefined, currentSkills],
+  ] as const)(`Codex %s isolates settings on ${resume ? 'resume' : 'create'} without changing other grants`, (version, skills) => {
+    const args = codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, {
+      options: { ...(version ? { cliVersion: version } : {}), cliParity: true, permissionMode: 'bypass',
+        nativeToolAccess: true, nativeCapabilities: { ...allOn, userSettings: false } },
+      runtimeContext: resume ? { resumeSessionId: 'saved-thread' } : {},
+    });
+    expect(args).toEqual([
+      'exec', ...(resume ? ['resume'] : []), '--json', '--skip-git-repo-check',
+      ...(resume ? ['-c', 'sandbox_mode="danger-full-access"'] : ['--sandbox', 'danger-full-access']),
+      '-c', 'approval_policy="never"', ...[...skills, 'features.plugins=false'].flatMap(value => ['-c', value]),
+      ...(resume ? ['saved-thread'] : []),
+    ]);
+  });
+}

@@ -157,9 +157,9 @@ async function readStagedCodexConfig({ sourceCodexHomeDir, seams, inheritUserCon
  * @overallScore 100/100
  */
 async function prepareCodexHomeForRun(
-  { runId, entry, sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp, toolApprovalOwner, startupTrace: trace, profile }: {
+  { runId, entry, sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp, disableLegacySkills, toolApprovalOwner, startupTrace: trace, profile }: {
     runId: string; entry: CodexBridgeEntry | CodexHttpEndpoint | undefined; sourceCodexHomeDir: string; seams: CodexHomeSeams;
-    inheritUserConfig: boolean; inheritUserMcp: boolean; toolApprovalOwner?: CodexToolApprovalOwner;
+    inheritUserConfig: boolean; inheritUserMcp: boolean; disableLegacySkills: boolean; toolApprovalOwner?: CodexToolApprovalOwner;
     startupTrace?: StartupTrace | undefined; profile?: StagedCodexProfile | undefined;
   },
 ): Promise<PreparedCodexHome> {
@@ -173,7 +173,10 @@ async function prepareCodexHomeForRun(
   // auth.json link), so there is nothing to release afterwards.
   const content = await timeStartupWork({ name: 'home.config-validate', trace, work: async () => {
     const existingRaw = await readStagedCodexConfig({ sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp });
-    return buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome: sourceCodexHomeDir, toolApprovalOwner, profile });
+    const config = buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome: sourceCodexHomeDir, toolApprovalOwner, profile });
+    // A cold launch can lack detection. Old CLIs still honor this gate here, while modern
+    // features/src/lib.rs tolerates unknown file keys even when strict -c validation rejects them.
+    return disableLegacySkills ? `features.skills = false\n${config}` : config;
   } });
   const dir = await timeStartupWork({ name: 'home.create', trace, work: () => seams.mkdtemp({ prefix: `jini-codex-home-${safeRunId}-` }) });
   try {
@@ -237,6 +240,7 @@ export async function stageCodexHome(input: {
       runId: input.runId, entry: input.entry,
       sourceCodexHomeDir: resolveSourceCodexHomeDir({ hostEnv: input.hostEnv }),
       seams: resolveCodexHomeSeams(input.io),
+      disableLegacySkills: input.nativeCapabilities?.userSettings === false,
       inheritUserConfig: inherit.settings, inheritUserMcp: inherit.mcp,
       toolApprovalOwner: input.toolApprovalOwner,
       startupTrace: input.startupTrace, profile: input.profile,
