@@ -87,7 +87,7 @@ export const pageGetRoute = defineJsonRoute<{ idOrSlug: string }, object, PageGe
       const pluginEmbeds = await pagePluginEmbeds({ html: post.bodyHtml ?? "", workspaceId: deps.workspaceId, runtime: deps.pluginExports() });
       return ok({ value: pluginEmbeds.length ? { ...response, pluginEmbeds } : response });
     } catch (err) {
-      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: hostRefusalMessage({ refusal: err }), code: "ENTRY_NOT_FOUND" });
+      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: hostRefusalMessage({ refusal: err }, { method: "GET" }), code: "ENTRY_NOT_FOUND" });
       throw err;
     }
   },

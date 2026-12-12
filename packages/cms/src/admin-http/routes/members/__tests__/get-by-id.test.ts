@@ -34,6 +34,13 @@ describe("memberGetRoute", () => {
     });
   });
 
+  it("uses not-found copy for a classified GET miss without text", async () => {
+    const { authorize } = recordingAuthorize();
+    const missing = deps(async () => { throw new FakeMemberNotFoundError(""); });
+    expect(await refusalOf(() => memberGetRoute.handle({ input: { memberId: "m9" }, deps: missing, context: PRINCIPAL, authorize })))
+      .toEqual({ status: 404, body: { error: "The requested resource was not found." } });
+  });
+
   it("answers a repository that reports the miss by throwing the library's not-found with that error's own message", async () => {
     const { authorize } = recordingAuthorize();
     const missing = deps(async () => { throw new FakeMemberNotFoundError("member 'm9' was not found in storage"); });

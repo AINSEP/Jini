@@ -32,7 +32,7 @@ export const postGetRoute = defineJsonRoute<{ idOrSlug: string }, { post: object
     } catch (err) {
       // No code: the legacy shape this route has always answered. The copy is the host's outward wording of the not-found error on older hosts. This route now supplies fixed copy and a reference.
       // The route again uses the host's outward wording for this expected 404 and records no incident.
-      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: err instanceof Error ? deps.outwardErrorMessage({ error: err }) : hostRefusalMessage({ refusal: err }) });
+      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: err instanceof Error ? deps.outwardErrorMessage({ error: err }) : hostRefusalMessage({ refusal: err }, { method: "GET" }) });
       throw err;
     }
   },

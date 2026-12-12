@@ -65,14 +65,14 @@ const MEMBER_FAILURE_COPY: Record<MemberErrorKind, string> = {
  */
 export function rejectMemberError(
   { err, classify, statuses }: { err: unknown; classify: MemberErrorClassifier; statuses: MemberErrorStatuses },
-  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+  { reporter, method = "POST" }: { method?: "GET" | "POST"; reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): never {
   const kind = classify({ err });
   if (kind === undefined) throw err;
   const status = statuses[kind];
   if (status === undefined) throw err;
   // A 4xx is the typed refusal's own caller-safe message and records nothing.
-  if (status < 500) rejectRoute({ status, error: hostRefusalMessage({ refusal: err }) });
+  if (status < 500) rejectRoute({ status, error: hostRefusalMessage({ refusal: err }, { method }) });
   rejectRoute({ status, error: recordFailureCopy({ error: err, step: "Manage member", operation: "http.route", message: MEMBER_FAILURE_COPY[kind] }, { reporter }) });
 }
 

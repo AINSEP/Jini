@@ -67,5 +67,5 @@ it("maps a host-classified post lookup string without passing it to the Error fo
   const d = deps({ readPost: async () => { throw failure; }, isPostNotFound: ({ err }) => err === failure,
     outwardErrorMessage: () => { throw new Error("format only Error objects"); } });
   expect(await refusalOf(() => postGetRoute.handle({ input: { idOrSlug: "old-slug" }, deps: d,
-    context: PRINCIPAL, authorize: recordingAuthorize().authorize }))).toStrictEqual({ status: 404, body: { error: "post 'old-slug' was not found" } });
+    context: PRINCIPAL, authorize: recordingAuthorize().authorize }))).toStrictEqual({ status: 404, body: { error: "The requested resource was not found." } });
 });

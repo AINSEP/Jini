@@ -40,7 +40,7 @@ export const memberGetRoute = defineJsonRoute<{ memberId: string }, AdminMemberE
     } catch (err) {
       // A repository may report the miss by throwing the library's not-found instead of returning null;
       // both answer the same 404 (the hand-written route caught its own throw of that error).
-      return rejectMemberError({ err, classify: deps.classifyMemberError, statuses: MEMBER_GET_ERRORS }, { reporter });
+      return rejectMemberError({ err, classify: deps.classifyMemberError, statuses: MEMBER_GET_ERRORS }, { reporter, method: "GET" });
     }
     if (!member) rejectRoute({ status: 404, error: `member '${input.memberId}' was not found` });
     return ok({ value: { member: toAdminMemberResponse(member) } });
