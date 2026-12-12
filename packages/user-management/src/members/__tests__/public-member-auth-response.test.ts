@@ -1,3 +1,5 @@
+import { routePolicyVerdict } from "@jini-ai/core/contracts/server";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { describe, expect, it, vi } from "vitest";
 import { memberAuthRefusal, memberCookieExpiry, memberSignInRefusal, sendMemberAuthError } from "../public-member-auth-response.js";
 import { MemberAuthError, MemberReauthenticationRequiredError, MemberSignInUnavailableError, MemberValidationError } from "../types.js";
@@ -75,4 +77,17 @@ describe("sendMemberAuthError", () => {
     expect(h.reported).toEqual([{ error, operation: "member.sign-in" }]);
     expect(h.written).toEqual([[{ error: "Something went wrong", errorId: "err-7" }, 500]]);
   });
+});
+
+it("records one incident when the host answers the member sender setup refusal", () => {
+  const reporter = { record: vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" })) };
+  const refusal = memberSignInRefusal({
+    error: new Error("private provider"), isSenderNotConfigured: () => true, senderNotConfiguredMessage: "Configure the sender.",
+  }, { reporter });
+  if (!refusal) throw new Error("expected a sender refusal");
+  expect(refusal.status).toBe(503);
+  const answer = Response.json(refusal.body, { status: refusal.status });
+  expect(routePolicyVerdict({ answer, status: answer.status, error: new RouteRefusalError(refusal), reporter }))
+    .toEqual({ outcome: "failed", failed: true });
+  expect(reporter.record).toHaveBeenCalledTimes(1);
 });

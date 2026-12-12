@@ -1,3 +1,5 @@
+import { routePolicyVerdict } from "@jini-ai/core/contracts/server";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { describe, expect, it, vi } from "vitest";
 import {
   GrantExceedsIssuerError,
@@ -88,4 +90,16 @@ describe("users route shared rungs", () => {
     expect(principalIdParam({ principalId: "p1" })).toBe("p1");
     expect(principalIdParam({})).toBe("");
   });
+});
+
+it("records one incident when the host answers the unsupported user deletion refusal", async () => {
+  const reporter = { record: vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" })) };
+  const err = new Error("Trash is unavailable");
+  const rung = hostRung({ matches: (input) => input.err === err, status: 501, code: "NOT_SUPPORTED" });
+  const refusal = await refusalOf(() => rejectUserError({ err, rungs: [rung] }, { reporter }));
+  expect(refusal.status).toBe(501);
+  const answer = Response.json(refusal.body, { status: refusal.status });
+  expect(routePolicyVerdict({ answer, status: answer.status, error: new RouteRefusalError(refusal), reporter }))
+    .toEqual({ outcome: "failed", failed: true });
+  expect(reporter.record).toHaveBeenCalledTimes(1);
 });

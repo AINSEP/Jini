@@ -3,10 +3,12 @@
  * origin policy, host ports) into one `ServerRoute`, so route modules return `ServerRoute[]` and the
  * host mounts them on whatever adapter it runs.
  */
+import { RouteRefusalError } from '../../errors/route-refusal.js';
+import { routeOutcome } from '../../errors/route-outcome.js';
 import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
 import type { ObservabilityPort, OperationAttributes } from '../observability.js';
-import { runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
+import { type recordFailureOutcome, runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
 import { statusForError, type ServerApiError } from './api-error.js';
 import { guardSameOrigin, type OriginContext } from './origin.js';
 import { readQuery } from './query.js';
@@ -194,7 +196,6 @@ export function jsonResponse({ status, body }: { readonly status: number; readon
   return new Response(text, { status, headers: { 'content-type': 'application/json; charset=utf-8', 'content-length': String(new TextEncoder().encode(text).byteLength), ...headers } });
 }
 
-const routeOutcome = Symbol('jini.route-outcome');
 type RouteOutcome = 'incident' | 'refused';
 
 /** Process-local provenance is carried by object identity and never appears in the wire body. */
@@ -204,7 +205,7 @@ export function routeErrorOutcome({ answer }: { answer: object }, _optional: Rec
 
 /** Carry a producer's incident or an explicit typed refusal onto the answer it owns. */
 export function markRouteErrorAnswer<A extends object>(
-  { answer, failure }: { answer: A; failure: ServerApiError | ClientFacingError | DescribedFailure },
+  { answer, failure }: { answer: A; failure: ServerApiError | ClientFacingError | DescribedFailure | ReturnType<typeof recordFailureOutcome> },
   _optional: Record<string, never> = {},
 ): A {
   const outcome = failure instanceof ClientFacingError ? 'refused'
@@ -403,7 +404,9 @@ export function routePolicyVerdict(
   { answer, status, error, reporter }: { answer: object; status: number; error: unknown; reporter: Pick<ErrorReporter, 'record'> },
   _optional: Record<string, never> = {},
 ): OperationVerdict {
-  const outcome = routeErrorOutcome({ answer });
+  // Hosts often serialize the refusal into a fresh Response, leaving its receipt on the original answer.
+  const outcome = routeErrorOutcome({ answer }) ??
+    (error instanceof RouteRefusalError && error.response.status === status ? routeErrorOutcome({ answer: error.response }) : undefined);
   if (outcome === 'refused' || status < 500) return REFUSED;
   if (outcome === undefined) recordRouteFault({ error, step: 'Handle HTTP route error', reporter });
   return FAILED;

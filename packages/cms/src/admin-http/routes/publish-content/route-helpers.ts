@@ -1,4 +1,5 @@
 import { refusalMessage } from "../../../refusal-message.js";
+import { markRouteErrorAnswer } from "@jini-ai/core/contracts/server";
 import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
@@ -20,8 +21,8 @@ export function knownMappedErrorResponse({ err, table }: { err: unknown; table: 
     const callerCopy = code === "PUBLISH_TRUST_HANDSHAKE_FAILED"
       ? { message: "Could not confirm publishing access with the destination. Check the connection on both sites." }
       : { message: err.message, code };
-    const { copy } = recordFailureOutcome({ error: err, ...callerCopy, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
-    return { status, body: { error: copy, code } };
+    const failure = recordFailureOutcome({ error: err, ...callerCopy, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
+    return markRouteErrorAnswer({ answer: { status, body: { error: failure.copy, code } }, failure });
   }
   return undefined;
 }

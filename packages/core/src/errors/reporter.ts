@@ -9,6 +9,7 @@
  * optional sink, so an incident cannot be dropped for lack of wiring. Nothing here throws: a failing ID, clock, catalog, logger or
  * tracker port must not replace the failure being reported; its adapter blanks secrets before anything leaves the process.
  */
+import { routeOutcome } from './route-outcome.js';
 import { ClientFacingError } from '../contracts/server/client-facing-error.js';
 import { isNoopObservabilityPort } from '../contracts/observability.js';
 import type { ObservabilityPort, OperationAttributes, OperationTracker, OperationTrackingOutcome } from '../contracts/observability.js';
@@ -149,9 +150,13 @@ export function recordFailureOutcome(
   { error, step, operation, message, code }: { error: unknown; step: string; operation: string; message: string; code?: string },
   { reporter }: { readonly reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
 ): { readonly copy: string; readonly reference: string | undefined } {
-  const reference = tryRecordFailureReference({ error, step, operation }, { reporter });
+  const recorded = tryRecordFailure({ error, step, operation }, { reporter });
+  const reference = recorded?.reference;
   const copy = code === undefined ? formatIncidentCopy({ message, reference }) : formatTypedIncidentCopy({ message, code, reference });
-  return { copy, reference };
+  // Even when ID generation failed, a successful record still owns the incident.
+  const outcome = { copy, reference };
+  if (recorded) Object.defineProperty(outcome, routeOutcome, { value: 'incident' });
+  return outcome;
 }
 
 /**
@@ -171,10 +176,18 @@ export function tryRecordFailureReference(
   { error, step, operation }: { error: unknown; step: string; operation: string },
   { reporter }: { reporter?: ActionFailureReporter | undefined } = {},
 ): string | undefined {
+  return tryRecordFailure({ error, step, operation }, { reporter })?.reference;
+}
+
+function tryRecordFailure(
+  input: { error: unknown; step: string; operation: string },
+  { reporter }: { reporter?: ActionFailureReporter | undefined },
+) {
   // An older host may have no reporter, and a host adapter may throw while recording.
   try {
-    const reference = reporter?.record({ error, step, operation }).errorId;
-    return reference === UNAVAILABLE_ERROR_ID ? undefined : reference;
+    if (!reporter) return undefined;
+    const { errorId } = reporter.record(input);
+    return { reference: errorId === UNAVAILABLE_ERROR_ID ? undefined : errorId };
   } catch { /* Keep the fixed answer usable. */ }
   return undefined;
 }

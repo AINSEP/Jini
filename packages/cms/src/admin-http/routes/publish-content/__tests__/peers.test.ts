@@ -1,3 +1,5 @@
+import { routePolicyVerdict } from "@jini-ai/core/contracts/server";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { describe, expect, it, vi } from "vitest";
 
 import { peerCreateRoute, peerDeleteRoute, peerListRoute, peerUpdateRoute, type PublishPeerErrorClasses } from "../peers.js";
@@ -122,4 +124,16 @@ describe("publish-content peer route specs", () => {
 it("the peer list parser ignores caller-selected peer and workspace filters", () => {
   expect(peerListRoute.parse({ params: { workspaceId: WORKSPACE_ID }, query: { peerId: "hidden", workspaceId: "other" }, body: undefined }))
     .toStrictEqual({ ok: true, value: {} });
+});
+
+it("records one incident when the host answers the publishing secret store refusal", async () => {
+  const reporter = { record: vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" })) };
+  const { deps } = makeDeps(new SecretStoreError("site key unset"));
+  const { authorize } = recordingAuthorize();
+  const refusal = await refusalOf(() => peerListRoute.handle({ input: {}, deps, authorize }, { reporter }));
+  expect(refusal.status).toBe(503);
+  const answer = Response.json(refusal.body, { status: refusal.status });
+  expect(routePolicyVerdict({ answer, status: answer.status, error: new RouteRefusalError(refusal), reporter }))
+    .toEqual({ outcome: "failed", failed: true });
+  expect(reporter.record).toHaveBeenCalledTimes(1);
 });

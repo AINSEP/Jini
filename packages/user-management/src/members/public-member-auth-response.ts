@@ -1,4 +1,5 @@
 import { callerSafeErrorMessage } from "@jini-ai/core/model-facing-tool-errors";
+import { markRouteErrorAnswer } from "@jini-ai/core/contracts/server";
 import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { MemberAuthError, MemberReauthenticationRequiredError, MemberSignInUnavailableError, MemberValidationError } from "./types.js";
 
@@ -32,8 +33,8 @@ export function memberSignInRefusal({ error, isSenderNotConfigured, senderNotCon
     : isSenderNotConfigured({ error }) ? senderNotConfiguredMessage : undefined;
   if (message !== undefined) {
     const code = "MEMBER_SIGN_IN_UNAVAILABLE";
-    const { copy } = recordFailureOutcome({ error, step: "Send member sign-in link", operation: "member.sign-in", message, code }, { reporter });
-    return { status: 503, body: { error: copy, code } };
+    const failure = recordFailureOutcome({ error, step: "Send member sign-in link", operation: "member.sign-in", message, code }, { reporter });
+    return markRouteErrorAnswer({ answer: { status: 503, body: { error: failure.copy, code } }, failure });
   }
   if (error instanceof MemberValidationError) return { status: 400, body: { error: validationMessage({ error }) } };
   return undefined;
