@@ -1,3 +1,7 @@
+## 0.7.17
+
+- Version aligned with core for the provider-plugins bundle; no API change.
+
 ## 0.7.16
 
 - Version aligned with core for the provider-plugins bundle; no API change.
