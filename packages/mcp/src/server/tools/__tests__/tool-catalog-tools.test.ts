@@ -1,3 +1,5 @@
+import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
+import { z } from 'zod/v4';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({ getDaemonJson: vi.fn(), postDaemonJson: vi.fn() }));
@@ -21,6 +23,32 @@ it('batch startup skips gateway-only descriptors but rejects frontend-only descr
   await expect(fetchStartupToolDescriptors({ ids: [normal.id, gateway.id], ctx })).resolves.toEqual([normal]);
   await expect(fetchStartupToolDescriptors({ ids: [normal.id, frontend.id], ctx }))
     .rejects.toThrow("Tool 'frontend.read' is unavailable for this caller");
+});
+
+describe('sidebar.move discovery', () => {
+  const section = z.enum(['favorites', 'recent', 'projects', 'documents', 'shared', 'archive', 'trash']);
+  const position = z.enum(['before', 'after']);
+  const inputSchema = z.toJSONSchema(z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('section'), section, anchor: section, position }),
+    z.strictObject({ kind: z.literal('item'), item: z.string(), section, anchor: z.string().optional(), position: position.optional() }),
+  ]));
+  const expected = '{kind: "section", section: enum, anchor: enum, position: "before"|"after"} | ' +
+    '{kind: "item", item: string, section: enum, anchor?: string, position?: "before"|"after"}';
+  const id = 'sidebar.move';
+  const catalog = createMemoryCatalog([{ id, source: 'sidebar', description: 'Move a sidebar entry.', inputSchema }]);
+  const [search, describeTool] = createToolCatalogTools(catalog, { executeInstruction: () => 'Use the gateway.' });
+
+  it('search_tools returns both sidebar.move variants without the schema', async () => {
+    const hits = await search.handler({ args: { query: 'sidebar' }, ctx });
+    expect(hits).toMatchObject([{ id, inputSignature: expected }]);
+    expect(hits).not.toHaveProperty('0.inputSchema');
+  });
+
+  it('describe_tool returns both sidebar.move variants alongside the full schema', async () => {
+    const result = await describeTool.handler({ args: { id }, ctx });
+    expect(result).toMatchObject({ id, inputSignature: expected });
+    expect(result).toHaveProperty('inputSchema', inputSchema);
+  });
 });
 
 describe('createToolCatalogTools', () => {

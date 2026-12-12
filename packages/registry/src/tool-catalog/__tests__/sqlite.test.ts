@@ -1,3 +1,4 @@
+import { moveDescriptor, moveSignature } from '../../tool-catalog-builder/__tests__/move-fixture.js';
 import Database from 'better-sqlite3';
 import { batchDescriptorFor } from '@jini-ai/core';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
@@ -107,6 +108,13 @@ describe.each(drivers)('tool-catalog with $name', ({ open }) => {
     reseedToolCatalog({ db, entries: ENTRIES });
     const hits = searchToolCatalog({ db, query: 'navigate' });
     expect(hits[0]?.id).toBe('page.navigate');
+  });
+
+  it('returns both sidebar.move variants from stored JSON', () => {
+    reseedToolCatalog({ db, entries: [moveDescriptor] });
+    const [hit] = searchToolCatalog({ db, query: 'sidebar' });
+    expect(hit).toMatchObject({ id: moveDescriptor.id, inputSignature: moveSignature });
+    expect(hit).not.toHaveProperty('inputSchema');
   });
 
   it('derives a bounded signature directly from the stored schema without returning the schema', () => {

@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
+import { moveDescriptor, moveSignature } from './move-fixture.js';
+import { createMemoryCatalog, createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
 import { buildToolCatalogQuery, listToolCatalogEntries } from '../index.js';
 import type { ToolCatalogEntry, ToolDescriptor, CatalogStoreFactory } from '../index.js';
 
@@ -22,6 +23,16 @@ function fixture(descriptors: ToolDescriptor[] = [
     clock: { nowMs: () => Date.parse('2026-10-01T00:00:00.000Z') } };
   return { required, search, entries: () => seeded };
 }
+
+test('returns both sidebar.move variants from memory search', () => {
+  const query = buildToolCatalogQuery({
+    source: { list: () => [moveDescriptor] }, enricher, classifier, clock: { nowMs: () => 0 },
+    storeFactory: { create: ({ entries }) => createMemoryCatalog(entries) },
+  });
+  const [hit] = query.search({ query: 'sidebar' });
+  expect(hit).toMatchObject({ id: moveDescriptor.id, inputSignature: moveSignature, signature: moveSignature });
+  expect(hit).not.toHaveProperty('inputSchema');
+});
 
 test('seeds enriched entries and timestamp, derives sources, preserves schema and omits undeclared schema', () => {
   const f = fixture();
