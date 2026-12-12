@@ -1,3 +1,4 @@
+import { callerSafeErrorMessage } from "@jini-ai/core/model-facing-tool-errors";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 /**
  * @file Owner authenticator (TOTP) management routes as server-neutral raw specs (K1 §9.3): enroll,
@@ -61,7 +62,10 @@ function refusal({ error }: { error: unknown }, _optional: { reporter?: Pick<Err
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   if (!expected) throw error;
   const status = error instanceof OwnerRequiredError ? 403 : 400;
-  return jsonReply({ status, body: { error: error.message, code: 'MFA_REFUSED', details: { operation: 'owner-authenticator' } } });
+  const message = callerSafeErrorMessage({
+    err: error, rules: [{ error: IdentityValidationError }, { error: OwnerRequiredError }], fallback: "Owner verification failed.",
+  });
+  return jsonReply({ status, body: { error: message, code: 'MFA_REFUSED', details: { operation: 'owner-authenticator' } } });
 }
 
 /** Reject cross-origin or machine credentials before any secret lookup. O(1), bounded headers.

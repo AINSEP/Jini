@@ -1,9 +1,14 @@
+import { callerSafeErrorMessage } from "@jini-ai/core/model-facing-tool-errors";
 import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { MemberAuthError, MemberReauthenticationRequiredError, MemberSignInUnavailableError, MemberValidationError } from "./types.js";
 
 export function memberCookieExpiry({ expiresAtIso, nowMs }: { expiresAtIso: string; nowMs: () => number }, _optional: Record<string, never> = {}): { expires: Date; maxAge: number } {
   const maxAge = Math.max(0, new Date(expiresAtIso).getTime() - nowMs());
   return { expires: new Date(nowMs() + maxAge), maxAge: Math.floor(maxAge / 1000) };
+}
+
+function validationMessage({ error }: { error: MemberValidationError }): string {
+  return callerSafeErrorMessage({ err: error, rules: [{ error: MemberValidationError }], fallback: "Check your sign-in details." });
 }
 
 /** Credential failures share one body across password, link, code and reset; no exception text leaks.
@@ -14,7 +19,7 @@ export function memberAuthRefusal({ error }: { error: unknown }, options: { rese
     return { status: 401, body: { error: "sign in again to set a password", code: "REAUTHENTICATION_REQUIRED" } };
   }
   if (error instanceof MemberAuthError) return { status: 401, body: { error: "invalid credentials", code: "INVALID_CREDENTIALS" } };
-  if (options.reset && error instanceof MemberValidationError) return { status: 400, body: { error: error.message } };
+  if (options.reset && error instanceof MemberValidationError) return { status: 400, body: { error: validationMessage({ error }) } };
   return undefined;
 }
 
@@ -30,7 +35,7 @@ export function memberSignInRefusal({ error, isSenderNotConfigured, senderNotCon
     const { copy } = recordFailureOutcome({ error, step: "Send member sign-in link", operation: "member.sign-in", message, code }, { reporter });
     return { status: 503, body: { error: copy, code } };
   }
-  if (error instanceof MemberValidationError) return { status: 400, body: { error: error.message } };
+  if (error instanceof MemberValidationError) return { status: 400, body: { error: validationMessage({ error }) } };
   return undefined;
 }
 

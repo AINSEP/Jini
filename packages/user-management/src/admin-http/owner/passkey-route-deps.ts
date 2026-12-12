@@ -1,3 +1,4 @@
+import { callerSafeErrorMessage } from "@jini-ai/core/model-facing-tool-errors";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
 import type { OwnerPasskeyDeps } from '../../server/mfa/passkey-ports.js';
@@ -44,6 +45,9 @@ export function answerOwnerPasskeyFailure({ error, json, incident, operation, in
     incident(error, incidentOptions);
     return;
   }
-  json({ error: error.message, code: "PASSKEY_REFUSED", details: { operation } }, error instanceof OwnerRequiredError ? 403 : 400);
+  const message = callerSafeErrorMessage({
+    err: error, rules: [{ error: IdentityValidationError }, { error: OwnerRequiredError }], fallback: "Owner verification failed.",
+  });
+  json({ error: message, code: "PASSKEY_REFUSED", details: { operation } }, error instanceof OwnerRequiredError ? 403 : 400);
 }
 

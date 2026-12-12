@@ -1,4 +1,5 @@
-import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { errorMessageOf } from "@jini-ai/core/primitives";
+import { recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import type { IdentityRepos, PrincipalRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
@@ -91,17 +92,31 @@ export function hostRung(
   return required.code === undefined ? { matches: required.matches, status: required.status } : { matches: required.matches, status: required.status, code: required.code };
 }
 
+/** Only a matched class or host literal is caller-safe. Never stringify an arbitrary object. */
+function userFailureCopy(
+  { err, status, code }: { err: unknown; status: number; code: string | undefined },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined },
+): string {
+  const message = err instanceof Error || typeof err === "string" ? errorMessageOf({ error: err }) : "User request failed.";
+  if (status < 500 || !reporter) return message;
+  return recordFailureOutcome({
+    error: err, message, ...(code === undefined ? {} : { code }), step: "Manage user", operation: "users.manage",
+  }, { reporter }).copy;
+}
+
 /**
  * Refuses with the first matching rung's status and the error's own message; anything unmapped is
  * rethrown unchanged — including a refusal the route already threw — so the host's error port
  * answers it (an unexpected failure as the redacted 500).
  * @complexity O(n) in the rung list length, a small fixed list per route.
  */
-export function rejectUserError({ err, rungs }: { err: unknown; rungs: readonly UserErrorRung[] }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
+export function rejectUserError({ err, rungs }: { err: unknown; rungs: readonly UserErrorRung[] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const rung = rungs.find((candidate) => candidate.matches({ err }));
   if (!rung) throw err;
   const code = typeof rung.code === "function" ? rung.code({ err }) : rung.code;
-  const body: { error: string; code?: string; details?: unknown } = { error: err instanceof Error ? err.message : String(err) };
+  const body: { error: string; code?: string; details?: unknown } = {
+    error: userFailureCopy({ err, code, status: rung.status }, { reporter }),
+  };
   if (code !== undefined) body.code = code;
   if (rung.details) body.details = rung.details({ err });
   throw new RouteRefusalError({ status: rung.status, body });

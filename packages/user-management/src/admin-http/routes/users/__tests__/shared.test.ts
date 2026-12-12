@@ -55,6 +55,18 @@ describe("users route shared rungs", () => {
     expect(record).not.toHaveBeenCalled();
   });
 
+  it("records one host incident and returns the typed words, code and reference for a server failure", async () => {
+    class Unsupported extends Error {}
+    const err = new Unsupported("Trash is unavailable");
+    const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+    const rung = hostRung({ matches: ({ err }) => err instanceof Unsupported, status: 501, code: "NOT_SUPPORTED" });
+    expect(await refusalOf(() => rejectUserError({ err, rungs: [rung] }, { reporter: { record } }))).toEqual({
+      status: 501, body: { error: "Trash is unavailable (NOT_SUPPORTED, error ERR-0123-4567-89AB-CDEF)", code: "NOT_SUPPORTED" },
+    });
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ error: err }));
+  });
+
   it("answers a matched non-Error throw with its string form as the error text", async () => {
     const rung = hostRung({ matches: ({ err }) => err === "quota-exceeded", status: 503, code: "HOST_BUSY" });
     expect(await refusalOf(() => rejectUserError({ err: "quota-exceeded", rungs: [rung] }))).toEqual({ status: 503, body: { error: "quota-exceeded", code: "HOST_BUSY" } });
