@@ -1,12 +1,16 @@
 import { JSDOM } from 'jsdom';
 import { expect, it, vi } from 'vitest';
 import type { DeclaredScript } from '@jini-ai/core/contracts/site/cookie-consent';
-import { documentPlugins, siteConsentDocumentAssets, siteConsentExportAssets, staticConsentLoaderScript } from '../document-assets.js';
+import { documentPlugins, scriptsDeliveredWhenConsentOff, siteConsentDocumentAssets, siteConsentExportAssets, staticConsentLoaderScript } from '../document-assets.js';
 import { SITE_CONSENT_DEFAULTS } from '../config.js';
 
 const policy = { ...SITE_CONSENT_DEFAULTS, enabled: true, policyVersion: 'p42', regionMode: 'opt-in' as const };
 const declarations: DeclaredScript[] = [{ src: '/plugin.js', consent: ['analytics'] }, { src: '/necessary.js' }];
 const theme: DeclaredScript[] = [{ src: '/theme.js' }, { src: '/metrics.js', consent: ['analytics'] }];
+const offModeScripts = [
+  { src: '/ordinary.js' }, { src: '/essential.js', consent: ['necessary'] },
+  { src: '/analytics.js', consent: ['analytics'] }, { src: '/marketing.js', consent: ['marketing'] },
+] as const satisfies readonly DeclaredScript[];
 const bridge = { kind: 'consent-bridge', id: 'prefs', src: '/prefs.mjs' };
 
 function documentInput() {
@@ -39,12 +43,36 @@ it.each(['preview', 'missing-policy', 'unmounted'] as const)('serves only uncond
   expect(base.plugins).not.toHaveBeenCalled();
 });
 
-it('lets an explicit off publication emit all declared scripts with no consent runtime in both document modes', async () => {
-  const input = { ...documentInput(), readPolicy: async () => ({ ...policy, bannerMode: 'off' as const }) };
+it('lets an opted-in off publication emit all declared scripts with no consent runtime in both document modes', async () => {
+  const input = { ...documentInput(), readPolicy: async () => ({ ...policy, bannerMode: 'off' as const, heldWhenConsentOff: false }) };
   const expected = { scripts: ['/theme.js', '/metrics.js', '/plugin.js', '/necessary.js'], config: null, settings: undefined };
   expect(inspect(await siteConsentDocumentAssets(input))).toEqual(expected);
   expect(inspect(await siteConsentDocumentAssets({ ...input, static: true }))).toEqual(expected);
   expect(input.plugins).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('holds optional scripts by default and delivers all only on opt-in (static=%s)', async (staticDocument) => {
+  const input = { ...documentInput(), scripts: offModeScripts.slice(0, 2), readDeclarations: async () => offModeScripts.slice(2),
+    ...(staticDocument ? { static: true as const } : {}) };
+  const off = { ...policy, bannerMode: 'off' as const };
+  const held = await siteConsentDocumentAssets({ ...input, readPolicy: async () => off });
+  const delivered = await siteConsentDocumentAssets({ ...input, readPolicy: async () => ({ ...off, heldWhenConsentOff: false }) });
+  expect(inspect({ head: held.head, body: '' }).scripts).toEqual(['/ordinary.js', '/essential.js']);
+  expect(inspect({ head: delivered.head, body: '' }).scripts).toEqual(offModeScripts.map(script => script.src));
+  expect(held.body).toBe('');
+  expect(delivered.body).toBe('');
+});
+
+it('selects only uncategorized and necessary-only declarations unless the host opts in', () => {
+  const scripts = [
+    ...offModeScripts,
+    { src: '/functional.js', consent: ['functional'] },
+    { src: '/mixed.js', consent: ['necessary', 'analytics'] },
+    { src: '/empty.js', consent: [] },
+  ] as const satisfies readonly DeclaredScript[];
+  expect(scriptsDeliveredWhenConsentOff({ scripts, config: {} })).toEqual(scripts.slice(0, 2));
+  expect(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff: true } })).toEqual(scripts.slice(0, 2));
+  expect(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff: false } })).toEqual(scripts);
 });
 
 it('serves an enabled static shell with just the loader and emits nothing without a usable policy', async () => {
@@ -79,11 +107,20 @@ it('lists just the local export dependencies and refuses an enabled export witho
     client: () => ({ src: '/consent/client.js' }), extensionSrc: '/consent/extensions.js', hasConsent: () => true,
   };
   expect(await siteConsentExportAssets({ ...input, readPolicy: async () => null })).toEqual(['/necessary.js']);
-  expect(await siteConsentExportAssets({ ...input, readPolicy: async () => ({ ...policy, enabled: false }) })).toEqual(['/plugin.js', '/necessary.js']);
+  expect(await siteConsentExportAssets({ ...input, readPolicy: async () => ({ ...policy, enabled: false, heldWhenConsentOff: false }) })).toEqual(['/plugin.js', '/necessary.js']);
   const enabled = { ...input, readPolicy: async () => policy };
   expect(await siteConsentExportAssets(enabled)).toEqual(['/consent/client.js', '/consent/extensions.js', '/plugin.js', '/necessary.js']);
   expect(await siteConsentExportAssets({ ...enabled, client: () => undefined })).toEqual(['/consent/extensions.js', '/plugin.js', '/necessary.js']);
   await expect(siteConsentExportAssets({ ...enabled, hasConsent: () => false })).rejects.toThrow('cookie consent export has no consent configuration');
+});
+
+it('exports only deliverable local scripts when the banner is off by default', async () => {
+  const input = {
+    readPolicy: async () => ({ ...policy, enabled: false }),
+    readDeclarations: async () => [...offModeScripts, { src: 'https://cdn.example/remote.js' }],
+    client: () => ({ src: '/consent/client.js' }), extensionSrc: '/consent/extensions.js', hasConsent: () => true,
+  };
+  expect(await siteConsentExportAssets(input)).toEqual(['/ordinary.js', '/essential.js']);
 });
 
 it.each([false, true])('installs settings once and rebases only consent-owned URLs when exporting=%s', (exporting) => {

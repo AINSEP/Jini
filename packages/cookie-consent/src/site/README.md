@@ -34,13 +34,15 @@ binding plus boot readiness (`settings`), and admin declaration diagnostics over
   `createSiteConsentConfig`/`resolveSiteConsentActivation`/`readSiteConsentAuthoringSettings`,
   `consentDeclarationReadiness` with `ConsentWarning`/`ConsentDeclarationEvidence` (`./site/readiness`;
   the host renders the page sample and passes `{ html, scripts, runtimeSlot, problems }`).
+  Pass the effective `bannerMode` and optional `heldWhenConsentOff` to surface
+  `CONSENT_OFF_SCRIPT_HELD` warnings with redacted source labels when optional scripts are held.
 - **Must never import:** host DB kernels or drivers, host logging/redaction formatters, product
   copy or env, or any server framework. Same-package code is imported relatively.
 
 ```ts
 import { parseConsentConfig, consentConfigProblems } from '@jini-ai/cookie-consent/site/validation';
 import { withSiteConsentDefaultCss } from '@jini-ai/cookie-consent/site/config';
-import { toSiteCookieConsent } from '@jini-ai/cookie-consent/site/cookie-consent';
+import { siteBannerMode, toSiteCookieConsent } from '@jini-ai/cookie-consent/site/cookie-consent';
 import type { SiteConsentStore } from '@jini-ai/cookie-consent/site/revisions';
 import { consentDeclarationReadiness } from '@jini-ai/cookie-consent/site/readiness'; // Node runtime
 
@@ -49,7 +51,10 @@ const published = await store.readPublished({});
 const config = withSiteConsentDefaultCss({ config: parseConsentConfig({ value: published?.config }) });
 const problems = consentConfigProblems({ config, trustedRegion: false });
 const { banner, options } = toSiteCookieConsent({ config, policy: `${config.policyVersion}:${published?.id}` });
-const audit = consentDeclarationReadiness({ html: renderedSample, scripts: declaredScripts, runtimeSlot: true });
+const audit = consentDeclarationReadiness({
+  html: renderedSample, scripts: declaredScripts, runtimeSlot: true,
+  bannerMode: siteBannerMode({ config }), heldWhenConsentOff: config.heldWhenConsentOff,
+});
 
 const ready = createSiteConsentReadiness({ ...settingsDeps, after: bootSettingsReady, systemPrincipalId }, {
   ensurePrivacyDefaults: () => ensureHostPrivacyPage(),

@@ -1,6 +1,9 @@
 import type { ConsentConfig, DeclaredScript, RawContribution } from '@jini-ai/core/contracts/site/cookie-consent';
+import { scriptsDeliveredWhenConsentOff } from '../contracts/scripts.js';
 import { renderBanner, renderScriptAssets } from '../render/index.js';
 import { siteBannerMode, toSiteCookieConsent } from './cookie-consent.js';
+
+export { scriptsDeliveredWhenConsentOff };
 
 /** Document construction consumes data, never a completed response body. */
 export async function siteConsentDocumentAssets(required: {
@@ -22,7 +25,7 @@ export async function siteConsentDocumentAssets(required: {
   if (staticDocument) return staticDocumentAssets({ config, required, scripts });
   const allScripts = [...scripts, ...await required.readDeclarations()];
   if (required.preview() || !config || !required.hasConsent) return { head: renderScriptAssets({ scripts: allScripts.filter(script => script.consent === undefined) }), body: '' };
-  if (siteBannerMode({ config }) === 'off') return { head: renderScriptAssets({ scripts: allScripts }), body: '' };
+  if (siteBannerMode({ config }) === 'off') return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config }) }), body: '' };
   return renderDocumentConsent({ required, config, scripts: allScripts });
 }
 
@@ -34,7 +37,7 @@ async function staticDocumentAssets({ config, required, scripts }: {
   if (!config || required.preview()) return { head: '', body: '' };
   if (siteBannerMode({ config }) === 'off') {
     const allScripts = [...scripts, ...await required.readDeclarations()];
-    return { head: renderScriptAssets({ scripts: allScripts }), body: '' };
+    return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config }) }), body: '' };
   }
   return { head: `<script src="${required.loaderSrc}" defer data-jini-consent-loader></script>`, body: '' };
 }
@@ -63,8 +66,10 @@ export async function siteConsentExportAssets({ readPolicy, readDeclarations, ha
 }, _optional = {}): Promise<readonly string[]> {
   const config = await readPolicy();
   const declared = await readDeclarations();
-  const local = declared.filter(script => script.src.startsWith('/') && (config || script.consent === undefined)).map(script => script.src);
-  if (!config || siteBannerMode({ config }) === 'off') return local;
+  const mode = config ? siteBannerMode({ config }) : 'off';
+  const delivered = config && mode === 'off' ? scriptsDeliveredWhenConsentOff({ scripts: declared, config }) : declared;
+  const local = delivered.filter(script => script.src.startsWith('/') && (config || script.consent === undefined)).map(script => script.src);
+  if (mode === 'off') return local;
   if (!hasConsent()) throw new Error('cookie consent export has no consent configuration');
   const loadedClient = client();
   return [...(loadedClient ? [loadedClient.src] : []), extensionSrc, ...local];

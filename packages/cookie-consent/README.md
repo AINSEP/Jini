@@ -44,7 +44,7 @@ const response = await handleReceipt({ request, ports: { store, policy: () => '2
 - **Modes:**
   - `jini` is the built-in banner.
   - `headless` is your own banner. It drives `window.jiniConsent` (`get`, `allows`, `set`, `subscribe`, `open`, `setOpen`).
-  - A host with consent off omits config and both assets, with no consent requests, cookie reads or policy reads per page. `renderScriptAssets({ scripts })` supplies ordinary script tags. The direct `createCookieConsent` API retains its older `banner: 'off'` anonymous mode for explicit library consumers; hosts need not boot that mode.
+  - With the banner off, the site runtime omits the browser consent assets and delivers only declared scripts with no `consent` field or with `necessary` as their sole category. This applies to live and static pages and to the export asset list. Turn the banner on to gate optional scripts on consent, or set `heldWhenConsentOff: false` in the site policy to deliver all declared scripts without consent. The direct `createCookieConsent` API retains its `banner: 'off'` anonymous mode.
 - **Evidence:**
   - `durable`: a grant only takes effect once the server has stored its receipt.
   - `local`: the record stays in the browser (static export, Electron, `file:`) and is labelled as browser-only.
