@@ -13,6 +13,7 @@
     "kind": "transport",
     "entries": {
       ".": "node",
+      "./local-access": "node",
       "./rate-limit": "node",
       "./middleware": "node",
       "./settings": "node",
@@ -38,6 +39,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./local-access": {
+      "types": "./dist/local-access.d.ts",
+      "import": "./dist/local-access.js",
+      "default": "./dist/local-access.js"
     },
     "./rate-limit": {
       "types": "./dist/rate-limit.d.ts",
@@ -139,6 +145,7 @@
   },
   "dependencies": {
     "@jini-ai/protocol": "workspace:^",
+    "zod": "^4.6.7",
     "@jini-ai/core": "workspace:^"
   }
 }
