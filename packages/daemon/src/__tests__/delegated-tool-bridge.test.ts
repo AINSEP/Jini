@@ -549,3 +549,62 @@ describe('DelegatedToolBridge remote tool RPC failures', () => {
     });
   });
 });
+
+describe('executor result redaction', () => {
+  async function execute(value: unknown, redactModelResults = false) {
+    const registry = createToolRegistry({});
+    registry.register({
+      descriptor: { id: 'read', inputSchema: NO_INPUT_SCHEMA },
+      handler: async () => value,
+      policy: { authorize: () => 'allow' },
+    });
+    const toolExecutor = createToolExecutor({ registry }, redactModelResults ? { redactModelResults } : {});
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor });
+    const { run } = await lifecycle.start({ contextRef: 'result-recording' });
+    const result = await bridge.execute({ runId: run.id, toolUseId: 'read-1', toolId: 'read', principal: { id: 'reader' }, input: {} });
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+    expect(result.status).toBe('completed');
+    const events = await collectEvents(lifecycle, run.id);
+    const saved = events.find(event => event.kind === 'agent' && event.payload.type === 'tool_result');
+    if (saved?.kind !== 'agent' || saved.payload.type !== 'tool_result') throw new Error('Missing recorded tool result');
+    return { model: result.output, recorded: saved.payload.content, events };
+  }
+
+  const mask = '[REDACTED:labeled_secret]';
+  it('records masked credentials and preserves numeric fields without changing the model result', async () => {
+    const data = { apiKey: 'sk-live-example', items: [{ authorization: 'Bearer example' }],
+      note: 'production build ok', createdAt: 1700000000000, count: 12345678901 };
+    const { model, recorded } = await execute({ data });
+    expect(model).toEqual({ data: { ...data, apiKey: 'sk-live-example', items: [{ authorization: 'Bearer example' }] } });
+    expect(JSON.parse(recorded)).toEqual({ data: { ...data, apiKey: mask, items: [{ authorization: mask }] } });
+  });
+
+  it('masks nested arrays for an opted-in model and the event log', async () => {
+    const { model, recorded } = await execute([[{ password: 'private' }]], true);
+    expect(model).toEqual([[{ password: mask }]]);
+    expect(JSON.parse(recorded)).toEqual(model);
+  });
+
+  it('records cycles and bigint without losing safe siblings', async () => {
+    const value: Record<string, unknown> = { size: 42n, token: 'private' };
+    value.self = value;
+    const { model, recorded } = await execute(value);
+    expect(model).toBe(value);
+    expect(JSON.parse(recorded)).toEqual({ size: '42', token: mask, self: '[Circular]' });
+  });
+
+  it('fails closed when toJSON throws without recording a raw fallback', async () => {
+    const value = { toJSON() { throw new Error('private'); }, toString: () => 'private' };
+    const { model, recorded, events } = await execute(value, true);
+    expect(recorded).toBe('[Unserializable]');
+    expect(model).toBe('[Unserializable]');
+    expect(JSON.stringify(events)).not.toContain('private');
+  });
+
+  it('keeps model strings intact and scrubs recorded text', async () => {
+    const { model, recorded } = await execute('password=private');
+    expect(model).toBe('password=private');
+    expect(recorded).toBe('password=' + mask);
+  });
+});

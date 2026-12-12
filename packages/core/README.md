@@ -254,6 +254,24 @@ For JSON tool results, use `redactValue({ value }, { redactPii, exactSecrets })`
 JSON form, including custom `toJSON` output and ISO Date strings, without overwriting entries when
 redacted keys collide. BigInt values become decimal strings and cycles become `[Circular]`.
 A root value with no JSON representation returns `null`. If conversion throws, the payload is replaced with `[Unserializable]`.
+Hosts can replace their recursive walker at the recording boundary. For example,
+a tool can return a credential for the agent while the saved copy masks it.
+
+```ts
+import { redactValue } from '@jini-ai/core';
+
+const value = { data: [{ apiKey: 'demo', count: 42 }] };
+// Before
+save(walkAndMaskToolResult(value));
+// After
+save(redactValue({ value }));
+// { data: [{ apiKey: '[REDACTED:labeled_secret]', count: 42 }] }
+```
+
+The daemon records redacted tool results by default. Use
+`createToolExecutor({ registry }, { redactModelResults: true })` to also mask
+the value returned to the caller.
+
 Exact secrets are literal strings (including regex metacharacters), applied longest first;
 null/undefined/empty entries are ignored. Extra patterns are `{ name, regex }` entries, cloned
 and made global so caller `lastIndex` state is unchanged. `SECRET_SHAPE_PATTERNS` exports

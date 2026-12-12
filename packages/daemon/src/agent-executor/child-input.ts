@@ -5,6 +5,7 @@ import { attachMessageRelay, sentJournalEntry } from './event-io.js';
 import { messageContentWithImages } from '../attachment-content.js';
 import { resolveContinuationTransport } from '../continuation/continuation-transport.js';
 import { resultContent } from '../delegated-tool-bridge.js';
+import { recordedToolResult } from '../tool-executor-output.js';
 import { projectToolResultEvent } from '../tool-result-media.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
@@ -196,7 +197,7 @@ async function executeInjectedTool({ ctx, continuation, toolUse, enqueueEmit }: 
   try {
     const result = await continuation.toolExecutor.execute({ principal: continuation.principal, run: run, toolId: toolUse.name, input: toolUse.input });
     content = resultContent({ result: result });
-    const projection = projectToolResultEvent({ result });
+    const projection = projectToolResultEvent({ result: recordedToolResult({ result }) });
     eventContent = projection.content;
     isError = projection.isError === true;
     media = projection.media ?? [];

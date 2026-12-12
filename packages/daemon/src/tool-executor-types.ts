@@ -143,6 +143,8 @@ export interface CreateToolExecutorOptions {
   readonly now?: () => number;
   /** Cap on retained finished audit records, oldest evicted first. See {@link DEFAULT_MAX_AUDIT_RECORDS}. */
   readonly maxAuditRecords?: number;
+  /** Opt in when the model should not receive credentials intentionally returned by tools. */
+  readonly redactModelResults?: boolean;
 }
 
 /** The `'allow'` arm of an authorization outcome — the only one that carries a handler. */

@@ -1,4 +1,4 @@
-import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
+import { redactValue, redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
@@ -151,9 +151,24 @@ function acceptsDeclaredOutput({ descriptor, rawOutput }: { descriptor: ToolDesc
   return true;
 }
 
+// Keep the snapshot off the wire and let it expire with the result. Audit retention
+// would otherwise pin large tool bodies long after the run consumed them.
+const recordings = new WeakMap<ToolExecutionResult, ToolExecutionResult>();
+
+function safeOutput(value: unknown): unknown {
+  // The run protocol represents a missing result as empty content, distinct from JSON null.
+  return value === undefined ? undefined : redactValue({ value });
+}
+
+/** Wrappers can replace a result, so a missing snapshot must never imply safe output. */
+export function recordedToolResult({ result }: { result: ToolExecutionResult }): ToolExecutionResult {
+  if (result.status !== 'completed') return result;
+  return recordings.get(result) ?? { ...result, output: safeOutput(result.output) };
+}
+
 export function createExecutionSettleOutput(
   { terminal, failureResult, appendEvent }: { terminal: ReturnType<typeof createExecutionTerminal>; failureResult: ReturnType<typeof createExecutionFailureResult>; appendEvent: ReturnType<typeof createExecutionAppendEvent> },
-  { outputValidation }: { outputValidation?: ToolOutputValidation | undefined } = {},
+  { outputValidation, redactModelResults }: { outputValidation?: ToolOutputValidation | undefined; redactModelResults?: boolean | undefined } = {},
 ) {
   /**
    * Turns a resolved handler output into the terminal result: `completed` with the guidance-
@@ -179,9 +194,14 @@ export function createExecutionSettleOutput(
     if (!acceptsDeclaredOutput({ descriptor, rawOutput }, { validation: outputValidation })) {
       return failureResult({ executionId, err: new Error(UNEXPECTED_RESULT), timedOut, aborted }, { guidance, normalizationNotes });
     }
-    const { output, truncated } = truncateOutput(attachToolGuidance({ output: rawOutput, guidance }), descriptor.maxOutputBytes);
+    const value = attachToolGuidance({ output: rawOutput, guidance });
+    // Mask before byte clipping so a partial credential cannot evade shape recognition.
+    const recorded = truncateOutput(safeOutput(value), descriptor.maxOutputBytes);
+    const model = redactModelResults ? recorded : truncateOutput(value, descriptor.maxOutputBytes);
+    const result: ToolExecutionResult = { executionId, status: 'completed', ...model, ...(normalizationNotes.length ? { normalizationNotes } : {}) };
+    recordings.set(result, { ...result, ...recorded });
     appendEvent(executionId, 'completed');
-    return { executionId, status: 'completed', output, truncated, ...(normalizationNotes.length ? { normalizationNotes } : {}) };
+    return result;
   }
   return settleOutput;
 }

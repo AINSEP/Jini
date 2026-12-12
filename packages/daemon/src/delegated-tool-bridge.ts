@@ -12,6 +12,7 @@ import { type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { readDelegatedOperationReceipt, type RunAgentPayload } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
+import { recordedToolResult } from './tool-executor-output.js';
 import { projectToolResultEvent } from './tool-result-media.js';
 import { splitToolResultSurfaces } from './tool-result-surfaces.js';
 import type { ToolExecutionResult, ToolExecutor } from "./tool-executor-types.js";
@@ -228,7 +229,9 @@ async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResult
   }
 
   // The return keeps model-visible images; only the stored event removes their duplicate.
-  const projection = projectToolResultEvent({ result });
+  const recorded = recordedToolResult({ result: executed });
+  const saved = splitDelegatedOutput({ output: recorded.output, operationId });
+  const projection = projectToolResultEvent({ result: { ...recorded, output: saved.modelOutput } });
   await lifecycle.emit({ runId: runId, input: {
     event: 'agent',
     data: {
