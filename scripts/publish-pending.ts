@@ -16,6 +16,7 @@
  * Usage:
  *   tsx scripts/publish-pending.ts                        # publish (CI only)
  *   tsx scripts/publish-pending.ts --only ui,chat         # just these (short or full names)
+ *   tsx scripts/publish-pending.ts --check-selection [--only ...] # no build outputs or npm required
  *   tsx scripts/publish-pending.ts --plan [--only ...]    # read-only: print what would happen
  *   tsx scripts/publish-pending.ts --dry-run --only canvas # pack and run npm preflight, no upload
  */
@@ -27,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { assertJiniPackagePublicationAllowed, discoverJiniPackages, publishOrder, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges } from './lib/peer-range-compatibility.js';
-import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
+import { assertPluginReleaseSelection } from './lib/plugin-release-selection.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { assertDocumentedExportRemovals } from './lib/release-export-removals.js';
 import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
@@ -110,7 +111,9 @@ function writeSummary(rows: ReadonlyArray<readonly [string, string]>): void {
  * @complexity O(B + E) payload work, plus one pack per selected pending package. */
 export async function preparePluginRelease(required: {
   repoRoot: string; registry: ReadonlyMap<string, JiniPackageEntry>; pending: readonly string[];
-}, _optional: Record<string, never> = {}): Promise<Map<string, string>> {
+}, { selected = required.pending }: { selected?: readonly string[] } = {}): Promise<Map<string, string>> {
+  // On a retry, selected packages can already be on npm and thus absent from pending.
+  assertPluginReleaseSelection({ ...required, selected });
   // Prepare every tarball before validation: prepack may rebuild providers or regenerate the catalog.
   // Upload these exact archives only after the complete plugin release set agrees.
   const { repoRoot, registry, pending } = required;
@@ -125,6 +128,8 @@ export async function preparePluginRelease(required: {
   const catalogArchive = tarballs.get('@jini-ai/plugin-catalog');
   const catalog = catalogArchive ? execFileSync('tar', ['-xzOf', catalogArchive, 'package/catalog.json'], { encoding: 'utf8' })
     : readFileSync(join(repoRoot, 'packages/plugin-catalog/catalog.json'), 'utf8');
+  // The archive inspector imports built workspace code, unavailable to a pre-build selection check.
+  const { checkPluginReleaseConsistency } = await import('./check-plugin-packages.js');
   await checkPluginReleaseConsistency({ entries: JSON.parse(catalog) as CatalogEntry[], pendingPackages });
   return tarballs;
 }
@@ -183,6 +188,8 @@ export async function main(): Promise<void> {
   const only = parseOnly(argv, new Set(publicNames));
   const order = only ? publicNames.filter((name) => only.has(name)) : publicNames;
 
+  if (only) assertPluginReleaseSelection({ repoRoot, registry, selected: order });
+  if (argv.includes('--check-selection')) return;
   if (argv.includes('--dry-run')) {
     preflight({ registry, order });
     return;
@@ -195,7 +202,7 @@ export async function main(): Promise<void> {
       for (const name of pending) rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'planned: pending publication']);
       return;
     }
-    const tarballs = await preparePluginRelease({ repoRoot, registry, pending });
+    const tarballs = await preparePluginRelease({ repoRoot, registry, pending }, { selected: order });
     for (const name of pending) {
       const tarball = tarballs.get(name)!;
       execFileSync('npm', npmPublishArgs({ tarball, version: registry.get(name)!.pkg.version! }), { stdio: 'inherit' });

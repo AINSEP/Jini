@@ -59,6 +59,8 @@ jobs:
 
   publish:
     needs: release-candidate
+    env:
+      PACKAGES: ${{ inputs.packages }}
     permissions:
       contents: read
       id-token: write
@@ -79,6 +81,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Passed through env, not interpolated into the script, so the input cannot inject shell.
+      - run: |
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == *.only.* ]]; then
+            PACKAGES="${GITHUB_REF_NAME#*.only.}"
+            PACKAGES="${PACKAGES//./,}"
+            echo "PACKAGES=$PACKAGES" >> "$GITHUB_ENV"
+          fi
+          pnpm exec tsx scripts/publish-pending.ts --check-selection ${PACKAGES:+--only "$PACKAGES"}
+
       - run: pnpm -r run build
 
       # tsconfig.base.json emits source maps for local debugging; published tarballs carry none.
@@ -97,12 +108,4 @@ jobs:
       - run: pnpm test:agent-plugins:content
       - run: pnpm guard:plugins:packed
 
-      # Passed through env, not interpolated into the script, so the input cannot inject shell.
-      - run: |
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == *.only.* ]]; then
-            PACKAGES="${GITHUB_REF_NAME#*.only.}"
-            PACKAGES="${PACKAGES//./,}"
-          fi
-          pnpm exec tsx scripts/publish-pending.ts ${PACKAGES:+--only "$PACKAGES"}
-        env:
-          PACKAGES: ${{ inputs.packages }}
+      - run: pnpm exec tsx scripts/publish-pending.ts ${PACKAGES:+--only "$PACKAGES"}

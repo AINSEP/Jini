@@ -28,3 +28,11 @@ it('requires a successful candidate for the selected commit without re-running n
   expect(green.status).toBe(0);
   expect(green.stdout).toContain('https://github.com/test/jini/actions/runs/12');
 });
+
+it('checks the release filter before the first build and passes the same selection to publication', () => {
+  const selection = workflow.indexOf('pnpm exec tsx scripts/publish-pending.ts --check-selection ${PACKAGES:+--only "$PACKAGES"}');
+  expect(selection).toBeGreaterThan(workflow.indexOf('PACKAGES="${GITHUB_REF_NAME#*.only.}"'));
+  expect(selection).toBeLessThan(workflow.indexOf('pnpm -r run build'));
+  expect(workflow.indexOf('pnpm exec tsx scripts/publish-pending.ts ${PACKAGES:+--only "$PACKAGES"}'))
+    .toBeGreaterThan(workflow.indexOf('pnpm -r run build'));
+});

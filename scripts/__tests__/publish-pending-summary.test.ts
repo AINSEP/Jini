@@ -98,3 +98,12 @@ it('includes the error name, message and stack in the release log', () => {
   expect(output.split('\n')[0]).toBe('TypeError: Catalog fixture mismatch');
   expect(output).toMatch(/\n\s+at .*publish-pending-summary\.test\.ts/);
 });
+
+it('refuses an incomplete --only plan before reading npm metadata', async () => {
+  process.argv.push('--plan', '--only', 'core');
+  const names = ['@jini-ai/core', '@jini-ai/provider-plugins', '@jini-ai/plugin-catalog'];
+  release.registry.mockReturnValue(new Map(names.map(name => [name, { dir: scratch, pkg: { name, version: '1.2.3' } }])));
+  await expect(main()).rejects.toThrow(/@jini-ai\/core.*@jini-ai\/provider-plugins.*@jini-ai\/plugin-catalog/);
+  expect(release.registryView).not.toHaveBeenCalled();
+  expect(release.check).not.toHaveBeenCalled();
+});
