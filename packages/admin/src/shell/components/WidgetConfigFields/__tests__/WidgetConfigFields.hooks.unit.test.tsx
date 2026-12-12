@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "../../../../__tests__/fetch-query-supp
 import { describe, expect, it, vi } from "vitest";
 
 import { isAbortError } from "@jini-ai/core/text";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { humanizeFieldName, useFetchedOptions, useRecentEntriesConfig, useSocialLinksConfig } from "../WidgetConfigFields.hooks.js";
 
 /**
@@ -31,17 +32,21 @@ describe("useFetchedOptions", () => {
 
   it("surfaces fixed copy and a reference when the query throws", async () => {
     const fetchList = vi.fn().mockRejectedValue(new Error("network down"));
-    const { result } = renderHook(() => useFetchedOptions({ fetchList, key: ["test-options"], isAbortError }, { errorFallback: "fallback" }));
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const { result } = renderHook(() => useFetchedOptions({ fetchList, key: ["test-options"], isAbortError }, { errorFallback: "fallback", reporter }));
 
-    await waitFor(() => expect(result.current.error).toBe("fallback (error ERR-0000-0000-0000-0000)"));
+    await waitFor(() => expect(result.current.error).toBe("fallback (error ERR-1111-1111-1111-0001)"));
+    expect(reports).toHaveLength(1);
     expect(result.current.items).toBeNull();
   });
 
   it("falls back to the given message when the rejection is not an Error instance", async () => {
     const fetchList = vi.fn().mockRejectedValue("string rejection");
-    const { result } = renderHook(() => useFetchedOptions({ fetchList, key: ["test-options"], isAbortError }, { errorFallback: "failed to load menus" }));
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const { result } = renderHook(() => useFetchedOptions({ fetchList, key: ["test-options"], isAbortError }, { errorFallback: "failed to load menus", reporter }));
 
-    await waitFor(() => expect(result.current.error).toBe("failed to load menus (error ERR-0000-0000-0000-0000)"));
+    await waitFor(() => expect(result.current.error).toBe("failed to load menus (error ERR-1111-1111-1111-0001)"));
+    expect(reports).toHaveLength(1);
   });
 
   it("swallows an AbortError from a page-unload cancellation instead of surfacing it as a load error", async () => {

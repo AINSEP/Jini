@@ -1,7 +1,8 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
-import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import { rejectRoute, RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { ClientFacingError, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import type { NewsletterEntityType, NewsletterErrorMapper } from "../../http/newsletter.js";
 
@@ -64,7 +65,7 @@ export async function runNewsletterRoute<T>(
   try {
     return await run();
   } catch (err) {
-    if (listPaging && err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
+    if (listPaging && err instanceof ToolInputError) rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: "VALIDATION_ERROR", message: err.message } }) });
     if (err instanceof RouteRefusalError) throw err;
     const mapped = reporter ? mapError({ err }, { reporter }) : mapError({ err });
     if (!mapped) throw err;

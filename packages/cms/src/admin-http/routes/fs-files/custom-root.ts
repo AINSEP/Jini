@@ -1,5 +1,6 @@
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 
 /**
  * @file The chat composer's folder control: `GET`/`PUT`/`DELETE` on
@@ -125,7 +126,9 @@ export const fsCustomRootPutRoute = defineJsonRoute<{ path: unknown }, FsCustomR
     } catch (err) {
       // A shape rejection is the operator's to fix and its message says how; anything else is
       // unexpected, so it is rethrown for the host's redacted 500.
-      if (deps.isInvalidRootError({ err })) rejectRoute({ status: 400, error: err instanceof Error ? err.message : String(err), code: "INVALID_PATH" });
+      if (deps.isInvalidRootError({ err })) {
+        rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: "INVALID_PATH", message: err instanceof Error ? err.message : String(err) } }) });
+      }
       throw err;
     }
   },

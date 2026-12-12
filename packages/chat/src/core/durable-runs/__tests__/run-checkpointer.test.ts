@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 
 import {
   createRunCheckpointer,
@@ -35,7 +37,7 @@ function makeWatch(events: AgentEvent[] = []): CheckpointWatch {
 }
 const text = (value: string): AgentEvent => ({ kind: "text", text: value });
 
-function harness(options: { intervalMs?: number | undefined; checkpoint?: (call: { content: string; events: readonly AgentEvent[] }) => Promise<boolean>; logError?: () => unknown; bytes?: number } = {}) {
+function harness(options: { intervalMs?: number | undefined; checkpoint?: (call: { content: string; events: readonly AgentEvent[] }) => Promise<boolean>; logError?: () => unknown; bytes?: number; reporter?: Pick<ErrorReporter, "record"> } = {}) {
   const clock = { now: NOW };
   const { timers, armed, fire } = manualTimers();
   const writes: { content: string; events: readonly AgentEvent[] }[] = [];
@@ -47,6 +49,7 @@ function harness(options: { intervalMs?: number | undefined; checkpoint?: (call:
     checkpointTimers: timers,
     log: { error: (required) => { logged.push(required); options.logError?.(); } },
     checkpointIntervalMs: "intervalMs" in options ? options.intervalMs : 0,
+    ...(options.reporter ? { reporter: options.reporter } : {}),
   };
   const checkpointer = createRunCheckpointer({ ports });
   return { checkpointer, clock, armed, fire, writes, logged };
@@ -223,11 +226,13 @@ describe("run checkpointer retry", () => {
   it("reports a rejected write and arms exactly one retry no sooner than one second, which then writes", async () => {
     const failure = new Error("storage down");
     let calls = 0;
-    const h = harness({ checkpoint: async () => { if (++calls === 1) throw failure; return true; } });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const h = harness({ reporter, checkpoint: async () => { if (++calls === 1) throw failure; return true; } });
     const watch = makeWatch([text("partial")]);
     h.checkpointer.onFrame({ watch });
     await flush();
-    expect(h.logged).toEqual([{ operation: "checkpoint", runId: "run-1", error: "Could not save the run checkpoint. The next checkpoint can still save the pending progress. (error ERR-0000-0000-0000-0000)" }]);
+    expect(h.logged).toEqual([{ operation: "checkpoint", runId: "run-1", error: "Could not save the run checkpoint. The next checkpoint can still save the pending progress. (error ERR-1111-1111-1111-0001)" }]);
+    expect(reports).toHaveLength(1);
     expect(h.armed().map((entry) => entry.delayMs)).toEqual([1_000]);
     expect(watch.checkpointRetryAt).toBe(NOW + 1_000);
     expect(watch.checkpointPending).toBe(false);

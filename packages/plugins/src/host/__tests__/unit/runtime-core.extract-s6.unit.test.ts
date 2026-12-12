@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import {
   createPluginInvocationBinding,
   createPluginRuntimeCore,
@@ -246,9 +247,11 @@ describe('createPluginRuntimeCore (second host via @jini-ai/plugins/host/node)',
       const host = secondHost(() => {});
       const failure = new Error('boom api_key=SECRETSECRETSECRETSECRET');
       // The host importer factory runs inside the attachment, so its throw reaches the boot re-attach catch.
-      const runtime = createPluginRuntimeCore({ ...host.required, createModuleImporter: (() => { throw failure; }) as never }, {});
+      const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+      const runtime = createPluginRuntimeCore({ ...host.required, createModuleImporter: (() => { throw failure; }) as never }, { reporter });
       await runtime.attachEnabledPluginsAtBoot();
-      expect(warn).toHaveBeenCalledWith("[plugin-runtime] boot re-attach failed for 'acme-stamp' (error ERR-0000-0000-0000-0000)");
+      expect(warn).toHaveBeenCalledWith("[plugin-runtime] boot re-attach failed for 'acme-stamp' (error ERR-1111-1111-1111-0001)");
+      expect(reports).toHaveLength(1);
       expect(JSON.stringify(warn.mock.calls)).not.toMatch(/boom|SECRETSECRET|runtime-core\.extract-s6/);
       await runtime.dispose({}, {});
     } finally { warn.mockRestore(); }

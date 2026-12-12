@@ -1,6 +1,7 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { ClientFacingError, defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import type { ChangeSetRecord, MutationActor } from "@jini-ai/core/contracts/events";
 
 import {
@@ -22,15 +23,15 @@ export interface ChangeSetRevertRouteDeps extends Required<Pick<RevertChangeSetD
 
 /** Preserve the ordered refusals and typed revert details; unexpected errors retain their identity. */
 function rejectRevertError({ err }: { err: unknown }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
-  if (err instanceof ChangeSetNotFoundError) rejectRoute({ status: 404, error: err.message, code: "CHANGE_SET_NOT_FOUND" });
-  if (err instanceof ChangeSetInvalidStatusError) rejectRoute({ status: 409, error: err.message, code: "CHANGE_SET_INVALID_STATUS" });
-  if (err instanceof RevertForbiddenError) throw new RouteRefusalError({
-    status: 403, body: { error: err.message, code: "REVERT_FORBIDDEN", details: { reason: err.reasonCode } },
+  // Each typed revert error is this module's own caller-safe refusal: disclose its message through the carrier.
+  const disclose = (code: string, error: ChangeSetNotFoundError | ChangeSetInvalidStatusError | RevertForbiddenError | RevertConflictError | RevertNotPossibleError): ClientFacingError => new ClientFacingError({ apiError: { code, message: error.message } });
+  if (err instanceof ChangeSetNotFoundError) rejectClientFacing({ status: 404, refusal: disclose("CHANGE_SET_NOT_FOUND", err) });
+  if (err instanceof ChangeSetInvalidStatusError) rejectClientFacing({ status: 409, refusal: disclose("CHANGE_SET_INVALID_STATUS", err) });
+  if (err instanceof RevertForbiddenError) rejectClientFacing({ status: 403, refusal: disclose("REVERT_FORBIDDEN", err) }, { details: { reason: err.reasonCode } });
+  if (err instanceof RevertConflictError) rejectClientFacing({ status: 409, refusal: disclose("REVERT_CONFLICT", err) }, {
+    details: { currentVersion: err.currentVersion, currentActorId: err.currentActorId },
   });
-  if (err instanceof RevertConflictError) throw new RouteRefusalError({
-    status: 409, body: { error: err.message, code: "REVERT_CONFLICT", details: { currentVersion: err.currentVersion, currentActorId: err.currentActorId } },
-  });
-  if (err instanceof RevertNotPossibleError) rejectRoute({ status: 422, error: err.message, code: "REVERT_NOT_POSSIBLE" });
+  if (err instanceof RevertNotPossibleError) rejectClientFacing({ status: 422, refusal: disclose("REVERT_NOT_POSSIBLE", err) });
   throw err;
 }
 

@@ -29,6 +29,8 @@ it.each([false, true])("acknowledges a failed resend even when the incident reco
   deps.reporter = { record };
   expect(await resendPendingSubscriptionConfirmation({ deps, subscriptionId: "s1", signal: new AbortController().signal })).toEqual({ delivered: true, mailDeliveryAvailable: true });
   expect(record).toHaveBeenCalledWith(expect.objectContaining({ error: failure }));
-  const ref = broken ? "ERR-0000-0000-0000-0000" : "ERR-1111-2222-3333-4444";
-  expect(log.mock.calls).toEqual([[`[newsletter] Could not process the confirmation request. Check mail configuration. (error ${ref})`]]);
+  // A recorder that throws yields no incident, so the copy carries no id at all, never a placeholder.
+  const suffix = broken ? "" : " (error ERR-1111-2222-3333-4444)";
+  expect(log.mock.calls).toEqual([[`[newsletter] Could not process the confirmation request. Check mail configuration.${suffix}`]]);
+  expect(JSON.stringify(log.mock.calls)).not.toContain("ERR-0000");
 });

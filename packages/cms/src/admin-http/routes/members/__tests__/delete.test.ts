@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { memberDeleteRoute, type MemberTrashFn } from "../delete.js";
 import { classifyMemberError, FakeMemberConflictError, FakeMemberNotFoundError, FakeMemberValidationError, PRINCIPAL, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
@@ -27,14 +28,19 @@ describe("memberDeleteRoute", () => {
 
   // The ladder the hand-written route had: each library error keeps its own status and a code-less body.
   for (const [error, status, message] of [
-    [new FakeMemberNotFoundError("member 'member-1' was not found"), 404, "This member could not be found. Refresh the member list. (error ERR-0000-0000-0000-0000)"],
-    [new FakeMemberConflictError("Member changed; read it again before deleting"), 409, "The member record changed. Refresh it before trying again. (error ERR-0000-0000-0000-0000)"],
-    [new FakeMemberValidationError("Member Trash is unavailable in this runtime"), 400, "Check the member details and try again. (error ERR-0000-0000-0000-0000)"],
+    [new FakeMemberNotFoundError("member 'member-1' was not found"), 404, "member 'member-1' was not found"],
+    [new FakeMemberConflictError("Member changed; read it again before deleting"), 409, "Member changed; read it again before deleting"],
+    [new FakeMemberValidationError("Member Trash is unavailable in this runtime"), 400, "Member Trash is unavailable in this runtime"],
   ] as const) {
     it(`maps ${error.constructor.name} to a code-less ${status}`, async () => {
       const { authorize } = recordingAuthorize();
       const trashMember: MemberTrashFn = async () => { throw error; };
-      expect(await refusalOf(() => memberDeleteRoute.handle({ input, deps: deps(trashMember), context: PRINCIPAL, authorize }))).toEqual({ status, body: { error: message } });
+      // A typed 4xx carries the library's own message, no incident reference, and records nothing.
+      const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+      const refusal = await refusalOf(() => memberDeleteRoute.handle({ input, deps: deps(trashMember), context: PRINCIPAL, authorize }, { reporter }));
+      expect(refusal).toEqual({ status, body: { error: message } });
+      expect(JSON.stringify(refusal)).not.toContain("ERR-");
+      expect(reports).toHaveLength(0);
     });
   }
 
@@ -47,9 +53,13 @@ describe("memberDeleteRoute", () => {
   it("uses the injected classifier, not a built-in one", async () => {
     const { authorize } = recordingAuthorize();
     const trashMember: MemberTrashFn = async () => { throw new Error("stale row"); };
-    expect(await refusalOf(() => memberDeleteRoute.handle({ input, deps: deps(trashMember, () => "conflict"), context: PRINCIPAL, authorize }))).toEqual({
-      status: 409, body: { error: "The member record changed. Refresh it before trying again. (error ERR-0000-0000-0000-0000)" },
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const refusal = await refusalOf(() => memberDeleteRoute.handle({ input, deps: deps(trashMember, () => "conflict"), context: PRINCIPAL, authorize }, { reporter }));
+    expect(refusal).toEqual({
+      status: 409, body: { error: "stale row" },
     });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("does not trash when authorization refuses, and fails closed without a principal or an authorizer", async () => {

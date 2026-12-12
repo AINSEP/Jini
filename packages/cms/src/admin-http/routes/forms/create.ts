@@ -1,5 +1,6 @@
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { clientFacingRefusalBody } from "../../../core/client-facing-refusal.js";
 
 import { DuplicateCommandError } from "../../../core/index.js";
 import type { FieldDescriptor, FormAuthoring, HtmlFormDefinitionRecord as FormDefinitionRecord, NotifyConfig } from "../../../forms/index.js";
@@ -67,7 +68,10 @@ export const formsCreateRoute = defineJsonRoute<FormsCreateInput, { data: AdminF
         });
         return ok({ value: toAdminFormDefinitionResponse({ definition }) });
       } catch (err) {
-        if (err instanceof DuplicateCommandError) throw new RouteRefusalError({ status: 409, body: { error: err.message, code: "DUPLICATE_COMMAND", changeSetId: err.changeSetId } });
+        if (err instanceof DuplicateCommandError) {
+          const refusal = new ClientFacingError({ apiError: { code: "DUPLICATE_COMMAND", message: err.message } });
+          throw new RouteRefusalError({ status: 409, body: { ...clientFacingRefusalBody({ refusal }), changeSetId: err.changeSetId } });
+        }
         return rejectFormsWriteError({ err, outwardErrorMessage: deps.outwardErrorMessage });
       }
     },

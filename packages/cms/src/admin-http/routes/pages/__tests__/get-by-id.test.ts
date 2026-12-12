@@ -58,12 +58,16 @@ describe("pageGetRoute", () => {
 
   it("maps the host's not-found error to 404 ENTRY_NOT_FOUND with the domain's own message", async () => {
     const d = deps({ readPage: async () => { throw new FakeNotFound("post 'missing' was not found"); } });
-    expect(await refusalOf(() => run(d, "missing"))).toEqual({ status: 404, body: { error: "This page could not be found. Refresh the page list. (error ERR-0000-0000-0000-0000)", code: "ENTRY_NOT_FOUND" } });
+    const refusal = await refusalOf(() => run(d, "missing"));
+    expect(refusal).toEqual({ status: 404, body: { error: "post 'missing' was not found", code: "ENTRY_NOT_FOUND" } });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
   });
 
   it("answers a non-Error not-found value with its string form", async () => {
     const d = deps({ readPage: async () => { throw "page row vanished"; }, isPostNotFound: ({ err }) => err === "page row vanished" });
-    expect(await refusalOf(() => run(d, "gone"))).toEqual({ status: 404, body: { error: "This page could not be found. Refresh the page list. (error ERR-0000-0000-0000-0000)", code: "ENTRY_NOT_FOUND" } });
+    const refusal = await refusalOf(() => run(d, "gone"));
+    expect(refusal).toEqual({ status: 404, body: { error: "page row vanished", code: "ENTRY_NOT_FOUND" } });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
   });
 
   it("rethrows any other failure unchanged for the host's error port", async () => {

@@ -5,6 +5,7 @@ import path from "node:path";
 import { createSiteImportBackend, parseSiteImportInput, type SiteImportBackendOptional, type SiteImportBackendRequired, type SiteImportHost, type SiteImportWorkspace } from "../import-backend.js";
 import type { ImportHttpClient } from "../import-backend-steps.js";
 import { createNoopObservabilityPort, type OperationTrackingOutcome } from "@jini-ai/core/contracts/observability";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import type { SiteImportRecord } from "@jini-ai/core/contracts/site/site-import-history";
 import { SiteShareRefusal } from "../share-refusal.js";
@@ -84,15 +85,17 @@ it("observes a failed import stage write without changing the failed job or reje
       end: outcome => { exportedSpans.push({ name, ...outcome }); },
     }),
   } });
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
   const { backend } = fixture({
-    host: { stageVerifiedImport: () => { throw cause; } },
+    host: { stageVerifiedImport: () => { throw cause; }, reporter },
     tracker,
   });
   const input = { principalId: "p1", source: { url: "https://share.example/a.zip" } };
   await expect(backend.importBackup(input)).rejects.toBe(cause);
   expect(await backend.list({ principalId: "p1" })).toEqual([expect.objectContaining({
-    status: "failed", error: "Archive verification failed. No site was created. (error ERR-0000-0000-0000-0000)",
+    status: "failed", error: "Archive verification failed. No site was created. (error ERR-1111-1111-1111-0001)",
   })]);
+  expect(reports).toHaveLength(1);
   expect(exportedSpans).toEqual([{ name: "site.import.verify", outcome: "error", failed: true }]);
 });
 
@@ -128,10 +131,12 @@ describe("createSiteImportBackend", () => {
   });
 
   it("records a verification failure on the row, never a raw error, and removes the stage", async () => {
-    const { backend, registry } = fixture({ host: { verifySiteImport: async () => { throw new Error("raw sql detail"); } } });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const { backend, registry } = fixture({ host: { verifySiteImport: async () => { throw new Error("raw sql detail"); }, reporter } });
     await expect(backend.importBackup({ principalId: "p1", source: { url: "https://share.example/a.zip" } })).rejects.toThrow("raw sql detail");
     const [failed] = registry.list({ principalId: "p1" } as never) as SiteImportRecord[];
-    expect(failed).toMatchObject({ status: "failed", error: "Archive verification failed. No site was created. (error ERR-0000-0000-0000-0000)" });
+    expect(failed).toMatchObject({ status: "failed", error: "Archive verification failed. No site was created. (error ERR-1111-1111-1111-0001)" });
+    expect(reports).toHaveLength(1);
   });
 
   it("tidies expired payloads through the host", async () => {

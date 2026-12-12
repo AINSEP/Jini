@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createUsersController } from '../controllers/users.controller.js';
 import { createMembersController } from '../controllers/members.controller.js';
 import { createAuthController } from '../controllers/auth.controller.js';
@@ -113,9 +114,11 @@ describe('members controller', () => {
   });
 });
 it('login shows a referenced refusal, blocks duplicates, calls host only while live and clears secrets', async () => {
-  const api = authApi(), onLogin = vi.fn(), c = createAuthController({ api, onLogin });
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+  const api = authApi(), onLogin = vi.fn(), c = createAuthController({ api, onLogin }, { reporter });
   expect(c.getSnapshot({}).username).toBe('admin'); c.setDraft({ patch: { password: 'wrong' } }); expect(await c.submit({})).toBe(false);
-  expect(c.getSnapshot({}).error).toBe('The username or password is incorrect. Check your credentials and try again. (error ERR-0000-0000-0000-0000)');
+  expect(c.getSnapshot({}).error).toBe('The username or password is incorrect. Check your credentials and try again. (error ERR-1111-1111-1111-0001)');
+  expect(reports).toHaveLength(1);
   c.setDraft({ patch: { password: 'secret' } }); expect(await c.submit({})).toBe(true);
   expect(onLogin).toHaveBeenCalledTimes(1); expect(onLogin).toHaveBeenCalledWith({ user: { id: 'owner', username: 'admin' } }); expect(c.getSnapshot({}).password).toBe('');
   const pending = deferred<{ user: { id: string; username: string } }>(); vi.spyOn(api, 'login').mockReturnValue(pending.promise); c.setDraft({ patch: { password: 'secret' } }); const write = c.submit({}); expect(await c.submit({})).toBe(false);

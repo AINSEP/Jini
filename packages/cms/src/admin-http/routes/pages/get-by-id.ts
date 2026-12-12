@@ -1,4 +1,5 @@
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -85,7 +86,7 @@ export const pageGetRoute = defineJsonRoute<{ idOrSlug: string }, object, PageGe
       const pluginEmbeds = await pagePluginEmbeds({ html: post.bodyHtml ?? "", workspaceId: deps.workspaceId, runtime: deps.pluginExports() });
       return ok({ value: pluginEmbeds.length ? { ...response, pluginEmbeds } : response });
     } catch (err) {
-      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: err instanceof Error ? err.message : String(err), code: "ENTRY_NOT_FOUND" });
+      if (deps.isPostNotFound({ err })) rejectClientFacing({ status: 404, refusal: new ClientFacingError({ apiError: { code: "ENTRY_NOT_FOUND", message: err instanceof Error ? err.message : String(err) } }) });
       throw err;
     }
   },

@@ -1,4 +1,6 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
+import { clientFacingRefusalBody } from "../core/client-facing-refusal.js";
 import { MemberAuthError, MemberReauthenticationRequiredError, MemberSignInUnavailableError, MemberValidationError } from "./types.js";
 
 export function memberCookieExpiry({ expiresAtIso, nowMs }: { expiresAtIso: string; nowMs: () => number }, _optional: Record<string, never> = {}): { expires: Date; maxAge: number } {
@@ -14,7 +16,7 @@ export function memberAuthRefusal({ error }: { error: unknown }, options: { rese
     return { status: 401, body: { error: "sign in again to set a password", code: "REAUTHENTICATION_REQUIRED" } };
   }
   if (error instanceof MemberAuthError) return { status: 401, body: { error: "invalid credentials", code: "INVALID_CREDENTIALS" } };
-  if (options.reset && error instanceof MemberValidationError) return { status: 400, body: { error: error.message } };
+  if (options.reset && error instanceof MemberValidationError) return memberValidationRefusal({ error });
   return undefined;
 }
 
@@ -29,7 +31,7 @@ export function memberSignInRefusal({ error, isSenderNotConfigured, senderNotCon
   if (isSenderNotConfigured({ error })) {
     return { status: 503, body: { error: senderNotConfiguredMessage, code: "MEMBER_SIGN_IN_UNAVAILABLE" } };
   }
-  if (error instanceof MemberValidationError) return { status: 400, body: { error: error.message } };
+  if (error instanceof MemberValidationError) return memberValidationRefusal({ error });
   return undefined;
 }
 
@@ -44,4 +46,10 @@ export function sendMemberAuthError({ error, deps }: { error: unknown; deps: {
   if (refusal) { deps.json(refusal.body, refusal.status); return; }
   const { errorId } = deps.report({ error, operation: deps.copy.operation });
   deps.json({ error: deps.copy.visitorError, errorId }, 500);
+}
+
+/** A member validation refusal: 400 with the error's own caller-safe text and, as always, no code. O(1). */
+function memberValidationRefusal({ error }: { error: MemberValidationError }): { status: number; body: { error: string; code?: string } } {
+  const refusal = new ClientFacingError({ apiError: { code: "MEMBER_VALIDATION", message: error.message } });
+  return { status: 400, body: clientFacingRefusalBody({ refusal }, { includeCode: false }) };
 }
