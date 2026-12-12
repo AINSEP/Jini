@@ -11,7 +11,7 @@ subpaths as deprecated re-export shims for one release; import db directly in ne
 | `./pglite` | Owner process, owner lock, private socket paths, low-memory settings, `PgliteSocketServer`, `PgliteClass` | Nothing |
 | `./postgres` | Structural pool/module types and `pgTypesFor` | Nothing |
 | `./kernel` | `StorageKernel`, `buildKernel`, `TurnLock`, dialect helpers, schema introspection and type generation, `StorageOps`, errors, `postgresLockKey` | `kysely` |
-| `./kernel/sqlite` | `sqliteKernel`, file/memory kernels, connection lookup/close, `sqliteOps`, synchronous ledger/column/text reads and quick checks | `kysely` |
+| `./kernel/sqlite` | `openNodeSqliteClient`, `sqliteKernel`, file/memory kernels, connection lookup/close, `sqliteOps`, synchronous ledger/column/text reads and quick checks | `kysely` |
 | `./kernel/pglite` | `openPgliteKernel`, `PgKernel`, `PgliteDialect`, `pgliteOps`, served-data copy and restore types | `kysely` |
 | `./kernel/postgres` | `openPostgresKernel`, `openPgliteSocketKernel`, `postgresOps` | `kysely` |
 | `./migrate` | `runMigrations`, `assertValidSteps`, `hasLedger`, `sourceChecksum`, step/error types | `kysely` |
@@ -45,6 +45,33 @@ order and closes the newly opened handle on any pragma failure before rethrowing
 Each JavaScript subpath declares `types`, `import` and `default` export conditions.
 The `default` condition points to the same ESM file as `import`, so loaders such as
 the tsx CommonJS bootstrap can resolve the subpaths without an active `import` condition.
+
+## SQLite kernels on Node 24
+
+Pass the builtin opener to a kernel to use Node’s SQLite without installing a native peer.
+
+```ts
+import { openNodeSqliteClient, openSqliteFileKernel } from '@jini-ai/db/kernel/sqlite';
+
+const kernel = openSqliteFileKernel({ filePath: 'store.db', open: openNodeSqliteClient });
+try {
+  await kernel.backupTo('copy.db');
+} finally {
+  await kernel.close();
+}
+```
+
+For direct synchronous access, call `openNodeSqliteClient(filePath, options)` and close
+the client when finished. It accepts `readonly`, `fileMustExist` and a busy `timeout`
+in milliseconds (default 5000). The file kernel sets its own 5000 ms busy timeout.
+Use `openSqliteConnection` for the existing positional-only connection with recovery hooks.
+
+Some Node 24 releases emit an experimental warning on first use. The default leaves
+warnings untouched. To filter only the SQLite diagnostic during builtin loading, pass
+`{ suppressExperimentalWarning: true }` on the first open. With a kernel, use
+`open: (path, options) => openNodeSqliteClient(path, { ...options, suppressExperimentalWarning: true })`.
+Hosts can instead run `node --disable-warning=ExperimentalWarning app.js` to silence
+**all** experimental warnings for the process.
 
 ## Import and driver isolation
 
