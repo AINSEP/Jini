@@ -315,6 +315,7 @@
       "entries": {
         "./primitives": "core",
         "./primitives/trim-chars": "core",
+        "./errors/error-id": "core",
         "./fetch": "fetch",
         "./settings": "settings",
         "./operator-locale": "settings",

@@ -169,3 +169,8 @@ describe('commerce shared value and input owners', () => {
     expect(catalog?.files).not.toContain('packages/commerce/src/payments/tools/catalog.ts');
   });
 });
+
+it('keeps the desktop IPC error ID entry independent of the incident engine', () => {
+  const entry = audit.closures.find(row => row.package === '@jini-ai/core' && row.subpath === './errors/error-id');
+  expect(entry?.files).toEqual(['packages/core/src/errors/error-id.ts']);
+});
