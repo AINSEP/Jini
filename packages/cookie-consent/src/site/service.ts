@@ -11,7 +11,7 @@ import { consentCategoryRows, DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS } from '.
 import { CONSENT_MAX_CSS_LENGTH } from '../render/css.js';
 import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULT_CSS, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMENTS, SITE_CONSENT_TEXT_LIMITS, withSiteConsentDefaultCss } from './config.js';
 import { consentDeclarationReadiness, type ConsentDeclarationEvidence } from './readiness.js';
-import { renderSiteConsentPreview } from './cookie-consent.js';
+import { renderSiteConsentPreview, siteBannerMode } from './cookie-consent.js';
 import { invalidConsentCopy } from './copy-validation.js';
 
 const CONSENT_CSS_SELECTORS = ['#jini-consent', '.jini-consent', '.jini-consent-reopen'];
@@ -56,12 +56,15 @@ export interface ConsentServicePorts {
 }
 
 /** Missing declaration collection leaves readiness blocked. */
-async function declarationDiagnostics({ ports, path, html }: { ports: ConsentServicePorts; path: string; html: string }) {
+async function declarationDiagnostics({ ports, path, html, config }: {
+  ports: ConsentServicePorts; path: string; html: string; config: Pick<ConsentConfig, 'enabled' | 'bannerMode' | 'heldWhenConsentOff'>;
+}, _optional = {}) {
   if (!ports.declarationEvidence) return {
     declarations: [], warnings: [], truncated: false, categories: consentCategoryRows({}),
     problems: [{ code: 'DECLARATIONS_UNAVAILABLE', message: 'Script declarations could not be collected. Readiness cannot be established.' }],
   };
-  return consentDeclarationReadiness({ html, ...await ports.declarationEvidence({ path }) });
+  return consentDeclarationReadiness({ html, ...await ports.declarationEvidence({ path }),
+    bannerMode: siteBannerMode({ config }), heldWhenConsentOff: config.heldWhenConsentOff });
 }
 
 /** Unsaved input takes precedence over the draft, then the effective published/legacy policy.
@@ -126,7 +129,7 @@ function createConsentReadiness({ ports, read, problems }: { ports: ConsentServi
       const page = await ports.renderPage({ path });
       const completePage = page.ok && !page.truncated;
       if (!completePage) blockingProblems.push({ code: 'PAGE_UNAVAILABLE', message: 'The rendered page is unavailable or exceeds the 1 MB audit limit.' });
-      const dryRun = await declarationDiagnostics({ ports, path, html: page.html });
+      const dryRun = await declarationDiagnostics({ ports, path, html: page.html, config });
       blockingProblems.push(...dryRun.problems);
       return { ...metadata, ready: blockingProblems.length === 0, categories: dryRun.categories, declarations: dryRun.declarations, warnings: dryRun.warnings, truncated: dryRun.truncated || page.truncated,
         limitations: ['One server-rendered page sample; dynamic requests, server cookies and legal compliance require separate review.'] };

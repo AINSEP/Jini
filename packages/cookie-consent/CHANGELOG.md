@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Action needed:** With the banner off, non-necessary declared scripts are now held. To keep delivering them, turn the banner on, mark only essential scripts necessary, or set `heldWhenConsentOff: false` to deliver them without consent.
+
 - Publish authored examples for saving and publishing consent settings.
 
 - Declare the served browser script exports as packed assets.

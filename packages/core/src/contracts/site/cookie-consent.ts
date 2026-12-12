@@ -67,6 +67,8 @@ export interface ConsentConfig {
   appearance?: ConsentAppearanceTokens;
   customCss?: string;
   bannerMode?: BannerMode;
+  /** Defaults to holding non-necessary declared scripts when the banner is off. */
+  heldWhenConsentOff?: boolean;
 }
 
 /** Internal delivery evidence; never an analytics property or visitor identity. */

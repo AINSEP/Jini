@@ -42,7 +42,7 @@ it('shares a pending document refresh across two app builds', async () => {
 it('selects preview and off-mode assets without the consent runtime', async () => {
   const scripts = [{ src: '/necessary.js' }, { src: '/optional.js', consent: ['analytics'] as const }];
   const required: Parameters<typeof siteConsentDocumentAssets>[0] = {
-    scripts: [], readPolicy: async () => config, readDeclarations: async () => scripts, hasConsent: true,
+    scripts: [], readPolicy: async () => ({ ...config, heldWhenConsentOff: false }), readDeclarations: async () => scripts, hasConsent: true,
     preview: () => true, exporting: () => false, plugins: async () => [], clientSrc: undefined,
     extensionSrc: '/extensions.js', loaderSrc: '/loader.js', endpoint: '/consent',
   };
