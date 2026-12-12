@@ -3,10 +3,15 @@
  * into the host's own wire envelope by its `onError` port.
  */
 
+import { recordedRefusals, routeOutcome } from "./route-outcome.js";
+
 /** Only deliberate HTTP rejections carry caller-visible text; other errors use the host's error mappings. */
 export class RouteRefusalError extends Error {
   constructor(readonly response: { status: number; body: unknown }) {
     super("settings request rejected");
+    if (Object.getOwnPropertyDescriptor(response, routeOutcome)?.value === "incident") {
+      recordedRefusals.set(this, response.status);
+    }
   }
 }
 

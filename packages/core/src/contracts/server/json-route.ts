@@ -3,8 +3,7 @@
  * origin policy, host ports) into one `ServerRoute`, so route modules return `ServerRoute[]` and the
  * host mounts them on whatever adapter it runs.
  */
-import { RouteRefusalError } from '../../errors/route-refusal.js';
-import { routeOutcome } from '../../errors/route-outcome.js';
+import { recordedRefusals, routeOutcome } from '../../errors/route-outcome.js';
 import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
 import type { ObservabilityPort, OperationAttributes } from '../observability.js';
@@ -406,7 +405,7 @@ export function routePolicyVerdict(
 ): OperationVerdict {
   // Hosts often serialize the refusal into a fresh Response, leaving its receipt on the original answer.
   const outcome = routeErrorOutcome({ answer }) ??
-    (error instanceof RouteRefusalError && error.response.status === status ? routeErrorOutcome({ answer: error.response }) : undefined);
+    (error instanceof Error && recordedRefusals.get(error) === status ? 'incident' : undefined);
   if (outcome === 'refused' || status < 500) return REFUSED;
   if (outcome === undefined) recordRouteFault({ error, step: 'Handle HTTP route error', reporter });
   return FAILED;
