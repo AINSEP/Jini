@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { ContentTypeRecord } from "@jini-ai/core/contracts/content-types";
 import type { EntryRecord } from "../../../../../../entries/index.js";
 import * as listing from "../../../../../../listing/index.js";
@@ -70,10 +71,12 @@ describe("resolveCollectionListsForRender", () => {
   it("reports a rejected config with fixed copy and a reference", async () => {
     const warn = vi.fn();
     const bad = `<div data-embed-config='{"type":"collection","id":"books","sort":"nope"}'>fallback</div>`;
-    await resolveCollectionListsForRender({ deps: deps(contentType, warn), html: bad, pagePath: "/" });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    await resolveCollectionListsForRender({ deps: { ...deps(contentType, warn), reporter }, html: bad, pagePath: "/" });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]![0]).toMatchObject({ code: "config-rejected", collection: "books" });
-    expect(warn.mock.calls[0]![0].reason).toBe("Check the collection list settings on this page. (error ERR-0000-0000-0000-0000)");
+    expect(warn.mock.calls[0]![0].reason).toBe("Check the collection list settings on this page. (error ERR-1111-1111-1111-0001)");
+    expect(reports).toHaveLength(1);
   });
 
   it("reports the per-page cap once, with the distinct and resolved counts", async () => {

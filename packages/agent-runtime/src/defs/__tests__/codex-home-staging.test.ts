@@ -3,6 +3,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { parse } from 'smol-toml';
 import { expect, it, vi } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { codexTurnsOffPersonalConfig, resolveSourceCodexHomeDir, stageCodexHome } from '../codex/home-staging.js';
 import { strategiesForDef } from '../../runtime-strategies.js';
 
@@ -134,14 +135,16 @@ it.each(['locked native tools', 'MCP off', 'missing config'] as const)('stages o
 
 it('refuses malformed source TOML before allocating scratch', async () => {
   const io = ioFixture();
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
   io.readFile.mockResolvedValue('[mcp_servers.unclosed');
   const path = join('/operator/home', 'config.toml');
   await expect(stageCodexHome({
     runId: 'blue', entry, hostEnv: { CODEX_HOME: '/operator/home' }, io, nativeCapabilities: { userMcp: false },
-  })).resolves.toEqual({
+  }, { reporter })).resolves.toEqual({
     kind: 'refused',
-    message: `Codex can't run with 'Your MCP servers' off: The personal configuration is not valid TOML, so its MCP servers cannot be checked. Turn it on in the assistant settings, or choose Claude. (error ERR-0000-0000-0000-0000)`,
+    message: `Codex can't run with 'Your MCP servers' off: The personal configuration is not valid TOML, so its MCP servers cannot be checked. Turn it on in the assistant settings, or choose Claude. (error ERR-1111-1111-1111-0001)`,
   });
+  expect(reports).toHaveLength(1);
   expect(io.readFile.mock.calls).toEqual([[{ path }]]);
   expect(io.mkdtemp.mock.calls).toEqual([]);
   expect(io.writeFile.mock.calls).toEqual([]);
@@ -150,13 +153,15 @@ it('refuses malformed source TOML before allocating scratch', async () => {
 
 it('refuses inline MCP declarations before allocating scratch', async () => {
   const io = ioFixture();
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
   io.readFile.mockResolvedValue('mcp_servers = { calendar = { command = "calendar-cli" } }');
   await expect(stageCodexHome({
     runId: 'blue', entry, hostEnv: { CODEX_HOME: '/operator/home' }, io, nativeCapabilities: { userMcp: false },
-  })).resolves.toEqual({
+  }, { reporter })).resolves.toEqual({
     kind: 'refused',
-    message: 'Codex can\'t run with \'Your MCP servers\' off: Move each inline MCP server declaration into its own [mcp_servers.<name>] table so it can be disabled safely. Turn it on in the assistant settings, or choose Claude. (error ERR-0000-0000-0000-0000)',
+    message: 'Codex can\'t run with \'Your MCP servers\' off: Move each inline MCP server declaration into its own [mcp_servers.<name>] table so it can be disabled safely. Turn it on in the assistant settings, or choose Claude. (error ERR-1111-1111-1111-0001)',
   });
+  expect(reports).toHaveLength(1);
   expect(io.mkdtemp.mock.calls).toEqual([]);
   expect(io.linkSessionStore.mock.calls).toEqual([]);
 });

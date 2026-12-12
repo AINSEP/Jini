@@ -2,6 +2,7 @@
  * the bounded wait, failure isolation, and the boot re-attach skip for providers. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withFileLock } from '@jini-ai/platform/fs/file-lock';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,6 +59,8 @@ function host(plugins: Array<{ id: string; provides: boolean; enabled: boolean |
 
 let warn: ReturnType<typeof vi.spyOn>;
 afterEach(() => { warn?.mockRestore(); });
+/** A recording reporter handing out real incident ids, ERR-1111-1111-1111-0001 upward. */
+const recording = () => createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001', 'ERR-1111-1111-1111-0002', 'ERR-1111-1111-1111-0003', 'ERR-1111-1111-1111-0004'], iso: '2026-01-01T00:00:00.000Z' });
 const quietWarn = () => { warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined); return warn; };
 
 describe('provider plugin admission', () => {
@@ -87,23 +90,27 @@ describe('provider plugin admission', () => {
 
   it('isolates a provider whose setup throws: not loaded, revoked, warned with its id', async () => {
     const spy = quietWarn();
+    const { reporter, reports } = recording();
     const { runtime } = host([
       { id: 'prov-bad', provides: true, enabled: true, setup: () => { throw new Error('setup exploded'); } },
       { id: 'prov-good', provides: true, enabled: true },
-    ]);
+    ], { runtime: { reporter } });
     expect(await runtime.loadProviderPlugins({ pluginIds: ['prov-bad', 'prov-good'] }, {})).toEqual(['prov-good']);
     expect(runtime.pluginLoadedVersion({ id: 'prov-bad' })).toBeUndefined();
-    expect(spy.mock.calls).toContainEqual(["[plugin-runtime] provider plugin 'prov-bad' failed to load. Its provider remains unavailable. (error ERR-0000-0000-0000-0000)"]);
+    expect(spy.mock.calls).toContainEqual(["[plugin-runtime] provider plugin 'prov-bad' failed to load. Its provider remains unavailable. (error ERR-1111-1111-1111-0001)"]);
+    expect(reports).toHaveLength(1);
     await runtime.dispose({}, {});
   });
 
   it('stops waiting on a stalled provider at the deadline and revokes it so a late setup cannot publish', async () => {
     const spy = quietWarn();
     let finish!: () => void;
-    const { runtime } = host([{ id: 'prov-slow', provides: true, enabled: true, setup: () => new Promise<void>((resolve) => { finish = resolve; }) }]);
+    const { reporter, reports } = recording();
+    const { runtime } = host([{ id: 'prov-slow', provides: true, enabled: true, setup: () => new Promise<void>((resolve) => { finish = resolve; }) }], { runtime: { reporter } });
     expect(await runtime.loadProviderPlugins({ pluginIds: ['prov-slow'] }, { timeoutMs: 20 })).toEqual([]);
     // Resolving while setup is still pending proves the deadline won; the log names the class only.
-    expect(spy.mock.calls).toContainEqual(["[plugin-runtime] provider plugin 'prov-slow' failed to load. Its provider remains unavailable. (error ERR-0000-0000-0000-0000)"]);
+    expect(spy.mock.calls).toContainEqual(["[plugin-runtime] provider plugin 'prov-slow' failed to load. Its provider remains unavailable. (error ERR-1111-1111-1111-0001)"]);
+    expect(reports).toHaveLength(1);
     finish();
     await runtime.dispose({}, {});
     expect(runtime.pluginLoadedVersion({ id: 'prov-slow' })).toBeUndefined();
@@ -138,10 +145,12 @@ describe('provider plugin admission', () => {
   it('attaches nothing at boot when the conflict pass cannot finish, and logs why', async () => {
     const spy = quietWarn();
     // Boot reads activations for its own list (call 1), then the conflict pass reads them again (call 2).
-    const { runtime, importModule } = host([{ id: 'plain', provides: false, enabled: true }], { failListAllCall: 2 });
+    const { reporter, reports } = recording();
+    const { runtime, importModule } = host([{ id: 'plain', provides: false, enabled: true }], { failListAllCall: 2, runtime: { reporter } });
     await runtime.attachEnabledPluginsAtBoot();
     expect(importModule).not.toHaveBeenCalled();
-    expect(spy.mock.calls).toContainEqual(['[plugin-runtime] boot conflict check failed, no plugin attached (error ERR-0000-0000-0000-0000)']);
+    expect(spy.mock.calls).toContainEqual(['[plugin-runtime] boot conflict check failed, no plugin attached (error ERR-1111-1111-1111-0001)']);
+    expect(reports).toHaveLength(1);
     await runtime.dispose({}, {});
   });
   it('enabling a provider plugin after boot imports nothing: providers load only through provider admission', async () => {
@@ -181,9 +190,11 @@ describe('provider plugin admission', () => {
 
   it('reports a bundled plugin whose first enable fails by id, leaves it without a row and attaches nothing', async () => {
     const spy = quietWarn();
-    const { runtime, repo } = host([{ id: 'plain', provides: false, enabled: null, setup: () => { throw new Error('setup exploded'); } }], { runtime: { bundledEnabledIds: ['plain'] } });
+    const { reporter, reports } = recording();
+    const { runtime, repo } = host([{ id: 'plain', provides: false, enabled: null, setup: () => { throw new Error('setup exploded'); } }], { runtime: { bundledEnabledIds: ['plain'], reporter } });
     await runtime.attachEnabledPluginsAtBoot();
-    expect(spy.mock.calls.map((call) => call[0])).toContain("[plugin-runtime] Could not initialize bundled plugin 'plain'. (error ERR-0000-0000-0000-0000)");
+    expect(spy.mock.calls.map((call) => call[0])).toContain("[plugin-runtime] Could not initialize bundled plugin 'plain'. (error ERR-1111-1111-1111-0001)");
+    expect(reports).toHaveLength(1);
     expect(await repo.getActivation({ workspaceId: WS as never, pluginId: 'plain' })).toBeNull();
     expect(runtime.pluginLoadedVersion({ id: 'plain' })).toBeUndefined();
     await runtime.dispose({}, {});
@@ -195,10 +206,12 @@ describe('provider plugin admission', () => {
     // A file where the install directory should be: listing it fails with ENOTDIR, not ENOENT.
     const installDir = path.join(root, 'plugins');
     await writeFile(installDir, 'not a directory');
+    const { reporter, reports } = recording();
     try {
-      const { runtime, importModule, repo } = host([{ id: 'plain', provides: false, enabled: null }], { runtime: { bundledEnabledIds: ['plain'], installDir } });
+      const { runtime, importModule, repo } = host([{ id: 'plain', provides: false, enabled: null }], { runtime: { bundledEnabledIds: ['plain'], installDir, reporter } });
       await runtime.attachEnabledPluginsAtBoot();
-      expect(spy.mock.calls.map((call) => call[0])).toContain('[plugin-runtime] Could not discover bundled plugins. Chart providers remain unavailable. (error ERR-0000-0000-0000-0000)');
+      expect(spy.mock.calls.map((call) => call[0])).toContain('[plugin-runtime] Could not discover bundled plugins. Chart providers remain unavailable. (error ERR-1111-1111-1111-0001)');
+      expect(reports).toHaveLength(1);
       expect(await repo.getActivation({ workspaceId: WS as never, pluginId: 'plain' })).toBeNull();
       expect(importModule).not.toHaveBeenCalled();
       await runtime.dispose({}, {});
@@ -212,12 +225,14 @@ describe('provider plugin admission', () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'prov-boot-'));
     const installDir = path.join(root, 'plugins');
     await mkdir(`${installDir}-install-lock`, { recursive: true });
+    const { reporter, reports } = recording();
     try {
-      const { runtime, importModule } = host([{ id: 'plain', provides: false, enabled: true }], { runtime: { installDir } });
+      const { runtime, importModule } = host([{ id: 'plain', provides: false, enabled: true }], { runtime: { installDir, reporter } });
       await runtime.attachEnabledPluginsAtBoot();
       expect(importModule).not.toHaveBeenCalled();
       expect(runtime.pluginLoadedVersion({ id: 'plain' })).toBeUndefined();
-      expect(spy.mock.calls.map((call) => String(call[0]))).toContain("[plugin-runtime] boot re-attach failed for 'plain' (error ERR-0000-0000-0000-0000)");
+      expect(spy.mock.calls.map((call) => String(call[0]))).toContain("[plugin-runtime] boot re-attach failed for 'plain' (error ERR-1111-1111-1111-0001)");
+      expect(reports).toHaveLength(1);
       await runtime.dispose({}, {});
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -226,12 +241,14 @@ describe('provider plugin admission', () => {
 
   it('logs an enabled row whose plugin discovery no longer finds and still attaches the others', async () => {
     const spy = quietWarn();
-    const { runtime, importModule, repo } = host([{ id: 'plain', provides: false, enabled: true }]);
+    const { reporter, reports } = recording();
+    const { runtime, importModule, repo } = host([{ id: 'plain', provides: false, enabled: true }], { runtime: { reporter } });
     await repo.save({ pluginId: 'gone', workspaceId: WS as never, version: '1.0.0', enabled: true, updatedAt: '2026-11-27T00:00:00.000Z' });
     await runtime.attachEnabledPluginsAtBoot();
     expect(importModule.mock.calls).toEqual([['entry:plain']]);
     expect(runtime.pluginLoadedVersion({ id: 'plain' })).toBe('1.0.0');
-    expect(spy.mock.calls.map((call) => String(call[0]))).toContain("[plugin-runtime] boot re-attach failed for 'gone' (error ERR-0000-0000-0000-0000)");
+    expect(spy.mock.calls.map((call) => String(call[0]))).toContain("[plugin-runtime] boot re-attach failed for 'gone' (error ERR-1111-1111-1111-0001)");
+    expect(reports).toHaveLength(1);
     await runtime.dispose({}, {});
   });
   it('lists what a disabled plugin would clash with, from a fresh discovery', async () => {

@@ -1,5 +1,6 @@
 import { isoBmffVideoBytes } from "../../__tests__/iso-bmff-fixture.js";
 import { createHash } from "node:crypto";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { expect, it, vi } from "vitest";
 import type { StagedMediaFile, StagedMediaTranscoderPort } from "@jini-ai/core/contracts/site/cms-media";
 import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, uploadMedia } from "../../index.js";
@@ -38,7 +39,8 @@ it("a configured converter keeps the upload receipt about the original and persi
   const transcode = vi.fn<ImportVideoConversion["deps"]["transcoder"]["transcode"]>(async () => ({ ok: true, bytes: output }));
   const linkDerivedMedia = vi.fn<ImportVideoConversion["deps"]["linkDerivedMedia"]>(async () => {});
   const warn = vi.fn((_line: string, _cause: unknown) => {});
-  const reportNote = operatorLogVideoNote({ warn });
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const reportNote = operatorLogVideoNote({ warn }, { reporter });
   const input = { workspaceId: "w", bytes: original, filename: "Holiday.mov", contentType: "video/quicktime", createdByPrincipal: "owner" };
   const store = createConvertingUploader({ uploadDeps, caps: { maxUploadBytes: 1024 } }, { video: {
     ports: { transcoder: { transcode } }, reportNote, linkDerivedMedia, thresholdBytes: 1,
@@ -55,7 +57,8 @@ it("a configured converter keeps the upload receipt about the original and persi
 
   const cause = new Error("private codec diagnostic");
   reportNote({ note: "The upload was kept.", cause });
-  expect(warn.mock.calls).toEqual([["[media-import] The upload was kept. (error ERR-0000-0000-0000-0000)", "Error"]]);
+  expect(warn.mock.calls).toEqual([["[media-import] The upload was kept. (error ERR-1111-1111-1111-0001)", "Error"]]);
+  expect(reports).toHaveLength(1);
 });
 
 function uploadDepsFixture() {

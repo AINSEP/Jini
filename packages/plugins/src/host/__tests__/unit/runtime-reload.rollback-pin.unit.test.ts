@@ -7,6 +7,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createPluginInvocationBinding, createPluginRuntimeCore, type PluginRuntimeHostBinding, type PluginRuntimeText } from '../../node/index.js';
 import { pluginCapabilitySet } from '../../source-policy.js';
 import type { PluginSdkBinding } from '../../ports.js';
@@ -34,7 +35,7 @@ afterEach(async () => { await Promise.all(dirs.splice(0).map((dir) => rm(dir, { 
 
 /** A site plugin sealed twice (0.1.0 then 0.1.1) with the first version enabled and loaded. `failOn` names
  * the versions whose load throws from the injected importer once the first load has succeeded. */
-async function sealedTwiceHost(failOn: (version: string) => boolean) {
+async function sealedTwiceHost(failOn: (version: string) => boolean, optional: { reporter?: ReturnType<typeof createRecordingReporter>['reporter'] } = {}) {
   const installDir = await mkdtemp(path.join(os.tmpdir(), 'acme-reload-'));
   dirs.push(installDir, `${installDir}-runtime`, `${installDir}-trash`);
   const repo = new InMemoryPluginActivationRepo({ initialRows: [] });
@@ -54,7 +55,7 @@ async function sealedTwiceHost(failOn: (version: string) => boolean) {
     text: { ...text, reloadApprovalRequired },
     quarantineTelemetry: () => ({ event: {}, options: {} }),
   };
-  const runtime = createPluginRuntimeCore(required, { installDir });
+  const runtime = createPluginRuntimeCore(required, { installDir, ...optional });
   const source = runtime.pluginSource!;
   await source.create({ id: ID, name: 'Acme Draft', description: 'reload pin' }, {});
   expect(await source.seal({ id: ID }, {})).toMatchObject({ installed: true, reloaded: false });
@@ -87,7 +88,8 @@ describe('plugin reload rollback pin', () => {
 
   it('when the restore load also fails the plugin is quarantined with the host restoreFailedReason and unloaded', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { runtime, source, repo, loads } = await sealedTwiceHost(() => true);
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+    const { runtime, source, repo, loads } = await sealedTwiceHost(() => true, { reporter });
     const sealed = await source.seal({ id: ID }, {});
     expect(sealed).toMatchObject({ installed: true, reloaded: false });
     expect(sealed.reloadError).toMatch(/setup boom 0\.1\.1|PLUGIN_SETUP_FAILED/);
@@ -96,7 +98,8 @@ describe('plugin reload rollback pin', () => {
     const row = await repo.getActivation({ workspaceId: WS as never, pluginId: ID });
     expect(row).toMatchObject({ version: '0.1.0', enabled: false, quarantineReason: 'acme restore failed', quarantineFailureCount: 0 });
     expect(row?.quarantinedAt).toBeDefined();
-    expect(warn).toHaveBeenCalledWith(`[plugin-runtime] Plugin '${ID}' restored-version reload failed. (error ERR-0000-0000-0000-0000)`);
+    expect(warn).toHaveBeenCalledWith(`[plugin-runtime] Plugin '${ID}' restored-version reload failed. (error ERR-1111-1111-1111-0001)`);
+    expect(reports).toHaveLength(1);
     await runtime.dispose({}, {});
     warn.mockRestore();
   });

@@ -8,6 +8,7 @@ import { act } from 'react';
 import type { ChatMessage } from '../../../../core/messages.js';
 import { useConversationDeleteConfirmation } from '../hooks/useConversationDeleteConfirmation.hooks.js';
 import { useStoredConversations } from '../hooks/useStoredConversations.hooks.js';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { deferred, renderHookWithView as renderHook, settle, test, type TestContext } from './node-test-context.js';
 
 interface WorkspaceConversationSummary { id: string; title: string | null; messageCount: number; createdAt: number; updatedAt: number }
@@ -359,9 +360,11 @@ test('useStoredConversations: sends mount-read failures to the host logger and k
   const logCalls: unknown[][] = [];
   const log: NonNullable<Parameters<typeof useStoredConversations>[1]>['log'] = (...args) => { logCalls.push(args); };
   const broken = { ...bridge, listConversations: async () => { throw problem; } };
-  const hook = renderHook(t, () => useStoredConversations({ getStore: getBroken }, { log }));
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+  const hook = renderHook(t, () => useStoredConversations({ getStore: getBroken }, { log, reporter }));
   function getBroken() { return broken; }
   await settle();
   assert.deepEqual(hook.current().conversations, []);
-  assert.deepEqual(logCalls, [['Could not load conversations. Refresh the conversation list. (error ERR-0000-0000-0000-0000)']]);
+  assert.deepEqual(logCalls, [['Could not load conversations. Refresh the conversation list. (error ERR-1111-1111-1111-0001)']]);
+  assert.equal(reports.length, 1);
 });

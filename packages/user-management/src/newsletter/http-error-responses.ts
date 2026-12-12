@@ -1,4 +1,6 @@
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { clientFacingRefusalBody } from "../core/client-facing-refusal.js";
 import {
   NewsletterCampaignNotEditableError,
   NewsletterCampaignNotFoundError,
@@ -19,6 +21,9 @@ import {
  * rethrows it and the admin failure port writes the redacted 500 (operation `http/newsletter`).
  */
 
+/** A mapped refusal before its body: the status, the stable code and any structured details. */
+interface NewsletterRefusal { status: number; code: string; details?: Record<string, unknown> }
+
 /**
  * Ordered `errorClass -> mapper` table backing `newsletterErrorResponse`. Order matters only in
  * that every listed class must be checked before the unmapped fallthrough — the classes
@@ -26,71 +31,44 @@ import {
  * not significant.
  */
 const NEWSLETTER_ERROR_MAPPERS: ReadonlyArray<
-  readonly [abstract new (...args: never[]) => Error, (err: never) => { status: number; body: Record<string, unknown> }]
+  readonly [abstract new (...args: never[]) => Error, (err: never) => NewsletterRefusal]
 > = [
   [
     NewsletterValidationError,
-    (err: NewsletterValidationError) => ({
-      status: 400,
-      body: { error: err.message, code: "NEWSLETTER_VALIDATION_ERROR", details: { field: err.field, reason: err.reason } },
-    }),
+    (err: NewsletterValidationError) => ({ status: 400, code: "NEWSLETTER_VALIDATION_ERROR", details: { field: err.field, reason: err.reason } }),
   ],
   [
     NewsletterSubscriberNotFoundError,
-    (err: NewsletterSubscriberNotFoundError) => ({
-      status: 400,
-      body: { error: err.message, code: "NEWSLETTER_SUBSCRIBER_NOT_FOUND", details: { subscriberId: err.subscriberId } },
-    }),
+    (err: NewsletterSubscriberNotFoundError) => ({ status: 400, code: "NEWSLETTER_SUBSCRIBER_NOT_FOUND", details: { subscriberId: err.subscriberId } }),
   ],
   [
     NewsletterCampaignNotEditableError,
     (err: NewsletterCampaignNotEditableError) => ({
       status: 409,
-      body: {
-        error: err.message,
-        code: "NEWSLETTER_CAMPAIGN_NOT_EDITABLE",
-        details: { currentStatus: err.currentStatus, attemptedAction: err.attemptedAction },
-      },
+      code: "NEWSLETTER_CAMPAIGN_NOT_EDITABLE",
+      details: { currentStatus: err.currentStatus, attemptedAction: err.attemptedAction },
     }),
   ],
   [
     NewsletterDefaultListProtectedError,
-    (err: NewsletterDefaultListProtectedError) => ({
-      status: 409,
-      body: { error: err.message, code: "NEWSLETTER_DEFAULT_LIST_PROTECTED", details: { listId: err.listId } },
-    }),
+    (err: NewsletterDefaultListProtectedError) => ({ status: 409, code: "NEWSLETTER_DEFAULT_LIST_PROTECTED", details: { listId: err.listId } }),
   ],
   [
     NewsletterConflictError,
     (err: NewsletterConflictError) => ({
       status: 409,
-      body: {
-        error: err.message,
-        code: "NEWSLETTER_CONFLICT",
-        details: { entity: err.entity, id: err.id, expectedVersion: err.expectedVersion, actualVersion: err.actualVersion },
-      },
+      code: "NEWSLETTER_CONFLICT",
+      details: { entity: err.entity, id: err.id, expectedVersion: err.expectedVersion, actualVersion: err.actualVersion },
     }),
   ],
   [
     NewsletterLaunchGateBlockedError,
-    (err: NewsletterLaunchGateBlockedError) => ({
-      status: 409,
-      body: { error: err.message, code: "NEWSLETTER_LAUNCH_GATE_BLOCKED", details: { unmetPreconditions: err.unmetPreconditions } },
-    }),
+    (err: NewsletterLaunchGateBlockedError) => ({ status: 409, code: "NEWSLETTER_LAUNCH_GATE_BLOCKED", details: { unmetPreconditions: err.unmetPreconditions } }),
   ],
-  [
-    NewsletterCampaignNotFoundError,
-    (err: NewsletterCampaignNotFoundError) => ({ status: 404, body: { error: err.message, code: "NEWSLETTER_CAMPAIGN_NOT_FOUND" } }),
-  ],
-  [
-    NewsletterListNotFoundError,
-    (err: NewsletterListNotFoundError) => ({ status: 404, body: { error: err.message, code: "NEWSLETTER_LIST_NOT_FOUND" } }),
-  ],
-  [
-    NewsletterSubscriptionNotFoundError,
-    (err: NewsletterSubscriptionNotFoundError) => ({ status: 404, body: { error: err.message, code: "NEWSLETTER_SUBSCRIPTION_NOT_FOUND" } }),
-  ],
-  [NewsletterForbiddenError, (err: NewsletterForbiddenError) => ({ status: 403, body: { error: err.message, code: "FORBIDDEN" } })],
+  [NewsletterCampaignNotFoundError, () => ({ status: 404, code: "NEWSLETTER_CAMPAIGN_NOT_FOUND" })],
+  [NewsletterListNotFoundError, () => ({ status: 404, code: "NEWSLETTER_LIST_NOT_FOUND" })],
+  [NewsletterSubscriptionNotFoundError, () => ({ status: 404, code: "NEWSLETTER_SUBSCRIPTION_NOT_FOUND" })],
+  [NewsletterForbiddenError, () => ({ status: 403, code: "FORBIDDEN" })],
 ];
 
 /**
@@ -108,7 +86,11 @@ export function newsletterErrorResponse(
   _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): { status: number; body: Record<string, unknown> } | undefined {
   for (const [ErrorClass, mapper] of NEWSLETTER_ERROR_MAPPERS) {
-    if (err instanceof ErrorClass) return mapper(err as never);
+    if (!(err instanceof ErrorClass)) continue;
+    const { status, code, details } = mapper(err as never);
+    // Every listed class is this feature's own typed refusal: its message is written for the caller.
+    const refusal = new ClientFacingError({ apiError: { code, message: err.message } });
+    return { status, body: clientFacingRefusalBody({ refusal }, details === undefined ? {} : { details }) };
   }
   return undefined;
 }

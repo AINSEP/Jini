@@ -1,5 +1,5 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok, routeReply, type RouteReply, type RateLimitResult } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, defineJsonRoute, ok, routeReply, type RouteReply, type RateLimitResult } from '@jini-ai/core/contracts/server';
 import { CommerceCheckoutValidationError, CommerceOrderNotFoundError, CommercePriceNotFoundError, CommerceProductNotFoundError } from '../catalog/errors.js';
 import { commerceBuyerStatus, toCommerceBuyerOrder } from '../catalog/buyer-order.js';
 import type { CommerceOrderView } from '../catalog/plugin-server.js';
@@ -80,11 +80,16 @@ function emptyObject({ value }: { value: unknown }, _optional = {}): boolean {
   return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0;
 }
 
+/** Answer a refusal this module classified as caller-safe with the disclosed carrier's own text and code. O(1). */
+function refusalReply({ status, refusal }: { status: number; refusal: ClientFacingError }): RouteReply {
+  return routeReply({ status, body: { error: refusal.message, code: refusal.apiError.code } });
+}
+
 /** Known domain refusals are actionable; infrastructure failures never expose exception text. O(1). */
 function failure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteReply {
   const copy = (message: string): string => recordFailureCopy({ error, message, step: "Check checkout", operation: "commerce.checkout" }, { reporter });
   if (error instanceof CommerceOrderNotFoundError || error instanceof CommercePriceNotFoundError || error instanceof CommerceProductNotFoundError) return routeReply({ status: 404, body: { error: 'This order or catalog item is unavailable for your account.', code: 'COMMERCE_NOT_FOUND' } });
-  if (error instanceof CommerceCheckoutValidationError) return routeReply({ status: 400, body: { error: error.message, code: 'CHECKOUT_INVALID' } });
+  if (error instanceof CommerceCheckoutValidationError) return refusalReply({ status: 400, refusal: new ClientFacingError({ apiError: { code: 'CHECKOUT_INVALID', message: error.message } }) });
   if (error instanceof Error && 'code' in error && error.code === 'COMMERCE_UNAVAILABLE') return unavailable({}, { reason: copy("Checkout is unavailable. Ask the shop owner to check the payment settings.") });
   return routeReply({ status: 503, body: { error: copy(ORDER_STATUS_RETRY), code: 'CHECKOUT_RETRY' } });
 }

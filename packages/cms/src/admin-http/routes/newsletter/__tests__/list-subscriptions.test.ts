@@ -1,4 +1,5 @@
 import { ToolInputError } from "@jini-ai/core";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { newsletterListSubscriptionsRoute as route } from "../list-subscriptions.js";
 import { baseDeps, fakeSubscription, PRINCIPAL, raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./helpers.js";
@@ -38,6 +39,11 @@ describe("newsletterListSubscriptionsRoute", () => {
 
   it("answers a malformed cursor the repo refuses as the same 400, not a 500", async () => {
     const failing = deps([], async () => { throw new ToolInputError({ message: "invalid cursor" } as never); });
-    expect(await refusalOf(() => route.handle({ input: { listId: "list-1", query: {} }, deps: failing, context: PRINCIPAL, authorize: auth() }))).toEqual({ status: 400, body: { error: "The newsletter list cursor is invalid. Refresh the list and try again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const refusal = await refusalOf(() => route.handle({ input: { listId: "list-1", query: {} }, deps: failing, context: PRINCIPAL, authorize: auth() }, { reporter }));
+    expect(refusal).toEqual({ status: 400, body: { error: "invalid cursor", code: "VALIDATION_ERROR" } });
+    // A typed cursor refusal carries its own message, no incident reference, and records nothing.
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 });

@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { memberGetRoute } from "../get-by-id.js";
 import { classifyMemberError, FakeMemberConflictError, FakeMemberNotFoundError, fakeMember, fakeMemberDto, PRINCIPAL, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
@@ -34,12 +35,16 @@ describe("memberGetRoute", () => {
     });
   });
 
-  it("answers a repository that reports the miss by throwing the library's not-found with fixed recovery copy", async () => {
+  it("answers a repository that reports the miss by throwing the library's not-found with that error's own message", async () => {
     const { authorize } = recordingAuthorize();
     const missing = deps(async () => { throw new FakeMemberNotFoundError("member 'm9' was not found in storage"); });
-    expect(await refusalOf(() => memberGetRoute.handle({ input: { memberId: "m9" }, deps: missing, context: PRINCIPAL, authorize }))).toEqual({
-      status: 404, body: { error: "This member could not be found. Refresh the member list. (error ERR-0000-0000-0000-0000)" },
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const refusal = await refusalOf(() => memberGetRoute.handle({ input: { memberId: "m9" }, deps: missing, context: PRINCIPAL, authorize }, { reporter }));
+    expect(refusal).toEqual({
+      status: 404, body: { error: "member 'm9' was not found in storage" },
     });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("maps only not-found: another library error, like any other failure, is rethrown for the host's 500", async () => {
@@ -53,9 +58,13 @@ describe("memberGetRoute", () => {
   it("uses the injected classifier, not a built-in one", async () => {
     const { authorize } = recordingAuthorize();
     const everythingIsMissing = deps(async () => { throw new Error("gone"); }, () => "not-found");
-    expect(await refusalOf(() => memberGetRoute.handle({ input: { memberId: "m1" }, deps: everythingIsMissing, context: PRINCIPAL, authorize }))).toEqual({
-      status: 404, body: { error: "This member could not be found. Refresh the member list. (error ERR-0000-0000-0000-0000)" },
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const refusal = await refusalOf(() => memberGetRoute.handle({ input: { memberId: "m1" }, deps: everythingIsMissing, context: PRINCIPAL, authorize }, { reporter }));
+    expect(refusal).toEqual({
+      status: 404, body: { error: "gone" },
     });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("does not read the member when authorization refuses", async () => {

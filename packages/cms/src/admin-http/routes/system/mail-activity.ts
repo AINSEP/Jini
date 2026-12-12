@@ -1,6 +1,7 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import type { AdminMailSuppressionRemovalPreviewDto } from "@jini-ai/core/contracts/site/cms-mail";
 import type {
   MailCaptureClearAnswer,
@@ -105,7 +106,7 @@ async function withActivityFailures<T>(
     return await run();
   } catch (error) {
     // A caller mistake the input check raised: its own message, nothing recorded.
-    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "INVALID_INPUT" });
+    if (error instanceof ToolInputError) rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: "INVALID_INPUT", message: error.message } }) });
     // The route owns deliberate validation and revision refusals. The host classifies service failures.
     if (error instanceof RouteRefusalError) throw error;
     const failure = classify({ error });

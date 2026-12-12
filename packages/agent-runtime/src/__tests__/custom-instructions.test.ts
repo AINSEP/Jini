@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createCustomInstructionsCache, formatCustomInstructionsOverlay, resolveCustomInstructions, type ResolveCustomInstructionsArgs } from "../custom-instructions.js";
 
 function args(value: unknown, overrides: Partial<ResolveCustomInstructionsArgs> = {}): ResolveCustomInstructionsArgs {
@@ -19,10 +20,12 @@ describe("custom instructions", () => {
     await expect(resolveCustomInstructions(args(undefined))).resolves.toBe("");
     expect(quiet.warn).not.toHaveBeenCalled();
     const boot = new Error("boot");
-    const failing = args("x", { settingsReady: Promise.reject(boot) });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const failing = args("x", { settingsReady: Promise.reject(boot), reporter });
     await expect(resolveCustomInstructions(failing)).resolves.toBe("");
     expect(failing.warn).toHaveBeenCalledTimes(1);
-    expect(failing.warn).toHaveBeenCalledWith("Custom instructions could not be read. This run is using no custom instructions. (error ERR-0000-0000-0000-0000)", "Error");
+    expect(failing.warn).toHaveBeenCalledWith("Custom instructions could not be read. This run is using no custom instructions. (error ERR-1111-1111-1111-0001)", "Error");
+    expect(reports).toHaveLength(1);
   });
 
   test("overlay is null for blank text and carries the operator header otherwise", () => {

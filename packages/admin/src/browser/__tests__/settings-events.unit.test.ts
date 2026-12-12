@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { subscribeToSettingsChanges } from "../settings-events.js";
 import type { BrowserStreamPorts } from "../../shell/lib/browser-stream.js";
 import { createStreamActivity } from "../../shell/lib/stream-activity.js";
@@ -30,7 +32,7 @@ class FeedSource {
   }
 }
 
-function subscribe(open: Parameters<typeof subscribeToSettingsChanges>[0]["open"]) {
+function subscribe(open: Parameters<typeof subscribeToSettingsChanges>[0]["open"], { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}) {
   const page = new EventTarget();
   const visibility = Object.assign(new EventTarget(), { visibilityState: "visible" as const });
   const ports: BrowserStreamPorts = {
@@ -44,7 +46,7 @@ function subscribe(open: Parameters<typeof subscribeToSettingsChanges>[0]["open"
   const stop = subscribeToSettingsChanges({
     workspaceId: "workspace-9", principalId: "owner-2", open, ports,
     activity: createStreamActivity(), urlFor, publishSettings, warn,
-  });
+  }, reporter ? { reporter } : {});
   return { stop, page, publishSettings, warn, urlFor };
 }
 
@@ -99,19 +101,21 @@ it("reports construction failure and attaches normally when the page returns", (
   const error = new Error("EventSource unavailable");
   const source = new FeedSource();
   const open = vi.fn(() => source).mockImplementationOnce(() => { throw error; });
-  const { stop, page, warn, publishSettings } = subscribe(open);
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const { stop, page, warn, publishSettings } = subscribe(open, { reporter });
   try {
-    expect(warn.mock.calls).toEqual([["[admin] Could not start the settings change feed. (error ERR-0000-0000-0000-0000)"]]);
+    expect(warn.mock.calls).toEqual([["[admin] Could not start the settings change feed. (error ERR-1111-1111-1111-0001)"]]);
+    expect(reports).toHaveLength(1);
     page.dispatchEvent(new Event("pagehide"));
     page.dispatchEvent(new Event("pageshow"));
     source.emit("open");
     expect(publishSettings.mock.calls).toEqual([]);
     source.emit("error");
-    expect(warn.mock.calls).toEqual([["[admin] Could not start the settings change feed. (error ERR-0000-0000-0000-0000)"]]);
+    expect(warn.mock.calls).toEqual([["[admin] Could not start the settings change feed. (error ERR-1111-1111-1111-0001)"]]);
     source.readyState = 2;
     source.emit("error");
     expect(warn.mock.calls).toEqual([
-      ["[admin] Could not start the settings change feed. (error ERR-0000-0000-0000-0000)"],
+      ["[admin] Could not start the settings change feed. (error ERR-1111-1111-1111-0001)"],
       ["[admin] settings change feed closed by the server; no further updates on this connection"],
     ]);
   } finally {

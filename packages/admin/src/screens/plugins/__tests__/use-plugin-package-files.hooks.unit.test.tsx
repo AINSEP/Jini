@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { usePluginPackageFiles } from "../hooks/use-plugin-package-files.hooks.js";
 import type { PackageFilesListing } from "../rules.js";
 import { makeRules } from "./plugin-rules-fixture.js";
@@ -41,11 +42,13 @@ it("separates site and agent packages with the same id and displays a described 
   const sitePort = { getPluginFiles: vi.fn(async () => listing("plugin.json", "Site manifest")) };
   const agentPort = { getPluginFiles: vi.fn(async () => { throw "agent gateway refused"; }) };
   const translator = (key: string) => `ui: ${key}`;
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
   const { result } = renderHook(() => ({
-    site: usePluginPackageFiles({ pluginId: "notes", port: sitePort, t: english, rules }),
-    agent: usePluginPackageFiles({ pluginId: "notes", queryRoot: "agent-plugins", port: agentPort, t: translator, rules }),
+    site: usePluginPackageFiles({ pluginId: "notes", port: sitePort, t: english, rules, reporter }),
+    agent: usePluginPackageFiles({ pluginId: "notes", queryRoot: "agent-plugins", port: agentPort, t: translator, rules, reporter }),
   }), { wrapper: PluginQueryHarness });
-  await waitFor(() => expect(result.current.agent.status).toEqual({ role: "alert", text: "ui: failed to load package files (error ERR-0000-0000-0000-0000)" }));
+  await waitFor(() => expect(result.current.agent.status).toEqual({ role: "alert", text: "ui: failed to load package files (error ERR-1111-1111-1111-0001)" }));
+  expect(reports).toHaveLength(1);
   expect(result.current.agent.files).toEqual([]);
   expect(result.current.site.selectedFile).toEqual({ relativePath: "plugin.json", content: "Site manifest" });
   expect(sitePort.getPluginFiles).toHaveBeenCalledWith({ id: "notes" });

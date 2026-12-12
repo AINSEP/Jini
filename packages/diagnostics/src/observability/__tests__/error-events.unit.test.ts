@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 
 import { installGlobalErrorReporting, type GlobalErrorReport } from '../error-events.js';
 
@@ -18,16 +20,19 @@ function dispatchRejection({ target, reason }: { target: EventTarget; reason: un
   target.dispatchEvent(Object.assign(new Event('unhandledrejection', { cancelable: true }), { reason }));
 }
 
-function install(_options = {}) {
+function install({ reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}) {
   const target = new EventTarget();
   const sent: GlobalErrorReport[] = [];
-  const dispose = installGlobalErrorReporting({ target, report: (report) => { sent.push(report); } });
+  const dispose = installGlobalErrorReporting({ target, report: (report) => { sent.push(report); } }, reporter ? { reporter } : {});
   return { target, sent, dispose };
 }
 
 const ERROR_COPY = 'The app encountered an unexpected error.';
 const REJECTION_COPY = 'An app operation failed.';
-const FALLBACK_ID = 'ERR-0000-0000-0000-0000';
+const FIRST_ID = 'ERR-1111-1111-1111-0001';
+const SECOND_ID = 'ERR-1111-1111-1111-0002';
+/** A real reporter over recording ports handing out deterministic incident IDs. */
+const recording = () => createRecordingReporter({ ids: [FIRST_ID, SECOND_ID], iso: '2026-01-01T00:00:00.000Z' });
 const ID = 'ERR-0123-4567-89AB-CDEF';
 
 test('an error event records the original once, suppresses the native raw log and forwards its reference', () => {
@@ -46,28 +51,34 @@ test('an error event records the original once, suppresses the native raw log an
 });
 
 test('an error event without an Error object keeps the browser message out of the exported record', () => {
-  const { target, sent } = install();
+  const { reporter, reports } = recording();
+  const { target, sent } = install({ reporter });
   dispatchError({ target, error: undefined, message: 'private browser message' });
-  expect(sent).toEqual([{ message: `${ERROR_COPY} (error ${FALLBACK_ID})`, stack: '' }]);
+  expect(sent).toEqual([{ message: `${ERROR_COPY} (error ${FIRST_ID})`, stack: '' }]);
+  expect(reports).toHaveLength(1);
 });
 
 test('string and object rejections both use fixed recovery copy', () => {
-  const { target, sent } = install();
+  const { reporter, reports } = recording();
+  const { target, sent } = install({ reporter });
   dispatchRejection({ target, reason: 'private rejection' });
   dispatchRejection({ target, reason: { code: 7 } });
   expect(sent).toEqual([
-    { message: `${REJECTION_COPY} (error ${FALLBACK_ID})`, stack: '' },
-    { message: `${REJECTION_COPY} (error ${FALLBACK_ID})`, stack: '' },
+    { message: `${REJECTION_COPY} (error ${FIRST_ID})`, stack: '' },
+    { message: `${REJECTION_COPY} (error ${SECOND_ID})`, stack: '' },
   ]);
+  expect(reports).toHaveLength(2);
 });
 
 test('keeps the host rejection fallback and leaves the reference copyable', () => {
   const target = new EventTarget();
   const sent: GlobalErrorReport[] = [];
+  const { reporter, reports } = recording();
   installGlobalErrorReporting({ target, report: (report) => { sent.push(report); } },
-    { maxMessageLength: 3, maxStackLength: 2, rejectionFallback: 'Please reopen the panel.' });
+    { maxMessageLength: 3, maxStackLength: 2, rejectionFallback: 'Please reopen the panel.', reporter });
   dispatchRejection({ target, reason: 42 });
-  expect(sent).toEqual([{ message: `Please reopen the panel. (error ${FALLBACK_ID})`, stack: '' }]);
+  expect(sent).toEqual([{ message: `Please reopen the panel. (error ${FIRST_ID})`, stack: '' }]);
+  expect(reports).toHaveLength(1);
 });
 
 test('teardown removes both listeners', () => {
@@ -80,10 +91,15 @@ test('teardown removes both listeners', () => {
 });
 
 test('events missing stack or text both report the fixed error copy', () => {
-  const { target, sent } = install();
+  const { reporter, reports } = recording();
+  const { target, sent } = install({ reporter });
   const bare = new Error('bare');
   delete (bare as { stack?: string }).stack;
   target.dispatchEvent(Object.assign(new Event('error'), { error: bare }));
   target.dispatchEvent(new Event('error'));
-  expect(sent).toEqual(Array(2).fill({ message: `${ERROR_COPY} (error ${FALLBACK_ID})`, stack: '' }));
+  expect(sent).toEqual([
+    { message: `${ERROR_COPY} (error ${FIRST_ID})`, stack: '' },
+    { message: `${ERROR_COPY} (error ${SECOND_ID})`, stack: '' },
+  ]);
+  expect(reports).toHaveLength(2);
 });

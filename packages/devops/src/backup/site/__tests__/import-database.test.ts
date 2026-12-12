@@ -6,6 +6,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createImportDatabase, type ImportDatabaseHost, type ImportWorkerChild, type RebuildImportDatabaseOptions } from "../import-database.js";
 
 /** A neutral host: distinct exit codes, a private prefix and a redactor that masks `secret-<token>` shapes. */
@@ -130,8 +131,10 @@ describe("rebuildImportDatabase", () => {
       // The line reader drains on its own ticks; report the exit only afterwards.
       setTimeout(() => { writeOutputs(root); child.emit("close", 0); }, 20);
     }, { stderr: true });
-    await api().rebuildImportDatabase(input, { statfs: plenty, fork });
-    expect(logged).toEqual(["[site-import] The database import helper reported a problem. (error ERR-0000-0000-0000-0000)"]);
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    await api({ reporter }).rebuildImportDatabase(input, { statfs: plenty, fork });
+    expect(logged).toEqual(["[site-import] The database import helper reported a problem. (error ERR-1111-1111-1111-0001)"]);
+    expect(reports).toHaveLength(1);
     expect(logged.join("\n")).not.toContain("failure token");
     expect(logged.join("\n")).not.toContain("secret-abc123");
   });

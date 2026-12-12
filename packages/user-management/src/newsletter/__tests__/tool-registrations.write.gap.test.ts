@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { SendPipelineDeps } from "../send-pipeline.js";
 import { buildNewsletterRegistrations, type NewsletterToolDeps } from "../tool-registrations.js";
@@ -157,7 +158,11 @@ it("an aborted resend is abandoned after the contact lookup and before mailing",
 it("a failing confirmation is logged without contact details and still acknowledged", async () => {
   const { deps } = wired({ subscriptions: [subscriptionRow("s1", { status: "pending" })] });
   deps.buildConfirmationDeps = () => { throw new Error("smtp refused person-s1@example.test"); };
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  deps.reporter = reporter;
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
   expect(await resendPendingSubscriptionConfirmation({ deps, subscriptionId: "s1", signal: new AbortController().signal })).toEqual({ delivered: true, mailDeliveryAvailable: true });
-  expect(log).toHaveBeenCalledWith("[newsletter] Could not process the confirmation request. Check mail configuration. (error ERR-0000-0000-0000-0000)");
+  expect(log).toHaveBeenCalledWith("[newsletter] Could not process the confirmation request. Check mail configuration. (error ERR-1111-1111-1111-0001)");
+  expect(reports).toHaveLength(1);
+  expect(JSON.stringify(log.mock.calls)).not.toContain("person-s1@example.test");
 });
