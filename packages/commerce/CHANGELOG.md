@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Action needed** for hosts that match checkout message text. Use status and code. Typed validation and not-found refusals keep caller-safe text without an incident. Invalid `unitAmount` uses fixed field copy. Review `CommerceUnavailableError` messages before deployment because buyers see them with the code and any available error reference.
+
 # @jini-ai/commerce
 
 ## Unreleased

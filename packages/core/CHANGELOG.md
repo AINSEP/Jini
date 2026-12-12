@@ -1,3 +1,8 @@
+## Unreleased
+
+- **Action needed** for hosts that match message text. Use the structured `code` field. Caller-safe typed 4xx refusals keep their message without recording an incident. Typed 5xx copy can now read `<message> (CODE, error ERR-…)`. Without a valid reference it retains the code and omits the placeholder `ERR-0000-0000-0000-0000`.
+- `@jini-ai/core/errors/reporter` exports `recordFailureOutcome` to record once and return both copy and reference, and `formatTypedIncidentCopy` to format an approved message and code with an optional reference.
+
 ## 0.7.17
 
 - Adds optional `cliVersion` to `RuntimeBuildOptions` and `AgentLaunchResolution`: the first line of the last successful version probe for that host and executable.

@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Action needed** for hosts that match routine error text. Use the structured code and key `createRoutine*Route` copy overrides by `details.reason`. Only matching reasons select an override. Caller-safe typed refusals retain their message without an incident. Storage failures use fixed copy with an available error reference.
+
 ## 0.7.17
 
 - Passes the detected Codex CLI version into run argument building, so the version-matched skill overrides apply on create and resume.

@@ -1,5 +1,8 @@
 ## Unreleased
 
+- **Action needed** for hosts that match message text. Use status and code. Caller-safe typed 4xx refusals retain their text without an incident. Audit `isSelfDeleteError`, `isUserInTrashError` and `isUserDeleteUnsupportedError` for messages containing paths, SQL, hostnames or secrets.
+- Allow `(CODE, error ERR-…)` on typed server failures and update monitoring for one incident on sender-not-configured 503s. Pass the HTTP status to `PeopleApiError` so admin login shows generic copy and the available error reference for 5xx responses.
+
 - Document the Kysely install required by the opt-in SQL adapters.
 - Keep `@jini-ai/ui-kit` an opt-in peer for `/admin/react`, so backend installs do not pull in React.
 

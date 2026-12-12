@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Action needed** for hosts that match page-action text. Update snapshots and support instructions. `pageActionFault` no longer appends “Share the error reference with support.” It omits the all-zero placeholder when no reference is available.
+
 ## 0.7.16
 
 - Shared approval card with target preconditions and retry; approval-card claim consumption extracted.

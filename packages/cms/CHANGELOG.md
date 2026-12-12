@@ -1,5 +1,9 @@
 ## Unreleased
 
+- **Action needed** for hosts that match message text. Match status and code where available. Caller-safe typed 4xx refusals keep their own text without an incident. Provider inspection, unfamiliar uploads, revert denials and anonymous post misses use fixed copy.
+- Audit injected messages for paths, SQL, secrets and hostnames. Check `isConsentConflict`, `isThemeStylingRequired`, `isSecretStoreUnconfiguredError` and classifiers for themes, filesystem roots, settings, redirects, members, publishing, imports, migration, credentials, plugins, external MCP, webhooks and content.
+- The sender-not-configured 503 records one incident. Update monitoring, keep `senderNotConfiguredMessage` caller-safe and allow `(CODE, error ERR-…)` in typed failures. Inject `MemberSignInUnavailableError` as `signInUnavailableError` to retain its setup text. Supply `toolInputError` for a host-specific project key input class.
+
 - Document the Kysely install required by the opt-in SQL adapters.
 - CMS installs `dompurify` and `@cfworker/json-schema`. Server-side media operations that need a DOM use the opt-in `jsdom` peer.
 
