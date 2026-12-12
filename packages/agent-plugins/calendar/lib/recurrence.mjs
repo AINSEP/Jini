@@ -183,8 +183,10 @@ function series(event) {
     const change = changes.get(key);
     if (change?.kind === 'cancelled') return;
     const { kind, originalStart, ...overrides } = change ?? {};
+    const fields = { ...event, ...overrides };
+    if (change?.allDay ?? event.allDay) delete fields.timeZone;
     return {
-      ...event, ...overrides, originalStart: format(key),
+      ...fields, originalStart: format(key),
       start: change?.start ?? format(key),
       end: change?.end ?? format(key + duration),
       allDay: change?.allDay ?? event.allDay,

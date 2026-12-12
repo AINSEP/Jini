@@ -85,6 +85,6 @@ function finishSpan({ input, previous, zone, start, allDay }) {
   const end = resolveEnd(input, previous, zone, start);
   check((end.length === 10) === allDay && Date.parse(start) < Date.parse(end), 'INVALID_SPAN');
   const result = { start, end, allDay };
-  if (zone) result.timeZone = zone;
+  if (!allDay && zone) result.timeZone = zone;
   return result;
 }

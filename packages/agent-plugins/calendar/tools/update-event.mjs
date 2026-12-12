@@ -7,6 +7,7 @@ export default calendarTool(
     target(input, ['eventId', 'etag', 'occurrenceStart', 'scope', ...fields], true);
     const { eventId: id, etag, scope, occurrenceStart, ...event } = input;
     check(Object.keys(event).length);
+    if (event.start?.length === 10 || event.allDay === true) delete event.timeZone;
     if (!event.timeZone && [event.start, event.end].some((v) => v && timeKind(v) === 'wall')) {
       const current = await store.get({ id, signal });
       event.timeZone = current?.timeZone ?? zone;

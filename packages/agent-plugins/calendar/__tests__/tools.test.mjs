@@ -211,3 +211,15 @@ test('search includes a later occurrence with an edited title even at limit one'
   const result = await call('list_events', { query: 'Lunch', limit: 1 });
   assert.deepEqual(result.events.map(row => row.title), ['Lunch']);
 });
+
+test('all-day tool writes omit the workspace zone even when a timed event changes form', async () => {
+  const context = workspace();
+  const call = bind(context);
+  const day = { title: 'Holiday', start: '2026-03-08', end: '2026-03-09', allDay: true };
+  const captured = bind({ store: { create: ({ event }) => event }, timeZone: zone });
+  assert.deepEqual((await captured('create_event', { ...day, timeZone: zone })).event, day);
+  const { event } = await call('create_event', { title: 'Timed', start: '2026-03-08T10:00' });
+  const changed = await call('update_event', { eventId: event.id, etag: event.etag, ...day });
+  assert.equal(Object.hasOwn(changed.event, 'timeZone'), false);
+  assert.equal(Object.hasOwn(await context.store.get({ id: event.id }), 'timeZone'), false);
+});
