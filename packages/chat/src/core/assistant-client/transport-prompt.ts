@@ -1,4 +1,5 @@
 import { buildTranscript, latestUserPromptFromHistory } from "../transcript.js";
+import { transcriptOmissionMarker } from "../transcript-omission.js";
 import type { ChatMessage } from "../messages.js";
 import type { StartRunInput } from "../transport.js";
 
@@ -140,10 +141,10 @@ export function undeliveredUserPrompt({ history }: { history: readonly ChatMessa
     if (message.role === "assistant" && isAnsweredAssistantTurn(message)) lastAnsweredIndex = position;
   });
 
-  const pending = history
+  const unanswered = history
     .slice(lastAnsweredIndex + 1)
-    .filter((message) => message.role === "user")
-    .slice(-MAX_TRANSCRIPT_TURNS);
+    .filter((message) => message.role === "user");
+  const pending = unanswered.slice(-MAX_TRANSCRIPT_TURNS);
 
   if (pending.length === 0) return latestUserPromptFromHistory({ history: history as ChatMessage[] });
   const newest = pending[pending.length - 1] as ChatMessage;
@@ -154,8 +155,10 @@ export function undeliveredUserPrompt({ history }: { history: readonly ChatMessa
     || message.content.trim() !== newestText
     || JSON.stringify((message.attachments ?? []).map((attachment) => attachment.path)) !== newestAttachmentRefs)
     .map((message) => message.content);
-  if (distinct.length === 1) return distinct[0] as string;
-  return `${UNDELIVERED_TURNS_NOTE}\n\n${distinct.join("\n\n")}`;
+  // Only the cap hides context. Collapsed retries still have a copy in the prompt.
+  const marker = transcriptOmissionMarker({ count: unanswered.length - pending.length });
+  const note = distinct.length > 1 ? UNDELIVERED_TURNS_NOTE : null;
+  return [note, marker, ...distinct].filter(part => part !== null).join("\n\n");
 }
 
 /** Send a resumed agent only its unseen conversation tail, retaining other agents' outcomes.

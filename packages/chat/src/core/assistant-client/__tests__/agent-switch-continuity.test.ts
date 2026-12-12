@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { resolveLocalCliPrompt } from '../transport-prompt.js';
 import { createAssistantTransportClient, type AssistantTransportPorts } from '../transport.js';
 import type { ChatMessage } from '../../messages.js';
 import { notices } from '../../run-events/__tests__/fixture.js';
@@ -84,6 +85,21 @@ it('carries a bounded complete cold-start prompt even when a resumed agent only 
   expect(coldStartContext).not.toContain('turn-0-end');
   expect(coldStartContext!.split('latest request')).toHaveLength(2);
   expect((coldStartContext!.match(/^## (user|assistant)$/gm) ?? []).length).toBeLessThanOrEqual(40);
+});
+
+it('announces five omitted unanswered messages and delivers turns 6 through 45 in order on resume', () => {
+  const pending: ChatMessage[] = Array.from({ length: 45 }, (_, index) => ({
+    id: String(index), role: 'user', content: `pending turn ${index + 1}`,
+  }));
+  const prompt = resolveLocalCliPrompt({
+    input: { history: pending, agentId: 'claude', signal: new AbortController().signal },
+    resumeCapableAgentIds: new Set(['claude']),
+  });
+  const [note, marker, ...turns] = prompt.split('\n\n');
+  expect(note).toContain('Some of the messages below never reached you');
+  expect(marker).toBe('[5 earlier messages omitted from this transcript to bound its size. Full history remains in the chat.]');
+  expect(turns).toEqual(pending.slice(5).map(message => message.content));
+  expect(prompt.endsWith('pending turn 45')).toBe(true);
 });
 
 it('keeps short cold-start history across agent switches without an omission marker', async () => {
