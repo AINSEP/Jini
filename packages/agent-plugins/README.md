@@ -378,3 +378,21 @@ From the workspace root, run `ADS_TOOLKIT_ROOT=/path/to/toolkit scripts/sync-age
 The script reads the toolkit ref and manifest overlays in `scripts/agent-plugins/`.
 Use `--cache DIR` for existing pinned clones and `--check` to detect payload drift.
 Host-owned notices, documentation and package tests are preserved.
+
+### Reviewing a toolkit refresh
+
+The previous single-plugin extractor documented two safeguards that explain
+why the revision is pinned and why reviewers should check for lost guidance.
+
+```text
+Refresh the curated, portable engineering references from an exact upstream commit.
+Reads Git objects only; never executes upstream code or contacts the network.
+All sections and budgets are validated before writing. Cost: O(selected source bytes).
+
+Read a named upstream section, refusing heading drift instead of silently dropping guidance.
+```
+
+The toolkit now owns extraction and can fetch pinned sources. When changing
+the toolkit revision or overlays, review each plugin’s `sources.json` and
+the generated skill text together. Check renamed sections for missing guidance
+and verify the packaged files with `pnpm test:agent-plugins:content`.

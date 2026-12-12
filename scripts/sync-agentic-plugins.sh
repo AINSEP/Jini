@@ -13,6 +13,8 @@ if [[ ! -f "$updater" ]]; then
   exit 1
 fi
 
+# Keep the toolkit revision explicit so reviewers can reproduce the refresh.
+# See the agent-plugins README for the original extraction safeguards.
 ref="$(cat "$root/scripts/agent-plugins/toolkit-ref")"
 exec python3 "$updater" "$@" \
   --ads-ref "$ref" \
