@@ -28,6 +28,7 @@ export {
   GENERATED_MARKER_RE,
   type SecretRedactionOptions,
   LABELED_SECRET_RE,
+  SECRET_ENV_NAME_RE,
   OPAQUE_TOKEN_RE,
   NON_SECRET_TOKEN_RE,
 } from './redaction-patterns.js';
