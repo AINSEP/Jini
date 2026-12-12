@@ -159,3 +159,15 @@ test('inert fragment grammar rejects active markup, escapes, excess bytes and na
     message: 'Plugin page refused',
   });
 });
+
+test('list groups events by local day in the selected civil month', () => {
+  const { days, range } = visibleRange({ date: today, timeZone, view: 'list' });
+  assert.equal(days[0], '2026-03-01');
+  assert.equal(days.length, 31);
+  assert.equal(range.end, '2026-04-01T07:00:00.000Z');
+  const events = ['A', 'B'].map(title => ({ id: title, title, allDay: true, start: today, end: '2026-03-09' }));
+  const root = JSDOM.fragment(renderCalendarFragment({ today, timeZone, view: 'list', events }));
+  assert.equal(root.querySelector('select').value, 'list');
+  assert.equal(root.querySelectorAll('ul.jini-calendar__list > li').length, 1);
+  assert.equal(root.querySelectorAll('li[data-day="2026-03-08"] .jini-calendar__event').length, 2);
+});

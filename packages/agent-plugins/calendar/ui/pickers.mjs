@@ -27,12 +27,13 @@ function dayStart(date, wall) {
 }
 
 export function visibleRange({ date, view, timeZone }) {
-  const anchor = view === 'month' ? date.slice(0, 8) + '01' : date;
-  const daysBefore = view === 'day' ? 0 : (new Date(anchor).getUTCDay() + 6) % 7;
+  const anchor = view === 'month' || view === 'list' ? date.slice(0, 8) + '01' : date;
+  const daysBefore = view === 'day' || view === 'list' ? 0 : (new Date(anchor).getUTCDay() + 6) % 7;
   const first = shiftDate({ date: anchor, days: -daysBefore });
   const nextMonth = shiftDate({ date: anchor, months: 1 });
   const weeks = Math.ceil((Date.parse(nextMonth) - Date.parse(first)) / 604_800_000);
-  const count = view === 'day' ? 1 : view === 'week' ? 7 : weeks * 7;
+  const count = view === 'list' ? (Date.parse(nextMonth) - Date.parse(first)) / 86400000
+    : view === 'day' ? 1 : view === 'week' ? 7 : weeks * 7;
   const days = Array.from({ length: count }, (_, days) => shiftDate({ date: first, days }));
   const wall = wallClock({ timeZone });
   const start = dayStart(first, wall);

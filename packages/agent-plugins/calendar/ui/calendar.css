@@ -108,3 +108,4 @@
   .jini-calendar__day[data-outside="true"]:not(:has(.jini-calendar__entry)) { display: none; }
   .jini-calendar__toolbar h2 { order: -1; flex-basis: 100%; margin: 0; }
 }
+:where(.jini-calendar__list) { flex: 1; list-style: none; padding: 0; }

@@ -76,7 +76,7 @@ export function renderCalendarFragment({
   const current = entries.find((event) =>
     event.id === selected && (!originalStart || originalStart === event.originalStart));
   const caption = new Intl.DateTimeFormat(locale, {
-    month: 'long', year: 'numeric', timeZone: 'UTC', day: view === 'month' ? undefined : 'numeric',
+    month: 'long', year: 'numeric', timeZone: 'UTC', day: view === 'month' || view === 'list' ? undefined : 'numeric',
   });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
   const heading = view === 'week'
@@ -85,6 +85,9 @@ export function renderCalendarFragment({
     const content = entries.map((event, index) =>
       event.start.slice(0, 10) <= day && event.last >= day ? entry(event, index, current === event) : '',
     ).join('');
+    if (view === 'list') {
+      return content ? `<li data-day="${escape(day)}"><h3>${escape(day)}</h3>${content}</li>` : '';
+    }
     return `<div class="jini-calendar__day" data-day="${escape(day)}" data-today="${today === day}"
       data-outside="${view === 'month' && day.slice(0, 7) !== date.slice(0, 7)}">
       <button type="button" data-action="new" ${pending ? 'disabled' : ''} data-date="${escape(day)}" aria-label="Add event on ${escape(day)}">
@@ -98,13 +101,14 @@ export function renderCalendarFragment({
       <button type="button" data-action="today">Today</button>
       <h2>${escape(heading)}</h2>
       <select aria-label="View" data-view="${escape(view)}">
-        ${['day', 'week', 'month'].map((key) => `<option value="${key}" ${view === key ? 'selected' : ''}>${key}</option>`).join('')}
+        ${['day', 'week', 'month', 'list'].map((key) => `<option value="${key}" ${view === key ? 'selected' : ''}>${key}</option>`).join('')}
       </select>
       <button type="button" data-action="new" ${pending ? 'disabled' : ''} class="jini-calendar__primary">+ New event</button>
     </div>
     <div class="jini-calendar__legend">Workspace calendar · ${escape(timeZone)}</div>
     <div role="status">${statusText(pending, events.length)}</div>
     <div class="jini-calendar__layout">
-      <div class="jini-calendar__grid" data-view="${escape(view)}">${cells}</div>${panel}
+      ${view === 'list' ? `<ul class="jini-calendar__list">${cells}</ul>`
+        : `<div class="jini-calendar__grid" data-view="${escape(view)}">${cells}</div>`}${panel}
     </div>`;
 }

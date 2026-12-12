@@ -20,7 +20,7 @@ function navigate({ state, refresh }, date) {
 }
 
 function changePeriod({ view, date }, step) {
-  const delta = view === 'month' ? { months: step } : { days: view === 'week' ? step * 7 : step };
+  const delta = view === 'month' || view === 'list' ? { months: step } : { days: view === 'week' ? step * 7 : step };
   return shiftDate({ date, ...delta });
 }
 

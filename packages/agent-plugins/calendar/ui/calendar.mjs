@@ -8,7 +8,7 @@ export function mountCalendar({ root, invoke }, {
   timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, locale,
 } = {}) {
   const today = root.dataset.today || wallClock({ timeZone })(Date.now()).slice(0, 10);
-  const view = ['day', 'week', 'month'].includes(root.dataset.view) ? root.dataset.view : 'month';
+  const view = ['day', 'week', 'month', 'list'].includes(root.dataset.view) ? root.dataset.view : 'month';
   const state = { timeZone, locale, today, date: today, selected: root.dataset.selected, view, events: [] };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   function render() {
