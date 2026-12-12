@@ -116,7 +116,9 @@ export interface AuthApiPort {
 }
 export class PeopleApiError extends Error {
     readonly code: string;
-    constructor(required: { code: string; message: string }, optional: ErrorOptions = {}) {
-        super(required.message, optional); this.name = 'PeopleApiError'; this.code = required.code;
+    /** HTTP adapters supply the status so server faults receive an incident reference. */
+    readonly status: number | undefined;
+    constructor(required: { code: string; message: string; status?: number }, optional: ErrorOptions = {}) {
+        super(required.message, optional); this.name = 'PeopleApiError'; this.code = required.code; this.status = required.status;
     }
 }

@@ -5,7 +5,7 @@ import { PeopleApiError } from '../ports.js';
 
 afterEach(() => { vi.restoreAllMocks(); });
 describe('sheet B login rejection', () => {
-  it.each([new Error('SENTINEL_PRIVATE_LOGIN'), 'SENTINEL_PRIVATE_LOGIN'])('keeps private login failures out of the form', async failure => {
+  it.each([new PeopleApiError({ code: 'INTERNAL_ERROR', status: 503, message: 'SENTINEL_PRIVATE_LOGIN' }), new Error('SENTINEL_PRIVATE_LOGIN'), 'SENTINEL_PRIVATE_LOGIN'])('keeps private login failures out of the form', async failure => {
     const onLogin = vi.fn();
     const record = vi.fn(() => ({ errorId: 'ERR-0123-4567-89AB-CDEF' }));
     const controller = createAuthController({ api: { login: () => Promise.reject(failure) }, onLogin }, { reporter: { record } });
@@ -25,6 +25,7 @@ describe('sheet B login rejection', () => {
   });
   it.each([
     [new PeopleApiError({ message: 'Approved login copy', code: 'UNAUTHENTICATED' }), 'Approved login copy'],
+    [new PeopleApiError({ message: 'Retry later', status: 429, code: 'RATE_LIMIT_EXCEEDED' }), 'Retry later'],
     [new PeopleApiError({ message: 'Mail delivery is disabled. (MEMBER_SIGN_IN_UNAVAILABLE, error ERR-0123-4567-89AB-CDEF)', code: 'MEMBER_SIGN_IN_UNAVAILABLE' }), 'Mail delivery is disabled. (MEMBER_SIGN_IN_UNAVAILABLE, error ERR-0123-4567-89AB-CDEF)'],
   ] as const)('preserves approved login copy from PeopleApiError', async (failure, message) => {
     const record = vi.fn(() => ({ errorId: 'ERR-0123-4567-89AB-CDEF' }));

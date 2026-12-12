@@ -30,7 +30,7 @@ export function createAuthController({ api, onLogin }: { api: AuthApiPort; onLog
 export type AuthController = ReturnType<typeof createAuthController>;
 
 function signInFailure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined } = {}): string {
-  if (error instanceof PeopleApiError) return error.message || 'login failed';
+  if (error instanceof PeopleApiError && (error.status === undefined || error.status < 500)) return error.message || 'login failed';
   const badCredentials = error instanceof AdminApiError && error.status === 401;
   const message = badCredentials ? 'The username or password is incorrect. Check your credentials and try again.'
     : 'Could not sign in. Check your connection and try again.';
