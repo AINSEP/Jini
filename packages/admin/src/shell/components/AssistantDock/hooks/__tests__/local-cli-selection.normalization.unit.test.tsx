@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { render, screen } from "../../../../../__tests__/fetch-query-support.js";
+import { AgentRuntimePicker, resolveChatPaneSelection } from "@jini-ai/chat/react";
 import { act, renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
@@ -73,4 +75,34 @@ it("sends the shown normalization while the saved axes are unchanged, and the sa
   expect(result.current.readLocalCliSelectionForSend?.(configFor("agent"))).toEqual({ agentId: "agent", model: "default" });
   expect(result.current.readLocalCliSelectionForSend?.(configFor("other"))).toEqual({ agentId: "other" });
   expect(persistWrite).not.toHaveBeenCalled();
+});
+
+it.each(["on mount", "after mount"])("shows the saved agent model %s without a probe", timing => {
+  const agents = [{ id: "agent", name: "Agent", available: true,
+    models: [{ id: "first", label: "First" }, { id: "saved", label: "Saved model" }] }];
+  const config: ExecutionConfig = {
+    mode: "local-cli", byok: { protocol: "openai", providerId: null, apiKey: "", baseUrl: "", model: "" },
+    localCli: { agentId: "agent", modelByAgentId: { agent: "saved" } },
+  };
+  const onRescan = vi.fn();
+  const ports: Omit<Parameters<typeof useLocalCliSelection>[0], "executionConfig" | "configLoaded"> = {
+    initialSelection: { agentId: "agent" }, readAgentsSnapshot: () => agents, resolveChatPaneSelection,
+    readSavedSelection: ({ config }) => ({ agentId: config.localCli.agentId ?? "agent" }),
+    setExecutionConfig: vi.fn(), withSelection: ({ previous }) => previous,
+    applyChange: vi.fn(() => null), persistWrite: vi.fn(async () => true),
+  };
+  function Picker({ loaded }: { loaded: boolean }) {
+    const picker = useLocalCliSelection({ ...ports, configLoaded: loaded,
+      executionConfig: loaded ? config : { ...config, localCli: { agentId: "agent" } } });
+    return <AgentRuntimePicker agents={agents} value={picker.localCliSelection}
+      onChange={picker.handleLocalCliSelectionChange} onRescan={onRescan} />;
+  }
+  const view = render(<Picker loaded={timing === "on mount"} />);
+  if (timing === "after mount") {
+    expect(screen.queryByRole("button", { name: "Model: Saved model" })).toBeNull();
+    view.rerender(<Picker loaded />);
+  }
+  expect(screen.getByRole("button", { name: "Model: Saved model" }).textContent).toBe("Saved model");
+  expect(onRescan).not.toHaveBeenCalled();
+  expect(ports.persistWrite).not.toHaveBeenCalled();
 });

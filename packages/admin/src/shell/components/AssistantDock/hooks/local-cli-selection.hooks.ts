@@ -111,7 +111,16 @@ export function useLocalCliSelection(
   },
   _optional: Record<string, never> = {},
 ): UseLocalCliSelection {
-  const [localCliSelection, setLocalCliSelection] = useState<ChatPaneAgentSelection>(initialSelection);
+  // The host may resolve only the agent before discovery. The ledger already knows its
+  // model, so include it in both the displayed selection and the normalization key.
+  const savedSelection = useCallback((config: ExecutionConfig) => {
+    const saved = readSavedSelection({ config });
+    const model = config.localCli.modelByAgentId?.[saved.agentId];
+    return model && !saved.model ? { ...saved, model } : saved;
+  }, [readSavedSelection]);
+  const [localCliSelection, setLocalCliSelection] = useState<ChatPaneAgentSelection>(
+    () => configLoaded ? savedSelection(executionConfig) : initialSelection,
+  );
   /** Read-fresh mirror of `localCliSelection` for {@link isSelectionNormalizationEcho} in the
    *  change handler below, which must compare against the value `ChatPane` was actually given. */
   const localCliSelectionRef = useRef(localCliSelection);
@@ -133,20 +142,20 @@ export function useLocalCliSelection(
 
   const readLocalCliSelectionForSend = useCallback((config: ExecutionConfig) => {
     if (touchedRef.current) return localCliSelectionRef.current;
-    const saved = readSavedSelection({ config });
+    const saved = savedSelection(config);
     // Keep ChatPane's default-model normalization when the saved axes haven't changed. It is
     // display/runtime state, not a ledger edit (see isSelectionNormalizationEcho below).
     const normalized = normalizationRef.current;
     return normalized && JSON.stringify(saved) === normalized.key ? normalized.selection : saved;
-  }, [readSavedSelection]);
+  }, [savedSelection]);
 
   useEffect(() => {
     if (!configLoaded || touchedRef.current) return;
     const selection = readLocalCliSelectionForSend(executionConfig);
-    syncedSelection.current = JSON.stringify(readSavedSelection({ config: executionConfig }));
+    syncedSelection.current = JSON.stringify(savedSelection(executionConfig));
     localCliSelectionRef.current = selection;
     setLocalCliSelection(selection);
-  }, [configLoaded, executionConfig.localCli, readLocalCliSelectionForSend]);
+  }, [configLoaded, executionConfig.localCli, readLocalCliSelectionForSend, savedSelection]);
 
   /**
    * `ChatPane`'s `onSelectionChange` — fires for an operator pick AND for `ChatPane`'s own
