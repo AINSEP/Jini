@@ -1,3 +1,4 @@
+import { callerSafeErrorMessage } from '@jini-ai/core/model-facing-tool-errors';
 import { recordFailureCopy, recordFailureOutcome, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, routeReply, type RouteReply, type RateLimitResult } from '@jini-ai/core/contracts/server';
 import { CommerceCheckoutValidationError, CommerceOrderNotFoundError, CommercePriceNotFoundError, CommerceProductNotFoundError } from '../catalog/errors.js';
@@ -83,7 +84,10 @@ function emptyObject({ value }: { value: unknown }, _optional = {}): boolean {
 /** Known domain refusals are actionable; infrastructure failures never expose exception text. O(1). */
 function failure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteReply {
   if (error instanceof CommerceOrderNotFoundError || error instanceof CommercePriceNotFoundError || error instanceof CommerceProductNotFoundError) return routeReply({ status: 404, body: { error: 'This order or catalog item is unavailable for your account.', code: 'COMMERCE_NOT_FOUND' } });
-  if (error instanceof CommerceCheckoutValidationError) return routeReply({ status: 400, body: { error: error.message, code: 'CHECKOUT_INVALID' } });
+  if (error instanceof CommerceCheckoutValidationError) {
+    const message = callerSafeErrorMessage({ err: error, rules: [{ error: CommerceCheckoutValidationError }], fallback: 'Check the checkout details.' });
+    return routeReply({ status: 400, body: { error: message, code: 'CHECKOUT_INVALID' } });
+  }
   if (error instanceof CommerceUnavailableError) {
     const { copy } = recordFailureOutcome({ error, message: error.message, code: error.code, step: "Check checkout", operation: "commerce.checkout" }, { reporter });
     return unavailable({}, { reason: copy });
