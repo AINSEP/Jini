@@ -1,7 +1,7 @@
-import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 
 import { deleteWorkspace, WorkspaceLastRemainingError, WorkspaceNotFoundError } from '../../../workspace/index.js';
-import { authorizeWorkspaceManage, workspaceRefusal, WORKSPACES_PATH, type WorkspaceAdminRouteDeps, type WorkspaceRoutePrincipal } from './deps.js';
+import { authorizeWorkspaceManage, workspaceClientFacingRefusal, workspaceRefusal, WORKSPACES_PATH, type WorkspaceAdminRouteDeps, type WorkspaceRoutePrincipal } from './deps.js';
 
 /** The target named by the request path. */
 export interface WorkspaceDeleteInput { workspaceId: string }
@@ -19,8 +19,8 @@ export interface WorkspaceDeleteInput { workspaceId: string }
  * @complexity O(1).
  */
 export function deleteWorkspaceFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof WorkspaceLastRemainingError) return workspaceRefusal({ status: 409, error: error.message, code: 'LAST_WORKSPACE' });
-  if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: error.message, code: 'RESOURCE_NOT_FOUND' });
+  if (error instanceof WorkspaceLastRemainingError) return workspaceClientFacingRefusal({ status: 409, refusal: new ClientFacingError({ apiError: { code: 'LAST_WORKSPACE', message: error.message } }) });
+  if (error instanceof WorkspaceNotFoundError) return workspaceClientFacingRefusal({ status: 404, refusal: new ClientFacingError({ apiError: { code: 'RESOURCE_NOT_FOUND', message: error.message } }) });
   return error;
 }
 

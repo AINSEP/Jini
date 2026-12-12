@@ -1,5 +1,6 @@
 import { ToolInputError } from "@jini-ai/core";
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import type { AdminMailTestSendDto, AdminMailTestSendOutcomeDto } from "@jini-ai/core/contracts/site/cms-mail";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -56,7 +57,7 @@ async function refuseBadInput<T>({ run }: { run: () => T | Promise<T> }, _option
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "INVALID_INPUT" });
+    if (error instanceof ToolInputError) rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: "INVALID_INPUT", message: error.message } }) });
     throw error;
   }
 }

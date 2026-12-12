@@ -1,5 +1,5 @@
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
-import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 
 import { authorizeThemes, type ThemeRoutePrincipal } from "./shared.js";
 
@@ -100,7 +100,7 @@ export const themeDuplicateRoute = defineJsonRoute<ThemeDuplicateInput, ThemeDup
     } catch (err) {
       const code = deps.duplicateThemeErrorCode({ err });
       if (code === undefined) throw err;
-      return rejectRoute({ status: THEME_DUPLICATE_ERROR_STATUS[code], error: err instanceof Error ? err.message : String(err), code });
+      return rejectClientFacing({ status: THEME_DUPLICATE_ERROR_STATUS[code], refusal: new ClientFacingError({ apiError: { code: code, message: err instanceof Error ? err.message : String(err) } }) });
     }
   },
 }, { successStatus: 201 });

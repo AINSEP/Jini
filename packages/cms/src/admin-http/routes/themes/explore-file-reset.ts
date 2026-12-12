@@ -1,4 +1,5 @@
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { ThemeFileWriteDeps } from "./explore-file-put.js";
@@ -43,7 +44,7 @@ function resetGeneratedTree({ deps, theme }: ResetArgs, _optional: Record<string
     deps.reloadTheme({ themeId: theme.manifest.id });
     return { scope: "release", restoredFiles };
   } catch (err) {
-    if (deps.isThemePathError({ err })) rejectRoute({ status: 409, error: err instanceof Error ? err.message : String(err), code: "NO_ORIGINAL" });
+    if (deps.isThemePathError({ err })) rejectClientFacing({ status: 409, refusal: new ClientFacingError({ apiError: { code: "NO_ORIGINAL", message: err instanceof Error ? err.message : String(err) } }) });
     throw err;
   }
 }

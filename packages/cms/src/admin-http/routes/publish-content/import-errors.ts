@@ -1,8 +1,10 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
 import { TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 
 import { RestorePointUnavailableError } from "../../../publish/content/execute-import.js";
 import { PublishContentBundleNotFoundError } from "../../../publish/content/gated-hooks.js";
+import { clientFacingRefusalBody } from "../../../core/client-facing-refusal.js";
 
 /** The status and JSON body an import route sends for a thrown error. */
 export interface ImportErrorResponse {
@@ -22,8 +24,10 @@ export interface ImportErrorHost {
   pluginHookBody: (required: { error: unknown }) => ImportErrorResponse["body"] | undefined;
 }
 
-/** The typed message of a host-confirmed error; an unconfirmed value never renders. */
-const typedMessage = ({ error }: { error: unknown }): string => (error instanceof Error ? error.message : "");
+/** A typed import refusal answered from its carrier, in the `{ error, code }` order these routes send. */
+function typedRefusal({ status, refusal }: { status: number; refusal: ClientFacingError }): ImportErrorResponse {
+  return { status, body: { ...clientFacingRefusalBody({ refusal }, { includeCode: false }), code: refusal.apiError.code } };
+}
 
 /**
  * The typed arms of an import route's error mapping; `undefined` for anything the host would answer as the redacted 500.
@@ -32,12 +36,15 @@ const typedMessage = ({ error }: { error: unknown }): string => (error instanceo
  */
 export function knownImportErrorResponse({ err, host }: { err: unknown; host: ImportErrorHost }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): ImportErrorResponse | undefined {
   const forbidden = host.readForbiddenReason({ error: err });
-  if (forbidden) return { status: 403, body: { error: forbidden.message, code: forbidden.reasonCode } };
-  if (host.isStalePlan({ error: err })) return { status: 409, body: { error: typedMessage({ error: err }), code: "PLAN_STALE" } };
-  if (err instanceof TokenExpiredError) return { status: 409, body: { error: err.message, code: "TOKEN_EXPIRED" } };
-  if (err instanceof TokenAlreadyRedeemedError) return { status: 409, body: { error: err.message, code: "TOKEN_ALREADY_REDEEMED" } };
-  if (err instanceof RestorePointUnavailableError) return { status: 409, body: { error: err.message, code: "RESTORE_POINT_UNAVAILABLE" } };
-  if (err instanceof PublishContentBundleNotFoundError) return { status: 404, body: { error: err.message, code: "BUNDLE_NOT_FOUND" } };
+  if (forbidden) return typedRefusal({ status: 403, refusal: new ClientFacingError({ apiError: { code: forbidden.reasonCode, message: forbidden.message } }) });
+  // The stale arm reads the message only when the host-confirmed error is an `Error`; anything else answers empty text.
+  if (host.isStalePlan({ error: err })) {
+    return typedRefusal({ status: 409, refusal: new ClientFacingError({ apiError: { code: "PLAN_STALE", message: err instanceof Error ? err.message : "" } }) });
+  }
+  if (err instanceof TokenExpiredError) return typedRefusal({ status: 409, refusal: new ClientFacingError({ apiError: { code: "TOKEN_EXPIRED", message: err.message } }) });
+  if (err instanceof TokenAlreadyRedeemedError) return typedRefusal({ status: 409, refusal: new ClientFacingError({ apiError: { code: "TOKEN_ALREADY_REDEEMED", message: err.message } }) });
+  if (err instanceof RestorePointUnavailableError) return typedRefusal({ status: 409, refusal: new ClientFacingError({ apiError: { code: "RESTORE_POINT_UNAVAILABLE", message: err.message } }) });
+  if (err instanceof PublishContentBundleNotFoundError) return typedRefusal({ status: 404, refusal: new ClientFacingError({ apiError: { code: "BUNDLE_NOT_FOUND", message: err.message } }) });
   // Same envelope as the posts routes' plugin-hook failure, so a client tells a plugin's refusal apart from
   // any other internal error — and the same fixed text, never the plugin's own.
   const plugin = host.pluginHookBody({ error: err });
