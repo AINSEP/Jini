@@ -1,12 +1,13 @@
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const release = vi.hoisted(() => ({ check: vi.fn(), registry: vi.fn(), registryView: vi.fn() }));
+const release = vi.hoisted(() => ({ check: vi.fn(), registry: vi.fn(), registryView: vi.fn(), command: vi.fn() }));
 vi.mock('node:child_process', async importOriginal => ({
   ...await importOriginal<typeof import('node:child_process')>(),
   spawnSync: release.registryView,
+  execFileSync: release.command,
 }));
 vi.mock('../check-plugin-packages.js', () => ({ checkPluginReleaseConsistency: release.check }));
 vi.mock('../lib/pack-jini-packages.js', async importOriginal => ({
@@ -26,9 +27,11 @@ beforeEach(() => {
   release.check.mockReset().mockResolvedValue(undefined);
   release.registry.mockReset().mockReturnValue(new Map());
   release.registryView.mockReset();
+  release.command.mockReset();
 });
 afterEach(() => {
   process.argv = argv;
+  vi.unstubAllEnvs();
   if (previousSummary === undefined) delete process.env.GITHUB_STEP_SUMMARY;
   else process.env.GITHUB_STEP_SUMMARY = previousSummary;
   rmSync(scratch, { recursive: true, force: true });
@@ -97,4 +100,41 @@ it('includes the error name, message and stack in the release log', () => {
   expect(output).toBe(error.stack);
   expect(output.split('\n')[0]).toBe('TypeError: Catalog fixture mismatch');
   expect(output).toMatch(/\n\s+at .*publish-pending-summary\.test\.ts/);
+});
+
+it('reports actual stable versions outside a selective plan and distinguishes pending changes', async () => {
+  process.argv.push('--plan', '--only', 'core');
+  release.registry.mockReturnValue(new Map(['core', 'chat'].map(short => {
+    const name = `@jini-ai/${short}`;
+    return [name, { dir: scratch, pkg: { name, version: '0.7.17' } }];
+  })));
+  release.registryView.mockImplementation((_command, args) => ({
+    status: 0, stdout: JSON.stringify(args[1] === '@jini-ai/core@latest'
+      ? { version: '0.7.16', versions: ['0.7.16'] } : '0.7.12'),
+  }));
+  await main();
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain('| `@jini-ai/chat` | 0.7.12 | Unchanged |');
+  expect(notes).toContain('| `@jini-ai/core` | 0.7.16 | Planned for 0.7.17 (latest) |');
+  expect(notes).toContain('one copy of each in the lockfile');
+  expect(notes).not.toContain('Moved to');
+});
+
+it('records only completed uploads as moved and queues those versions for propagation', async () => {
+  const name = '@jini-ai/core';
+  const version = '0.7.17';
+  const uploads = join(scratch, 'published.txt');
+  vi.stubEnv('JINI_PUBLISHED', uploads);
+  release.registry.mockReturnValue(new Map([[name, { dir: scratch, pkg: { name, version } }]]));
+  release.registryView.mockReturnValue({ status: 0, stdout: JSON.stringify({ version: '0.7.16', versions: ['0.7.16'] }) });
+  release.command.mockImplementation((command, args) => {
+    if (command === 'pnpm' && args[0] === 'pack') return writeFileSync(join(args[2], 'core.tgz'), '');
+    if (command === 'tar' && args[0] === '-xzOf') return JSON.stringify({ name, version });
+    if (command === 'tar' && args[0] === '-tzf') return 'package/package.json\n';
+    if (command === 'npm' && args[0] === 'publish') return;
+    throw new Error(`Unexpected command ${command}`);
+  });
+  await main();
+  expect(readFileSync(summary, 'utf8')).toContain('| `@jini-ai/core` | 0.7.16 | Moved to 0.7.17 (latest) |');
+  expect(readFileSync(uploads, 'utf8')).toBe('@jini-ai/core/0.7.17\n');
 });

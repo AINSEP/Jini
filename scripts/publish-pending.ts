@@ -53,14 +53,15 @@ function npmView<T>({ specifier, fields }: { specifier: string; fields: readonly
 }
 
 /** Where `name@version` stands on npm; a 404 on the name means never published, any other failure throws. */
-function npmState({ name, pkg, changesets }: { name: string; pkg: JiniPackageEntry['pkg']; changesets: readonly string[] }): NpmState {
+function npmState({ name, pkg, changesets }: { name: string; pkg: JiniPackageEntry['pkg']; changesets: readonly string[] }): { state: NpmState; latest?: string } {
   // npm's latest tag is not necessarily the most recently published version (for example, next).
   // A newer `next` prerelease does not define the API stable consumers install.
   const published = npmView<PublishedPackage>({ specifier: `${name}@latest`, fields: ['version', 'versions', 'exports'] });
   const versions = published?.versions ?? npmView<string | string[]>({ specifier: `${name}@next`, fields: ['versions'] });
-  if (!versions) return 'never-published';
+  if (!versions) return { state: 'never-published' };
   if (published) assertDocumentedExportRemovals({ name, published: published.exports, candidate: pkg.exports, changesets });
-  return pkg.version !== undefined && [versions].flat().includes(pkg.version) ? 'on-npm' : 'pending';
+  const state = pkg.version !== undefined && [versions].flat().includes(pkg.version) ? 'on-npm' : 'pending';
+  return published ? { state, latest: published.version } : { state };
 }
 
 function readReleaseChangesets({ repoRoot }: { repoRoot: string }): string[] {
@@ -96,10 +97,29 @@ function packAndCheck(name: string, entry: JiniPackageEntry): string {
   return tarball;
 }
 
-function writeSummary(rows: ReadonlyArray<readonly [string, string]>): void {
+interface ReleaseVersion {
+  name: string;
+  previous: string | undefined;
+  target: string;
+}
+
+function writeSummary(rows: ReadonlyArray<readonly [string, string]>, versions: ReleaseVersion[]): void {
   const file = process.env.GITHUB_STEP_SUMMARY;
   if (!file) return;
   const lines = ['## npm publish', '', '| Package | Result |', '| --- | --- |', ...rows.map(([pkg, result]) => `| \`${pkg}\` | ${result} |`)];
+  // Count completed uploads only. A stopped release may have moved just part of its plan.
+  const results = new Map(rows);
+  lines.push('', '### Package versions', '',
+    'Use each `@jini-ai/*` package at its own npm `latest`. Keep one copy of each in the lockfile. There is no single Jini version across packages.',
+    '', '| Package | Previous latest | Change |', '| --- | --- | --- |');
+  for (const { name, previous, target } of versions) {
+    const result = results.get(`${name}@${target}`);
+    const tag = target.includes('-') ? 'next' : 'latest';
+    let change = previous ? 'Unchanged' : 'No stable release';
+    if (result === 'published') change = `Moved to ${target} (${tag})`;
+    if (result === 'planned: pending publication') change = `Planned for ${target} (${tag})`;
+    lines.push(`| \`${name}\` | ${previous ?? '—'} | ${change} |`);
+  }
   appendFileSync(file, `${lines.join('\n')}\n`);
 }
 
@@ -131,16 +151,26 @@ export async function preparePluginRelease(required: {
 
 /** Read one registry state per selected package and retain its plan/skip outcome.
  * @returns Pending package names and rows for the final step summary.
- * @complexity O(p) registry commands and O(p) retained names/rows for p selected packages. */
-function publicationStates({ registry, order, changesets }: {
+ * @complexity O(p) registry commands and O(p) retained names/rows for p selected packages, plus a latest lookup for each excluded public package. */
+function publicationStates({ registry, order, changesets, publicNames }: {
+  publicNames: readonly string[];
   registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[]; changesets: readonly string[];
-}): { rows: Array<[string, string]>; pending: string[] } {
+}): { rows: Array<[string, string]>; pending: string[]; versions: ReleaseVersion[] } {
   const rows: Array<[string, string]> = [];
   const pending: string[] = [];
-  for (const name of order) {
+  const versions: ReleaseVersion[] = [];
+  const selected = new Set(order);
+  for (const name of publicNames) {
     const { pkg } = registry.get(name)!;
     const { version } = pkg;
-    const state = npmState({ name, pkg, changesets });
+    // A filtered-out workspace version can be ahead of npm. Report what consumers still get.
+    if (!selected.has(name)) {
+      const previous = npmView<string>({ specifier: `${name}@latest`, fields: ['version'] });
+      versions.push({ name, previous, target: version! });
+      continue;
+    }
+    const { state, latest } = npmState({ name, pkg, changesets });
+    versions.push({ name, previous: latest, target: version! });
     console.log(`${state.padEnd(15)}  ${name}@${version}`);
     if (state === 'pending') pending.push(name);
     if (state === 'on-npm') rows.push([`${name}@${version}`, 'skipped: already on npm']);
@@ -149,7 +179,7 @@ function publicationStates({ registry, order, changesets }: {
       rows.push([`${name}@${version}`, 'skipped: never published (no trusted publisher possible yet)']);
     }
   }
-  return { rows, pending };
+  return { rows, pending, versions };
 }
 
 /** Execute the selected release or read-only plan and retain its step summary.
@@ -188,7 +218,7 @@ export async function main(): Promise<void> {
     return;
   }
 
-  const { rows, pending } = publicationStates({ registry, order, changesets: readReleaseChangesets({ repoRoot }) });
+  const { rows, pending, versions } = publicationStates({ registry, publicNames, order, changesets: readReleaseChangesets({ repoRoot }) });
   console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
   try {
     if (planOnly) {
@@ -207,7 +237,7 @@ export async function main(): Promise<void> {
     rows.push(['Release', 'stopped before completion; see the step log']);
     throw error;
   } finally {
-    writeSummary(rows);
+    writeSummary(rows, versions);
   }
 }
 
