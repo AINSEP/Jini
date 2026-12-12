@@ -182,6 +182,9 @@ export const NON_SECRET_TOKEN_RE = new RegExp(`^(?:${CORRELATION_ID}|delegated-t
 // An upstream can echo a credential as the rejected field. Stop below the opaque-token
 // threshold and reject even short vendor shapes because error messages can truncate keys.
 // Pair quotes without captures so the label scanner's group numbers stay stable.
+// Keep 1–19 character field names readable in Unknown, Missing, Duplicate and Unrecognized
+// key diagnostics so callers can fix schema errors. A short password echoed there stays
+// readable too, unless it matches an agent-failure secret shape.
 const MAX_SCHEMA_FIELD_LENGTH = MIN_OPAQUE_TOKEN_LENGTH - 1;
 const SCHEMA_FIELD = String.raw`(?!${AGENT_FAILURE_SECRET_SHAPE_RE.source})[\w.-]{1,${MAX_SCHEMA_FIELD_LENGTH}}`;
 const SCHEMA_KEY_DIAGNOSTIC = String.raw`(?<=\b(?:Unrecognized|Unknown|Missing|Duplicate) )key: (?:"${SCHEMA_FIELD}"|'${SCHEMA_FIELD}')`;
