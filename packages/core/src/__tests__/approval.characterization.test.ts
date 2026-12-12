@@ -165,6 +165,11 @@ describe('createBatchApprovalHandler', () => {
   it('stops at the next item when the run aborts mid-batch and reports no prepared value', async () => {
     const controller = new AbortController(); let runs = 0;
     const b = batch({ run: async ({ prepared }) => { runs++; controller.abort(); return prepared; } });
+    expect(await b.handler(context(controller.signal, { items: [{ id: 'a' }, { id: 'b' }] }))).toEqual({
+      batch: true, total: 2, results: ['a'], abandoned: 1,
+    });
+    expect(runs).toBe(1);
+    // Only a call abandoned before any effect can report that nothing ran.
     expect(await b.handler(context(controller.signal, { items: [{ id: 'a' }, { id: 'b' }] }))).toEqual({ performed: false, reason: 'abandoned', prepared: undefined });
     expect(runs).toBe(1);
   });
