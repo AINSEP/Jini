@@ -1,5 +1,9 @@
 /** Provider artifacts outside a site reuse the ordered loader and the provider resource host. */
+import path from 'node:path';
+import { PLUGIN_MANIFEST_FILENAME } from '../plugin-format.js';
+import { artifactLoadError, PackagedProviderPluginError } from './packaged-provider-errors.js';
 import { createPluginContributionRegistry } from '../contributions.js';
+import { InvalidProviderPortError } from '../provider-errors.js';
 import { createPluginProviderHost, type PluginProviderContract } from '../provider-host.js';
 import type { PluginProviderResource, HookPoints } from '@jini-ai/core/contracts/plugin-sdk';
 import { loadPlugin, type LoadPluginRequired } from './loader.js';
@@ -19,17 +23,32 @@ export async function loadProviderPluginArtifact<H extends HookPoints>(required:
 }, optional: {
   factoryOptions?: Readonly<Record<string, unknown>>;
 } = {}): Promise<PluginProviderResource> {
-  if (required.load.record.status !== 'valid') throw new Error('provider artifact discovery failed');
+  const { record, manifest, entryPath, pluginSdkBinding } = required.load;
+  const manifestPath = path.join(path.dirname(path.dirname(entryPath)), PLUGIN_MANIFEST_FILENAME);
+  const location = { pluginId: record.id, manifestPath };
+  if (record.status !== 'valid') throw new PackagedProviderPluginError({
+    ...location, code: 'PROVIDER_PLUGIN_MANIFEST_INVALID',
+    message: `Provider plugin manifest ${manifestPath} is invalid: ${record.errors[0]?.message ?? 'discovery failed'}.`,
+  });
   const contributions = createPluginContributionRegistry({});
   const host = createPluginProviderHost({ contributions, contracts: required.contracts });
   try {
     const loaded = await loadPlugin({ ...required.load, providerContributions: { registry: contributions, isSelected: () => true } });
-    if (!loaded.loaded) throw new Error(`provider artifact load failed: ${loaded.reason}`);
+    if (!loaded.loaded) throw artifactLoadError({
+      ...location, reason: loaded.reason, sdkRange: manifest.sdkRange, hostSdkVersion: pluginSdkBinding.runtimeSdkVersion,
+    });
     const resource = await host.initialize({ contract: required.contract, id: required.id, input: required.input }, optional);
-    if (!resource) throw new Error('provider artifact did not supply the selected provider');
+    if (!resource) throw new PackagedProviderPluginError({
+      ...location, code: 'PROVIDER_PLUGIN_NOT_CONTRIBUTED',
+      message: `Provider plugin ${record.id} does not contribute ${required.contract}/${required.id}.`,
+    });
     return { port: resource.port, dispose: () => host.dispose({}) };
   } catch (error) {
     await host.dispose({});
+    // Domain factories own their errors, including configuration codes and recovery details.
+    if (error instanceof InvalidProviderPortError) throw new PackagedProviderPluginError({
+      ...location, code: 'PROVIDER_PLUGIN_PORT_INVALID', message: error.message,
+    }, { cause: error });
     throw error;
   }
 }
