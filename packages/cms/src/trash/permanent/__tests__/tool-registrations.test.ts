@@ -1,7 +1,8 @@
+import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import { expect, it, vi } from "vitest";
 import { createBatchApprovalHandler, type ToolExecutionContext } from "@jini-ai/core";
 import { createPermanentDeleteAgentToolCatalog, createPermanentDeleteSpecs } from "../agent-tools.js";
-import { buildPermanentDeleteRegistrations, bindPermanentDeleteTools, contributePermanentDeleteTools, type PermanentDeleteToolDeps } from "../tool-registrations.js";
+import { combinePermanentDeleteDescriptions, buildPermanentDeleteRegistrations, bindPermanentDeleteTools, contributePermanentDeleteTools, type PermanentDeleteToolDeps } from "../tool-registrations.js";
 
 const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: {}, signal: new AbortController().signal };
 
@@ -107,16 +108,18 @@ function purgeHandler({ authorize, prepare, approvalToolHandler }: Pick<Permanen
   return tools.find(tool => tool.descriptor.id === "trash_purge_item")!.handler;
 }
 
-const confirmPurge: PermanentDeleteToolDeps["approvalToolHandler"] = contract => createBatchApprovalHandler({
-  steps: {
-    prepare: contract.prepare,
-    describe: async entry => ({ ask: true, description: await contract.describe(entry) }),
-    askHuman: async () => ({ confirmed: true }),
-    run: ({ ctx, prepared, confirmer }, options) => contract.run({ ctx, prepared, confirmer }, options),
-    notConfirmed: ({ reason }) => ({ removed: false, cancelled: true, reason }),
-  },
-  combineDescriptions: ({ descriptions }) => descriptions[0]!,
-});
+function confirmPurge(cards: HumanConfirmSpec[] = []): PermanentDeleteToolDeps["approvalToolHandler"] {
+  return contract => createBatchApprovalHandler({
+    steps: {
+      prepare: contract.prepare,
+      describe: async entry => ({ ask: true, description: await contract.describe(entry) }),
+      askHuman: async ({ description }) => { cards.push(description); return { confirmed: true }; },
+      run: ({ ctx, prepared, confirmer }, options) => contract.run({ ctx, prepared, confirmer }, options),
+      notConfirmed: ({ reason }) => ({ removed: false, cancelled: true, reason }),
+    },
+    combineDescriptions: combinePermanentDeleteDescriptions,
+  });
+}
 
 it.each(["scalar", "batch"])("%s purge stops when the last target is aborted during reauthorization", async mode => {
   const controller = new AbortController();
@@ -130,7 +133,7 @@ it.each(["scalar", "batch"])("%s purge stops when the last target is aborted dur
   });
   const execute = vi.fn(async (_id: string | null) => ({ removed: true }));
   const handler = purgeHandler({
-    authorize, approvalToolHandler: confirmPurge,
+    authorize, approvalToolHandler: confirmPurge(),
     prepare: async (_, id) => ({ details: [], execute: () => execute(id) }),
   });
   const abandoned = { removed: false, cancelled: true, reason: "abandoned" };
@@ -140,4 +143,49 @@ it.each(["scalar", "batch"])("%s purge stops when the last target is aborted dur
   expect(authorize).toHaveBeenCalledTimes(batch ? 4 : 2);
   expect(checks).toBe(2);
   expect(execute.mock.calls).toEqual(batch ? [["first"]] : []);
+});
+
+it("reviews each batch purge id above its own details on one counted card", async () => {
+  const cards: HumanConfirmSpec[] = [];
+  const effects: (string | null)[] = [];
+  const handler = purgeHandler({
+    authorize: async () => ({ allowed: true, reason: "grant" }),
+    approvalToolHandler: confirmPurge(cards),
+    prepare: async (_, id) => ({
+      details: [{ label: "Name", value: id === "a7" ? "Sunrise" : "Moonrise" }],
+      warning: "Files will be lost.",
+      execute: async () => { effects.push(id); return { removed: true }; },
+    }),
+  });
+  await handler({ ...ctx, input: { items: [{ trashItemId: " a7 " }, { trashItemId: "b9" }] } });
+  expect(cards).toEqual([expect.objectContaining({
+    title: "Permanently delete 2 items?", danger: true, confirmLabel: "Permanently delete",
+    warning: "Files will be lost.", toolId: "trash_purge_item", errorCode: "PERMANENT_DELETE",
+    details: [
+      { label: "Item 1", value: "Permanently delete one trashed item (a7)?" },
+      { label: "Name", value: "Sunrise" },
+      { label: "Item 2", value: "Permanently delete one trashed item (b9)?" },
+      { label: "Name", value: "Moonrise" },
+    ],
+  })]);
+  expect(effects).toEqual(["a7", "b9"]);
+
+  await handler({ ...ctx, input: { trashItemId: "a7" } });
+  expect(cards[1]).toMatchObject({
+    title: "Permanently delete one trashed item?", details: [{ label: "Name", value: "Sunrise" }],
+    danger: true, confirmLabel: "Permanently delete", warning: "Files will be lost.",
+  });
+});
+
+it("keeps distinct purge warnings in review order and leaves a one-item card intact", () => {
+  const card: HumanConfirmSpec = {
+    toolId: "trash_purge_item", errorCode: "PERMANENT_DELETE", title: "Permanently delete one trashed item?",
+    details: [], warning: "No restore.", danger: true, confirmLabel: "Permanently delete",
+  };
+  expect(combinePermanentDeleteDescriptions({ descriptions: [card] })).toEqual(card);
+  const combined = combinePermanentDeleteDescriptions({
+    descriptions: [card, { ...card, warning: "Links will break." }, card],
+  });
+  expect(combined.warning).toBe("No restore.\nLinks will break.");
+  expect(combined.title).toBe("Permanently delete 3 items?");
 });

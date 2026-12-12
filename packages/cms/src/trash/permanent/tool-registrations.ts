@@ -65,6 +65,29 @@ export const permanentDeleteDerivedRisk: ReadonlyMap<string, AgentToolSideEffect
   ["source_control_delete_credential", MUTATES_DURABLE_STATE],
 ]);
 
+/** Keep each reviewed target adjacent to its host details under one confirmation.
+ * @param input Ordered descriptions from one permanent-delete registration.
+ * @returns A single card preserving the tool's confirmation and error metadata.
+ * @throws ToolInputError if called without a target outside the batch lifecycle.
+ * @complexity O(n + d) time and space for n targets and d detail rows.
+ */
+export function combinePermanentDeleteDescriptions(
+  { descriptions }: { descriptions: readonly HumanConfirmSpec[] },
+): HumanConfirmSpec {
+  const [first] = descriptions;
+  if (!first) throw new ToolInputError({ message: "Permanent deletion requires at least one item." });
+  if (descriptions.length === 1) return first;
+  const warnings = new Set(descriptions.flatMap(item => item.warning ? [item.warning] : []));
+  return {
+    ...first,
+    title: `Permanently delete ${descriptions.length} items?`,
+    details: descriptions.flatMap((item, index) => [
+      { label: `Item ${index + 1}`, value: item.title }, ...item.details,
+    ]),
+    ...(warnings.size ? { warning: [...warnings].join("\n") } : {}),
+  };
+}
+
 /**
  * Wire every delete through the existing human-confirm exchange. Parse -> authorize -> prepare ->
  * card -> reauthorize -> effect. The second authorization closes revocation during the human wait.
@@ -77,7 +100,7 @@ export const permanentDeleteDerivedRisk: ReadonlyMap<string, AgentToolSideEffect
 export function buildPermanentDeleteRegistrations(deps: PermanentDeleteToolDeps, surfaces: ChatDeleteSurfaceDeps): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {};
   for (const spec of deps.specs) {
-    handlers[spec.name] = deps.approvalToolHandler({ surfaces, prepare: async ({ ctx }) => {
+    const makeHandler = (batchReview: boolean) => deps.approvalToolHandler({ surfaces, prepare: async ({ ctx }) => {
       const input = requireInputRecord({ input: ctx.input });
       deps.refuseUnexpectedKeys(input, spec.key === null ? [] : [spec.key]);
       const id = spec.key === null ? null : requireString({ input: input, key: spec.key }).trim();
@@ -85,9 +108,9 @@ export function buildPermanentDeleteRegistrations(deps: PermanentDeleteToolDeps,
       const authorize = () => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: spec.permission }, { entityType: spec.entityType, ...(id === null ? {} : { entityId: id }) });
       await authorize();
       const plan = await deps.prepare(spec.name, id, ctx.principal.id);
-      return { plan, authorize };
-    }, describe: ({ prepared: { plan } }) => ({
-        toolId: spec.name, errorCode: "PERMANENT_DELETE", title: `Permanently delete ${spec.subject}?`,
+      return { plan, authorize, id };
+    }, describe: ({ prepared: { plan, id } }) => ({
+        toolId: spec.name, errorCode: "PERMANENT_DELETE", title: batchReview && id !== null ? `Permanently delete ${spec.subject} (${id})?` : `Permanently delete ${spec.subject}?`,
         description: "Review the exact saved items below. This action cannot be undone.",
         details: plan.details, warning: plan.warning ?? "Permanent deletion has no undo or restore.",
         danger: true, confirmLabel: "Permanently delete",
@@ -97,6 +120,13 @@ export function buildPermanentDeleteRegistrations(deps: PermanentDeleteToolDeps,
       if (ctx.signal.aborted) return { removed: false, ...deps.notConfirmedResult({ confirmed: false, reason: "abandoned" }) };
       return plan.execute();
     } }, { flag: "removed", batch: spec.key !== null });
+    // Core expands items before describe, so capture the review format before it loses the envelope.
+    const scalar = makeHandler(false);
+    const batch = spec.key === null ? scalar : makeHandler(true);
+    handlers[spec.name] = (ctx, options) => {
+      const items = (ctx.input as { items?: unknown } | null)?.items;
+      return Array.isArray(items) && items.length > 1 ? batch(ctx, options) : scalar(ctx, options);
+    };
   }
   return buildDomainRegistrations({ metadata: toolMetadata, domain: "permanent-delete", catalogModule: "@jini-ai/cms/trash/permanent/agent-tools.ts", catalog: indexCatalogById({ catalog: deps.catalog }), handlers, derivedRisk: permanentDeleteDerivedRisk });
 }
