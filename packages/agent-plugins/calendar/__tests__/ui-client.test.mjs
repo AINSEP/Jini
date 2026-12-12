@@ -158,3 +158,43 @@ test('a real workspace round trip creates an event and selects its localized car
   assert.equal(find('[aria-pressed="true"]').closest('[data-day]').dataset.day, '2026-03-03');
   assert.equal((await store.get({ id: 'created' })).start, '2026-03-03T09:00:00.000Z');
 });
+
+test('recurring actions require a scope choice and an explicit save or delete confirmation', async t => {
+  const occurrence = { ...item, originalStart: item.start };
+  const { action, calls, find, fire } = await mount(t, () => ({ events: [occurrence] }));
+  action('select').click();
+  action('edit').click();
+  assert.equal(action('occurrence').textContent, 'This occurrence');
+  assert.equal(action('series').textContent, 'Whole series');
+  action('occurrence').click();
+  find('[name=title]').value = 'Today only';
+  assert.equal(calls.length, 1);
+  fire(find('form'), 'submit');
+  assert.equal(calls[1].input.scope, 'occurrence');
+  assert.equal(calls[1].input.occurrenceStart, item.start);
+  await setImmediate();
+  action('select').click();
+  action('delete').click();
+  action('series').click();
+  assert.equal(calls.length, 3);
+  action('confirm-delete').click();
+  assert.deepEqual(calls[3].input, { eventId: item.id, etag: item.etag, scope: 'series' });
+});
+
+test('whole series editing loads the master before confirming a change', async t => {
+  const occurrence = { ...item, originalStart: item.start, title: 'Override' };
+  const { action, calls, find, fire } = await mount(t, name => name === 'calendar_get_event'
+    ? { event: { ...item, title: 'Master', recurrence: {}, etag: '43' } }
+    : { events: [occurrence] });
+  action('select').click();
+  action('edit').click();
+  action('series').click();
+  await setImmediate();
+  assert.equal(find('[name=title]').value, 'Master');
+  assert.equal(calls.length, 2);
+  find('[name=title]').value = 'Revised';
+  fire(find('form'), 'submit');
+  assert.equal(calls[2].input.scope, 'series');
+  assert.equal(calls[2].input.etag, '43');
+  assert.equal(Object.hasOwn(calls[2].input, 'occurrenceStart'), false);
+});

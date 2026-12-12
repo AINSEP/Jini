@@ -9,5 +9,5 @@ month, day of week). Lists, ranges and steps are supported. RRULE is refused.
 The master start is the earliest allowed occurrence. The clock stays local across
 offset changes. A nonexistent wall time is skipped and a repeated time uses the
 earlier offset. Each exception refers to originalStart before any move. Request
-that original time when looking up a moved occurrence. Exception writes are
-available only through the store. Expansion defaults to at most 1,000 per series.
+that original time when looking up a moved occurrence. Use the occurrence scope for exception writes.
+The store can restore an exception with `removeException`. Expansion defaults to at most 1,000 per series.

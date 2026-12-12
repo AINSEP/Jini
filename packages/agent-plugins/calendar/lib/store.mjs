@@ -1,4 +1,5 @@
 import { bounds, dayBounds, overlaps } from './range.mjs';
+import { getOccurrence } from './recurrence.mjs';
 import { normalizeEvent } from './schemas.mjs';
 import { check } from './validate.mjs';
 
@@ -12,7 +13,27 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
     return event;
   }
 
-  return {
+  function changeException({ id, etag, originalStart, signal }, exception) {
+    signal?.throwIfAborted();
+    const event = current(id, etag);
+    // Check the original rule even for a previously cancelled occurrence.
+    check(event.recurrence && getOccurrence({ event: { ...event, exceptions: [] }, originalStart }), 'NOT_FOUND');
+    const existing = event.exceptions ?? [];
+    const exceptions = existing.filter(item => Date.parse(item.originalStart) !== Date.parse(originalStart));
+    if (exception) exceptions.push(exception);
+    else check(exceptions.length < existing.length, 'NOT_FOUND');
+    return store.update({ id, etag, event: { exceptions }, signal });
+  }
+
+  const store = {
+    async addException({ exception, ...input }) {
+      return changeException({ ...input, originalStart: exception.originalStart }, exception);
+    },
+
+    async removeException(input) {
+      return changeException(input);
+    },
+
     async listByRange({ signal, ...range }) {
       signal?.throwIfAborted();
       bounds(range);
@@ -58,6 +79,7 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
       if (!rows.remove(id, etag)) current(id, etag);
     },
   };
+  return store;
 }
 
 /** Each in-memory instance represents one workspace. */

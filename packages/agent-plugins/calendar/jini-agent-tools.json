@@ -242,7 +242,7 @@
     },
     {
       "name": "calendar_update_event",
-      "description": "Edit an event or entire series using the current etag. Start alone preserves duration. Set recurrence to null to remove it.",
+      "description": "Edit an event or series using the current etag. For one occurrence use scope occurrence and occurrenceStart (original start). Start alone preserves duration. Set recurrence to null to remove it.",
       "effect": "write",
       "module": "tools/update-event.mjs",
       "inputSchema": {
@@ -253,6 +253,8 @@
             "minLength": 1,
             "maxLength": 128
           },
+          "scope": { "type": "string", "enum": ["occurrence", "series"] },
+          "occurrenceStart": { "type": "string", "minLength": 10, "maxLength": 35 },
           "etag": {
             "type": "string",
             "minLength": 1,
@@ -421,7 +423,7 @@
     },
     {
       "name": "calendar_delete_event",
-      "description": "Permanently delete an event or entire series after confirming its current etag.",
+      "description": "Confirm the etag and scope. Cancel one occurrence with scope occurrence and occurrenceStart (original start), or permanently delete the event or series.",
       "effect": "destructive",
       "module": "tools/delete-event.mjs",
       "inputSchema": {
@@ -432,6 +434,8 @@
             "minLength": 1,
             "maxLength": 128
           },
+          "scope": { "type": "string", "enum": ["occurrence", "series"] },
+          "occurrenceStart": { "type": "string", "minLength": 10, "maxLength": 35 },
           "etag": {
             "type": "string",
             "minLength": 1,

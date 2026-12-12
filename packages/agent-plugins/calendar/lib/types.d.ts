@@ -20,6 +20,8 @@ export interface CalendarStore {
     event: CalendarEventPatch;
     signal?: AbortSignal;
   }): Promise<CalendarEvent>;
+  addException(input: { id: string; etag: string; exception: CalendarException; signal?: AbortSignal }): Promise<CalendarEvent>;
+  removeException(input: { id: string; etag: string; originalStart: string; signal?: AbortSignal }): Promise<CalendarEvent>;
   delete(input: { id: string; etag: string; signal?: AbortSignal }): Promise<void>;
 }
 
@@ -56,7 +58,7 @@ export type CalendarTiming =
 
 export type CalendarException =
   | { kind: 'cancelled'; originalStart: string }
-  | { kind: 'moved'; originalStart: string; start: string; end: string; allDay?: boolean };
+  | ({ kind: 'moved'; originalStart: string; start: string; end: string } & Partial<CalendarEventFields>);
 
 export interface CalendarEventSourceV1 {
   readonly id: string;

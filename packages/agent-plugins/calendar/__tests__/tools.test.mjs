@@ -154,3 +154,32 @@ test('each projected calendar command preserves its validated example separately
     assert.deepEqual(compileCommandValidator(descriptor).validate(examples[0]), []);
   }
 });
+
+test('one occurrence can be edited, moved, cancelled and restored without changing its siblings', async () => {
+  const context = workspace();
+  const call = bind(context);
+  const recurrence = { timing: { kind: 'daily', time: '09:00' }, timeZone: zone };
+  const { event } = await call('create_event', { title: 'Daily', start: '2026-03-01T09:00', recurrence });
+  const occurrenceStart = '2026-03-08T16:00:00.000Z';
+  const ref = { eventId: event.id, occurrenceStart, etag: event.etag, scope: 'occurrence' };
+  const edit = { ...ref, title: 'Only today', location: 'Hall', start: '2026-03-08T11:00' };
+  for (const input of [edit, ref]) {
+    const schema = declaration.tools.find(tool => tool.name === (input.title ? 'calendar_update_event' : 'calendar_delete_event')).inputSchema;
+    assert.equal(new Validator(schema, '2020-12').validate(input).valid, true);
+  }
+  const moved = await call('update_event', edit);
+  assert.equal(moved.event.start, '2026-03-08T18:00:00.000Z');
+  assert.equal(moved.event.end, '2026-03-08T19:00:00.000Z');
+  assert.equal((await call('list_events')).events[0].title, 'Only today');
+  assert.equal((await call('get_event', { eventId: event.id, occurrenceStart })).event.location, 'Hall');
+  assert.equal((await call('get_event', { eventId: event.id, occurrenceStart: '2026-03-09T16:00Z' })).event.title, 'Daily');
+  assert.equal((await call('delete_event', ref)).error, 'CHANGED');
+  const current = { ...ref, etag: moved.event.etag };
+  assert.equal((await call('delete_event', { ...current, scope: 'series' })).error, 'INVALID_INPUT');
+  assert.deepEqual(await call('delete_event', current), { deleted: true });
+  assert.deepEqual(await call('list_events'), { events: [] });
+  const master = (await call('get_event', { eventId: event.id })).event;
+  const restored = await context.store.removeException({ id: event.id, etag: master.etag, originalStart: occurrenceStart });
+  assert.equal((await call('list_events')).events[0].start, occurrenceStart);
+  assert.deepEqual(await call('delete_event', { eventId: event.id, scope: 'series', etag: restored.etag }), { deleted: true });
+});

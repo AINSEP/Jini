@@ -182,8 +182,9 @@ function series(event) {
   function occurrence(key) {
     const change = changes.get(key);
     if (change?.kind === 'cancelled') return;
+    const { kind, originalStart, ...overrides } = change ?? {};
     return {
-      ...event, originalStart: format(key),
+      ...event, ...overrides, originalStart: format(key),
       start: change?.start ?? format(key),
       end: change?.end ?? format(key + duration),
       allDay: change?.allDay ?? event.allDay,

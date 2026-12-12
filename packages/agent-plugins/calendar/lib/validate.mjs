@@ -86,5 +86,10 @@ export function calendarTool(run, describeAffectedResources) {
 export function target(input, allowed, write = false) {
   keys(input, allowed);
   check(typeof input.eventId === 'string' && input.eventId.length);
+  if (write) {
+    check(input.scope === undefined || ['series', 'occurrence'].includes(input.scope));
+    check((input.scope === 'occurrence') === (input.occurrenceStart !== undefined));
+    if (input.occurrenceStart !== undefined) eventTime(input.occurrenceStart);
+  }
   if (write) check(typeof input.etag === 'string' && input.etag.length);
 }

@@ -58,7 +58,7 @@ function requests({ root, listeners, state, invoke, render, notify }) {
     if (listeners.signal.aborted || saving) return;
     const request = ++revision;
     const { days, range } = visibleRange(state);
-    Object.assign(state, { days, events: [], mode: undefined, pending: true });
+    Object.assign(state, { days, events: [], mode: undefined, master: undefined, scope: undefined, pending: true });
     render();
     const result = await listEvents(invoke, range);
     // Navigation can overtake an earlier response, even if the bridge cannot cancel it.
@@ -67,6 +67,23 @@ function requests({ root, listeners, state, invoke, render, notify }) {
     if (!result.error) state.events = result.events;
     render();
     if (result.error) notify(result.error);
+  }
+
+  // An expanded row may have a moved date or title override. Never use it as the series draft.
+  async function editSeries() {
+    const request = ++revision;
+    saving = root.inert = true;
+    try {
+      const result = await invoke('calendar_get_event', { eventId: state.selected });
+      if (request !== revision) return;
+      if (!result?.event?.recurrence) return notify(result?.error ?? 'NOT_FOUND');
+      Object.assign(state, { master: result.event, scope: 'series', mode: 'edit' });
+      render();
+    } catch {
+      if (request === revision) notify();
+    } finally {
+      saving = root.inert = false;
+    }
   }
 
   async function save(name, input) {
@@ -91,7 +108,7 @@ function requests({ root, listeners, state, invoke, render, notify }) {
   }
 
   return {
-    saving: () => saving, save, refresh,
+    saving: () => saving, save, editSeries, refresh,
     destroy() {
       revision++;
       listeners.abort();

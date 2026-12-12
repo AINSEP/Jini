@@ -6,12 +6,12 @@ function escape(value = '') {
   return String(value).replace(/[&<>"'=]/g, (char) => entities[char]);
 }
 
-function editor(day, event) {
+function editor(day, event, scope) {
   const { title, start = day + 'T09:00', end = day + 'T10:00', allDay, location, notes } = event ?? {};
   const type = allDay ? 'date' : 'datetime-local';
   const initial = (value) => escape(value.replace(/(T\d\d:\d\d):00$/, '$1'));
   return `<form class="jini-calendar__panel">
-    <h3>${event ? 'Edit event' : 'New event'}</h3>
+    <h3>${scope ? 'Edit ' + escape(scope) : event ? 'Edit event' : 'New event'}</h3>
     <label>Title<input name="title" required maxlength="160" value="${escape(title)}"></label>
     <label><input type="checkbox" name="allDay" ${allDay ? 'checked' : ''}> All day</label>
     <label>Start<input name="start" type="${type}" required value="${initial(start)}" step="any"></label>
@@ -23,14 +23,14 @@ function editor(day, event) {
   </form>`;
 }
 
-function details(event, deleting) {
+function details(event, deleting, scope) {
   return `<aside class="jini-calendar__panel">
     <h3>${escape(event.title)}</h3>
     <div>${escape(event.start)} – ${escape(event.end)}${event.allDay ? ' (exclusive)' : ''}</div>
     <strong>${escape(event.location)}</strong>
     <div class="jini-calendar__notes">${escape(event.notes)}</div>
-    ${event.originalStart || event.recurrence ? 'Recurring event' : deleting
-      ? '<button data-action="confirm-delete" type="button">Permanently delete event</button>'
+    ${deleting
+      ? `<button data-action="confirm-delete" type="button">${scope === 'occurrence' ? 'Cancel this occurrence' : scope === 'series' ? 'Permanently delete whole series' : 'Permanently delete event'}</button>`
       : '<div><button data-action="edit" type="button">Edit</button> <button type="button" data-action="delete">Delete</button></div>'}
     <button type="button" data-action="cancel">${deleting ? 'Cancel' : 'Close'}</button>
   </aside>`;
@@ -56,9 +56,14 @@ function displayEvent(event, wall) {
   };
 }
 
-function panelContent({ mode, draftDate, date, current }) {
-  if (mode === 'new' || mode === 'edit') return editor(draftDate ?? date, current);
-  return current ? details(current, mode === 'delete') : '';
+function panelContent({ mode, draftDate, date, current, scope }) {
+  if (mode === 'choose') return `<aside class="jini-calendar__panel">
+    <h3>Apply change to</h3>
+    <button type="button" data-action="occurrence">This occurrence</button>
+    <button type="button" data-action="series">Whole series</button>
+    <button type="button" data-action="cancel">Cancel</button></aside>`;
+  if (mode === 'new' || mode === 'edit') return editor(draftDate ?? date, current, scope);
+  return current ? details(current, mode === 'delete', scope) : '';
 }
 
 function statusText(pending, count) {
@@ -69,7 +74,7 @@ function statusText(pending, count) {
 
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale,
-  pending, mode, originalStart, draftDate, days = visibleRange({ date, view, timeZone }).days,
+  pending, mode, scope, master, originalStart, draftDate, days = visibleRange({ date, view, timeZone }).days,
 }) {
   const wall = wallClock({ timeZone });
   const entries = events.map((event) => displayEvent(event, wall));
@@ -94,7 +99,8 @@ export function renderCalendarFragment({
         ${escape(weekday.format(new Date(day)))} <strong>${Number(day.slice(8))}</strong>
       </button>${content}</div>`;
   }).join('');
-  const panel = panelContent({ mode, draftDate, date, current });
+  const panel = panelContent({ mode, draftDate, date, scope,
+    current: master && mode === 'edit' ? displayEvent(master, wall) : current });
   return `<div class="jini-calendar__toolbar">
       <button type="button" data-action="prev" aria-label="Previous">‹</button>
       <button type="button" data-action="next" aria-label="Next">›</button>

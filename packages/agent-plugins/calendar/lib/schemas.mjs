@@ -16,7 +16,7 @@ export const fields = ['title', 'start', 'end', 'allDay', 'timeZone', 'location'
 
 function exception(value, allDay, seen) {
   const moved = value?.kind === 'moved';
-  keys(value, moved ? ['kind', 'originalStart', 'start', 'end', 'allDay'] : ['kind', 'originalStart']);
+  keys(value, moved ? ['kind', 'originalStart', 'start', 'end', 'allDay', 'title', 'notes', 'location', 'timeZone'] : ['kind', 'originalStart']);
   check(moved || value.kind === 'cancelled');
   const original = eventTime(value.originalStart);
   check((original.length === 10) === allDay);
@@ -26,7 +26,10 @@ function exception(value, allDay, seen) {
   span(value);
   const target = value.allDay ?? allDay;
   check(target === (value.start.length === 10), 'INVALID_SPAN');
-  return { ...value, allDay: target };
+  const { kind, originalStart, ...patch } = value;
+  const normalized = normalizeEvent({ title: 'Occurrence', ...patch });
+  if (patch.title === undefined) delete normalized.title;
+  return { kind, originalStart, ...normalized };
 }
 
 function series(input, previous, allDay) {

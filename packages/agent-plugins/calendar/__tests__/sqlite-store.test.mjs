@@ -148,3 +148,17 @@ test('SQLite requires an explicit nonblank workspace before migration', t => {
   }
   assert.equal(db.prepare('SELECT count(*) AS n FROM sqlite_schema').get().n, 0);
 });
+
+test('SQLite changes one exception at the expected revision and persists the rest', async t => {
+  const db = database(t);
+  const open = () => createSqliteCalendarStore({ db, workspaceId: 'A' });
+  const store = open();
+  const { id, etag } = await store.create({ event: series });
+  const originalStart = '2026-03-21';
+  const exception = { kind: 'moved', originalStart, start: '2026-03-22', end: '2026-03-24', allDay: true, title: 'Trip' };
+  const saved = await store.addException({ id, etag, exception });
+  assert.deepEqual((await open().get({ id })).exceptions, [...series.exceptions, exception]);
+  await assert.rejects(store.removeException({ id, etag, originalStart }), { code: 'CHANGED' });
+  const restored = await store.removeException({ id, etag: saved.etag, originalStart });
+  assert.deepEqual(restored.exceptions, series.exceptions);
+});

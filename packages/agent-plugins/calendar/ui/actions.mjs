@@ -9,7 +9,15 @@ function selected(state) {
     item.id === state.selected && (!state.originalStart || item.originalStart === state.originalStart));
 }
 
+function writeTarget(state) {
+  const ref = target({ event: state.master ?? selected(state) });
+  if (state.scope) ref.scope = state.scope;
+  if (state.scope === 'occurrence') ref.occurrenceStart = state.originalStart;
+  return ref;
+}
+
 function reset(state) {
+  state.scope = state.intent = state.master = undefined;
   state.mode = state.selected = state.originalStart = undefined;
 }
 
@@ -27,6 +35,7 @@ function changePeriod({ view, date }, step) {
 function openPanel(state, { action, date, index }) {
   switch (action) {
     case 'select': {
+      reset(state);
       const item = state.events[index];
       state.selected = item.id;
       state.originalStart = item.originalStart;
@@ -40,7 +49,14 @@ function openPanel(state, { action, date, index }) {
       break;
     case 'edit':
     case 'delete':
-      state.mode = action;
+      state.intent = action;
+      state.mode = state.originalStart ? 'choose' : action;
+      break;
+    case 'occurrence':
+    case 'series':
+      if (state.mode !== 'choose') return false;
+      state.scope = action;
+      state.mode = state.intent;
       break;
     case 'cancel':
       reset(state);
@@ -62,8 +78,14 @@ function activate(context, element) {
       return navigate(context, changePeriod(state, action === 'prev' ? -1 : 1));
     case 'today':
       return navigate(context, state.today);
+    case 'series':
+      if (state.mode !== 'choose') return;
+      if (state.intent === 'edit') return context.editSeries();
+      openPanel(state, button.dataset);
+      return render();
     case 'confirm-delete':
-      return save('calendar_delete_event', target({ event: selected(state) }));
+      if (state.mode === 'delete') return save('calendar_delete_event', writeTarget(state));
+      return;
     default:
       if (!openPanel(state, button.dataset)) return;
       render();
@@ -83,7 +105,7 @@ function submit({ state, save, notify }, form) {
     delete draft.end;
     delete draft.timeZone;
   }
-  save('calendar_update_event', { ...target({ event: selected(state) }), ...draft });
+  save('calendar_update_event', { ...writeTarget(state), ...draft });
 }
 
 export function bindActions(context) {

@@ -38,8 +38,8 @@ The host closes the database.
    and import ui/calendar.js. Set data-today, data-selected or data-view as needed.
    Call `mountCalendar({root,invoke},{timeZone,locale})` with the section and an
    authorized bridge taking a local tool name and input. Await ready and call
-   destroy on unmount. Only one-off events are editable here. Series edits need
-   explicit whole-series intent through the tools.
+   destroy on unmount. Choose this occurrence or the whole series
+   before confirming a recurring edit or deletion.
 
 See [the calendar skill](skills/calendar/SKILL.md) for time and exception rules.
 

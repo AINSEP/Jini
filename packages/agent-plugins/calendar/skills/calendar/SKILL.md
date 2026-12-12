@@ -18,7 +18,9 @@ using calendar_delete_event. On CHANGED, read again and reconcile the user's int
 See [store rules](references/store.md).
 
 Recurrence expansion is bounded. A moved or cancelled occurrence is an exception.
-Updates and deletions affect the whole series. Never substitute a series edit for
-a single exception. See [recurrence](references/recurrence.md).
+Confirm whether the user means this occurrence or the whole series. For a single
+edit, move or cancellation, use scope `occurrence` and set `occurrenceStart` to
+the original start, even after a move. For the whole series use scope `series`
+without an occurrenceStart. Never substitute a series edit for a single exception. See [recurrence](references/recurrence.md).
 
 The event source is read-only. See [source fields](references/event-source.md).
