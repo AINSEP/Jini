@@ -114,6 +114,7 @@
   "files": [
     "dist",
     "README.md",
+    "docs/guides/local-access.md",
     "CHANGELOG.md",
     "LICENSE",
     "!dist/**/*.test.js",

@@ -43,7 +43,10 @@ export type LocalUpgradeHandler = (request: IncomingMessage, socket: Duplex, hea
 export function createLocalAccessUpgradeGuard({ accept, ...options }: LocalAccessOptions & { accept: LocalUpgradeHandler }): LocalUpgradeHandler {
   return (request, socket, head) => {
     const result = admit({ request, options, upload: false });
-    if (result.ok) return accept(request, socket, head);
+    if (result.ok) {
+      accept(request, socket, head);
+      return;
+    }
     const body = JSON.stringify(result);
     socket.end([
       'HTTP/1.1 ' + result.status + ' Local access refused',
