@@ -151,6 +151,8 @@ type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled'
     let approvedPreferenceRevisionSeq: number | undefined;
     let entry: Entry;
     const controller = deps.createAutomaticAgentPluginUse({ mode, state: deps.readChatAgentPluginState({ value: context.state }), ports: {
+      // Keep the launch note small without limiting installed ids or marking omitted guidance delivered.
+      maxDiscoveryNoteBytes: 600,
       formatPluginToolPointer: deps.formatPluginToolPointer,
       list: async () => {
         const candidates = await deps.list({});

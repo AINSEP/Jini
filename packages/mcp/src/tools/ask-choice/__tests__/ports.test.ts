@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { describeCommandInput } from '@jini-ai/core';
+import { compileToolSchema } from '../../../server/command-validation.js';
 import {
   ASK_CHOICE_INPUT_SCHEMA, askChoice, createAskChoiceTool, createAskChoiceAnswerTicketStore, ASK_CHOICE_ANSWER_TICKET_PARAM,
   type AskChoiceCall, type AskChoicePolicy,
@@ -295,6 +297,35 @@ test('an unexpected parse failure propagates as-is instead of being dressed up a
   // Malformed-input fixture: a hostile getter stands in for any non-shape failure inside parsing.
   const input = { title: 'Pick', get singleSelect(): unknown { throw boom; } };
   await expect(createAskChoiceTool(deps).handler({ ctx: { ...context, input } })).rejects.toBe(boom);
+});
+
+test('discovery and invocation accept flat options and legacy selects, rejecting a wrapped question before any writes', async () => {
+  const { deps, context, pending, exchanges } = setup();
+  const mint = vi.spyOn(pending, 'mint');
+  const redeem = vi.spyOn(pending, 'redeem');
+  const open = vi.spyOn(exchanges, 'open');
+  const render = vi.fn(deps.presentation.render);
+  const tool = createAskChoiceTool({ ...deps, presentation: { ...deps.presentation, render } });
+  const command = describeCommandInput({ descriptor: tool.descriptor, inputExample: tool.descriptor.inputExample });
+  const flat = { question: question.title, options: question.singleSelect.options };
+  const wrapped = { question: flat };
+  for (const schema of [command.inputSchema, tool.invocationSchema]) {
+    const validator = compileToolSchema({ schema });
+    for (const input of [command.inputExample, flat, question]) expect(validator.validate(input).valid).toBe(true);
+    expect(validator.validate(wrapped).valid).toBe(false);
+  }
+  const emitSurface = vi.fn(async () => {});
+  for (const ctx of [{ ...context, input: wrapped }, { ...context, input: wrapped, emitSurface }]) {
+    await expect(tool.handler({ ctx })).rejects.toThrow("host_question: 'question' is required.");
+  }
+  for (const write of [mint, redeem, open, render, emitSurface]) expect(write).not.toHaveBeenCalled();
+
+  for (const input of [flat, question]) {
+    await tool.handler({ ctx: { ...context, input } });
+    const { baseParams } = render.mock.calls.at(-1)![0];
+    await expect(tool.handler({ ctx: { ...context, input: { ...baseParams, choice: 'now' } } }))
+      .resolves.toEqual({ submitted: true, choice: 'now', note: messages.submitted });
+  }
 });
 
 test.each([false, true])('flat model questions preserve the answer contract (multiple=%s)', async multiple => {

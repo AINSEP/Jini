@@ -4,6 +4,17 @@ import { compileOperationSchema } from '../operation-schema.js';
 const closed = (properties: Record<string, unknown>, required: readonly string[] = []) => ({ type: 'object', additionalProperties: false, properties, required });
 
 describe('strict projection under prefer policy', () => {
+  test.each(['anthropic', 'openai', 'azure', 'google'] as const)('%s keeps empty and parameterized command schemas distinct', protocol => {
+    const empty = compileOperationSchema({ schema: closed({}), protocol }, { strict: true });
+    const properties = { workspaceId: { type: 'string' } };
+    const get = compileOperationSchema({ schema: closed(properties, ['workspaceId']), protocol }, { strict: true });
+    expect(empty.schema).toMatchObject({ type: 'object', properties: {} });
+    expect(Object.keys(empty.schema.properties as object)).toEqual([]);
+    expect(empty.decodeInput({})).toEqual({});
+    expect(get.schema).toMatchObject({ type: 'object', properties, required: ['workspaceId'] });
+    expect(get.decodeInput({ workspaceId: 'current' })).toEqual({ workspaceId: 'current' });
+  });
+
   test.each(['anthropic', 'openai', 'azure'] as const)('%s distinguishes omission from a real null-as-clear without mutating arguments', protocol => {
     const schema = closed({
       required: { type: 'string' },

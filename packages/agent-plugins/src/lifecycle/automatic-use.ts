@@ -1,4 +1,5 @@
 /** Automatic-use policy for one execution context. Catalog, trust, consent and presentation are ports. */
+import { redactSecrets } from '@jini-ai/core';
 import type { AgentPluginSearchCandidate, AgentPluginSearchMatch } from './search.js';
 import type { AgentPluginSkillRequest, ResolveAgentPluginRefsResult } from './resolve-agent-plugin-refs.js';
 import type { AgentPluginLifecyclePorts } from './ports.js';
@@ -36,12 +37,12 @@ function describeMatch({ plugin }: { plugin: AgentPluginSearchCandidate }, _opti
 /** `drafted` names full sections an offer carries but has not recorded; they leave the catalog too. */
 function enabledPluginCatalog({ ctx, candidates, drafted }: {
   ctx: UseContext; candidates: readonly AgentPluginSearchCandidate[]; drafted: readonly string[];
-}, _options = {}): string {
+}, _options = {}): string[] {
   // Installed/enabled is not consent: saved Ask selections may omit ids without excluding them.
   const admitted = ctx.mode === 'ask' ? candidates.filter(plugin => ctx.state.decision?.asked === true && ctx.state.decision.selected.includes(plugin.pluginId)) : candidates;
   const rows = [...admitted].filter(plugin => !ctx.state.excluded.includes(plugin.pluginId) && !ctx.delivered.has(plugin.pluginId) && !drafted.includes(plugin.pluginId))
     .sort((a, b) => a.pluginId.localeCompare(b.pluginId));
-  return rows.length ? 'Enabled agent plugins (load one before acting on its part):\n' + rows.map(plugin => catalogRow({ ctx, plugin })).join('\n') : '';
+  return rows.map(plugin => catalogRow({ ctx, plugin }));
 }
 function catalogRow({ ctx, plugin }: { ctx: UseContext; plugin: AgentPluginSearchCandidate }, _options = {}): string {
   const { id, name, why } = describeMatch({ plugin });
@@ -50,6 +51,8 @@ function catalogRow({ ctx, plugin }: { ctx: UseContext; plugin: AgentPluginSearc
   return `- ${name} (${id}): ${why}` + (cue ? `\n  Use for: ${cue}` : '') + `\n  Load: ${pointer}`;
 }
 export interface AutomaticAgentPluginPorts {
+  /** Host limit for discovery metadata only. Omit to retain the complete catalog. */
+  readonly maxDiscoveryNoteBytes?: number;
   /** Optional so hosts wired before this port keep working; without it, notes omit the load pointer. */
   formatPluginToolPointer?: AgentPluginLifecyclePorts['formatPluginToolPointer'] | undefined;
   list(input: Record<string, never>, options?: Record<string, never>): Promise<readonly AgentPluginSearchCandidate[]>;
@@ -272,6 +275,26 @@ function pruneUnavailablePins({ pinned, candidates }: { ctx: UseContext; pinned:
 function joinSections({ sections }: { sections: readonly DraftSection[] }): string {
   return sections.map(section => section.text).join('\n\n');
 }
+/** Keep complete load instructions in the discovery budget. Redaction can expand a row,
+ * so measure the final UTF-8 text. Full guidance has a separate delivery budget. */
+function discoveryNote({ catalog, off, budget = Infinity }: { catalog: string[]; off: string[]; budget: number | undefined }): string {
+  const encoder = new TextEncoder();
+  const lines: string[] = [];
+  function appendRows(rows: string[], prefix: string): void {
+    for (const row of rows) {
+      const line = prefix + redactSecrets({ input: row });
+      const bytes = encoder.encode(line).length;
+      if (bytes > budget) continue;
+      budget -= bytes;
+      lines.push(line);
+      prefix = '\n';
+    }
+  }
+  appendRows(catalog, 'Enabled agent plugins (load one before acting on its part):\n');
+  appendRows(off, lines.length ? '\n\n' : '');
+  return lines.join('');
+}
+
 /** Appends the enabled-plugin catalog and the off-plugin note to the prepared guidance. */
 function withPluginNotes({ ctx, input, installed, candidates, result, drafted }: {
   ctx: UseContext;
@@ -284,8 +307,8 @@ function withPluginNotes({ ctx, input, installed, candidates, result, drafted }:
   // Preflight never resolves off packages implicitly. A catalog line offers an explicit read;
   // its setup guidance may explain whether enabling or credentials are needed.
   const off = offPluginNote(ctx, { catalog: installed, input });
-  const catalog = input.query !== undefined && !input.capabilities?.length ? enabledPluginCatalog({ ctx, candidates: candidates.filter(plugin => !input.loaded?.includes(plugin.pluginId)), drafted }) : '';
-  return [result, catalog, off].filter(Boolean).join('\n\n');
+  const catalog = input.query !== undefined && !input.capabilities?.length ? enabledPluginCatalog({ ctx, candidates: candidates.filter(plugin => !input.loaded?.includes(plugin.pluginId)), drafted }) : [];
+  return [result, discoveryNote({ catalog, off, budget: ctx.ports.maxDiscoveryNoteBytes })].filter(Boolean).join('\n\n');
 }
 /** Rank enabled candidates, drop plugins this run already has, then apply the person's consent. */
 async function consentedMatches({ ctx, candidates, input, pinned }: {
@@ -329,11 +352,11 @@ function primaryMatch({ matches, input, pinned }: {
   return [top, ...companions, ...additional.slice(0, 3)];
 }
 /** Rank readable metadata for off plugins; never load their tools or guidance implicitly. O(p*t). */
-function offPluginNote(ctx: UseContext, { catalog, input }: { catalog: readonly AgentPluginSearchCandidate[]; input: PrepareInput }): string {
-  if (!input.query) return '';
+function offPluginNote(ctx: UseContext, { catalog, input }: { catalog: readonly AgentPluginSearchCandidate[]; input: PrepareInput }): string[] {
+  if (!input.query) return [];
   const candidates = catalog.filter(plugin => !plugin.enabled).map(candidate => agentVisiblePluginCandidate({ candidate }));
   return ctx.ports.rank({ query: input.query, candidates, limit: 10 }, {}).map(plugin => [plugin.description,
-    ctx.ports.formatPluginToolPointer?.({ pluginId: plugin.pluginId, file: 'SKILL.md' })].filter(Boolean).join(' ')).join('\n');
+    ctx.ports.formatPluginToolPointer?.({ pluginId: plugin.pluginId, file: 'SKILL.md' })].filter(Boolean).join(' '));
 }
 /** Admit one explicit id using the same catalog, consent, resolver and delivery state as prepare.
  * No activation writes; unavailable guidance is retryable. O(p) local catalog lookup.

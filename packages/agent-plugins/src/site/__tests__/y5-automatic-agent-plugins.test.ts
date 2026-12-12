@@ -258,6 +258,24 @@ it("a failed preflight can retry on the same run without retaining its rejected 
   expect(f.runs.guidanceIds({ runId: 'run' })).toEqual(['synthetic']);
 });
 
+it('keeps the automatic discovery note within 600 UTF-8 bytes for 50 plugins and redacts secrets', async () => {
+  const f = fixture();
+  const list = async () => Array.from({ length: 50 }, (_, index) => ({
+    pluginId: 'plugin-' + index, enabled: true, displayName: 'Multilingual 🌍',
+    summary: 'Render 文書 password=private-token', keywords: ['文書'], skills: [], mcpServerIds: ['private-server'],
+  }));
+  const runs = createAutomaticPluginRuns({ deps: { ...f.deps, list,
+    preferences: { ...f.deps.preferences, mode: async () => 'auto' } },
+    surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  const note = await runs.start({ runId: 'large', context: { ...f.context, maxPromptArgBytes: 600 } });
+  expect(note).toContain('plugin-0');
+  expect(note).toContain('Load: read guidance');
+  expect(note).not.toContain('private-server');
+  expect.soft(note).not.toContain('private-token');
+  expect(new TextEncoder().encode(note).length).toBeLessThanOrEqual(600);
+  expect(runs.guidanceIds({ runId: 'large' })).toEqual([]);
+});
+
 it("bounded preflight keeps a load pointer, does not resolve guidance, and truncates ranking queries", async () => {
   const f = fixture();
   const rank = vi.fn<AutomaticPluginDeps['rank']>(f.deps.rank);

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { ToolInputError, ToolPermissionDeniedError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
+import { createMemoryCatalog } from "@jini-ai/core/tool-catalog-memory";
+import { compileCommandValidator } from "../../__tests__/command-conformance.js";
+import { describeCommandInput, ToolInputError, ToolPermissionDeniedError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { getWorkspaceAgentToolCatalog } from "../agent-tools.js";
@@ -64,6 +66,24 @@ test("the catalog declares get/update with schemas and create/delete as schema-l
   assert.equal(byName.get("workspace_create")?.inputSchema, undefined);
   assert.equal(byName.get("workspace_delete")?.inputSchema, undefined);
   assert.notEqual(getWorkspaceAgentToolCatalog(), catalog, "each call returns a fresh array a caller may not mutate shared state through");
+});
+
+test("derived command descriptions preserve a closed empty schema and the fields of parameterized reads", async () => {
+  const { deps } = fakeDeps();
+  const registrations = buildWorkspaceRegistrations(deps);
+  const catalog = createMemoryCatalog(registrations.map(({ descriptor }) => describeCommandInput({ descriptor })));
+  const list = catalog.describe({ id: "workspace_list" });
+  const get = catalog.describe({ id: "workspace_get" });
+  assert.ok(list && get);
+  assert.deepEqual(list.inputSchema, { type: "object", additionalProperties: false, properties: {} });
+  const noArgs = compileCommandValidator(list);
+  assert.deepEqual(noArgs.validate({}), []);
+  assert.ok(noArgs.validate({ workspaceId: WORKSPACE_ID }).length > 0);
+  const args = { workspaceId: WORKSPACE_ID };
+  assert.deepEqual(get.inputSchema, getWorkspaceAgentToolCatalog().find(tool => tool.name === get.id)?.inputSchema);
+  assert.deepEqual(compileCommandValidator(get).validate(args), []);
+  assert.deepEqual(await registrationFor({ deps, toolId: list.id }).handler(executionContext({})), { workspaces: [SEED] });
+  assert.deepEqual(await registrationFor({ deps, toolId: get.id }).handler(executionContext(args)), { workspace: SEED });
 });
 
 test("only the reads and the rename are wired; create and delete never become registrations", () => {
