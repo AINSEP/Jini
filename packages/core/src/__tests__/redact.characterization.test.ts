@@ -22,6 +22,23 @@ describe('@jini-ai/core — redact — characterization pins', () => {
     expect(redactSecretsWithCounts({ input: once })).toEqual({ redacted: once, counts: {} });
   });
 
+  it('keeps a quoted field just below the opaque token threshold readable', () => {
+    const input = `Unknown key: "${'x'.repeat(19)}"`;
+    expect(redactSecretsWithCounts({ input })).toEqual({ redacted: input, counts: {} });
+  });
+
+  it.each([
+    ['Unknown', '"', 'sk-live-demo'],
+    ['Missing', "'", 'ghp_demo'],
+    ['Duplicate', '"', 'x'.repeat(20)],
+    ['Unrecognized', "'", 'a'.repeat(65)],
+  ])('masks a credential echoed in the %s key diagnostic', (kind, quote, value) => {
+    const prefix = `${kind} key: ${quote}`;
+    expect(redactSecretsWithCounts({ input: `${prefix}${value}${quote}` })).toEqual({
+      redacted: `${prefix}[REDACTED:labeled_secret]${quote}`, counts: { labeled_secret: 1 },
+    });
+  });
+
   it.each([
     "Unrecognized key(s) in object: 'extra', 'other'",
     'Unrecognized key: "extra"',
