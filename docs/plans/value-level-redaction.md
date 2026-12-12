@@ -32,3 +32,21 @@ opt-in, nested records, cycles, bigint, failing conversion, strings and benign
 numbers. Independently supplied remote events, CLI echoes, native MCP tools
 that bypass the executor, and tool inputs are separate sources. Redacting the
 executor snapshot cannot sanitize independent copies supplied by those sources.
+
+## Integration verification
+
+Both `origin/codex/redaction-fixes` (8272cb10e) and `origin/main` (c7dd78fa4)
+were already ancestors at integration. The sibling text policy masks embedded
+credentials of six or more characters. Structured redaction requires whole
+tokens regardless of length, leaving the transport error policy intact.
+
+| Targeted Vitest coverage | Baseline passing | After passing |
+| --- | ---: | ---: |
+| Core redaction (6 files) | 340 | 342 |
+| Daemon executor, bridge, media and trace (13 files) | 219 | 225 |
+| Total | 559 | 567 |
+
+The edited files were `redact.test.ts` (143 to 145) and
+`delegated-tool-bridge.test.ts` (23 to 29). All five new bridge regressions
+failed before executor wiring. The whole-token and numeric PII tests failed
+before the core change. The environment test protects already-readable text.
