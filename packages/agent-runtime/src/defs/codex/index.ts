@@ -237,6 +237,10 @@ const CODEX_NATIVE_TOOLS_LOCKED_ARGS: readonly string[] = [
 // cli/src/main.rs installs the host provider (ext/skills/src/extension.rs), so exec still scans.
 // config/src/skills_config.rs offers individual path/name rules and skills.include_instructions
 // suppresses the automatic catalog when false. Explicit mentions can still load skills.
+// In particular extension.rs collects explicit mentions before checking include_instructions.
+// skills.bundled.enabled=false removes only SkillScope::System (ext/skills/src/host_service.rs).
+// skills.enabled is invalid. skills.config matches exact names or canonical SKILL.md paths,
+// with no wildcard, and filters after discovery. A static deny list cannot cover future files.
 // home-staging.ts omits the operator's settings and CODEX_HOME/skills links, and argv disables
 // plugins. Neither controls ~/.agents/skills, project .agents/skills or .codex/skills,
 // or admin roots discovered separately by ext/skills/src/host_roots.rs.
