@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Let MCP HTTP hosts set the POST body limit with `maxRequestBodyBytes` and customize replies to oversized or malformed bodies with `rejectRequestBody`. The default limit is 1,000,000 bytes, and the SDK supplies the error replies when the hook is omitted.
+
 - Rank default command search with separate authored keyword and usage-note weights, omit candidates for tokenless queries, and add `scoreCommandSearch` to `@jini-ai/mcp/testing`.
 
 - Fix missing or invalid examples blocking callable tools, including federated MCP tools with required URLs, IDs, recipients, or amounts. Describe shows the schema and any short argument signature without inventing values. Valid input examples stay in discovery metadata, outside the `tools/list` schema. Invalid examples are omitted and logged to the host. `surface.listUnavailableTools()` only reports unavailable commands and rejected live revisions.
