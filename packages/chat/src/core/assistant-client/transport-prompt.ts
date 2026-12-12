@@ -1,4 +1,5 @@
 import { buildTranscript, latestUserPromptFromHistory } from "../transcript.js";
+import { transcriptOmissionMarker } from "../transcript-omission.js";
 import type { ChatMessage } from "../messages.js";
 import type { StartRunInput } from "../transport.js";
 
@@ -32,6 +33,7 @@ const MAX_TRANSCRIPT_TURNS = 40;
  * Bounded deliberately: each run is billed, and an unbounded transcript grows the input cost of
  * every subsequent turn in a conversation that has no natural end. {@link MAX_TRANSCRIPT_TURNS}
  * keeps a long-running chat from silently becoming the most expensive thing in the product.
+ * Announce the clip so a fresh subprocess knows the visible history starts mid-conversation.
  * Failed turns are labeled outcomes so another agent can explain and recover from them.
  */
 export function runPrompt({ history }: { history: StartRunInput["history"] }, _optional: Record<string, never> = {}): string {
@@ -43,7 +45,7 @@ export function runPrompt({ history }: { history: StartRunInput["history"] }, _o
     const outcome = [message.content.slice(0, 6000), detail].filter(Boolean).join('\n\n');
     return { ...message, content: `[${message.agentName ?? message.agentId ?? 'Assistant'} run ${message.runStatus}; not a completed answer]\n${outcome || 'No assistant reply was produced.'}` };
   });
-  return buildTranscript({ history: recent });
+  return buildTranscript({ history: recent }, { omittedEarlierMessages: history.length - recent.length });
 }
 
 /**
@@ -139,10 +141,10 @@ export function undeliveredUserPrompt({ history }: { history: readonly ChatMessa
     if (message.role === "assistant" && isAnsweredAssistantTurn(message)) lastAnsweredIndex = position;
   });
 
-  const pending = history
+  const unanswered = history
     .slice(lastAnsweredIndex + 1)
-    .filter((message) => message.role === "user")
-    .slice(-MAX_TRANSCRIPT_TURNS);
+    .filter((message) => message.role === "user");
+  const pending = unanswered.slice(-MAX_TRANSCRIPT_TURNS);
 
   if (pending.length === 0) return latestUserPromptFromHistory({ history: history as ChatMessage[] });
   const newest = pending[pending.length - 1] as ChatMessage;
@@ -153,8 +155,10 @@ export function undeliveredUserPrompt({ history }: { history: readonly ChatMessa
     || message.content.trim() !== newestText
     || JSON.stringify((message.attachments ?? []).map((attachment) => attachment.path)) !== newestAttachmentRefs)
     .map((message) => message.content);
-  if (distinct.length === 1) return distinct[0] as string;
-  return `${UNDELIVERED_TURNS_NOTE}\n\n${distinct.join("\n\n")}`;
+  // Only the cap hides context. Collapsed retries still have a copy in the prompt.
+  const marker = transcriptOmissionMarker({ count: unanswered.length - pending.length });
+  const note = distinct.length > 1 ? UNDELIVERED_TURNS_NOTE : null;
+  return [note, marker, ...distinct].filter(part => part !== null).join("\n\n");
 }
 
 /** Send a resumed agent only its unseen conversation tail, retaining other agents' outcomes.

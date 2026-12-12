@@ -1,4 +1,5 @@
 import { fencedCodeRanges } from './util/markdown-context.js';
+import { transcriptOmissionMarker } from './transcript-omission.js';
 /**
  * @module transcript
  *
@@ -176,6 +177,8 @@ export function sanitizePriorAssistantTurn({ content }: { content: string }, { p
 }
 
 export interface BuildTranscriptOptions extends UserTextRedactionOptions {
+  /** Messages clipped by the caller before rendering, so the agent knows earlier context exists. */
+  omittedEarlierMessages?: number;
   /**
    * Scope the transcript to messages from this agent's family onward,
    * dropping any older history from a different agent. Omit to include the
@@ -232,7 +235,8 @@ export function buildTranscript({ history }: { history: ChatMessage[] }, options
     })
     .join('\n\n');
   const warning = buildPriorRunContextWarning(scopedHistory, largeToolResultChars, highInputTokenWarningThreshold);
-  return warning ? `${warning}\n\n${transcript}` : transcript;
+  const marker = transcriptOmissionMarker({ count: options.omittedEarlierMessages ?? 0 });
+  return [warning, marker, transcript].filter(part => part !== null).join('\n\n');
 }
 
 function stripEchoedFormFences({ content }: { content: string }): string {
