@@ -4,6 +4,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
@@ -188,8 +189,10 @@ describe("captureDatabaseSnapshot", () => {
 
   it("answers the fixed snapshot failure when the injected temp root cannot be prepared", async () => {
     const tempRoot = async (): Promise<never> => { throw new Error("lock busy /private/path"); };
-    const out = await captureDatabaseSnapshot({ dbOps: dbOps().port, scopeId: "s", snapshotDirPrefix: "x-" }, { tempRoot });
-    expect(out).toMatchObject({ ok: false, message: "the database snapshot failed; nothing was backed up (error ERR-0000-0000-0000-0000)" });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002"], iso: "2026-01-01T00:00:00.000Z" });
+    const out = await captureDatabaseSnapshot({ dbOps: dbOps().port, scopeId: "s", snapshotDirPrefix: "x-" }, { tempRoot, reporter });
+    expect(out).toMatchObject({ ok: false, message: "the database snapshot failed; nothing was backed up (error ERR-1111-1111-1111-0001)" });
+    expect(reports).toHaveLength(1);
   });
 
   it("refuses a restore mechanism that is not a cheap file snapshot, and an oversize snapshot", async () => {
@@ -307,10 +310,12 @@ it("reports capture and readback failures separately and treats a missing snapsh
     .mockResolvedValueOnce({ artifactRef: absent, watermarkAtCapture: 4 } as Awaited<ReturnType<DbOpsPort["captureRestorePoint"]>>);
   const dbOps = { getCapabilities: async () => ({ restorePoint: { costClass: "cheap", kind: "file-snapshot" } }), captureRestorePoint: capture } as unknown as DbOpsPort;
   const args = { dbOps, scopeId: "fixture", snapshotDirPrefix: "snap-" };
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002"], iso: "2026-01-01T00:00:00.000Z" });
   const logger = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
-    expect(await captureDatabaseSnapshot(args)).toMatchObject({ ok: false, message: "the database snapshot failed; nothing was backed up (error ERR-0000-0000-0000-0000)" });
-    expect(await captureDatabaseSnapshot(args)).toMatchObject({ ok: false, message: "the database snapshot could not be read back; nothing was backed up (error ERR-0000-0000-0000-0000)" });
+    expect(await captureDatabaseSnapshot(args, { reporter })).toMatchObject({ ok: false, message: "the database snapshot failed; nothing was backed up (error ERR-1111-1111-1111-0001)" });
+    expect(await captureDatabaseSnapshot(args, { reporter })).toMatchObject({ ok: false, message: "the database snapshot could not be read back; nothing was backed up (error ERR-1111-1111-1111-0002)" });
+    expect(reports).toHaveLength(2);
     expect(capture.mock.calls).toEqual([[{ scopeId: "fixture" }], [{ scopeId: "fixture" }]]);
     expect(logger).not.toHaveBeenCalled();
   } finally { logger.mockRestore(); }
@@ -390,12 +395,14 @@ it("does not capture a restore point when its private snapshot directory cannot 
   const dbOps = {
     getCapabilities: async () => ({ restorePoint: { costClass: "cheap", kind: "file-snapshot" } }), captureRestorePoint,
   } as unknown as DbOpsPort;
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002"], iso: "2026-01-01T00:00:00.000Z" });
   await expect(captureDatabaseSnapshot(
     { dbOps, scopeId: "fixture", snapshotDirPrefix: "snap-" },
-    { snapshotRoot: path.join(root, "absent") },
+    { snapshotRoot: path.join(root, "absent"), reporter },
   )).resolves.toMatchObject({
-    ok: false, message: "the database snapshot failed; nothing was backed up (error ERR-0000-0000-0000-0000)", logDetail: expect.stringContaining("ERR-0000-0000-0000-0000"),
+    ok: false, message: "the database snapshot failed; nothing was backed up (error ERR-1111-1111-1111-0001)", logDetail: "the database snapshot failed; nothing was backed up (error ERR-1111-1111-1111-0001)",
   });
+  expect(reports).toHaveLength(1);
   expect(captureRestorePoint).not.toHaveBeenCalled();
   expect(existsSync(path.join(root, "absent"))).toBe(false);
 });
