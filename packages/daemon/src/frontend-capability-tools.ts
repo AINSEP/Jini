@@ -1,3 +1,4 @@
+import { frontendCallIds } from './frontend-call-ids.js';
 /**
  * @module frontend-capability-tools
  *
@@ -275,7 +276,7 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
       }
       return registry.invoke(
         { runId: ctx.run.id, capabilityId: capability.id, input: toCapabilityInput(capability.id, ctx.input) },
-        { signal: ctx.signal, ...(options?.onApprovalStateChange ? { onApprovalStateChange: options.onApprovalStateChange } : {}) },
+        { signal: ctx.signal, toolCallId: frontendCallIds.get(ctx.run) ?? ctx.executionId, ...(options?.onApprovalStateChange ? { onApprovalStateChange: options.onApprovalStateChange } : {}) },
       );
     },
   }));

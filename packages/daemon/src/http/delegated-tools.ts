@@ -265,6 +265,16 @@ function trustedStampedId(context: DelegatedToolsInternalErrorContext): string |
   return context.errorId !== undefined && TOOL_ERROR_ID_PATTERN.test(context.errorId) ? context.errorId : undefined;
 }
 
+// Only errors constructed here from a trusted disclosure or stamped result own an incident.
+// A requestId supplied in JSON must never suppress the route reporter.
+const disclosedIncidents = new WeakSet<object>();
+
+function disclosedIncident({ message, requestId }: { message: string; requestId: string }) {
+  const error = createApiError({ code: 'INTERNAL_ERROR', message }, { requestId });
+  disclosedIncidents.add(error);
+  return error;
+}
+
 /**
  * Logs the real failure through the incident owner and returns plain words with the request ID (SEC-005:
  * never the raw exception). One incident, one id: the describer's id and words; else the trusted stamped
@@ -277,10 +287,10 @@ function reportInternalError({ deps, report }: { readonly deps: DelegatedToolsHt
   // The executor owns this receipt. Give the describer the reference so it can reuse the original incident.
   const context = report.error instanceof ReportedToolError ? { ...report, errorId: report.error.errorId } : report;
   const described = describeSafely(deps, context);
-  if (described !== undefined) return createApiError({ code: 'INTERNAL_ERROR', message: described.message }, { requestId: described.errorId });
+  if (described !== undefined) return disclosedIncident({ message: described.message, requestId: described.errorId });
   const stamped = trustedStampedId(context);
   // The same words and id shape the reporter-mode `reportInternalError` gives, without its second write.
-  if (stamped !== undefined) return createApiError({ code: 'INTERNAL_ERROR', message: `${DELEGATED_TOOL_FAULT_MESSAGE} (error ${stamped})` }, { requestId: stamped });
+  if (stamped !== undefined) return disclosedIncident({ message: `${DELEGATED_TOOL_FAULT_MESSAGE} (error ${stamped})`, requestId: stamped });
   // Exceptions can echo credentials: the default line prints class and code only; the host sink gets the original.
   return deps.reportInternalError<DelegatedToolsInternalErrorContext>({ report, logSource: report.source, message: DELEGATED_TOOL_FAULT_MESSAGE });
 }
@@ -564,5 +574,8 @@ export function delegatedToolRoutes(
       return spec.handle({ ...args, deps: Object.assign(Object.create(args.deps) as DelegatedToolsHttpDeps, { toolRegistry: tools.registry, toolExecutor: tools.executor }) }, options);
     },
   };
-  return [gatedJsonRoute({ spec: scopedSpec, deps: withHostReporter({ deps, host }), host })];
+  const context: DaemonRouteHost['context'] = { ...host.context,
+    ownsReturnedIncident: input => disclosedIncidents.has(input.error) || Boolean(host.context.ownsReturnedIncident?.(input)),
+  };
+  return [gatedJsonRoute({ spec: scopedSpec, deps: withHostReporter({ deps, host }), host: { ...host, context } })];
 }

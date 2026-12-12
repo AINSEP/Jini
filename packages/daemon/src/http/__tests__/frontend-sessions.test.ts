@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryServer, createRecordingOriginPolicy } from '@jini-ai/core/contracts/server/testing';
-import { fakeDaemonRouteHost, type FakeDaemonRouteHost } from './fakes/route-host.js';
+import { createRouteTestErrors, fakeDaemonRouteHost, type FakeDaemonRouteHost } from './fakes/route-host.js';
 import { readFrames } from './fakes/sse-reader.js';
 import { createFrontendSessionRegistry, type FrontendSessionRegistry } from '../../index.js';
 import { describeRoutes } from '../route-table.js';
@@ -526,4 +526,28 @@ it('validates the fixed modal decision vocabulary on progress frames', () => {
   const input = (decision: unknown) => ({ query: {}, params: { sessionId: 'tab' }, body: { invocationId: 'action', phase: 'execution-started', decision } });
   expect(parse(input('declined')).ok).toBe(true);
   for (const decision of ['operator secret', ['approved'], { confirmed: true }]) expect(parse(input(decision)).ok).toBe(false);
+});
+
+it.each([
+  ['origin', 403, { ok: true }],
+  ['session', 403, { ok: true }],
+  ['ok must be a boolean', 400, { ok: 12 }],
+  ['invocationId', 400, null],
+] as const)('rejects only the waiting invocation immediately on %s refusal', async (check, status, body) => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1' });
+  registry.attach({ descriptor: { sessionId: 's', capabilities: ['page.click'] }, deliver() {} });
+  registry.bindRun({ runId: 'r', sessionId: 's' });
+  const originPolicy = createRecordingOriginPolicy();
+  originPolicy.set({ allow: check !== 'origin' });
+  const { fetch, host } = setup({ registry, ...(check === 'session' ? { resolveOwner: async () => null } : {}) }, { originPolicy });
+  const trackOperation = vi.fn(() => ({ run: <T>(work: () => T) => work(), end() {} }));
+  Object.assign(host.context, { errors: { ...createRouteTestErrors().errors, observability: { trackOperation } } });
+  const pending = registry.invoke({ runId: 'r', capabilityId: 'page.click', input: {} }, { toolCallId: 'call-1' }).catch(error => error);
+  const response = await fetch(new Request('http://local/api/frontend-sessions/s/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', ...(body ? {} : { 'x-frontend-invocation-id': 'inv-1' }) }, body: JSON.stringify(body ? { invocationId: 'inv-1', ...body } : { ok: true }),
+  }));
+  expect(response.status).toBe(status);
+  expect(registry.settle({ sessionId: 's', invocationId: 'inv-1', outcome: { ok: true, output: null } })).toBe(false);
+  expect(await pending).toMatchObject({ message: expect.stringContaining(check) });
+  expect(trackOperation).toHaveBeenCalledWith(expect.objectContaining({ attributes: expect.objectContaining({ 'request.id': 'inv-1', 'tool.call_id': 'call-1' }) }));
 });

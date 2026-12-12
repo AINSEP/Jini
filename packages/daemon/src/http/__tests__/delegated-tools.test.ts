@@ -717,3 +717,22 @@ it('keeps incident context and the injected reporter ID out of raw client failur
   expect(host.reports[0]).toMatchObject({ report: { source: 'resolve-principal', runId: run.id, toolId: 'broken', error: failure } });
   expect(JSON.stringify(result)).not.toContain(failure.message);
 });
+
+it('keeps the one timeout receipt on the mounted reporter route', async () => {
+  const fixture = createRouteTestErrors();
+  const base = fakeDaemonRouteHost();
+  const host = { ...base, context: { ...base.context, errors: fixture.errors }, reportInternalError: fixture.reportInternalError };
+  const deps = makeDeps({
+    toolExecutor: { ...makeToolExecutor(), execute: async () => ({ executionId: 'exec', status: 'timed-out' }) },
+    describeInternalError: ({ error }) => {
+      const { errorId } = fixture.reporter.record({ error, operation: 'tool.execute', step: 'Execute page.navigate' });
+      return { errorId, message: 'page.navigate timed out' };
+    },
+  });
+  const { run } = await deps.lifecycle.start({ contextRef: 'ctx' });
+  const response = await serveRoutes({ routes: delegatedToolRoutes({ deps, host }) })(new Request('http://local/api/delegated-tool-calls', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId: run.id, toolUseId: 'tu', toolId: 'echo' }),
+  }));
+  expect(fixture.reports).toHaveLength(1);
+  expect(await response.json()).toMatchObject({ error: { requestId: fixture.reports[0]!.context.incidentId, message: 'page.navigate timed out' } });
+});

@@ -1,3 +1,4 @@
+import { frontendCallIds } from './frontend-call-ids.js';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `DelegatedToolBridge` — the execution path for agents/protocols that ask
@@ -277,6 +278,7 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
     const cancellation = linkCancellation(call, invocation);
     const seam = createSurfaceSeam(call);
     const run: RunRef = { id: runId };
+    frontendCallIds.set(run, toolUseId);
 
     try {
       try {

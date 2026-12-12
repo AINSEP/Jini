@@ -1,3 +1,4 @@
+import { startOperation, endOnce } from '@jini-ai/core/errors/reporter';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module frontend-sessions
@@ -33,7 +34,7 @@ import { randomUUID } from 'node:crypto';
 import type { ToolApprovalDecision } from '@jini-ai/core';
 import type { FrontendSessionHandle, FrontendSessionRegistry, FrontendSessionOwner } from '../frontend-session-registry.js';
 import { FrontendSessionCapacityError } from '../frontend-session-registry.js';
-import { defineJsonRoute, jsonResponse, createSseStream, sameOriginRefusal, validationError, err, ok, type Result, type RouteInputContext, type ServerMiddleware, type SseEvent } from '@jini-ai/core/contracts/server';
+import { readJsonBody, defineJsonRoute, jsonResponse, createSseStream, sameOriginRefusal, validationError, err, ok, type Result, type RouteInputContext, type ServerMiddleware, type SseEvent } from '@jini-ai/core/contracts/server';
 import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -418,11 +419,51 @@ function sessionOwnerGate({ deps, host, resolveOwner }: { readonly deps: Fronten
   };
 }
 
+/** A refused answer may fail only the exact session and unguessable invocation it names.
+ * Never guess from the remaining pending calls, even when there is only one. */
+async function rejectFrontendAnswer({ request, sessionId, status, deps, host }: {
+  request: Request; sessionId: string; status: number; deps: FrontendSessionsHttpDeps; host: DaemonRouteHost;
+}) {
+  const body = await readJsonBody({ request }, { maxBytes: host.jsonBodyMaxBytes });
+  const record = { value: body.ok ? body.value : undefined };
+  const invocationId = request.headers.get('x-frontend-invocation-id') ?? (isNonArrayRecord(record) ? record.value['invocationId'] : undefined);
+  if (!boundedId(invocationId)) return;
+  const parsed = body.ok ? parseFrontendSessionResponse({ params: { sessionId }, query: {}, body: record.value }) : body;
+  const reason = responseFailureReason({ status, owner: Boolean(deps.resolveOwner), parsed });
+  deps.registry.settle({ sessionId, invocationId, outcome: {
+    ok: false, message: reason,
+    onRefusal: toolCallId => {
+      const tracker = startOperation({ observability: host.context.errors?.observability, name: 'frontend.response',
+        attributes: { 'request.id': invocationId, 'tool.call_id': toolCallId, 'http.status_code': status } });
+      endOnce({ tracker, verdict: { outcome: 'refused', failed: false } });
+    },
+  } });
+}
+
+/** Keep the parser's specific diagnosis without reflecting any response payload. */
+function responseFailureReason({ status, owner, parsed }: {
+  status: number; owner: boolean; parsed: Result<FrontendSessionResponseRequest>;
+}) {
+  if (status === 403) return owner ? 'FRONTEND_SESSION_FORBIDDEN: frontend session owner or bind token check failed.'
+    : 'FRONTEND_ORIGIN_FORBIDDEN: frontend same-origin check failed.';
+  if (!parsed.ok) return `${parsed.error.code}: frontend response rejected: ${parsed.error.message}`;
+  return `FRONTEND_RESPONSE_FAILED: response delivery failed (HTTP ${status}).`;
+}
+
 /** `POST <prefix>/:sessionId/responses`, behind the owner gate when the host has an owner hook, else behind the same-origin check. */
 function frontendResponseRoute({ deps, host, prefix }: { readonly deps: FrontendSessionsHttpDeps; readonly host: DaemonRouteHost; readonly prefix: string }): DaemonRoute {
   const route = gatedJsonRoute({ spec: { ...frontendSessionResponseRoute, path: `${prefix}/:sessionId/responses`, requireSameOrigin: !deps.resolveOwner }, deps, host });
-  if (!deps.resolveOwner) return route;
-  return gated({ route, gates: [{ name: 'frontend-session-owner', middleware: sessionOwnerGate({ deps, host, resolveOwner: deps.resolveOwner }) }] });
+  const guarded = deps.resolveOwner
+    ? gated({ route, gates: [{ name: 'frontend-session-owner', middleware: sessionOwnerGate({ deps, host, resolveOwner: deps.resolveOwner }) }] })
+    : route;
+  // The guard may refuse before parsing, and validation may consume the body before refusing.
+  return { ...guarded, handler: async input => {
+    const copy = input.request.clone();
+    const response = await guarded.handler(input);
+    if (!response.ok) await rejectFrontendAnswer({ request: copy, sessionId: String(input.params['sessionId']), status: response.status, deps, host });
+    else void copy.body?.cancel();
+    return response;
+  } };
 }
 
 /** `POST <prefix>/:sessionId/begin`, behind the owner gate and the spec's own origin check. */
