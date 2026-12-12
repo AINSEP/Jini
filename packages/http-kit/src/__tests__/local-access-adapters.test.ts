@@ -1,5 +1,6 @@
+import { Socket } from 'node:net';
 import { once } from 'node:events';
-import { createServer, request } from 'node:http';
+import { createServer, IncomingMessage, request, ServerResponse } from 'node:http';
 import express from 'express';
 import { expect, it, vi } from 'vitest';
 import {
@@ -67,4 +68,20 @@ it('guards actual upgrades and preflights across live mode changes', async () =>
   } finally {
     server.close();
   }
+});
+
+it('rejects a Node request without a method and removes existing CORS grants', () => {
+  const req = new IncomingMessage(new Socket());
+  const res = new ServerResponse(req);
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  const next = vi.fn();
+  createLocalAccessMiddleware({
+    origin: 'http://localhost', secret: createLocalAccessSecretStore(),
+    modes: { get: () => 'open', set: async change => change.mode, subscribe: () => () => {} },
+  })(req, res, next);
+  expect(next).not.toHaveBeenCalled();
+  expect(res.statusCode).toBe(400);
+  expect(res.hasHeader('Access-Control-Allow-Origin')).toBe(false);
+  expect(res.hasHeader('Access-Control-Allow-Private-Network')).toBe(false);
 });
