@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -11,7 +11,7 @@ import { ports } from '../../dist/lifecycle/__tests__/test-support.js';
 import pkg from '../../package.json' with { type: 'json' };
 import value from '../plugin.json' with { type: 'json' };
 
-test('portable calendar identity and host navigation survive manifest parsing', () => {
+test('portable calendar identity and neutral extensions survive manifest parsing', () => {
   const result = parseAgentPluginManifest({ value });
   assert.equal(result.ok, true, result.errors?.join('\n'));
   const { manifest } = result;
@@ -21,8 +21,20 @@ test('portable calendar identity and host navigation survive manifest parsing', 
   assert.equal(manifest.displayName, 'Calendar');
   assert.equal(manifest.summary, 'Keep events in this workspace and expand recurring ones.');
   assert.equal(manifest.description, 'Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.');
+  assert.deepEqual(Object.keys(value.extensions), ['jini']);
+});
+
+test('hosts may supply their own navigation extension', () => {
+  const namespace = 'com.example.host';
+  const calendar = {
+    route: '/calendar', html: 'ui/calendar.html',
+    nav: { label: 'Calendar', slot: 'main', order: 40, icon: 'calendar-line' },
+  };
+  const { manifest } = parseAgentPluginManifest({
+    value: { ...value, extensions: { ...value.extensions, [namespace]: { version: 1, calendar } } },
+  });
   const host = readAgentPluginExtension({
-    manifest, namespace: 'io.github.ainsep.openmarketing', read: ({ value }) => value,
+    manifest, namespace, read: ({ value }) => value,
   });
   assert.equal(host.version, 1);
   assert.equal(host.calendar.route, '/calendar');
@@ -55,4 +67,14 @@ test('a real bundled install discovers the calendar skill and excludes tests', a
   });
   assert.equal(installed.id, 'jini/calendar');
   assert.deepEqual(installed.skills, [{ name: 'calendar', skillPath: 'skills/calendar/SKILL.md' }]);
+});
+
+test('documentation, skills and UI are independent of host products', async () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  for (const file of await readdir(root, { recursive: true, withFileTypes: true })) {
+    const name = path.relative(root, path.join(file.parentPath, file.name));
+    if (!file.isFile() || !/^(README[.]md$|skills[\\/]|ui[\\/])/.test(name)) continue;
+    const text = await readFile(path.join(root, name), 'utf8');
+    assert.doesNotMatch(text, /open[ -]?(marketing|design)|ainsep|\b(?:difm|om|google|fullcalendar|react)\b|\btovu\b|\bzana\b/i, name);
+  }
 });

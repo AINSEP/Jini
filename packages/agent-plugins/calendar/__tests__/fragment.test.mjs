@@ -9,10 +9,13 @@ const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const today = '2026-03-08';
 const timeZone = 'America/Los_Angeles';
 
-test('route names the text assets required by its inert, namespaced mount', async () => {
-  const manifest = JSON.parse(await read('plugin.json'));
-  const route = Object.values(manifest.extensions).find((ext) => ext.calendar).calendar;
-  assert.equal(route.html, 'ui/calendar.html');
+test('fragment names the text assets required by its inert, namespaced mount', async () => {
+  const route = {
+    html: 'ui/calendar.html',
+    assets: ['ui/calendar.css', 'ui/calendar.mjs', 'ui/fragment.mjs', 'ui/copy.mjs',
+      'ui/actions.mjs', 'ui/drag.mjs', 'ui/pickers.mjs'],
+  };
+  assert.ok((await read('README.md')).includes(route.html));
   const html = await read(route.html);
   assert.doesNotMatch(
     html,

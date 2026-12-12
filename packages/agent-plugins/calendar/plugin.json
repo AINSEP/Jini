@@ -12,15 +12,6 @@
       "displayName": "Calendar",
       "summary": "Keep events in this workspace and expand recurring ones.",
       "provides": ["calendar", "calendar.event-source"]
-    },
-    "io.github.ainsep.openmarketing": {
-      "version": 1,
-      "calendar": {
-        "route": "/calendar",
-        "html": "ui/calendar.html",
-        "nav": { "label": "Calendar", "slot": "main", "order": 40, "icon": "calendar-line" },
-        "assets": ["ui/calendar.css", "ui/calendar.mjs", "ui/fragment.mjs", "ui/copy.mjs", "ui/actions.mjs", "ui/drag.mjs", "ui/pickers.mjs"]
-      }
     }
   }
 }

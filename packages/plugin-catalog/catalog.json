@@ -30,7 +30,7 @@
       "licenses/langfuse-core/package-license.json": "sha256-ddcfec5e1d2d66f0fa8747045c7318fadec83d68721520abfd8c9f45f3a545f5",
       "licenses/mustache/LICENSE": "sha256-e60b280838180a70cbb4b934f825c8119cdcf8912259ff4c6da20b284231c832",
       "licenses/mustache/package-license.json": "sha256-288d7af593a0809e08ead527831b7bd2dff0bd84fef7a5bbb61b0b9c812720ab",
-      "server/index.mjs": "sha256-acd2d4a1dff5a9921a808e0598d563b5abb5331c25d7ec896202d9c4c6c07a44"
+      "server/index.mjs": "sha256-6d941453513a89d6b52dcb7012ee41acf10a58c80bccde4ffbfeb594d3cab103"
     }
   },
   {
@@ -100,7 +100,7 @@
     "version": "0.7.15",
     "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
     "expectedDigests": {
-      "README.md": "sha256-2c742d0db5b2357e9eea5544f1ec21d582f4ae244f141acc496e7b29d5cb3c7f",
+      "README.md": "sha256-00db70229fff7f8bb4d1993cec1968239d5e12f4866d94e5d03aa477d5c7f1f6",
       "jini-agent-tools.json": "sha256-7ca19544d09ba0f32e56cd3c1e30bddffaae1c9c9ff88d260f0e4a41ae65647a",
       "jini-calendar-sources.json": "sha256-1fee4b66e5c3accdeefb731ec648cfc22ced77323e8ffda9245ce819b6caec3c",
       "lib/event-source.mjs": "sha256-b4366d1ac965b2c96abf461997c96f76d9402d74566c385d8d30542255a0a857",
@@ -113,7 +113,7 @@
       "lib/timing.mjs": "sha256-cfc321756b50d1f6e576c434e616bb7a40300588066b7d76c50f811275487857",
       "lib/types.d.ts": "sha256-a368876e666990e9e214940d7f84ab6068d3a973c6a53b59838e71aecc671594",
       "lib/validate.mjs": "sha256-33a450274e0984612fe4c726c14766b91d723c1f049ba7ac3ba2bdc6d725c9e7",
-      "plugin.json": "sha256-3d8519c32862c3eae3dcc9328d5840d716aa3c35b2069a76fa118e9f180fabd8",
+      "plugin.json": "sha256-d4d0737b753d6c47636be0981e85b46252e9ef72ae6d2cab46f73f6f6170c63d",
       "providers/event-source.mjs": "sha256-7ce9cbe9011bf5a221cce3a3c602466624723ee0cf656ad8272a7e5e9ff5d463",
       "skills/calendar/SKILL.md": "sha256-0c867ccdf16b1b6832a5df6899ae170e388767e3ac86d8a8683ce194767f4ec7",
       "skills/calendar/references/event-source.md": "sha256-cf0c61129a3af2684b67175b4ff182c04bcb74bfb73a7dd45bceb446424788ec",
@@ -320,7 +320,7 @@
       "jini-form-destinations.json": "sha256-f0ce2bb4ffe864b09185ab95b6ec910f32da2db909e485691bc4527afd484c1e",
       "lib/api.mjs": "sha256-9daf1704c087faaf13bcee798f27f60c98beaf9456c409c18de2d01c972beda7",
       "lib/assets.mjs": "sha256-0209b47afed096b36266d114a9a0987b14b99b74f8790f22b93db150e8607a4b",
-      "lib/cms-forms.mjs": "sha256-89ed3f40b6d04eb79b1cb6a2116b13de805905c7b88f93bfe5c3effd8f7d4e0c",
+      "lib/cms-forms.mjs": "sha256-44873b41a169bf56c6486fc20ae02032d3c4e771891e408a3756f4a0b9893df0",
       "lib/dns.mjs": "sha256-eeb2a5d079834c3285a5842d5255f45daf7666d831f35187e1f8acf5d96b6bb1",
       "lib/domain-inventory.mjs": "sha256-f6ac6106be2224a89fb59a3046f4a89979bc6d5358641bf0c96a8fd2accc0579",
       "lib/domain-status.mjs": "sha256-19f6427e4d9d0b75e9b20f41b1b3a9c7530e99d6a434f3985e56c1f2b741ccc9",

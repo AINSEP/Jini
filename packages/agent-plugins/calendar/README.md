@@ -22,10 +22,12 @@ on construction. The host closes the database.
    an optional safe diagnostic callback. Load that definition through the
    lifecycle and pass the result to `contributeProviders` for the workspace's
    calendar.event-source registry. The registry key is `workspace_calendar` because registry keys exclude hyphens. The source keeps id `workspace-calendar` and exposes only id and list.
-3. Read the host's own route extension. Obtain the active, bundled verdict with
+3. The host owns the route, navigation and any host-specific extension key.
+   Mount the entry `ui/calendar.html`. Its `data-assets` lists the required assets.
+   Obtain the active, bundled verdict with
    `findTrustedPluginPackages` using `requireActive:true` and the manifest
    filename. Pass its original trusted object as plugin to
-   `readAgentPluginHtmlFragment({plugin,entryPath:route.html})` from
+   `readAgentPluginHtmlFragment({plugin,entryPath:'ui/calendar.html'})` from
    `@jini-ai/agent-plugins/html-fragment`. Serve only the returned asset paths
    with `readAgentPluginAsset({plugin,assetPath})` on that same verdict.
    Recheck activation and digest for each request. Send the returned contentType,
