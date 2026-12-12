@@ -21,7 +21,7 @@ const manifestFor = (id: string, provides: boolean): PluginManifest => ({
 });
 type Setup = () => void | Promise<void>;
 
-function host(plugins: Array<{ id: string; provides: boolean; enabled: boolean | null; setup?: Setup }>, options: { failListAllCall?: number; runtime?: PluginRuntimeCoreOptional } = {}) {
+function host(plugins: Array<{ id: string; provides: boolean; enabled: boolean | null; setup?: Setup }>, options: { allowLoad?: () => boolean; failListAllCall?: number; runtime?: PluginRuntimeCoreOptional } = {}) {
   const importModule = vi.fn(async (entryPath: string) => {
     const plugin = plugins.find((candidate) => `entry:${candidate.id}` === entryPath)!;
     return { default: { definition: { setup: plugin.setup ?? (() => {}) } } };
@@ -43,7 +43,7 @@ function host(plugins: Array<{ id: string; provides: boolean; enabled: boolean |
     hostBinding: {
       capabilityVocabulary: ['content.read', 'providers.register'], declarativeContentTypes: manifestHost.declarativeContentTypes,
       coreOwnerName: 'Prov core', identityNamespace: 'prov', localInstallDisabledMessage: 'off',
-      tierPolicy: { execution: 'in-process', allowLoad: () => true, siteErrors: () => [], checkInstall: () => {} },
+      tierPolicy: { execution: 'in-process', allowLoad: options.allowLoad ?? (() => true), siteErrors: () => [], checkInstall: () => {} },
       archiveReader: async () => { throw new Error('no archives'); }, verifyDigest: async () => 'sha256-x',
       createInvocationCoreDeps: ({ pluginId, declaredHooks }) => createPluginInvocationBinding({ pluginId, declaredHooks, beforeSaveHook: HOOK }, {}),
       fileLock: { withFileLock },
@@ -179,11 +179,26 @@ describe('provider plugin admission', () => {
     await runtime.dispose({}, {});
   });
 
+  it('records a bundled admission refusal once and identifies the version mismatch to the operator', async () => {
+    const spy = quietWarn();
+    const error = new Error('version 0.7.15 requested, package ships 0.7.16');
+    const errorId = 'ERR-1234-5678-90ab-cdef';
+    const record = vi.fn(() => ({ errorId }));
+    const { runtime } = host([{ id: 'plain', provides: false, enabled: null }], {
+      allowLoad: () => { throw error; }, runtime: { bundledEnabledIds: ['plain'], reporter: { record } },
+    });
+    await runtime.attachEnabledPluginsAtBoot();
+    expect(record.mock.calls).toEqual([[{ error, step: 'Initialize bundled plugin', operation: 'plugin.runtime' }]]);
+    expect(spy.mock.calls).toEqual([[`[plugin-runtime] Could not initialize bundled plugin 'plain'. Error: ${error.message} (error ${errorId})`]]);
+    await runtime.dispose({}, {});
+  });
+
   it('reports a bundled plugin whose first enable fails by id, leaves it without a row and attaches nothing', async () => {
     const spy = quietWarn();
     const { runtime, repo } = host([{ id: 'plain', provides: false, enabled: null, setup: () => { throw new Error('setup exploded'); } }], { runtime: { bundledEnabledIds: ['plain'] } });
     await runtime.attachEnabledPluginsAtBoot();
-    expect(spy.mock.calls.map((call) => call[0])).toContain("[plugin-runtime] Could not initialize bundled plugin 'plain'. (error ERR-0000-0000-0000-0000)");
+    expect(spy.mock.calls).toEqual([[expect.stringMatching(/^\[plugin-runtime\] Could not initialize bundled plugin 'plain'\. PluginLoadError: plugin 'plain' failed to load \(PLUGIN_SETUP_FAILED\) \(error ERR-[a-f0-9]{4}(?:-[a-f0-9]{4}){3}\)$/i)]]);
+    expect(String(spy.mock.calls[0]![0])).not.toContain('ERR-0000-0000-0000-0000');
     expect(await repo.getActivation({ workspaceId: WS as never, pluginId: 'plain' })).toBeNull();
     expect(runtime.pluginLoadedVersion({ id: 'plain' })).toBeUndefined();
     await runtime.dispose({}, {});

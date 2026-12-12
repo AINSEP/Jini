@@ -47,7 +47,7 @@ async function initializeBootDefaults<E, O>({ state }: RuntimeArgs<E, O>, _optio
     input: { workspaceId: required.workspaceId, pluginIds: optional.bundledEnabledIds ?? [] },
   });
   for (const failure of initialized.failed) {
-    warnPluginRuntimeFailure({ state, failure: failure.error, step: "Initialize bundled plugin", message: `Could not initialize bundled plugin '${failure.pluginId}'.` });
+    warnPluginRuntimeFailure({ state, failure: failure.error, step: "Initialize bundled plugin", message: `Could not initialize bundled plugin '${failure.pluginId}'.` }, { includeCause: true });
   }
   return initialized;
 }

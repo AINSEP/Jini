@@ -1,4 +1,7 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { randomBytes } from "node:crypto";
+import { formatErrorForLog } from "@jini-ai/core";
+import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
+import { formatIncidentCopy, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 /**
  * @file The ONE typed state object every phase helper of the plugin runtime core shares (G08 split of
@@ -40,9 +43,14 @@ export interface RuntimeState<TEvent, TOptions> {
 /** Report a contained plugin failure without letting a diagnostic sink affect activation. */
 export function warnPluginRuntimeFailure(
   { state, failure, step, message }: { state: Pick<RuntimeState<unknown, unknown>, "logger"> & { optional: { reporter?: Pick<ErrorReporter, "record"> } }; failure: unknown; step: string; message: string },
-  _optional: Record<string, never> = {},
+  { includeCause = false }: { includeCause?: boolean } = {},
 ): void {
-  const copy = recordFailureCopy({ error: failure, step, operation: "plugin.runtime", message }, { reporter: state.optional.reporter });
+  const recorded = tryRecordFailureReference({ error: failure, step, operation: "plugin.runtime" }, { reporter: state.optional.reporter });
+  // Bundled admission happens before a host may have connected its reporter. Give the
+  // operator a searchable reference and the redacted reason without dumping a stack.
+  const reference = recorded ?? (includeCause ? mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString("hex") }) : UNAVAILABLE_ERROR_ID);
+  const diagnostic = includeCause ? message + " " + formatErrorForLog({ error: failure }).split("\n", 1)[0] : message;
+  const copy = formatIncidentCopy({ message: diagnostic, reference });
   try { state.logger.warn({ message: copy }); } catch { /* Activation and rollback own their outcomes. */ }
 }
 
