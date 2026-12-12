@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/provider-plugins",
-  "version": "0.7.16",
+  "version": "0.7.17",
   "description": "Provider runtime artifacts, independently addressable as subpaths of @jini-ai/provider-plugins. Agent-facing plugins live in @jini-ai/agent-plugins.",
   "type": "module",
   "license": "Apache-2.0",
