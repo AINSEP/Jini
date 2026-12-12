@@ -228,6 +228,18 @@ const CODEX_NATIVE_TOOLS_LOCKED_ARGS: readonly string[] = [
 
 // Per-turn overrides also apply to resumed sessions, ahead of persisted CLI defaults.
 // One `-c` override per value, emitted in this order for each capability the host set to false.
+// userSettings=false: codex-rs core/src/features.rs still has skills at rust-v0.79.0.
+// rust-v0.80.0 removed the gate (core/src/codex.rs loads skills unconditionally).
+// The inert override still parsed through rust-v0.174.0. From rust-v0.175.0,
+// utils/cli/src/{config_override,legacy_fields}.rs reject it before exec starts.
+// At rust-v0.176.0 there is no global off switch. features.skip_host_skill_discovery
+// only skips when no extension requires host skills (core/src/session/{session,turn_context}.rs).
+// cli/src/main.rs installs the host provider (ext/skills/src/extension.rs), so exec still scans.
+// config/src/skills_config.rs offers individual path/name rules and skills.include_instructions
+// suppresses the automatic catalog when false. Explicit mentions can still load skills.
+// home-staging.ts omits the operator's settings and CODEX_HOME/skills links, and argv disables
+// plugins. Neither controls ~/.agents/skills, project .agents/skills or .codex/skills,
+// or admin roots discovered separately by ext/skills/src/host_roots.rs.
 const CODEX_CAPABILITY_OVERRIDES: ReadonlyArray<readonly [keyof NativeCapabilities, readonly string[]]> = [
   ['shell', ['features.shell_tool=false', 'features.unified_exec=false', 'features.code_mode=false']],
   ['fileWrite', ['features.apply_patch_freeform=false']],
