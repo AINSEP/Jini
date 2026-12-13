@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Update `impeccable` from 4.13.1 to 4.13.8, the latest release upstream marks stable (pre-releases 4.13.9–4.13.11 are skipped). Upstream removed `reference/foundations.md` and reworked the helper scripts; the bundled skill shrinks by about 58 KB.
+- The `impeccable` helper may now offer to install its design hooks into Codex. It asks before running the pinned `npx` command.
+
 ## 0.2.0
 
 - Add `nano-banana-parallax` (Apache-2.0, pinned from google-gemini/demolab) to the Execution group: a scroll-driven 2.5D parallax site workflow that needs a Gemini API key for 4K layer generation.

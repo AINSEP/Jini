@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { testBundledPackage } from '../../__tests__/test-bundled-skill-plugin.mjs';
 
-const bundle = testBundledPackage({ url: import.meta.url, name: 'design-taste', version: '0.2.0' });
+const bundle = testBundledPackage({ url: import.meta.url, name: 'design-taste', version: '0.3.0' });
 
 test('taste is opt-in and treats the UI/UX plugin as baseline', async () => {
   const { manifest, names, router } = await bundle();

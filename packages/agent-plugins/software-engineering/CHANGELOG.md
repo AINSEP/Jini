@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- `spec-writing` refers to the architecture command as `/architect` (formerly `/plan`).
+
 ## 0.4.1
 
 - `systematic-debugging` now requires a 5 Whys chain to a structural root cause, with evidence and the owning layer, before any bug fix; `role-code-inspection` rejects bug-fix diffs without it.

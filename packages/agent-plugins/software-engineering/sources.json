@@ -1,7 +1,7 @@
 {
   "ads": {
-    "commit": "8a1e1b55fa2fcc5a1d8a8743244d4927c58eb67c",
-    "ref": "8a1e1b55fa2fcc5a1d8a8743244d4927c58eb67c"
+    "commit": "7f7b9b870ef406b05ca0f8639f3cd87e2b0f458b",
+    "ref": "7f7b9b870ef406b05ca0f8639f3cd87e2b0f458b"
   },
   "schema_version": 1,
   "skills": {
@@ -319,7 +319,7 @@
       "origin": "ads-agent",
       "rewrites": 38,
       "source_path": "agents/programmer/skills.md",
-      "stripped_blocks": 22
+      "stripped_blocks": 23
     },
     "role-qa-e2e": {
       "files": {
@@ -346,7 +346,7 @@
       "origin": "ads-agent",
       "rewrites": 12,
       "source_path": "agents/refactor/skills.md",
-      "stripped_blocks": 11
+      "stripped_blocks": 12
     },
     "role-security": {
       "files": {
@@ -364,7 +364,7 @@
       "origin": "ads-agent",
       "rewrites": 29,
       "source_path": "agents/software-architect/skills.md",
-      "stripped_blocks": 12
+      "stripped_blocks": 13
     },
     "role-system-design": {
       "files": {
@@ -423,7 +423,7 @@
     },
     "spec-writing": {
       "files": {
-        "SKILL.md": "8533737fcb5056dd7099b39187491dd580cf807b2edb2ca312fdf27baade519e",
+        "SKILL.md": "6ae88d1ad1d15ab55e1b8db3c9f4a88101f1f150c80a480bc204dad12b416c83",
         "references/gated-workflow.md": "449f584e16e8e4b39f036398c10d53e950a85f6459ece21cc5d88cbdb1f4baaf"
       },
       "origin": "ads-skill",

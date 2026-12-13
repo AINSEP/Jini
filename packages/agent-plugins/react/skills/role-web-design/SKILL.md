@@ -41,9 +41,14 @@ verified browser enables its Rendered Iteration mode; no separate `ui-loop` skil
 exists or needs to be loaded.
 
 When that preflight succeeds, for a website or web app whose responsive layout,
-mobile navigation, forms, overlays, or sticky/fixed elements are in scope, load
+mobile navigation, forms, overlays, sticky/fixed elements, or short-viewport-height
+behavior (`vh`/`dvh`/`svh` sizing, `height: 100%` chains, aspect-ratio-locked media,
+JS height calculations) are in scope, load
 `ui-ux-design/references/chrome-mobile-test-matrix.md` and run its named viewport
-and interaction pass before claiming mobile verification.
+and interaction pass before claiming mobile or short-viewport-height verification.
+Its Short Viewport Height Sweep is the required check for the "looks fine on a tall
+window, stretches or breaks in a short one" defect class — narrow-mobile-width
+testing alone does not exercise it.
 
 The Chrome matrix is rendered verification, not the beginning of mobile design.
 Before implementation or browser access, complete UI Loop Design Intent category 7
@@ -191,8 +196,9 @@ If inputs are incomplete, proceed with explicit assumptions for reversible decis
 6. On existing or auditable UI, run the `browser-live-analysis` preflight. When
    browser automation is verified, enter the UI Loop reference's Rendered Iteration
    mode, capture the current state, and use its canonical checklist to drive and
-   verify visible changes. When the surface or change can affect mobile web behavior,
-   also complete `references/chrome-mobile-test-matrix.md`.
+   verify visible changes. When the surface or change can affect mobile web behavior
+   or short-viewport-height behavior, also complete
+   `references/chrome-mobile-test-matrix.md`.
 7. Define the first-impression target and the page or screen's single primary job.
 8. Run the Principal Direction Pass when its trigger applies and the user chose or
    explicitly requested it; otherwise continue with
