@@ -38,6 +38,14 @@ test('passes viewport/full-page settings and cancellation to the native port, pr
   await port.close();
 });
 
+test('forwards a colour scheme to the native port when one is requested', async () => {
+  let received: unknown;
+  const port = desktop({ async captureUrl(input) { received = input; return result; } });
+  const darkRequest: PageCaptureRequest = { ...request, colorScheme: 'dark' };
+  await port.capture(darkRequest);
+  expect(received).toMatchObject({ colorScheme: 'dark' });
+});
+
 test('public reference URLs never reach native Electron', async () => {
   let calls = 0;
   const port = desktop({ async captureUrl() { calls++; return result; } });
@@ -97,4 +105,13 @@ test('the host selects native own-site captures and preserves guarded Playwright
   expect([nativeCalls, state.captures]).toEqual([1, 3]);
   await port.close();
   expect(state.closes).toBe(1);
+});
+
+test('custom sizes beyond the native limits use the guarded browser', async () => {
+  const { port: playwright, state } = fakePlaywright();
+  const port = createPageCaptureForHost({ playwright, isRenderServiceError, nativeCapture: { async captureUrl() { return result; } } });
+  for (const override of [{ width: 1440 }, { height: 1200 }]) {
+    await expect(port.capture({ ...request, viewport: { ...request.viewport, ...override } })).rejects.toMatchObject({ kind: 'unavailable' });
+  }
+  expect(state.captures).toBe(2);
 });

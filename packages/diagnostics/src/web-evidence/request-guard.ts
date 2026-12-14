@@ -23,9 +23,8 @@ import type { AbortReason, RequestDecision, RequestRouterReport, RoutedMethod, R
  *   followed here and the final answer fulfilled; the page's own (main-frame) navigation is aborted
  *   with its target recorded ({@link RequestRouter.takeNavigationRedirect}), and the capture navigates
  *   to that target, so the document lives at its real URL and relative links resolve against it.
- * - **The allowlisted origins** (only ever this site's own per-call loopback render, injected by the
- *   host for own-site screenshots) go through `ownSiteFetch`, a plain loopback fetch that is never
- *   handed any other origin.
+ * - **Allowlisted origins** go through `ownSiteFetch`. Screenshots grant only the current
+ *   loopback render or one exact host-approved local site.
  * - Public readers may opt into bounded XHR/fetch POST/PUT/PATCH via the guard. Evidence and
  *   screenshots remain GET/HEAD only. Everything else is aborted: non-http(s) schemes (a screenshot needs no
  *   writes, beacons or form posts), streaming/media types that only cost bandwidth in a still
@@ -120,6 +119,8 @@ export interface RequestRouter {
 }
 
 export interface RequestRouterOptions {
+  /** Trusted preview entry point. Only its same-origin redirect may carry a scoped cookie. */
+  previewUrl?: string;
   /** Evidence observes first/third-party response cookies in memory; only own-site request cookies travel. */
   preserveOwnSiteCookies?: boolean;
   /** Public render only: permit bounded XHR/fetch POST/PUT/PATCH through the public guard. */
@@ -243,6 +244,7 @@ export function createRequestRouter(
   const report: RequestRouterReport = { fulfilled: 0, blocked: 0, navigationRefused: false, bytes: 0 };
   const fetchHop = createHopFetcher({ httpClient, ownSiteFetch, signal, report }, options);
   let navigationRedirect: string | undefined;
+  let previewSession: { url: string; cookie: string } | undefined;
 
   const { abort, fulfill } = createRouteResponders(report, { preserveOwnSiteCookies, onResponse, onBlocked });
 
@@ -254,7 +256,9 @@ export function createRequestRouter(
     const request = route.request();
     const decision = decideRequest({ url, method, resourceType: request.resourceType(), allowedOrigins }, { allowDataRequests });
     if (decision.action === "abort") return abort(route, decision.reason, isNavigation);
-    const ownCookie = preserveOwnSiteCookies && decision.via === "own-site" ? request.headers().cookie : undefined;
+    const previewCookie = isNavigation && decision.method === "GET" && decision.via === "own-site" && previewSession?.url === url ? previewSession.cookie : undefined;
+    if (isNavigation) previewSession = undefined;
+    const ownCookie = previewCookie ?? (preserveOwnSiteCookies && decision.via === "own-site" ? request.headers().cookie : undefined);
     const resource = await fetchHop({ decision, url, headers: ownCookie ? { ...headers, cookie: ownCookie } : headers, body });
     if (typeof resource === "string") return abort(route, resource, isNavigation);
     const next = redirectTarget(resource, url);
@@ -263,6 +267,15 @@ export function createRequestRouter(
       // Not a block: the capture navigates to `next` itself, so that hop is routed like this one.
       // `aborted` (net::ERR_ABORTED) commits no error page; `blockedbyclient` would commit
       // chrome-error://, which interrupts that next navigation (real Chromium, 2026-10-08).
+      // Chromium never receives the redirect, so carry the handoff cookie for just its next GET.
+      const target = url === options.previewUrl ? parseFetchableUrl(next) : undefined;
+      if (target && decision.via === "own-site" && target.origin === new URL(url).origin) {
+        const header = resource.headers["set-cookie"] ?? "";
+        const [cookie, ...attributes] = header.split(/;\s*/);
+        if (cookie && !/[\r\n]/.test(header) && attributes.includes(`Path=${target.pathname}`)) {
+          previewSession = { url: next, cookie };
+        }
+      }
       navigationRedirect = next;
       return route.abort("aborted").catch(() => {});
     }

@@ -10,6 +10,7 @@ export interface UrlCaptureRequest {
   fullPage: boolean;
   maxPageHeightPx: number;
   settleMs: number;
+  colorScheme?: 'light' | 'dark';
 }
 export interface UrlCaptureResult {
   png: Uint8Array;
@@ -52,12 +53,15 @@ export function readUrlCaptureRequest({ value }: { value: unknown }, _options = 
   if (!request || typeof request.url !== 'string' || request.url.length > 2048) {
     throw new RenderServiceError({ code: 'load-failed', message: 'invalid capture request' });
   }
-  const viewport = request.viewport;
+  const { colorScheme, viewport } = request;
+  if (colorScheme !== undefined && colorScheme !== 'light' && colorScheme !== 'dark') {
+    throw new RenderServiceError({ code: 'load-failed', message: 'Choose light or dark for the capture color scheme.' });
+  }
   const validSize = validCaptureViewport({ viewport }) && integerInRange({ value: request.maxPageHeightPx, min: 1, max: 8000 });
   const validWait = integerInRange({ value: request.settleMs, min: 0, max: 5000 });
   if (!validSize || !validWait || typeof request.fullPage !== 'boolean') {
     throw new RenderServiceError({ code: 'load-failed', message: 'invalid capture request' });
   }
-  return { url: request.url, viewport: { ...viewport! }, fullPage: request.fullPage,
+  return { url: request.url, ...(colorScheme === undefined ? {} : { colorScheme }), viewport: { ...viewport! }, fullPage: request.fullPage,
     maxPageHeightPx: request.maxPageHeightPx!, settleMs: request.settleMs! };
 }

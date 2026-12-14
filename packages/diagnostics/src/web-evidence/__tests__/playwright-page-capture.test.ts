@@ -177,6 +177,15 @@ test("launches sandboxed Chromium behind a dead proxy, in a fresh isolated conte
   assert.deepEqual([first.pageHeight, first.capturedHeight], [800, 800]);
 });
 
+test("a requested colour scheme reaches the browser context", async () => {
+  const fake = fakeBrowser();
+  const capture = createPlaywrightPageCapture(captureDeps({ httpClient: client("ok") }), { loadLauncher: async () => fake.launcher });
+  const darkRequest: PageCaptureRequest = { ...request(), colorScheme: "dark" };
+  await capture.capture(darkRequest);
+  await capture.close();
+  assert.equal(fake.contexts[0]?.colorScheme, "dark");
+});
+
 test("allowUnsandboxed is the only way to turn the sandbox off", async () => {
   const fake = fakeBrowser();
   const capture = createPlaywrightPageCapture(captureDeps({ httpClient: client("ok") }), { loadLauncher: async () => fake.launcher, allowUnsandboxed: true });
@@ -526,4 +535,31 @@ test("fallback exhausting the remaining deadline cannot start the metadata read"
   t.onTestFinished(() => capture.close());
   await assert.rejects(capture.capture(request()), (err: unknown) => err instanceof PageCaptureError && err.kind === "timeout");
   assert.deepEqual(fake.screenshots.map(s => s.timeout), [16_000, 4_000]); assert.equal(titles, 0); assert.equal(now, 20_000);
+});
+
+test("only a draft's exact same-origin preview redirect receives its path-scoped session", async t => {
+  const origin = "http://127.0.0.1:4312";
+  const other = "http://127.0.0.1:4313";
+  const url = origin + "/one-use";
+  const fake = fakeBrowser();
+  const cookies: Array<string | undefined> = [];
+  let location = origin + "/preview?template=one";
+  const capture = createPlaywrightPageCapture(captureDeps({ httpClient: client("refuse") }), {
+    loadLauncher: async () => fake.launcher,
+    ownSiteFetch: async input => {
+      cookies.push(input.headers.cookie);
+      const headers: Record<string, string> = input.url === url
+        ? { location, "set-cookie": "session=private; Path=/preview; HttpOnly; Secure" } : {};
+      return { status: input.url === url ? 302 : 200, headers, body: Buffer.from("page"), truncated: false };
+    },
+  });
+  t.onTestFinished(() => capture.close());
+  const take = (draftPreview: boolean) => capture.capture(request({ url, draftPreview, allowedOrigins: [origin, other] }));
+  assert.equal((await take(true)).finalUrl, location);
+  await take(false);
+  location = origin + "/another-entry";
+  await take(true);
+  location = other + "/preview";
+  await take(true);
+  assert.deepEqual(cookies, [undefined, "session=private", undefined, undefined, undefined, undefined, undefined, undefined]);
 });

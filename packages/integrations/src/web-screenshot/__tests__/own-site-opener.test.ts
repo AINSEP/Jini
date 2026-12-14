@@ -1,7 +1,7 @@
 import { ToolInputError } from "@jini-ai/core";
 import { expect, test } from "vitest";
 
-import { createOwnSiteOpener, type RenderableTheme } from "../own-site-opener.js";
+import { createOwnSiteOpener, type RenderableTheme, type ResolvePreviewPath } from "../own-site-opener.js";
 
 /**
  * @file The own-site opener behind `web_screenshot_page`'s `themeId`: an unknown or broken theme is
@@ -16,11 +16,12 @@ function theme(id: string, status: "valid" | "invalid" = "valid"): RenderableThe
   return { manifest: { id }, status };
 }
 
-function harness(themes: RenderableTheme[]) {
+function harness(themes: RenderableTheme[], resolvePreviewPath?: ResolvePreviewPath) {
   const opened: Array<{ themeId?: string; consentAudit?: true }> = [];
   const open = createOwnSiteOpener({
     themes,
     openLoopback: async (_required, optional) => { opened.push(optional); return { origin: "http://127.0.0.1:1", close: async () => {} }; },
+    ...(resolvePreviewPath === undefined ? {} : { resolvePreviewPath }),
   });
   return { open, opened };
 }
@@ -65,4 +66,31 @@ test("the roster is read at call time, so a theme duplicated after boot is accep
   themes.push(theme("fresh-copy"));
   await open({}, { themeId: "fresh-copy" });
   expect(opened).toEqual([{ themeId: "fresh-copy", consentAudit: true }]);
+});
+
+test("an entryId is resolved through the injected resolver and returned as the preview path", async () => {
+  const resolved: string[] = [];
+  const { open, opened } = harness([theme("starter")], async ({ entryId }) => { resolved.push(entryId); return `/preview/entry/${entryId}`; });
+  await expect(open({}, { entryId: "42", themeId: "starter" })).resolves.toMatchObject({ origin: "http://127.0.0.1:1", previewPath: "/preview/entry/42" });
+  expect(resolved).toEqual(["42"]);
+  expect(opened).toEqual([{ themeId: "starter", consentAudit: true }]);
+});
+
+test("an entryId without a resolver is refused before booting and names resolvePreviewPath", async () => {
+  const { open, opened } = harness([theme("starter")]);
+  const refusal = await open({}, { entryId: "42" }).catch((error: unknown) => error);
+  expect(refusal).toBeInstanceOf(ToolInputError);
+  expect((refusal as Error).message).toMatch(/entryId '42' needs a preview URL resolver.*resolvePreviewPath/);
+  expect(opened).toEqual([]);
+});
+
+test("a resolver path that leaves the site is refused before booting", async () => {
+  const { open, opened } = harness([theme("starter")], async () => "//evil.example/preview");
+  await expect(open({}, { entryId: "42" })).rejects.toThrow(/root-relative path on this site/);
+  expect(opened).toEqual([]);
+});
+
+test("the preview resolver receives the caller bound by the tool handler", async () => {
+  const { open } = harness([], ({ principalId, entryId }) => `/preview/${principalId}/${entryId}`);
+  await expect(open({}, { entryId: "42", principalId: "reader" })).resolves.toMatchObject({ previewPath: "/preview/reader/42" });
 });
