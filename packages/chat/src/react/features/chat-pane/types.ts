@@ -33,7 +33,7 @@ export interface ChatPaneAgentOption {
   label: string;
   identityKind?: 'concrete' | 'alias' | 'routing-mode';
   resolvedId?: string;
-  /** Model-specific levels; absent inherits the runtime vocabulary, empty hides the effort control. */
+  /** Model-specific levels; absent inherits the runtime vocabulary, empty narrows it to nothing (formerly Default) and hides the effort control. */
   reasoning?: readonly ChatPaneAgentOption[];
   /** The level this model runs at when no effort is named; the picker preselects it. */
   defaultReasoning?: string;
