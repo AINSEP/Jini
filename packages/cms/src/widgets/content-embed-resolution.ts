@@ -2,19 +2,20 @@ import { widgetReport } from "./resolver-contracts.js";
 import type { PostRecord } from "./host-ports.js";
 import type { PageHtmlEmbedRef } from "./html/html-embeds.js";
 import type { WidgetRenderIR, WidgetResolveContext } from "./types.js";
-import type { ResolveHtmlPageEmbedsDeps } from "./resolver-contracts.js";
+import type { HtmlEmbedResolver, ResolveHtmlPageEmbedsDeps } from "./resolver-contracts.js";
 import { resolvePostContentRenderContext } from "./post-content-context.js";
 import { findPublishedPostByRef } from "./post-embed-resolution.js";
 
 /**
- * Process-wide memory of the unresolved-reference warnings already emitted, keyed by
- * workspace/page/reference. An html Page re-resolves its embeds on EVERY render, so one broken
- * marker otherwise logs the identical line on every request for the life of the process — exactly
- * what trains a reader to ignore it. Module-level on purpose: the contract is once per page and
- * reference per PROCESS, not once per render. Only unresolved references are recorded, so this
- * grows with the number of distinct broken markers, never with traffic.
+ * The registry keeps one resolver across renders. Each instance owns its warning history so a
+ * broken marker logs once per workspace/page/reference without suppressing another registry.
+ * Only unresolved references are recorded, so this grows with distinct broken markers, never
+ * with traffic.
  */
-const warnedUnresolvedContentRefs = new Set<string>();
+export function createContentEmbedResolver(): HtmlEmbedResolver {
+  const warned = new Set<string>();
+  return (refs, deps, context) => resolveContentTypeEmbeds({ refs, deps, context, warned });
+}
 
 /** The page a warning names: `context.page` when the caller supplied one, else both fields read "unknown". */
 function pageForLog({ context }: { context: WidgetResolveContext }): { id: string; slug: string } {
@@ -61,8 +62,27 @@ async function postContentIr({ source, ref, deps, context }: {
   };
 }
 
+function warnInvalidContentRef({ ref, context, warned }: {
+  ref: PageHtmlEmbedRef;
+  context: WidgetResolveContext;
+  warned: Set<string>;
+}): void {
+  const page = pageForLog({ context });
+  const reference = `id=${describeConfigValue({ value: ref.config?.id })} slug=${describeConfigValue({ value: ref.config?.slug })}`;
+  // Id is the page's identity when present; a slug-only caller still dedupes per page, and a
+  // caller that supplied neither shares one "unknown page" bucket rather than flooding per render.
+  const warnKey = `${context.workspaceId}\u0000${context.page?.id ?? context.page?.slug ?? "unknown-page"}\u0000${reference}`;
+  if (warned.has(warnKey)) return;
+  warned.add(warnKey);
+  widgetReport({ context }).warn(
+    { message: `resolveHtmlPageEmbeds: unresolved "content" reference on page id=${page.id} slug=${page.slug} (${reference}) — data-embed-config has no usable "id"/"slug"; give the marker a valid "id" or "slug", or remove it` },
+    { meta: { workspaceId: context.workspaceId, pageId: context.page?.id, pageSlug: context.page?.slug, embedRef: reference } },
+  );
+}
+
 /** Resolves one `"content"` ref into `resolved` (keyed by its id, else slug), or logs why it stays unresolved. */
-async function resolveOneContentEmbed({ ref, deps, context, resolved }: {
+async function resolveOneContentEmbed({ ref, deps, context, resolved, warned }: {
+  warned: Set<string>;
   ref: PageHtmlEmbedRef;
   deps: ResolveHtmlPageEmbedsDeps;
   context: WidgetResolveContext;
@@ -71,18 +91,7 @@ async function resolveOneContentEmbed({ ref, deps, context, resolved }: {
   const { postRepo, pendingContentOverride } = deps;
   const key = ref.id ?? ref.slug;
   if (key === null) {
-    const page = pageForLog({ context });
-    const reference = `id=${describeConfigValue({ value: ref.config?.id })} slug=${describeConfigValue({ value: ref.config?.slug })}`;
-    // Id is the page's identity when present; a slug-only caller still dedupes per page, and a
-    // caller that supplied neither shares one "unknown page" bucket rather than flooding per render.
-    const warnKey = `${context.workspaceId}\u0000${context.page?.id ?? context.page?.slug ?? "unknown-page"}\u0000${reference}`;
-    if (!warnedUnresolvedContentRefs.has(warnKey)) {
-      warnedUnresolvedContentRefs.add(warnKey);
-      widgetReport({ context }).warn(
-        { message: `resolveHtmlPageEmbeds: unresolved "content" reference on page id=${page.id} slug=${page.slug} (${reference}) — data-embed-config has no usable "id"/"slug"; give the marker a valid "id" or "slug", or remove it` },
-        { meta: { workspaceId: context.workspaceId, pageId: context.page?.id, pageSlug: context.page?.slug, embedRef: reference } },
-      );
-    }
+    warnInvalidContentRef({ ref, context, warned });
     return;
   }
 
@@ -174,8 +183,8 @@ async function resolveOneContentEmbed({ ref, deps, context, resolved }: {
  * {@link ResolveHtmlPageEmbedsDeps.pendingContentOverride}, run concurrently via `Promise.all`,
  * mirroring every other resolver in this registry.
  */
-export async function resolveContentTypeEmbeds(
-  { refs, deps, context }: { refs: readonly PageHtmlEmbedRef[]; deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
+async function resolveContentTypeEmbeds(
+  { refs, deps, context, warned }: { warned: Set<string>; refs: readonly PageHtmlEmbedRef[]; deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
   _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   // Keyed by `ref.id`, ONE staged IR per id — not per occurrence. Any prop set here from
@@ -196,7 +205,7 @@ export async function resolveContentTypeEmbeds(
     return resolved;
   }
 
-  await Promise.all(refs.map((ref) => resolveOneContentEmbed({ ref, deps, context, resolved })));
+  await Promise.all(refs.map((ref) => resolveOneContentEmbed({ ref, deps, context, resolved, warned })));
 
   return resolved;
 }
