@@ -1,0 +1,269 @@
+{
+  "ads": {
+    "commit": "7f7b9b870ef406b05ca0f8639f3cd87e2b0f458b",
+    "ref": "7f7b9b870ef406b05ca0f8639f3cd87e2b0f458b"
+  },
+  "schema_version": 1,
+  "skills": {
+    "brandkit": {
+      "files": {
+        "SKILL.md": "b0c4837e1bd140ca816ae54948754ddd2ac1e2a4d3619363777a80caf00b2ede"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/brandkit",
+      "stripped_blocks": 0
+    },
+    "design-taste": {
+      "files": {
+        "SKILL.md": "7a5ef92f8b94ccd1a615be008a6f6ea01cc4c60d0c26957e541dc751ad87d24a"
+      },
+      "origin": "router",
+      "rewrites": 0,
+      "source_path": "router.md",
+      "stripped_blocks": 0
+    },
+    "design-taste-frontend": {
+      "files": {
+        "SKILL.md": "aa194351b246b8b4799099d4ed7b033d29eab6e6e3d58d8d2172978be7b3ec89"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/taste-skill",
+      "stripped_blocks": 0
+    },
+    "design-taste-frontend-v1": {
+      "files": {
+        "SKILL.md": "033d45af1ed23832730642f95f40ab49db7fb5222848489a6c5656144bfc6dae"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/taste-skill-v1",
+      "stripped_blocks": 0
+    },
+    "full-output-enforcement": {
+      "files": {
+        "SKILL.md": "e5bf48b1ae561511439cf71672209a10a88cee0968cc925909ff861dfa0a96a7"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/output-skill",
+      "stripped_blocks": 0
+    },
+    "gpt-taste": {
+      "files": {
+        "SKILL.md": "2e64c269953f2656c21bf5a0fa6b4568e82fe0c72b36e8f84758e090349966a5"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/gpt-tasteskill",
+      "stripped_blocks": 0
+    },
+    "high-end-visual-design": {
+      "files": {
+        "SKILL.md": "e1e32f5e2d420872c6c7332b53d5ff7721946766b78c4822b424c2d512c8fdbc"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/soft-skill",
+      "stripped_blocks": 0
+    },
+    "image-to-code": {
+      "files": {
+        "SKILL.md": "4c060a8064a8b13380bc2ef3d6e6a1d0b1e316aa093cd9807d0ce9e4eeb037fa"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/image-to-code-skill",
+      "stripped_blocks": 0
+    },
+    "imagegen-frontend-mobile": {
+      "files": {
+        "SKILL.md": "8a33389979f3074fa0926678e266ad2eb9234624472254469fc1ad916b9caa24"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/imagegen-frontend-mobile",
+      "stripped_blocks": 0
+    },
+    "imagegen-frontend-web": {
+      "files": {
+        "SKILL.md": "6b5c2256522fdba1e3313eafa3d743b960a7b13ec029d3e6586e04b23327c1f8"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/imagegen-frontend-web",
+      "stripped_blocks": 0
+    },
+    "impeccable": {
+      "files": {
+        "SKILL.md": "ebec913afb63f5051f9112da2b4d213b11e0c6fa32d15f344b82322bfb497b48",
+        "reference/adapt.md": "ea9dfb9576f5f6566d488e3f2b9b3770e974e2b4b05d6e69724898f1e16845dd",
+        "reference/adapt.native.md": "acbeecbcbf6558d438ed4aec6b85027d72587bf181b8ae12d4dfbe8dce62e9a5",
+        "reference/android.md": "43780abcf10ac12a569d98001ae38af2b337727a0f7ce66268246ac1d54b5d34",
+        "reference/animate.md": "b467d90181135f8cc59fec6a412ddcdea6d36606afdac8ca032cbfe61651301a",
+        "reference/audit.md": "43b2f27358eb793bcccec84727ecfa42dcc06ca688af1b125b95edf3b4c55aac",
+        "reference/audit.native.md": "6c32b6c349d3b5e2420a80f3bcbc7561083513908e90095efb41f0ad766c9e84",
+        "reference/bolder.md": "7c8a1bc801a49c2c2e51765bb663d5b8bc5b3cd0021876844a5ded9e07c780cc",
+        "reference/clarify.md": "6c382f8283756e8a693d832b750f7e4cbff1ca5bdcc3825b2b4ef4da9f21876a",
+        "reference/colorize.md": "d1fbd55074abb2251bdaa03749d34acc42c38e46e47549f18f5848df57d43c42",
+        "reference/component-review.md": "7780461422046ea2d7ae8b62558cbcb2a32a3c8160af8f1cb16f3c434abc00bc",
+        "reference/craft-floor.md": "bec99599dca08d32171311d750fbeb665e50bdf4d6ef28298623f7881b4a8cd0",
+        "reference/craft.md": "9205e222bc6565b37fb504ceec93233c2d2a456802b69d16e6b1c44723907c4c",
+        "reference/critique-rubric.md": "ba070404e3f61c62b40c25a5d096b803825408de12a0fbb559b1587c89692866",
+        "reference/critique.md": "d1f23ff70a030ff55d839ec829e7cb551e0e7d5dfd1f394e2dd210c40f6b543a",
+        "reference/degraded/asset-producer.md": "d9e6cf59768bd442c43cd5e06823928ba8b9cc72b1fd19c86ccd80765549d119",
+        "reference/degraded/documenter.md": "5a175082e1357b20cbf25c965e18b520700aa441d9fdb76757cc43fc590b9305",
+        "reference/degraded/finish-reviewer.md": "905e318d3664baae7ac01afa8d52446e8e9aff92ed549a582cd71f6569411ae9",
+        "reference/degraded/manual-edit-applier.md": "b154f8c87b6b9fb824ccb37691acf2e08f8aab5e554317736d11089b169fe179",
+        "reference/degraded/motion-reviewer.md": "363003cd992724abdec08c30d54e79e33829d1938b5f875a7770be98d15e043f",
+        "reference/delight.md": "56500b1f9d2fcec8324d7f448d813048b5831a46d3feeb1055bd3eb17ec3660f",
+        "reference/distill.md": "a5702d46b5a17a38c555044439c2e76585848ee8c5a74b8470fa5de06aaa03f8",
+        "reference/doctor.md": "7a2a50c7006e69bf392ea8614b09343aad1ab76896007d13513853cedea87011",
+        "reference/document.md": "128e9c4aa7fe727d0472c9911a55caea70f0d31419fd6a6d33f4558abef62992",
+        "reference/extract.md": "29044a3df6598786b2f9023af89aa6683b9745b7cd9a0c89386da2d0e50e0166",
+        "reference/generate.md": "131969d6ce85d169cdc0f389b8fd990b8615b3c9a799d9c8b9b34f547be36966",
+        "reference/harden.md": "98244db22d907a134cac0c94ffb829ba480ba61cfac67ae155ac2f46444da7c9",
+        "reference/hooks.md": "d19bc3ae9f281c72b768a51912820be51695d304b5b819a7067e30eff5a02c52",
+        "reference/init.md": "3c1796752131a680d6dc8ab4a19daca5b6b860057f071c07f6b73af1891212bc",
+        "reference/ios.md": "40c87038b5f75147a5952a96237acf312a327bf70c1bcd8e0a5f064625ae9668",
+        "reference/layout.md": "1d6d2658482b7e2df0c4d27b1b29c5195f0803b402278b96590598f4d3e57aa7",
+        "reference/live-setup.md": "fceb33b230981ccde3b65fbf56d25b9d7e01add2a94a2d1d66999c8f82a8802c",
+        "reference/live.md": "747b014dcddc1b5c425b59595493bb302bd4ed513e4c4f71235988d6f2eff022",
+        "reference/mode-operate.md": "7a52dd7a94ee75f6ae89542c86a1b6e1d306812b16e0d9dbf12d4acad44d148b",
+        "reference/mode-persuade.md": "21e78c8a77badb3f83290cd4577ed3b24bd4dd3b57136d7da75733d4f3ee9ac0",
+        "reference/mode-read.md": "a569989e6a3d6453b4c45e9474e162a15cc54e11732ac6baa7990a6e7cccc0b5",
+        "reference/new-work-comp.md": "d1b29ced49d59cbf01986fed1e9e9dd5e5a3eb47a7e5b24051c270cb7749ff67",
+        "reference/new-work-world.md": "eaadf23c79c979094ff4535aab92c0598bb2f216a42045fe5823a7a4d9e9cfd3",
+        "reference/new-work.md": "12fe90b88a3cef55de871e218a0fd2828298a6b8b9b66d4d037be9264a10f5a3",
+        "reference/onboard.md": "9fa9e5cd55b00cc17ddf0d8053b8f238ad833d0d4527933257d9f1622833c8de",
+        "reference/operate.md": "66db3c97508195074f8dbaee1bf964dc69424c99d3d0ac2b65bc8ceac966e37f",
+        "reference/optimize.md": "7ecc07226fa99b198eba37ea57f3c3e2465a80cc65093f0098dc888f7ee27273",
+        "reference/overdrive.md": "3dcde0d10ba7098b8fc10557663ec10af3505d72cb78282e9a9168ade0ef1009",
+        "reference/polish.md": "fb3803c221e12829551a48660e03df8282467ed02e733f18e44a612ef7aa50a0",
+        "reference/quieter.md": "51592b206ae91048701d221391a1ecd9011c6a103ecf8f2c29d7c0896198ecf5",
+        "reference/region-map.md": "5c0d1dca9ab72c3ae4a0ea728d6acecf8af980a5b7defa1c7a3924992b62f69a",
+        "reference/routing.md": "6173b2b8c5a36d9768ee40178bc93a97b66a6d07791d90f213ad026c28d112a2",
+        "reference/shape.md": "e037e5165c316255fde107dadfbdd34aaf9064941c751a066bf57014d48e2317",
+        "reference/typeset.md": "9f1ba0efbe234b905f11b30bcd71249b007dd26c4669ce5f1accf91df7d3646b",
+        "reference/visualize.md": "5e8841aa74622ca939e95ccf004080a7f588229bc83ce0adf2c53a7f7c423ae8",
+        "scripts/VERSION": "a7f94bf3ea19f1e365fe391914734285127f1cd84e2bdfc74c244d81774910b6",
+        "scripts/command-metadata.json": "c6dcbeed7f13152205ca022c8f24d08683770835083f0a7325261c1c2d5f215c",
+        "scripts/data/font-index-failures.json": "835f19a0a3812f3652dd6979a2ce5597f654fd01f26e1b420b92d5f42b997ce4",
+        "scripts/data/font-index.json": "47edbdfaf27073c47033d1ac7dfee881be49e2dcbda7671d1157300481dde6da",
+        "scripts/engine-checksums.txt": "0f62be98c57525e90bf2775264b24c0fb2d672359c44b904893b1aed03df0a6e",
+        "scripts/impeccable": "417cb5fa7833da0c4e5342a5b7ee50df9e6eda406983f4410eff88ac3ec57f1a",
+        "scripts/impeccable.cmd": "1c80aa3982381adfe70c2f1fe97e8709124242a977a62d41acbbfe211c66a684",
+        "scripts/live-browser-dom.js": "4b379aff87ce0f485008a2b6a0dc711d00a869f5cf0ec2459279d6364fbf0c9e",
+        "scripts/live-browser-ignores.js": "ba8905ab865fde5162e34fc17eb80eba26cc990b319b14a6eed6ca89fd491897",
+        "scripts/live-browser-session.js": "e042339a54d4521fc47555b602013ed5b51410ec9d7d8878d99a526f5f237f68",
+        "scripts/live-browser.js": "32d7e87a6ed29afa8a46a08e086268ad20894ba9f838cf4da6fa9b1aa71b6a8b",
+        "scripts/modern-screenshot.umd.js": "bb36665889124a0b6e15f16045265737449c3bdcf2712cdb08af3cfa01563e2b"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/pbakaus/impeccable@246123e2cff965b81ae1faafcacd793fb3fea470:plugin/skills/impeccable",
+      "stripped_blocks": 0
+    },
+    "industrial-brutalist-ui": {
+      "files": {
+        "SKILL.md": "fffbaac8597f07679e9d87145533567658aedba3b5eca6f16a7075a333048caa"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/brutalist-skill",
+      "stripped_blocks": 0
+    },
+    "minimalist-ui": {
+      "files": {
+        "SKILL.md": "36bc7328f085405f43b476938e62460fa573bf7e984e949e072bcf014831a44c"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/minimalist-skill",
+      "stripped_blocks": 0
+    },
+    "nano-banana-parallax": {
+      "files": {
+        "SKILL.md": "371fbf3253e50abd6fff43b7c2107c69c27ac1c8196a3ff5969cea38c46f2403",
+        "references/prompt-recipes.md": "215d40060f6d434c3fdae485f59ec2dfda3b6fdd45a19503a09715b3f1014e05",
+        "scripts/layer_pipeline.mjs": "79e0523248b845f4506e8655f5b26f980064973e994a1c4d431dc5da10366b72",
+        "scripts/package-lock.json": "c709e4dd47c43712b132ff80859e61d0b2426351cd68fad6dc3e1efb57f6c691",
+        "scripts/package.json": "a4763bfef781ab5dea974e83a35be4d519ae79b220509734f27224c13c554524",
+        "scripts/qa_capture.mjs": "0c970ecb012fe1fed848acd726d7f274237d2aee38e962ec6d643097535bda29"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/google-gemini/demolab@482f4ef68d6faf4daca4443aca7a63d073f8f21d:skills/nano-banana-parallax",
+      "stripped_blocks": 0
+    },
+    "redesign-existing-projects": {
+      "files": {
+        "SKILL.md": "98ad3e5b051bfb71b2795f7e8a6aa0d32b51ee095606c098a4b2822ac07926c9"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/redesign-skill",
+      "stripped_blocks": 0
+    },
+    "stitch-design-taste": {
+      "files": {
+        "DESIGN.md": "0ab6740c4ebb1966dbceddb823a66d4bf027e960efbd73faca56cbf8370ae2ad",
+        "SKILL.md": "46bdb08fee2dded38b6ba0a051230a502d6ac6e4044afd47592cb40c256028b5"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/stitch-skill",
+      "stripped_blocks": 0
+    }
+  },
+  "upstreams": [
+    {
+      "license": "MIT",
+      "license_sha256": "4575a543ab88dad12ccea7d97e563d0bce5b448b06072e65d3264497dad326df",
+      "license_source": "LICENSE",
+      "notice_sha256": {},
+      "paths": [
+        "skills/brandkit",
+        "skills/brutalist-skill",
+        "skills/gpt-tasteskill",
+        "skills/image-to-code-skill",
+        "skills/imagegen-frontend-mobile",
+        "skills/imagegen-frontend-web",
+        "skills/minimalist-skill",
+        "skills/output-skill",
+        "skills/redesign-skill",
+        "skills/soft-skill",
+        "skills/stitch-skill",
+        "skills/taste-skill",
+        "skills/taste-skill-v1"
+      ],
+      "repo": "https://github.com/Leonxlnx/taste-skill",
+      "sha": "e988add20dab0fa97d7a76781c48961c8184288e"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "license_source": "LICENSE",
+      "notice_sha256": {},
+      "paths": [
+        "skills/nano-banana-parallax"
+      ],
+      "repo": "https://github.com/google-gemini/demolab",
+      "sha": "482f4ef68d6faf4daca4443aca7a63d073f8f21d"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_sha256": "02bb8c3b4e70190e3986c0404ad2fd8d639b4f534252d82379cc1b502b6d1812",
+      "license_source": "LICENSE",
+      "notice_sha256": {
+        "NOTICE.md": "8c71f64b2cfcfedcb927ae7e3ef2220279f5c516611d3f5487b291add8cc1308"
+      },
+      "paths": [
+        "plugin/skills/impeccable"
+      ],
+      "repo": "https://github.com/pbakaus/impeccable",
+      "sha": "246123e2cff965b81ae1faafcacd793fb3fea470"
+    }
+  ]
+}

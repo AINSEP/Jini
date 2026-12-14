@@ -1,9 +1,7 @@
 Jini Software Engineering Agent Plugin
 Copyright 2026 Leona Burime
 
-Adapted from AI-Dev-Shop engineering guidance: coding foundations, implementation
-guardrails, architecture decisions, systematic debugging, test design, code
-inspection, security review, secure input handling and vibe coding.
-See README.md for the exact source revision, selected sections and content hashes.
-The upstream snapshot has no root LICENSE or NOTICE. This payload retains its
-existing Apache License, Version 2.0 terms; see LICENSE.
+Includes and adapts first-party engineering skills and role guidance from
+AI-Dev-Shop. See sources.json for the source revision, origins and SHA-256
+hashes, and THIRD_PARTY_NOTICES.md for upstream attribution and terms.
+See LICENSE for this package’s Apache License, Version 2.0.

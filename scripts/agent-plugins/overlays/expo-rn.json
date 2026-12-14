@@ -1,0 +1,12 @@
+{
+  "extensions": {
+    "jini": {
+      "id": "jini/expo-rn",
+      "displayName": "Expo and React Native",
+      "summary": "Develop standalone native phone apps with iPhone-first testing.",
+      "provides": [
+        "expo-rn"
+      ]
+    }
+  }
+}
