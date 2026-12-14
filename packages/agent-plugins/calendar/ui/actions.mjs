@@ -1,0 +1,153 @@
+import { readDraft, shiftDate, toggleAllDay } from './pickers.mjs';
+
+export function target({ event }) {
+  return { eventId: event.id, etag: event.etag };
+}
+
+function selected(state) {
+  return state.events.find((item) =>
+    item.id === state.selected && (!state.originalStart || item.originalStart === state.originalStart));
+}
+
+function writeTarget(state) {
+  const ref = target({ event: state.master ?? selected(state) });
+  if (state.scope) ref.scope = state.scope;
+  if (state.scope === 'occurrence') ref.occurrenceStart = state.originalStart;
+  return ref;
+}
+
+function reset(state) {
+  state.scope = state.intent = state.master = undefined;
+  state.mode = state.selected = state.originalStart = undefined;
+}
+
+function navigate({ state, refresh }, date) {
+  reset(state);
+  state.date = date;
+  refresh();
+}
+
+function changePeriod({ view, date }, step) {
+  const delta = view === 'month' || view === 'list' ? { months: step } : { days: view === 'week' ? step * 7 : step };
+  return shiftDate({ date, ...delta });
+}
+
+function intentChange(state, action) {
+  switch (action) {
+    case 'edit':
+    case 'delete':
+      return { intent: action, mode: state.originalStart ? 'choose' : action };
+    case 'occurrence':
+    case 'series':
+      if (state.mode !== 'choose') return;
+      return { scope: action, mode: state.intent };
+  }
+}
+
+function openPanel(state, { action, date, index }) {
+  switch (action) {
+    case 'select': {
+      reset(state);
+      const item = state.events[index];
+      state.selected = item.id;
+      state.originalStart = item.originalStart;
+      state.mode = 'details';
+      break;
+    }
+    case 'new':
+      reset(state);
+      state.mode = 'new';
+      state.draftDate = date ?? state.date;
+      break;
+    case 'cancel':
+      reset(state);
+      break;
+    default: {
+      const change = intentChange(state, action);
+      if (!change) return false;
+      Object.assign(state, change);
+    }
+  }
+  return true;
+}
+
+function navigationTarget(state, action) {
+  switch (action) {
+    case 'prev':
+    case 'next':
+      return { date: changePeriod(state, action === 'prev' ? -1 : 1) };
+    case 'today':
+      return { date: state.today };
+  }
+}
+
+function activeButton(root, element, mode) {
+  const button = element.closest('button[data-action]');
+  if (!button || !root.contains(button)) return;
+  const { action } = button.dataset;
+  if (action === 'series' && mode !== 'choose') return;
+  if (action === 'confirm-delete' && mode !== 'delete') return;
+  return button;
+}
+
+function activate(context, element) {
+  const { root, state, save, render } = context;
+  const button = activeButton(root, element, state.mode);
+  if (!button) return;
+  const { action } = button.dataset;
+  const destination = navigationTarget(state, action);
+  if (destination) return navigate(context, destination.date);
+  switch (action) {
+    case 'series':
+      if (state.intent === 'edit') return context.editSeries();
+      openPanel(state, button.dataset);
+      return render();
+    case 'confirm-delete':
+      return save('calendar_delete_event', writeTarget(state));
+    default:
+      if (!openPanel(state, button.dataset)) return;
+      render();
+      root.querySelector('.jini-calendar__panel :is(input, button)')?.focus();
+  }
+}
+
+function submit({ state, save, notify }, form) {
+  const draft = readDraft({ form, timeZone: state.timeZone });
+  if (draft.error) return notify(draft.error);
+  if (state.mode === 'new') return save('calendar_create_event', draft);
+  if (state.mode !== 'edit') return;
+  // Preserve offsets, fractions and zone metadata on a text-only edit.
+  const { start, end } = form.elements;
+  if (start.value === start.defaultValue && end.value === end.defaultValue) {
+    delete draft.start;
+    delete draft.end;
+    delete draft.timeZone;
+  }
+  save('calendar_update_event', { ...writeTarget(state), ...draft });
+}
+
+export function bindActions(context) {
+  const { listen, state, render } = context;
+  listen('click', (event) => activate(context, event.target));
+  listen('keydown', (event) => {
+    if (event.key === 'Escape' && state.mode) {
+      reset(state);
+      render();
+    } else if (event.target.matches('button[data-action]') && ['Enter', ' '].includes(event.key)) {
+      event.preventDefault();
+      if (!event.repeat) event.target.click();
+    }
+  });
+
+  listen('change', ({ target: control }) => {
+    if (control.matches('select[data-view]')) {
+      state.view = control.value;
+      navigate(context, state.date);
+    } else if (control.name === 'allDay') toggleAllDay({ form: control.form });
+  });
+
+  listen('submit', (event) => {
+    event.preventDefault();
+    submit(context, event.target);
+  });
+}

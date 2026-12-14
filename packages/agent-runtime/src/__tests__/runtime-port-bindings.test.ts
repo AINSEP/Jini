@@ -209,11 +209,11 @@ describe('forwarders bound to the one runtime', () => {
   it('validates the launch root and the read-only dirs with the given home', () => {
     const { port } = bound();
     const site = scratch();
-    expect(port.filesystem.validateLaunch({ filesystemRoot: site, cwd: site })).toBe(site);
+    expect(port.filesystem.validateLaunch({ filesystemRoot: site, cwd: site })).toBe(process.platform === 'win32' ? realpathSync.native(site) : site);
     expect(() => port.filesystem.validateLaunch({ filesystemRoot: 'relative', cwd: site })).toThrow('filesystemRoot must be an absolute directory');
     expect(() => port.filesystem.validateLaunch({ filesystemRoot: site, cwd: scratch() })).toThrow('Working directory must equal filesystemRoot');
     const readOnly = scratch();
-    expect(port.filesystem.validateReadOnlyExtraDirs({ filesystemRoot: site, dirs: [readOnly] }, { homeDir: scratch() })).toEqual([readOnly]);
+    expect(port.filesystem.validateReadOnlyExtraDirs({ filesystemRoot: site, dirs: [readOnly] }, { homeDir: scratch() })).toEqual([process.platform === 'win32' ? realpathSync.native(readOnly) : readOnly]);
     const home = join(readOnly, 'home');
     mkdirSync(home);
     expect(() => port.filesystem.validateReadOnlyExtraDirs({ filesystemRoot: site, dirs: [readOnly] }, { homeDir: home }))

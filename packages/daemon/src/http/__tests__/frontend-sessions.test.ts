@@ -321,6 +321,25 @@ describe('frontendSessionRoutes', () => {
         expect(host.reports).toHaveLength(1);
         expect(host.reports[0]).toMatchObject({ logSource: 'frontend-sessions:owner', message: 'Forbidden', report: { source: 'frontend-session-owner', error: failure } });
       });
+
+      it('refuses a mismatched session without consuming the invocation, and the real session still settles it', async () => {
+        const ctx = await openOwned();
+        ctx.registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1', owner: OWNER });
+        const pending = ctx.registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} });
+        const respond = (session: string, output: string) => ctx.fetch(new Request(`http://local/api/frontend-sessions/${session}/responses`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-bind-token': 'bind-1' }, body: JSON.stringify({ invocationId: 'inv-1', ok: true, output }),
+        }));
+
+        const intruder = await respond('session-2', 'wrong session');
+        expect(intruder.status).toBe(403);
+        expect(await intruder.text()).toBe('Forbidden');
+
+        const answer = await respond('session-1', 'real answer');
+        expect(answer.status).toBe(200);
+        expect(await answer.json()).toEqual({ settled: true });
+        await expect(pending).resolves.toBe('real answer');
+        await ctx.frames.cancel();
+      });
     });
 
     it('begin requires the live session token, owner, run and invocation', async () => {

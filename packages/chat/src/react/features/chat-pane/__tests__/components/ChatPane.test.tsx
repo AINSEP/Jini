@@ -716,6 +716,25 @@ describe('ChatPane', () => {
     expect(screen.queryByText('Connecting to the assistant…')).not.toBeInTheDocument();
   });
 
+  it('offers Retry instead of waiting forever once the model catalog stalls, and Retry rescans', async () => {
+    const stuck = { ...agents[0]!, discoveryPending: true };
+    const rescanAgents = vi.fn(async () => [agents[0]!]);
+    renderWithChatSurfaces(
+      <ChatPane transport={createFakeChatTransport()} agents={[]} initialMessages={[welcome]}
+        runtimeAccess={{
+          listAgents: async () => [stuck],
+          getAgentsRefreshAt: () => Date.now() + 16 * 60_000,
+          rescanAgents,
+          daemonOnline: async () => true,
+        }} />,
+    );
+    const notice = await screen.findByText("The model catalog didn't load.");
+    expect(screen.queryByText('Waiting for the active model catalog.')).not.toBeInTheDocument();
+    await userEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' }));
+    expect(rescanAgents).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByText("The model catalog didn't load.")).not.toBeInTheDocument());
+  });
+
   it('delegates an explicit rescan to runtimeAccess and reflects the refreshed inventory', async () => {
     const transport = createFakeChatTransport();
     const rescanAgents = vi.fn(async () => [

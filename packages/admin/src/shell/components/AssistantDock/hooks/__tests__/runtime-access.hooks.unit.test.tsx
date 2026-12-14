@@ -69,3 +69,17 @@ it.each([false, true])("selects a single runtime seam and never reads the real p
   expect(injected).toHaveBeenCalledTimes(overridden ? 1 : 0);
   expect(usePlaceholder).toHaveBeenCalledTimes(overridden ? 0 : 1);
 });
+
+it("forwards listAgents({ fresh: true }) to the loader and keeps the plain read argument-free", async () => {
+  const load = vi.fn<AgentsLoader["load"]>(async () => live);
+  const loader: AgentsLoader = { peek: () => undefined, load, replace: vi.fn(), refreshAt: () => undefined };
+  const recordAgents = vi.fn(({ agents }: { agents: ChatPaneAgent[] }) => agents);
+  const { result } = renderHook(() => useRuntimeAccess({
+    useLoader: () => loader, readDaemonOnline: async () => true, rescanAgentsInto: async () => saved, recordAgents,
+  }));
+  await result.current.listAgents();
+  expect(load).toHaveBeenLastCalledWith();
+  await expect(result.current.listAgents({ fresh: true })).resolves.toEqual(live);
+  expect(load).toHaveBeenLastCalledWith(undefined, { fresh: true });
+  expect(recordAgents).toHaveBeenCalledTimes(2);
+});
