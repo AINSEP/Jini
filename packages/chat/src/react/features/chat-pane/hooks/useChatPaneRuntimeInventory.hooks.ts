@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useLatestOperation } from '../../../hooks/useLatestOperation.js';
+import { agentAwaitsCatalog } from '../readiness.js';
 import type { ChatPaneAgent, ChatPaneRuntimeAccess } from '../types.js';
 
 const EMPTY_AGENTS: readonly ChatPaneAgent[] = [];
@@ -33,6 +34,13 @@ export interface UseChatPaneRuntimeInventoryResult {
    */
   connectingAgents: boolean;
   daemonOnline: boolean;
+  /**
+   * The pending-discovery window ended with an agent still awaiting its model catalog (discovery
+   * pending, or the default model resolved against a different catalog fingerprint). Automatic
+   * retries have stopped; focus, visibility, reconnect or `rescanAgents` try again. Clears with the
+   * next answer in which no agent awaits its catalog.
+   */
+  catalogStalled: boolean;
   runtimeInventoryError: Error | null;
   rescanAgents: () => Promise<void>;
 }
@@ -48,8 +56,12 @@ export interface UseChatPaneRuntimeInventoryResult {
  * daemon restarting under an open pane left it on "No usable CLI is selected" until a hard
  * reload). Until the first successful answer the hook retries on a backoff, and immediately when
  * the daemon goes from offline to online, the window regains focus, or the tab becomes visible.
- * A RESOLVED list is an answer, including an empty one. Entries marked discoveryPending retry
- * within a finite sweep window, honoring the host cache's next eligible refresh deadline.
+ * A RESOLVED list is an answer, including an empty one. Entries still awaiting their catalog
+ * (discoveryPending or a launch-fingerprint mismatch, see `agentAwaitsCatalog`) retry within a finite
+ * sweep window, honoring the host cache's next eligible refresh deadline; those retries, and every
+ * offline-to-online transition after an answer, ask the host for `{ fresh: true }` because a daemon
+ * restart leaves a cached snapshot that no plain re-read would ever correct. When the window ends
+ * with agents still awaiting, `catalogStalled` is exposed until a later answer clears it.
  *
  * Health polling runs only while the tab is visible (hidden tabs made no-op status calls every
  * `pollIntervalMs` forever), and never overlaps a status call still in flight.
@@ -72,6 +84,7 @@ export function useChatPaneRuntimeInventory({
   const [connectingAgents, setConnectingAgents] = useState(false);
   const [daemonOnline, setDaemonOnline] = useState(false);
   const [runtimeInventoryError, setRuntimeInventoryError] = useState<Error | null>(null);
+  const [catalogStalled, setCatalogStalled] = useState(false);
   const inventory = useLatestOperation({});
   const health = useLatestOperation({});
   const retry = useInventoryRetry(retryDelaysMs);
@@ -83,23 +96,27 @@ export function useChatPaneRuntimeInventory({
     setAgents(initialAgents);
     setScanningAgents(false);
     setConnectingAgents(false);
+    setCatalogStalled(false);
     setRuntimeInventoryError(null);
   }, [access, initialAgents, inventory, retry]);
 
-  const loadAgents = useCallback(async (rescan: boolean): Promise<void> => {
+  const loadAgents = useCallback(async (rescan: boolean, fresh = false): Promise<void> => {
     if (!access) return;
     retry.cancel();
     if (rescan) retry.restart();
     setScanningAgents(true);
     setRuntimeInventoryError(null);
     await inventory.run({ body: async (token) => {
-      const nextAgents = await (rescan ? access.rescanAgents() : access.listAgents());
+      const nextAgents = await (rescan ? access.rescanAgents() : fresh ? access.listAgents({ fresh: true }) : access.listAgents());
       token.ensureCurrent();
-      const pending = nextAgents.some(agent => agent.discoveryPending);
+      const pending = nextAgents.some(agentAwaitsCatalog);
       retry.answered({ pending });
-      if (pending) retry.schedule(() => void loadAgents(false), {
+      // Pending retries go past any host cache: a cached snapshot is what is stuck.
+      const retrying = pending && retry.schedule(() => void loadAgents(false, true), {
         pending: true, nextRefreshAt: access.getAgentsRefreshAt?.() ?? Date.now(),
       });
+      retry.setStalled(pending && !retrying);
+      setCatalogStalled(pending && !retrying);
       setAgents([...nextAgents]);
       setConnectingAgents(false);
       setScanningAgents(false);
@@ -110,6 +127,13 @@ export function useChatPaneRuntimeInventory({
         setAgents([]);
         setConnectingAgents(true);
         retry.schedule(() => void loadAgents(false));
+      } else if (fresh) {
+        // A failed fresh re-read keeps the last-good inventory; keep trying until the window ends.
+        const retrying = retry.schedule(() => void loadAgents(false, true), {
+          pending: true, nextRefreshAt: access.getAgentsRefreshAt?.() ?? Date.now(),
+        });
+        retry.setStalled(!retrying);
+        setCatalogStalled(!retrying);
       }
       setRuntimeInventoryError(error);
       setScanningAgents(false);
@@ -123,6 +147,26 @@ export function useChatPaneRuntimeInventory({
     void loadAgents(false);
   }, [loadAgents, retry]);
 
+  /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh. */
+  const reloadIfUnansweredOrStalled = useCallback((): void => {
+    if (retry.isStalled()) {
+      // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
+      void loadAgents(false, true);
+      return;
+    }
+    reloadIfUnanswered();
+  }, [loadAgents, reloadIfUnanswered, retry]);
+
+  /** The daemon came back: a prior answer predates the restart, so reload past any host cache. */
+  const reloadOnReconnect = useCallback((): void => {
+    if (!retry.hasAnswer()) {
+      reloadIfUnanswered();
+      return;
+    }
+    retry.restart();
+    void loadAgents(false, true);
+  }, [loadAgents, reloadIfUnanswered, retry]);
+
   const refreshStatus = useCallback(async (): Promise<void> => {
     // No `if (!access) return` guard here (unlike `loadAgents`, which is reachable through
     // the publicly-exposed `rescanAgents` and so can be invoked with a stale closure by the
@@ -134,12 +178,12 @@ export function useChatPaneRuntimeInventory({
       const online = await runtimeAccess.daemonOnline();
       token.ensureCurrent();
       setDaemonOnline(online);
-      if (retry.observeOnline(online)) reloadIfUnanswered();
+      if (retry.observeOnline(online)) reloadOnReconnect();
     }, onError: () => {
       retry.observeOnline(false);
       setDaemonOnline(false);
     } });
-  }, [access, health, reloadIfUnanswered, retry]);
+  }, [access, health, reloadOnReconnect, retry]);
 
   useEffect(() => {
     if (!access) return undefined;
@@ -191,11 +235,11 @@ export function useChatPaneRuntimeInventory({
     const onFocus = (): void => {
       if (document.visibilityState === 'hidden') return;
       void refreshStatus();
-      reloadIfUnanswered();
+      reloadIfUnansweredOrStalled();
     };
     const onVisible = (): void => {
       if (document.visibilityState === 'hidden') return;
-      reloadIfUnanswered();
+      reloadIfUnansweredOrStalled();
     };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
@@ -203,7 +247,7 @@ export function useChatPaneRuntimeInventory({
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [access, refreshStatus, reloadIfUnanswered]);
+  }, [access, refreshStatus, reloadIfUnansweredOrStalled]);
 
   const rescanAgents = useCallback(() => loadAgents(true), [loadAgents]);
 
@@ -212,6 +256,7 @@ export function useChatPaneRuntimeInventory({
     scanningAgents,
     connectingAgents,
     daemonOnline,
+    catalogStalled,
     runtimeInventoryError,
     rescanAgents,
   };
@@ -223,7 +268,10 @@ interface InventoryRetry {
   /** Records an answer, preserving the pending-discovery budget until discovery completes. */
   answered(input: { pending: boolean }): void;
   /** Advances backoff; unanswered failures repeat the last step, pending discovery stops at its budget. */
-  schedule(attempt: () => void, options?: { pending?: boolean; nextRefreshAt?: number }): void;
+  schedule(attempt: () => void, options?: { pending?: boolean; nextRefreshAt?: number }): boolean;
+  /** Whether the last answer left agents awaiting a catalog with no retry left to schedule. */
+  isStalled(): boolean;
+  setStalled(stalled: boolean): void;
   /** Drops a pending retry without touching the backoff step. */
   cancel(): void;
   /** Drops a pending retry and restarts the backoff at its first step. */
@@ -246,6 +294,7 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
   const pendingStepRef = useRef(0);
   const pendingDeadlineRef = useRef<number | undefined>(undefined);
   const lastOnlineRef = useRef<boolean | null>(null);
+  const stalledRef = useRef(false);
   const delaysRef = useRef(delaysMs);
   delaysRef.current = delaysMs;
   const [retry] = useState<InventoryRetry>(() => {
@@ -259,15 +308,16 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
       pendingStepRef.current = 0;
       pendingDeadlineRef.current = undefined;
     };
-    const schedulePending = (attempt: () => void, nextRefreshAt: number): void => {
+    const schedulePending = (attempt: () => void, nextRefreshAt: number): boolean => {
       const now = Date.now();
       pendingDeadlineRef.current ??= now + PENDING_DISCOVERY_WINDOW_MS;
       const delay = pendingRetryDelayMs({
         delaysMs: delaysRef.current, step: pendingStepRef.current, now, deadline: pendingDeadlineRef.current, nextRefreshAt,
       });
-      if (delay === null) return;
+      if (delay === null) return false;
       pendingStepRef.current += 1;
       timerRef.current = window.setTimeout(attempt, delay);
+      return true;
     };
     return {
       hasAnswer: () => answeredRef.current,
@@ -277,19 +327,20 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
       },
       schedule: (attempt, { pending = false, nextRefreshAt = 0 } = {}) => {
         cancel();
-        if (pending) {
-          schedulePending(attempt, nextRefreshAt);
-          return;
-        }
+        if (pending) return schedulePending(attempt, nextRefreshAt);
         const delays = delaysRef.current;
         const delay = delays[Math.min(stepRef.current, delays.length - 1)] ?? 0;
         stepRef.current += 1;
         timerRef.current = window.setTimeout(attempt, delay);
+        return true;
       },
+      isStalled: () => stalledRef.current,
+      setStalled: (stalled) => { stalledRef.current = stalled; },
       cancel,
       restart,
       reset: () => {
         restart();
+        stalledRef.current = false;
         answeredRef.current = false;
         lastOnlineRef.current = null;
       },
