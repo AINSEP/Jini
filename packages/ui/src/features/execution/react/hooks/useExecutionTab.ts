@@ -36,7 +36,10 @@ export interface UseExecutionTabResult {
    *  runs. A `'error'` state is a real, renderable failure — distinct from
    *  `'ok'` with an empty list — see `ModelDiscoveryState`'s doc. */
   modelDiscovery: ModelDiscoveryState;
-  /** Most recent Test for the probed CLI and model. */
+  /** Result of the most recent per-agent Test. Carries the `agentId` it
+   *  belongs to so a card only renders its OWN result — without that, testing
+   *  one agent and then selecting another would show the first agent's verdict
+   *  under the second one's card. It carries the model too, for the same reason. */
   agentTest: AgentTestState;
   rescan: () => void;
   testConnection: (config: ByokConfig) => void;

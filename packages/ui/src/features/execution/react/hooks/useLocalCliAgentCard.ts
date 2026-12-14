@@ -162,6 +162,8 @@ function agentTestPresentation(
   { agent, config, agentTest, cliEnvFields }: Pick<UseLocalCliAgentCardInput, 'agent' | 'config' | 'agentTest' | 'cliEnvFields'>,
   _options = {},
 ): Pick<UseLocalCliAgentCardResult, 'testing' | 'result' | 'repair' | 'repairField'> {
+  // The test result belongs to whichever agent was probed, so a stale verdict
+  // from a previously-tested CLI never renders under this one.
   const matches = agentTestMatches({ agentTest, config, agent });
   const testing = matches && agentTest.status === 'testing';
   const result = matches && (agentTest.status === 'ok' || agentTest.status === 'error') ? agentTest : null;

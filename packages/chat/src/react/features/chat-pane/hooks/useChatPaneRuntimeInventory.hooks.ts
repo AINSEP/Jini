@@ -207,7 +207,7 @@ function useInventoryHealth({ access, retry, settled, loadAgents }: {
       const previous = retry.observeOnline(online);
       if (!online || previous === null) return;
       if (!previous) {
-        // A prior answer predates the restart, so bypass the host cache.
+        // The daemon came back: a prior answer predates the restart, so reload past any host cache.
         retry.restart();
         void loadAgents({ fresh: retry.hasAnswer() });
         return;
