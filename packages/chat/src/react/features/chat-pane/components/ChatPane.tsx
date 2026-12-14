@@ -38,6 +38,8 @@ export interface ChatPaneRuntimeView {
    *  `UseChatPaneRuntimeInventoryResult.connectingAgents`. Always `false` for injected agents. */
   connectingAgents: boolean;
   daemonOnline: boolean;
+  /** The model catalog never settled — see `UseChatPaneRuntimeInventoryResult.catalogStalled`. */
+  catalogStalled: boolean;
   rescanAgents: (() => void) | undefined;
 }
 
@@ -50,13 +52,14 @@ function resolveRuntimeAccessView(
   inventory: UseChatPaneRuntimeInventoryResult,
 ): ChatPaneRuntimeView {
   if (runtimeAccess === undefined) {
-    return { agents: injectedAgents, scanningAgents, connectingAgents: false, daemonOnline, rescanAgents: onRescanAgents };
+    return { agents: injectedAgents, scanningAgents, connectingAgents: false, daemonOnline, catalogStalled: false, rescanAgents: onRescanAgents };
   }
   return {
     agents: inventory.agents,
     scanningAgents: inventory.scanningAgents,
     connectingAgents: inventory.connectingAgents,
     daemonOnline: inventory.daemonOnline,
+    catalogStalled: inventory.catalogStalled,
     rescanAgents: () => void inventory.rescanAgents(),
   };
 }

@@ -1,8 +1,15 @@
 import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, optionalNumber, pickUsage, safeParseJson, stringifyContent } from '../../json-event-stream-shared.js';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, Usage, UsageFields } from '../../json-event-stream-shared.js';
 
-export type OpenCodeStreamState = { toolUses: Set<string> };
-export function createOpenCodeStreamState(): OpenCodeStreamState { return { toolUses: new Set<string>() }; }
+export type OpenCodeStreamState = { toolUses: Set<string>; toolErrors: Set<string> };
+export function createOpenCodeStreamState(): OpenCodeStreamState {
+  return { toolUses: new Set<string>(), toolErrors: new Set<string>() };
+}
+
+// Error terminals can carry provider text, nested detail and a stale output; callers only get
+// this fixed sentence. Success receipts intentionally keep re-emitting (pinned by tests), so
+// exactly-once is scoped to failed calls via the session+call identity key.
+const OPENCODE_FAILED_TOOL_COPY = 'OpenCode reported that this tool call failed.';
 
 export function emitOpenCodeModelReceipt(obj: JsonObject, onEvent: StreamEventHandler): void {
   const properties = obj.properties as { info?: { role?: string; modelID?: string; providerID?: string } } | undefined;
@@ -52,6 +59,33 @@ function handleOpenCodeText(obj: JsonObject, onEvent: StreamEventHandler): boole
   return true;
 }
 
+/**
+ * Emits the tool_result for a terminal tool state. A completed call carries its output; a failed
+ * call gets the fixed failure copy once per session:call key, because OpenCode repeats the error
+ * frame and its raw text may hold provider internals.
+ */
+function emitOpenCodeToolOutcome(required: {
+  statePart: JsonObject;
+  callId: string;
+  key: string;
+  onEvent: StreamEventHandler;
+  state: ParserState;
+}): void {
+  const { statePart, callId, key, onEvent, state } = required;
+  if (statePart.status === 'completed') {
+    onEvent({
+      type: 'tool_result',
+      toolUseId: callId,
+      content: stringifyContent({ value: statePart.output }),
+      isError: false,
+    });
+    return;
+  }
+  if (statePart.status !== 'error' || state.opencode.toolErrors.has(key)) return;
+  state.opencode.toolErrors.add(key);
+  onEvent({ type: 'tool_result', toolUseId: callId, content: OPENCODE_FAILED_TOOL_COPY, isError: true });
+}
+
 function handleOpenCodeToolUse(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   const part = openCodePart(obj);
   if (typeof part.tool !== 'string' || typeof part.callID !== 'string') return false;
@@ -66,14 +100,7 @@ function handleOpenCodeToolUse(obj: JsonObject, onEvent: StreamEventHandler, sta
       input: safeParseJson({ value: statePart.input }) ?? statePart.input ?? null,
     });
   }
-  if (statePart.status === 'completed') {
-    onEvent({
-      type: 'tool_result',
-      toolUseId: part.callID,
-      content: stringifyContent({ value: statePart.output }),
-      isError: false,
-    });
-  }
+  emitOpenCodeToolOutcome({ statePart, callId: part.callID, key, onEvent, state });
   return true;
 }
 

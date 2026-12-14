@@ -68,7 +68,7 @@ function validateFile(file: string): string | undefined {
 }
 
 /** Open the resolved target with no-follow and read at most cap + 1, including growing files. */
-async function readContained(filesystem: FilesystemPort, absolute: string): Promise<ReadOutcome> {
+export async function readContained(filesystem: FilesystemPort, absolute: string): Promise<ReadOutcome> {
   const handle = await filesystem.open(absolute, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => undefined);
   if (!handle) return { refusal: UNREADABLE };
   // Never reflect native errors or caller paths: either can contain an absolute host path.
