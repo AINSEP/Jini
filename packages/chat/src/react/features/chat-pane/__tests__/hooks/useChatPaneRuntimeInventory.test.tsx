@@ -518,7 +518,8 @@ describe('catalog readiness after a daemon restart', () => {
     vi.useFakeTimers();
     const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>()
       .mockResolvedValueOnce(mismatched).mockResolvedValue(settled);
-    const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({ access: runtimeAccess({ listAgents }), retryDelaysMs: [20] }));
+    const access = runtimeAccess({ listAgents });
+    const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [20] }));
     await act(async () => {});
     expect(listAgents).toHaveBeenNthCalledWith(1);
     await act(async () => vi.advanceTimersByTime(20));
@@ -536,7 +537,8 @@ describe('catalog readiness after a daemon restart', () => {
     const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>(async () => settled);
     const daemonOnline = vi.fn<ChatPaneRuntimeAccess['daemonOnline']>()
       .mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValue(true);
-    const { unmount } = renderHook(() => useChatPaneRuntimeInventory({ access: runtimeAccess({ listAgents, daemonOnline }), pollIntervalMs: 100 }));
+    const access = runtimeAccess({ listAgents, daemonOnline });
+    const { unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, pollIntervalMs: 100 }));
     await act(async () => {});
     expect(listAgents).toHaveBeenCalledTimes(1);
     await act(async () => vi.advanceTimersByTime(100));
@@ -550,8 +552,9 @@ describe('catalog readiness after a daemon restart', () => {
   it('sets catalogStalled when the pending window ends, retries once on focus and visibility, and clears on an answer', async () => {
     vi.useFakeTimers();
     const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>(async () => mismatched);
+    const access = runtimeAccess({ listAgents, getAgentsRefreshAt: () => Date.now() + 16 * 60_000 });
     const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({
-      access: runtimeAccess({ listAgents, getAgentsRefreshAt: () => Date.now() + 16 * 60_000 }), retryDelaysMs: [20],
+      access, retryDelaysMs: [20],
     }));
     await act(async () => {});
     expect(result.current.catalogStalled).toBe(true);
@@ -575,7 +578,8 @@ describe('catalog readiness after a daemon restart', () => {
     vi.useFakeTimers();
     const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>()
       .mockResolvedValueOnce(mismatched).mockRejectedValueOnce(new Error('daemon restarting')).mockResolvedValue(settled);
-    const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({ access: runtimeAccess({ listAgents }), retryDelaysMs: [20] }));
+    const access = runtimeAccess({ listAgents });
+    const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [20] }));
     await act(async () => {});
     await act(async () => vi.advanceTimersByTime(20));
     expect(result.current.agents).toEqual(mismatched);

@@ -22,7 +22,7 @@ const LOGIN_SHELL_BOOTSTRAP_KEYS = ['PATH', 'HOME', 'USERPROFILE', 'USER', 'LOGN
   'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'SSH_AUTH_SOCK', 'SystemRoot', 'windir', 'ComSpec', 'PATHEXT'];
 
 // Registry-backed machine/user environment, without inheriting the service's private values.
-const WINDOWS_ENVIRONMENT_SCRIPT = "$e=@{}; foreach($s in @('Machine','User')) { [Environment]::GetEnvironmentVariables($s).GetEnumerator() | ForEach-Object { $e[$_.Key]=$_.Value } }; Import-Module \"$PSHOME\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1\" -ErrorAction Stop; $e | ConvertTo-Json -Compress";
+const WINDOWS_ENVIRONMENT_SCRIPT = "$e=@{}; foreach($s in @('Machine','User')) { [Environment]::GetEnvironmentVariables($s).GetEnumerator() | ForEach-Object { if ($_.Key -ieq 'Path' -and $e['Path']) { if ($_.Value) { $e['Path']=$e['Path'].TrimEnd(';')+';'+$_.Value.TrimStart(';') } } else { $e[$_.Key]=$_.Value } } }; Import-Module \"$PSHOME\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1\" -ErrorAction Stop; $e | ConvertTo-Json -Compress";
 
 /** The real host: this process's platform, the account's login shell and `execFile` (10 s, 1 MiB). */
 export function nodeLoginShellPorts(): LoginShellPorts {
@@ -44,6 +44,22 @@ function parseNullSeparatedEnvironment({ stdout }: { stdout: string }): Record<s
   return Object.fromEntries(entries);
 }
 
+// Windows compares environment names without regard to case. Keep the bootstrap spelling
+// for JS callers, take registry values, and retain both machine and user search directories.
+function mergeWindowsEnvironment({ env, stdout }: { env: Record<string, string>; stdout: string }): Record<string, string> {
+  const registry: unknown = JSON.parse(stdout);
+  if (registry === null || typeof registry !== 'object' || Array.isArray(registry)) {
+    throw new Error('Invalid registry environment');
+  }
+  const entries = new Map<string, [string, string]>();
+  for (const [name, value] of [...Object.entries(env), ...Object.entries(registry)]) {
+    if (typeof value !== 'string') continue;
+    const key = name.toUpperCase();
+    entries.set(key, [entries.get(key)?.[0] ?? name, value]);
+  }
+  return Object.fromEntries(entries.values());
+}
+
 /** The default reader: the Windows registry environment, or the login shell's `env -0`. */
 async function readHostLoginEnvironment(
   { shell, env }: { shell: string; env: Record<string, string> }, ports: LoginShellPorts,
@@ -51,7 +67,7 @@ async function readHostLoginEnvironment(
   if (ports.platform === 'win32') {
     const { stdout } = await ports.runCommand({ file: 'powershell.exe', args: ['-NoLogo', '-NonInteractive', '-Command', WINDOWS_ENVIRONMENT_SCRIPT],
       env, cwd: env.USERPROFILE });
-    return { ...env, ...JSON.parse(stdout) } as Record<string, string>;
+    return mergeWindowsEnvironment({ env, stdout });
   }
   const { stdout } = await ports.runCommand({ file: shell, args: ['-ilc', 'exec /usr/bin/env -0'], env, cwd: env.HOME });
   return parseNullSeparatedEnvironment({ stdout });

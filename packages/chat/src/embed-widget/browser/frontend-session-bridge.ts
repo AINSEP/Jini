@@ -349,7 +349,9 @@ function createResponder(
     const wire = boundedFrontendResponse({ invocationId, body, maxBytes: maxResponseBytes });
     const response = await send({
       url: `${base}${endpointPrefix}/${encodeURIComponent(core.sessionId)}/responses`,
-      init: { method: 'POST', headers: { 'content-type': 'application/json', ...headers?.(), ...(headers ? { 'x-frontend-bind-token': core.bindToken ?? '' } : {}) }, body: wire.payload },
+      init: { method: 'POST', headers: { 'content-type': 'application/json', ...headers?.(),
+        // An early origin/body refusal cannot rely on the JSON being readable.
+        ...(core.bindToken ? { 'x-frontend-invocation-id': invocationId } : {}), ...(headers ? { 'x-frontend-bind-token': core.bindToken ?? '' } : {}) }, body: wire.payload },
       timeoutMs: 15_000,
     });
     await assertFrontendResponse({ response, invocationId, body, scoped: Boolean(headers), refused: wire.refused });

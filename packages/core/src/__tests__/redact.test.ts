@@ -495,6 +495,11 @@ it('redacts exact secrets in JSON object keys under either policy', () => {
   });
 });
 
+it('keeps a structured key credential masked beside a readable schema diagnostic', () => {
+  const value = { key: 'abc123secret', message: 'Missing key: "extra"' };
+  expect(redactValue({ value })).toEqual({ key: '[REDACTED:labeled_secret]', message: value.message });
+});
+
 it('does not mangle words, masks whole tokens, preserves JSON primitives, and leaves key-name redaction intact', () => {
   const value = {
     password: 12345,
@@ -510,6 +515,13 @@ it('does not mangle words, masks whole tokens, preserves JSON primitives, and le
       note: 'I added [REDACTED:exact_secret] and needed [REDACTED:exact_secret]; order [REDACTED:exact_secret], reference [REDACTED:exact_secret]',
     });
   }
+});
+
+it.each(['conservative', 'exact-only'] as const)('protects embedded long secrets in both JSON keys and values under %s', policy => {
+  const value = { xabcdefghijklz: 'xabcdefghijkz abcdefghijk xabcdefghijklz' };
+  expect(redactValue({ value }, { policy, exactSecrets: ['abcdefghijk', 'abcdefghijkl'] })).toEqual({
+    'x[REDACTED:exact_secret]z': 'xabcdefghijkz [REDACTED:exact_secret] x[REDACTED:exact_secret]z',
+  });
 });
 
 it('uses pattern redaction on keys and suffixes collisions without dropping literal keys', () => {
@@ -566,4 +578,23 @@ it('replaces cycles without discarding repeated references or skipping redaction
 it('omits the payload when a tool result throws during JSON conversion', () => {
   const value = { toJSON() { throw new Error('raw diagnostic'); } };
   expect(redactValue({ value })).toBe('[Unserializable]');
+});
+
+it('requires boundaries for short tokens and masks embedded long secrets in structured data', () => {
+  const value = { replanted: 'replanted plante added add internationalization international', plante: true };
+  for (const policy of ['conservative', 'exact-only'] as const) {
+    expect(core.redactValue({ value }, { policy, exactSecrets: ['plante', 'add', 'international'] })).toEqual({
+      replanted: 'replanted [REDACTED:exact_secret] added [REDACTED:exact_secret] [REDACTED:exact_secret]ization [REDACTED:exact_secret]',
+      '[REDACTED:exact_secret]': true,
+    });
+  }
+});
+
+it('masks numeric PII by field while retaining identical numbers in ordinary fields', () => {
+  const value = { phoneNumber: 12345678901, count: 12345678901, credit_card_number: 4111111111111111,
+    orderId: 4111111111111111, ssn: 123456789, createdAt: 1700000000000, score: 123456789 };
+  expect(core.redactValue({ value })).toEqual({ ...value, phoneNumber: '[REDACTED:phone]',
+    credit_card_number: '[REDACTED:credit_card]', ssn: '[REDACTED:ssn]' });
+  expect(core.redactValue({ value }, { redactPii: false })).toEqual(value);
+  expect(core.redactValue({ value }, { policy: 'exact-only' })).toEqual(value);
 });

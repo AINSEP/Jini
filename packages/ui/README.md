@@ -428,6 +428,26 @@ they are documentation, not runtime themes. Derived ramps/radius scales and the 
 change the previous look, so review both schemes during adoption. Verification was not run in the
 extraction job at the owner's direction.
 
+## Plugin UI cascade layers
+
+Agent Plugin UI mounted in the host page is styled through one cascade-layer order, exported as
+`PLUGIN_UI_LAYERS` / `PLUGIN_UI_LAYER_ORDER` (from `@jini-ai/ui/core` and `@jini-ai/ui/theme`) and as
+a stylesheet with no rules of its own:
+
+```css
+@import '@jini-ai/ui/styles/plugin-layers.css'; /* first: the first @layer statement fixes the order */
+
+@layer host-base {
+  button { min-height: 2.25rem; border-radius: 999px; } /* host element rules go here */
+}
+```
+
+`host-base` holds the host's bare element rules, `jini-plugin` the plugin stylesheets (layered and
+scoped by `@jini-ai/agent-plugins/plugin-ui`), and `host-match`, `overrides` and `custom` the host
+sheets for each plugin look. **Unlayered CSS beats every layer**: a host rule left outside
+`@layer` still overrides plugin UI, so move element rules into `host-base`. A plugin wins only for
+the properties it sets; a `host-base` property it leaves alone still applies.
+
 ## Design decisions
 
 - [Reusable navigation hooks own state while the host owns effects](docs/decisions/DR-001-state-hooks-effect-ownership.md).

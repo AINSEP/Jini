@@ -254,6 +254,19 @@ For JSON tool results, use `redactValue({ value }, { redactPii, exactSecrets })`
 JSON form, including custom `toJSON` output and ISO Date strings, without overwriting entries when
 redacted keys collide. BigInt values become decimal strings and cycles become `[Circular]`.
 A root value with no JSON representation returns `null`. If conversion throws, the payload is replaced with `[Unserializable]`.
+For `exactSecrets`, strings of twelve or more characters match anywhere.
+Shorter strings require a whole token in JSON keys and values. In plain text,
+non-hexadecimal secrets of six to eleven characters also match inside tokens.
+Avoid using short numeric or hexadecimal credentials that may be echoed inside
+another word. Plugin stdio treats all nonempty vault values as secrets except
+`NODE_ENV` and `LANG`. Reserve those names for non-secret settings.
+
+In quoted schema diagnostics such as `Unknown key: "extra"`, short field names
+up to 19 characters can remain visible unless they resemble known credential
+formats or match an explicit secret. Keep credentials out of field names.
+Numeric phone, card and social security fields are masked when PII masking is
+enabled. Identical numbers in unrelated fields retain their numeric type.
+
 Exact secrets are literal strings (including regex metacharacters), applied longest first;
 null/undefined/empty entries are ignored. Extra patterns are `{ name, regex }` entries, cloned
 and made global so caller `lastIndex` state is unchanged. `SECRET_SHAPE_PATTERNS` exports
