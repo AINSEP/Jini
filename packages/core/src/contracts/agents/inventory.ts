@@ -11,6 +11,8 @@ export type AgentInventoryOption = {
   label: string;
   /** Optional model-specific levels; an empty list suppresses inherited levels. */
   reasoning?: readonly AgentInventoryOption[];
+  /** The level this model runs at when no effort is named; pickers preselect it. */
+  defaultReasoning?: string;
 };
 
 /** One agent runtime as the picker shows it; `diagnostic` says why an unavailable one cannot be used. */
@@ -22,6 +24,8 @@ export interface AgentInventorySummary {
   authStatus?: 'ok' | 'missing' | 'unknown';
   models: readonly AgentInventoryOption[];
   reasoningOptions: readonly AgentInventoryOption[];
+  /** The level a run gets when no effort is named and the model names none; pickers preselect it. */
+  defaultReasoning?: string;
   reasoningInModelId?: { readonly levels: readonly AgentInventoryOption[] };
   supportsCustomModel?: boolean;
   diagnostic?: string;

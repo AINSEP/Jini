@@ -403,6 +403,13 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   ) => Promise<RuntimeModelOption[] | null>;
   reasoningOptions?: RuntimeReasoningOption[];
   /**
+   * The `reasoningOptions` level this CLI runs at when it is given no effort flag, for models whose
+   * catalog row has no `RuntimeModelOption.defaultReasoning` of its own. Pickers preselect it and
+   * `buildArgs` passes it explicitly when a launch names no level, so there is no "Default" entry
+   * whose real level the user cannot see.
+   */
+  defaultReasoning?: string;
+  /**
    * Narrows `reasoningOptions` to what the runtime's LIVE model list actually supports.
    *
    * Pure, and deliberately a function of the fetched models rather than a second network/CLI probe:

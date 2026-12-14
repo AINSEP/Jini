@@ -172,6 +172,9 @@ export interface ExecutionCardAgent {
    *  choice IS a model-catalog entry, just from a different picker. Absent or
    *  empty means the agent has no reasoning axis to configure. */
   reasoningOptions?: readonly AgentModelOption[] | undefined;
+  /** The level a run gets when no effort is named and the selected model names none (see
+   *  `AgentModelOption.defaultReasoning`). The effort control preselects it. */
+  defaultReasoning?: string | undefined;
   /**
    * Declares that this agent's CLI carries its reasoning-effort choice INSIDE
    * the model id — as a trailing `-<level>` on the slug — instead of in a flag
