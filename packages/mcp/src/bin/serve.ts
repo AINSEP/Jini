@@ -44,6 +44,7 @@ import { fileURLToPath } from 'node:url';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createStartupTrace, type StartupSpanSink, type StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { isLoopbackHostname } from '@jini-ai/core/net';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
@@ -354,7 +355,7 @@ if (isMainModule) {
       const { runMailbox } = await import('./mailbox.js');
       await runMailbox({ client: process.argv[3] ?? 'cli' });
     } catch (error) {
-      console.error('Mailbox startup failed. Use Node 22.13+ and check access to ~/.jini-mailbox.', error);
+      console.error(`Mailbox startup failed. Use Node 22.13+ and check access to ~/.jini-mailbox. ${describeErrorForLog({ err: error })}`);
       process.exitCode = 1;
     }
   } else await runMcpExecutable();

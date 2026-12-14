@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { ToolInputError } from '@jini-ai/core';
+import { ToolInputError, describeErrorForLog } from '@jini-ai/core';
 import type { McpToolDef } from './tool-protocol.js';
 
 const TTL = 45_000;
@@ -174,7 +174,7 @@ export function openMailbox({ name: requested, directory = join(homedir(), '.jin
     } });
   }
   const timer = setInterval(() => {
-    try { heartbeat(); } catch (error) { console.error('[mailbox] Heartbeat failed. Restart the mailbox if this persists.', error); }
+    try { heartbeat(); } catch (error) { console.error(`[mailbox] Heartbeat failed. Restart the mailbox if this persists. ${describeErrorForLog({ err: error })}`); }
   }, TTL / 3);
   timer.unref();
 
