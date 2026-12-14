@@ -133,7 +133,9 @@ describe.each(agentPluginPackages.map(row => ({ row, pluginId: row.name })))('su
     expect(repeated.outcomes).toEqual([{ pluginId, status: 'seeded', archiveDigest: packed.sha256, activationRecorded: false }]);
     expect(await api.resolveAgentPluginActivation({ workspaceRoot, pluginId })).toEqual({ verdict: 'inactive' });
     expect(await api.listInstalledPlugins({ workspaceRoot: layout.forWorkspace({ workspaceId: 'workspace-b' }).root })).toEqual([]);
-  });
+  // The guide plugins (expo-rn ~170 files, software-engineering ~165, design-taste ~90) pack, seed and
+  // read every skill for real; design-taste took 12.8 s on a CI runner, past Vitest's 5 s default.
+  }, 60_000);
 
   // Digest selection is lifecycle behaviour, not per-plugin: the two design plugins cover it.
   test.runIf(pluginId in pinned)('the seeded digest selects the subpath payload over a retained legacy revision', async () => {

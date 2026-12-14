@@ -4,6 +4,8 @@
  * inside its own plugin folder, and `@jini-ai/*` contracts; never another plugin (a sibling folder, its
  * `@jini-ai/agent-plugins/<name>` subpath, a `@jini-ai/plugin-*` package or provider-plugins) or a
  * host path. `__tests__/` folders are not published and may import test tooling (jsdom, fast-check).
+ * The one exception is a reviewed upstream skill script folder that ships its own package.json and
+ * is installed by the agent in the user's project, never imported by a host (`selfInstalledScriptDirs`).
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -18,6 +20,16 @@ const rule = 'P2-agent-plugin-content';
 // Tests are never published (the package's files carry `!**/__tests__/**`).
 const skippedDirectories = new Set(['node_modules', 'dist', '.git', '__tests__']);
 const otherPlugin = /^@jini-ai\/(?:plugin-[a-z0-9-]+|provider-plugins)(?:$|\/)/;
+const bareModuleReason = 'imports a module that is neither node:*, @jini-ai/* nor relative';
+/** Vendored upstream skill script folders (repo-relative) that declare their own npm dependencies.
+ * The skill's SKILL.md tells the agent to run `npm install` in that folder before use, so the
+ * scripts run in the user's project with their own `node_modules`; a host never imports them.
+ * A bare import there is allowed only when that folder's package.json `dependencies` names it.
+ * Explicit list, never a glob: adding a folder is a reviewed change. */
+export const selfInstalledScriptDirs: readonly string[] = [
+  // google-gemini/demolab @482f4ef68d6faf4daca4443aca7a63d073f8f21d (Apache-2.0): @google/genai, sharp, playwright
+  'packages/agent-plugins/design-taste/skills/nano-banana-parallax/scripts',
+];
 // JSDoc type imports are module references too: `@type {import('../x.mjs').T}`.
 const commentImport = /\bimport\(\s*(['"])([^'"]+)\1\s*\)/g;
 
@@ -89,29 +101,49 @@ export function refusedSpecifier(
   const pluginNames = optional.pluginNames ?? new Set(agentPluginPackages.map(row => row.name));
   if (otherPlugin.test(specifier) || siblingSubpath({ specifier, pluginRoot, pluginNames })) return 'imports another plugin';
   if (specifier.startsWith('@jini-ai/')) return undefined;
-  if (!specifier.startsWith('./') && !specifier.startsWith('../')) return 'imports a module that is neither node:*, @jini-ai/* nor relative';
+  if (!specifier.startsWith('./') && !specifier.startsWith('../')) return bareModuleReason;
   const target = resolve(dirname(file), specifier);
   return target.startsWith(pluginRoot + sep) ? undefined : 'imports a path outside its own plugin folder';
 }
 
-function fileViolations(required: { file: string; pluginRoot: string; repoRoot: string; pluginNames: ReadonlySet<string> }): AgentPluginContentViolation[] {
+/** The dependency names a listed self-installed script folder declares for `file` (empty otherwise).
+ * Only the file's own folder counts, so a nested folder cannot borrow its parent's manifest. */
+function declaredDependencies(required: { file: string; repoRoot: string; scriptDirs: readonly string[] }): ReadonlySet<string> {
+  const directory = relative(required.repoRoot, dirname(required.file)).split(sep).join('/');
+  if (!required.scriptDirs.includes(directory)) return new Set();
+  const manifest = join(dirname(required.file), 'package.json');
+  if (!existsSync(manifest)) return new Set();
+  const parsed = JSON.parse(readFileSync(manifest, 'utf8')) as { dependencies?: Record<string, string> };
+  return new Set(Object.keys(parsed.dependencies ?? {}));
+}
+
+function fileViolations(required: { file: string; pluginRoot: string; repoRoot: string; pluginNames: ReadonlySet<string>; scriptDirs: readonly string[] }): AgentPluginContentViolation[] {
   const name = relative(required.repoRoot, required.file).split(sep).join('/');
+  const declared = declaredDependencies(required);
   return moduleSpecifiers({ file: required.file, source: readFileSync(required.file, 'utf8') }).flatMap(specifier => {
     const reason = refusedSpecifier({ specifier, file: required.file, pluginRoot: required.pluginRoot }, { pluginNames: required.pluginNames });
+    // Only the bare-module refusal yields to a declared dependency; another plugin stays refused.
+    if (reason === bareModuleReason && declared.has(specifier)) return [];
     return reason ? [{ rule, file: name, reason: `${reason}: ${specifier}` }] : [];
   });
 }
 
 /** Check every plugin folder under `packages/agent-plugins`.
  * @param required Repository root.
+ * @param optional `selfInstalledScriptDirs`: repo-relative script folders whose own package.json
+ *   dependencies may be imported bare (default: the reviewed `selfInstalledScriptDirs` list).
  * @returns One violation per refused specifier; an empty list when the content is self-contained.
  * @complexity O(F × S) for F module files of S bytes; reads files, imports nothing. */
-export function checkAgentPluginContent(required: { repoRoot: string }, _optional: Record<string, never> = {}): AgentPluginContentViolation[] {
+export function checkAgentPluginContent(
+  required: { repoRoot: string },
+  optional: { selfInstalledScriptDirs?: readonly string[] } = {},
+): AgentPluginContentViolation[] {
+  const scriptDirs = optional.selfInstalledScriptDirs ?? selfInstalledScriptDirs;
   const folders = pluginFolders({ root: join(required.repoRoot, 'packages/agent-plugins') });
   // Every folder on disk counts as a sibling, listed in the table or not.
   const pluginNames = new Set(folders.map(folder => basename(folder)));
   return folders.flatMap(pluginRoot =>
-    moduleFiles({ directory: pluginRoot }).flatMap(file => fileViolations({ file, pluginRoot, repoRoot: required.repoRoot, pluginNames })));
+    moduleFiles({ directory: pluginRoot }).flatMap(file => fileViolations({ file, pluginRoot, repoRoot: required.repoRoot, pluginNames, scriptDirs })));
 }
 
 if (isMainModule({ moduleUrl: import.meta.url, entryPath: process.argv[1] })) {
