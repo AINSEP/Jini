@@ -76,7 +76,8 @@ export interface AiTraceRecorder {
   /** Supplies the prompt after `start` (hosts that learn it late); it rides the first model turn. */
   noteInput(args: { input: string }): void;
   observe(event: AgentEvent): void;
-  finish(required: { outcome: AiRunOutcome }, optional?: { error?: { message: string; code?: string | null } | null }): void;
+  /** A terminal fallback code fills a missing failure classification without changing the stream error. */
+  finish(required: { outcome: AiRunOutcome }, optional?: { error?: { message: string; code?: string | null } | null; fallbackErrorCode?: string | null }): void;
 }
 
 function str(value: unknown): string | null {
@@ -337,12 +338,24 @@ function runError(c: RecorderCtx, { outcome, error }: { outcome: AiRunOutcome; e
   return { message: content?.text ?? 'run_error', code: safeCode(c, { code: error?.code ?? c.lastErrorCode }), content };
 }
 
-function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null }: { error?: RunError } = {}): void {
+/** Keep the captured error and its redaction policy. An exit without a stream error
+ * has no source message or model turn to manufacture. */
+function terminalError(c: RecorderCtx, { outcome, error, fallbackErrorCode }: {
+  outcome: AiRunOutcome; error: RunError; fallbackErrorCode: string | null;
+}): ReturnType<typeof runError> {
+  const failure = runError(c, { outcome, error });
+  if (outcome !== 'failed' || failure?.code || !fallbackErrorCode) return failure;
+  const code = safeCode(c, { code: fallbackErrorCode });
+  if (!code) return failure;
+  return failure ? { ...failure, code } : { message: 'run_error', content: null, code };
+}
+
+function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null, fallbackErrorCode = null }: { error?: RunError; fallbackErrorCode?: string | null } = {}): void {
   if (c.finished) return;
   if (!c.started) startRun(c, {});
   flushOpenWork(c);
   c.finished = true;
-  record(c, { kind: 'run_finished', traceId: c.traceId, at: c.now(), outcome, error: runError(c, { outcome, error }), totals: { ...c.totals } });
+  record(c, { kind: 'run_finished', traceId: c.traceId, at: c.now(), outcome, error: terminalError(c, { outcome, error, fallbackErrorCode }), totals: { ...c.totals } });
 }
 
 function createRecorderCtx(
