@@ -1,8 +1,15 @@
 import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, optionalNumber, pickUsage, safeParseJson, stringifyContent } from '../../json-event-stream-shared.js';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, Usage, UsageFields } from '../../json-event-stream-shared.js';
 
-export type OpenCodeStreamState = { toolUses: Set<string> };
-export function createOpenCodeStreamState(): OpenCodeStreamState { return { toolUses: new Set<string>() }; }
+export type OpenCodeStreamState = { toolUses: Set<string>; toolErrors: Set<string> };
+export function createOpenCodeStreamState(): OpenCodeStreamState {
+  return { toolUses: new Set<string>(), toolErrors: new Set<string>() };
+}
+
+// Error terminals can carry provider text, nested detail and a stale output; callers only get
+// this fixed sentence. Success receipts intentionally keep re-emitting (pinned by tests), so
+// exactly-once is scoped to failed calls via the session+call identity key.
+const OPENCODE_FAILED_TOOL_COPY = 'OpenCode reported that this tool call failed.';
 
 export function emitOpenCodeModelReceipt(obj: JsonObject, onEvent: StreamEventHandler): void {
   const properties = obj.properties as { info?: { role?: string; modelID?: string; providerID?: string } } | undefined;
@@ -73,6 +80,9 @@ function handleOpenCodeToolUse(obj: JsonObject, onEvent: StreamEventHandler, sta
       content: stringifyContent({ value: statePart.output }),
       isError: false,
     });
+  } else if (statePart.status === 'error' && !state.opencode.toolErrors.has(key)) {
+    state.opencode.toolErrors.add(key);
+    onEvent({ type: 'tool_result', toolUseId: part.callID, content: OPENCODE_FAILED_TOOL_COPY, isError: true });
   }
   return true;
 }
