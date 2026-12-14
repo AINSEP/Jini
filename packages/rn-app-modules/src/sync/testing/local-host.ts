@@ -44,15 +44,10 @@ export interface InMemoryLocalHostOptions {
   readonly barrier?: SyncBarrier;
 }
 
-/**
- * Creates an empty local host. Scopes are fully isolated: one instance can hold two actors, two
- * targets and every app and environment without a record crossing partitions.
- *
- * @example
- * const local = createInMemoryLocalHost({ authorization });
- * @complexity O(1) per mutation; O(queue length) per queue read.
- */
-export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): SyncLocalHost<T> {
+type ScopeAccess<T> = Pick<SyncLocalHost<T>, 'readRecord' | 'listRecords' | 'readCursor' | 'listQueue' | 'clearScope'>;
+
+/** Keep scope storage and its epoch fences together, including the sign-out operation. */
+function createScopeStore<T>(required: InMemoryLocalHostOptions) {
   const scopes = new Map<string, ScopeState<T>>();
   /**
    * The highest epoch a scope was signed out at. A grant at or below it is refused until a
@@ -60,8 +55,6 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
    * write back into the cleared scope even when the authority was never explicitly revoked.
    */
   const endedEpochs = new Map<string, number>();
-  const faults = required.faults;
-  const barrier = required.barrier;
 
   function readState({ scope }: { scope: SyncScope }): ScopeState<T> | undefined {
     return scopes.get(syncScopeKey({ scope }));
@@ -88,7 +81,7 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
     return true;
   }
 
-  return {
+  const access: ScopeAccess<T> = {
     async readRecord({ scope: rawScope, id }): Promise<SyncRecord<T> | null> {
       const record = readState({ scope: normalizeSyncScope({ scope: rawScope }) })?.records.get(id);
       return record === undefined ? null : snapshotRecord({ record });
@@ -101,6 +94,41 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
       const state = readState({ scope: normalizeSyncScope({ scope: rawScope }) });
       return Object.freeze({ cursor: state?.cursor ?? null, epoch: state?.cursorEpoch ?? null });
     },
+    async listQueue({ scope: rawScope }): Promise<readonly QueuedMutation<T>[]> {
+      const state = readState({ scope: normalizeSyncScope({ scope: rawScope }) });
+      // Filter by the live queue: a settled mutation is removed from both `queue` and `order`,
+      // but a defensive filter here means a stale order id can never surface as a `{}` ghost.
+      return state === undefined
+        ? []
+        : state.order.filter(id => state.queue.has(id)).map(id => Object.freeze({ ...state.queue.get(id)! }));
+    },
+    async clearScope({ scope: rawScope }): Promise<void> {
+      const scope = normalizeSyncScope({ scope: rawScope });
+      const key = syncScopeKey({ scope });
+      // End every epoch this scope has ever carried, whether or not the authority was revoked
+      // first: a commit captured before sign-out is refused until a strictly higher epoch arrives.
+      const current = required.authorization.currentEpoch({ scope }) ?? 0;
+      const ended = Math.max(endedEpochs.get(key) ?? 0, seenEpochs.get(key) ?? 0, current);
+      if (ended > 0) endedEpochs.set(key, ended);
+      scopes.delete(key);
+    },
+  };
+  return { access, authorized, scopes, writeState };
+}
+
+/**
+ * Creates an empty local host. Scopes are fully isolated: one instance can hold two actors, two
+ * targets and every app and environment without a record crossing partitions.
+ *
+ * @example
+ * const local = createInMemoryLocalHost({ authorization });
+ * @complexity O(1) per mutation; O(queue length) per queue read.
+ */
+export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): SyncLocalHost<T> {
+  const { access, authorized, scopes, writeState } = createScopeStore<T>(required);
+  const { faults, barrier } = required;
+  return {
+    ...access,
     async commitWrite({ grant, record, mutation }): Promise<LocalWriteCommit<T>> {
       await barrier?.pass('local.commitWrite');
       if (!authorized({ grant })) throw new SyncScopeDeniedError();
@@ -121,14 +149,6 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
         record: snapshotRecord({ record }),
         mutation: Object.freeze({ ...mutation }),
       });
-    },
-    async listQueue({ scope: rawScope }): Promise<readonly QueuedMutation<T>[]> {
-      const state = readState({ scope: normalizeSyncScope({ scope: rawScope }) });
-      // Filter by the live queue: a settled mutation is removed from both `queue` and `order`,
-      // but a defensive filter here means a stale order id can never surface as a `{}` ghost.
-      return state === undefined
-        ? []
-        : state.order.filter(id => state.queue.has(id)).map(id => Object.freeze({ ...state.queue.get(id)! }));
     },
     async markDispatched({ grant, mutationId }): Promise<QueuedMutation<T>> {
       await barrier?.pass('local.markDispatched');
@@ -175,16 +195,6 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
       state.cursorEpoch = grant.epoch;
       scopes.set(syncScopeKey({ scope: grant.scope }), state);
       return true;
-    },
-    async clearScope({ scope: rawScope }): Promise<void> {
-      const scope = normalizeSyncScope({ scope: rawScope });
-      const key = syncScopeKey({ scope });
-      // End every epoch this scope has ever carried, whether or not the authority was revoked
-      // first: a commit captured before sign-out is refused until a strictly higher epoch arrives.
-      const current = required.authorization.currentEpoch({ scope }) ?? 0;
-      const ended = Math.max(endedEpochs.get(key) ?? 0, seenEpochs.get(key) ?? 0, current);
-      if (ended > 0) endedEpochs.set(key, ended);
-      scopes.delete(key);
     },
   };
 }

@@ -71,6 +71,100 @@ function requiredBase({ value }: { value: number | null | undefined }): number {
   return value;
 }
 
+interface ActiveSession<T> {
+  readonly required: DataSyncDependencies<T>;
+  readonly scope: SyncScope;
+  readonly activeGrant: () => SyncGrant;
+}
+
+function createReplication<T>({ required, scope, activeGrant }: ActiveSession<T>): Pick<DataSync<T>, 'push' | 'pull'> {
+  /** A cursor saved under another epoch is not resumable after a re-login. */
+  async function resumableCursor({ requested, current }: { requested: string | null | undefined; current: SyncGrant }): Promise<string | null> {
+    const stored = await required.local.readCursor({ scope });
+    if (stored.epoch !== null && stored.epoch !== current.epoch) return null;
+    if (requested !== undefined) return requested;
+    return stored.cursor;
+  }
+
+  async function pullWith({ current, cursor: from }: { current: SyncGrant; cursor: string | null }): Promise<PullResult<T>> {
+    let page: ChangePage<T>;
+    try {
+      page = await required.server.pull({ grant: current, cursor: from });
+    } catch (error) {
+      if (!(error instanceof SyncCursorError)) throw error;
+      const snapshot = await required.server.snapshot({ grant: current });
+      const saved = await required.local.saveSnapshot({ grant: current, records: snapshot.records, cursor: snapshot.cursor });
+      // A discarded snapshot persisted nothing, so it must not report a cursor a caller could
+      // resume from: hand back the prior stored cursor, which is what is still on disk.
+      const cursor = saved ? snapshot.cursor : (await required.local.readCursor({ scope })).cursor;
+      return { changes: [], cursor, hasMore: false, discarded: !saved, resnapshot: true };
+    }
+    const applied = await required.local.applyChanges({ grant: current, changes: page.changes, cursor: page.cursor });
+    // Same rule for an ordinary page: a discarded page advanced no cursor.
+    const cursor = applied ? page.cursor : (await required.local.readCursor({ scope })).cursor;
+    return { changes: applied ? page.changes : [], cursor, hasMore: page.hasMore, discarded: !applied, resnapshot: false };
+  }
+
+  return {
+    async push(): Promise<PushResult<T>> {
+      const current = activeGrant();
+      const queue = await required.local.listQueue({ scope });
+      const pending = queue.filter(entry => entry.status === 'pending');
+      if (pending.length === 0) {
+        const stored = await required.local.readCursor({ scope });
+        return { results: [], cursor: stored.cursor, discarded: false };
+      }
+      // Freeze each payload before it leaves the device. A dispatched payload is never rewritten.
+      const dispatched: QueuedMutation<T>[] = [];
+      for (const entry of pending) dispatched.push(await required.local.markDispatched({ grant: current, mutationId: entry.mutationId }));
+      const answer = await required.server.push({ grant: current, mutations: dispatched });
+      const applied = await required.local.applyPush({ grant: current, results: answer.results, cursor: answer.cursor });
+      return { results: answer.results, cursor: answer.cursor, discarded: !applied };
+    },
+    async pull(request = {}): Promise<PullResult<T>> {
+      const current = activeGrant();
+      const cursor = await resumableCursor({ requested: request.cursor, current });
+      return pullWith({ current, cursor });
+    },
+  };
+}
+
+function createWriter<T>({ required, scope, activeGrant }: ActiveSession<T>): DataSync<T>['write'] {
+  return async function write(request: LocalWrite<T>): Promise<SyncWriteResult<T>> {
+    const current = activeGrant();
+    const id = requiredText({ value: request.id, field: 'id' });
+    const head = await required.local.readRecord({ scope, id });
+    const headRevision = head?.revision ?? 0;
+    const baseRevision = requiredBase({ value: request.baseRevision === undefined ? head?.revision ?? null : request.baseRevision });
+    // Only a base ahead of the optimistic head is impossible locally. A base at or below it is
+    // queued on purpose: the server owns the authoritative revision and answers a stale base with
+    // a typed conflict, which is exactly the scenario a single client must be able to produce.
+    if (baseRevision > headRevision) {
+      throw new SyncInputError({ message: `baseRevision ${baseRevision} is ahead of the local revision ${headRevision}` });
+    }
+    // Snapshot before committing: the caller keeps its object, but the queued mutation and the
+    // optimistic head hold a frozen deep copy, so a later caller mutation cannot rewrite a
+    // payload whose fingerprint was already taken.
+    const value = snapshotValue({ value: request.value });
+    const fingerprint = syncMutationFingerprint({ value });
+    const mutationId = requiredText({ value: required.newId.newId(), field: 'mutationId' });
+    // The optimistic head always advances from the local head, never backwards to a stale base.
+    const record: SyncRecord<T> = {
+      id, value, revision: headRevision + 1, deleted: false,
+    };
+    const mutation: QueuedMutation<T> = {
+      mutationId, scope, grantEpoch: current.epoch, id, value,
+      baseRevision, fingerprint, dispatched: false, status: 'pending', message: null,
+    };
+    const commit = await required.local.commitWrite({ grant: current, record, mutation });
+    return Object.freeze({
+      mutationId,
+      status: commit.mutation.status,
+      record: snapshotRecord({ record: commit.record }),
+    });
+  };
+}
+
 /**
  * Creates a scoped sync client. The scope is fixed at construction; no method accepts another
  * app, environment, actor or target.
@@ -107,33 +201,7 @@ export function createDataSync<T>(required: DataSyncDependencies<T>): DataSync<T
     return current;
   }
 
-  /** A cursor saved under another epoch is not resumable after a re-login. */
-  async function resumableCursor({ requested, current }: { requested: string | null | undefined; current: SyncGrant }): Promise<string | null> {
-    const stored = await required.local.readCursor({ scope });
-    if (stored.epoch !== null && stored.epoch !== current.epoch) return null;
-    if (requested !== undefined) return requested;
-    return stored.cursor;
-  }
-
-  async function pullWith({ current, cursor: from }: { current: SyncGrant; cursor: string | null }): Promise<PullResult<T>> {
-    let page: ChangePage<T>;
-    try {
-      page = await required.server.pull({ grant: current, cursor: from });
-    } catch (error) {
-      if (!(error instanceof SyncCursorError)) throw error;
-      const snapshot = await required.server.snapshot({ grant: current });
-      const saved = await required.local.saveSnapshot({ grant: current, records: snapshot.records, cursor: snapshot.cursor });
-      // A discarded snapshot persisted nothing, so it must not report a cursor a caller could
-      // resume from: hand back the prior stored cursor, which is what is still on disk.
-      const cursor = saved ? snapshot.cursor : (await required.local.readCursor({ scope })).cursor;
-      return { changes: [], cursor, hasMore: false, discarded: !saved, resnapshot: true };
-    }
-    const applied = await required.local.applyChanges({ grant: current, changes: page.changes, cursor: page.cursor });
-    // Same rule for an ordinary page: a discarded page advanced no cursor.
-    const cursor = applied ? page.cursor : (await required.local.readCursor({ scope })).cursor;
-    return { changes: applied ? page.changes : [], cursor, hasMore: page.hasMore, discarded: !applied, resnapshot: false };
-  }
-
+  const session = { required, scope, activeGrant };
   const client: DataSync<T> = {
     scope,
     async get(request) {
@@ -142,59 +210,8 @@ export function createDataSync<T>(required: DataSyncDependencies<T>): DataSync<T
       const record = await required.local.readRecord({ scope, id });
       return record === null ? null : snapshotRecord({ record });
     },
-    async write(request: LocalWrite<T>): Promise<SyncWriteResult<T>> {
-      const current = activeGrant();
-      const id = requiredText({ value: request.id, field: 'id' });
-      const head = await required.local.readRecord({ scope, id });
-      const headRevision = head?.revision ?? 0;
-      const baseRevision = requiredBase({ value: request.baseRevision === undefined ? head?.revision ?? null : request.baseRevision });
-      // Only a base ahead of the optimistic head is impossible locally. A base at or below it is
-      // queued on purpose: the server owns the authoritative revision and answers a stale base with
-      // a typed conflict, which is exactly the scenario a single client must be able to produce.
-      if (baseRevision > headRevision) {
-        throw new SyncInputError({ message: `baseRevision ${baseRevision} is ahead of the local revision ${headRevision}` });
-      }
-      // Snapshot before committing: the caller keeps its object, but the queued mutation and the
-      // optimistic head hold a frozen deep copy, so a later caller mutation cannot rewrite a
-      // payload whose fingerprint was already taken.
-      const value = snapshotValue({ value: request.value });
-      const fingerprint = syncMutationFingerprint({ value });
-      const mutationId = requiredText({ value: required.newId.newId(), field: 'mutationId' });
-      // The optimistic head always advances from the local head, never backwards to a stale base.
-      const record: SyncRecord<T> = {
-        id, value, revision: headRevision + 1, deleted: false,
-      };
-      const mutation: QueuedMutation<T> = {
-        mutationId, scope, grantEpoch: current.epoch, id, value,
-        baseRevision, fingerprint, dispatched: false, status: 'pending', message: null,
-      };
-      const commit = await required.local.commitWrite({ grant: current, record, mutation });
-      return Object.freeze({
-        mutationId,
-        status: commit.mutation.status,
-        record: snapshotRecord({ record: commit.record }),
-      });
-    },
-    async push(): Promise<PushResult<T>> {
-      const current = activeGrant();
-      const queue = await required.local.listQueue({ scope });
-      const pending = queue.filter(entry => entry.status === 'pending');
-      if (pending.length === 0) {
-        const stored = await required.local.readCursor({ scope });
-        return { results: [], cursor: stored.cursor, discarded: false };
-      }
-      // Freeze each payload before it leaves the device. A dispatched payload is never rewritten.
-      const dispatched: QueuedMutation<T>[] = [];
-      for (const entry of pending) dispatched.push(await required.local.markDispatched({ grant: current, mutationId: entry.mutationId }));
-      const answer = await required.server.push({ grant: current, mutations: dispatched });
-      const applied = await required.local.applyPush({ grant: current, results: answer.results, cursor: answer.cursor });
-      return { results: answer.results, cursor: answer.cursor, discarded: !applied };
-    },
-    async pull(request = {}): Promise<PullResult<T>> {
-      const current = activeGrant();
-      const cursor = await resumableCursor({ requested: request.cursor, current });
-      return pullWith({ current, cursor });
-    },
+    write: createWriter(session),
+    ...createReplication(session),
     async syncNow(): Promise<SyncCycleResult<T>> {
       const push = await client.push();
       const pull = await client.pull();
