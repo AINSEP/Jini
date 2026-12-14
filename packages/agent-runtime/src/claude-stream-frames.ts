@@ -313,6 +313,18 @@ function emitPeerMessage({ obj, origin, onEvent }: {
   if (text) onEvent({ type: 'peer_message', uuid: obj.uuid, sender, text });
 }
 
+function emitToolResult({ block, onEvent }: { block: Record<string, unknown>; onEvent: EventSink }): void {
+  const delegated = readDelegatedResult({ content: block.content });
+  onEvent({
+    type: 'tool_result',
+    toolUseId: block.tool_use_id,
+    // Keep original pixels until the daemon verifies the run, outcome and digest.
+    content: stringifyToolResult({ content: block.content }),
+    ...(delegated ? { delegatedToolUseId: delegated.marker.toolUseId, delegatedResultContent: delegated.content } : {}),
+    isError: Boolean(block.is_error),
+  });
+}
+
 // `user` messages in a stream-json transcript are usually tool_result
 // wrappers from prior turns.
 export function handleUserMessage({ obj, onEvent }: { obj: Record<string, unknown>; onEvent: EventSink }, _optional: Record<string, never> = {}): void {
@@ -322,18 +334,8 @@ export function handleUserMessage({ obj, onEvent }: { obj: Record<string, unknow
   }
   if (!isRecord(obj.message) || !Array.isArray(obj.message.content)) return;
   for (const block of obj.message.content) {
-    if (!isRecord(block)) continue;
-    if (block.type === 'tool_result') {
-      const delegated = readDelegatedResult({ content: block.content });
-      onEvent({
-        type: 'tool_result',
-        toolUseId: block.tool_use_id,
-        // Keep original pixels until the daemon verifies the run, outcome and digest.
-        content: stringifyToolResult({ content: block.content }),
-        ...(delegated ? { delegatedToolUseId: delegated.marker.toolUseId, delegatedResultContent: delegated.content } : {}),
-        isError: Boolean(block.is_error),
-      });
-    }
+    if (!isRecord(block) || block.type !== 'tool_result') continue;
+    emitToolResult({ block, onEvent });
   }
 }
 
