@@ -1,7 +1,8 @@
 /** Each tool call becomes one observed operation; execution errors are recorded once through the
  * host reporter (with the operation's tracker), input errors are not. */
 import { expect, test, vi } from "vitest";
-import { ToolInputError } from "@jini-ai/core";
+import { createToolExecutor } from "../../tool-executor.js";
+import { createToolRegistry, ToolInputError } from "@jini-ai/core";
 import type { ObservabilityPort, TraceIds } from "@jini-ai/core/contracts/observability";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { delegatedToolErrorDisclosure, withToolCallObservability, ToolExecutionFailure, UNREGISTERED_TOOL_LABEL, UNIDENTIFIED_USER_LABEL } from "../index.js";
@@ -302,4 +303,77 @@ test("a throwing reporter changes neither the result nor the throw", async () =>
   }
   const error = new Error("db down");
   await expect(withToolCallObservability({ inner: executorReturning(() => { throw error; }), reporter }, {}).execute(CALL)).rejects.toBe(error);
+});
+
+test("one observed execution joins the gate and frontend decisions without exporting operator values", async () => {
+  const fake = createFakePort();
+  const registry = createToolRegistry({});
+  registry.register({
+    descriptor: { id: CALL.toolId, requiresConfirmation: true },
+    policy: { authorize: () => "allow" },
+    handler: async (_ctx, options) => {
+      options?.onApprovalStateChange?.({ pending: true });
+      options?.onApprovalStateChange?.({ pending: false, decision: "declined" });
+      return { executed: false };
+    },
+  });
+  let now = 10;
+  const inner = createToolExecutor({ registry }, { now: () => ++now, delegate: { onConfirm: () => "confirm" } });
+  const executor = withToolCallObservability({ inner, reporter: recording().reporter, observability: fake.port });
+  const result = await executor.execute({ ...CALL, input: { value: "private-input" } });
+  const audit = inner.getAuditRecord({ executionId: result.executionId });
+  const gate = audit?.events.find(event => event.phase === "confirmed");
+  const frontend = audit?.events.find(event => event.phase === "approval-recorded");
+  expect(result.status).toBe("completed");
+  expect(frontend!.at).toBeGreaterThan(gate!.at);
+  expect(fake.operations).toHaveLength(1);
+  expect(fake.operations[0]?.end).toEqual({ outcome: "completed", failed: false, attributes: {
+    "tool.confirmation": "approved", "tool.confirmation_at_ms": gate!.at,
+    "tool.frontend_approval": "declined", "tool.frontend_approval_at_ms": frontend!.at,
+    "tool.execution_id": result.executionId,
+  } });
+  expect(JSON.stringify(fake.operations)).not.toContain("private-input");
+});
+
+test("a rejected gate is traced as a decision and never invokes the handler", async () => {
+  const fake = createFakePort();
+  const registry = createToolRegistry({});
+  const handler = vi.fn(async () => 1);
+  registry.register({ descriptor: { id: CALL.toolId, requiresConfirmation: true }, policy: { authorize: () => "allow" }, handler });
+  const inner = createToolExecutor({ registry }, { now: () => 181, delegate: { onConfirm: () => "deny" } });
+  const executor = withToolCallObservability({ inner, reporter: recording().reporter, observability: fake.port });
+  const result = await executor.execute(CALL);
+  expect(handler).not.toHaveBeenCalled();
+  expect(result.status).toBe("confirmation-denied");
+  expect(fake.operations[0]?.end).toEqual({ outcome: "confirmation-denied", failed: false, attributes: {
+    "tool.confirmation": "declined", "tool.confirmation_at_ms": 181, "tool.execution_id": result.executionId,
+  } });
+});
+
+test.each(["untrusted detail", "wrong run", "audit unavailable", "disabled"])("does not invent approvals for %s", async mode => {
+  const fake = createFakePort();
+  const result = { executionId: "private-identifier", status: "completed" } as const;
+  const read = vi.fn<ToolExecutor["getAuditRecord"]>(() => {
+    if (mode === "audit unavailable") throw new Error("private diagnostics");
+    return { executionId: result.executionId, runId: mode === "wrong run" ? "other" : CALL.run.id, toolId: CALL.toolId, principalId: "p1",
+      events: [{ at: 11, phase: "approval-recorded", detail: mode === "untrusted detail" ? "frontend approval: approved private" : "frontend approval: approved" }] };
+  });
+  const inner = { ...executorReturning(() => result), getAuditRecord: read };
+  const executor = withToolCallObservability({ inner, reporter: recording().reporter, observability: fake.port }, { observabilityEnabled: () => mode !== "disabled" });
+  expect(await executor.execute(CALL)).toBe(result);
+  expect(read).toHaveBeenCalledTimes(mode === "disabled" ? 0 : 1);
+  expect(fake.operations.map(call => call.end)).toEqual(mode === "disabled" ? [] : [{ outcome: "completed", failed: false }]);
+});
+
+test.each([true, false])("distinguishes an approval timeout from a handler timeout (approval=%s)", async approval => {
+  const fake = createFakePort();
+  const inner: ToolExecutor = {
+    ...executorReturning(() => ({ executionId: "e", status: "timed-out", ...(approval ? { approvalTimedOut: true } : {}) })),
+    getAuditRecord: () => ({ executionId: "e", runId: CALL.run.id, toolId: CALL.toolId, principalId: "p1",
+      events: [{ at: 210, phase: "timed-out" }] }),
+  };
+  const executor = withToolCallObservability({ inner, reporter: recording().reporter, observability: fake.port });
+  expect((await executor.execute(CALL)).status).toBe("timed-out");
+  expect(fake.operations[0]?.end).toEqual({ outcome: "timed-out", failed: true,
+    ...(approval ? { attributes: { "tool.approval_timeout_at_ms": 210 } } : {}) });
 });
