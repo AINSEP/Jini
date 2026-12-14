@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Point agent entries to the 0.7.20 distribution and refresh the provider entries.
+
 ## 0.7.19
 
 - Point agent entries to the 0.7.19 distribution and refresh the provider, Calendar 0.1.1 and Cloudflare 0.3.6 metadata and file digests.

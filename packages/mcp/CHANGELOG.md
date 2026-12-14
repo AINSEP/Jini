@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Add `createMailboxInbox`, the daemon side of the local peer mailbox for "Always on" chats, and validate mailbox rows harder.
+
 ## 0.7.19
 
 - Expose per-host HTTP limits and rejection responses and align approval expiry handling.

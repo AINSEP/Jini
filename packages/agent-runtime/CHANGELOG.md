@@ -1,3 +1,8 @@
+## 0.7.20
+
+- Offer Low, Medium, High and XHigh in the reasoning picker for local CLI agents and always pass an explicit level; legacy saved values map to the preselected level.
+- Support the `liveChats` executor option.
+
 ## 0.7.17
 
 - Codex: `userSettings: false` no longer crashes codex-cli 0.175+ (which rejects `features.skills`). Skill overrides are now chosen by the detected CLI version on create and resume: `features.skills=false` below 0.80; that plus `skills.include_instructions=false` and `skills.bundled.enabled=false` for 0.80–0.174; only the two `skills.*` keys from 0.175 or for an unknown version. The staged CODEX_HOME also sets the legacy gate, so a pre-0.80 cold start still blocks skills.

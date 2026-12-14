@@ -1,4 +1,7 @@
-## Unreleased
+## 0.7.20
+
+- Share one dashboard table style across `native.data-table`, `shadcn.data-table`, the chart data-table fallback and markdown tables, with an optional `totals` row.
+- Forward the reasoning default in picker projections.
 
 - Install Radix primitives with UI so hosts can use adapters with different Radix versions. React and React DOM remain peers.
 - Keep Zod 4 as an opt-in peer for A2UI, interactive manifests and chart entries that share `zod/v3` schemas with the host. The default UI entry does not require that peer.

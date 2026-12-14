@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Align the package version with the 0.7.20 release. No API changes.
+
 ## 0.7.19
 
 - Update Cloudflare to 0.3.6 for Pages subdomains managed by external DNS.

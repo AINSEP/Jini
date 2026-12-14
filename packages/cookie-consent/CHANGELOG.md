@@ -1,5 +1,9 @@
 # @jini-ai/cookie-consent
 
+## 0.7.20
+
+- Align the package version with the 0.7.20 release. No API changes.
+
 ## 0.7.19
 
 - Hold nonessential declared scripts by default when the consent banner is off.

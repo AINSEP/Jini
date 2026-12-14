@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Recharts provider: draw multi-series bar and line charts, axis titles and number formats, size axes to their labels and keep the legend inside the card.
+
 ## 0.7.19
 
 - Refresh provider bundles and keep the SQLite trace adapter aligned with core.
