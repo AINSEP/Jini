@@ -344,3 +344,41 @@ it('releases a collided replacement and retries against the still-active previou
   expect(failedRelease).toHaveBeenCalledTimes(1);
   expect(retryRelease).toHaveBeenCalledTimes(1);
 });
+
+it('routes a shared audit by run id and never redirects a stale cancellation to a sibling', async () => {
+  const f = setup();
+  await f.views.prepare({ runId: 'a', scope: 'a', principal });
+  await f.views.prepare({ runId: 'b', scope: 'b', principal });
+  const record = {
+    executionId: 'shared-b', toolId: 'site.b', principalId: principal.id, runId: 'b', events: [],
+  } satisfies NonNullable<ReturnType<ToolExecutor['getAuditRecord']>>;
+  const shared = vi.spyOn(f.views.get({ runId: 'a' })!.executor, 'getAuditRecord').mockReturnValue(record);
+  try {
+    const input = { executionId: record.executionId };
+    f.views.executor.cancel(input);
+    expect(f.a.cancel).not.toHaveBeenCalled();
+    expect(f.b.cancel).toHaveBeenCalledExactlyOnceWith(input);
+    await f.views.release({ runId: 'b' });
+    f.views.executor.cancel(input);
+    expect(f.a.cancel).not.toHaveBeenCalled();
+    expect(f.b.cancel).toHaveBeenCalledTimes(1);
+  } finally {
+    shared.mockRestore();
+    await f.views.close({});
+  }
+});
+
+it('still reaches unaudited remote executions through every active view', async () => {
+  const f = setup();
+  await f.views.prepare({ runId: 'a', scope: 'a', principal });
+  await f.views.prepare({ runId: 'b', scope: 'b', principal });
+  try {
+    const input = { executionId: 'unaudited-remote' };
+    expect(f.views.executor.getAuditRecord(input)).toBeNull();
+    f.views.executor.cancel(input);
+    expect(f.a.cancel).toHaveBeenCalledExactlyOnceWith(input);
+    expect(f.b.cancel).toHaveBeenCalledExactlyOnceWith(input);
+  } finally {
+    await f.views.close({});
+  }
+});

@@ -148,6 +148,13 @@ async function makeView<Scope>(
 }
 
 function viewExecutor({ entries }: { entries: Map<string, Entry> }, _optional: Pad = {}): ToolExecutor {
+  const getAuditRecord: ToolExecutor['getAuditRecord'] = args => {
+    for (const entry of entries.values()) {
+      const record = entry.view?.executor.getAuditRecord(args);
+      if (record) return record;
+    }
+    return null;
+  };
   return {
     execute: async (args, options) => {
       const view = entries.get(args.run.id)?.view;
@@ -159,14 +166,17 @@ function viewExecutor({ entries }: { entries: Map<string, Entry> }, _optional: P
       if (!owner?.view) throw new Error('confirmation owner is no longer available');
       owner.view.executor.resumeConfirmation(args);
     },
-    cancel: args => { for (const entry of entries.values()) entry.view?.executor.cancel(args); },
-    getAuditRecord: args => {
-      for (const entry of entries.values()) {
-        const record = entry.view?.executor.getAuditRecord(args);
-        if (record) return record;
+    cancel: args => {
+      // Local audits are shared across views. Only runId identifies the owner, even after release.
+      const record = getAuditRecord(args);
+      if (record) {
+        entries.get(record.runId)?.view?.executor.cancel(args);
+        return;
       }
-      return null;
+      // A remote executor may expose no audit. Each ignores executions it does not own.
+      for (const entry of entries.values()) entry.view?.executor.cancel(args);
     },
+    getAuditRecord,
   };
 }
 
