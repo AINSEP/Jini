@@ -169,6 +169,7 @@ export const TH: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "หยุดการใช้ในอนาคตสำหรับแชตนี้ คำแนะนำที่โหลดแล้วจะยังคงอยู่ในบริบทปัจจุบัน",
   "Submit your answers": "ส่งคำตอบ",
   "Switch to BYOK": "เปลี่ยนเป็น BYOK",
+  "The model catalog didn't load.": "โหลดแค็ตตาล็อกโมเดลไม่สำเร็จ",
   "The quick brown fox": "สุนัขจิ้งจอกสีน้ำตาลแสนว่องไว",
   "The run ended before this call returned a result.": "การทำงานสิ้นสุดก่อนที่การเรียกนี้จะส่งผลลัพธ์กลับมา",
   "The selected agent isn't available.": "เอเจนต์ที่เลือกไม่พร้อมใช้งาน",

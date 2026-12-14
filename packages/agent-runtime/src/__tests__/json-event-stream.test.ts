@@ -591,6 +591,150 @@ describe('createJsonEventStreamHandler (opencode)', () => {
     expect(toolResult).toEqual({ type: 'tool_result', toolUseId: 'call_12', content: '', isError: false });
   });
 
+  it('reports an error-state tool as one fixed failed tool_result without forwarding its error or output', () => {
+    const events = feed('opencode', [
+      {
+        type: 'tool_use',
+        sessionID: 'ses_err',
+        part: {
+          tool: 'bash',
+          callID: 'call_err',
+          state: {
+            status: 'error',
+            input: { command: 'false' },
+            error: { name: 'ProviderAuthError', data: { message: 'ERROR_SENTINEL_raw_detail' } },
+            output: 'unexpected-output-on-error',
+            time: { start: 1, end: 2 },
+          },
+        },
+      },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'call_err', name: 'bash', input: { command: 'false' } },
+      { type: 'tool_result', toolUseId: 'call_err', content: 'OpenCode reported that this tool call failed.', isError: true },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('ERROR_SENTINEL');
+    expect(JSON.stringify(events)).not.toContain('unexpected-output-on-error');
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+  });
+
+  it('reports a progress-then-error tool once and resumes plain text and usage afterwards', () => {
+    const events = feed('opencode', [
+      {
+        type: 'tool_use',
+        sessionID: 'ses_progress',
+        part: { tool: 'bash', callID: 'call_progress', state: { input: { command: 'sleep 1' }, status: 'pending' } },
+      },
+      {
+        type: 'tool_use',
+        sessionID: 'ses_progress',
+        part: { tool: 'bash', callID: 'call_progress', state: { input: { command: 'sleep 1' }, status: 'error', error: 'raw-terminal-detail' } },
+      },
+      { type: 'text', part: { text: 'Continuing after the failed tool.' } },
+      { type: 'step_finish', part: { tokens: { input: 7, output: 3 }, cost: 0.02 } },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'call_progress', name: 'bash', input: { command: 'sleep 1' } },
+      { type: 'tool_result', toolUseId: 'call_progress', content: 'OpenCode reported that this tool call failed.', isError: true },
+      { type: 'text_delta', delta: 'Continuing after the failed tool.' },
+      { type: 'usage', usage: { input_tokens: 7, output_tokens: 3 }, costUsd: 0.02 },
+    ]);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+    expect(JSON.stringify(events)).not.toContain('raw-terminal-detail');
+  });
+
+  it('emits exactly one failed tool_result per session+call identity across repeated error frames', () => {
+    const failedFrame = (sessionID: string) => ({
+      type: 'tool_use',
+      sessionID,
+      part: { tool: 'bash', callID: 'call_failed', state: { status: 'error', input: {}, error: 'raw' } },
+    });
+    const events = feed('opencode', [
+      failedFrame('ses_a'),
+      failedFrame('ses_a'),
+      failedFrame('ses_b'),
+      failedFrame('ses_b'),
+    ]);
+    expect(events.filter((event) => event.type === 'tool_result')).toEqual([
+      { type: 'tool_result', toolUseId: 'call_failed', content: 'OpenCode reported that this tool call failed.', isError: true },
+      { type: 'tool_result', toolUseId: 'call_failed', content: 'OpenCode reported that this tool call failed.', isError: true },
+    ]);
+    expect(events.filter((event) => event.type === 'tool_use')).toHaveLength(2);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+  });
+
+  it('reports an error-state tool as one fixed failed tool_result without forwarding its error or output', () => {
+    const events = feed('opencode', [
+      {
+        type: 'tool_use',
+        sessionID: 'ses_err',
+        part: {
+          tool: 'bash',
+          callID: 'call_err',
+          state: {
+            status: 'error',
+            input: { command: 'false' },
+            error: { name: 'ProviderAuthError', data: { message: 'ERROR_SENTINEL_raw_detail' } },
+            output: 'unexpected-output-on-error',
+            time: { start: 1, end: 2 },
+          },
+        },
+      },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'call_err', name: 'bash', input: { command: 'false' } },
+      { type: 'tool_result', toolUseId: 'call_err', content: 'OpenCode reported that this tool call failed.', isError: true },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('ERROR_SENTINEL');
+    expect(JSON.stringify(events)).not.toContain('unexpected-output-on-error');
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+  });
+
+  it('reports a progress-then-error tool once and resumes plain text and usage afterwards', () => {
+    const events = feed('opencode', [
+      {
+        type: 'tool_use',
+        sessionID: 'ses_progress',
+        part: { tool: 'bash', callID: 'call_progress', state: { input: { command: 'sleep 1' }, status: 'pending' } },
+      },
+      {
+        type: 'tool_use',
+        sessionID: 'ses_progress',
+        part: { tool: 'bash', callID: 'call_progress', state: { input: { command: 'sleep 1' }, status: 'error', error: 'raw-terminal-detail' } },
+      },
+      { type: 'text', part: { text: 'Continuing after the failed tool.' } },
+      { type: 'step_finish', part: { tokens: { input: 7, output: 3 }, cost: 0.02 } },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'call_progress', name: 'bash', input: { command: 'sleep 1' } },
+      { type: 'tool_result', toolUseId: 'call_progress', content: 'OpenCode reported that this tool call failed.', isError: true },
+      { type: 'text_delta', delta: 'Continuing after the failed tool.' },
+      { type: 'usage', usage: { input_tokens: 7, output_tokens: 3 }, costUsd: 0.02 },
+    ]);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+    expect(JSON.stringify(events)).not.toContain('raw-terminal-detail');
+  });
+
+  it('emits exactly one failed tool_result per session+call identity across repeated error frames', () => {
+    const failedFrame = (sessionID: string) => ({
+      type: 'tool_use',
+      sessionID,
+      part: { tool: 'bash', callID: 'call_failed', state: { status: 'error', input: {}, error: 'raw' } },
+    });
+    const events = feed('opencode', [
+      failedFrame('ses_a'),
+      failedFrame('ses_a'),
+      failedFrame('ses_b'),
+      failedFrame('ses_b'),
+    ]);
+    expect(events.filter((event) => event.type === 'tool_result')).toEqual([
+      { type: 'tool_result', toolUseId: 'call_failed', content: 'OpenCode reported that this tool call failed.', isError: true },
+      { type: 'tool_result', toolUseId: 'call_failed', content: 'OpenCode reported that this tool call failed.', isError: true },
+    ]);
+    expect(events.filter((event) => event.type === 'tool_use')).toHaveLength(2);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+  });
+
   it('emits a tool_use with null input and no tool_result when there is no state part', () => {
     const events = feed('opencode', [
       { type: 'tool_use', sessionID: 'ses_2', part: { tool: 'bash', callID: 'call_10' } },

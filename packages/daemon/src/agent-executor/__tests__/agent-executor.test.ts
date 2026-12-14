@@ -382,6 +382,8 @@ interface HarnessOptions {
   omitStdin?: boolean;
   /** SEC-007: makes `stopProcesses` reject (e.g. simulating EPERM) instead of succeeding. */
   stopProcessesRejects?: unknown;
+  /** Seeds `remainingPids` in the settled `stopProcesses` report (a process that survived escalation). */
+  stopProcessesRemainingPids?: number[];
   /** SEC-007: makes `listProcessSnapshots` reject instead of succeeding. */
   listProcessSnapshotsRejects?: unknown;
   /** Overrides the real `@jini-ai/agent-runtime` prompt-file stager (default: real — touches real disk under `os.tmpdir()`, a no-op for every def without `promptViaFile: true`). */
@@ -453,7 +455,8 @@ function createHarness(options: HarnessOptions = {}): Harness {
       stopProcessesCalls.push([...pids]);
       if (options.stopProcessesRejects !== undefined) throw options.stopProcessesRejects;
       const numericPids = pids.filter((pid): pid is number => typeof pid === 'number');
-      return { alreadyStopped: false, forcedPids: [], matchedPids: numericPids, remainingPids: [], stoppedPids: numericPids };
+      const remainingPids = options.stopProcessesRemainingPids ?? [];
+      return { alreadyStopped: false, forcedPids: [...remainingPids], matchedPids: numericPids, remainingPids, stoppedPids: numericPids.filter((pid) => !remainingPids.includes(pid)) };
     } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
       ({
         selectedPath: launchPath,
@@ -1114,6 +1117,40 @@ describe('AgentExecutor — cancellation', () => {
 
     // The run still reaches a deterministic terminal state once the child's real close fires —
     // cleanup failing does not corrupt the lifecycle or leave the run hanging.
+    child.emit('close', null, 'SIGTERM');
+    const finished = await lifecycle.waitForTerminal({ runId: run.id });
+    expect(finished.state).toBe('cancelled');
+  });
+
+  it('reports a settled stopProcesses result that leaves a process running, without a direct-child fallback kill', async () => {
+    const { lifecycle, executor, child, stopProcessesCalls, onCleanupFailure } = createHarness({
+      stopProcessesRemainingPids: [4243],
+    });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' });
+    await flushAsync();
+    await runPromise;
+
+    await lifecycle.cancel({ runId: run.id, reason: 'user requested' });
+    await flushAsync();
+
+    expect(stopProcessesCalls).toHaveLength(1);
+    expect(stopProcessesCalls[0]).toEqual(expect.arrayContaining([4242, 4243]));
+
+    expect(onCleanupFailure).toHaveBeenCalledTimes(1);
+    const [context] = onCleanupFailure.mock.calls[0]!;
+    expect(context).toMatchObject({ runId: run.id, phase: 'cancel', pid: 4242 });
+    expect(context.error).toBeInstanceOf(Error);
+    expect(context.error.message).toBe('process tree stop settled with surviving processes');
+    // The diagnostic must never leak the surviving PID or a process name.
+    expect(context.error.message).not.toContain('4243');
+    expect(context.error.message).not.toContain('fake-bin');
+
+    // A settled partial stop is not a rejection: no direct-child fallback signal.
+    expect(child.kill).not.toHaveBeenCalled();
+
+    // Cancellation on close is unchanged.
     child.emit('close', null, 'SIGTERM');
     const finished = await lifecycle.waitForTerminal({ runId: run.id });
     expect(finished.state).toBe('cancelled');

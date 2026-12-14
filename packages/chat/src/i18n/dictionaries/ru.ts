@@ -169,6 +169,7 @@ export const RU: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "Прекращает дальнейшее использование в этом чате. Уже загруженные инструкции остаются в текущем контексте.",
   "Submit your answers": "Отправить ответы",
   "Switch to BYOK": "Переключиться на BYOK",
+  "The model catalog didn't load.": "Каталог моделей не загрузился.",
   "The quick brown fox": "Быстрая бурая лиса",
   "The run ended before this call returned a result.": "Выполнение закончилось до получения результата вызова.",
   "The selected agent isn't available.": "Выбранный агент недоступен.",

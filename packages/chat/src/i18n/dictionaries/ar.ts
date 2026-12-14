@@ -169,6 +169,7 @@ export const AR: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "يوقف الاستخدام المستقبلي في هذه المحادثة. تبقى الإرشادات المحمّلة مسبقًا في السياق الحالي.",
   "Submit your answers": "إرسال الإجابات",
   "Switch to BYOK": "التبديل إلى BYOK",
+  "The model catalog didn't load.": "لم يتم تحميل كتالوج النماذج.",
   "The quick brown fox": "الثعلب البني السريع",
   "The run ended before this call returned a result.": "انتهى التشغيل قبل أن يُرجع هذا الاستدعاء نتيجة.",
   "The selected agent isn't available.": "الوكيل المحدد غير متاح.",

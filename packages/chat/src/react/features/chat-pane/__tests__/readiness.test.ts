@@ -2,6 +2,7 @@ import { __resetComposerDraftCacheForTests } from '../../../hooks/composer-draft
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveChatPaneReadiness } from '../../../chat-pane.js';
+import { agentAwaitsCatalog } from '../readiness.js';
 import { useChatPane } from '../hooks/useChatPane.hooks.js';
 import type { ChatPaneAgent } from '../types.js';
 import { createFakeChatTransport } from '../../../hooks/testing/fake-transport.js';
@@ -70,4 +71,15 @@ it('keeps readiness notifications stable when a host recreates an equivalent inv
   expect(onReadinessChange).toHaveBeenCalledTimes(1);
   rerender();
   expect(onReadinessChange).toHaveBeenCalledTimes(1);
+});
+
+it('names the stuck-catalog states: pending discovery or a launch-fingerprint mismatch, nothing else', () => {
+  const modelCatalog: NonNullable<ChatPaneAgent['modelCatalog']> = { source: 'rpc', freshness: 'fresh',
+    fetchedAt: 'now', expiresAt: 'later', coverage: 'account', launchFingerprint: 'new-process' };
+  const resolved = (launchFingerprint: string): NonNullable<ChatPaneAgent['defaultModelResolution']> => ({
+    status: 'resolved', id: 'model-1', source: 'rpc', resolvedAt: 'now', launchFingerprint });
+  expect(agentAwaitsCatalog(agent)).toBe(false);
+  expect(agentAwaitsCatalog({ ...agent, discoveryPending: true })).toBe(true);
+  expect(agentAwaitsCatalog({ ...agent, modelCatalog, defaultModelResolution: resolved('old-process') })).toBe(true);
+  expect(agentAwaitsCatalog({ ...agent, modelCatalog, defaultModelResolution: resolved('new-process') })).toBe(false);
 });

@@ -64,6 +64,28 @@ function patchResponse({ settings, deps }: { settings: PresentationSettingsRecor
   });
 }
 
+/**
+ * The error the host's styling-required predicate recognizes, the caught error itself or the
+ * deepest of its causes: a host may wrap its styling refusal in a generic presentation error,
+ * and the wrapper's message ("Choose a valid theme…") is not the one that tells the operator
+ * what to do. Returns `undefined` when nothing in the chain is a styling refusal.
+ * @complexity O(depth of the cause chain).
+ */
+function stylingRequiredError({ err, isThemeStylingRequired }: {
+  err: unknown;
+  isThemeStylingRequired: PresentationPatchRouteDeps["isThemeStylingRequired"];
+}, _optional: Record<string, never> = {}): Error | undefined {
+  const seen = new Set<unknown>();
+  let match: Error | undefined;
+  let current: unknown = err;
+  while (current instanceof Error && !seen.has(current)) {
+    if (isThemeStylingRequired({ err: current })) match = current;
+    seen.add(current);
+    current = current.cause;
+  }
+  return match;
+}
+
 export const presentationPatchRoute = defineJsonRoute<{ activeThemeId: string }, object, PresentationPatchRouteDeps, PresentationRoutePrincipal>({
   method: "patch",
   path: "/api/admin/v1/workspaces/:workspaceId/presentation",
@@ -77,8 +99,14 @@ export const presentationPatchRoute = defineJsonRoute<{ activeThemeId: string },
       const { settings } = await deps.setActiveTheme({ activeThemeId: input.activeThemeId, actorId: context.id });
       return ok({ value: patchResponse({ settings, deps }) });
     } catch (err) {
-      if (err instanceof PresentationSettingsValidationError || deps.isThemeStylingRequired({ err })) {
-        rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: UNCODED_PRESENTATION_REFUSAL, message: (err as Error).message } }) }, { includeCode: false });
+      // The styling refusal first: its own message says what to do, and a generic validation
+      // wrapper around it must not win just because the wrapper is also a presentation error.
+      const stylingRequired = stylingRequiredError({ err, isThemeStylingRequired: deps.isThemeStylingRequired });
+      if (stylingRequired) {
+        rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: UNCODED_PRESENTATION_REFUSAL, message: stylingRequired.message } }) }, { includeCode: false });
+      }
+      if (err instanceof PresentationSettingsValidationError) {
+        rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: UNCODED_PRESENTATION_REFUSAL, message: err.message } }) }, { includeCode: false });
       }
       if (err instanceof PresentationSettingsNotFoundError) rejectClientFacing({ status: 404, refusal: new ClientFacingError({ apiError: { code: UNCODED_PRESENTATION_REFUSAL, message: err.message } }) }, { includeCode: false });
       throw err;
