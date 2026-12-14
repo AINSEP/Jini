@@ -17,6 +17,7 @@
     "**/coverage/**",
     "**/*.min.js",
     "**/vendor/**",
+    "packages/agent-plugins/design-taste/skills/impeccable/scripts/**",
     "packages/provider-plugins/plugins/**",
     "foundry/**",
     "AI-Dev-Shop/**",
