@@ -345,6 +345,11 @@ export async function resolveModelForLaunch({ def, context, deps, effort }: { de
     ? { status: 'resolved', id: context.model, selectionId: context.model, source: 'config-file', resolvedAt: new Date(deps.clock.now()).toISOString(), launchFingerprint: catalog.launchFingerprint }
     : await discovery.resolveDefaultModel({ context, catalog }, { ...optional, deps });
   if (resolution.status !== 'resolved') throw new Error(resolution.reason);
+  const launchEffort = launchEffortFor({ def, catalog, resolution, effort });
+  return { model: resolution.id, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
+}
+/** The effort level a launch runs at, or a refusal when the caller named a level the model does not offer. */
+function launchEffortFor({ def, catalog, resolution, effort }: { def: ModelDiscoveryDefinition; catalog: ModelCatalogSnapshot; resolution: Extract<DefaultModelResolution, { status: 'resolved' }>; effort: string | undefined }): string | undefined {
   // A missing or legacy effort ('default', 'max', ...) launches at the model's own default level,
   // named explicitly, so the argv always says which level the run gets.
   const agent = { ...def, models: catalog.models, defaultModelResolution: resolution };
@@ -355,5 +360,5 @@ export async function resolveModelForLaunch({ def, context, deps, effort }: { de
     const refusal = validateRuntimeModelSelection({ agent, agentId: def.id ?? 'runtime', modelId: resolution.id, effort: launchEffort });
     if (refusal) throw new RuntimeSelectionError(refusal);
   }
-  return { model: resolution.id, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
+  return launchEffort;
 }

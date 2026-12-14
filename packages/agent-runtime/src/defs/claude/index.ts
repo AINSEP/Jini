@@ -4,6 +4,8 @@ import { loadClaudeCodeModels } from '../../claude-code-models.js';
 import { resolveNativeCapabilityDenies, resolveNativeToolDenies } from '../../native-tool-policy.js';
 import { claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
+// Reasoning's synthetic Default keeps its own label, separate from the model default: that was
+// the old picker. The picker levels and per-model defaults now live in effort.ts, with no Default.
 import { CLAUDE_DEFAULT_EFFORT, CLAUDE_REASONING_OPTIONS, claudeDefaultEffort } from './effort.js';
 /**
  * Claude Code has no dedicated image-attachment flag. imageDelivery: 'prompt-path' makes the
@@ -247,7 +249,10 @@ export const claudeAgentDef = {
       if (!fromCli) return fromApi;
       return fromApi ? mergeLiveModels({ fallback: fromCli, live: fromApi }) : fromCli;
     },
-    // `claude --effort <level>`. `CLAUDE_EFFORT_LEVELS` above is what `buildArgs` validates
+    // `claude --effort <level>`. The CLI's set differs from codex's on both ends — it
+    // has `max` and has no `none`/`minimal` — so it was spelled out rather than
+    // shared; the picker now offers the shared low-through-xhigh levels (see effort.ts),
+    // and `CLAUDE_EFFORT_LEVELS` above is what `buildArgs` validates
     // against: a level carried over from another runtime's picker must not reach
     // the CLI, which would warn on stderr and silently fall back to the default.
     reasoningOptions: CLAUDE_REASONING_OPTIONS,

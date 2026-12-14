@@ -51,8 +51,9 @@ describe('registry', () => {
   });
 
   it('claude offers the picker levels its CLI accepts', () => {
-    // `claude --effort` reports low, medium, high, xhigh and max when handed an
-    // unknown level; the picker offers low through xhigh only.
+    // `claude --effort` reports these five when handed an unknown level: low,
+    // medium, high, xhigh and max. The set differs from codex's on both ends, so
+    // it must not be shared with it; the picker offers low through xhigh only.
     const claude = getAgentDef({ id: 'claude' })!;
     expect(claude.reasoningOptions?.map((option) => option.id))
       .toEqual(['low', 'medium', 'high', 'xhigh']);

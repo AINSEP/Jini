@@ -347,9 +347,9 @@ function codexCreateOnlyArgs({ extraAllowedDirs, runtimeContext }: { extraAllowe
 
 function codexModelArgs(options: RuntimeBuildOptions): string[] {
   const args = options.model && options.model !== 'default' ? ['--model', options.model] : [];
-  // The shared selection validator checks advertised effort before launch and maps a legacy pick
-  // to the model's catalog default. Keep an explicit picker level exact here; model-name heuristics
-  // must never substitute another effort. A launch with no level (or a legacy one that skipped
+  // The shared selection validator checks advertised effort before launch. Keep the explicit
+  // choice exact here; model-name heuristics must never substitute another effort. The validator
+  // also maps a legacy pick to the model's catalog default. A launch with no level (or a legacy one that skipped
   // resolution) still names the CLI's own default, so the user's config.toml cannot silently
   // change what the picker showed.
   const effort = options.reasoning && PICKER_REASONING_LEVEL_IDS.includes(options.reasoning)
@@ -465,10 +465,12 @@ export const codexAgentDef = {
     // Rechecked with the Cloud guard on 2026-12-06, which reported GPT-6.2 Astra.
     fallbackModelsAssertedAt: '2026-12-06',
     // The OLD-CLI path only. A Codex build new enough to answer `debug models` gets its effort list
-    // derived from that catalog instead (see `deriveReasoningOptions` below). Both lists offer only
-    // low through xhigh (owner rule 2026-12-14); the catalog's `max`/`ultra` and the old builds'
-    // `none`/`minimal` are not offered. Launch validation uses the selected model's advertised
-    // levels; argv never silently substitutes another effort.
+    // derived from that catalog instead (see `deriveReasoningOptions` below), which is what made
+    // `max` and `ultra` reachable. This list is deliberately NOT widened to match: it is what a build
+    // too old to have a catalog gets, and `none`/`minimal` — which no model in the current catalog
+    // supports — are exactly the levels such a build did accept. Both lists now offer only low
+    // through xhigh (owner rule 2026-12-14), so none of those four is offered. Launch validation
+    // uses the selected model's advertised levels; argv never silently substitutes another effort.
     reasoningOptions: PICKER_REASONING_LEVEL_IDS.map(id => ({ id, label: codexEffortLabel(id) })),
     // Preselected by pickers when the selected model's catalog row names no default of its own.
     defaultReasoning: CODEX_DEFAULT_EFFORT,

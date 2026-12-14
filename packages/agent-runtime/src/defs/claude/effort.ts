@@ -4,7 +4,8 @@ import { PICKER_REASONING_OPTIONS } from '../../core/model-discovery-shared.js';
 /**
  * The effort levels the picker offers for `claude --effort`. The CLI also accepts `max`
  * (`claude --help`, 2.1.347: "low, medium, high, xhigh, max"), but the owner's rule is low through
- * xhigh only, with no synthetic "Default" entry that hides the level a run actually gets.
+ * xhigh only. There is no synthetic entry: a reasoning's synthetic Default that keeps its own
+ * label, separate from the model default, hid the level a run actually gets.
  */
 export const CLAUDE_REASONING_OPTIONS: RuntimeReasoningOption[] = [...PICKER_REASONING_OPTIONS];
 

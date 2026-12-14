@@ -577,8 +577,9 @@ describe('detectAgents — codex effort options come from the live catalog', () 
 
     expect(codex.available).toBe(true);
     expect(codex.modelsSource).toBe('live');
-    // The exact rendered list, not "contains high": asserting containment alone would also pass on a
-    // list that still carried `default`, `max` or `ultra`, which the picker no longer offers.
+    // The exact rendered list, not "contains max": asserting containment alone would also pass on a
+    // list that still carried `none`/`minimal`, which no model in the catalog accepts. The same now
+    // holds for `default`, `max` and `ultra`, which the picker no longer offers.
     expect(codex.reasoningOptions?.map((r) => r.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
     expect(codex.defaultReasoning).toBe('medium');
     // And the hidden entry contributed neither a model nor a level.

@@ -76,6 +76,11 @@ export const codebuddyAgentDef = {
     // current set; users can type custom ids through the "Custom" input.
     // Codebuddy CLI --effort supports exactly 6 levels:
     //   minimal, low, medium, high, xhigh, max
+    // We used to additionally expose a synthetic `default` sentinel as the FIRST
+    // option so the web pickers (AvatarMenu / SettingsDialog) — which
+    // fall back to `reasoningOptions[0].id` when nothing is saved yet —
+    // surface a real "use Codebuddy's own default" choice that round-trips
+    // to "no --effort flag".
     // The pickers offer low through xhigh only (owner rule 2026-12-14). The old
     // synthetic `default` entry is gone: the web pickers now preselect
     // `defaultReasoning` below, and `buildArgs` always names a level, so the
@@ -97,7 +102,9 @@ export const codebuddyAgentDef = {
         ...(caps.partialMessages ? ['--include-partial-messages'] : []),
         ...nonDefaultFlag({ flag: '--model', value: options.model }),
         // Reasoning effort control — Codebuddy supports `--effort <level>`.
-        // No level, or a legacy one such as `default`, names `defaultReasoning`.
+        // The `default` sentinel means "let Codebuddy pick" — omit the flag.
+        // That was the old behaviour: now no level, or a legacy one such as
+        // `default`, names `defaultReasoning` explicitly.
         '--effort', codebuddyEffort(options.reasoning),
         ...addDirArgs({ extraAllowedDirs, caps }),
         // Session continuity: Codebuddy supports `--resume <id>` and

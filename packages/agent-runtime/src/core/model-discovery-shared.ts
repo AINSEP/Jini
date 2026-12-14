@@ -91,7 +91,10 @@ export function pickerReasoningLevels({ levels }: { levels: readonly RuntimeReas
 
 /** Effort choices for one model, shared by launch validation and browser pickers.
  * The selected model's own catalog levels win over the agent-wide list; both are narrowed to the
- * picker levels. Suffix-based runtimes carry effort in the model ID instead.
+ * picker levels. Before 2026-12-14, the runtime's advertised Default survived model narrowing; an
+ * explicit empty list stayed empty apart from that Default. Neither holds now, since Default is not
+ * a picker level.
+ * Suffix-based runtimes carry effort in the model ID instead.
  * Pure; O(n) time and space in the offered levels, preserving first labels and ordering.
  */
 export function modelReasoningOptions({ agent, model }: {
