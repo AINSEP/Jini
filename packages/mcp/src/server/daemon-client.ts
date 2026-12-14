@@ -207,12 +207,15 @@ function daemonCommandRecovery({ resp, code, details }: { resp: Response; code: 
   return readCommandInputRecovery({ value: details });
 }
 
+function matchesIncidentStatus({ status, code }: { status: number; code: string }): boolean {
+  return (status === 500 && code === 'INTERNAL_ERROR') || (status === 422 && code === 'TOOL_EXECUTION_FAILED')
+    || (status === 408 && code === 'TOOL_APPROVAL_TIMEOUT');
+}
+
 function readDaemonErrorReceipt(
   { status, code, incidentId }: { status: number; code: string | undefined; incidentId: unknown },
 ): { incidentId: string; code: string } | undefined {
-  const typed = (status === 500 && code === 'INTERNAL_ERROR') || (status === 422 && code === 'TOOL_EXECUTION_FAILED')
-    || (status === 408 && code === 'TOOL_APPROVAL_TIMEOUT');
-  if (!typed || code === undefined || typeof incidentId !== 'string') return undefined;
+  if (code === undefined || !matchesIncidentStatus({ status, code }) || typeof incidentId !== 'string') return undefined;
   if (incidentId === UNAVAILABLE_ERROR_ID || !/^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(incidentId)) return undefined;
   return { incidentId, code };
 }

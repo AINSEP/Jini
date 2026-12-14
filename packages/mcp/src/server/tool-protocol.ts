@@ -464,18 +464,24 @@ function isDaemonRefusal(error: unknown): error is DaemonHttpError {
   return error instanceof DaemonHttpError && error.status >= 400 && error.status < 500 && error.code !== 'TOOL_EXECUTION_FAILED';
 }
 
+/** Only an approval timeout without an authenticated daemon receipt needs a local incident. */
+function daemonRefusalResult({ error, ctx }: { error: DaemonHttpError; ctx: McpToolContext }): CallToolResult {
+  if (error.status === 408 && error.code === 'TOOL_APPROVAL_TIMEOUT' && !readDaemonIncident({ error })) {
+    const id = mcpFailureReference({ error, step: 'Wait for tool approval', operation: 'mcp.tool.call', ctx });
+    const message = safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx }));
+    return errorResult({ message: formatIncidentCopy({ message, reference: id === UNAVAILABLE_ERROR_ID ? undefined : id }) });
+  }
+  return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
+}
+
 function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {
   if (isCommandRefusal(error)) return commandRefusalResult({ refusal: error, ctx });
   if (error instanceof DaemonHttpError && error.commandRecovery) return commandRecoveryResult({ recovery: error.commandRecovery });
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
     return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
   }
-  if (error instanceof DaemonHttpError && error.status === 408 && error.code === 'TOOL_APPROVAL_TIMEOUT' && !readDaemonIncident({ error })) {
-    const id = mcpFailureReference({ error, step: 'Wait for tool approval', operation: 'mcp.tool.call', ctx });
-    const message = safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx }));
-    return errorResult({ message: formatIncidentCopy({ message, reference: id === UNAVAILABLE_ERROR_ID ? undefined : id }) });
-  }
-  if (error instanceof ToolInputError || isDaemonRefusal(error)) {
+  if (isDaemonRefusal(error)) return daemonRefusalResult({ error, ctx });
+  if (error instanceof ToolInputError) {
     return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
   }
   const errorId = mcpFailureReference({ error, step: 'Run MCP tool', operation: 'mcp.tool.call', ctx });
