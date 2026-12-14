@@ -20,8 +20,8 @@ function fakeServer({ failWrite = false } = {}) {
     close: () => { closed = true; }, closeAllConnections: () => {},
   });
   const factory = ((listener: typeof handler) => { handler = listener; return native; }) as unknown as typeof createServer;
-  async function invoke({ authorization, body = JSON.stringify(request), origin }: { authorization?: string; body?: string; origin?: string } = {}) {
-    const req = Object.assign(Readable.from([Buffer.from(body)]), { method: 'POST', url: '/capture', headers: { authorization, origin } });
+  async function invoke({ authorization, body = JSON.stringify(request), origin, method = 'POST', url = '/capture' }: { method?: string; url?: string; authorization?: string; body?: string; origin?: string } = {}) {
+    const req = Object.assign(Readable.from([Buffer.from(body)]), { method, url, headers: { authorization, origin } });
     let status = 200;
     let resolve: (value: { status: number; body: string }) => void;
     const response = new Promise<{ status: number; body: string }>(r => { resolve = r; });
@@ -133,5 +133,34 @@ it('closes a partially written capture response and records one write fault', as
   try {
     await expect(fake.invoke({ authorization: `Bearer ${bridge.env[RENDER_BRIDGE_TOKEN_ENV]}` })).resolves.toEqual({ status: 0, body: '' });
     expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ step: 'Write desktop capture reply' }));
+  } finally { bridge.close(); }
+});
+
+it('authenticates live origin discovery and carries the requested color scheme through both parsers', async () => {
+  const fake = fakeServer();
+  const captureUrl = vi.fn(async () => result);
+  let origins: string[] = [];
+  const bridge = await startRenderBridge({ capture: { captureUrl }, allowedLocalOrigins: () => origins }, { createServer: fake.factory });
+  try {
+    const query = { method: 'GET', url: '/capture/origins' };
+    expect((await fake.invoke(query)).status).toBe(403);
+    const authorization = `Bearer ${bridge.env[RENDER_BRIDGE_TOKEN_ENV]}`;
+    expect((await fake.invoke({ ...query, authorization, origin: 'http://localhost' })).status).toBe(403);
+    const client = renderBridgeFromEnv({ env: bridge.env }, { fetch: async (url, init) => {
+      expect(init?.redirect).toBe('error');
+      const reply = await fake.invoke({ method: init!.method!, url: new URL(String(url)).pathname,
+        authorization: new Headers(init?.headers).get('authorization')!, body: String(init?.body ?? '') });
+      return new Response(reply.body, { status: reply.status });
+    } })!;
+    expect(await client.allowedLocalOrigins()).toEqual([]);
+    origins = ['http://127.0.0.1:4312'];
+    expect(await client.allowedLocalOrigins()).toEqual(origins);
+    origins = [];
+    expect(await client.allowedLocalOrigins()).toEqual([]);
+    expect(captureUrl).not.toHaveBeenCalled();
+    await client.captureUrl({ ...request, colorScheme: 'dark' });
+    expect(captureUrl).toHaveBeenCalledWith({ ...request, colorScheme: 'dark' }, { signal: expect.any(AbortSignal) });
+    expect((await fake.invoke({ authorization, body: JSON.stringify({ ...request, colorScheme: 'sepia' }) })).status).toBe(400);
+    expect(captureUrl).toHaveBeenCalledTimes(1);
   } finally { bridge.close(); }
 });

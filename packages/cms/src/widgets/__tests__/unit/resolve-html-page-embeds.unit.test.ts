@@ -77,6 +77,24 @@ describe("resolveHtmlPageEmbeds", () => {
     );
   });
 
+  it("names the page and the bad reference, and warns once per page+reference across renders", async () => {
+    const html = `<div data-embed-config='{"type":"content","id":7}'></div>`;
+    const deps: ResolveHtmlPageEmbedsDeps = { ...(await taxonomyDeps()), postRepo: { findById: unexpected, findBySlug: unexpected } };
+    const page = { id: "page-1", slug: "our-story" };
+
+    await resolveHtmlPageEmbeds({ deps, input: { workspaceId: WS, html, page } });
+    // The same page re-rendered is the same page+reference: one warning per process, not per render.
+    await resolveHtmlPageEmbeds({ deps, input: { workspaceId: WS, html, page } });
+    // A different page owns a different reference, so it still gets its own warning.
+    await resolveHtmlPageEmbeds({ deps, input: { workspaceId: WS, html, page: { id: "page-2", slug: "other" } } });
+
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[0]![0]).toContain("page id=page-1 slug=our-story");
+    // A non-string id is exactly what the scanner normalized away; the log shows what was written.
+    expect(warn.mock.calls[0]![0]).toContain("id=7");
+    expect(warn.mock.calls[1]![0]).toContain("page id=page-2 slug=other");
+  });
+
   it("dispatches plugin markers through the optional site-scoped port", async () => {
     const deps = await taxonomyDeps();
     const html = `<div data-embed-config='{"type":"plugin","plugin":"example/login","component":"button","props":{}}'>fallback</div>`;

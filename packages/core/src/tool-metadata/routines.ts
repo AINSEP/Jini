@@ -1,10 +1,7 @@
 import type { ToolMetadataById } from "@jini-ai/core";
 import type { ToolApprovalPolicy } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
 
-/** Routine registration declarations (P3-T4.T); shared placement rationale is in ./index.ts.
- *  `direct`: each writer holds its own call open for the human-confirm card, so remembered grants
- *  (the `policy` path) can never stand in for it. The three writers are redeemable and exchange-only:
- *  their click answers the parked call and can never execute a fresh one. `routine_list` only reads. */
+/** Only deletion holds a call open for a confirmation response. */
 export const toolMetadata = {
   routine_list: {
     search: {
@@ -19,7 +16,6 @@ export const toolMetadata = {
       queries: ["Create a routine that runs every weekday morning.", "Schedule a recurring AI job."],
     },
     approval: { class: "edit", confirmation: "direct" },
-    mcpUi: { redeemable: true, exchangeOnly: true },
   },
   routine_set_enabled: {
     search: {
@@ -27,7 +23,6 @@ export const toolMetadata = {
       queries: ["Pause my daily routine.", "Resume the routine I paused."],
     },
     approval: { class: "edit", confirmation: "direct" },
-    mcpUi: { redeemable: true, exchangeOnly: true },
   },
   routine_delete: {
     search: {

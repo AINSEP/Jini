@@ -1,7 +1,8 @@
 import { createReporterRouteInternalError } from '@jini-ai/http-kit';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createToolRegistry, type Principal } from '@jini-ai/core';
+import { APPROVAL_WAIT_TIMEOUT_MS, createToolRegistry, type Principal } from '@jini-ai/core';
+import { statusForError } from '@jini-ai/core/contracts/server';
 import { createDaemonRunServices } from '../../run-services.js';
 import { createInMemoryEventLog, createRunLifecycle, createToolExecutor, type ToolExecutionResult, type ToolExecutor } from '../../index.js';
 import { delegatedToolErrorDisclosure } from '../../tool-recovery/redaction.js';
@@ -39,6 +40,28 @@ function wired({ inner, decorate = true, disclose = true }: { inner: ToolExecuto
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('delegated tool route: one incident, one id', () => {
+  it.each([true, false])('reports an unanswered approval once without write recovery (decorated=%s)', async decorate => {
+    vi.useFakeTimers();
+    try {
+      const registry = createToolRegistry({});
+      const handler = vi.fn(async () => 'published');
+      registry.register({ descriptor: { id: 'slow', inputSchema: { type: 'object' }, requiresConfirmation: true },
+        policy: { authorize: () => 'allow' }, handler });
+      const recoverInterruptedTool = vi.fn();
+      const { rec, call } = wired({ inner: createToolExecutor({ registry }), decorate }, { recoverInterruptedTool });
+      const pending = call();
+      await vi.advanceTimersByTimeAsync(APPROVAL_WAIT_TIMEOUT_MS);
+      const response = await pending;
+      expect(response).toEqual({ ok: false, error: { code: 'TOOL_APPROVAL_TIMEOUT', requestId: IDS[0],
+        message: `The approval expired. The action was not done because nobody approved it within 30 minutes. Ask again and approve it in the chat, or do it in the admin. (error ${IDS[0]})` } });
+      if (response.ok) throw new Error('Expected an expired approval');
+      expect(statusForError({ error: response.error })).toBe(408);
+      expect(rec.reports.map(report => report.context.incidentId)).toEqual([IDS[0]]);
+      expect(handler).not.toHaveBeenCalled();
+      expect(recoverInterruptedTool).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("a thrown tool error answered by the delegated route keeps the decorator's id and is reported once", async () => {
     const { rec, call } = wired({ inner: executorDoing(async () => { throw new Error('db down'); }) });
     const result = await call();

@@ -55,10 +55,10 @@ import { compileToolSchema, inspectCommand } from './command-validation.js';
 import { isCommandRefusal, type CommandRefusal } from './command-refusal.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
-import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
+import { DaemonHttpError, DaemonRequestTimeout, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
 import { bestEffort, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { reclassifyToolError, type ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
 
 const observerLogger = createConsoleLogger({ prefix: 'mcp' });
@@ -464,16 +464,33 @@ function isDaemonRefusal(error: unknown): error is DaemonHttpError {
   return error instanceof DaemonHttpError && error.status >= 400 && error.status < 500 && error.code !== 'TOOL_EXECUTION_FAILED';
 }
 
+/** Only an approval timeout without an authenticated daemon receipt needs a local incident. */
+function daemonRefusalResult({ error, ctx }: { error: DaemonHttpError; ctx: McpToolContext }): CallToolResult {
+  if (error.status === 408 && error.code === 'TOOL_APPROVAL_TIMEOUT' && !readDaemonIncident({ error })) {
+    const id = mcpFailureReference({ error, step: 'Wait for tool approval', operation: 'mcp.tool.call', ctx });
+    const message = safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx }));
+    return errorResult({ message: formatIncidentCopy({ message, reference: id === UNAVAILABLE_ERROR_ID ? undefined : id }) });
+  }
+  return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
+}
+
 function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {
   if (isCommandRefusal(error)) return commandRefusalResult({ refusal: error, ctx });
   if (error instanceof DaemonHttpError && error.commandRecovery) return commandRecoveryResult({ recovery: error.commandRecovery });
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
     return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
   }
-  if (error instanceof ToolInputError || isDaemonRefusal(error)) {
+  if (isDaemonRefusal(error)) return daemonRefusalResult({ error, ctx });
+  if (error instanceof ToolInputError) {
     return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
   }
   const errorId = mcpFailureReference({ error, step: 'Run MCP tool', operation: 'mcp.tool.call', ctx });
+  if (error instanceof DaemonRequestTimeout) {
+    return errorResult({ message: formatIncidentCopy({
+      message: "The wait for the tool's reply timed out. Check the chat or admin to see what happened before trying again.",
+      reference: errorId === UNAVAILABLE_ERROR_ID ? undefined : errorId,
+    }) });
+  }
   return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
 }
 

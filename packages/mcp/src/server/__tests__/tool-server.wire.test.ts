@@ -681,7 +681,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     const result = await client.callTool({ name: typed.name, arguments: { id: 'x' } });
     expect(result.isError).toBe(true);
     expect(result.content).toEqual([{
-      type: 'text', text: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
+      type: 'text', text: `The wait for the tool's reply timed out. Check the chat or admin to see what happened before trying again. (error ${errorId})`,
     }]);
     expect(posts.map(({ path, method }) => ({ path, method }))).toEqual([{ path: '/api/delegated-tool-calls', method: 'POST' }]);
     expect(posts[0]?.signal.aborted).toBe(true);

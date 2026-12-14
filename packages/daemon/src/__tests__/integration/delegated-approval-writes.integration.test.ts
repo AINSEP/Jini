@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApprovalHandler, createToolRegistry, type ApprovalAnswer } from '@jini-ai/core';
+import { APPROVAL_WAIT_TIMEOUT_MS, createApprovalHandler, createToolRegistry, type ApprovalAnswer, type ToolExecutionOptions } from '@jini-ai/core';
 import { createDelegatedToolBridge } from '../../delegated-tool-bridge.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
@@ -47,6 +47,65 @@ async function setup() {
 }
 
 describe('s1: approval pending across concurrent delegated calls', () => {
+  it.each(['timeout', 'abort'] as const)('releases a stalled approval on %s and ignores late progress', async ending => {
+    vi.useFakeTimers();
+    try {
+      const registry = createToolRegistry({});
+      const transport = new AbortController();
+      const answer = deferred<string>();
+      let progress: ToolExecutionOptions['onApprovalStateChange'];
+      registry.register({ descriptor: { id: 'publish' }, policy: { authorize: () => 'allow' },
+        handler: async (_ctx, options) => {
+          progress = options?.onApprovalStateChange;
+          progress?.({ pending: true });
+          return answer.promise;
+        } });
+      registry.register({ descriptor: { id: 'write' }, policy: { authorize: () => 'allow' }, handler: async () => 'saved' });
+      const executor = createToolExecutor({ registry });
+      const args = { run: { id: 'run' }, principal: { id: 'owner' }, input: {} };
+      const pending = executor.execute({ ...args, toolId: 'publish' }, { signal: transport.signal });
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await executor.execute({ ...args, toolId: 'write' })).status).toBe('failed');
+      if (ending === 'timeout') await vi.advanceTimersByTimeAsync(APPROVAL_WAIT_TIMEOUT_MS);
+      else transport.abort();
+      const result = await pending;
+      expect(result.status).toBe(ending === 'timeout' ? 'timed-out' : 'cancelled');
+      if (ending === 'timeout') expect(result.error).toContain('nobody approved it within 30 minutes');
+      progress?.({ pending: true });
+      expect((await executor.execute({ ...args, toolId: 'write' })).output).toBe('saved');
+      answer.resolve('too late');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('aborts a promise-based confirmation when the run ends and ignores a late approval', async () => {
+    const registry = createToolRegistry({});
+    const shown = deferred<void>();
+    const answer = deferred<'confirm'>();
+    const publish = vi.fn(async () => 'published');
+    registry.register({ descriptor: { id: 'publish', requiresConfirmation: true, inputSchema: { type: 'object' } },
+      policy: { authorize: () => 'allow' }, handler: publish });
+    registry.register({ descriptor: { id: 'write' }, policy: { authorize: () => 'allow' }, handler: async () => 'saved' });
+    let signal: AbortSignal | undefined;
+    const toolExecutor = createToolExecutor({ registry }, { delegate: { onConfirm: request => {
+      signal = request.signal;
+      shown.resolve();
+      return answer.promise;
+    } } });
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const { run } = await lifecycle.start({ contextRef: 'approval' });
+    const principal = { id: 'owner' };
+    const pending = createDelegatedToolBridge({ lifecycle, toolExecutor }).execute({
+      runId: run.id, principal, toolUseId: 'call', toolId: 'publish', input: {},
+    });
+    await shown.promise;
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+    await expect(pending).resolves.toMatchObject({ status: 'cancelled' });
+    expect(signal?.aborted).toBe(true);
+    answer.resolve('confirm');
+    expect((await toolExecutor.execute({ principal, run, toolId: 'write', input: {} })).output).toBe('saved');
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   it('refuses another write while the Confirm card is open, permits reads and other runs, then permits writes after confirm', async () => {
     const h = await setup();
     const pending = h.call('deployment_execute_static_publish', 'publish');

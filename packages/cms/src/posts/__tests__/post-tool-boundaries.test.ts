@@ -241,6 +241,12 @@ it("selects an unambiguous admin editor path for posts, pages, root, and the lit
   expect(resolveAdminUrl({ post: { ...page, slug: "home" } })).toBe("/admin/pages/page-id");
 });
 
+it("refuses an admin editor path it cannot build instead of emitting 'undefined'", () => {
+  expect(() => resolveAdminUrl({ post: { ...page, id: "", slug: "home" } })).toThrow("No page has the id for 'home'.");
+  expect(() => resolveAdminUrl({ post: { ...page, id: "page-id", slug: "" } })).toThrow("No page has the slug for the id 'page-id'.");
+  expect(() => resolveAdminUrl({ post: { ...post, id: "" } })).toThrow("No post has an id to open.");
+});
+
 it("projects a scheduled record without internal fields and stops calling it scheduled at go-live", () => {
   vi.useFakeTimers();
   try {

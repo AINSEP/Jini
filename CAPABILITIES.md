@@ -43,6 +43,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Agent Plugin install / activation / uninstall | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Persistent plugin memory and data | `@jini-ai/agent-plugins/persistent-state` | `createPluginMemory`, `pluginStatePaths` |
 | Plugin memory host binding | `@jini-ai/agent-plugins/site/plugin-memory` | `bindAgentPluginMemoryHost`, `AgentPluginMemoryHostPorts` (node; injected file lock, redactor, workspace path and logger) |
+| Plugin UI styling (cascade layers, scoping, runtime looks) | `@jini-ai/agent-plugins/plugin-ui`, `@jini-ai/ui/styles/plugin-layers.css` | `scopePluginCss`, `createPluginUiLookController`, `PLUGIN_UI_LAYER_ORDER`; agent tool `plugin_ui_set_look` in `lifecycle/host-tools` |
 | Trusted plugin export catalog | `@jini-ai/agent-plugins/site/exports/source` | `createPluginExportSource` (universal; injected asset reader and optional host identity policy) |
 | Skills validation / installation | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
 | Users, roles, grants and sessions | `@jini-ai/user-management/server` | `login`, `validateSession`, `buildIdentityRegistrations` |

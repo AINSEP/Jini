@@ -55,7 +55,8 @@ function wireResult(
   if (status === 'completed') return result;
   if (status === 'timed-out' || status === 'cancelled') {
     const errorId = recordedToolIncident({ result });
-    return { executionId, status, ...(errorId === undefined ? {} : { errorId }) };
+    return { executionId, status, ...(errorId === undefined ? {} : { errorId }),
+      ...(status === 'timed-out' && result.approvalTimedOut === true ? { approvalTimedOut: true } : {}) };
   }
   if (status !== 'failed') return { executionId, status };
   if (errorKind === 'validation') return wireValidationResult(result);

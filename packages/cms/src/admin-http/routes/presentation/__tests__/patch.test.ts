@@ -91,6 +91,16 @@ describe("presentationPatchRoute", () => {
     await expect(run(failing(new Error("disk gone")))).rejects.toThrow("disk gone");
   });
 
+  it("answers the styling refusal's own plain message even when the host wraps it in a generic validation error", async () => {
+    const plain = "This structure copy still needs styling. Ask the assistant to finish its design before activating it.";
+    const wrapped = new PresentationSettingsValidationError(
+      { message: "Choose a valid theme and check its presentation settings." },
+      { cause: new StylingRequired(plain) },
+    );
+    const refusal = await refusalOf(() => run(fakeDeps({ setActiveTheme: async () => { throw wrapped; } }).deps));
+    expect(refusal).toEqual({ status: 400, body: { error: plain } });
+  });
+
   it("fails closed without an authorizer", async () => {
     await expect(presentationPatchRoute.handle({ input: { activeThemeId: "beta" }, deps: fakeDeps().deps, context: PRINCIPAL }, { signal })).rejects.toThrow(/no authorizer/);
   });

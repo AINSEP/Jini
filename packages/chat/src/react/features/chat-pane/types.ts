@@ -90,7 +90,9 @@ export interface ChatPaneAgentSelection {
 
 /** Host I/O effects used by the package-owned runtime inventory controller. */
 export interface ChatPaneRuntimeAccess {
-  listAgents: () => Promise<readonly ChatPaneAgent[]>;
+  /** `options.fresh: true` means "bypass any host cache and ask the daemon". Optional: hosts without
+   * a cache may ignore it. */
+  listAgents: (options?: { fresh?: boolean }) => Promise<readonly ChatPaneAgent[]>;
   /** Earliest time a cached inventory read can refresh (epoch ms); read after listAgents settles.
    * Pending retries honor this deadline so a remounted pane does not spend its retry budget on
    * cached answers. Omit for hosts without a cooldown. Example: () => cachedInventory.expiresAt. */

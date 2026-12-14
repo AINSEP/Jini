@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-plugins",
-  "version": "0.7.16",
+  "version": "0.7.18",
   "description": "Support for Agent Plugins: vendor-neutral manifest types and validators, installation, activation, digests and trusted contribution loading. Every Jini agent plugin ships here as its own subpath (@jini-ai/agent-plugins/<id>); resolving one never loads another plugin's files.",
   "license": "Apache-2.0",
   "repository": {
@@ -37,6 +37,7 @@
       "./folder-zip": "universal",
       "./folder-zip/node": "node",
       "./html-fragment": "universal",
+      "./plugin-ui": "universal",
       "./calendar": "universal",
       "./calendar/*": "universal",
       "./ffmpeg-transcode": "universal",
@@ -331,6 +332,11 @@
       "types": "./dist/html-fragment.d.ts",
       "import": "./dist/html-fragment.js",
       "default": "./dist/html-fragment.js"
+    },
+    "./plugin-ui": {
+      "types": "./dist/plugin-ui/index.d.ts",
+      "import": "./dist/plugin-ui/index.js",
+      "default": "./dist/plugin-ui/index.js"
     },
     "./calendar": "./calendar/plugin.json",
     "./calendar/*": "./calendar/*",
@@ -672,6 +678,7 @@
     "@jini-ai/oauth": "workspace:^",
     "fast-check": "4.3.0",
     "jsdom": "^26.1.0",
+    "@types/jsdom": "^21.1.7",
     "esbuild": "^0.28.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

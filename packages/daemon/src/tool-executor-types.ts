@@ -14,6 +14,8 @@ export type ConfirmationDecision = 'confirm' | 'deny';
 
 export interface ToolConfirmationRequest {
   readonly executionId: string;
+  /** Close the prompt when its execution stops waiting. */
+  readonly signal?: AbortSignal;
   readonly principal: Principal;
   readonly run: RunRef;
   readonly tool: ToolDescriptor;
@@ -85,6 +87,8 @@ export interface ToolExecutionResult {
   readonly normalizationNotes?: readonly string[];
   readonly executionId: string;
   readonly status: ToolExecutionStatus;
+  /** Only the human wait expired. An ordinary execution timeout cannot prove the action never ran. */
+  readonly approvalTimedOut?: true;
   readonly output?: unknown;
   readonly truncated?: boolean;
   readonly error?: string;

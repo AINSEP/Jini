@@ -1,4 +1,11 @@
-:where(.jini-calendar) {
+/*
+ * The plugin-UI loader serves this file inside @layer jini-plugin and @scope ([data-jini-plugin]),
+ * so these rules beat host element rules in @layer host-base whatever their specificity, and hosts
+ * restyle the calendar from the host-match, overrides or custom layers, or with the --jini-* tokens.
+ * A host-base property this file does not set still applies, which is why controls and headings
+ * reset the box and text properties hosts commonly put on bare elements.
+ */
+.jini-calendar {
   --jini-calendar-base: var(--jini-surface, #fff);
   --jini-calendar-ink: var(--jini-text, #182538);
   --jini-calendar-muted: var(--jini-text-muted, #566679);
@@ -12,33 +19,48 @@
   font: 0.9375rem/1.5 var(--jini-font-sans, system-ui, sans-serif);
   padding: 1rem;
 }
-:where(.jini-calendar :is(button, select, textarea, input)) {
+.jini-calendar :is(button, select, textarea, input) {
   color: inherit;
   background: var(--jini-calendar-base);
   font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+  text-shadow: none;
   border: 1px solid var(--jini-calendar-line);
   border-radius: .45rem;
+  box-shadow: none;
   padding: .45rem .7rem;
+  margin: 0;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
 }
-:where(.jini-calendar :is(button, select)) { cursor: pointer; }
-:where(.jini-calendar button:hover) { border-color: var(--jini-calendar-accent); }
-:where(.jini-calendar :focus-visible) { outline: 2px solid var(--jini-calendar-accent); outline-offset: 1px; }
-:where(.jini-calendar__toolbar, .jini-calendar__layout) {
+.jini-calendar :is(h2, h3, label, ul, li) {
+  color: inherit;
+  font-family: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+}
+.jini-calendar :is(button, select) { cursor: pointer; }
+.jini-calendar button:hover { border-color: var(--jini-calendar-accent); }
+.jini-calendar :focus-visible { outline: 2px solid var(--jini-calendar-accent); outline-offset: 1px; }
+.jini-calendar__toolbar, .jini-calendar__layout {
   display: flex;
   align-items: center;
   gap: .5rem;
   flex-wrap: wrap;
 }
-:where(.jini-calendar__toolbar h2) { font-size: 1.4rem; margin: 0 auto 0 .5rem; }
-:where(.jini-calendar__toolbar select) { text-transform: capitalize; }
-:where(.jini-calendar__legend, .jini-calendar [role="status"]) {
+.jini-calendar__toolbar h2 { font-size: 1.4rem; margin: 0 auto 0 .5rem; }
+.jini-calendar__toolbar select { text-transform: capitalize; }
+.jini-calendar__legend, .jini-calendar [role="status"] {
   color: var(--jini-calendar-muted);
   margin-top: .65rem;
   font-size: .875rem;
 }
-:where(.jini-calendar__legend)::before { content: '● '; color: var(--jini-calendar-accent); }
-:where(.jini-calendar__layout) { align-items: stretch; gap: 1rem; }
-:where(.jini-calendar__grid) {
+.jini-calendar__legend::before { content: '● '; color: var(--jini-calendar-accent); }
+.jini-calendar__layout { align-items: stretch; gap: 1rem; }
+.jini-calendar__grid {
   flex: 1 1 36rem;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -48,23 +70,23 @@
   border-radius: .7rem;
   overflow: hidden;
 }
-:where(.jini-calendar__grid[data-view="day"]) { grid-template-columns: 1fr; }
-:where(.jini-calendar__day) {
+.jini-calendar__grid[data-view="day"] { grid-template-columns: 1fr; }
+.jini-calendar__day {
   background: var(--jini-calendar-base);
   padding: .35rem;
   min-height: 6rem;
   font-size: .8125rem;
 }
-:where(.jini-calendar__day > button) {
+.jini-calendar__day > button {
   color: var(--jini-calendar-muted);
   padding: .15rem .4rem;
   border-color: transparent;
 }
-:where(.jini-calendar__day[data-outside="true"]) {
+.jini-calendar__day[data-outside="true"] {
   background: color-mix(in srgb, var(--jini-calendar-line) 25%, var(--jini-calendar-base));
 }
-:where(.jini-calendar__entry) { display: flex; margin-top: .25rem; }
-:where(.jini-calendar button.jini-calendar__event) {
+.jini-calendar__entry { display: flex; margin-top: .25rem; }
+.jini-calendar button.jini-calendar__event {
   background: var(--jini-calendar-soft);
   color: var(--jini-calendar-accent);
   text-align: start;
@@ -74,15 +96,15 @@
   border-inline-start: 3px solid;
   padding: .25rem .35rem;
 }
-:where(.jini-calendar .jini-calendar__primary,
+.jini-calendar .jini-calendar__primary,
 .jini-calendar__day[data-today="true"] > button,
-.jini-calendar button.jini-calendar__event[aria-pressed="true"]) {
+.jini-calendar button.jini-calendar__event[aria-pressed="true"] {
   color: var(--jini-calendar-on-accent);
   background: var(--jini-calendar-accent);
 }
-:where(.jini-calendar__entry [draggable="true"]) { cursor: grab; }
-:where(.jini-calendar__entry .jini-calendar__resize) { cursor: ew-resize; align-self: center; color: var(--jini-calendar-muted); }
-:where(.jini-calendar__panel) {
+.jini-calendar__entry [draggable="true"] { cursor: grab; }
+.jini-calendar__entry .jini-calendar__resize { cursor: ew-resize; align-self: center; color: var(--jini-calendar-muted); }
+.jini-calendar__panel {
   display: grid;
   gap: .75rem;
   align-content: start;
@@ -92,20 +114,20 @@
   border-radius: .7rem;
   padding: 1rem;
 }
-:where(.jini-calendar__panel h3) { margin: 0; }
-:where(.jini-calendar__panel :is(input:not([type="checkbox"]), textarea)) {
+.jini-calendar__panel h3 { margin: 0; }
+.jini-calendar__panel :is(input:not([type="checkbox"]), textarea) {
   display: block;
   box-sizing: border-box;
   width: 100%;
 }
-:where(.jini-calendar__notes) { white-space: pre-wrap; }
+.jini-calendar__notes { white-space: pre-wrap; }
 @container (max-width: 54rem) {
-  :where(.jini-calendar__panel) { order: -1; flex-basis: 100%; }
+  .jini-calendar__panel { order: -1; flex-basis: 100%; }
 }
 @container (max-width: 40rem) {
-  :where(.jini-calendar__grid) { grid-template-columns: 1fr; }
-  :where(.jini-calendar__day) { min-height: 2rem; }
-  :where(.jini-calendar__day[data-outside="true"]:not(:has(.jini-calendar__entry))) { display: none; }
-  :where(.jini-calendar__toolbar h2) { order: -1; flex-basis: 100%; margin: 0; }
+  .jini-calendar__grid { grid-template-columns: 1fr; }
+  .jini-calendar__day { min-height: 2rem; }
+  .jini-calendar__day[data-outside="true"]:not(:has(.jini-calendar__entry)) { display: none; }
+  .jini-calendar__toolbar h2 { order: -1; flex-basis: 100%; margin: 0; }
 }
-:where(.jini-calendar__list) { flex: 1; list-style: none; padding: 0; }
+.jini-calendar__list { flex: 1; list-style: none; padding: 0; }

@@ -123,9 +123,109 @@ Catalog format) that this package does not implement.
 | `./admin-surfaces` | universal | Plugin-owned admin surfaces: the contribution definition (host-named file), sandboxed-iframe/CSP/bootstrap helpers, the host-page message gate and the server-side action dispatcher. See "Admin surfaces" below. |
 | `./admin-surfaces/client` | universal | `createAdminSurfaceClient(...)`: the self-contained surface-side protocol client a plugin's UI imports or copies. |
 | `./admin-surfaces/node` | node | `createIssuedSignInCollector({ admitHttp })`: per-request (AsyncLocalStorage) registry of the sign-in links the connections port issued during one action, for the host page to open. |
+| `./plugin-ui` | universal | Styling contract for plugin UI mounted in the host page: `scopePluginCss`, `scopePluginLookCss`, `createPluginUiLookController`, the layer order and the `data-jini-plugin` / `data-jini-look` attribute names. See "Plugin UI styling" below. |
 
 The universal root handles structural validation. The separate Node lifecycle entry implements
 local archive installation and host-owned activation policy; it does not implement remote catalog discovery.
+
+## Plugin UI styling
+
+Plugin pages read with `readAgentPluginHtmlFragment` mount in the host page's light DOM, inside a
+`<div data-jini-plugin="<pluginId>">` root the reader adds. `readAgentPluginAsset` serves each
+declared stylesheet wrapped as
+
+```css
+@layer host-base, jini-plugin, host-match, overrides, custom;
+@layer jini-plugin {
+  /* @font-face, @keyframes, @property … hoisted here */
+  @scope ([data-jini-plugin="<id>"]:not([data-jini-look="custom"])) to ([data-jini-plugin]) { … }
+}
+```
+
+so plugin rules beat host element rules in `@layer host-base` whatever their specificity, never
+leak out of the root, and stay out of another plugin nested inside it. `:root` becomes `:scope`;
+`@charset` is dropped; `@import`, `@namespace`, `@page` and unknown at-rules are refused with an
+error naming the stylesheet. Keyframe, font-family and custom-property names declared by hoisted
+rules stay document-wide, so prefix them per plugin. Unlayered host CSS beats every layer.
+
+Each root shows one look, kept in `data-jini-look` (missing means `own`):
+
+| look | layers in play |
+|---|---|
+| `own` | the plugin's stylesheet |
+| `match-host` | plus host sheets in `host-match` (host colours, fonts, button and input shapes) |
+| `own+overrides` | plus host sheets in `overrides` |
+| `custom` | host sheets in `custom`; the plugin's stylesheet is switched off |
+
+```ts
+import '@jini-ai/ui/styles/plugin-layers.css'; // first, so the layer order is fixed
+import { createPluginUiLookController } from '@jini-ai/agent-plugins/plugin-ui';
+
+const looks = createPluginUiLookController({ document }, { looks: savedLooks });
+looks.addSheet({ look: 'match-host', css: hostMatchCss });         // every plugin
+looks.addSheet({ look: 'custom', css: myCalendarCss }, { pluginId: 'calendar' });
+container.innerHTML = fragment.html;                                // from readAgentPluginHtmlFragment
+looks.applyTo(container.firstElementChild!);                        // stamps the saved look
+looks.setLook({ pluginId: 'calendar', look: 'match-host' });       // live, no reload
+```
+
+Several mounts of one plugin share its look, and roots mounted later pick it up in `applyTo`.
+Use `onLookChange` for a host callback after a local switch. For the agent tool, supply a
+`PluginLookPort` to `pluginUiLookHandler({ port })` in `./lifecycle/host-tools`. The handler
+validates the input and awaits `port.set({ pluginId, look }, { principalId, signal })`. The
+host authorizes the plugin, persists the choice by principal and broadcasts it to open pages.
+Seed the controller with the result of `await port.get({ pluginId }, { principalId, signal })`.
+A missing preference uses the controller default. The existing `{ setLook }` adapter remains
+available.
+
+### Host styles and compatibility
+
+Use `diagnoseHostCss({ css })` during development to find unlayered element and `.jini-*`
+selectors, including rules inside conditional blocks. Put every host rule that can reach a
+plugin in a layer, even when the diagnostic does not recognize the selector. The host loads
+the order statement before declaring layers and owns its button and input shape rules.
+
+```ts
+import {
+  adoptFullCalendarStyles, createPluginUiLookController, hasCssScopeSupport, hostTokenAliasesCss,
+} from '@jini-ai/agent-plugins/plugin-ui';
+
+const selectorPrefix = !hasCssScopeSupport({ view: window });
+const controller = createPluginUiLookController({ document }, { selectorPrefix });
+const css = hostTokenAliasesCss({ aliases: {
+  '--jini-text': '--app-ink', '--jini-surface': '--app-paper', '--jini-accent': '--app-brand',
+} });
+controller.addSheet({ look: 'match-host', css });
+```
+
+The aliases use live CSS variables. For older browsers, send the same capability choice to
+the asset route and use `readAgentPluginAsset({ plugin, assetPath }, { selectorPrefix })`.
+Prefix mode supports sibling mounts. Avoid nesting one plugin inside another in this mode,
+because a prefix cannot express the scope boundary. Keep rules flat and avoid nested
+`@scope` or sibling selectors on the root.
+
+When the host owns all FullCalendar styles in a document, call
+`adoptFullCalendarStyles({ controller, document, pluginId })` once for the plugin. It moves
+active `style[data-fullcalendar]` rules into `jini-plugin.vendor` for every mount, observes
+new and changed tags and restores the originals on `dispose()`. Call `refresh()` after
+CSSOM-only insertion into an empty style element. Dispose this handle before destroying
+the controller. Other libraries can use `controller.addVendorSheet({ pluginId, css })`.
+
+### Isolating trusted mounts
+
+Light DOM remains the default. When the host cannot layer its theme, pass a detached
+element from the trusted fragment reader and the stylesheet text from its asset reader.
+
+```ts
+const unmount = controller.mount({ mode: 'isolate', container, root, scopedCss });
+```
+
+This creates an open shadow root on a new wrapper. The controller mirrors look and vendor
+sheets across existing and future mounts. Inherited values, including custom properties,
+still cross the boundary. Keep a reference to the fragment element for event handling,
+queries and accessibility relationships. Call `unmount()` to release this mount or
+`controller.destroy()` to release them all. This is style isolation for trusted UI.
+For untrusted content, the host can provide a separate sandboxed iframe.
 
 ## Admin surfaces
 

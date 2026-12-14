@@ -448,6 +448,9 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.0
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@types/jsdom':
+        specifier: ^21.1.7
+        version: 21.1.7
       '@types/react':
         specifier: ^19.2.0
         version: 19.2.17
@@ -1601,7 +1604,7 @@ importers:
         specifier: workspace:^
         version: link:../cookie-consent
       '@jini-ai/core':
-        specifier: ^0.7.17
+        specifier: ^0.7.18
         version: link:../core
       '@jini-ai/diagnostics':
         specifier: workspace:^
@@ -1613,7 +1616,7 @@ importers:
         specifier: workspace:^
         version: link:../plugins
       '@jini-ai/protocol':
-        specifier: ^0.7.17
+        specifier: ^0.7.18
         version: link:../protocol
       '@jini-ai/ui':
         specifier: workspace:^

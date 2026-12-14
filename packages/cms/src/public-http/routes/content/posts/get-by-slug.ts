@@ -71,7 +71,8 @@ export const contentPostGetRoute: JsonRouteSpec<{ slug: string }, unknown, Conte
       // `routes/site/media-rendition.ts`'s gated branch both send the identical `private, no-store`.
       return ok({ value: routeReply({ status: 200, body: toContentPostResponse({ post, activeThemeId: settings.activeThemeId }), headers: { "Cache-Control": "private, no-store" } }) });
     } catch (err) {
-      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectClientFacing({ status: 404, refusal: new ClientFacingError({ apiError: { code: UNCODED_POST_NOT_FOUND, message: err.message } }) }, { includeCode: false });
+      // Denied, missing and presentation-less reads share one fixed 404 so the slug and gate state stay hidden.
+      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectClientFacing({ status: 404, refusal: new ClientFacingError({ apiError: { code: UNCODED_POST_NOT_FOUND, message: "Could not find the published post." } }) }, { includeCode: false });
       throw err;
     }
   },

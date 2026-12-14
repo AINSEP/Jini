@@ -98,14 +98,15 @@ interface DelegatedCall {
  * Builds the abort controller handed to `ToolExecutor`, aborted by either a run cancellation or the
  * invocation's own transport signal. `dispose()` detaches both listeners once the call settles.
  */
-function linkCancellation({ lifecycle, runId }: Pick<DelegatedCall, 'lifecycle' | 'runId'>, { signal }: { readonly signal?: AbortSignal }): { controller: AbortController; dispose: () => void } {
+function linkCancellation({ lifecycle, runId }: Pick<DelegatedCall, 'lifecycle' | 'runId'>, { signal }: { readonly signal?: AbortSignal }) {
   const controller = new AbortController();
+  let runEnded = false;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => controller.abort() });
   const terminalWatch = new AbortController();
   // A CLI can time out/exit without requesting cancellation. Its unanswered cards must stop
   // holding the daemon busy, while the exchange owner retains their safe restoration handle.
   void lifecycle.waitForTerminal({ runId }, { signal: terminalWatch.signal }).then(
-    () => controller.abort(),
+    () => { runEnded = true; controller.abort(); },
     () => { /* Disposal cancels only this observation; transport cancellation is wired below. */ },
   );
   const abortFromTransport = () => controller.abort();
@@ -113,6 +114,7 @@ function linkCancellation({ lifecycle, runId }: Pick<DelegatedCall, 'lifecycle' 
   else signal?.addEventListener('abort', abortFromTransport, { once: true });
   return {
     controller,
+    runEnded: () => runEnded,
     dispose: () => {
       unsubscribeCancel();
       terminalWatch.abort();
@@ -283,6 +285,8 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
         const executed = await toolExecutor.execute({ principal: principal, run: run, toolId: toolId, input: input, ...identity }, { signal: cancellation.controller.signal, emitSurface: seam.emitSurface, validateCommandInput: true }
         );
         seam.settle();
+        // A terminal run has closed its event log. Its unanswered cards close with the run.
+        if (executed.status === 'cancelled' && cancellation.runEnded()) return executed;
         return await emitExecutedResult(call, { executed });
       } catch (error) {
         seam.settle();

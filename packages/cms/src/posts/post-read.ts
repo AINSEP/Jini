@@ -236,11 +236,15 @@ export async function getAdminPostByIdOrSlug(
   _optional: GetPostOptional = {}
 ): Promise<{ post: PublicPostRecord }> {
   const { workspaceId, idOrSlug } = required.input;
-  const selector = idOrSlug.trim().toLowerCase();
+  const requested = typeof idOrSlug === "string" ? idOrSlug.trim() : "";
+  if (!requested) throw new PostNotFoundError("No page or post id or slug was given. List pages to get their ids.");
+  const selector = requested.toLowerCase();
   // Page URL selectors share stored slugs; '/' remains the content-owned homepage.
   const slug = selector === "/" ? selector : selector.replace(/^\/+/, "");
   const bySlug = await required.deps.repo.findBySlug({ workspaceId, slug });
   const post = bySlug ?? (await required.deps.repo.findById({ workspaceId, id: idOrSlug }));
-  if (!isPublicPost(post) || isTrashed(post)) throw new PostNotFoundError(`post '${idOrSlug}' was not found`);
+  if (!isPublicPost(post) || isTrashed(post)) {
+    throw new PostNotFoundError(`No page or post has the id or slug '${requested}'. List pages to get their ids.`);
+  }
   return { post };
 }

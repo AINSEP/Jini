@@ -665,4 +665,17 @@ describe('useWiredMemoryConfig', () => {
       }),
     );
   });
+
+  it('rejects a malformed list response missing a required field instead of hydrating undefined', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ entries: [] }),
+    }) as unknown as Response);
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(hostEntries.fetchMemoryList()).rejects.toThrow(
+      "Memory list request succeeded without a 'rootDir' field",
+    );
+  });
 });

@@ -136,7 +136,9 @@ async function capturePage(
 }
 
 function isAdmittedCapture({ req, token }: { req: IncomingMessage; token: string }): boolean {
-  return req.method === 'POST' && req.url === '/capture' && !req.headers.origin
+  const knownRoute = (req.method === 'POST' && req.url === '/capture')
+    || (req.method === 'GET' && req.url === '/capture/origins');
+  return knownRoute && !req.headers.origin
     && authorized({ authorization: req.headers.authorization, token });
 }
 
@@ -145,7 +147,7 @@ function isAdmittedCapture({ req, token }: { req: IncomingMessage; token: string
  * @complexity O(bytes) per capture; one active render, at most 16 MiB of PNG output.
  */
 export async function startRenderBridge(
-  { capture }: { capture: UrlCapturePort },
+  { capture, allowedLocalOrigins }: { capture: UrlCapturePort; allowedLocalOrigins?: () => readonly string[] },
   { createServer: makeServer = createServer, timers = { setTimeout, clearTimeout }, reporter }: RenderBridgeOptions = {},
 ): Promise<{ env: Record<string, string>; close(): void }> {
   const token = randomBytes(32).toString('hex');
@@ -156,6 +158,10 @@ export async function startRenderBridge(
   async function handle({ req, res }: { req: IncomingMessage; res: ServerResponse }): Promise<void> {
     res.setHeader('Cache-Control', 'no-store');
     if (!isAdmittedCapture({ req, token })) { writeCaptureReply({ res, reply: { status: 403 } }, options); return; }
+    if (!closed && req.method === 'GET') {
+      writeCaptureReply({ res, reply: { status: 200, body: JSON.stringify(allowedLocalOrigins?.() ?? []) } }, options);
+      return;
+    }
     if (closed || active) { writeCaptureReply({ res, reply: { status: 429 } }, options); return; }
     const controller = new AbortController();
     active = controller;
@@ -221,7 +227,7 @@ async function readCaptureResponse({ response }: { response: Response }, _option
  */
 export function renderBridgeFromEnv(
   { env }: { env: Record<string, string | undefined> }, { fetch: send = globalThis.fetch }: { fetch?: typeof globalThis.fetch } = {},
-): UrlCapturePort | null {
+): (UrlCapturePort & { allowedLocalOrigins(): Promise<readonly string[]> }) | null {
   const endpoint = env[RENDER_BRIDGE_URL_ENV];
   const token = env[RENDER_BRIDGE_TOKEN_ENV];
   if (endpoint === undefined && token === undefined) return null;
@@ -230,7 +236,21 @@ export function renderBridgeFromEnv(
   if (!isPrivateCaptureEndpoint({ url }) || !/^[a-f0-9]{64}$/.test(token ?? '')) {
     throw new RenderServiceError({ code: LOAD_FAILED, message: 'invalid desktop capture channel' });
   }
-  return { async captureUrl(request, { signal } = {}): Promise<UrlCaptureResult> {
+  async function allowedLocalOrigins(): Promise<readonly string[]> {
+    try {
+      const response = await send(`${url.href}/origins`, { method: 'GET', redirect: 'error',
+        headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) });
+      if (response.ok && response.body) {
+        const body = await readBody({ stream: response.body as unknown as AsyncIterable<Uint8Array>, limit: 8192 });
+        const origins: unknown = JSON.parse(body.toString('utf8'));
+        if (Array.isArray(origins) && origins.every(origin => typeof origin === 'string')) return origins;
+      }
+    } catch {
+      throw new RenderServiceError({ code: LOAD_FAILED, message: 'The desktop site list is unavailable. Reopen the desktop app and retry.' });
+    }
+    throw new RenderServiceError({ code: LOAD_FAILED, message: 'The desktop returned an invalid site list. Update the desktop app and retry.' });
+  }
+  return { allowedLocalOrigins, async captureUrl(request, { signal } = {}): Promise<UrlCaptureResult> {
     const timeout = AbortSignal.timeout(URL_CAPTURE_TIMEOUT_MS);
     try {
       const response = await send(url.href, { method: 'POST', redirect: 'error',

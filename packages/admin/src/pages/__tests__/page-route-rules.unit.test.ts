@@ -98,6 +98,24 @@ describe("pageAdminPath", () => {
   });
 });
 
+describe("pageAdminPath refuses handles it cannot navigate to", () => {
+  it("refuses a page with no id or slug instead of building an '/undefined' path", () => {
+    expect(() => pageAdminPath({ id: "", slug: "" })).toThrow("No page has an id or slug to open. List pages to get their ids.");
+  });
+
+  it("names the id when only an id is known, since an id alone is not the page's address", () => {
+    expect(() => pageAdminPath({ id: "home", slug: "" })).toThrow("No page has the slug for the id 'home'. List pages to get their ids.");
+  });
+
+  it("refuses the root alias without the id it needs to stay distinct from the root page", () => {
+    expect(() => pageAdminPath({ id: "", slug: "home" })).toThrow("No page has the id for 'home'.");
+  });
+
+  it("still resolves the root page from its alias, which needs no id", () => {
+    expect(pageAdminPath({ id: "", slug: "/" })).toBe("/pages/home");
+  });
+});
+
 it("uses another host's routes, root alias, shell order, fallback and translated action keys", () => {
   const custom = createPageRouteRules({ deps: {
     THEME_DEFAULT_SENTINEL: "host-default", routeBase: "/entries", rootAlias: "start",
