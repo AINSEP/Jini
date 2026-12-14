@@ -61,15 +61,7 @@ export function adoptFullCalendarStyles(
     element.disabled = entry.wasDisabled;
   };
 
-  const sync = (element: HTMLStyleElement) => {
-    const css = styleText(element);
-    if (!css.trim()) { release(element); return; }
-    const current = adopted.get(element);
-    if (!current && element.disabled) return;
-    if (current?.css === css) {
-      element.disabled = true;
-      return;
-    }
+  const replace = (element: HTMLStyleElement, css: string, current: Adopted | undefined) => {
     let unload: () => void;
     try {
       unload = controller.addVendorSheet({ pluginId, css }, { source });
@@ -84,6 +76,18 @@ export function adoptFullCalendarStyles(
     current?.unload();
     adopted.set(element, { css, unload, wasDisabled });
     element.disabled = true;
+  };
+
+  const sync = (element: HTMLStyleElement) => {
+    const css = styleText(element);
+    if (!css.trim()) { release(element); return; }
+    const current = adopted.get(element);
+    if (!current && element.disabled) return;
+    if (current?.css === css) {
+      element.disabled = true;
+      return;
+    }
+    replace(element, css, current);
   };
 
   const syncAll = () => {
