@@ -82,7 +82,7 @@ describe('LocalCliAgentCard characterization', () => {
 
   it.each([false, true])('keeps Test separate from selection and scopes loading (%s)', (testing) => {
     const props = cardProps({ selected: true, onTest: vi.fn(),
-      agentTest: testing ? { status: 'testing', agentId: 'other' } : { status: 'idle' },
+      agentTest: testing ? { status: 'testing', agentId: 'other', model: 'm' } : { status: 'idle' },
       agent: { id: 'other', label: 'Other CLI', installed: true, models: [{ id: 'm', label: 'Model M' }] } });
     const { container } = render(<LocalCliAgentCard {...props} />);
     const test = screen.getByTestId('jini-agent-test-other');
