@@ -462,6 +462,36 @@ describe('local-full filesystem access level', () => {
     expect(again.sandbox).toEqual(once.sandbox);
   });
 
+  it('unions sandbox restrictions by direction without accepting a host read exception', () => {
+    const base = local().sandbox.filesystem;
+    const settings = JSON.stringify({ sandbox: { filesystem: {
+      denyRead: ['/host/private', '/host/private', '/home/owner/.ssh'],
+      denyWrite: ['/host/frozen', '/site/.mcp.json'], allowRead: ['/home/owner/.ssh'],
+    } } });
+    const merged = local({ settings });
+    expect(merged.sandbox.filesystem).toEqual({
+      allowWrite: ['/'],
+      denyRead: [...base.denyRead, '/host/private'],
+      denyWrite: [...base.denyWrite, '/host/frozen'],
+    });
+    expect(local({ settings: JSON.stringify(merged) }).sandbox).toEqual(merged.sandbox);
+  });
+
+  it.each([{ denyRead: '/private' }, { denyWrite: [1] }, { denyRead: null }, { denyWrite: [' '] }])(
+    'refuses malformed host sandbox denies %j', filesystem => {
+      const settings = JSON.stringify({ sandbox: { filesystem } });
+      expect(() => local({ settings })).toThrow('Host sandbox deny paths must be a list of nonempty strings');
+    },
+  );
+
+  it('refuses local-full without a root or without a shell sandbox', () => {
+    const options = { filesystemAccess: 'local-full' as const };
+    expect(() => claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options }))
+      .toThrow('Local-full access requires a filesystem root');
+    expect(() => claudeFilesystemSettings({ options: { ...options, filesystemRoot: '/site' } }, { platform: 'win32' }))
+      .toThrow('Local-full access requires the Claude shell sandbox on macOS or Linux');
+  });
+
   it('keeps the secret denies and the permission mode under bypass via buildArgs', () => {
     const { site } = fixture();
     const args = claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options: {
