@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { designFixture } from '../../__tests__/design-fixture.js';
 import { createBoardSync } from '../board-sync.js';
+import { retriesRejectedWrite } from '../layout-sync.js';
 import { arrangeBoard, layoutEdit, projectBoard, rebaseLayout, saveBoardLayout, type BoardStorePort } from '../index.js';
 
 function fixture() {
@@ -77,4 +78,12 @@ it('does not keep retrying a store that publishes another revision on every reje
   expect(await sync.save({ scene })).toBe(false);
   expect(saveLayout.mock.calls.map(([edit]) => edit.expectedRevision)).toEqual([0, 1]);
   expect(onConflict).toHaveBeenCalledOnce();
+});
+
+it('retries a rejected layout write once, and only against a revision delivered during the CAS', () => {
+  const { seed: base, measured: latest } = fixture();
+  expect(retriesRejectedWrite({ retried: false, latest, base })).toBe(true);
+  expect(retriesRejectedWrite({ retried: true, latest, base })).toBe(false);
+  expect(retriesRejectedWrite({ retried: false, latest: base, base })).toBe(false);
+  expect(retriesRejectedWrite({ retried: false, latest: base, base: latest })).toBe(false);
 });

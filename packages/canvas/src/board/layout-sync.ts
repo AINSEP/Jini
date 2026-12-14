@@ -40,6 +40,17 @@ async function writeLayout({ store, edit, options }: {
   return orFallback({ work: () => store.saveLayout(edit, options ?? {}), fallback: undefined, step: 'canvas.layout.write' });
 }
 
+type DrainStep = 'committed' | 'retry' | 'blocked';
+
+/** Decides whether a rejected layout write is tried again. A subscription may have delivered
+ * a new revision during the CAS. Retry once against that revision only, never blindly resend
+ * a rejected write. Pure, O(1). */
+export function retriesRejectedWrite({ retried, latest, base }: {
+  retried: boolean; latest: CanvasSnapshot; base: CanvasSnapshot;
+}): boolean {
+  return !retried && latest.revision > base.revision;
+}
+
 function canWrite({ view, options }: { view: View; options: Options }): boolean {
   return view.mode === 'editable' && !options?.signal?.aborted;
 }
@@ -92,24 +103,26 @@ export function createLayoutSync({ initial, store, onConflict }: {
     return true;
   }
 
+  /** One compare-and-set of the staged scene against the current base. */
+  async function attempt({ scene, options, retried }: {
+    scene: Scene; options: Options; retried: boolean;
+  }): Promise<DrainStep> {
+    if (!advance() || !canWrite({ view, options })) return 'blocked';
+    const result = await writer.commit({ base, scene, options });
+    if (result === undefined) return 'blocked';
+    if (!result) return retriesRejectedWrite({ retried, latest: view.board, base }) ? 'retry' : 'blocked';
+    acknowledged = result;
+    base = result;
+    if (dirty === scene) dirty = undefined;
+    return 'committed';
+  }
+
   async function drain(options: Options): Promise<boolean> {
     let retried = false;
     while (dirty) {
-      if (!advance() || !canWrite({ view, options })) return writer.blocked();
-      const scene = dirty;
-      const result = await writer.commit({ base, scene, options });
-      if (result === undefined) return writer.blocked();
-      if (!result) {
-        // A subscription may have delivered a new revision during the CAS. Retry
-        // once against that revision only, never blindly resend a rejected write.
-        if (retried || view.board.revision <= base.revision) return writer.blocked();
-        retried = true;
-        continue;
-      }
-      acknowledged = result;
-      base = result;
-      retried = false;
-      if (dirty === scene) dirty = undefined;
+      const step = await attempt({ scene: dirty, options, retried });
+      if (step === 'blocked') return writer.blocked();
+      retried = step === 'retry';
     }
     return true;
   }
