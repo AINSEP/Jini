@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/rn-app-modules",
   "version": "0.0.0",
-  "description": "Reusable React Native app modules: a synthetic notifications inbox and preferences module with a universal contract, a member-scoped client, a persistence port and a thin native view.",
+  "description": "Reusable React Native app modules: a synthetic notifications inbox and preferences module with a native view, and a universal settings boundary over Jini's settings ledger.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -15,10 +15,13 @@
     "entries": {
       "./notifications/core": "universal",
       "./notifications/testing": "universal",
-      "./notifications": "react-native"
+      "./notifications": "react-native",
+      "./settings/core": "universal",
+      "./settings/testing": "universal"
     },
     "neutralEntries": [
-      "src/notifications/core"
+      "src/notifications/core",
+      "src/settings/core"
     ],
     "optionalPeerEntries": {
       "react": [
@@ -36,11 +39,16 @@
       "entries": {
         "./notifications/core": "notifications",
         "./notifications/testing": "notifications",
-        "./notifications": "notifications"
+        "./notifications": "notifications",
+        "./settings/core": "settings",
+        "./settings/testing": "settings"
       },
       "domains": {
         "notifications": [
           "src/notifications"
+        ],
+        "settings": [
+          "src/settings"
         ]
       },
       "forbidden": {
@@ -77,6 +85,30 @@
           "expo-document-picker",
           "expo-sqlite",
           "expo-maps"
+        ],
+        "./settings/core": [
+          "react",
+          "react-dom",
+          "react-native",
+          "node:",
+          "expo",
+          "expo-audio",
+          "expo-image-picker",
+          "expo-document-picker",
+          "expo-sqlite",
+          "expo-maps"
+        ],
+        "./settings/testing": [
+          "react",
+          "react-dom",
+          "react-native",
+          "node:",
+          "expo",
+          "expo-audio",
+          "expo-image-picker",
+          "expo-document-picker",
+          "expo-sqlite",
+          "expo-maps"
         ]
       }
     }
@@ -97,6 +129,16 @@
     "./notifications": {
       "types": "./dist/notifications/index.d.ts",
       "react-native": "./dist/notifications/index.js"
+    },
+    "./settings/core": {
+      "types": "./dist/settings/core/index.d.ts",
+      "import": "./dist/settings/core/index.js",
+      "default": "./dist/settings/core/index.js"
+    },
+    "./settings/testing": {
+      "types": "./dist/settings/testing/index.d.ts",
+      "import": "./dist/settings/testing/index.js",
+      "default": "./dist/settings/testing/index.js"
     }
   },
   "files": [
