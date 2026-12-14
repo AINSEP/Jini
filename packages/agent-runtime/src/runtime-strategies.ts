@@ -8,6 +8,7 @@ import { ensureAntigravityMcpPermission, prepareAntigravityBridge } from './defs
 import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
+import { warmClaudeLaunch } from './defs/claude/warm-launch.js';
 import { claudeFilesystemAdapter } from './defs/claude/filesystem.js';
 import { prepareClaudeHttpMcpConfig, prepareClaudePersonalMcpConfig, readClaudePersonalMcp } from './defs/claude/mcp-config.js';
 import { buildClaudeMcpDelivery, writeMcpJsonForRun } from './defs/claude/mcp-delivery.js';
@@ -161,6 +162,7 @@ function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<str
   // A shared config-file format does not mean other CLIs may read the operator's Claude profile.
   const mcpConfigFile = def.id === 'claude' && sharedMcpConfigFile === CLAUDE_MCP_CONFIG_FILE ? CLAUDE_PERSONAL_MCP_CONFIG_FILE : sharedMcpConfigFile;
   return {
+    ...(def.id === 'claude' ? { warmClaudeLaunch } : {}),
     ...(configDir ? { configDir } : {}),
     ...(subagentStart ? { subagentStart } : {}),
     ...(mcpConfigFile ? { mcpConfigFile } : {}),

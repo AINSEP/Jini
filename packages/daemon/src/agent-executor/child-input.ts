@@ -20,6 +20,7 @@ import type { WireChildLifecycleContext } from './child-lifecycle.js';
 
 interface ChildInputState {
   stdinClosed: boolean;
+  awaitingBackground?: boolean;
   // Gap 3 (stdin-tool-result injection) — the most recently reported tool_use, cleared once
   // consumed by a turn-end injection decision. See `ContinuationOptions`'s doc for why this is
   // only ever acted on when a host has explicitly allowlisted the tool's name.
@@ -45,7 +46,7 @@ export function createChildInput({ ctx, enqueueEmit, parserFeed }: {
   function closeStdinOnce(): void {
     if (state.stdinClosed) return;
     state.stdinClosed = true;
-    child.stdin?.end();
+    if (!ctx.warm) child.stdin?.end();
   }
 
   // Unanswered UUIDs and the CLI's queued_turn_count keep stdin open across intermediate turn ends.
@@ -53,12 +54,22 @@ export function createChildInput({ ctx, enqueueEmit, parserFeed }: {
   const emitInput = (data: RunAgentPayload) => enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data } }));
   const session = createLiveSessionState({ emit: emitInput });
   const relay = attachMessageRelay({ register: ctx.registerMessageRelay, emit: emitInput, child });
-  const scanner = createControlScanner({ feed: line => feedSessionLine({ state, session, parserFeed, closeStdinOnce, line }) });
+  const scanner = createControlScanner({ feed: line => {
+    if (ctx.warm) {
+      const observed = session.observe({ line });
+      parserFeed(line + '\n');
+      if (observed.startedInput) state.awaitingBackground = false;
+      if (observed.result) state.awaitingBackground = !session.hasPendingInput();
+      if (state.awaitingBackground && !session.hasPendingInput() && !session.backgroundTaskCount()) ctx.warm.complete();
+      return;
+    }
+    feedSessionLine({ state, session, parserFeed, closeStdinOnce, line });
+  } });
   const sendUserMessage = createSendUserMessage({ ctx, state, session, relay, enqueueEmit });
   const recordSentBytes = (content: string): void => {
     if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: sentJournalEntry({ content }) }));
   };
-  const handle: StdinCloseHandle = { closeStdinOnce, recordSentBytes, sendUserMessage };
+  const handle: StdinCloseHandle = { ...(ctx.warm ? { ownerMessageId: ctx.warm.ownerMessageId } : {}), closeStdinOnce, recordSentBytes, sendUserMessage };
   return {
     ...scanner, handle,
     markClosed: () => { state.stdinClosed = true; },
@@ -68,7 +79,7 @@ export function createChildInput({ ctx, enqueueEmit, parserFeed }: {
   };
 }
 
-function createControlScanner({ feed }: { feed: (line: string) => void }, _options = {}) {
+export function createControlScanner({ feed }: { feed: (line: string) => void }, _options = {}) {
   let controlScanBuffer = '';
   /** Scan and parse in wire order: a receipt later in a chunk cannot affect an earlier turn end.
    * O(chunk length) amortized; only the partial line remains buffered. */
@@ -167,7 +178,7 @@ function handleTurnEnd({ ctx, state, session, closeStdinOnce, enqueueEmit, stopR
     const hold = stdinHoldAfterTurnEnd({ def, session, stopReason });
     state.heldForBackgroundTasks = hold === 'background-tasks';
     state.heldForQueuedInput = hold === 'turn-continues' && stopReason !== 'tool_use';
-    if (hold === 'close') closeStdinOnce();
+    if (hold === 'close' && !ctx.warm) closeStdinOnce();
     return;
   }
   state.pendingToolUse = undefined;
@@ -233,6 +244,7 @@ function createSendUserMessage({ ctx, state, session, relay, enqueueEmit }: {
     if (!acceptsMidRunUserMessages({ def })) return relayUserMessage({ id, text, images, attachmentIds });
     const stdin = child.stdin;
     if (state.stdinClosed || !stdin) return 'not-running';
+    state.awaitingBackground = false;
     state.heldForBackgroundTasks = false;
     writeUserMessage(stdin, text, images, id);
     return 'delivered';
@@ -280,7 +292,8 @@ export function writePromptToStdin({ def, child, prompt, handle }: { def: Runtim
   const stdin = child.stdin;
   if (!stdin) return;
   if (def.promptInputFormat === 'stream-json') {
-    const line = JSON.stringify(streamJsonUserMessage({ content: messageContentWithImages({ prompt, images: handle.imageContents ?? [] }, {}) }));
+    const message = streamJsonUserMessage({ content: messageContentWithImages({ prompt, images: handle.imageContents ?? [] }, {}) });
+    const line = JSON.stringify(handle.ownerMessageId ? { ...message, uuid: handle.ownerMessageId } : message);
     stdin.write(`${line}\n`, 'utf8');
     handle.recordSentBytes(prompt);
     return;

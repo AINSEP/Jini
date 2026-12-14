@@ -1,3 +1,4 @@
+import { redactUserText } from './user-text-redaction.js';
 import type { StoredAttachment } from "@jini-ai/core/contracts/site/daemon-http";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -63,4 +64,26 @@ export interface ChatMessage {
   /** Picked directory paths, kept byte-exact and separate from upload references. */
   folders?: string[];
   attachments?: ChatAttachment[];
+}
+
+/** An incoming CLI message is never an owner input, approval, or attachable assistant run. */
+export function peerChatMessage({ id, uuid, sender, text, reply, runId }: {
+  id: string; uuid: string; sender: string; text: string; reply?: string | undefined; runId: string;
+}): ChatMessage {
+  const name = redactUserText({ text: sender }).text.replace(/[^\p{L}\p{N} ._-]/gu, '_');
+  const content = 'Peer message from ' + name + '\n\n' + peerText({ value: text })
+    + (reply ? '\n\nClaude replied\n\n' + peerText({ value: reply }) : '');
+  return {
+    id, role: 'assistant', agentName: 'Claude peer', content,
+    events: [{ kind: 'ext', name: 'peer_message', data: { sender: name, uuid, runId } }, { kind: 'text', text: content }],
+  };
+}
+
+// Keep untrusted markdown, including action links, inside a literal text block.
+function peerText({ value }: { value: string }): string {
+  const { text } = redactUserText({ text: value });
+  let width = 3;
+  for (const match of text.matchAll(/`+/g)) width = Math.max(width, match[0].length + 1);
+  const fence = '`'.repeat(width);
+  return fence + 'text\n' + text + '\n' + fence;
 }

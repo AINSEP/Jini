@@ -78,6 +78,10 @@ export type EnvContentBridgeEntry =
 /** Vendor behaviour for one definition. Every slot is optional: a definition that needs none gets `{}`, and the launcher
  * then does nothing vendor-specific for it. The binding picks each slot from what the definition declares. */
 export interface AgentRuntimeStrategies {
+  warmClaudeLaunch?(required: {
+    command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
+    runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
+  }): { args: string[]; comparable: string[]; setOwner(input: { active: boolean }): void } | undefined;
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
   /** Re-shapes one parsed stream event so a native tool call carries its bridge-correlation candidate; absent: events pass unchanged. */
   readonly toolCallReceipt?: (required: { event: Record<string, unknown> }) => Record<string, unknown>;

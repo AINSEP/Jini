@@ -163,6 +163,8 @@ export type ArgvPromptVariants = {
 };
 
 export interface AgentExecutorRunInput {
+  /** Trusted host identity, never inferred from prompt text or CLI frames. */
+  readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
   readonly argvPromptVariants?: ArgvPromptVariants;
   /** Host-selected mandatory filesystem boundary; no user grant may widen it. */
@@ -274,6 +276,7 @@ export interface AgentExecutorRunInput {
 }
 
 export interface AgentExecutor {
+  closeWarmSessions?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
   /**
    * Spawns `agentId`'s CLI for `runId`, wires its stdout/stderr into
    * `lifecycle.emit()`, and resolves once the child process is confirmed
@@ -283,7 +286,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -351,6 +354,7 @@ export interface AgentCleanupFailureContext {
 
 /** A small handle `writePromptToStdin` uses to close stdin exactly once, shared with the `turn_end`-triggered close inside {@link wireChildLifecycle}. */
 export interface StdinCloseHandle {
+  ownerMessageId?: string;
   /** Prepared pixels ride on the initial stdin message without reopening filesystem tools or
    * serializing base64 into text. Native argv/ACP/pi transports keep their existing image path. */
   imageContents?: readonly MessageAttachmentImage[];
@@ -588,6 +592,7 @@ export interface FailureClassificationContext {
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
 export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
+  readonly warmClaude?: import('./warm-claude.js').WarmClaudeOptions;
   /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** Required with correlation + byte journal: exact stdout blobs and durable reference records. */

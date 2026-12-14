@@ -40,6 +40,7 @@ import type { McpServerStatus } from './claude-stream-frames.js';
  * enforce.
  */
 export type ClaudeStreamEvent =
+  | { type: 'peer_message'; uuid: string; sender: string; text: string }
   | {
       type: 'status';
       label: string;
