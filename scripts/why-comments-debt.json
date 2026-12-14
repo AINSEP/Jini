@@ -2224,6 +2224,10 @@
     {
       "id": "4ed5e47af1e4",
       "reason": "c4 screenshots: the site open itself now runs inside the try, so the finally closes it without a separate note."
+    },
+    {
+      "id": "1f6fbbf237e3",
+      "reason": "toWarmChatError no longer passes non-LiveChatLaunchError errors through unchanged: under warmClaude they now get 0.7.19's generic launch-failure text. The replacement comment states the new behaviour; the first sentence is kept verbatim."
     }
   ]
 }
