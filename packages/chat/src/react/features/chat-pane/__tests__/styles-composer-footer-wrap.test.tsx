@@ -79,12 +79,13 @@ describe('composer footer with a leading chip', () => {
     expect(style.maxWidth).toBe('max-content');
   });
 
-  // The footer floor is lower than the picker's own 4.5em (owner, 2026-12-14: Send and Stop must
-  // fit beside the picker at a 320px dock), but it is still a floor: chevron plus a few characters.
+  // The footer floor is lower than the picker's own 4.5em (owner, 2026-12-14: Send, Stop and a whole
+  // effort label must fit beside the picker at a 320px dock), but it is still a floor: chevron plus a
+  // character.
   it('keeps the model chevron inside its trigger when the label truncates', () => {
     renderFooter();
 
-    expect(getComputedStyle(screen.getByText('6.1 Sol')).minWidth).toBe('3.5em');
+    expect(getComputedStyle(screen.getByText('6.1 Sol')).minWidth).toBe('2.5em');
   });
 
   it('keeps the picker floor outside the composer footer', () => {
@@ -98,15 +99,18 @@ describe('composer footer with a leading chip', () => {
     expect(getComputedStyle(screen.getByText('6.1 Sol')).minWidth).toBe('4.5em');
   });
 
-  it('lets the effort label give way only after the model label, and only in the footer', () => {
+  // Owner, 2026-12-14: at 320px with a draft the effort read "Hi…". The level stays whole; only the
+  // model label gives way.
+  it('never shrinks the effort label in the footer, so only the model label gives way', () => {
     const { accessories } = renderFooter();
     const effort = document.createElement('button');
     effort.className = 'jini-runtime-dropup-trigger jini-runtime-dropup-trigger--effort';
     accessories.querySelector('.jini-runtime-picker')!.append(effort);
     const style = getComputedStyle(effort);
 
-    expect(style.flexShrink).toBe('0.1');
+    expect(style.flexShrink).toBe('0');
     expect(style.flexGrow).toBe('0');
+    expect(style.minWidth).toBe('max-content');
     expect(CHAT_PANE_STYLES).toMatch(/\n\.jini-runtime-dropup-trigger--effort \{ flex: none; \}/);
   });
 

@@ -1265,9 +1265,9 @@ export const CHAT_PANE_STYLES = `
 /* The model label truncates, but the trigger keeps room for its chevron and a few characters;
    at the shared 'min-width: 0' it shrank to 12px and the chevron spilled onto the effort label. */
 .jini-runtime-picker .jini-runtime-dropup-trigger { min-width: 4.5em; }
-/* In the composer footer the row never wraps, so the floor is just the chevron and about two
-   characters of label: tight enough that Send and Stop still fit at a 320px dock. */
-.jini-chat-pane .jini-composer-footer .jini-runtime-picker .jini-runtime-dropup-trigger { min-width: 3.5em; }
+/* In the composer footer the row never wraps, so the floor is just the chevron and about one
+   character of label: tight enough that Send, Stop and a whole effort label still fit at a 320px dock. */
+.jini-chat-pane .jini-composer-footer .jini-runtime-picker .jini-runtime-dropup-trigger { min-width: 2.5em; }
 /* Local mode's trigger is the icon alone, so it has nothing to give way: shrunk under the shared
    \`min-width: 0\` on a narrow bar, the 22px icon spilled over the model/effort labels beside it
    (owner report, 2026-10-21). API mode keeps shrinking -- its model label ellipsizes. */
@@ -1310,9 +1310,10 @@ export const CHAT_PANE_STYLES = `
 .jini-runtime-trigger__chevron { flex: none; }
 /* The effort label is short; the model label is the one that gives way on a narrow bar. */
 .jini-runtime-dropup-trigger--effort { flex: none; }
-/* In the one-row composer footer the effort label may give way too, but only after the model label
-   has reached its floor: the low shrink factor leaves nearly all of the shortfall to the model. */
-.jini-chat-pane .jini-composer-footer .jini-runtime-dropup-trigger--effort { flex: 0 .1 auto; }
+/* In the one-row composer footer the effort label never gives way (owner report, 2026-12-14: at
+   320px with a draft it read "Hi…"); all of the shortfall goes to the model label instead, and the
+   model trigger's floor above is low enough to absorb it. */
+.jini-chat-pane .jini-composer-footer .jini-runtime-dropup-trigger--effort { flex: none; min-width: max-content; }
 .jini-runtime-dropup {
   display: flex;
   flex-direction: column;
