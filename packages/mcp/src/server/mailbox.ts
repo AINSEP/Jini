@@ -174,7 +174,7 @@ export function openMailbox({ name: requested, directory = join(homedir(), '.jin
     } });
   }
   const timer = setInterval(() => {
-    try { heartbeat(); } catch (error) { console.error(`[mailbox] Heartbeat failed. Restart the mailbox if this persists. ${describeErrorForLog({ err: error })}`); }
+    try { heartbeat(); } catch (error) { process.stderr.write(`[mailbox] Heartbeat failed. Restart the mailbox if this persists. ${describeErrorForLog({ err: error })}\n`); }
   }, TTL / 3);
   timer.unref();
 
@@ -213,7 +213,7 @@ export function openMailbox({ name: requested, directory = join(homedir(), '.jin
     closed = true;
     clearInterval(timer);
     try { db.prepare('DELETE FROM peers WHERE name=? AND lease=?').run(name, lease); }
-    catch { console.warn('[mailbox] Peer removal failed. Wait 45 seconds for its lease to expire before reconnecting.'); }
+    catch { process.stderr.write('[mailbox] Peer removal failed. Wait 45 seconds for its lease to expire before reconnecting.\n'); }
     finally { db.close(); }
   }
 

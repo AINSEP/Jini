@@ -21,7 +21,7 @@ function install() {
     if (!run({ argv: plan.getArgv }) && !run({ argv: plan.addArgv })) failed.push(plan.bin);
   }
   if (failed.length) throw new Error(`Mailbox registration failed for ${failed.join(', ')}. Check that each CLI is on PATH and rerun jini-mcp mailbox install.`);
-  console.error('Mailbox registered. Restart Claude Code and Codex, then call list_peers.');
+  process.stderr.write('Mailbox registered. Restart Claude Code and Codex, then call list_peers.\n');
 }
 
 export async function serveMailbox({ name, directory, streams, unique = false }: {

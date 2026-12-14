@@ -355,7 +355,7 @@ if (isMainModule) {
       const { runMailbox } = await import('./mailbox.js');
       await runMailbox({ client: process.argv[3] ?? 'cli' });
     } catch (error) {
-      console.error(`Mailbox startup failed. Use Node 22.13+ and check access to ~/.jini-mailbox. ${describeErrorForLog({ err: error })}`);
+      process.stderr.write(`Mailbox startup failed. Use Node 22.13+ and check access to ~/.jini-mailbox. ${describeErrorForLog({ err: error })}\n`);
       process.exitCode = 1;
     }
   } else await runMcpExecutable();
