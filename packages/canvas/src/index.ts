@@ -5,6 +5,6 @@ export { createCanvasHtmlPort } from './html-source-port.js';
 export { designCommandSchemas, type DesignCommandId, type DesignCommandInput } from './schemas.js';
 export { stepFlow } from './commands/flow.js';
 export { diffCheckpoint } from './commands/checkpoint.js';
-export type { BoardArrangement } from './commands/board.js';
+export { arrangeBoard, saveBoardLayout, type BoardArrangement } from './commands/board.js';
 export type * from './contracts.js';
 export type * from './ports.js';

@@ -2,6 +2,7 @@ import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { CanvasSnapshot } from '../contracts.js';
 import type { BoardStorePort } from '../ports.js';
 import { saveBoardLayout } from '../commands/board.js';
+import { rebaseLayout } from './rebase-layout.js';
 import { layoutEdit } from './layout-edit.js';
 import { projectBoard } from './scene.js';
 import type { BoardMode, BoardSceneElement } from './ports.js';
@@ -14,6 +15,7 @@ export interface LayoutSync {
   update(view: View): void;
   stage(required: { scene: Scene }): boolean;
   flush(options?: Options): Promise<boolean>;
+  discardConflict(): CanvasSnapshot | undefined;
   preserveProjection(required: { board: CanvasSnapshot }): boolean;
 }
 
@@ -22,54 +24,98 @@ function sameProjection(left: CanvasSnapshot, right: CanvasSnapshot): boolean {
   return JSON.stringify(projectBoard({ board: left })) === JSON.stringify(projectBoard({ board: right }));
 }
 
+function predict({ base, scene }: { base: CanvasSnapshot; scene: Scene }) {
+  const edit = layoutEdit({ board: base, scene });
+  if (!edit) return { edit, board: base };
+  const projection = orFallbackSync({
+    work: () => saveBoardLayout({ board: base, input: { ...edit } }), fallback: undefined, step: 'canvas.layout.project',
+  });
+  if (!projection) return undefined;
+  return { edit, board: projection === base ? base : { ...projection, revision: base.revision + 1 } };
+}
+
+async function writeLayout({ store, edit, options }: {
+  store: BoardStorePort; edit: Parameters<BoardStorePort['saveLayout']>[0]; options: Options;
+}) {
+  return orFallback({ work: () => store.saveLayout(edit, options ?? {}), fallback: undefined, step: 'canvas.layout.write' });
+}
+
+function canWrite({ view, options }: { view: View; options: Options }): boolean {
+  return view.mode === 'editable' && !options?.signal?.aborted;
+}
+
+function layoutWriter({ store, onConflict }: { store: BoardStorePort; onConflict?: (() => void) | undefined }) {
+  let conflict = false;
+  let sent: CanvasSnapshot | undefined;
+  return {
+    get conflict() { return conflict; },
+    reset() { conflict = false; },
+    blocked(): false {
+      if (!conflict) {
+        conflict = true;
+        onConflict?.();
+      }
+      return false;
+    },
+    echo(board: CanvasSnapshot) { return !!sent && sameProjection(board, sent); },
+    async commit({ base, scene, options }: { base: CanvasSnapshot; scene: Scene; options: Options }) {
+      const projected = predict({ base, scene });
+      if (!projected) return undefined;
+      if (!projected.edit) return base;
+      sent = projected.board;
+      const ok = await writeLayout({ store, edit: projected.edit, options });
+      sent = undefined;
+      return ok ? projected.board : ok;
+    },
+  };
+}
+
 export function createLayoutSync({ initial, store, onConflict }: {
   initial: View; store: BoardStorePort; onConflict?: (() => void) | undefined;
 }): LayoutSync {
   let view = initial;
   let base = initial.board;
   let dirty: Scene | undefined;
-  let sent: CanvasSnapshot | undefined;
+  let acknowledged: CanvasSnapshot | undefined;
   let inFlight: Promise<boolean> | undefined;
-  let conflict = false;
+  const writer = layoutWriter({ store, onConflict });
 
-  function blocked(): false {
-    if (conflict) return false;
-    conflict = true;
-    onConflict?.();
-    return false;
-  }
-
-  async function write(scene: Scene, options: Options): Promise<boolean> {
-    if (view.mode !== 'editable' || view.board.revision > base.revision || options?.signal?.aborted) return blocked();
-    const edit = layoutEdit({ board: base, scene });
-    if (!edit) return true;
-    // Predict only the exact acknowledged mutation. A newer host revision is a conflict, not a rebase.
-    const projected = orFallbackSync({
-      work: () => saveBoardLayout({ board: base, input: { ...edit } }), fallback: undefined, step: 'canvas.layout.project',
-    });
-    if (!projected) return blocked();
-    sent = projected === base ? base : { ...projected, revision: base.revision + 1 };
-    const ok = await orFallback({
-      work: () => store.saveLayout(edit, options ?? {}), fallback: false, step: 'canvas.layout.write',
-    });
-    if (!ok) return blocked();
-    base = sent;
-    sent = undefined;
+  function advance(): boolean {
+    if (view.board.id !== base.id) return false;
+    if (view.board.revision <= base.revision) return true;
+    if (dirty) {
+      const merged = rebaseLayout({ base, board: view.board, scene: dirty });
+      if (!merged) return false;
+      dirty = merged;
+    }
+    base = view.board;
     return true;
   }
 
   async function drain(options: Options): Promise<boolean> {
-    if (conflict) return false;
+    let retried = false;
     while (dirty) {
+      if (!advance() || !canWrite({ view, options })) return writer.blocked();
       const scene = dirty;
-      if (!await write(scene, options)) return false;
+      const result = await writer.commit({ base, scene, options });
+      if (result === undefined) return writer.blocked();
+      if (!result) {
+        // A subscription may have delivered a new revision during the CAS. Retry
+        // once against that revision only, never blindly resend a rejected write.
+        if (retried || view.board.revision <= base.revision) return writer.blocked();
+        retried = true;
+        continue;
+      }
+      acknowledged = result;
+      base = result;
+      retried = false;
       if (dirty === scene) dirty = undefined;
     }
     return true;
   }
 
   function flush(options: Options = {}): Promise<boolean> {
-    if (conflict || !dirty) return Promise.resolve(!conflict);
+    if (writer.conflict || !dirty) return Promise.resolve(!writer.conflict);
     if (inFlight) return inFlight.then(ok => ok && flush(options));
     inFlight = drain(options).finally(() => { inFlight = undefined; });
     return inFlight;
@@ -78,19 +124,25 @@ export function createLayoutSync({ initial, store, onConflict }: {
   return {
     update(next) {
       view = next;
-      if (!dirty && !inFlight && next.board.revision > base.revision) base = next.board;
+      if (!writer.conflict && !inFlight) advance();
     },
     stage({ scene }) {
-      if (view.mode !== 'editable') return false;
-      if (!dirty && !inFlight && view.board.revision > base.revision) base = view.board;
+      if (view.mode !== 'editable' || writer.conflict) return false;
+      if (!inFlight && !advance()) return writer.blocked();
       if (!dirty && !layoutEdit({ board: base, scene })) return false;
       dirty = scene;
       return true;
     },
     flush,
+    discardConflict() {
+      if (!writer.conflict || view.board.id !== base.id) return undefined;
+      if (view.board.revision >= base.revision) base = view.board;
+      dirty = undefined;
+      writer.reset();
+      return base;
+    },
     preserveProjection({ board }) {
-      if (!dirty) return false;
-      return sameProjection(board, sent ?? base);
+      return !!dirty && (writer.echo(board) || (!!acknowledged && sameProjection(board, acknowledged)));
     },
   };
 }
