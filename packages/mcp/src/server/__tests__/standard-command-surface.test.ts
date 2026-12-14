@@ -204,8 +204,8 @@ it('reuses a function snapshot until its reported revision changes', async () =>
   expect(input).toHaveBeenCalledTimes(2);
 });
 
-it('does not expose a host-only registration, even to an admitted model caller', async () => {
-  const hidden = { ...open, metadata: { callerScope: 'host-only' } };
+it.each(['host-only', 'authenticated-frontend'])('does not expose a %s registration, even to an admitted model caller', async callerScope => {
+  const hidden = { ...open, metadata: { callerScope } };
   const dispatch = vi.fn();
   const surface = mcp.createCommandSurface<Context>({ commands: [hidden], admit: () => true, dispatch });
   const searched = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'bibliography' } }, owner);
@@ -562,4 +562,35 @@ it('recovers from non-object output from the host normalizer without dispatching
 it('tells the model not to invent a tool and to widen an unsuccessful search', () => {
   expect(mcp.COMMAND_SURFACE_GUIDANCE).toContain('Never invent a tool.');
   expect(mcp.COMMAND_SURFACE_GUIDANCE).toMatch(/default limit.*search again with a higher limit/u);
+});
+
+it('reads a lazy list once per revision while checking current grants on every meta-call', async () => {
+  let revision = 1;
+  let granted = true;
+  const list = vi.fn(() => revision === 1 ? [open] : []);
+  const dispatch = vi.fn(() => 'opened');
+  const surface = mcp.createCommandSurface<Context>({
+    commands: () => ({ revision, get commands() { return list(); } }),
+    admit: ({ context }) => context.principal === 'owner' && granted, dispatch,
+  });
+  const search = { name: 'search_tools', input: { query: 'story' } };
+  const describe = { name: 'describe_tool', input: { id: open.id } };
+  const execute = mcp.scriptedCall(open.id, { title: 'Read' });
+  expect(JSON.parse(textOf(await surface.call(search, owner)))).toMatchObject([{ id: open.id }]);
+  expect(JSON.parse(textOf(await surface.call(search, member)))).toEqual([]);
+  expect(JSON.parse(textOf(await surface.call(describe, owner)))).toMatchObject({ id: open.id });
+  expect(await surface.call(execute, owner)).not.toHaveProperty('isError');
+  granted = false;
+  for (const request of [describe, execute]) {
+    const denied = await surface.call(request, owner);
+    expect(denied.isError).toBe(true);
+    expect(textOf(denied)).toBe('This command is unavailable for this caller.');
+  }
+  expect(list).toHaveBeenCalledOnce();
+  granted = true;
+  revision++;
+  expect(await surface.call(execute, owner)).toHaveProperty('isError', true);
+  expect(JSON.parse(textOf(await surface.call(search, owner)))).toEqual([]);
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(dispatch).toHaveBeenCalledOnce();
 });

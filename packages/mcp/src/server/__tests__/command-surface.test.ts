@@ -111,3 +111,45 @@ it('keeps the same failed batch evidence and typed image in MCP and API-key call
   expect(await surface.call(request)).toEqual(expected);
   expect(await surface.executeTool(request)).toEqual(expected);
 });
+
+it('hides stale legacy hits after revocation and rejects both gateways before normalization', async () => {
+  const adapter = host();
+  let bound: { id: string; unavailableReason?: string } | null = command;
+  const normalizeInput = vi.fn(({ input }: { input: Readonly<Record<string, unknown>> }) => ({ input, notes: [] }));
+  const surface = mcp.createCommandSurface({ ...adapter, normalizeInput,
+    catalog: { ...adapter.catalog, describe: async () => bound } });
+  const invoke = (name: string) => surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } });
+  const search = () => surface.call({ name: 'search_tools', input: { query: 'record' } });
+  expect(JSON.stringify(await search())).toContain(command.id);
+  const refusal = { isError: true, content: 'This command is unavailable for this caller.' };
+  for (const row of [null, { id: 'other' }, { ...command, unavailableReason: 'Private workspace policy' }, { ...command, unavailableReason: '' }]) {
+    bound = row;
+    const hidden = await search();
+    expect(hidden.content[0]).toEqual({ type: 'text', text: '[]' });
+    expect(hidden.structuredContent).toMatchObject({ matched: false, nearest: [] });
+    expect(await surface.executeTool({ name: 'describe_tool', input: { id: command.id } })).toEqual(refusal);
+    expect(await invoke('execute_delegated_tool')).toEqual(refusal);
+    expect(await invoke('execute_readonly_delegated_tool')).toEqual(refusal);
+  }
+  expect(normalizeInput).not.toHaveBeenCalled();
+  expect(adapter.dispatch).not.toHaveBeenCalled();
+  bound = command;
+  expect(await invoke('execute_readonly_delegated_tool')).toEqual({ content: '{"opened":true}' });
+  expect(adapter.dispatch).toHaveBeenCalledOnce();
+});
+
+it('keeps an explicit registration refusal in host diagnostics only', async () => {
+  const adapter = host();
+  const unavailableReason = 'Disabled for a private workflow';
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const surface = mcp.createCommandSurface({ ...adapter, commands: [{ ...command, unavailableReason }] });
+    expect(surface.listUnavailableTools()).toMatchObject([{ id: command.id, reason: unavailableReason }]);
+    const unavailable = await surface.executeTool({ name: 'describe_tool', input: { id: command.id } });
+    expect(unavailable).toEqual({ isError: true, content: 'This command is unavailable for this caller.' });
+    for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
+      expect(await surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } })).toEqual(unavailable);
+    }
+    expect(adapter.dispatch).not.toHaveBeenCalled();
+  } finally { warn.mockRestore(); }
+});
