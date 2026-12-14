@@ -69,9 +69,9 @@ describe('local mailbox', () => {
     const second = openMailbox({ name: 'cli', directory, unique: true });
     try {
       vi.advanceTimersByTime(90_000);
-      expect(second.call({ tool: 'list_peers', input: {} })).toEqual({ self: 'cli-2', peers: ['cli', 'cli-2'] });
+      expect(second.call({ tool: 'list_peers', input: {} })).toEqual({ self: 'cli-2', peers: ['cli', 'cli-2'], asleep: [] });
       first.close();
-      expect(second.call({ tool: 'list_peers', input: {} })).toEqual({ self: 'cli-2', peers: ['cli-2'] });
+      expect(second.call({ tool: 'list_peers', input: {} })).toEqual({ self: 'cli-2', peers: ['cli-2'], asleep: [] });
     } finally {
       first.close();
       second.close();
@@ -84,17 +84,17 @@ describe('local mailbox', () => {
     const first = f.open('claude');
     const codex = f.open('codex');
     const list = () => codex.call({ tool: 'list_peers', input: {} });
-    expect(list()).toEqual({ self: 'codex', peers: ['claude', 'codex'] });
+    expect(list()).toEqual({ self: 'codex', peers: ['claude', 'codex'], asleep: [] });
     expect(() => f.open('claude')).toThrow(/in use/);
     f.advance(30_000);
     codex.heartbeat();
     f.advance(16_000);
-    expect(list()).toEqual({ self: 'codex', peers: ['codex'] });
+    expect(list()).toEqual({ self: 'codex', peers: ['codex'], asleep: [] });
     expect(() => codex.send({ to: 'claude', text: 'hi' })).toThrow(/offline/);
     f.open('claude');
     expect(() => first.heartbeat()).toThrow(/replaced/);
     first.close();
-    expect(list()).toEqual({ self: 'codex', peers: ['claude', 'codex'] });
+    expect(list()).toEqual({ self: 'codex', peers: ['claude', 'codex'], asleep: [] });
   });
 
   it('exchanges real stdio requests across independent servers with retry and recipient-only ack', async () => {
@@ -104,18 +104,18 @@ describe('local mailbox', () => {
     try {
       const [catalog] = await Promise.all([codex.start(), claude.start()]);
       expect(catalog.tools.map((tool: { name: string }) => tool.name)).toEqual(['list_peers', 'send_message', 'check_inbox']);
-      expect(await codex.call({ tool: 'list_peers' })).toEqual({ self: 'codex', peers: ['claude', 'codex'] });
+      expect(await codex.call({ tool: 'list_peers' })).toEqual({ self: 'codex', peers: ['claude', 'codex'], asleep: [] });
       const request = { tool: 'send_message', input: { id: 'attempt', to: 'claude', text: 'hello' } };
       const sent = await codex.call(request);
       expect(await codex.call(request)).toEqual(sent);
       const ack = { tool: 'check_inbox', input: { ack: [sent.id] } };
       await codex.call(ack);
       const inbox = { tool: 'check_inbox' };
-      expect(await claude.call(inbox)).toEqual({ messages: [{ sender: 'codex', id: sent.id, hops: 1, text: 'hello' }] });
+      expect(await claude.call(inbox)).toEqual({ messages: [{ sender: 'codex', id: sent.id, hops: 1, text: 'hello', automatic: false }] });
       const reply = await claude.call({ tool: 'send_message', input: { to: 'codex', replyTo: sent.id, text: 'hi' } });
       expect(await claude.call(ack)).toEqual({ messages: [] });
       expect(await codex.call(request)).toEqual({ ...sent, acknowledged: true });
-      expect(await codex.call(inbox)).toEqual({ messages: [{ sender: 'claude', id: reply.id, hops: 2, text: 'hi' }] });
+      expect(await codex.call(inbox)).toEqual({ messages: [{ sender: 'claude', id: reply.id, hops: 2, text: 'hi', automatic: false }] });
     } finally { await Promise.all([codex.close(), claude.close()]); }
   });
 
@@ -142,7 +142,7 @@ describe('local mailbox', () => {
       const { id } = sender.send({ to: 'site', text: 'persist me' });
       const inbox = { tool: 'check_inbox', input: {} };
       expect(site.call(inbox)).toEqual({ messages: [] });
-      const messages = [{ id, sender: 'sender', text: 'persist me', hops: 1 }];
+      const messages = [{ id, sender: 'sender', text: 'persist me', hops: 1, automatic: false }];
       expect(site.pending()).toEqual(messages);
       expect(site.pending()).toEqual(messages);
       site.saved({ id });
@@ -161,7 +161,7 @@ describe('local mailbox', () => {
     const result = a.send({ to: 'b', text });
     b.close();
     const replacement = f.open('b');
-    expect(replacement.call({ tool: 'check_inbox', input: {} })).toEqual({ messages: [{ id: result.id, sender: 'a', hops: 1, text }] });
+    expect(replacement.call({ tool: 'check_inbox', input: {} })).toEqual({ messages: [{ id: result.id, sender: 'a', hops: 1, text, automatic: false }] });
     f.advance(86_400_000);
     replacement.heartbeat();
     expect(replacement.call({ tool: 'check_inbox', input: {} })).toEqual({ messages: [] });

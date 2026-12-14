@@ -164,6 +164,8 @@ export type ArgvPromptVariants = {
 
 export interface AgentExecutorRunInput {
   /** Trusted host identity, never inferred from prompt text or CLI frames. */
+  readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput;
+  /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
   readonly argvPromptVariants?: ArgvPromptVariants;
@@ -276,6 +278,13 @@ export interface AgentExecutorRunInput {
 }
 
 export interface AgentExecutor {
+  /**
+   * Stop live chats matching `chatId`/`principalId` (all when both are absent). `idleOnly` stops only
+   * chats with no owner turn running and keeps their peer addresses; otherwise the addresses are released.
+   * `shutdown` also refuses new live chats. Present when the executor was given `liveChats` or `warmClaude`.
+   */
+  closeLiveChats?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
+  /** @deprecated One-release alias of `closeLiveChats`. */
   closeWarmSessions?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
   /**
    * Spawns `agentId`'s CLI for `runId`, wires its stdout/stderr into
@@ -286,7 +295,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -592,7 +601,10 @@ export interface FailureClassificationContext {
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
 export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
-  readonly warmClaude?: import('./warm-claude.js').WarmClaudeOptions;
+  /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
+  readonly liveChats?: import('./live-chat/options.js').LiveChatsOptions;
+  /** @deprecated One-release alias of `liveChats` (one-hour idle, legacy `persist` record shape). Ignored when `liveChats` is set. */
+  readonly warmClaude?: import('./live-chat/options.js').WarmClaudeOptions;
   /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** Required with correlation + byte journal: exact stdout blobs and durable reference records. */

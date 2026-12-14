@@ -6,3 +6,5 @@ export type * from './launch.js';
 export type * from './provider-ports.js';
 export { RuntimeSelectionError } from './model-catalog.js';
 export { personalMcpExplicitlyOff } from './native-tool-policy.js';
+export type * from './live-chat.js';
+export { resolveLiveChatCapability } from './live-chat.js';
