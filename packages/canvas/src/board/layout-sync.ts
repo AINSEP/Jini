@@ -24,6 +24,8 @@ function sameProjection(left: CanvasSnapshot, right: CanvasSnapshot): boolean {
   return JSON.stringify(projectBoard({ board: left })) === JSON.stringify(projectBoard({ board: right }));
 }
 
+// Predict only the exact acknowledged mutation. A newer host revision is a conflict, not a rebase,
+// unless advance() first merges the staged scene onto it with rebaseLayout.
 function predict({ base, scene }: { base: CanvasSnapshot; scene: Scene }) {
   const edit = layoutEdit({ board: base, scene });
   if (!edit) return { edit, board: base };
