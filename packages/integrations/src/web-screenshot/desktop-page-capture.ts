@@ -7,7 +7,7 @@ import { PageCaptureError } from './web-screenshot.js';
 /** The slice of the desktop host's URL capture port this adapter drives (`UrlCapturePort` satisfies it). */
 export interface NativeUrlCapture {
   captureUrl(
-    required: Pick<PageCaptureRequest, 'url' | 'viewport' | 'fullPage' | 'maxPageHeightPx' | 'settleMs'>,
+    required: Pick<PageCaptureRequest, 'url' | 'viewport' | 'fullPage' | 'maxPageHeightPx' | 'settleMs' | 'colorScheme'>,
     options?: { signal?: AbortSignal },
   ): Promise<Omit<PageCapture, 'png'> & { png: Uint8Array }>;
 }
@@ -28,8 +28,7 @@ export function createDesktopPageCapture(
 ): PageCapturePort {
   return {
     async capture(request, { signal } = {}) {
-      // Desktop's native channel is deliberately own-site only, including the ephemeral theme
-      // render origin supplied by openOwnSite. A public-reference URL retains the clear refusal.
+      // Only the exact origin granted for this request can use the private channel.
       if (!request.allowedOrigins.includes(new URL(request.url).origin)) {
         throw new PageCaptureError({ kind: 'refused', message: 'desktop capture requires sitePath on this site' });
       }
@@ -37,9 +36,11 @@ export function createDesktopPageCapture(
         throw new PageCaptureError({ kind: 'failed', message: 'native capture does not support consent clicks or selector waits' });
       }
       try {
+        const { colorScheme } = request;
         const result = await capture.captureUrl({ url: request.url, viewport: request.viewport,
           fullPage: request.fullPage, maxPageHeightPx: request.maxPageHeightPx,
           settleMs: typeof request.waitFor === 'number' ? request.waitFor * 1000 : request.settleMs,
+          ...(colorScheme === undefined ? {} : { colorScheme }),
         }, signal ? { signal } : {});
         return { ...result, png: Buffer.from(result.png) };
       } catch (error) {
@@ -78,7 +79,9 @@ export function createPageCaptureForHost(
     capture(request, optional) {
       // Public references retain the guarded public browser. Explicit consent/selector interaction
       // also keeps its existing implementation; the native capability never broadens its policy.
-      if (request.allowedOrigins.length === 0 || request.dismissCookieBanners || typeof request.waitFor === 'string') {
+      // Larger custom viewports exceed the native bridge's bounded image contract.
+      if (request.allowedOrigins.length === 0 || request.dismissCookieBanners || typeof request.waitFor === 'string'
+        || request.viewport.width > 1280 || request.viewport.height > 1024) {
         return playwright.capture(request, optional);
       }
       return desktop.capture(request, optional);

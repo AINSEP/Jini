@@ -2204,6 +2204,18 @@
     {
       "id": "58c3a0c6b99c",
       "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: re-enabling no longer escalates and declined-access recording was removed with the card."
+    },
+    {
+      "id": "e1d9665d1a67",
+      "reason": "c4 screenshots: draft previews now carry the owner's own-site session cookie, so the render is no longer credential-free. Replaced by 'a read-only page render'; the stemming note is kept."
+    },
+    {
+      "id": "9b83548f68e0",
+      "reason": "c4 screenshots: the native channel now accepts any origin granted for the request (own site, theme render, or local dev server). Replaced by the exact-origin comment."
+    },
+    {
+      "id": "4ed5e47af1e4",
+      "reason": "c4 screenshots: the site open itself now runs inside the try, so the finally closes it without a separate note."
     }
   ]
 }

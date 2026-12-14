@@ -23,9 +23,8 @@ import type { AbortReason, RequestDecision, RequestRouterReport, RoutedMethod, R
  *   followed here and the final answer fulfilled; the page's own (main-frame) navigation is aborted
  *   with its target recorded ({@link RequestRouter.takeNavigationRedirect}), and the capture navigates
  *   to that target, so the document lives at its real URL and relative links resolve against it.
- * - **The allowlisted origins** (only ever this site's own per-call loopback render, injected by the
- *   host for own-site screenshots) go through `ownSiteFetch`, a plain loopback fetch that is never
- *   handed any other origin.
+ * - **Allowlisted origins** go through `ownSiteFetch`. Screenshots grant only the current
+ *   loopback render or one exact host-approved local site.
  * - Public readers may opt into bounded XHR/fetch POST/PUT/PATCH via the guard. Evidence and
  *   screenshots remain GET/HEAD only. Everything else is aborted: non-http(s) schemes (a screenshot needs no
  *   writes, beacons or form posts), streaming/media types that only cost bandwidth in a still
@@ -120,6 +119,8 @@ export interface RequestRouter {
 }
 
 export interface RequestRouterOptions {
+  /** Trusted preview entry point. Only its same-origin redirect may carry a scoped cookie. */
+  previewUrl?: string;
   /** Evidence observes first/third-party response cookies in memory; only own-site request cookies travel. */
   preserveOwnSiteCookies?: boolean;
   /** Public render only: permit bounded XHR/fetch POST/PUT/PATCH through the public guard. */
@@ -243,18 +244,41 @@ export function createRequestRouter(
   const report: RequestRouterReport = { fulfilled: 0, blocked: 0, navigationRefused: false, bytes: 0 };
   const fetchHop = createHopFetcher({ httpClient, ownSiteFetch, signal, report }, options);
   let navigationRedirect: string | undefined;
+  let previewSession: { url: string; cookie: string } | undefined;
 
   const { abort, fulfill } = createRouteResponders(report, { preserveOwnSiteCookies, onResponse, onBlocked });
 
+  function takeOwnSiteCookie({ request, decision, url, isNavigation }: {
+    request: RoutedRequest; decision: FetchDecision; url: string; isNavigation: boolean;
+  }): string | undefined {
+    const session = isNavigation ? previewSession : undefined;
+    if (isNavigation) previewSession = undefined;
+    if (decision.via !== "own-site") return undefined;
+    if (decision.method === "GET" && session?.url === url) return session.cookie;
+    return preserveOwnSiteCookies ? request.headers().cookie : undefined;
+  }
+
+  // Chromium never receives the redirect, so carry the handoff cookie for just its next GET.
+  function rememberPreviewSession({ url, next, decision, resource }: {
+    url: string; next: string; decision: FetchDecision; resource: FetchedResource;
+  }): void {
+    const target = url === options.previewUrl ? parseFetchableUrl(next) : undefined;
+    if (!target || decision.via !== "own-site" || target.origin !== new URL(url).origin) return;
+    const header = resource.headers["set-cookie"] ?? "";
+    const [cookie, ...attributes] = header.split(/;\s*/);
+    if (cookie && !/[\r\n]/.test(header) && attributes.includes(`Path=${target.pathname}`)) {
+      previewSession = { url: next, cookie };
+    }
+  }
+
   /** One hop of one request: decide, fetch, then fulfil, hand a page redirect back, or route the next hop. */
-  async function routeHop(
-    { route, isNavigation }: { route: RouteLike; isNavigation: boolean },
-    { hop, url, method, body, headers }: { hop: number; url: string; method: string; body: string | undefined; headers: Record<string, string> },
-  ): Promise<void> {
+  async function routeHop({ route, isNavigation, hop, url, method, body, headers }: {
+    route: RouteLike; isNavigation: boolean; hop: number; url: string; method: string; body: string | undefined; headers: Record<string, string>;
+  }): Promise<void> {
     const request = route.request();
     const decision = decideRequest({ url, method, resourceType: request.resourceType(), allowedOrigins }, { allowDataRequests });
     if (decision.action === "abort") return abort(route, decision.reason, isNavigation);
-    const ownCookie = preserveOwnSiteCookies && decision.via === "own-site" ? request.headers().cookie : undefined;
+    const ownCookie = takeOwnSiteCookie({ request, decision, url, isNavigation });
     const resource = await fetchHop({ decision, url, headers: ownCookie ? { ...headers, cookie: ownCookie } : headers, body });
     if (typeof resource === "string") return abort(route, resource, isNavigation);
     const next = redirectTarget(resource, url);
@@ -263,11 +287,12 @@ export function createRequestRouter(
       // Not a block: the capture navigates to `next` itself, so that hop is routed like this one.
       // `aborted` (net::ERR_ABORTED) commits no error page; `blockedbyclient` would commit
       // chrome-error://, which interrupts that next navigation (real Chromium, 2026-10-08).
+      rememberPreviewSession({ url, next, decision, resource });
       navigationRedirect = next;
       return route.abort("aborted").catch(() => {});
     }
     if (hop >= MAX_REDIRECT_HOPS) return abort(route, "failed", isNavigation);
-    return routeHop({ route, isNavigation }, { hop: hop + 1, url: next, ...redirectedRequest({ status: resource.status, method, body, headers }) });
+    return routeHop({ route, isNavigation, hop: hop + 1, url: next, ...redirectedRequest({ status: resource.status, method, body, headers }) });
   }
 
   return {
@@ -277,7 +302,7 @@ export function createRequestRouter(
       const body = allowDataRequests && isDataWrite({ method: request.method(), resourceType: request.resourceType() }) ? request.postData?.() ?? undefined : undefined;
       // Reject oversized writes whole; a clipped GraphQL payload would be a different request.
       if (body !== undefined && Buffer.byteLength(body, "utf8") > maxRequestBodyBytes) return abort(route, "budget", isNavigation);
-      return routeHop({ route, isNavigation }, { hop: 0, url: request.url(), method: request.method(), body, headers: filterHeaders(request.headers(), DROPPED_REQUEST_HEADERS) });
+      return routeHop({ route, isNavigation, hop: 0, url: request.url(), method: request.method(), body, headers: filterHeaders(request.headers(), DROPPED_REQUEST_HEADERS) });
     },
     report: () => ({ ...report }),
     takeNavigationRedirect() {

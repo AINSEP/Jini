@@ -23,6 +23,9 @@ export interface PageCaptureRequest {
   /** Optional shared render selector/seconds override; otherwise settleMs applies. */
   waitFor?: string | number;
   dismissCookieBanners?: boolean;
+  colorScheme?: "light" | "dark";
+  /** A host-resolved preview may exchange a one-use link for a path-scoped session. */
+  draftPreview?: boolean;
   /** Exact origins fetched through the own-site loopback path instead of the public egress guard. */
   allowedOrigins: readonly string[];
 }

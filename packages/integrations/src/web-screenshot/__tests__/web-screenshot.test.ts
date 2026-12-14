@@ -33,7 +33,9 @@ const twoTiles: EncodeTiles = async () => [
   { top: 1600, width: 1280, height: 400, bytes: Buffer.from("tile-2") },
 ];
 
-function harness({ capture, encodeTiles = twoTiles }: { capture: (request: PageCaptureRequest) => Promise<PageCapture>; encodeTiles?: EncodeTiles }) {
+function harness({ capture, encodeTiles = twoTiles, allowedLocalOrigins }: {
+  capture: (request: PageCaptureRequest) => Promise<PageCapture>; encodeTiles?: EncodeTiles; allowedLocalOrigins?: readonly string[] | (() => readonly string[]);
+}) {
   const requests: PageCaptureRequest[] = [];
   const events: WebScreenshotEvent[] = [];
   const ports: WebScreenshotPorts = {
@@ -42,7 +44,7 @@ function harness({ capture, encodeTiles = twoTiles }: { capture: (request: PageC
     nowMs: () => AT_MS,
     observe: (event) => events.push(event),
   };
-  return { service: createWebScreenshotService({ ports }), requests, events };
+  return { service: createWebScreenshotService({ ports }, allowedLocalOrigins === undefined ? {} : { allowedLocalOrigins }), requests, events };
 }
 
 test("reads a url input with defaults and strips the fragment", () => {
@@ -66,6 +68,82 @@ test("refuses ambiguous targets and invalid options with the tool's prefix", () 
   expect(refused({ url: "https://example.com", waitMs: 5001 })).toThrow(/waitMs must be an integer from 0 to 5000/);
 });
 
+test("a draft target needs exactly one target and keeps themeId for site previews", () => {
+  expect(readWebScreenshotInput({ input: { entryId: "42", themeId: "night" } })).toEqual({
+    target: { kind: "draft", entryId: "42" }, viewport: "desktop", fullPage: false, waitMs: 1200, themeId: "night",
+  });
+  expect(() => readWebScreenshotInput({ input: { url: "https://example.com", entryId: "42" } })).toThrow(/pass exactly one of 'url'/);
+  expect(() => readWebScreenshotInput({ input: { entryId: "" } })).toThrow(/entryId must be a non-empty content entry id/);
+  expect(() => readWebScreenshotInput({ input: { entryId: 42 } })).toThrow(/entryId must be a non-empty content entry id/);
+  expect(() => readWebScreenshotInput({ input: { entryId: "a".repeat(201) } })).toThrow(/entryId must be a non-empty content entry id/);
+});
+
+test("custom width and height override the preset within 240..3840", async () => {
+  const { service, requests } = harness({ capture: async () => shot() });
+  const result = await service.screenshot({ input: readWebScreenshotInput({ input: { url: "https://example.com", viewport: "mobile", width: 500, height: 900 } }) });
+  expect(requests[0]?.viewport).toEqual({ ...VIEWPORT_PRESETS.mobile, width: 500, height: 900, maxImageWidth: 600 });
+  expect(JSON.parse((result.content[0] as { text: string }).text).viewportSize).toEqual({ width: 500, height: 900 });
+  const refused = (extra: Record<string, unknown>) => () => readWebScreenshotInput({ input: { url: "https://example.com", ...extra } });
+  expect(refused({ width: 239 })).toThrow(/width must be an integer from 240 to 3840/);
+  expect(refused({ width: 3841 })).toThrow(/width must be an integer from 240 to 3840/);
+  expect(refused({ height: 239 })).toThrow(/height must be an integer from 240 to 3840/);
+  expect(refused({ height: 3841 })).toThrow(/height must be an integer from 240 to 3840/);
+  expect(refused({ width: 500.5 })).toThrow(/width must be an integer/);
+  await service.screenshot({ input: readWebScreenshotInput({ input: { url: "https://example.com", viewport: "tablet", height: 500 } }) });
+  expect(requests[1]?.viewport).toEqual({ ...VIEWPORT_PRESETS.tablet, height: 500 });
+});
+
+test("colorScheme is validated and reaches the capture request and facts", async () => {
+  const { service, requests } = harness({ capture: async () => shot() });
+  const result = await service.screenshot({ input: readWebScreenshotInput({ input: { url: "https://example.com", colorScheme: "dark" } }) });
+  expect(requests[0]).toMatchObject({ colorScheme: "dark" });
+  expect(JSON.parse((result.content[0] as { text: string }).text).colorScheme).toBe("dark");
+  expect(() => readWebScreenshotInput({ input: { url: "https://example.com", colorScheme: "sepia" } })).toThrow(/colorScheme must be one of light, dark/);
+});
+
+test("a loopback url is allowed only for an origin the host opted in to", async () => {
+  const input = readWebScreenshotInput({ input: { url: "http://127.0.0.1:47811/" } });
+  const refused = harness({ capture: async () => shot() });
+  await refused.service.screenshot({ input });
+  expect(refused.requests[0]?.allowedOrigins).toEqual([]);
+  const otherPort = harness({ capture: async () => shot(), allowedLocalOrigins: ["http://127.0.0.1:47811"] });
+  await otherPort.service.screenshot({ input: readWebScreenshotInput({ input: { url: "http://127.0.0.1:9999/" } }) });
+  expect(otherPort.requests[0]?.allowedOrigins).toEqual([]);
+  const allowed = harness({ capture: async () => shot(), allowedLocalOrigins: ["http://127.0.0.1:47811"] });
+  await allowed.service.screenshot({ input });
+  expect(allowed.requests[0]?.allowedOrigins).toEqual(["http://127.0.0.1:47811"]);
+  for (const origin of ["http://localhost:47811", "http://[::1]:47811"]) {
+    const local = harness({ capture: async () => shot(), allowedLocalOrigins: [origin] });
+    await local.service.screenshot({ input: readWebScreenshotInput({ input: { url: `${origin}/` } }) });
+    expect(local.requests[0]?.allowedOrigins).toEqual([origin]);
+  }
+  expect(() => harness({ capture: async () => shot(), allowedLocalOrigins: ["not an origin"] })).toThrow(/must be origins/);
+  expect(() => harness({ capture: async () => shot(), allowedLocalOrigins: ["http://127.0.0.1:47811/app"] })).toThrow(/plain http\(s\) origins/);
+  expect(() => harness({ capture: async () => shot(), allowedLocalOrigins: ["http://10.0.0.1:8080"] })).toThrow(/loopback origins/);
+  expect(() => harness({ capture: async () => shot(), allowedLocalOrigins: ["https://example.com"] })).toThrow(/loopback origins/);
+});
+
+test("a draft capture resolves its preview path through the opener and reports the entry", async () => {
+  const opened: unknown[] = [];
+  const { service, requests } = harness({ capture: async () => shot({ finalUrl: "http://127.0.0.1:4555/preview/entry/42" }) });
+  const result = await service.screenshot({
+    input: readWebScreenshotInput({ input: { entryId: "42", themeId: "night" } }),
+    openOwnSite: async (_required, options) => { opened.push(options); return { origin: "http://127.0.0.1:4555", previewPath: "/preview/entry/42", close: async () => {} }; },
+  });
+  expect(opened).toEqual([{ themeId: "night", entryId: "42" }]);
+  expect(requests[0]).toMatchObject({ url: "http://127.0.0.1:4555/preview/entry/42", allowedOrigins: ["http://127.0.0.1:4555"] });
+  expect(JSON.parse((result.content[0] as { text: string }).text)).toMatchObject({ entryId: "42", previewPath: "/preview/entry/42", finalPath: "/preview/entry/42", themeId: "night" });
+});
+
+test("a draft without an own-site opener or a resolved preview path is refused before any capture", async () => {
+  const { service, requests } = harness({ capture: async () => shot() });
+  const input = readWebScreenshotInput({ input: { entryId: "42" } });
+  await expect(service.screenshot({ input })).rejects.toThrow(/cannot render this site's own pages/);
+  await expect(service.screenshot({ input, openOwnSite: async () => ({ origin: "http://127.0.0.1:4555", close: async () => {} }) }))
+    .rejects.toThrow(/did not resolve a preview path for entryId '42'/);
+  expect(requests).toEqual([]);
+});
+
 test("names saved captures by UTC date, time, page slug, viewport, theme and tile", () => {
   const input = readWebScreenshotInput({ input: { sitePath: "/About Us?x=1", themeId: "Dark.Theme" } });
   expect(captureRelativePaths({ capturedAtMs: AT_MS, input, count: 2 })).toEqual([
@@ -73,6 +151,7 @@ test("names saved captures by UTC date, time, page slug, viewport, theme and til
     "2026-10-08/130405-067-site-about-us-desktop-theme-dark-theme-2.jpg",
   ]);
   expect(captureRelativePaths({ capturedAtMs: AT_MS, input: readWebScreenshotInput({ input: { url: "https://Example.com/a/b" } }), count: 1 })).toEqual(["2026-10-08/130405-067-example-com-a-b-desktop.jpg"]);
+  expect(captureRelativePaths({ capturedAtMs: AT_MS, input: readWebScreenshotInput({ input: { entryId: "42" } }), count: 1 })).toEqual(["2026-10-08/130405-067-site-draft-42-desktop.jpg"]);
 });
 
 test("capture paths use a page fallback when a valid IPv6 URL has no ASCII slug", () => {
@@ -299,4 +378,63 @@ test("a queue timer that cannot be scheduled fails the call without capturing", 
   const service = createWebScreenshotService({ ports });
   await expect(service.screenshot({ input: readWebScreenshotInput({ input: { url: "https://example.com" } }) })).rejects.toBe(failure);
   expect(calls()).toBe(0);
+});
+
+test("the queued request sees only the current exact local origin, even after a stop or restart", async () => {
+  let origins: string[] = [];
+  const origin = "http://localhost:47811";
+  const { service, requests } = harness({ capture: async () => shot(), allowedLocalOrigins: () => origins });
+  const take = (url = origin) => service.screenshot({ input: readWebScreenshotInput({ input: { url } }) });
+  await take();
+  origins = [origin, "http://localhost:47812"];
+  await take();
+  await take("https://localhost:47811");
+  await take("http://127.0.0.1:47811");
+  origins = [];
+  await take();
+  origins = ["http://10.0.0.1:47811"];
+  await expect(take()).rejects.toThrow(/loopback origins/);
+  origins = [origin];
+  await take();
+  expect(requests.map(request => request.allowedOrigins)).toEqual([[], [origin], [], [], [], [origin]]);
+});
+
+test("site-specific origins are read after the preceding capture releases the browser", async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const { service, requests } = harness({ capture: async () => { started(); await held; return shot(); } });
+  const origin = "http://localhost:47811";
+  const input = readWebScreenshotInput({ input: { url: origin } });
+  const first = service.screenshot({ input, allowedLocalOrigins: () => [origin] });
+  await entered;
+  let running = true;
+  const second = service.screenshot({ input, allowedLocalOrigins: async () => running ? [origin] : [] });
+  running = false;
+  release();
+  await Promise.all([first, second]);
+  expect(requests.map(request => request.allowedOrigins)).toEqual([[origin], []]);
+});
+
+test("the preview handoff is private to the browser", async () => {
+  const origin = "http://127.0.0.1:4555";
+  const { service, requests } = harness({ capture: async () => shot({ finalUrl: origin + "/preview/42" }) });
+  const result = await service.screenshot({
+    input: readWebScreenshotInput({ input: { entryId: "42" } }),
+    openOwnSite: async () => ({ origin, previewPath: "/one-use/secret", close: async () => {} }),
+  });
+  expect(requests[0]).toMatchObject({ url: origin + "/one-use/secret", draftPreview: true });
+  expect(JSON.stringify(result)).not.toContain("secret");
+});
+
+test("a failed draft handoff closes the server without returning an error page or its token", async () => {
+  const origin = "http://127.0.0.1:4555";
+  let closed = 0;
+  const { service } = harness({ capture: async ({ url }) => shot({ finalUrl: url, status: 401 }) });
+  await expect(service.screenshot({
+    input: readWebScreenshotInput({ input: { entryId: "42" } }),
+    openOwnSite: async () => ({ origin, previewPath: "/token/secret", close: async () => { closed++; } }),
+  })).rejects.toThrow(/^web_screenshot_page: The draft preview returned HTTP 401\. Check that you can open this entry in the editor and retry\.$/);
+  expect(closed).toBe(1);
 });
