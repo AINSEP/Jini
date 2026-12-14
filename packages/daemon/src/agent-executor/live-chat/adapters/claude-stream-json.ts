@@ -15,6 +15,34 @@ import type {
 
 type Peer = { id: string; uuid: string; sender: string; text: string };
 
+/** One control request's outcome: Claude's refusal text, if any, and its per-server errors. */
+type ControlReply = { ok: boolean; error?: string; errors: Record<string, string> };
+
+/**
+ * Claude Code's `mcp_set_servers` spreads `args` for every stdio server, so an entry written as
+ * `{ command }` with no `args` fails there ("Spread syntax requires ...iterable not be null or
+ * undefined") even though the same entry loads from an MCP config file. Give every stdio entry an
+ * explicit type and an `args` array. `env` is merged as an object, where a missing value is safe.
+ * @complexity O(servers). @overallScore 100
+ */
+export function normalizeMcpServers(servers: Frame): Frame {
+  return Object.fromEntries(Object.entries(servers).map(([name, entry]) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [name, entry];
+    const server = entry as Frame;
+    const stdio = server.type === 'stdio' || (server.type === undefined && typeof server.command === 'string');
+    return [name, stdio ? { ...server, type: 'stdio', args: Array.isArray(server.args) ? server.args : [] } : server];
+  }));
+}
+
+function refused(what: string, reply: ControlReply): LiveChatLaunchError {
+  return new LiveChatLaunchError(`Claude Code refused ${what} for this chat: ${reply.error ?? 'no reason given'}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_CONTROL_REFUSED');
+}
+
+function serverErrors(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(Object.entries(value).map(([name, error]) => [name, typeof error === 'string' ? error : JSON.stringify(error)]));
+}
+
 /** How long an owner turn waits for an interrupted peer turn to end before the process is replaced. */
 export const PEER_INTERRUPT_BARRIER_MS = 2_000;
 
@@ -83,7 +111,7 @@ class ClaudeStreamJsonSession implements LiveSession {
   private owner = false;
   private denied = true;
   private failed = false;
-  private pending: { id: string; settle(ok: boolean): void } | undefined;
+  private pending: { id: string; settle(reply: ControlReply): void } | undefined;
   private peerTurn: Peer | undefined;
   private peerDone: Promise<void> | undefined;
   private resolvePeer: (() => void) | undefined;
@@ -184,10 +212,10 @@ class ClaudeStreamJsonSession implements LiveSession {
   }
 
   private control(request: Frame) {
-    return new Promise<boolean>(resolve => {
+    return new Promise<ControlReply>(resolve => {
       const id = randomUUID();
-      const cancel = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => this.pending?.settle(false) });
-      this.pending = { id, settle: ok => { this.pending = undefined; cancel(); resolve(ok); } };
+      const cancel = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => this.pending?.settle({ ok: false, error: 'no answer within 15 s', errors: {} }) });
+      this.pending = { id, settle: reply => { this.pending = undefined; cancel(); resolve(reply); } };
       this.send({ type: 'control_request', request_id: id, request });
     });
   }
@@ -196,7 +224,8 @@ class ClaudeStreamJsonSession implements LiveSession {
     const response = frame.response as Frame | undefined;
     if (!this.pending || !response || response.request_id !== this.pending.id) return;
     const body = response.response as Frame | undefined;
-    this.pending.settle(response.subtype === 'success' && !Object.keys(body?.errors ?? {}).length);
+    const error = typeof response.error === 'string' ? response.error : undefined;
+    this.pending.settle({ ok: response.subtype === 'success', ...(error ? { error } : {}), errors: serverErrors(body?.errors) });
   }
 
   // PreToolUse runs before native, personal and delegated tools, including bypass mode.
@@ -363,7 +392,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.cancelTimer?.();
     this.barrier?.cancel();
     this.barrier = undefined;
-    this.pending?.settle(false);
+    this.pending?.settle({ ok: false, error: 'the chat closed', errors: {} });
     const current = this.takeSink();
     if (this.child) await this.detachChild(exited);
     this.releaseIo?.();
@@ -392,12 +421,31 @@ class ClaudeStreamJsonSession implements LiveSession {
     return reuse && !this.closing && !!input.resumeSessionId;
   }
 
-  private async acceptPolicy({ servers }: LiveLaunch) {
+  /**
+   * Install the owner-turn hook once, then replace the tool servers. Only the engine's own server is
+   * required: another server that fails to load is reported to the owner and left out.
+   * @returns true when accepted, or the refusal to report (the caller may retry with a fresh child).
+   */
+  private async acceptPolicy({ servers }: LiveLaunch, runId: string): Promise<true | LiveChatLaunchError> {
     if (!this.initialized && !this.closing) {
-      this.initialized = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'] }] } });
+      const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'] }] } });
+      this.initialized = reply.ok;
+      if (!reply.ok) return refused('the permission hook', reply);
     }
-    if (!this.initialized || this.closing) return false;
-    return !Object.keys(servers).length || this.control({ subtype: 'mcp_set_servers', servers });
+    if (!this.initialized || this.closing) return refused('the permission hook', { ok: false, error: 'the chat closed', errors: {} });
+    if (!Object.keys(servers).length) return true;
+    const reply = await this.control({ subtype: 'mcp_set_servers', servers: normalizeMcpServers(servers) });
+    if (!reply.ok) return refused('the tool servers', reply);
+    const { [JINI_MCP_SERVER_KEY]: required, ...optional } = reply.errors;
+    if (required !== undefined) {
+      return new LiveChatLaunchError(`Claude Code could not load the "${JINI_MCP_SERVER_KEY}" tool server this chat needs: ${required}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_TOOL_SERVER_FAILED');
+    }
+    for (const [name, error] of Object.entries(optional)) {
+      const detail = `The "${name}" tool server did not load, so its tools are not available in this chat: ${error}. Check that server's settings.`;
+      this.ports.scope.logger.warn({ message: detail });
+      await this.ports.scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'mcp_server_unavailable', detail } } });
+    }
+    return true;
   }
 
   private openTurn({ input, staged, reuse }: Pick<LiveBinding, 'input' | 'staged'> & { reuse: boolean }): BoundLiveTurn {
@@ -427,12 +475,13 @@ class ClaudeStreamJsonSession implements LiveSession {
       if (this.settling) await this.settling;
       if (this.peerDone) await this.peerDone;
       this.cancelTimer?.();
-      if (!await this.acceptPolicy(launch)) {
+      const policy = await this.acceptPolicy(launch, input.runId);
+      if (policy !== true) {
         if (this.canRetryWithFreshChild(reuse, input)) {
           await this.stop();
           return;
         }
-        throw new LiveChatLaunchError('Claude did not accept the tool policy. Update Claude Code and send your message again.', 'LIVE_CHAT_POLICY_REJECTED');
+        throw policy;
       }
       if (this.peerDone) await this.peerDone;
       this.cancelTimer?.();
