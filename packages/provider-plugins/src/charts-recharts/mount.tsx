@@ -33,18 +33,25 @@ class ProviderBoundary extends Component<{ children: ReactNode; onError: (error:
 function ProviderChart({ spec, onReady }: ChartRenderInput & { onReady: () => void }): ReactElement {
   useLayoutEffect(onReady, [onReady]);
   const series = spec.series[0]!;
+  const format = spec.axes?.y?.format ?? spec.format;
   const shared = { data: spec.data, categoryKey: spec.categoryKey!, valueKey: series.key,
     ...(series.color !== undefined ? { color: series.color } : {}), ...(series.label !== undefined ? { label: series.label } : {}),
     ...(spec.title !== undefined ? { title: spec.title } : {}), ...(spec.description !== undefined ? { description: spec.description } : {}),
+    ...(format !== undefined ? { format } : {}),
   };
-  if (spec.kind === 'bar') return <BarChart {...shared} />;
-  if (spec.kind === 'line') return <LineChart {...shared} />;
-  const data = spec.data.map((row) => ({ name: String(row[spec.categoryKey!] ?? ''), value: row[series.key] as number }));
-  return <PieChart {...shared} data={data} />;
+  if (spec.kind === 'pie') {
+    const data = spec.data.map((row) => ({ name: String(row[spec.categoryKey!] ?? ''), value: row[series.key] as number }));
+    return <PieChart {...shared} data={data} />;
+  }
+  const cartesian = { ...shared, series: spec.series,
+    ...(spec.axes?.x?.label !== undefined ? { xAxisLabel: spec.axes.x.label } : {}),
+    ...(spec.axes?.y?.label !== undefined ? { yAxisLabel: spec.axes.y.label } : {}),
+  };
+  return spec.kind === 'bar' ? <BarChart {...cartesian} /> : <LineChart {...cartesian} />;
 }
 
 /** Mount/update/destroy implements the UI vanilla ABI; no host React instance is shared.
- * @throws {UnsupportedChartSpecError} The single-series artifact cannot render the supplied spec.
+ * @throws {UnsupportedChartSpecError} The artifact cannot render the supplied spec (see `supportsRechartsSpec`).
  * @example mount({ element, spec, theme, applyTheme }, { onError: reportProviderFailure })
  */
 export function mount(

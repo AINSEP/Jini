@@ -1,13 +1,33 @@
 import { CHART_SERIES_COLORS } from './chart-tokens.js';
 
+/** Number display options from `ChartSpec.format` / `axes.y.format`; both fields are optional. */
+export interface ChartNumberFormat {
+  readonly locale?: string | undefined;
+  readonly notation?: 'standard' | 'compact' | undefined;
+}
+
+/** One plotted series; `key` names its column in every data row. */
+export interface CartesianSeries {
+  readonly key: string;
+  readonly label?: string | undefined;
+  readonly color?: string | undefined;
+}
+
 export interface CartesianChartProps {
   readonly data: readonly Record<string, unknown>[];
   readonly categoryKey: string;
+  /** The first (or only) series; `series` lists all of them when there is more than one. */
   readonly valueKey: string;
-  readonly color?: string;
-  readonly label?: string;
+  readonly series?: readonly CartesianSeries[] | undefined;
+  readonly color?: string | undefined;
+  readonly label?: string | undefined;
   readonly title?: string;
   readonly description?: string;
+  /** Axis titles from `ChartSpec.axes.{x,y}.label`. */
+  readonly xAxisLabel?: string;
+  readonly yAxisLabel?: string;
+  /** Resolved value format (`axes.y.format ?? format`). */
+  readonly format?: ChartNumberFormat;
 }
 
 export interface ChartSeries {
@@ -23,6 +43,7 @@ interface SeriesInput {
   readonly key: string;
   readonly label: string;
   readonly value?: number;
+  readonly color?: string | undefined;
 }
 
 /**
@@ -38,7 +59,7 @@ export function createChartConfig(
 ): ChartConfig {
   return Object.fromEntries(series.map((entry, index) => [entry.key, {
     label: entry.label,
-    color: color ?? CHART_SERIES_COLORS[index % CHART_SERIES_COLORS.length]!,
+    color: entry.color ?? color ?? CHART_SERIES_COLORS[index % CHART_SERIES_COLORS.length]!,
     ...(entry.value === undefined ? {} : { value: entry.value }),
   }]));
 }
@@ -52,15 +73,35 @@ export function createChartConfig(
  */
 export function formatChartValue(
   { value }: { readonly value: unknown },
-  { notation = 'standard' }: { readonly notation?: 'standard' | 'compact' } = {},
+  { notation = 'standard', format }: { readonly notation?: 'standard' | 'compact'; readonly format?: ChartNumberFormat | undefined } = {},
 ): string {
   if (value == null) return '';
   if (typeof value !== 'number') return String(value);
-  return new Intl.NumberFormat('en-US', { notation, maximumFractionDigits: notation === 'compact' ? 1 : 20 }).format(value);
+  // A spec-supplied notation wins over the call site's default (compact ticks, standard tooltips).
+  const effective = format?.notation ?? notation;
+  return new Intl.NumberFormat(format?.locale ?? 'en-US', { notation: effective, maximumFractionDigits: effective === 'compact' ? 1 : 20 }).format(value);
 }
 
 /** Recharts callback convention is positional; all formatting delegates to the shared owner. */
 export const chartTickFormatter = (value: unknown): string => formatChartValue({ value }, { notation: 'compact' });
+
+/** Tick formatter honouring the spec's format: compact by default, whatever the spec asks otherwise. */
+export function createTickFormatter(
+  { format }: { readonly format?: ChartNumberFormat | undefined },
+  _options: Record<string, never> = {},
+): (value: unknown) => string {
+  return (value) => formatChartValue({ value }, { notation: 'compact', format });
+}
+
+/** The series a cartesian chart plots, in display order: `series`, else the single `valueKey`. */
+export function resolveSeries(
+  { series, valueKey, label, color }: Pick<CartesianChartProps, 'series' | 'valueKey' | 'label' | 'color'>,
+  _options: Record<string, never> = {},
+): readonly { readonly key: string; readonly label: string; readonly color?: string | undefined }[] {
+  if (!series || series.length === 0) return [{ key: valueKey, label: label ?? valueKey, color }];
+  // A legacy single `color` still paints a lone series; with several, each keeps its own or its palette slot.
+  return series.map((entry, index) => ({ key: entry.key, label: entry.label ?? entry.key, color: entry.color ?? (index === 0 && series.length === 1 ? color : undefined) }));
+}
 
 /**
  * Y-axis tick props for whole counts: integers only, one tick per count up to five, so a chart whose
