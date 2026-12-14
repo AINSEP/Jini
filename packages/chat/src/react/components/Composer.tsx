@@ -379,13 +379,13 @@ function ComposerSendGroup({ base, running, disabled, sendDisabled, canSubmit, o
     // the footer's space-between keeps the two together at the trailing edge.
     <span className="jini-composer-send-group">
       {!running || canSend ? (
-        <button {...agentHandleProps({}, { base, action: 'send', role: 'button', label: t('Send') })} type="button" className="jini-composer-send" disabled={!canSend} onClick={onSend} title={sendDisabledReason ?? t('Send')} aria-label={t('Send')} aria-describedby={sendDisabledReasonId}>
-          <RemixIcon name="send-plane-2-line" size={16} />
+        <button {...agentHandleProps({}, { base, action: 'send', role: 'button', label: t('Send') })} type="button" className="jini-composer-send jini-composer-send--send" disabled={!canSend} onClick={onSend} title={sendDisabledReason ?? t('Send')} aria-label={t('Send')} aria-describedby={sendDisabledReasonId}>
+          <RemixIcon name="arrow-up-line" size={16} />
         </button>
       ) : null}
       {running ? (
         <button {...agentHandleProps({}, { base, action: 'stop', role: 'button', label: t('Stop run') })} type="button" className="jini-composer-send jini-composer-send--stop" onClick={onCancel} title={t('Stop run')} aria-label={t('Stop run')}>
-          <RemixIcon name="stop-fill" size={14} />
+          <RemixIcon name="stop-fill" size={12} />
         </button>
       ) : null}
     </span>

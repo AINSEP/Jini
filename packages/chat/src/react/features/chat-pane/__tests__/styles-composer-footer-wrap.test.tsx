@@ -7,10 +7,11 @@ import { CHAT_PANE_STYLES } from '../styles.js';
 afterEach(cleanup);
 
 // Owner report, 2026-10-29: a picked-folder chip in the footer's leading slot squeezed the model
-// picker under the send button at dock width. Owner, 2026-10-30: the footer stays on one line, so
-// the model label truncates before the group wraps. jsdom cannot lay out flex, so the declarations
-// that order the give-way (leading slot first, then the model label, then the trailing group wraps
-// whole) are the observable.
+// picker under the send button at dock width. Owner, 2026-10-30 and 2026-12-14: the footer stays on
+// one line, so the model label truncates and the row never wraps. jsdom cannot lay out flex, so the
+// declarations that order the give-way (leading slot first, then the model label, then the effort
+// label) are the observable; real-browser geometry is in
+// examples/reference-web/e2e/composer-hit-targets.test.mjs.
 describe('composer footer with a leading chip', () => {
   function renderFooter() {
     const { result } = renderHook(() => useComposer());
@@ -35,18 +36,19 @@ describe('composer footer with a leading chip', () => {
     };
   }
 
-  it('keeps the picker and send in one trailing group that wraps as a unit', () => {
+  it('keeps the picker and send in one trailing group on a footer row that never wraps', () => {
     const { footer, accessories, sendGroup } = renderFooter();
     const trailing = accessories.parentElement!;
 
     expect(trailing.className).toBe('jini-composer-footer-trailing');
     expect(sendGroup.parentElement).toBe(trailing);
     expect(trailing.parentElement).toBe(footer);
-    expect(getComputedStyle(footer).flexWrap).toBe('wrap');
+    expect(getComputedStyle(footer).flexWrap).toBe('nowrap');
+    expect(getComputedStyle(footer).minWidth).toBe('0');
     expect(getComputedStyle(trailing).marginLeft).toBe('auto');
   });
 
-  it('decides the trailing line break on its truncated width, never growing past its content', () => {
+  it('sizes the trailing group from its truncated width, never growing past its content', () => {
     const { accessories } = renderFooter();
     const style = getComputedStyle(accessories.parentElement!);
 
@@ -56,7 +58,7 @@ describe('composer footer with a leading chip', () => {
     expect(style.minWidth).not.toBe('0');
   });
 
-  it('gives the model label a one-character min-content so it truncates before the group wraps', () => {
+  it('gives the model label a one-character min-content so it truncates instead of overflowing the row', () => {
     const { accessories } = renderFooter();
     const label = document.createElement('span');
     label.className = 'jini-runtime-dropup-trigger__label';
@@ -77,9 +79,46 @@ describe('composer footer with a leading chip', () => {
     expect(style.maxWidth).toBe('max-content');
   });
 
+  // The footer floor is lower than the picker's own 4.5em (owner, 2026-12-14: Send and Stop must
+  // fit beside the picker at a 320px dock), but it is still a floor: chevron plus a few characters.
   it('keeps the model chevron inside its trigger when the label truncates', () => {
     renderFooter();
 
+    expect(getComputedStyle(screen.getByText('6.1 Sol')).minWidth).toBe('3.5em');
+  });
+
+  it('keeps the picker floor outside the composer footer', () => {
+    render(
+      <div className="jini-chat-pane">
+        <style>{CHAT_PANE_STYLES}</style>
+        <div className="jini-runtime-picker"><button type="button" className="jini-runtime-dropup-trigger">6.1 Sol</button></div>
+      </div>,
+    );
+
     expect(getComputedStyle(screen.getByText('6.1 Sol')).minWidth).toBe('4.5em');
+  });
+
+  it('lets the effort label give way only after the model label, and only in the footer', () => {
+    const { accessories } = renderFooter();
+    const effort = document.createElement('button');
+    effort.className = 'jini-runtime-dropup-trigger jini-runtime-dropup-trigger--effort';
+    accessories.querySelector('.jini-runtime-picker')!.append(effort);
+    const style = getComputedStyle(effort);
+
+    expect(style.flexShrink).toBe('0.1');
+    expect(style.flexGrow).toBe('0');
+    expect(CHAT_PANE_STYLES).toMatch(/\n\.jini-runtime-dropup-trigger--effort \{ flex: none; \}/);
+  });
+
+  // Owner, 2026-12-14: the gaps between the footer icons were wide enough to push controls onto a
+  // second line. Every footer control is a 28px hit target with a 2px gap between them.
+  it('packs the footer controls at 28px with 2px gaps', () => {
+    const { footer, accessories, sendGroup } = renderFooter();
+
+    expect(getComputedStyle(footer).gap).toBe('2px');
+    expect(getComputedStyle(accessories.parentElement!).gap).toBe('2px');
+    expect(getComputedStyle(sendGroup).gap).toBe('4px');
+    expect(getComputedStyle(screen.getByText('6.1 Sol')).height).toBe('28px');
+    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-attach \{[^}]*flex: none;[^}]*width: 28px;[^}]*height: 28px;/);
   });
 });

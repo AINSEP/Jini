@@ -751,18 +751,21 @@ export const CHAT_PANE_STYLES = `
   .jini-chat-pane.jini-chat-pane .jini-composer-input { font-size: 16px; }
 }
 .jini-chat-pane .jini-composer-input::placeholder { color: var(--jini-chat-faint); }
-/* Wraps as a last resort: the leading slot gives way first (below), then the model label truncates,
-   and only then does the trailing group move to its own line whole. Unwrapped, a picked-folder chip
-   in the leading slot squeezed the model picker until send sat on its label (owner report,
-   2026-10-29); wrapping on the group's full width put picker and send on a second row whenever the
-   untruncated labels did not fit (owner, 2026-10-30: one line). */
+/* One row at every width: the leading slot gives way first (below), then the model label
+   truncates; nothing moves to a second line. Unwrapped with no give-way, a picked-folder chip in the
+   leading slot squeezed the model picker until send sat on its label (owner report, 2026-10-29).
+   Wrapping the trailing group whole still put picker and send on a second row in a narrow dock
+   (owner, 2026-10-30 and again 2026-12-14: one line, tighter gaps), so the row no longer wraps and
+   every control between the edges is sized to give way instead. */
 .jini-chat-pane .jini-composer-footer {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  min-height: 42px;
-  gap: 6px;
-  padding: 6px 8px 8px;
+  min-width: 0;
+  /* Content box: one 28px control row, so the bar is 41px tall with its padding and seam. */
+  min-height: 28px;
+  gap: 2px;
+  padding: 6px 6px 6px 8px;
   border-top: 1px solid var(--jini-chat-border-soft);
 }
 .jini-chat-pane .jini-composer-attachment-picker { display: inline-flex; }
@@ -919,12 +922,14 @@ export const CHAT_PANE_STYLES = `
   white-space: nowrap;
   clip-path: inset(50%);
 }
+/* 28px: the footer's smallest hit target, matching the push-to-talk mic beside it. */
 .jini-chat-pane .jini-composer-attach {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   color: var(--jini-chat-muted);
   background: transparent;
@@ -937,6 +942,7 @@ export const CHAT_PANE_STYLES = `
   background: var(--jini-chat-panel);
   border-color: var(--jini-chat-border);
 }
+.jini-chat-pane .jini-composer-attach:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 .jini-chat-pane .jini-composer-attach:disabled { opacity: .45; cursor: default; }
 /* The working-directory trigger button reuses '.jini-composer-attach' itself (Composer.tsx) rather
    than a class duplicated here, so it is byte-identical in size/hit-area/hover/focus to its
@@ -993,15 +999,15 @@ export const CHAT_PANE_STYLES = `
   min-width: min-content;
   margin-left: auto;
 }
-/* Picker, plus menu and send: one group at the trailing edge that wraps as a unit. Basis 0 with an
-   automatic minimum, like the leading slot: the line break is decided on the group's min-content
-   (model label truncated, below), so the label gives way before the group wraps. It grows back to
-   its content, never past it. */
+/* Picker, plus menu and send: one group at the trailing edge. Basis 0 with an automatic minimum,
+   like the leading slot: it is sized from the group's min-content (model label truncated, below),
+   so the label gives way instead of the row overflowing. It grows back to its content, never past
+   it. */
 .jini-chat-pane .jini-composer-footer-trailing {
   display: flex;
   flex: 1 1 0%;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   max-width: max-content;
   margin-left: auto;
 }
@@ -1011,30 +1017,55 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-composer-send-group {
   display: flex;
   flex-shrink: 0;
-  gap: 6px;
+  gap: 4px;
   margin-left: auto;
 }
 /* After the cluster, the send group sits right beside it instead of splitting the free space. */
 .jini-chat-pane .jini-composer-footer-accessories ~ .jini-composer-send-group { margin-left: 0; }
-/* Inverse ink: the fill is the strong text colour, so the icon takes the panel colour rather than a
-   fixed white. A host dark theme flips text-strong to near-white, and fixed white icons then drew a
-   blank white square (owner report, 2026-10-21). Disabled uses the theme's subtle/faint pair too. */
+/* Send and Stop share one shape: a 28px round button, not a 32px block. The owner found the solid
+   squares took more room than they needed (2026-12-14). Send is the one filled control on the row,
+   in the theme accent, so it still reads as the primary action. Inverse ink: the icon takes the
+   panel colour rather than a fixed white. A host dark theme flips the fill, and fixed white icons
+   then drew a blank white square (owner report, 2026-10-21). */
 .jini-chat-pane .jini-composer-send {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   color: var(--jini-chat-panel);
-  background: var(--jini-chat-text-strong);
+  background: var(--jini-chat-accent);
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   cursor: pointer;
+  transition: background-color .12s ease, box-shadow .12s ease, color .12s ease;
 }
+.jini-chat-pane .jini-composer-send:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; }
+.jini-chat-pane .jini-composer-send--send:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--jini-chat-accent) 84%, var(--jini-chat-text-strong));
+}
+/* Nothing to send yet: the icon alone, in the theme's faint ink, so an empty composer carries no
+   filled shape at all. */
 .jini-chat-pane .jini-composer-send:disabled {
   color: var(--jini-chat-faint);
-  background: var(--jini-chat-subtle);
+  background: transparent;
   cursor: default;
+}
+/* Stop is an outlined ring with the strong ink, not a second filled button: beside a follow-up Send
+   it stays the quieter of the two, and alone it still reads as a button rather than a stray glyph. */
+.jini-chat-pane .jini-composer-send--stop {
+  color: var(--jini-chat-text-strong);
+  background: var(--jini-chat-subtle);
+  box-shadow: inset 0 0 0 1px var(--jini-chat-border-strong);
+}
+.jini-chat-pane .jini-composer-send--stop:hover:not(:disabled) {
+  color: var(--jini-chat-accent);
+  background: var(--jini-chat-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--jini-chat-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .jini-chat-pane .jini-composer-send { transition: none; }
 }
 .jini-chat-pane__workdir {
   display: flex;
@@ -1218,10 +1249,10 @@ export const CHAT_PANE_STYLES = `
 .jini-runtime-dropup-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 32px;
+  gap: 2px;
+  height: 28px;
   min-width: 0;
-  padding: 3px 6px;
+  padding: 3px 4px;
   color: var(--jini-chat-muted);
   background: transparent;
   border: 0;
@@ -1230,10 +1261,13 @@ export const CHAT_PANE_STYLES = `
   font-size: 13px;
   cursor: pointer;
 }
-.jini-runtime-trigger { gap: 6px; padding: 3px 4px; }
+.jini-runtime-trigger { gap: 6px; padding: 3px; }
 /* The model label truncates, but the trigger keeps room for its chevron and a few characters;
    at the shared 'min-width: 0' it shrank to 12px and the chevron spilled onto the effort label. */
 .jini-runtime-picker .jini-runtime-dropup-trigger { min-width: 4.5em; }
+/* In the composer footer the row never wraps, so the floor is just the chevron and about two
+   characters of label: tight enough that Send and Stop still fit at a 320px dock. */
+.jini-chat-pane .jini-composer-footer .jini-runtime-picker .jini-runtime-dropup-trigger { min-width: 3.5em; }
 /* Local mode's trigger is the icon alone, so it has nothing to give way: shrunk under the shared
    \`min-width: 0\` on a narrow bar, the 22px icon spilled over the model/effort labels beside it
    (owner report, 2026-10-21). API mode keeps shrinking -- its model label ellipsizes. */
@@ -1276,6 +1310,9 @@ export const CHAT_PANE_STYLES = `
 .jini-runtime-trigger__chevron { flex: none; }
 /* The effort label is short; the model label is the one that gives way on a narrow bar. */
 .jini-runtime-dropup-trigger--effort { flex: none; }
+/* In the one-row composer footer the effort label may give way too, but only after the model label
+   has reached its floor: the low shrink factor leaves nearly all of the shortfall to the model. */
+.jini-chat-pane .jini-composer-footer .jini-runtime-dropup-trigger--effort { flex: 0 .1 auto; }
 .jini-runtime-dropup {
   display: flex;
   flex-direction: column;
