@@ -83,7 +83,7 @@ describe('readLoginShellEnvironment default reader', () => {
     const ports: LoginShellPorts = { platform: 'win32', userShell: () => null,
       runCommand: async (request) => { calls.push(request); return { stdout: JSON.stringify({
         // Uppercase PATH on purpose: a registry `Path` beside the baseline `PATH` is the case-collision
-        // question a separate correction still holds, so this test does not pin either answer.
+        // covered separately below. This case checks the PowerShell bootstrap and exclusions.
         USERPROFILE: 'C:\\Registry\\op', PATH: 'C:\\Tools', HOST_INTEGRATIONS_ROOT_KEY: 'root-secret', JINI_DAEMON_TOKEN: 'token', ComSpec: 'registry-cmd', Comspec: 'registry-variant',
       }) }; } };
     const result = await readLoginShellEnvironment({
@@ -111,6 +111,23 @@ describe('readLoginShellEnvironment default reader', () => {
     expect(calls[0]?.env.PSModulePath).toBeUndefined();
     expect(calls[0]?.env.SECRET_TOKEN).toBeUndefined();
     expect(result).toEqual({ USERPROFILE: 'C:\\Registry\\op', PATH: 'C:\\Tools' });
+  });
+
+  it('keeps a single Windows key with registry precedence across differently cased spellings', async () => {
+    const baseEnv = Object.freeze({ PATH: 'C:\\bootstrap', ComSpec: 'cmd.exe' });
+    const ports: LoginShellPorts = { platform: 'win32', userShell: () => null,
+      runCommand: async ({ args, env }) => {
+        expect(env).toEqual(baseEnv);
+        expect(args[3]).toContain("$e['Path'].TrimEnd(';')+';'+$_.Value.TrimStart(';')");
+        return { stdout: JSON.stringify({
+          Path: 'C:\\machine;C:\\user', cOmSpEc: 'removed', Editor: 'first', EDITOR: 'last', AmbIent_TOKEN: 'hidden',
+        }) };
+      } };
+    const result = await readLoginShellEnvironment({
+      baseEnv, excludedKeys: ['COMSPEC'], excludedPrefixes: [], excludedSuffixes: ['_token'],
+    }, { ports });
+    expect(result).toEqual({ PATH: 'C:\\machine;C:\\user', Editor: 'last' });
+    expect(baseEnv.PATH).toBe('C:\\bootstrap');
   });
 
   it('turns a command failure into the generic unavailable error', async () => {
