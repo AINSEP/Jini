@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest';
+import { projectToolMetadata } from '../../tool-metadata.js';
 import { toolMetadata, ROUTINE_TOOL_IDS } from '../routines.js';
 
-it('preserves the descriptor approval and exchange classification', () => {
+it('runs routine edits directly and only accepts card responses for deletion', () => {
   expect([...ROUTINE_TOOL_IDS]).toEqual(['routine_list', 'routine_create', 'routine_set_enabled', 'routine_delete']);
-  for (const row of [toolMetadata.routine_create, toolMetadata.routine_set_enabled, toolMetadata.routine_delete]) expect(row.mcpUi).toEqual({ redeemable: true, exchangeOnly: true });
+  const projected = projectToolMetadata({ domains: [{ domain: 'routines', tools: toolMetadata }] });
+  expect(projected.approvals.routine_create).toEqual({ class: 'edit', confirmation: 'direct' });
+  expect(projected.approvals.routine_set_enabled).toEqual({ class: 'edit', confirmation: 'direct' });
+  expect([...projected.redeemableIds]).toEqual(['routine_delete']);
+  expect([...projected.exchangeOnlyIds]).toEqual(['routine_delete']);
 });

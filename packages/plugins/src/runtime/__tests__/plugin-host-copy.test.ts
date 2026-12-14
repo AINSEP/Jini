@@ -83,13 +83,15 @@ test("the capability card links to the host's plugins admin screen", () => {
   assert.deepEqual(card.pointers.map((pointer) => ("href" in pointer ? pointer.href : pointer.tool)), ["acme_list_plugins", "/host/plugins"]);
 });
 
-test("enablement explains confirmation and live schema writes without a host document id", () => {
+test("enablement explains direct toggles, sign-in and live schema writes without a host document id", () => {
   const tool = createPluginAgentToolCatalog({ copy }).find(tool => tool.name === PLUGINS_SET_ENABLED_TOOL_ID)!;
   const enabled = (tool.inputSchema as { properties: { enabled: { description: string } } }).properties.enabled.description;
-  assert.match(tool.description, /owner's approval card/);
+  assert.match(tool.description, /Both switches run directly/);
+  assert.match(tool.description, /sign-in through agent_plugin_connect/);
   assert.match(tool.description, /live schema DDL/);
   assert.match(tool.description, /snapshot-protected, transactional schema changes/);
-  assert.match(enabled, /ENABLING ALWAYS ASKS THE HUMAN FIRST/);
+  assert.match(enabled, /Both take effect directly/);
+  assert.doesNotMatch(tool.description + enabled, /approval card|confirmation dialog/i);
   assert.match(enabled, /schema DDL against the live database/);
   assert.match(enabled, /snapshot-protected, transactional schema changes/);
   assert.match(enabled, /discovery status is 'valid'/);

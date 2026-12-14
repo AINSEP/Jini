@@ -13,7 +13,6 @@ export type { PluginFamily } from '../../runtime/agent-tools.js';
 export interface SetEnabledRequest {
   readonly family: PluginFamily;
   readonly pluginId: string;
-  /** @agent-note Every enable requires a fresh explicit human answer, including unchanged or previously approved revisions. */
   readonly enabled: boolean;
 }
 export interface PluginToolRegistrationInput {
@@ -220,7 +219,7 @@ export interface PluginManagementToolsRequired<Description> {
 
   readonly workspaceId: string;
 
-  /** @agent-note Use the same permission evaluator before disclosure and again after human approval. */
+  /** @agent-note Use the same permission evaluator during preparation and immediately before the write. */
   readonly authorize: LegacyToolAuthorizeFn;
 
   readonly permissions: {
@@ -276,7 +275,7 @@ export interface PluginManagementToolsRequired<Description> {
   result: {
   activation: PluginActivationRecord } }>;
 
-  /** @agent-note Use the same fingerprint owner before and after approval and include every supplied revision and schema field. */
+  /** @agent-note Use the same fingerprint owner at preparation and activation and include every supplied revision and schema field. */
   readonly approvalFingerprint: (required: {
   family: PluginFamily;
   pluginId: string;

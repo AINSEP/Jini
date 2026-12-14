@@ -44,7 +44,7 @@ const PLUGIN_LIFECYCLE_METADATA = {
         "Can you toggle this plugin off?",
       ],
     },
-    approval: { class: 'escalation', confirmation: 'plan', rule: 'plugin-enable' },
+    approval: { class: 'edit', confirmation: 'direct' },
   },
   // Uninstall covers both plugin families, including agent-plugin, skill and package vocabulary.
   "plugins_uninstall": {
