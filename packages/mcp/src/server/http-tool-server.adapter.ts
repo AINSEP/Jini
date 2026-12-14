@@ -1,5 +1,6 @@
 /** SDK Streamable HTTP adapter for the existing tool host. Capabilities remain in host memory. */
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer, type IncomingMessage, type ServerResponse, type Server as HttpServer } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
@@ -101,6 +102,9 @@ function connectSessionTransport(state: HttpServerState, sessionTransport: Strea
 
 type Dispatch = { state: HttpServerState; request: IncomingMessage; response: ServerResponse };
 
+// A retained SDK session serves concurrent POSTs. A disconnect belongs only to that POST.
+const callerSignal = new AsyncLocalStorage<AbortSignal>();
+
 async function readDispatchBody({ request, response }: Omit<Dispatch, 'state'>): Promise<{ body: unknown } | undefined> {
   if (request.method !== 'POST') return { body: undefined };
   // Bound slow authenticated senders too. This timer never limits tool execution.
@@ -120,7 +124,10 @@ async function dispatchRequest(required: Dispatch): Promise<void> {
   const input = await readDispatchBody(required);
   if (!input) return;
   try {
-    await dispatchSdkRequest({ ...required, body: input.body });
+    const caller = new AbortController();
+    response.once('close', () => { if (!response.writableFinished) caller.abort(); });
+    if (response.destroyed) return;
+    await callerSignal.run(caller.signal, () => dispatchSdkRequest({ ...required, body: input.body }));
   } catch (error) {
     const request = JSONRPCRequestSchema.safeParse(input.body);
     failDispatch({ options: state.options, response, error }, request.success ? { id: request.data.id } : {});
@@ -244,8 +251,18 @@ function createListener(state: HttpServerState): HttpServer {
  * @complexity O(body bytes + dispatched handler), with 16 requests and 1 MB per body maximum.
  */
 export async function startMcpHttpToolServer(required: McpToolServerRequiredArgs, options: McpHttpToolServerOptions = {}): Promise<McpHttpToolServerHandle> {
+  const send = options.fetchImpl ?? fetch;
+  const fetchImpl: typeof fetch = (input, init) => {
+    const caller = callerSignal.getStore();
+    if (!caller) return send(input, init);
+    const signal = init?.signal ? AbortSignal.any([caller, init.signal]) : caller;
+    return send(input, { ...init, signal });
+  };
+  const reporter: NonNullable<McpToolServerOptions['reporter']> = options.reporter ?? {
+    record: ({ error, step }) => ({ errorId: recordHttpIncident({ options, error, step }) }),
+  };
   const state: HttpServerState = {
-    host: createMcpToolServer(required, options), token: randomBytes(32).toString('hex'), options, pending: new Set(),
+    host: createMcpToolServer(required, { ...options, fetchImpl, reporter }), token: randomBytes(32).toString('hex'), options, pending: new Set(),
     sessionTransport: options.sessionMode ? new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID }) : undefined,
     sessionConnection: undefined, closing: undefined, stopped: false, retry: undefined,
   };

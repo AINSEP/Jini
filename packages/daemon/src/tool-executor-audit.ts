@@ -25,18 +25,18 @@ export function createExecutionState(options: CreateToolExecutorOptions) {
   const pendingConfirmations = new Map<string, (decision: ConfirmationDecision) => void>();
   // Owned by the executor, not a bridge: concurrent HTTP/MCP calls create separate bridges.
   const approvalWaits = new Map<string, Map<string, string>>();
-  const activeControllers = new Map<string, AbortController>();
   /**
-   * Marks a pending confirmation `cancel()` just resolved (as opposed to a genuine human `deny`),
+   * An aborted signal marks a pending confirmation `cancel()` just resolved (as opposed to a genuine human `deny`),
    * so `execute()`'s confirmation branch can report `cancelled` rather than `confirmation-denied`
    * — the latter asserts a decision was made, which is false when nobody was ever asked or the
-   * requester vanished before answering. Set and consumed within the same execution's lifetime
+   * requester vanished before answering. The old cancellation marker had this lifetime constraint:
+   * Set and consumed within the same execution's lifetime
    * only; `execute()` always reads-and-clears it (`Set.delete`'s return value) right after
    * `requestConfirmation()` settles, so it can never leak onto a later execution.
+   * A controller per execution now provides the same isolation without a second cancellation record.
    */
-  const cancelledConfirmations = new Set<string>();
-
-  return { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers, cancelledConfirmations };
+  const activeControllers = new Map<string, AbortController>();
+  return { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers };
 }
 
 export function createExecutionRetireAudit({ finishedAudits, maxAuditRecords, audits }: { finishedAudits: Set<string>; maxAuditRecords: number; audits: Map<string, ToolExecutionAuditRecord & { events: ToolExecutionAuditEvent[] }> }) {
