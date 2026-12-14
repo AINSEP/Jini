@@ -179,28 +179,56 @@ function applyMutation<T>(required: {
   // and be answered as an exact replay instead of a conflict.
   const fingerprint = syncMutationFingerprint({ value: mutation.value });
   const prior = draft.receipts.get(mutation.mutationId);
-  if (prior !== undefined) {
-    if (prior.fingerprint !== fingerprint
-      || prior.id !== mutation.id
-      || prior.baseRevision !== mutation.baseRevision) {
-      throw new SyncMutationConflictError({ mutationId: mutation.mutationId });
-    }
-    return Object.freeze({
-      mutationId: mutation.mutationId, status: 'duplicate',
-      record: snapshotRecord({ record: prior.record }),
-      change: prior.change,
-      message: null,
-    });
-  }
+  if (prior !== undefined) return replayOrConflict({ prior, mutation, fingerprint });
   const current = draft.records.get(mutation.id);
   const currentRevision = current?.revision ?? 0;
-  if (mutation.baseRevision !== currentRevision) {
-    return Object.freeze({
-      mutationId: mutation.mutationId, status: 'conflict',
-      record: current ? snapshotRecord({ record: current }) : null, change: null,
-      message: `base ${mutation.baseRevision} is not the server revision ${currentRevision}`,
-    });
+  if (mutation.baseRevision !== currentRevision) return conflictResult({ mutation, current, currentRevision });
+  return stageMutation({ draft, mutation, fingerprint, currentRevision, faults });
+}
+
+/**
+ * Answers a reused mutation id: an exact replay returns the originally accepted record and
+ * change, while a different fingerprint, record id or base revision is a conflict.
+ */
+function replayOrConflict<T>({ prior, mutation, fingerprint }: {
+  prior: MutationReceipt<T>;
+  mutation: QueuedMutation<T>;
+  fingerprint: string;
+}): PushMutationResult<T> {
+  if (prior.fingerprint !== fingerprint
+    || prior.id !== mutation.id
+    || prior.baseRevision !== mutation.baseRevision) {
+    throw new SyncMutationConflictError({ mutationId: mutation.mutationId });
   }
+  return Object.freeze({
+    mutationId: mutation.mutationId, status: 'duplicate',
+    record: snapshotRecord({ record: prior.record }),
+    change: prior.change,
+    message: null,
+  });
+}
+
+/** A revision mismatch preserves the pending edit and returns the server head it raced. */
+function conflictResult<T>({ mutation, current, currentRevision }: {
+  mutation: QueuedMutation<T>;
+  current: SyncRecord<T> | undefined;
+  currentRevision: number;
+}): PushMutationResult<T> {
+  return Object.freeze({
+    mutationId: mutation.mutationId, status: 'conflict',
+    record: current ? snapshotRecord({ record: current }) : null, change: null,
+    message: `base ${mutation.baseRevision} is not the server revision ${currentRevision}`,
+  });
+}
+
+/** Stages the accepted record, its receipt and its ordered change together, then returns it. */
+function stageMutation<T>({ draft, mutation, fingerprint, currentRevision, faults }: {
+  draft: ServerScopeState<T>;
+  mutation: QueuedMutation<T>;
+  fingerprint: string;
+  currentRevision: number;
+  faults: FaultInjector | undefined;
+}): PushMutationResult<T> {
   const value = snapshotValue({ value: mutation.value });
   const record: SyncRecord<T> = Object.freeze({
     id: mutation.id, value, revision: currentRevision + 1, deleted: false,

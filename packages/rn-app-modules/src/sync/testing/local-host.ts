@@ -8,7 +8,7 @@
  * Stored and returned records are frozen snapshots. A caller mutating a returned record throws
  * instead of corrupting the store.
  */
-import type { QueuedMutation, SyncChange, SyncGrant, SyncRecord, SyncScope } from '../core/contracts.js';
+import type { PushMutationResult, QueuedMutation, SyncChange, SyncGrant, SyncRecord, SyncScope } from '../core/contracts.js';
 import { SyncScopeDeniedError } from '../core/errors.js';
 import { snapshotRecord } from '../core/fingerprint.js';
 import type { LocalWriteCommit, StoredCursor, SyncGrantAuthorization, SyncLocalHost } from '../core/ports.js';
@@ -146,23 +146,7 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
       await barrier?.pass('local.applyPush');
       if (!authorized({ grant })) return false;
       const state = cloneScope(writeState({ scope: grant.scope }));
-      for (const result of results) {
-        const entry = state.queue.get(result.mutationId);
-        if (!entry) continue;
-        if (result.status === 'applied' || result.status === 'duplicate') {
-          if (result.record) state.records.set(result.record.id, snapshotRecord({ record: result.record }));
-          state.queue.delete(result.mutationId);
-          // Keep `order` in step with `queue` so a settled id is never listed again.
-          const index = state.order.indexOf(result.mutationId);
-          if (index !== -1) state.order.splice(index, 1);
-        } else if (result.status === 'conflict') {
-          // The pending edit is preserved; the head follows the server and the entry is flagged.
-          if (result.record) state.records.set(result.record.id, snapshotRecord({ record: result.record }));
-          state.queue.set(result.mutationId, Object.freeze({ ...entry, status: 'conflict', message: result.message }));
-        } else {
-          state.queue.set(result.mutationId, Object.freeze({ ...entry, status: 'failed', message: result.message }));
-        }
-      }
+      for (const result of results) applyPushResult({ state, result });
       faults?.checkpoint('local.applyPush.beforeCursor');
       state.cursor = cursor;
       state.cursorEpoch = grant.epoch;
@@ -224,4 +208,27 @@ function applyChange<T>({ state, change }: { state: ScopeState<T>; change: SyncC
   state.records.set(change.id, Object.freeze({
     id: change.id, value: change.value as T, revision: change.revision, deleted: false,
   }));
+}
+
+/**
+ * Applies one push result to a draft. A settled id leaves the queue and `order` together; a
+ * conflict keeps the pending edit but follows the server head; any other status flags it failed.
+ * A result for an id no longer queued is ignored.
+ */
+function applyPushResult<T>({ state, result }: { state: ScopeState<T>; result: PushMutationResult<T> }): void {
+  const entry = state.queue.get(result.mutationId);
+  if (!entry) return;
+  if (result.status === 'applied' || result.status === 'duplicate') {
+    if (result.record) state.records.set(result.record.id, snapshotRecord({ record: result.record }));
+    state.queue.delete(result.mutationId);
+    // Keep `order` in step with `queue` so a settled id is never listed again.
+    const index = state.order.indexOf(result.mutationId);
+    if (index !== -1) state.order.splice(index, 1);
+  } else if (result.status === 'conflict') {
+    // The pending edit is preserved; the head follows the server and the entry is flagged.
+    if (result.record) state.records.set(result.record.id, snapshotRecord({ record: result.record }));
+    state.queue.set(result.mutationId, Object.freeze({ ...entry, status: 'conflict', message: result.message }));
+  } else {
+    state.queue.set(result.mutationId, Object.freeze({ ...entry, status: 'failed', message: result.message }));
+  }
 }
