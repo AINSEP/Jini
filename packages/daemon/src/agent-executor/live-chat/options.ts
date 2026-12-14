@@ -73,7 +73,7 @@ export function toWarmClaudePeerRecord(record: PeerTurnRecord): WarmClaudePeerRe
  * @returns undefined when the host enabled neither.
  * @complexity O(1). @overallScore 100
  */
-export function resolveLiveChatsOptions({ liveChats, warmClaude }: { liveChats?: LiveChatsOptions; warmClaude?: WarmClaudeOptions }): ResolvedLiveChats | undefined {
+export function resolveLiveChatsOptions({ liveChats, warmClaude }: { liveChats?: LiveChatsOptions | undefined; warmClaude?: WarmClaudeOptions | undefined }): ResolvedLiveChats | undefined {
   if (liveChats) {
     const store = liveChats.peerTurns;
     return {
