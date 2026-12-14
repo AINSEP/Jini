@@ -40,10 +40,14 @@ function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literal
   return needles;
 }
 
+// The whole-token rationale below applies to structured data and hexadecimal values.
+// Plain text also masks embedded non-hexadecimal secrets from six characters.
+// Count the original characters before JSON escaping so serialization cannot change the cutoff.
 /** Caller-supplied secrets masked at whole-token occurrences, with overlapping matches included.
- * Secrets of twelve or more characters match even inside a token. In free text, non-hexadecimal
- * secrets can also match inside a token from six characters. Count before JSON escaping so
- * serialization cannot change the rule. Matching the original text retains every value rule
+ * Needles of twelve or more characters also match as substrings so long real credentials cannot
+ * leak merely because they were echoed against adjacent text. Shorter needles require token
+ * boundaries so ordinary words are not mangled (for example, "I [REDACTED]ded"). Matching the
+ * original text retains every value rule
  * while wholly contained syntax occurrences preserve labels, markers and URL prefixes. Occurrences arrive
  * in start order and each one either extends the current run or starts the next, so the runs are
  * exactly the union of all occurrences.
