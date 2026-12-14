@@ -1,7 +1,7 @@
 /**
  * @file Public surface of `@jini-ai/agent-plugins/lifecycle/host-tools`: the host-facing Agent Plugin
- * tools that stay inside one domain (the skill tool, plugin search, plugin memory tools, write-note
- * and provider status). Anything that crosses domains or shows a card stays with the host, which
+ * tools that stay inside one domain (the skill tool, plugin search, plugin memory tools, write-note,
+ * provider status and the plugin UI look). Anything that crosses domains or shows a card stays with the host, which
  * wires it through each domain's own contract.
  *
  * Each tool reaches the host through ports (`ports.ts`), never an import of a same-layer package.
@@ -25,3 +25,4 @@ export { buildPluginMemoryRegistrations } from './memory-tools.js';
 export { WRITE_PLUGIN_NOTE, pluginNoteToolCatalog, pluginNoteRisk, pluginNoteHandler } from './write-note-tool.js';
 
 export { createProviderStatusTools, PROVIDER_STATUS_TOOL_ID, type ProviderStatusMessages, type ProviderStatusRow, type ProviderStatusPorts, type ProviderSettingFieldProjection } from './provider-status-tool.js';
+export { PLUGIN_UI_SET_LOOK, pluginUiLookToolCatalog, pluginUiLookRisk, pluginUiLookHandler, type SetPluginUiLook } from './plugin-ui-look-tool.js';
