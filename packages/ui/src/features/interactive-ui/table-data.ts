@@ -1,3 +1,5 @@
+import { formatTableNumber, tableCellTitle } from '@jini-ai/core/text';
+
 export interface DataTableColumn {
   readonly key: string;
   readonly label: string;
@@ -49,5 +51,57 @@ export function sortTableRows({ rows, sort, numericKeys }: {
       ? Number(left) - Number(right)
       : String(left).localeCompare(String(right));
     return compared * multiplier;
+  });
+}
+
+/** What one cell shows: its text, and the full value as a `title` when long text may be cut off. */
+export interface TableCellDisplay {
+  readonly text: string;
+  readonly title?: string | undefined;
+}
+
+/**
+ * Display text for one typed cell. A finite number gets thousands separators and keeps its
+ * fraction digits; numeric strings stay as the author wrote them (an ID such as "20123" must not
+ * become "20,123"); objects and arrays show as JSON; null and undefined are empty. Only text cells
+ * carry a `title`, since numbers are never truncated.
+ */
+export function tableCellDisplay(
+  { value, numeric, locale }: { readonly value: unknown; readonly numeric: boolean; readonly locale?: string | undefined },
+  _options: Record<string, never> = {},
+): TableCellDisplay {
+  const text = cellValueText({ value, locale });
+  return numeric ? { text } : { text, title: tableCellTitle(text) };
+}
+
+function cellValueText({ value, locale }: { readonly value: unknown; readonly locale?: string | undefined }): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return formatTableNumber({ value, locale });
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+/** The label a totals row shows in its first column when the totals record leaves that cell empty. */
+export const TOTALS_ROW_LABEL = 'Total';
+
+/**
+ * The cells of an optional totals row, keyed like the body rows. The first column falls back to
+ * "Total" when the record has no value for it, so the row is always labelled.
+ */
+export function tableTotalsCells(
+  { columns, totals, numericKeys, locale }: {
+    readonly columns: readonly { readonly key: string }[];
+    readonly totals: Readonly<Record<string, unknown>>;
+    readonly numericKeys: ReadonlySet<string>;
+    readonly locale?: string | undefined;
+  },
+  _options: Record<string, never> = {},
+): (TableCellDisplay & { readonly key: string; readonly numeric: boolean })[] {
+  return columns.map(({ key }, index) => {
+    const numeric = numericKeys.has(key);
+    const value = totals[key];
+    const unlabelled = index === 0 && cellValueText({ value }) === '';
+    const display = unlabelled ? { text: TOTALS_ROW_LABEL } : tableCellDisplay({ value, numeric, locale });
+    return { key, numeric, ...display };
   });
 }

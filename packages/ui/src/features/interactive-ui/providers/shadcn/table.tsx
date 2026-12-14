@@ -3,7 +3,7 @@
  * scratch Vite+Tailwind v4 project — see packages/ui/src/features/interactive-ui/README.md). Only the `cn` import path changed
  * (`@/lib/utils` -> `./lib/utils.js`, this monorepo's relative-import convention); every
  * retained class name, `data-slot` attribute, and prop shape below is unmodified CLI output.
- * Unused private footer and caption primitives are omitted.
+ * The footer is the CLI's own `TableFooter` (used by the totals row); the unused caption primitive is omitted.
  */
 import * as React from 'react';
 
@@ -23,6 +23,16 @@ function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
 
 function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
   return <tbody data-slot="table-body" className={cn({ inputs: ['[&_tr:last-child]:border-0', className] })} {...props} />;
+}
+
+function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
+  return (
+    <tfoot
+      data-slot="table-footer"
+      className={cn({ inputs: ['bg-muted/50 border-t font-medium [&>tr]:last:border-b-0', className] })}
+      {...props}
+    />
+  );
 }
 
 function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
@@ -61,4 +71,4 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
   );
 }
 
-export { Table, TableHeader, TableBody, TableHead, TableRow, TableCell };
+export { Table, TableHeader, TableBody, TableFooter, TableHead, TableRow, TableCell };

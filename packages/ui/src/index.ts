@@ -205,3 +205,7 @@ export {
   DEFAULT_VISUAL_STABILITY_STORAGE_KEY,
   isVisualStabilityMode,
 } from './utils/visual-stability.js';
+
+// The one dashboard-table stylesheet (also in interactive-ui.css), for hosts and packages that
+// inject it into their own style scope, e.g. @jini-ai/chat's pane stylesheet.
+export { DATA_TABLE_STYLES, ensureDataTableStyles } from './features/interactive-ui/table-styles.js';

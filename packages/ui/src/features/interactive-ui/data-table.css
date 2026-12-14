@@ -110,8 +110,8 @@
 }
 
 /* Totals: bold, ruled off, and pinned to the bottom of a scrolling table. */
-.jini-ui-data-table tfoot th,
-.jini-ui-data-table tfoot td {
+.jini-ui-data-table-totals > th,
+.jini-ui-data-table-totals > td {
   position: sticky;
   bottom: 0;
   z-index: 1;

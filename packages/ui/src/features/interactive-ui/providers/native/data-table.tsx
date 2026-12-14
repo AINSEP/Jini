@@ -1,17 +1,22 @@
-import { type DataTableColumn, getNumericColumnKeys } from '../../table-data.js';
+import { type DataTableColumn, getNumericColumnKeys, tableCellDisplay, tableTotalsCells } from '../../table-data.js';
 import { clickableRowProps, type DataTableRowClick } from '../../table-row-activation.js';
+import { tableCellProps, useDataTableStylesRef } from '../../table-cell.js';
 
 export interface DataTableProps {
   readonly columns: readonly DataTableColumn[];
   readonly rows: readonly Record<string, unknown>[];
+  /** Optional totals row keyed like `rows`, drawn bold and pinned under the body. The first
+   * column reads "Total" when the record leaves it empty. */
+  readonly totals?: Readonly<Record<string, unknown>> | undefined;
   /** Host-wired, not part of the agent-facing wire schema — see data-table.manifest.ts. */
   readonly onRowClick?: DataTableRowClick;
 }
 
-export function DataTable({ columns, rows, onRowClick }: DataTableProps) {
+export function DataTable({ columns, rows, totals, onRowClick }: DataTableProps) {
   const numericKeys = getNumericColumnKeys({ columns, rows });
+  const stylesRef = useDataTableStylesRef();
   return (
-    <div className="jini-ui-data-table-frame" data-table-provider="native">
+    <div ref={stylesRef} className="jini-ui-data-table-frame" data-table-provider="native">
       <div className="jini-ui-data-table-scroll">
         <table className="jini-ui-data-table">
           <thead>
@@ -28,12 +33,22 @@ export function DataTable({ columns, rows, onRowClick }: DataTableProps) {
                 key={index}
                 {...clickableRowProps({ row, index }, { onRowClick })}
               >
-                {columns.map((column) => (
-                  <td key={column.key} data-numeric={numericKeys.has(column.key)}>{String(row[column.key] ?? '')}</td>
-                ))}
+                {columns.map((column) => {
+                  const numeric = numericKeys.has(column.key);
+                  return <td key={column.key} {...tableCellProps({ display: tableCellDisplay({ value: row[column.key], numeric }), numeric })} />;
+                })}
               </tr>
             ))}
           </tbody>
+          {totals && (
+            <tfoot>
+              <tr className="jini-ui-data-table-totals">
+                {tableTotalsCells({ columns, totals, numericKeys }).map(({ key, numeric, ...display }, index) => index === 0
+                  ? <th key={key} scope="row" {...tableCellProps({ display, numeric })} />
+                  : <td key={key} {...tableCellProps({ display, numeric })} />)}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </div>

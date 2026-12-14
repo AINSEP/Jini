@@ -19,5 +19,5 @@ export const shadcnDataTableManifest: InteractiveComponentManifest = {
   provider: 'shadcn',
   capabilities: [...nativeDataTableManifest.capabilities],
   propsSchema: shadcnDataTablePropsSchema,
-  description: 'Preferred styled table for tabular data, spreadsheets and lists of records: columns + rows, optional row click. Rounded border, sticky muted headers, row hover, numeric alignment and empty state. Client-side column sorting (sortable defaults to true); optional pageSize (1–100) enables paging. Load @jini-ai/ui/interactive-ui.css in the renderer host.',
+  description: 'Preferred styled table for tabular data, spreadsheets and lists of records: columns + rows, optional totals row, optional row click. Dashboard look: rounded frame, sticky muted header, hairline row dividers, hover, right-aligned grouped numbers, truncated long text and empty state. Client-side column sorting (sortable defaults to true); optional pageSize (1–100) enables paging. Styles load with the component; @jini-ai/ui/interactive-ui.css carries the same rules.',
 };
