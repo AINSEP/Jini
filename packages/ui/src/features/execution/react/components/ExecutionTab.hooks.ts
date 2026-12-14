@@ -58,6 +58,7 @@ export function useExecutionTabView({ config, onConfigChange, port, presets, can
   const approvedBaseUrl = isBaseUrlApproved({ endpoint: config.byok }) ? config.byok.baseUrl.trim() : null;
   const tab = useExecutionTab({
     port,
+    localCli: config.localCli,
     autoDetect: config.mode === 'local-cli',
     onModelsDiscovered: ({ request, models }) => {
       const model = models[0];

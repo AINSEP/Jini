@@ -241,21 +241,23 @@ export function usePaneComposerState({ options, state, controllers }: Pick<PaneE
 }
 
 function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 'options' | 'controllers'>, _optional = {}): PaneComposerState['setSelection'] {
-  const { composer, requestedSelection, selection, setInternalSelection } = controllers;
+  const { composer, requestedSelection, selection, setInternalSelection, readiness } = controllers;
   const selectionControlled = options.selection !== undefined;
   const setComposerAgent = composer.setAgent;
   useEffect(() => {
-    if (!selection.agentId) return;
+    // Provisional rows can omit the saved model. Only a settled catalog can replace it.
+    if (!selection.agentId || readiness.reason === 'model-resolving') return;
+    setComposerAgent(selection);
     if (
       requestedSelection.agentId === selection.agentId
       && requestedSelection.model === selection.model
       && requestedSelection.reasoning === selection.reasoning
     ) return;
     if (!selectionControlled) setInternalSelection(selection);
-    setComposerAgent(selection);
     options.onSelectionChange?.(selection);
   }, [
     setComposerAgent,
+    readiness.reason,
     options.onSelectionChange,
     selectionControlled,
     requestedSelection.agentId,

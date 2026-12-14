@@ -16,6 +16,9 @@ const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 
 const PENDING_DISCOVERY_WINDOW_MS = 15 * 60_000;
 const PENDING_DISCOVERY_RETRY_LIMIT = 10;
 
+type InventoryLoad = { rescan?: boolean; fresh?: boolean };
+type SettledInventory = { refreshAt: number };
+
 export interface UseChatPaneRuntimeInventoryOptions {
   access?: ChatPaneRuntimeAccess;
   initialAgents?: readonly ChatPaneAgent[];
@@ -64,7 +67,8 @@ export interface UseChatPaneRuntimeInventoryResult {
  * with agents still awaiting, `catalogStalled` is exposed until a later answer clears it.
  *
  * Health polling runs only while the tab is visible (hidden tabs made no-op status calls every
- * `pollIntervalMs` forever), and never overlaps a status call still in flight.
+ * `pollIntervalMs` forever), and never overlaps a status call still in flight. Once discovery
+ * settles, online ticks also pick up replaced or expired model lists without blocking the picker.
  *
  * @complexity Time: O(n) per inventory response; space: O(n) for the snapshot.
  */
@@ -82,12 +86,13 @@ export function useChatPaneRuntimeInventory({
   // off this flag, which is exactly the frame `ChatPane`'s "No usable CLI" banner flashed on.
   const [scanningAgents, setScanningAgents] = useState(() => access !== undefined);
   const [connectingAgents, setConnectingAgents] = useState(false);
-  const [daemonOnline, setDaemonOnline] = useState(false);
   const [runtimeInventoryError, setRuntimeInventoryError] = useState<Error | null>(null);
   const [catalogStalled, setCatalogStalled] = useState(false);
   const inventory = useLatestOperation({});
-  const health = useLatestOperation({});
   const retry = useInventoryRetry(retryDelaysMs);
+  // Only a settled list can be refreshed by health ticks. In-flight reads and pending
+  // discovery own their own schedule, including the stop at the end of the retry window.
+  const settled = useRef<SettledInventory | null>(null);
 
   useEffect(() => {
     if (access !== undefined) return;
@@ -100,23 +105,29 @@ export function useChatPaneRuntimeInventory({
     setRuntimeInventoryError(null);
   }, [access, initialAgents, inventory, retry]);
 
-  const loadAgents = useCallback(async (rescan: boolean, fresh = false): Promise<void> => {
+  const loadAgents = useCallback(async ({ rescan, fresh }: InventoryLoad): Promise<void> => {
     if (!access) return;
+    const previous = settled.current;
+    settled.current = null;
     retry.cancel();
     if (rescan) retry.restart();
-    setScanningAgents(true);
+    setScanningAgents(Boolean(rescan) || !retry.hasAnswer());
     setRuntimeInventoryError(null);
     await inventory.run({ body: async (token) => {
       const nextAgents = await (rescan ? access.rescanAgents() : fresh ? access.listAgents({ fresh: true }) : access.listAgents());
       token.ensureCurrent();
       const pending = nextAgents.some(agentAwaitsCatalog);
+      const refreshAt = access.getAgentsRefreshAt?.();
+      // Without a host deadline there is no cheap staleness signal; Rescan stays the manual path.
+      if (!pending && refreshAt !== undefined) settled.current = { refreshAt };
       retry.answered({ pending });
       // Pending retries go past any host cache: a cached snapshot is what is stuck.
-      const retrying = pending && retry.schedule(() => void loadAgents(false, true), {
-        pending: true, nextRefreshAt: access.getAgentsRefreshAt?.() ?? Date.now(),
+      const retrying = pending && retry.schedule(() => void loadAgents({ fresh: true }), {
+        pending: true, nextRefreshAt: refreshAt ?? Date.now(),
       });
-      retry.setStalled(pending && !retrying);
-      setCatalogStalled(pending && !retrying);
+      const stalled = pending && !retrying;
+      retry.setStalled(stalled);
+      setCatalogStalled(stalled);
       setAgents([...nextAgents]);
       setConnectingAgents(false);
       setScanningAgents(false);
@@ -126,14 +137,16 @@ export function useChatPaneRuntimeInventory({
       if (!retry.hasAnswer()) {
         setAgents([]);
         setConnectingAgents(true);
-        retry.schedule(() => void loadAgents(false));
+        retry.schedule(() => void loadAgents({}));
       } else if (fresh) {
         // A failed fresh re-read keeps the last-good inventory; keep trying until the window ends.
-        const retrying = retry.schedule(() => void loadAgents(false, true), {
+        const retrying = retry.schedule(() => void loadAgents({ fresh: true }), {
           pending: true, nextRefreshAt: access.getAgentsRefreshAt?.() ?? Date.now(),
         });
         retry.setStalled(!retrying);
         setCatalogStalled(!retrying);
+      } else {
+        settled.current = previous;
       }
       setRuntimeInventoryError(error);
       setScanningAgents(false);
@@ -144,52 +157,26 @@ export function useChatPaneRuntimeInventory({
   const reloadIfUnanswered = useCallback((): void => {
     if (retry.hasAnswer()) return;
     retry.restart();
-    void loadAgents(false);
+    void loadAgents({});
   }, [loadAgents, retry]);
 
   /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh. */
   const reloadIfUnansweredOrStalled = useCallback((): void => {
     if (retry.isStalled()) {
       // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
-      void loadAgents(false, true);
+      void loadAgents({ fresh: true });
       return;
     }
     reloadIfUnanswered();
   }, [loadAgents, reloadIfUnanswered, retry]);
 
-  /** The daemon came back: a prior answer predates the restart, so reload past any host cache. */
-  const reloadOnReconnect = useCallback((): void => {
-    if (!retry.hasAnswer()) {
-      reloadIfUnanswered();
-      return;
-    }
-    retry.restart();
-    void loadAgents(false, true);
-  }, [loadAgents, reloadIfUnanswered, retry]);
-
-  const refreshStatus = useCallback(async (): Promise<void> => {
-    // No `if (!access) return` guard here (unlike `loadAgents`, which is reachable through
-    // the publicly-exposed `rescanAgents` and so can be invoked with a stale closure by the
-    // host): `refreshStatus` is never returned from this hook, so its call sites (the effects
-    // below) all sit behind their own `if (!access) return` — `access` is guaranteed defined by
-    // the time any one runs.
-    const runtimeAccess = access as ChatPaneRuntimeAccess;
-    await health.run({ body: async (token) => {
-      const online = await runtimeAccess.daemonOnline();
-      token.ensureCurrent();
-      setDaemonOnline(online);
-      if (retry.observeOnline(online)) reloadOnReconnect();
-    }, onError: () => {
-      retry.observeOnline(false);
-      setDaemonOnline(false);
-    } });
-  }, [access, health, reloadOnReconnect, retry]);
+  const { daemonOnline, health, refreshStatus } = useInventoryHealth({ access, retry, settled, loadAgents });
 
   useInventoryLifecycle({ access, pollIntervalMs, retry, inventory, health, loadAgents, refreshStatus });
 
   useReloadOnFocus({ access, refreshStatus, reload: reloadIfUnansweredOrStalled });
 
-  const rescanAgents = useCallback(() => loadAgents(true), [loadAgents]);
+  const rescanAgents = useCallback(() => loadAgents({ rescan: true }), [loadAgents]);
 
   return {
     agents,
@@ -202,6 +189,42 @@ export function useChatPaneRuntimeInventory({
   };
 }
 
+/** Health and inventory have independent lifetimes. A slow inventory read must not block health checks. */
+function useInventoryHealth({ access, retry, settled, loadAgents }: {
+  access: ChatPaneRuntimeAccess | undefined;
+  retry: InventoryRetry;
+  settled: { readonly current: SettledInventory | null };
+  loadAgents: (input: InventoryLoad) => Promise<void>;
+}, _options = {}) {
+  const [daemonOnline, setDaemonOnline] = useState(false);
+  const health = useLatestOperation({});
+  const refreshStatus = useCallback(async (): Promise<void> => {
+    if (!access) return;
+    await health.run({ body: async (token) => {
+      const online = await access.daemonOnline();
+      token.ensureCurrent();
+      setDaemonOnline(online);
+      const previous = retry.observeOnline(online);
+      if (!online || previous === null) return;
+      if (!previous) {
+        // A prior answer predates the restart, so bypass the host cache.
+        retry.restart();
+        void loadAgents({ fresh: retry.hasAnswer() });
+        return;
+      }
+      const refreshAt = access.getAgentsRefreshAt?.();
+      if (!settled.current || refreshAt === undefined) return;
+      // A different unexpired deadline means another view replaced the shared snapshot.
+      const due = refreshAt <= Date.now();
+      if (due || refreshAt !== settled.current.refreshAt) void loadAgents({ fresh: due });
+    }, onError: () => {
+      retry.observeOnline(false);
+      setDaemonOnline(false);
+    } });
+  }, [access, health, loadAgents, retry, settled]);
+  return { daemonOnline, health, refreshStatus };
+}
+
 /**
  * Why it exists: keeps the mount/unmount lifecycle (first load, visible-only health polling, cleanup)
  * out of `useChatPaneRuntimeInventory` so that hook stays under the function-size ratchet.
@@ -212,13 +235,13 @@ function useInventoryLifecycle({ access, pollIntervalMs, retry, inventory, healt
   retry: InventoryRetry;
   inventory: LatestOperation;
   health: LatestOperation;
-  loadAgents: (rescan: boolean, fresh?: boolean) => Promise<void>;
+  loadAgents: (input: InventoryLoad) => Promise<void>;
   refreshStatus: () => Promise<void>;
 }): void {
   useEffect(() => {
     if (!access) return undefined;
     retry.reset();
-    void loadAgents(false);
+    void loadAgents({});
     // Health polls only while the tab is visible: a hidden tab stops its timer, and showing it
     // again checks once at once and restarts the interval. A tick is skipped while the previous
     // status call is still out, so a slow host never piles up requests.
@@ -306,8 +329,8 @@ interface InventoryRetry {
   restart(): void;
   /** Forgets everything — for a new `access`, whose answers the old ones say nothing about. */
   reset(): void;
-  /** Records a health result; `true` only for an offline-to-online transition. */
-  observeOnline(online: boolean): boolean;
+  /** Records a health result and returns the previous one, null on the first check. */
+  observeOnline(online: boolean): boolean | null;
 }
 
 /**
@@ -373,9 +396,9 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
         lastOnlineRef.current = null;
       },
       observeOnline: (online) => {
-        const reconnected = online && lastOnlineRef.current === false;
+        const previous = lastOnlineRef.current;
         lastOnlineRef.current = online;
-        return reconnected;
+        return previous;
       },
     };
   });

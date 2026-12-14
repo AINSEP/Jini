@@ -1,9 +1,10 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ByokConfig, ExecutionCardAgent, ExecutionPort } from '@jini-ai/core/contracts/execution';
 import { useExecutionTab } from '../../../react/hooks/useExecutionTab.js';
 
 afterEach(cleanup);
+afterEach(() => { vi.useRealTimers(); });
 
 /**
  * @file Ordering and fallback contract for `useExecutionTab`'s async edges: every edge (detection,
@@ -37,6 +38,20 @@ const agentA: ExecutionCardAgent = { id: 'agent-a', label: 'Agent A', installed:
 const agentB: ExecutionCardAgent = { id: 'agent-b', label: 'Agent B', installed: false };
 
 describe('useExecutionTab rescan', () => {
+  it('keeps the last successful scan visible while a background read is in flight', async () => {
+    vi.useFakeTimers();
+    const fake = createDeferredPort();
+    const { result } = renderHook(() => useExecutionTab({ port: fake.port }));
+    await act(async () => { fake.detect[0]!.resolve([{ ...agentA, discoveryPending: true }]); });
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(fake.detect).toHaveLength(2);
+    expect(result.current.scan).toEqual({ status: 'ok', count: 1 });
+    await act(async () => { fake.detect[1]!.resolve([agentA]); });
+    expect(result.current.agents).toEqual([agentA]);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(fake.detect).toHaveLength(2);
+  });
+
   it('runs the port rescan and replaces agents, dropping the superseded mount-time detection result', async () => {
     const fake = createDeferredPort();
     const { result } = renderHook(() => useExecutionTab({ port: fake.port }));
@@ -113,13 +128,16 @@ describe('useExecutionTab agent test', () => {
     expect(result.current.agentTest).toEqual({ status: 'idle' });
   });
 
-  it('falls back to a generic message for a failure without one, scoped to the agent tested', async () => {
+  it('scopes a failure without a message to the agent and model tested', async () => {
     const fake = createDeferredPort();
     const { result } = renderHook(() => useExecutionTab({ port: fake.port, autoDetect: false }));
     act(() => { result.current.testAgent('agent-a', 'model-x'); });
-    expect(result.current.agentTest).toEqual({ status: 'testing', agentId: 'agent-a' });
+    expect(result.current.agentTest).toEqual({ status: 'testing', agentId: 'agent-a', model: 'model-x' });
     await act(async () => { fake.agent[0]!.resolve({ ok: false }); });
-    expect(result.current.agentTest).toEqual({ status: 'error', agentId: 'agent-a', message: 'Agent check failed' });
+    expect(result.current.agentTest).toEqual({
+      status: 'error', agentId: 'agent-a', model: 'model-x',
+      message: 'The CLI test failed. Check the selected model and CLI sign-in, then try again.',
+    });
   });
 
   it('reports a rejection by its message and ignores a superseded rejection', async () => {

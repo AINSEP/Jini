@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AgentScanState, AgentTestState, ByokConfig, ConnectionTestState, ExecutionCardAgent, ExecutionPort, ModelDiscoveryState } from '@jini-ai/core/contracts/execution';
-import { sortDetectedAgents } from '../../rules.js';
+import type { AgentScanState, AgentTestState, ByokConfig, ConnectionTestState, ExecutionCardAgent, ExecutionPort, LocalCliConfig, ModelDiscoveryState } from '@jini-ai/core/contracts/execution';
+import { agentTestMatches, sortDetectedAgents } from '../../rules.js';
 import { useSettlementGeneration } from '../../../panel-kit/hooks/use-settlement-generation.hooks.js';
 
 type ModelDiscoveryListener = (result: { request: ByokConfig; models: readonly string[] }) => void;
 
 export interface UseExecutionTabOptions {
   port: ExecutionPort;
+  /** Controlled selection. Changing CLI or effective model retires its previous test. */
+  localCli?: LocalCliConfig;
   /** Skips the mount-time detection call — useful when the host already has
    *  agents in hand, or when the tab is rendered but not visible. */
   autoDetect?: boolean;
@@ -34,10 +36,7 @@ export interface UseExecutionTabResult {
    *  runs. A `'error'` state is a real, renderable failure — distinct from
    *  `'ok'` with an empty list — see `ModelDiscoveryState`'s doc. */
   modelDiscovery: ModelDiscoveryState;
-  /** Result of the most recent per-agent Test. Carries the `agentId` it
-   *  belongs to so a card only renders its OWN result — without that, testing
-   *  one agent and then selecting another would show the first agent's verdict
-   *  under the second one's card. */
+  /** Most recent Test for the probed CLI and model. */
   agentTest: AgentTestState;
   rescan: () => void;
   testConnection: (config: ByokConfig) => void;
@@ -87,7 +86,6 @@ function useAgentDetection({ port, autoDetect, alive, detectionTimer }: {
       clearTimeout(detectionTimer.current);
       const generation = detectionSettlement.next();
       const isCurrent = () => alive.current && detectionSettlement.isCurrent({ generation });
-      setScan({ status: 'scanning' });
       detect().then(
         (found) => {
           if (!isCurrent()) return;
@@ -111,12 +109,14 @@ function useAgentDetection({ port, autoDetect, alive, detectionTimer }: {
 
   useEffect(() => {
     if (!autoDetect) return;
+    setScan({ status: 'scanning' });
     runDetection(() => port.detectLocalAgents());
   }, [autoDetect, port, runDetection]);
 
   const rescan = useCallback(() => {
     const rescanFn = port.rescanLocalAgents;
     if (!rescanFn) return;
+    setScan({ status: 'scanning' });
     runDetection(() => rescanFn.call(port));
   }, [port, runDetection]);
 
@@ -159,9 +159,23 @@ function useConnectionTest({ port, alive, describeProbeErrorRef }: {
 }
 
 /** Per-agent health check. */
-function useAgentTestAction(port: ExecutionPort, alive: AliveRef) {
+function useAgentTestAction({ port, alive, localCli, agents }: {
+  port: ExecutionPort;
+  alive: AliveRef;
+  localCli: LocalCliConfig | undefined;
+  agents: readonly ExecutionCardAgent[];
+}) {
   const [agentTest, setAgentTest] = useState<AgentTestState>({ status: 'idle' });
   const agentTestSettlement = useSettlementGeneration();
+
+  useEffect(() => {
+    if (!localCli || agentTest.status === 'idle') return;
+    const agent = agents.find(candidate => candidate.id === localCli.agentId);
+    if (agent && agentTestMatches({ agentTest, config: localCli, agent })) return;
+    // Retire the request too, so switching back cannot revive a late response.
+    agentTestSettlement.next();
+    setAgentTest({ status: 'idle' });
+  }, [agents, localCli, agentTest, agentTestSettlement]);
 
   const testAgent = useCallback(
     (agentId: string, model?: string | undefined) => {
@@ -169,7 +183,8 @@ function useAgentTestAction(port: ExecutionPort, alive: AliveRef) {
       if (!run) return;
       const generation = agentTestSettlement.next();
       const isCurrent = () => alive.current && agentTestSettlement.isCurrent({ generation });
-      setAgentTest({ status: 'testing', agentId });
+      const target = { agentId, model };
+      setAgentTest({ status: 'testing', ...target });
       run.call(port, agentId, model).then(
         (result) => {
           if (!isCurrent()) return;
@@ -177,7 +192,7 @@ function useAgentTestAction(port: ExecutionPort, alive: AliveRef) {
             result.ok
               ? {
                   status: 'ok',
-                  agentId,
+                  ...target,
                   message: result.message,
                   // Passed through (not derived) so `agentExecutableRepairState`
                   // can only ever act on what the host's own probe actually
@@ -185,12 +200,16 @@ function useAgentTestAction(port: ExecutionPort, alive: AliveRef) {
                   usedExecutableSource: result.usedExecutableSource,
                   detectedExecutablePath: result.detectedExecutablePath,
                 }
-              : { status: 'error', agentId, message: result.message ?? 'Agent check failed' },
+              : {
+                  status: 'error',
+                  ...target,
+                  message: result.message || 'The CLI test failed. Check the selected model and CLI sign-in, then try again.',
+                },
           );
         },
         (error: unknown) => {
           if (!isCurrent()) return;
-          setAgentTest({ status: 'error', agentId, message: describeErrorMessage(error) });
+          setAgentTest({ status: 'error', ...target, message: describeErrorMessage(error) });
         },
       );
     },
@@ -259,6 +278,7 @@ function useModelDiscovery({ port, alive, describeProbeErrorRef, onModelsDiscove
  */
 export function useExecutionTab({
   port,
+  localCli,
   autoDetect = true,
   describeProbeError = describeErrorMessage,
   onModelsDiscovered,
@@ -284,7 +304,7 @@ export function useExecutionTab({
   const alive = useAliveRef(detectionTimerHolder);
   const detection = useAgentDetection({ port, autoDetect, alive, detectionTimer: detectionTimerHolder });
   const { connectionTest, testConnection } = useConnectionTest({ port, alive, describeProbeErrorRef });
-  const { agentTest, testAgent } = useAgentTestAction(port, alive);
+  const { agentTest, testAgent } = useAgentTestAction({ port, alive, localCli, agents: detection.agents });
   const { modelDiscovery, loadModels, resetModelDiscovery } = useModelDiscovery({ port, alive, describeProbeErrorRef, onModelsDiscovered });
 
   return {

@@ -62,6 +62,40 @@ describe('ExecutionTab BYOK live model prefill', () => {
 });
 
 describe('ExecutionTab capability wiring', () => {
+  it.each(['completed', 'late success', 'late rejection'] as const)('discards a CLI test on a model switch (%s)', async (timing) => {
+    let resolve!: (value: { ok: boolean; message: string }) => void;
+    let reject!: (error: Error) => void;
+    const testAgent = vi.fn(() => new Promise<{ ok: boolean; message: string }>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    }));
+    const port = { ...createFakeExecutionPort(), testAgent };
+    const tab = ({ model }: { model: string }) => (
+      <ExecutionTab config={config({ mode: 'local-cli', localCli: { agentId: 'agent-a', modelByAgentId: { 'agent-a': model } } })}
+        onConfigChange={vi.fn()} port={port} presets={PRESETS} />
+    );
+    const first = tab({ model: 'example-model-large' });
+    const { rerender } = render(first);
+    const button = await screen.findByTestId('jini-agent-test-agent-a');
+    await userEvent.click(button);
+    expect(testAgent).toHaveBeenCalledWith('agent-a', 'example-model-large');
+    expect(button).toBeDisabled();
+    const verdict = { ok: true, message: 'Large model is ready' };
+    if (timing === 'completed') {
+      await act(async () => resolve(verdict));
+      expect(screen.getByText(verdict.message)).toBeInTheDocument();
+    }
+    rerender(tab({ model: 'example-model-small' }));
+    expect(button).toBeEnabled();
+    expect(screen.queryByText(verdict.message)).not.toBeInTheDocument();
+    if (timing === 'late success') await act(async () => resolve(verdict));
+    if (timing === 'late rejection') await act(async () => reject(new Error('Large model unavailable')));
+    expect(screen.queryByText(/Large model/)).not.toBeInTheDocument();
+    rerender(first);
+    expect(screen.queryByText(/Large model/)).not.toBeInTheDocument();
+    expect(button).toBeEnabled();
+  });
+
   it('offers neither Rescan nor Test when the port cannot do them', async () => {
     render(
       <ExecutionTab

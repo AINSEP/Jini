@@ -50,6 +50,27 @@ describe('useChatPane', () => {
     expect(onSelectionChange).toHaveBeenCalledTimes(1);
   });
 
+  it('waits for a settled catalog before replacing a model missing from provisional rows', () => {
+    const transport = createFakeChatTransport();
+    const onSelectionChange = vi.fn();
+    const previous = { id: 'previous', label: 'Previous' };
+    const chosen = { id: 'chosen', label: 'Chosen' };
+    const selection = { agentId: 'codex', model: chosen.id };
+    const { result, rerender } = renderHook(({ discoveryPending, models }) => useChatPane({
+      transport, initialSelection: selection, onSelectionChange,
+      agents: [{ id: 'codex', name: 'Codex', discoveryPending, models }],
+    }), { initialProps: { discoveryPending: true, models: [previous] } });
+    expect(result.current.sendBlocker).toBe('model-resolving');
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    rerender({ discoveryPending: false, models: [previous, chosen] });
+    expect(result.current.selection).toEqual(selection);
+    expect(result.current.composer.agent).toEqual(selection);
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    rerender({ discoveryPending: false, models: [previous] });
+    expect(result.current.selection).toEqual({ agentId: 'codex', model: previous.id });
+    expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(result.current.selection);
+  });
+
   it('requires a concrete choice when discovery supplies only unresolved aliases', async () => {
     const transport = createFakeChatTransport();
     const claude: ChatPaneAgent = { id: 'claude', name: 'Claude Code', available: true,
