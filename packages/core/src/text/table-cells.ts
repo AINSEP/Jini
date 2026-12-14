@@ -4,7 +4,7 @@
  */
 
 /** Text that stands for "no value" and must not turn a numeric column into a text column. */
-const EMPTY_CELL_TEXT = new Set(['', '-', '–', '—', 'n/a', 'N/A', 'NA', '?']);
+const EMPTY_CELL_TEXT: ReadonlySet<string> = new Set(['', '-', '–', '—', 'n/a', 'N/A', 'NA', '?']);
 
 /**
  * A displayed number as people write one in a report: optional sign or accounting parentheses,

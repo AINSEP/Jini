@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DATA_TABLE_STYLES } from '@jini-ai/ui';
+import { DATA_TABLE_STYLES } from '@jini-ai/core/text';
 import { Markdown } from '../Markdown.js';
 import { CHAT_PANE_STYLES } from '../../features/chat-pane/styles.js';
 
@@ -30,9 +30,9 @@ describe('chat markdown tables use the shared dashboard table', () => {
   it('embeds the one shared stylesheet in the pane styles and maps the table tokens onto chat tokens', () => {
     expect(CHAT_PANE_STYLES).toContain(DATA_TABLE_STYLES);
     const pane = getComputedStyle(renderInPane(TABLE).container.firstElementChild!);
-    expect(pane.getPropertyValue('--jini-table-bg').trim()).toBe('var(--jini-chat-panel)');
-    expect(pane.getPropertyValue('--jini-table-muted').trim()).toBe('var(--jini-chat-muted)');
-    expect(pane.getPropertyValue('--jini-table-border').trim()).toBe('var(--jini-chat-border)');
+    expect(pane.getPropertyValue('--jini-ui-table-bg').trim()).toBe('var(--jini-chat-panel)');
+    expect(pane.getPropertyValue('--jini-ui-table-muted').trim()).toBe('var(--jini-chat-muted)');
+    expect(pane.getPropertyValue('--jini-ui-table-border').trim()).toBe('var(--jini-chat-border)');
   });
 
   it('frames the table and scrolls it inside its own box, never the message bubble', () => {
@@ -52,8 +52,8 @@ describe('chat markdown tables use the shared dashboard table', () => {
       const style = getComputedStyle(header);
       expect(style.position).toBe('sticky');
       expect(style.top).toBe('0px');
-      expect(style.getPropertyValue('background')).toBe('var(--jini-table-c-header)');
-      expect(style.color).toBe('var(--jini-table-c-muted)');
+      expect(style.getPropertyValue('background')).toBe('var(--jini-ui-table-c-header)');
+      expect(style.color).toBe('var(--jini-ui-table-c-muted)');
       expect(style.fontSize).toBe('0.75rem');
       expect(style.fontWeight).toBe('600');
     }
@@ -90,7 +90,7 @@ describe('chat markdown tables use the shared dashboard table', () => {
     const style = getComputedStyle(screen.getAllByRole('cell')[0]!);
     expect(style.paddingTop).toBe('10px');
     expect(style.paddingLeft).toBe('12px');
-    expect(style.getPropertyValue('border-bottom')).toBe('1px solid var(--jini-table-c-divider)');
+    expect(style.getPropertyValue('border-bottom')).toBe('1px solid var(--jini-ui-table-c-divider)');
   });
 
   it('offers "Expand table" when a long table overflows the capped scroll box vertically', () => {

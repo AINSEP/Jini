@@ -435,7 +435,7 @@ function renderTableElement({ aligns, headers, rows }: TableBlockProps): ReactNo
 // `ResizeObserver` + mount-time-check shape, not an import of it, since this
 // package cannot depend on a downstream host's app code. Both axes count: the
 // shared dashboard-table scroll box caps a long table's height
-// (--jini-table-max-height), so a 40-row table overflows vertically too.
+// (--jini-ui-table-max-height), so a 40-row table overflows vertically too.
 const TABLE_OVERFLOW_SLACK_PX = 1;
 
 function useTableOverflow(): { wrapRef: RefObject<HTMLDivElement | null>; isOverflowing: boolean } {

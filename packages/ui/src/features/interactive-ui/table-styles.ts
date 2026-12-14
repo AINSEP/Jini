@@ -1,4 +1,4 @@
-import { DATA_TABLE_STYLES } from './data-table-styles.generated.js';
+import { DATA_TABLE_STYLES } from '@jini-ai/core/text';
 
 export { DATA_TABLE_STYLES };
 

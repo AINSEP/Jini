@@ -1,4 +1,4 @@
-import { DATA_TABLE_STYLES } from '@jini-ai/ui';
+import { DATA_TABLE_STYLES } from '@jini-ai/core/text';
 
 export const CHAT_PANE_STYLES = `
 .jini-chat-pane {
@@ -1736,8 +1736,9 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-md-link-newtab:hover { color: var(--jini-chat-muted); background: var(--jini-chat-border); }
 .jini-chat-pane .jini-md-link-newtab:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 /*
- * GFM pipe tables ('Markdown.tsx''s 'TableBlock') use the ONE dashboard-table stylesheet from
- * @jini-ai/ui (its data-table.css, embedded below as DATA_TABLE_STYLES), the same rules A2UI data
+ * GFM pipe tables ('Markdown.tsx''s 'TableBlock') use the ONE dashboard-table stylesheet
+ * (@jini-ai/ui's data-table.css, shipped as text by @jini-ai/core/text and embedded below as
+ * DATA_TABLE_STYLES, since chat may import only core and protocol), the same rules A2UI data
  * tables and the charts table fallback draw with, so every table in the pane looks alike. The pane
  * maps the table tokens onto its own chat tokens. The table's scroll box ('.jini-md-table-wrap',
  * also '.jini-ui-data-table-scroll') scrolls internally in both axes instead of dragging
@@ -1745,12 +1746,12 @@ export const CHAT_PANE_STYLES = `
  * logic) once the table has genuinely overflowed that box.
  */
 .jini-chat-pane {
-  --jini-table-bg: var(--jini-chat-panel);
-  --jini-table-text: var(--jini-chat-text);
-  --jini-table-muted: var(--jini-chat-muted);
-  --jini-table-border: var(--jini-chat-border);
-  --jini-table-radius: var(--jini-chat-radius);
-  --jini-table-focus: var(--jini-chat-accent);
+  --jini-ui-table-bg: var(--jini-chat-panel);
+  --jini-ui-table-text: var(--jini-chat-text);
+  --jini-ui-table-muted: var(--jini-chat-muted);
+  --jini-ui-table-border: var(--jini-chat-border);
+  --jini-ui-table-radius: var(--jini-chat-radius);
+  --jini-ui-table-focus: var(--jini-chat-accent);
 }
 ${DATA_TABLE_STYLES}
 .jini-md-table-block { margin: 2px 0; }
@@ -1758,7 +1759,7 @@ ${DATA_TABLE_STYLES}
  * Per-cell floor, not one table-wide number: a flat table minimum sized for a 2-column table would
  * crush a 5-column one, and one sized for 5 columns would force pointless overflow on a 2-column
  * table. Cells no longer wrap (the shared rules keep them on one line and truncate long text at
- * --jini-table-cell-max-width), so overflow now follows real content width, which is what makes
+ * --jini-ui-table-cell-max-width), so overflow now follows real content width, which is what makes
  * 'scrollWidth > clientWidth' (and the "Expand table" button) come true in a narrow dock. This floor
  * only keeps a column of short values ("1", "-") from collapsing to a sliver next to its header;
  * it was 130px while cells wrapped, when it alone had to force that overflow.

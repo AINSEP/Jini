@@ -18,13 +18,13 @@ export function expectDashboardTable(
   // Rounded, bordered container; the frame clips, an inner element scrolls in both axes.
   expect(frameStyle.overflow).toBe('hidden');
   expect(frameStyle.maxWidth).toBe('100%');
-  expect(frameStyle.borderRadius).toBe('var(--jini-table-radius, var(--jini-radius-md, 10px))');
+  expect(frameStyle.borderRadius).toBe('var(--jini-ui-table-radius, var(--jini-radius-md, 10px))');
   const scroller = frame.querySelector('.jini-ui-data-table-scroll, [data-slot="table-container"]');
   expect(scroller).not.toBeNull();
   const scrollStyle = getComputedStyle(scroller!);
   expect(scrollStyle.overflow).toBe('auto');
   expect(scrollStyle.maxWidth).toBe('100%');
-  expect(scrollStyle.maxHeight).toBe('var(--jini-table-max-height, 32rem)');
+  expect(scrollStyle.maxHeight).toBe('var(--jini-ui-table-max-height, 32rem)');
   expect(scroller!.querySelector('table')).toHaveClass('jini-ui-data-table');
 
   // Header: sticky inside the scroller, muted 12px/600 on the tinted surface token.
@@ -34,8 +34,8 @@ export function expectDashboardTable(
     const style = getComputedStyle(header);
     expect(style.position).toBe('sticky');
     expect(style.top).toBe('0px');
-    expect(style.getPropertyValue('background')).toBe('var(--jini-table-c-header)');
-    expect(style.color).toBe('var(--jini-table-c-muted)');
+    expect(style.getPropertyValue('background')).toBe('var(--jini-ui-table-c-header)');
+    expect(style.color).toBe('var(--jini-ui-table-c-muted)');
     expect(style.fontSize).toBe('0.75rem');
     expect(style.fontWeight).toBe('600');
   }
@@ -46,7 +46,7 @@ export function expectDashboardTable(
   const bodyStyle = getComputedStyle(bodyCell!);
   expect(bodyStyle.paddingTop).toBe('10px');
   expect(bodyStyle.paddingLeft).toBe('12px');
-  expect(bodyStyle.getPropertyValue('border-bottom')).toBe('1px solid var(--jini-table-c-divider)');
+  expect(bodyStyle.getPropertyValue('border-bottom')).toBe('1px solid var(--jini-ui-table-c-divider)');
 
   if (numericCell) {
     expect(numericCell).toHaveAttribute('data-numeric', 'true');

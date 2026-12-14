@@ -4,40 +4,40 @@
  * tables. Source of truth for `data-table-styles.generated.ts` (scripts/generate-data-table-styles.mjs),
  * which renderers inject and @jini-ai/chat's pane stylesheet embeds; never edit the generated copy.
  *
- * Theming: colours come only from tokens. A scope may set the public --jini-table-* tokens
+ * Theming: colours come only from tokens. A scope may set the public --jini-ui-table-* tokens
  * (bg, text, muted, border, radius); otherwise the --jini-* theme tokens apply, so light and dark
  * follow the host theme. Native never depends on shadcn utility classes; these rules are unlayered,
  * so they win over the Tailwind utilities the shadcn primitives carry.
  */
 .jini-ui-data-table-frame {
-  --jini-table-c-bg: var(--jini-table-bg, var(--jini-bg));
-  --jini-table-c-text: var(--jini-table-text, var(--jini-text));
-  --jini-table-c-muted: var(--jini-table-muted, var(--jini-muted));
-  --jini-table-c-border: var(--jini-table-border, var(--jini-border));
-  --jini-table-c-header: color-mix(in srgb, var(--jini-table-c-text) 3.5%, var(--jini-table-c-bg));
-  --jini-table-c-divider: color-mix(in srgb, var(--jini-table-c-border) 62%, var(--jini-table-c-bg));
-  --jini-table-c-hover: color-mix(in srgb, var(--jini-table-c-text) 3%, var(--jini-table-c-bg));
+  --jini-ui-table-c-bg: var(--jini-ui-table-bg, var(--jini-bg));
+  --jini-ui-table-c-text: var(--jini-ui-table-text, var(--jini-text));
+  --jini-ui-table-c-muted: var(--jini-ui-table-muted, var(--jini-muted));
+  --jini-ui-table-c-border: var(--jini-ui-table-border, var(--jini-border));
+  --jini-ui-table-c-header: color-mix(in srgb, var(--jini-ui-table-c-text) 3.5%, var(--jini-ui-table-c-bg));
+  --jini-ui-table-c-divider: color-mix(in srgb, var(--jini-ui-table-c-border) 62%, var(--jini-ui-table-c-bg));
+  --jini-ui-table-c-hover: color-mix(in srgb, var(--jini-ui-table-c-text) 3%, var(--jini-ui-table-c-bg));
   display: block;
   box-sizing: border-box;
   min-width: 0;
   max-width: 100%;
   margin: 0;
   overflow: hidden;
-  border: 1px solid var(--jini-table-c-border);
-  border-radius: var(--jini-table-radius, var(--jini-radius-md, 10px));
-  background: var(--jini-table-c-bg);
-  color: var(--jini-table-c-text);
+  border: 1px solid var(--jini-ui-table-c-border);
+  border-radius: var(--jini-ui-table-radius, var(--jini-radius-md, 10px));
+  background: var(--jini-ui-table-c-bg);
+  color: var(--jini-ui-table-c-text);
 }
 
 .jini-ui-data-table-scroll,
 .jini-ui-data-table-frame > [data-slot="table-container"] {
   width: 100%;
   max-width: 100%;
-  max-height: var(--jini-table-max-height, 32rem);
+  max-height: var(--jini-ui-table-max-height, 32rem);
   overflow: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--jini-table-c-muted) 45%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--jini-ui-table-c-muted) 45%, transparent) transparent;
 }
 
 .jini-ui-data-table {
@@ -47,7 +47,7 @@
   border-collapse: separate;
   border-spacing: 0;
   background: transparent;
-  font-family: var(--jini-table-font, var(--jini-font-body));
+  font-family: var(--jini-ui-table-font, var(--jini-font-body));
   font-size: 0.8125rem;
   line-height: 1.25rem;
   color: inherit;
@@ -56,8 +56,8 @@
 .jini-ui-data-table caption {
   caption-side: top;
   padding: 12px 12px 10px;
-  border-bottom: 1px solid var(--jini-table-c-divider);
-  color: var(--jini-table-c-text);
+  border-bottom: 1px solid var(--jini-ui-table-c-divider);
+  color: var(--jini-ui-table-c-text);
   font-size: 0.8125rem;
   font-weight: 600;
   text-align: left;
@@ -69,7 +69,7 @@
   min-width: 0;
   padding: 10px 12px;
   border: 0;
-  border-bottom: 1px solid var(--jini-table-c-divider);
+  border-bottom: 1px solid var(--jini-ui-table-c-divider);
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
@@ -80,11 +80,11 @@
   top: 0;
   z-index: 2;
   padding-block: 9px;
-  border-bottom-color: var(--jini-table-c-border);
-  background: var(--jini-table-c-header);
+  border-bottom-color: var(--jini-ui-table-c-border);
+  background: var(--jini-ui-table-c-header);
   /* Covers the sub-pixel seam between fractional-width sticky cells, where scrolled rows show through. */
-  box-shadow: 1px 0 0 var(--jini-table-c-header);
-  color: var(--jini-table-c-muted);
+  box-shadow: 1px 0 0 var(--jini-ui-table-c-header);
+  color: var(--jini-ui-table-c-muted);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -94,7 +94,7 @@
 .jini-ui-data-table tbody tr { background: transparent; }
 .jini-ui-data-table tbody tr:last-child > td { border-bottom: 0; }
 .jini-ui-data-table tbody tr:hover > td,
-.jini-ui-data-table tbody tr:focus-visible > td { background: var(--jini-table-c-hover); }
+.jini-ui-data-table tbody tr:focus-visible > td { background: var(--jini-ui-table-c-hover); }
 .jini-ui-data-table tbody tr[role="button"] { cursor: pointer; }
 
 .jini-ui-data-table [data-numeric="true"] {
@@ -105,7 +105,7 @@
 /* Long text truncates; the cell's `title` carries the full value. */
 .jini-ui-data-table-cell-text {
   display: block;
-  max-width: var(--jini-table-cell-max-width, 16rem);
+  max-width: var(--jini-ui-table-cell-max-width, 16rem);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -117,11 +117,11 @@
   position: sticky;
   bottom: 0;
   z-index: 1;
-  border-top: 1px solid var(--jini-table-c-border);
+  border-top: 1px solid var(--jini-ui-table-c-border);
   border-bottom: 0;
-  background: var(--jini-table-c-header);
-  box-shadow: 1px 0 0 var(--jini-table-c-header);
-  color: var(--jini-table-c-text);
+  background: var(--jini-ui-table-c-header);
+  box-shadow: 1px 0 0 var(--jini-ui-table-c-header);
+  color: var(--jini-ui-table-c-text);
   font-weight: 600;
 }
 
@@ -145,14 +145,14 @@
 .jini-ui-data-table-sort > [aria-hidden="true"] { opacity: 0.55; }
 .jini-ui-data-table [data-numeric="true"] .jini-ui-data-table-sort { justify-content: flex-end; }
 .jini-ui-data-table th[aria-sort="ascending"],
-.jini-ui-data-table th[aria-sort="descending"] { color: var(--jini-table-c-text); }
+.jini-ui-data-table th[aria-sort="descending"] { color: var(--jini-ui-table-c-text); }
 .jini-ui-data-table th[aria-sort="ascending"] .jini-ui-data-table-sort > [aria-hidden="true"],
 .jini-ui-data-table th[aria-sort="descending"] .jini-ui-data-table-sort > [aria-hidden="true"] { opacity: 1; }
-.jini-ui-data-table-sort:hover { color: var(--jini-table-c-text); }
+.jini-ui-data-table-sort:hover { color: var(--jini-ui-table-c-text); }
 
 .jini-ui-data-table td.jini-ui-data-table-empty {
   height: 8rem;
-  color: var(--jini-table-c-muted);
+  color: var(--jini-ui-table-c-muted);
   text-align: center;
 }
 
@@ -163,11 +163,11 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 8px 12px;
-  border-top: 1px solid var(--jini-table-c-border);
-  background: var(--jini-table-c-header);
+  border-top: 1px solid var(--jini-ui-table-c-border);
+  background: var(--jini-ui-table-c-header);
   /* Covers the sub-pixel seam between fractional-width sticky cells, where scrolled rows show through. */
-  box-shadow: 1px 0 0 var(--jini-table-c-header);
-  color: var(--jini-table-c-muted);
+  box-shadow: 1px 0 0 var(--jini-ui-table-c-header);
+  color: var(--jini-ui-table-c-muted);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
@@ -176,18 +176,18 @@
 .jini-ui-data-table-pagination button {
   min-height: 1.75rem;
   padding: 0.25rem 0.625rem;
-  border: 1px solid var(--jini-table-c-border);
+  border: 1px solid var(--jini-ui-table-c-border);
   border-radius: var(--jini-radius-sm, 6px);
-  background: var(--jini-table-c-bg);
-  color: var(--jini-table-c-text);
+  background: var(--jini-ui-table-c-bg);
+  color: var(--jini-ui-table-c-text);
   font: inherit;
   cursor: pointer;
 }
-.jini-ui-data-table-pagination button:hover:not(:disabled) { background: var(--jini-table-c-hover); }
+.jini-ui-data-table-pagination button:hover:not(:disabled) { background: var(--jini-ui-table-c-hover); }
 .jini-ui-data-table-pagination button:disabled { opacity: 0.5; cursor: default; }
 .jini-ui-data-table-sort:focus-visible,
 .jini-ui-data-table-pagination button:focus-visible,
 .jini-ui-data-table tr[role="button"]:focus-visible {
-  outline: 2px solid var(--jini-table-focus, var(--jini-primary));
+  outline: 2px solid var(--jini-ui-table-focus, var(--jini-primary));
   outline-offset: -2px;
 }

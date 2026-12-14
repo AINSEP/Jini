@@ -20,9 +20,9 @@ describe('the one dashboard-table stylesheet', () => {
   it('takes every colour from tokens, with light and dark following the theme', () => {
     const withoutComments = DATA_TABLE_STYLES.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(withoutComments).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(/);
-    expect(withoutComments).toContain('--jini-table-c-bg: var(--jini-table-bg, var(--jini-bg));');
-    expect(withoutComments).toContain('--jini-table-c-header: color-mix(in srgb, var(--jini-table-c-text) 3.5%, var(--jini-table-c-bg));');
-    expect(withoutComments).toContain('--jini-table-c-border: var(--jini-table-border, var(--jini-border));');
+    expect(withoutComments).toContain('--jini-ui-table-c-bg: var(--jini-ui-table-bg, var(--jini-bg));');
+    expect(withoutComments).toContain('--jini-ui-table-c-header: color-mix(in srgb, var(--jini-ui-table-c-text) 3.5%, var(--jini-ui-table-c-bg));');
+    expect(withoutComments).toContain('--jini-ui-table-c-border: var(--jini-ui-table-border, var(--jini-border));');
   });
 
   it('injects once into the document head, first, so host stylesheets still win', () => {
