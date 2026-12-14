@@ -15,10 +15,13 @@
     "entries": {
       "./notifications/core": "universal",
       "./notifications/testing": "universal",
-      "./notifications": "react-native"
+      "./notifications": "react-native",
+      "./sync/core": "universal",
+      "./sync/testing": "universal"
     },
     "neutralEntries": [
-      "src/notifications/core"
+      "src/notifications/core",
+      "src/sync/core"
     ],
     "optionalPeerEntries": {
       "react": [
@@ -36,11 +39,16 @@
       "entries": {
         "./notifications/core": "notifications",
         "./notifications/testing": "notifications",
-        "./notifications": "notifications"
+        "./notifications": "notifications",
+        "./sync/core": "sync",
+        "./sync/testing": "sync"
       },
       "domains": {
         "notifications": [
           "src/notifications"
+        ],
+        "sync": [
+          "src/sync"
         ]
       },
       "forbidden": {
@@ -77,6 +85,30 @@
           "expo-document-picker",
           "expo-sqlite",
           "expo-maps"
+        ],
+        "./sync/core": [
+          "react",
+          "react-dom",
+          "react-native",
+          "node:",
+          "expo",
+          "expo-audio",
+          "expo-image-picker",
+          "expo-document-picker",
+          "expo-sqlite",
+          "expo-maps"
+        ],
+        "./sync/testing": [
+          "react",
+          "react-dom",
+          "react-native",
+          "node:",
+          "expo",
+          "expo-audio",
+          "expo-image-picker",
+          "expo-document-picker",
+          "expo-sqlite",
+          "expo-maps"
         ]
       }
     }
@@ -97,6 +129,16 @@
     "./notifications": {
       "types": "./dist/notifications/index.d.ts",
       "react-native": "./dist/notifications/index.js"
+    },
+    "./sync/core": {
+      "types": "./dist/sync/core/index.d.ts",
+      "import": "./dist/sync/core/index.js",
+      "default": "./dist/sync/core/index.js"
+    },
+    "./sync/testing": {
+      "types": "./dist/sync/testing/index.d.ts",
+      "import": "./dist/sync/testing/index.js",
+      "default": "./dist/sync/testing/index.js"
     }
   },
   "files": [

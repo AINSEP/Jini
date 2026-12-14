@@ -11,6 +11,8 @@ There is **no root export**. Every public path is module-scoped:
 | `@jini-ai/rn-app-modules/notifications/core` | universal | Contracts, trusted producer, member-scoped client, store port, page limits, inbox helpers |
 | `@jini-ai/rn-app-modules/notifications/testing` | universal | Deterministic in-memory store, synthetic templates/clock/ids/digest, preview fixture |
 | `@jini-ai/rn-app-modules/notifications` | React Native | Thin inbox/preferences view; needs host `react` and `react-native` |
+| `@jini-ai/rn-app-modules/sync/core` | universal | Scoped offline-first replication contract and client: grant epochs, an outbox with canonical fingerprints, mutation-id dedupe with immutable receipts, revision conflicts and a resumable change feed with tombstones |
+| `@jini-ai/rn-app-modules/sync/testing` | universal | Deterministic in-memory local and server hosts, barriers and fault injection for Sync contract tests |
 
 The native entry is resolved only through the `react-native` export condition. Node and web
 resolution refuse it; `react` and `react-native` are optional host peers, never dependencies.
