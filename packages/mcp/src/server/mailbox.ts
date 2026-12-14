@@ -71,9 +71,12 @@ function openStore({ directory }: { directory: string }) {
         hops INTEGER NOT NULL, sent INTEGER NOT NULL, retry TEXT, parent TEXT,
         ack INTEGER DEFAULT 0, saved INTEGER DEFAULT 0, UNIQUE(sender, retry));
       CREATE INDEX IF NOT EXISTS inbox ON mail(recipient, sent);
-      CREATE INDEX IF NOT EXISTS expiry ON mail(sent);`);
-    // Stores created by earlier versions already have both tables, so add the newer columns in place.
-    addColumn({ db, table: 'peers', column: 'state', definition: "TEXT NOT NULL DEFAULT 'awake'" });
+      CREATE INDEX IF NOT EXISTS expiry ON mail(sent);
+      CREATE TABLE IF NOT EXISTS peer_state(name TEXT PRIMARY KEY, lease TEXT NOT NULL, state TEXT NOT NULL);`);
+    // `peers` keeps its original three columns: older mailbox servers insert into it positionally and
+    // must keep working against an upgraded store. Peer state lives in `peer_state`, keyed by name and lease,
+    // so a row left behind by an expired lease never applies to whoever takes the name next.
+    // Older servers name their mail insert columns, so `mail` can grow a column in place.
     addColumn({ db, table: 'mail', column: 'automatic', definition: 'INTEGER NOT NULL DEFAULT 0' });
     db.exec('COMMIT');
     return db;
@@ -102,8 +105,23 @@ function inTransaction<T>({ db, now, readOnly = false, work }: { db: Store; now:
   }
 }
 
-function checkPeerCapacity({ db, state }: { db: Store; state: MailboxAddressState }) {
-  const count = Number(db.prepare('SELECT count(*) AS n FROM peers WHERE state=?').get(state)?.n);
+/** Live leases with their state. A lease without a matching `peer_state` row is awake. */
+const PEERS_WITH_STATE = `SELECT p.name AS name, coalesce(s.state, 'awake') AS state FROM peers p
+  LEFT JOIN peer_state s ON s.name = p.name AND s.lease = p.lease`;
+
+function writePeerState({ db, name, lease, state }: { db: Store; name: string; lease: string; state: MailboxAddressState }) {
+  if (state === 'awake') db.prepare('DELETE FROM peer_state WHERE name=?').run(name);
+  else db.prepare('INSERT OR REPLACE INTO peer_state(name,lease,state) VALUES(?,?,?)').run(name, lease, state);
+}
+
+/** Removes expired leases and any state row whose lease is gone, including leases removed by older servers. */
+function deleteExpiredPeers({ db, time }: { db: Store; time: number }) {
+  db.prepare('DELETE FROM peers WHERE expires <= ?').run(time);
+  db.exec('DELETE FROM peer_state WHERE NOT EXISTS (SELECT 1 FROM peers p WHERE p.name = peer_state.name AND p.lease = peer_state.lease)');
+}
+
+function checkPeerCapacity({ db, state, time }: { db: Store; state: MailboxAddressState; time: number }) {
+  const count = Number(db.prepare(`SELECT count(*) AS n FROM (${PEERS_WITH_STATE} WHERE p.expires>?) WHERE state=?`).get(time, state)?.n);
   if (state === 'awake' && count >= MAX_AWAKE) {
     refuse({ message: 'The local peer list is full (128 awake peers). Close unused sessions and retry.' });
   }
@@ -116,15 +134,16 @@ function registerPeer({ db, requested, unique, lease, time, state = 'awake' }: {
   db: Store; requested: string; unique: boolean; lease: string; time: number; state?: MailboxAddressState;
 }) {
   let name = requested;
-  db.prepare('DELETE FROM peers WHERE expires <= ?').run(time);
+  deleteExpiredPeers({ db, time });
   const taken = db.prepare('SELECT 1 FROM peers WHERE name=?');
   if (unique) {
     for (let n = 2; taken.get(name); n++) name = requested.slice(0, 92) + '-' + n;
   } else if (taken.get(name)) {
     refuse({ message: 'That peer name is in use. Set JINI_PEER_NAME to another name or wait 45 seconds after closing the old session.' });
   }
-  checkPeerCapacity({ db, state });
-  db.prepare('INSERT INTO peers(name,lease,expires,state) VALUES(?,?,?,?)').run(name, lease, time + TTL, state);
+  checkPeerCapacity({ db, state, time });
+  db.prepare('INSERT INTO peers(name,lease,expires) VALUES(?,?,?)').run(name, lease, time + TTL);
+  writePeerState({ db, name, lease, state });
   return name;
 }
 
@@ -275,7 +294,7 @@ export function openMailbox({ name: requested, directory = join(homedir(), '.jin
 
   function listPeers() {
     return transaction({ readOnly: true, work: time => {
-      const rows = db.prepare('SELECT name, state FROM peers WHERE expires>? ORDER BY name').all(time);
+      const rows = db.prepare(`${PEERS_WITH_STATE} WHERE p.expires>? ORDER BY p.name`).all(time);
       return { self: name, peers: rows.map(row => String(row.name)),
         asleep: rows.filter(row => row.state === 'asleep').map(row => String(row.name)) };
     } });
@@ -361,8 +380,9 @@ export function createMailboxInbox({ directory = join(homedir(), '.jini-mailbox'
       for (const [address, state] of held) {
         if (db.prepare('SELECT 1 FROM peers WHERE name=? AND lease=?').get(address, lease)) continue;
         db.prepare('DELETE FROM peers WHERE name=? AND expires<=?').run(address, time);
-        const { changes } = db.prepare('INSERT OR IGNORE INTO peers(name,lease,expires,state) VALUES(?,?,?,?)').run(address, lease, time + TTL, state);
-        if (!changes) missing.push(address);
+        const { changes } = db.prepare('INSERT OR IGNORE INTO peers(name,lease,expires) VALUES(?,?,?)').run(address, lease, time + TTL);
+        if (changes) writePeerState({ db, name: address, lease, state });
+        else missing.push(address);
       }
       return missing;
     } });
@@ -384,15 +404,19 @@ export function createMailboxInbox({ directory = join(homedir(), '.jini-mailbox'
         registerPeer({ db, requested: address, unique: false, lease, time, state });
         return;
       }
-      if (held.get(address) !== state) checkPeerCapacity({ db, state });
-      db.prepare('UPDATE peers SET state=?, expires=? WHERE name=? AND lease=?').run(state, time + TTL, address, lease);
+      if (held.get(address) !== state) checkPeerCapacity({ db, state, time });
+      db.prepare('UPDATE peers SET expires=? WHERE name=? AND lease=?').run(time + TTL, address, lease);
+      writePeerState({ db, name: address, lease, state });
     } });
     held.set(address, state);
   }
 
   function release({ address }: { address: string }) {
     if (!held.has(address)) return;
-    transaction({ work: () => { db.prepare('DELETE FROM peers WHERE name=? AND lease=?').run(address, lease); } });
+    transaction({ work: () => {
+      db.prepare('DELETE FROM peers WHERE name=? AND lease=?').run(address, lease);
+      db.prepare('DELETE FROM peer_state WHERE name=? AND lease=?').run(address, lease);
+    } });
     held.delete(address);
   }
 
@@ -440,7 +464,10 @@ export function createMailboxInbox({ directory = join(homedir(), '.jini-mailbox'
     closed = true;
     clearInterval(timer);
     held.clear();
-    try { db.prepare('DELETE FROM peers WHERE lease=?').run(lease); }
+    try {
+      db.prepare('DELETE FROM peers WHERE lease=?').run(lease);
+      db.prepare('DELETE FROM peer_state WHERE lease=?').run(lease);
+    }
     catch { process.stderr.write('[mailbox] Peer removal failed. Wait 45 seconds for the inbox leases to expire before reconnecting.\n'); }
     finally { db.close(); }
   }

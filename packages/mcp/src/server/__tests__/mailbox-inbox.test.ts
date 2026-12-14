@@ -53,7 +53,8 @@ describe('daemon peer inbox', () => {
     inbox.hold({ address: 'chat', state: 'asleep' });
     const db = f.raw();
     const columns = (table: string) => db.prepare(`PRAGMA table_info(${table})`).all().map(row => [row.name, row.dflt_value]);
-    expect(columns('peers')).toContainEqual(['state', "'awake'"]);
+    expect(columns('peers').map(([name]) => name)).toEqual(['name', 'lease', 'expires']);
+    expect(columns('peer_state').map(([name]) => name)).toEqual(['name', 'lease', 'state']);
     expect(columns('mail')).toContainEqual(['automatic', '0']);
     expect(cli.call({ tool: 'list_peers', input: {} })).toEqual({ self: 'cli', peers: ['chat', 'cli', 'legacy'], asleep: ['chat'] });
     expect(cli.call({ tool: 'check_inbox', input: {} })).toEqual({ messages: [
@@ -61,24 +62,56 @@ describe('daemon peer inbox', () => {
     ] });
   });
 
+  it('keeps peers writable by older servers that insert positionally, and ignores state left by a lapsed lease', () => {
+    const f = fixture();
+    const inbox = f.inbox();
+    const cli = f.open('cli');
+    inbox.hold({ address: 'chat', state: 'asleep' });
+    const db = f.raw();
+    // The exact statement earlier mailbox versions run when they register.
+    db.prepare('INSERT INTO peers VALUES(?,?,?)').run('old-server', 'old-lease', f.now() + 45_000);
+    expect(cli.call({ tool: 'list_peers', input: {} })).toEqual({ self: 'cli', peers: ['chat', 'cli', 'old-server'], asleep: ['chat'] });
+    expect(cli.send({ to: 'old-server', text: 'still reachable' }).hops).toBe(1);
+
+    // An older server only cleans `peers`, so the sleeping chat's state row outlives its lease.
+    db.prepare("DELETE FROM peers WHERE name='chat'").run();
+    db.prepare('INSERT INTO peers VALUES(?,?,?)').run('chat', 'old-lease-2', f.now() + 45_000);
+    expect(cli.call({ tool: 'list_peers', input: {} })).toEqual({ self: 'cli', peers: ['chat', 'cli', 'old-server'], asleep: [] });
+    expect(() => inbox.send({ from: 'chat', to: 'cli', text: 'not mine any more' })).toThrow(/does not hold the peer address chat/);
+    f.advance(46_000);
+    f.open('next');
+    expect(db.prepare('SELECT count(*) AS n FROM peer_state').get()?.n).toBe(0);
+  });
+
   it('counts only awake leases toward the 128-peer cap and caps sleeping chats separately', () => {
     const f = fixture();
     const inbox = f.inbox();
-    for (let i = 0; i < 130; i++) inbox.hold({ address: `sleep-${i}`, state: 'asleep' });
-    for (let i = 0; i < 128; i++) inbox.hold({ address: `wake-${i}`, state: 'awake' });
+    // Another host's 200 sleeping chats and 126 awake sessions, written directly to keep the test fast.
+    const seed = f.raw();
+    const lease = seed.prepare("INSERT INTO peers VALUES(?, 'elsewhere', 1e12)");
+    const asleep = seed.prepare("INSERT INTO peer_state VALUES(?, 'elsewhere', 'asleep')");
+    seed.exec('BEGIN');
+    for (let i = 0; i < 200; i++) { lease.run(`other-sleep-${i}`); asleep.run(`other-sleep-${i}`); }
+    for (let i = 0; i < 126; i++) lease.run(`other-wake-${i}`);
+    seed.exec('COMMIT');
+    for (let i = 0; i < 3; i++) inbox.hold({ address: `sleep-${i}`, state: 'asleep' });
+    inbox.hold({ address: 'wake-0', state: 'awake' });
+    inbox.hold({ address: 'wake-1', state: 'awake' });
     expect(() => inbox.hold({ address: 'wake-128', state: 'awake' })).toThrow('The local peer list is full (128 awake peers). Close unused sessions and retry.');
     expect(() => f.open('cli')).toThrow(/peer list is full/);
     expect(() => inbox.hold({ address: 'sleep-0', state: 'awake' })).toThrow(/peer list is full/);
-    inbox.hold({ address: 'sleep-130', state: 'asleep' });
+    inbox.hold({ address: 'sleep-3', state: 'asleep' });
     inbox.release({ address: 'wake-0' });
     inbox.hold({ address: 'sleep-0', state: 'awake' });
 
     const other = fixture();
-    const db = other.raw();
-    db.exec(`CREATE TABLE peers(name TEXT PRIMARY KEY, lease TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'awake')`);
-    const insert = db.prepare("INSERT INTO peers VALUES(?, 'elsewhere', 1e12, 'asleep')");
-    for (let i = 0; i < 1024; i++) insert.run(`held-${i}`);
     const crowded = other.inbox();
+    const db = other.raw();
+    const leaseElsewhere = db.prepare("INSERT INTO peers VALUES(?, 'elsewhere', 1e12)");
+    const sleepElsewhere = db.prepare("INSERT INTO peer_state VALUES(?, 'elsewhere', 'asleep')");
+    db.exec('BEGIN');
+    for (let i = 0; i < 1024; i++) { leaseElsewhere.run(`held-${i}`); sleepElsewhere.run(`held-${i}`); }
+    db.exec('COMMIT');
     expect(() => crowded.hold({ address: 'one-more', state: 'asleep' }))
       .toThrow('The local list of sleeping chats is full (1024). Close or delete unused chats and retry.');
     crowded.hold({ address: 'one-more', state: 'awake' });
