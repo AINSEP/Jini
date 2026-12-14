@@ -118,7 +118,10 @@ export function createRunToolCatalog(
   for (const tool of tools.filter(tool => tool.metadata?.callerScope !== 'host-only')) {
     const original = catalog.describe({ id: tool.id });
     // Scoped omissions are policy decisions. Never synthesize a hidden local or remote tool.
-    if (authoritative && !original) continue;
+    if (authoritative && original?.id !== tool.id) continue;
+    // A descriptor and its scoped catalog row must both allow this tool. Never project
+    // the host's explanation or let fallback search reconstruct an unavailable entry.
+    if (tool.unavailableReason !== undefined || original?.unavailableReason !== undefined) continue;
     entries.set(tool.id, captureEntry({ tool, original, authoritative }));
   }
   const visibleToolIds = new Set(entries.keys());
@@ -126,7 +129,8 @@ export function createRunToolCatalog(
     if (registeredIds.has(id)) return null;
     const entry = catalog.describe({ id }, { visibleToolIds });
     // Guidance may name several tools. Only expose it when all targets belong to this run.
-    if (!entry?.targetToolIds?.length || !entry.targetToolIds.every(target => entries.has(target))) return null;
+    if (entry?.id !== id || entry.unavailableReason !== undefined) return null;
+    if (!entry.targetToolIds?.length || !entry.targetToolIds.every(target => entries.has(target))) return null;
     return entry;
   };
   return {

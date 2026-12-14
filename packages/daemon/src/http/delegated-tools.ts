@@ -51,6 +51,7 @@ import {
 } from '@jini-ai/core/contracts/server';
 import { authorizeRunBearer, type RunScopedCallerResolver } from '../run-credentials.js';
 import * as readOnlyTools from '../core/read-only-tools.js';
+import { SCOPED_TOOL_MISS } from './tool-catalog.js';
 import { resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
 import { withValidationGuidance } from './validation-guidance.js';
 import type { ToolFamilyPort } from '../core/tool-family.js';
@@ -142,6 +143,8 @@ export interface DelegatedToolsHttpDeps {
    * waived. Unconstrained calls behave identically with or without it.
    */
   readonly toolRegistry?: Pick<ToolRegistry, 'list'>;
+  /** A run-scoped registry must not return suggestions on a miss. */
+  readonly scopedRegistry?: boolean;
   /**
    * Host opt-in: names the groups of tools the host's ids belong to (an id that is a prefix of many tools, not
    * a tool). When the request names an id the registry does not hold and this port knows it as a group, the
@@ -197,7 +200,7 @@ function checkReadOnlyConstraint(
 
 /**
  * The one answer to a tool id the route's registry does not hold, on both gateways: `404 UNKNOWN_TOOL`
- * with the closest names, never a denial. Reads descriptors only. A route mounted without a
+ * with the closest names for unscoped registries only. A route mounted without a
  * `toolRegistry` has nothing to decide with: the unconstrained gateway leaves the decision to the
  * executor (as before), and the read-only gateway refuses as unverifiable in the check after this one.
  */
@@ -207,7 +210,12 @@ function checkToolTarget(
 ): ReturnType<typeof createApiError> | null {
   if (deps.toolRegistry === undefined) return null;
   const hostRegistry = deps.toolRegistry;
-  const registry = { list: () => hostRegistry.list({}).filter(tool => tool.metadata?.callerScope !== 'host-only') };
+  const registry = { list: () => hostRegistry.list({}).filter(tool => tool.metadata?.callerScope !== 'host-only' && tool.unavailableReason === undefined) };
+  // Do not consult a global family resolver for a scoped id, even to build recovery advice.
+  if (deps.scopedRegistry) {
+    return registry.list().some(tool => tool.id === input.toolId)
+      ? null : createApiError({ code: 'UNKNOWN_TOOL', message: SCOPED_TOOL_MISS });
+  }
   const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry }, deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies });
   if (target.kind === 'tool') return null;
   const details = unknownToolDetails({ target });
@@ -561,7 +569,7 @@ export function delegatedToolRoutes(
     handle: (args, options) => {
       const tools = toolsForRun({ runId: args.input.runId });
       // The reporter wrapper inherits the other host ports; a spread would silently discard them.
-      return spec.handle({ ...args, deps: Object.assign(Object.create(args.deps) as DelegatedToolsHttpDeps, { toolRegistry: tools.registry, toolExecutor: tools.executor }) }, options);
+      return spec.handle({ ...args, deps: Object.assign(Object.create(args.deps) as DelegatedToolsHttpDeps, { toolRegistry: tools.registry, toolExecutor: tools.executor, scopedRegistry: true }) }, options);
     },
   };
   return [gatedJsonRoute({ spec: scopedSpec, deps: withHostReporter({ deps, host }), host })];
