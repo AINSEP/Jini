@@ -103,13 +103,15 @@ export async function executePageInteraction(
   if (typeof driver[method] !== 'function') throw new ToolInputError({ message: `This page does not offer ${capabilityId}` });
 
   switch (method) {
-    case 'scroll':
-      await driver.scroll!({
+    case 'scroll': {
+      const moved = await driver.scroll!({
         direction: input.direction as PageScrollInput['direction'],
         amount: (input.amount as PageScrollInput['amount'] | undefined) ?? 'page',
         ...optionalHandle({ input }),
       }, options);
-      return { scrolled: true };
+      options.signal?.throwIfAborted();
+      return { scrolled: typeof moved === 'boolean' ? moved : null };
+    }
     case 'pressKey':
       return pressPageKey({ driver, input }, options);
     case 'goBack':

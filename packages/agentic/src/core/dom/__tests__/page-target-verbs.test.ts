@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CapturePageScreenshot } from '@jini-ai/core/contracts/site/agentic-dom';
+import { PAGE_CAPABILITIES } from '../../page-capabilities.js';
 import { createDomPageDriver, type DomPageDriverOptions } from '../dom-page-driver.js';
 import { createDriverPagePort } from '../page-port.js';
 
@@ -282,6 +283,22 @@ describe('page.read_text', () => {
   it.each(['password', 'payment', 'otp'])('does not read the protected %s field directly', async handle => {
     await expect(page().execute({ capabilityId: 'page.read_text', input: { handle } }))
       .resolves.toMatchObject({ text: '' });
+  });
+
+  it('pages a multiline textarea value as normalized display text and warns it is not an editing source', async () => {
+    node<HTMLTextAreaElement>('notes').value = '  Alpha\n    Beta\n  Gamma  ';
+    const { execute } = page();
+    const read = (cursor?: number) => execute({
+      capabilityId: 'page.read_text', input: { handle: 'notes', maxChars: 10, ...(cursor === undefined ? {} : { cursor }) },
+    });
+    await expect(read()).resolves.toEqual({ text: 'Alpha Beta', nextCursor: 10, untrustedFields: ['text'] });
+    await expect(read(10)).resolves.toEqual({ text: ' Gamma', untrustedFields: ['text'] });
+    const readText = PAGE_CAPABILITIES.find(({ id }) => id === 'page.read_text');
+    expect(readText?.description).toMatch(/whitespace/i);
+    expect(readText?.description).toMatch(/line breaks/i);
+    expect(readText?.description).toMatch(/editor source/i);
+    expect(readText?.description).toMatch(/page\.fill/);
+    expect(readText?.description).toMatch(/untrusted/i);
   });
 });
 
