@@ -13,7 +13,42 @@ type Peer = { uuid: string; sender: string; text: string };
 type Frame = Record<string, unknown>;
 
 /** Only these fixed, actionable messages may be surfaced to the owner. */
-export class WarmLaunchError extends Error {}
+export class WarmLaunchError extends Error {
+  constructor(message: string, readonly code: WarmLaunchErrorCode = 'WARM_CHAT_LAUNCH_FAILED') {
+    super(`${message} (${code})`);
+    this.name = 'WarmLaunchError';
+  }
+}
+export type WarmLaunchErrorCode = 'WARM_CHAT_LAUNCH_FAILED' | 'WARM_CHAT_CONFIG_MISSING' | 'WARM_CHAT_PEER_ACTIVE'
+  | 'WARM_CHAT_CONTROL_REFUSED' | 'WARM_CHAT_TOOL_SERVER_FAILED';
+
+/** One control request's outcome: Claude's refusal text, if any, and its per-server errors. */
+type ControlReply = { ok: boolean; error?: string; errors: Record<string, string> };
+
+/**
+ * Claude Code's `mcp_set_servers` spreads `args` for every stdio server, so an entry written as
+ * `{ command }` with no `args` fails there ("Spread syntax requires ...iterable not be null or
+ * undefined") even though the same entry loads from an MCP config file. Give every stdio entry an
+ * explicit type and an `args` array. `env` is merged as an object, where a missing value is safe.
+ * @complexity O(servers). @overallScore 100
+ */
+export function normalizeMcpServers(servers: Frame): Frame {
+  return Object.fromEntries(Object.entries(servers).map(([name, entry]) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [name, entry];
+    const server = entry as Frame;
+    const stdio = server.type === 'stdio' || (server.type === undefined && typeof server.command === 'string');
+    return [name, stdio ? { ...server, type: 'stdio', args: Array.isArray(server.args) ? server.args : [] } : server];
+  }));
+}
+
+function refused(what: string, reply: ControlReply): WarmLaunchError {
+  return new WarmLaunchError(`Claude Code refused ${what} for this chat: ${reply.error ?? 'no reason given'}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'WARM_CHAT_CONTROL_REFUSED');
+}
+
+function serverErrors(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(Object.entries(value).map(([name, error]) => [name, typeof error === 'string' ? error : JSON.stringify(error)]));
+}
 type Sink = {
   stdout(line: string): void;
   stderr(chunk: Buffer): void;
@@ -99,7 +134,7 @@ async function warmLaunch({ scope, staged, chat }: { scope: ExecutorScope; stage
   if (!warm) return;
   const servers: Frame = path ? JSON.parse(await defaultReadMcpJsonFile({ path })).mcpServers : {};
   const { [JINI_MCP_SERVER_KEY]: bridge, ...personal } = servers;
-  if (http && !bridge) throw new WarmLaunchError('The private tool configuration is missing. Reopen the chat and try again.');
+  if (http && !bridge) throw new WarmLaunchError('The private tool configuration is missing. Reopen the chat and try again.', 'WARM_CHAT_CONFIG_MISSING');
   const config = JSON.stringify([invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
     input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
@@ -207,7 +242,7 @@ class Session implements Slot {
   private owner = false;
   private denied = true;
   private failed = false;
-  private pending: { id: string; settle(ok: boolean): void } | undefined;
+  private pending: { id: string; settle(reply: ControlReply): void } | undefined;
   private peerTurn: Peer | undefined;
   private peerDone: Promise<void> | undefined;
   private resolvePeer: (() => void) | undefined;
@@ -289,10 +324,10 @@ class Session implements Slot {
   }
 
   private control(request: Frame) {
-    return new Promise<boolean>(resolve => {
+    return new Promise<ControlReply>(resolve => {
       const id = randomUUID();
-      const cancel = this.ports.scheduler.schedule({ delayMs: 15_000, callback: () => this.pending?.settle(false) });
-      this.pending = { id, settle: ok => { this.pending = undefined; cancel(); resolve(ok); } };
+      const cancel = this.ports.scheduler.schedule({ delayMs: 15_000, callback: () => this.pending?.settle({ ok: false, error: 'no answer within 15 s', errors: {} }) });
+      this.pending = { id, settle: reply => { this.pending = undefined; cancel(); resolve(reply); } };
       this.send({ type: 'control_request', request_id: id, request });
     });
   }
@@ -301,7 +336,8 @@ class Session implements Slot {
     const response = frame.response as Frame | undefined;
     if (!this.pending || !response || response.request_id !== this.pending.id) return;
     const body = response.response as Frame | undefined;
-    this.pending.settle(response.subtype === 'success' && !Object.keys(body?.errors ?? {}).length);
+    const error = typeof response.error === 'string' ? response.error : undefined;
+    this.pending.settle({ ok: response.subtype === 'success', ...(error ? { error } : {}), errors: serverErrors(body?.errors) });
   }
 
   // PreToolUse runs before native, personal and delegated tools, including bypass mode.
@@ -441,7 +477,7 @@ class Session implements Slot {
   private async dispose(exited: boolean) {
     const { scope } = this.ports;
     this.cancelTimer?.();
-    this.pending?.settle(false);
+    this.pending?.settle({ ok: false, error: 'the chat closed', errors: {} });
     const current = this.takeSink();
     if (this.child) await this.detachChild(exited);
     this.releaseIo?.();
@@ -467,16 +503,35 @@ class Session implements Slot {
     return reuse && !this.closing && !!input.resumeSessionId;
   }
 
-  private async acceptPolicy({ servers }: Launch) {
+  /**
+   * Install the owner-turn hook once, then this turn's MCP servers. Only the engine's own server is
+   * required: another server that fails to load is reported to the owner and left out.
+   * @returns true when accepted, or the refusal to report (the caller may retry with a fresh child).
+   */
+  private async acceptPolicy({ servers }: Launch, runId: string): Promise<true | WarmLaunchError> {
     if (!this.initialized && !this.closing) {
-      this.initialized = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'] }] } });
+      const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'] }] } });
+      this.initialized = reply.ok;
+      if (!reply.ok) return refused('the permission hook', reply);
     }
-    if (!this.initialized || this.closing) return false;
-    return !Object.keys(servers).length || this.control({ subtype: 'mcp_set_servers', servers });
+    if (!this.initialized || this.closing) return refused('the permission hook', { ok: false, error: 'the chat closed', errors: {} });
+    if (!Object.keys(servers).length) return true;
+    const reply = await this.control({ subtype: 'mcp_set_servers', servers: normalizeMcpServers(servers) });
+    if (!reply.ok) return refused('the tool servers', reply);
+    const { [JINI_MCP_SERVER_KEY]: required, ...optional } = reply.errors;
+    if (required !== undefined) {
+      return new WarmLaunchError(`Claude Code could not load the "${JINI_MCP_SERVER_KEY}" tool server this chat needs: ${required}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'WARM_CHAT_TOOL_SERVER_FAILED');
+    }
+    for (const [name, error] of Object.entries(optional)) {
+      const detail = `The "${name}" tool server did not load, so its tools are not available in this chat: ${error}. Check that server's settings.`;
+      this.ports.scope.logger.warn({ message: detail });
+      await this.ports.scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'mcp_server_unavailable', detail } } });
+    }
+    return true;
   }
 
   private openTurn({ input, staged, reuse }: Pick<Binding, 'input' | 'staged'> & { reuse: boolean }): BoundTurn {
-    if (this.closing || this.peerTurn) throw new WarmLaunchError('Claude is handling a peer reply. Send your message again when it finishes.');
+    if (this.closing || this.peerTurn) throw new WarmLaunchError('Claude is handling a peer reply. Send your message again when it finishes.', 'WARM_CHAT_PEER_ACTIVE');
     this.sessionId ??= input.resumeSessionId ?? input.newSessionId ?? undefined;
     const http = staged.prepared.resources.preparedHttpMcp;
     // Stop accepting calls synchronously at the result boundary. The normal staged
@@ -502,12 +557,14 @@ class Session implements Slot {
       if (this.settling) await this.settling;
       if (this.peerDone) await this.peerDone;
       this.cancelTimer?.();
-      if (!await this.acceptPolicy(launch)) {
+      const policy = await this.acceptPolicy(launch, input.runId);
+      if (policy !== true) {
+        // A rejected server replacement is safe to retry only before sending any prompt.
         if (this.canRetryWithFreshChild(reuse, input)) {
           await this.stop();
           return;
         }
-        throw new WarmLaunchError('Claude did not accept the tool policy. Update Claude Code and send your message again.');
+        throw policy;
       }
       if (this.peerDone) await this.peerDone;
       this.cancelTimer?.();
