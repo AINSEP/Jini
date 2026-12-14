@@ -159,7 +159,7 @@ describe('daemon peer inbox', () => {
 
     f.advance(60_000);
     const thief = f.open('b');
-    expect(thief.call({ tool: 'list_peers', input: {} }).peers).toEqual(['b']);
+    expect(thief.call({ tool: 'list_peers', input: {} })).toMatchObject({ peers: ['b'] });
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     onTestFinished(() => { stderr.mockRestore(); });
     vi.advanceTimersByTime(15_000);
