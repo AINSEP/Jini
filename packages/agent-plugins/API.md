@@ -37,6 +37,7 @@ reader, transport-entry metadata remains ignored.
 | Public entry | Runtime | Exports and host input |
 | --- | --- | --- |
 | `@jini-ai/agent-plugins/site/tool-catalog` | universal | `createAgentPluginGuidanceCatalog({ permission, description }, optional)` owns the guidance input schema; `agentPluginGuidanceRisk` declares its read-only effect. `createAgentPluginsInstallCatalog({ permission, sourceSchema, installDescription, updateDescription, bundledIdDescription, customizeTool }, optional)` owns the exclusive ZIP/folder/bundled install schema and pinned-digest update schema. |
+| `@jini-ai/agent-plugins/lifecycle/host-tools` | node | `pluginUiLookToolCatalog({ permission })` owns the `plugin_ui_set_look` input schema (`pluginId`, `look`); `pluginUiLookRisk` declares its durable-state effect; `pluginUiLookHandler({ setLook })` validates input and calls the host's `SetPluginUiLook` with the principal id and abort signal. |
 | `@jini-ai/agent-plugins/connect/host-deps` | universal | `AgentPluginConnectHostDeps<Connection>` describes a host's layout, optional activation/installed reads, MCP context and opaque declared API-connection record. Bind the implementation with the existing `createAgentPluginConnectDeps` factory. |
 
 The catalog entry also exports `AGENT_PLUGINS_INSTALL_TOOL_ID` and
