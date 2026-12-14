@@ -1,6 +1,6 @@
 import { Bar, BarChart as RechartsBarChart, CartesianGrid, Text, Tooltip, XAxis, YAxis, type XAxisTickContentProps } from 'recharts';
 import { CHART_AXIS_PROPS, CHART_AXIS_TICK, CHART_CURSOR, CHART_GRID_STROKE } from './chart-tokens.js';
-import { createChartConfig, createTickFormatter, resolveSeries, wholeNumberTicks, type CartesianChartProps } from './chart-config.js';
+import { createChartConfig, createTickFormatter, resolveSeries, niceYAxis, type CartesianChartProps } from './chart-config.js';
 import { AXIS_TITLE_SIZE, xAxisTitle, yAxisTitle } from './axes.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
 
@@ -46,6 +46,7 @@ function CategoryTick({ x, y, width, index, visibleTicksCount, payload, classNam
 export function BarChart({ data, categoryKey, valueKey, series, color, label, title = `${valueKey} by ${categoryKey}`, description = `Bar chart with ${data.length} categories. Use arrow keys to explore values.`, xAxisLabel, yAxisLabel, format }: CartesianChartProps) {
   const plotted = resolveSeries({ series, valueKey, label, color });
   const config = createChartConfig({ series: plotted });
+  const nice = niceYAxis({ data, valueKeys: plotted.map((entry) => entry.key) });
   return (
     <ChartContainer config={config} title={title} description={description} format={format}>
       <RechartsBarChart data={data as Record<string, unknown>[]} accessibilityLayer title={title} desc={description} margin={{ top: 16, right: 12, bottom: 8, left: 0 }} barCategoryGap="24%">
@@ -55,7 +56,7 @@ export function BarChart({ data, categoryKey, valueKey, series, color, label, ti
             drew a 24-month series' labels on top of each other (2026-10-12). Three-line labels
             need the 58px axis. */}
         <XAxis dataKey={categoryKey} interval={0} height={58 + (xAxisLabel ? AXIS_TITLE_SIZE : 0)} {...CHART_AXIS_PROPS} tick={CategoryTick} {...xAxisTitle({ label: xAxisLabel })} />
-        <YAxis {...CHART_AXIS_PROPS} tickFormatter={createTickFormatter({ format })} width={48 + (yAxisLabel ? AXIS_TITLE_SIZE : 0)} {...(plotted.length === 1 ? wholeNumberTicks({ data, valueKey }) : {})} {...yAxisTitle({ label: yAxisLabel })} />
+        <YAxis {...CHART_AXIS_PROPS} tickFormatter={createTickFormatter({ format })} width={48 + (yAxisLabel ? AXIS_TITLE_SIZE : 0)} {...nice} {...yAxisTitle({ label: yAxisLabel })} />
         <Tooltip cursor={CHART_CURSOR} content={<ChartTooltipContent />} isAnimationActive={false} />
         {/* Animation depends on a `requestAnimationFrame`-driven transition (`react-smooth`); an
             agent-driven surface can redraw a chart on every message, where a re-animate-from-zero

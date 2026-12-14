@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import { CHART_ACTIVE_DOT, CHART_AXIS_PROPS, CHART_GRID_STROKE } from './chart-tokens.js';
-import { createChartConfig, createTickFormatter, resolveSeries, wholeNumberTicks, type CartesianChartProps } from './chart-config.js';
+import { createChartConfig, createTickFormatter, resolveSeries, niceYAxis, type CartesianChartProps } from './chart-config.js';
 import { AXIS_TITLE_SIZE, xAxisTitle, yAxisTitle } from './axes.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
 
@@ -10,6 +10,7 @@ export function LineChart({ data, categoryKey, valueKey, series, color, label, t
   const gradientPrefix = `jini-chart-area-${useId().replace(/:/g, '')}`;
   const plotted = resolveSeries({ series, valueKey, label, color });
   const config = createChartConfig({ series: plotted });
+  const nice = niceYAxis({ data, valueKeys: plotted.map((entry) => entry.key) });
   // A lone series keeps its soft area fill; several overlapping fills would muddy each other.
   const filled = plotted.length === 1;
   return (
@@ -26,7 +27,7 @@ export function LineChart({ data, categoryKey, valueKey, series, color, label, t
         <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID_STROKE} strokeOpacity={0.6} vertical={false} />
         {/* Same reasoning as bar-chart.tsx: thin only overlapping labels, keep the first and last. */}
         <XAxis dataKey={categoryKey} interval="preserveStartEnd" minTickGap={8} height={30 + (xAxisLabel ? AXIS_TITLE_SIZE : 0)} {...CHART_AXIS_PROPS} {...xAxisTitle({ label: xAxisLabel })} />
-        <YAxis {...CHART_AXIS_PROPS} tickFormatter={createTickFormatter({ format })} width={48 + (yAxisLabel ? AXIS_TITLE_SIZE : 0)} {...(filled ? wholeNumberTicks({ data, valueKey }) : {})} {...yAxisTitle({ label: yAxisLabel })} />
+        <YAxis {...CHART_AXIS_PROPS} tickFormatter={createTickFormatter({ format })} width={48 + (yAxisLabel ? AXIS_TITLE_SIZE : 0)} {...nice} {...yAxisTitle({ label: yAxisLabel })} />
         {/* Recharts deduplicates by dataKey before rendering custom content. Preserve the two
             graphical items here so the decorative area cannot displace the line's tooltip. */}
         <Tooltip cursor={{ stroke: CHART_GRID_STROKE, strokeDasharray: '3 3' }} content={<ChartTooltipContent />} payloadUniqBy={(entry) => entry.graphicalItemId} isAnimationActive={false} />

@@ -108,6 +108,7 @@ export function resolveSeries(
  * largest count is 1 draws a 0–1 axis, not Recharts' default 0–4 with quarter-height bars (and never
  * 0, 0.8, 1.5…). The span runs from zero because the numeric domain includes 0. Fractional or
  * non-numeric data keeps Recharts' defaults. Owner bugs 2026-11-01 (host commits 6ca90820a, 194095b1a).
+ * @deprecated The charts use `niceYAxis`, which also keeps whole counts whole; kept for its callers' tests.
  * @param input Rows and the plotted value key.
  * @returns Props spread onto a bar or line `YAxis`.
  * @complexity O(n) time, O(n) space for n rows; no I/O.
@@ -120,4 +121,48 @@ export function wholeNumberTicks(
   const values = data.map((row) => Number(row[valueKey]));
   const span = Math.max(0, ...values) - Math.min(0, ...values);
   return { allowDecimals: false, tickCount: Math.min(5, Math.max(2, span + 1)) };
+}
+
+/** Most intervals a value axis may have: at most six tick labels, which stay readable at dock width. */
+const MAX_TICK_INTERVALS = 5;
+
+/** Floating-point steps like 0.1 * 3 print as 0.30000000000000004; 12 significant digits are exact for chart data. */
+const tidy = (value: number): number => Number(value.toPrecision(12));
+
+/**
+ * Value-axis ticks on round steps: the smallest 1, 2 or 5 x 10^n step that covers the data (zero
+ * included) in at most five intervals. Recharts' own ticks divide the span evenly, which gave odd steps
+ * such as 350 ("1.1K"). Whole-number data never gets a step below 1, so a maximum of 1 draws 0, 1 (not
+ * 0, 0.25, 0.5…) — the owner bug of 2026-11-01 (host commits 6ca90820a, 194095b1a).
+ * @param input Rows and every plotted value key.
+ * @returns `ticks` plus the `domain` they span, to spread onto a `YAxis`; undefined when any value is
+ * not a finite number, which leaves Recharts' defaults in charge.
+ * @complexity O(rows x keys) time and O(ticks) space; no I/O.
+ */
+export function niceYAxis(
+  { data, valueKeys }: { readonly data: readonly Record<string, unknown>[]; readonly valueKeys: readonly string[] },
+  _options: Record<string, never> = {},
+): { readonly ticks: number[]; readonly domain: [number, number] } | undefined {
+  const values = data.flatMap((row) => valueKeys.map((key) => row[key]));
+  if (values.length === 0 || !values.every((value): value is number => typeof value === 'number' && Number.isFinite(value))) return undefined;
+  const wholeCounts = values.every((value) => Number.isInteger(value));
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  const span = high - low || 1;
+  const step = niceStep({ span, wholeCounts });
+  const first = Math.floor(low / step + 1e-9);
+  const last = Math.ceil(high / step - 1e-9) || 1;
+  const ticks = Array.from({ length: last - first + 1 }, (_unused, index) => tidy((first + index) * step));
+  return { ticks, domain: [ticks[0]!, ticks.at(-1)!] };
+}
+
+/** Smallest 1/2/5 x 10^n step whose intervals over `span` fit `MAX_TICK_INTERVALS`. */
+function niceStep({ span, wholeCounts }: { readonly span: number; readonly wholeCounts: boolean }): number {
+  const start = Math.floor(Math.log10(span / MAX_TICK_INTERVALS)) - 1;
+  for (let exponent = wholeCounts ? Math.max(0, start) : start; ; exponent += 1) {
+    for (const mantissa of [1, 2, 5]) {
+      const step = mantissa * 10 ** exponent;
+      if (Math.ceil(span / step - 1e-9) <= MAX_TICK_INTERVALS) return step;
+    }
+  }
 }
