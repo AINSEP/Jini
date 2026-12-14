@@ -169,8 +169,9 @@ describe("createAgUiRunClient", () => {
     expect(handlers.onError).toHaveBeenCalledTimes(1);
     // The shown reference is the first recorded incident. The repeated error after the run settled
     // previously recorded a second, unshown incident (`failed` records before `finish` checks
-    // `turn.settled`). That defect is fixed: `failed` now returns once the turn settled, and this
-    // test pins a single attempt. Count attempts even if the reporter deduplicates the failure.
+    // `turn.settled`). That is a known product defect, deliberately not pinned here as expected
+    // behavior until `failed` learned to return once the turn settled; a single attempt is pinned now.
+    // Count attempts even if the reporter deduplicates the failure.
     expect(record).toHaveBeenCalledTimes(1);
     expect(reports).toHaveLength(1);
     expect(reports[0]?.context.incidentId).toBe("ERR-1111-1111-1111-0001");
