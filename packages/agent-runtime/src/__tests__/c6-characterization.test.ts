@@ -22,9 +22,21 @@ describe('launch refusals keep their class', () => {
   const def = { id: 'fixture', fallbackModels: [{ id: 'chosen', label: 'Chosen', reasoning: [{ id: 'high', label: 'High' }] }] };
 
   it('an unsupported effort rejects with the RuntimeSelectionError a launcher checks with instanceof', async () => {
-    const refusal = await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'minimal', deps: hostDeps() }).catch((error: unknown) => error);
+    const refusal = await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'turbo', deps: hostDeps() }).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(RuntimeSelectionError);
-    expect((refusal as Error).message).toBe("Unknown effort 'minimal' for 'fixture'. Available effort levels: high (empty means Default).");
+    expect((refusal as Error).message).toBe("Unknown effort 'turbo' for 'fixture'. Available effort levels: high.");
+  });
+
+  it('launches a legacy or missing effort at the model\'s default level, named explicitly', async () => {
+    for (const effort of ['minimal', 'default', 'max', undefined]) {
+      const launch = await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort, deps: hostDeps() });
+      expect(launch.effort).toBe('high');
+    }
+  });
+
+  it('passes an offered effort through unchanged', async () => {
+    const launch = await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'high', deps: hostDeps() });
+    expect(launch.effort).toBe('high');
   });
 
   it('an unresolved model stays a plain Error, so a launcher does not show it as a validated refusal', async () => {

@@ -50,12 +50,12 @@ describe('registry', () => {
     expect(args).toContain('--output-format');
   });
 
-  it('claude offers the effort levels its CLI actually accepts', () => {
-    // `claude --effort` reports these five when handed an unknown level. The set
-    // differs from codex's on both ends, so it must not be shared with it.
+  it('claude offers the picker levels its CLI accepts', () => {
+    // `claude --effort` reports low, medium, high, xhigh and max when handed an
+    // unknown level; the picker offers low through xhigh only.
     const claude = getAgentDef({ id: 'claude' })!;
     expect(claude.reasoningOptions?.map((option) => option.id))
-      .toEqual(['default', 'low', 'medium', 'high', 'xhigh', 'max']);
+      .toEqual(['low', 'medium', 'high', 'xhigh']);
   });
 
   it('claude passes --effort only once the probe has seen the flag', () => {
@@ -71,14 +71,19 @@ describe('registry', () => {
       .toEqual(['--effort', 'high']);
   });
 
-  it('claude omits --effort for the default level and for a level from another runtime', () => {
+  it('claude names its default level for a legacy level, a level from another runtime, or none', () => {
     const claude = getAgentDef({ id: 'claude' })!;
     agentCapabilities.set('claude', { effort: true });
-    expect(claude.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: 'default' }, runtimeContext: {} })).not.toContain('--effort');
+    const effortOf = (options: Record<string, unknown>) => {
+      const args = claude.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options, runtimeContext: {} });
+      return args.slice(args.indexOf('--effort'), args.indexOf('--effort') + 2);
+    };
+    expect(effortOf({ reasoning: 'default' })).toEqual(['--effort', 'medium']);
     // 'minimal' is one of codex's levels; reaching the CLI it would warn on
     // stderr and run at the default, looking like the setting had applied.
-    expect(claude.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: 'minimal' }, runtimeContext: {} })).not.toContain('--effort');
-    expect(claude.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} })).not.toContain('--effort');
+    expect(effortOf({ reasoning: 'minimal' })).toEqual(['--effort', 'medium']);
+    expect(effortOf({})).toEqual(['--effort', 'medium']);
+    expect(effortOf({ reasoning: 'max', model: 'claude-opus-4-7' })).toEqual(['--effort', 'xhigh']);
   });
 
   it('the amr def declares supportsCustomModel: false (ACP-driven model selection)', () => {

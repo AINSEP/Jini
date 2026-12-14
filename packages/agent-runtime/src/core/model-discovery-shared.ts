@@ -62,9 +62,36 @@ export function concreteModelOptions({ models = [], supportsConcreteModelSelecti
   if (hiddenDefaultId) options.unshift({ id: hiddenDefaultId, label: hiddenDefaultId, identityKind: 'concrete' });
   return options;
 }
+/**
+ * The effort levels every picker offers, in display order. The owner's rule (2026-12-14): show the
+ * real levels only. A synthetic "Default" hid which level a run actually got, and the CLI-specific
+ * extremes (`none`, `minimal`, `off`, `max`, `ultra`, `persistent`) are not offered either.
+ */
+export const PICKER_REASONING_LEVEL_IDS: readonly string[] = ['low', 'medium', 'high', 'xhigh'];
+
+/** `PICKER_REASONING_LEVEL_IDS` as picker options, for runtimes whose CLI spells the levels the same way. */
+export const PICKER_REASONING_OPTIONS: readonly RuntimeReasoningOption[] = [
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
+  { id: 'xhigh', label: 'XHigh' },
+];
+
+/**
+ * Saved or host-sent efforts that no picker offers any more. Each one maps to the selected model's
+ * default level instead of being refused, so an old saved setting keeps launching. Anything else
+ * that is not offered is still refused, by name, by `validateRuntimeModelSelection`.
+ */
+export const LEGACY_REASONING_IDS: readonly string[] = ['default', 'none', 'minimal', 'off', 'max', 'ultra', 'persistent'];
+
+/** Keeps the picker levels of `levels`, in their given order. Pure; O(n). */
+export function pickerReasoningLevels({ levels }: { levels: readonly RuntimeReasoningOption[] }, _options = {}): RuntimeReasoningOption[] {
+  return levels.filter(level => PICKER_REASONING_LEVEL_IDS.includes(level.id));
+}
+
 /** Effort choices for one model, shared by launch validation and browser pickers.
- * The runtime's advertised Default survives model narrowing; an explicit empty list stays empty
- * apart from that Default. Suffix-based runtimes carry effort in the model ID instead.
+ * The selected model's own catalog levels win over the agent-wide list; both are narrowed to the
+ * picker levels. Suffix-based runtimes carry effort in the model ID instead.
  * Pure; O(n) time and space in the offered levels, preserving first labels and ordering.
  */
 export function modelReasoningOptions({ agent, model }: {
@@ -72,13 +99,38 @@ export function modelReasoningOptions({ agent, model }: {
   model?: Pick<RuntimeModelOption, 'reasoning'> | undefined;
 }, _options = {}): RuntimeReasoningOption[] {
   if (agent.reasoningInModelId) return [];
-  const advertised = agent.reasoningOptions ?? [];
-  const defaultOption = advertised.find(option => option.id === 'default');
-  const levels = model?.reasoning ?? advertised;
+  const levels = model?.reasoning ?? agent.reasoningOptions ?? [];
   const choices = new Map<string, RuntimeReasoningOption>();
-  if (defaultOption) choices.set(defaultOption.id, defaultOption);
-  for (const level of levels) if (!choices.has(level.id)) choices.set(level.id, level);
+  for (const level of pickerReasoningLevels({ levels })) if (!choices.has(level.id)) choices.set(level.id, level);
   return [...choices.values()];
+}
+
+type ReasoningDefaultsAgent = Parameters<typeof modelReasoningOptions>[0]['agent'] & { defaultReasoning?: string | undefined };
+type ReasoningDefaultsModel = Pick<RuntimeModelOption, 'reasoning' | 'defaultReasoning'>;
+
+/**
+ * The level a picker preselects and a launch without an effort uses: the level the CLI itself runs
+ * at with no effort flag. The model's catalog default first, then the agent's, then `medium`, then
+ * the first offered level. Only offered levels are returned; `undefined` when none are offered.
+ * Pure; O(n) in the offered levels.
+ */
+export function defaultReasoningFor({ agent, model }: { agent: ReasoningDefaultsAgent; model?: ReasoningDefaultsModel | undefined }, _options = {}): string | undefined {
+  const offered = modelReasoningOptions({ agent, model });
+  const candidates = [model?.defaultReasoning, agent.defaultReasoning, 'medium'];
+  return candidates.find(id => id !== undefined && offered.some(option => option.id === id)) ?? offered[0]?.id;
+}
+
+/**
+ * The effort a launch or a hydrated picker should carry. An offered level passes through. An empty
+ * or legacy value (see `LEGACY_REASONING_IDS`) becomes `defaultReasoningFor`. Any other value is
+ * returned unchanged, so launch validation can refuse it with its own name in the message.
+ * Pure; O(n) in the offered levels.
+ */
+export function normalizeReasoningSelection({ agent, model, effort }: { agent: ReasoningDefaultsAgent; model?: ReasoningDefaultsModel | undefined; effort?: string | undefined }, _options = {}): string | undefined {
+  const trimmed = effort?.trim();
+  if (trimmed && modelReasoningOptions({ agent, model }).some(option => option.id === trimmed)) return trimmed;
+  if (!trimmed || LEGACY_REASONING_IDS.includes(trimmed)) return defaultReasoningFor({ agent, model });
+  return trimmed;
 }
 export class ProbeTimeout extends Error {}
 /** Cancellation always reaches the effect port. A broken port cannot hold callers indefinitely. */
@@ -111,12 +163,13 @@ export function validateRuntimeModelSelection({ agent, agentId, modelId, effort 
   const resolvedId = selectedModelId({ agent, modelId });
   const model = choices.find(candidate => candidate.id === resolvedId);
   if (modelId && modelId !== 'default' && !model) return `Unknown model '${modelId}' for '${agentId}'. Available models: ${choices.map(candidate => candidate.id).join(', ')}.`;
-  if (!effort) return null;
+  // A legacy effort is not refused: launch maps it to the selected model's default level.
+  if (!effort || LEGACY_REASONING_IDS.includes(effort)) return null;
   // Default must resolve before checking model-specific effort; agent-wide levels can differ.
   if (!model) return `Default model for '${agentId}' is unresolved. Pick a concrete model before choosing effort.`;
   // Suffix-based runtimes own effort in the model id; a second effort setting would disagree.
   const levels = modelReasoningOptions({ agent, model });
-  if (!levels.some(candidate => candidate.id === effort)) return `Unknown effort '${effort}' for '${agentId}'. Available effort levels: ${levels.map(candidate => candidate.id).join(', ')} (empty means Default).`;
+  if (!levels.some(candidate => candidate.id === effort)) return `Unknown effort '${effort}' for '${agentId}'. Available effort levels: ${levels.map(candidate => candidate.id).join(', ')}.`;
   return null;
 }
 

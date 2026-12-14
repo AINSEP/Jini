@@ -176,11 +176,28 @@ test("inventory metadata preserves model effort choices and suffix ownership for
   ]);
   assert.equal(Object.hasOwn(summary.models[2]!, "reasoning"), false);
   assert.equal(Object.hasOwn(summary, "reasoningInModelId"), false);
-  assert.deepEqual(modelReasoningOptions({ agent: summary, model: summary.models[0] }), [advertised[0], ...high]);
-  assert.deepEqual(modelReasoningOptions({ agent: summary, model: summary.models[1] }), [advertised[0]]);
-  assert.deepEqual(modelReasoningOptions({ agent: summary, model: summary.models[2] }), advertised);
+  // The picker offers the real levels only: the advertised synthetic "default" never reaches it.
+  assert.deepEqual(modelReasoningOptions({ agent: summary, model: summary.models[0] }), high);
+  assert.deepEqual(modelReasoningOptions({ agent: summary, model: summary.models[1] }), []);
+  assert.deepEqual(modelReasoningOptions({ agent: summary, model: summary.models[2] }), advertised.slice(1));
 
   const suffix = await createAgentInventory({ ...ports({ probeModels: async () => ({ models: [models[0]!] }) }), defs: [def("suffix", { reasoningInModelId: { levels: high } })] })({ rescan: false }).then(rows => rows[0]!);
   assert.deepEqual(suffix.reasoningInModelId, { levels: high });
   assert.deepEqual(modelReasoningOptions({ agent: suffix, model: suffix.models[0] }), []);
+});
+
+test("inventory publishes the model and agent default effort a picker preselects", async () => {
+  const levels = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }];
+  const models = [
+    { id: "own-default", label: "Own", reasoning: levels, defaultReasoning: "low" },
+    { id: "agent-default", label: "Agent" },
+  ];
+  const summary = await createAgentInventory({ ...ports({ probeModels: async () => ({ models }) }), defs: [def("effort", { reasoningOptions: levels, defaultReasoning: "high" })] })({ rescan: false }).then(rows => rows[0]!);
+  assert.deepEqual(summary.models, [
+    { id: "own-default", label: "Own", reasoning: levels, defaultReasoning: "low" },
+    { id: "agent-default", label: "Agent" },
+  ]);
+  assert.equal(summary.defaultReasoning, "high");
+  const plain = await createAgentInventory({ ...ports({ probeModels: async () => ({ models: [models[1]!] }) }), defs: [def("plain")] })({ rescan: false }).then(rows => rows[0]!);
+  assert.equal(Object.hasOwn(plain, "defaultReasoning"), false);
 });

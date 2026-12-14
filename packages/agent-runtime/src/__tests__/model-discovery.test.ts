@@ -359,9 +359,11 @@ describe('parser fixtures', () => {
     const def = AGENT_DEFS.find(row => row.id === 'claude')!;
     const catalog = await def.discoverModels!({ context }, { deps: fake.deps });
     expect(catalog.models).toEqual([
-      { id: 'claude-opus-5-5[1m]', label: 'claude-opus-5-5[1m]', identityKind: 'concrete' },
-      { id: 'sonnet', label: 'Claude Sonnet 5', identityKind: 'alias', resolvedId: 'claude-sonnet-5' },
-      { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', identityKind: 'concrete' },
+      // Each row carries the level Claude Code runs it at without --effort (model-config docs):
+      // medium for the 5.5 generation, high for an older model such as Sonnet 5.
+      { id: 'claude-opus-5-5[1m]', label: 'claude-opus-5-5[1m]', identityKind: 'concrete', defaultReasoning: 'medium' },
+      { id: 'sonnet', label: 'Claude Sonnet 5', identityKind: 'alias', resolvedId: 'claude-sonnet-5', defaultReasoning: 'high' },
+      { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', identityKind: 'concrete', defaultReasoning: 'high' },
     ]);
     expect(await def.resolveDefaultModel!({ context, catalog }, { deps: fake.deps })).toEqual({
       status: 'resolved', id: 'claude-opus-5-5[1m]', selectionId: 'claude-opus-5-5[1m]', source: 'rpc',

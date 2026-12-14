@@ -706,17 +706,17 @@ describe('resolveModelForLaunch', () => {
 describe('launch effort uses exact selection validation', () => {
   const def = { id: 'fixture', fallbackModels: [{ id: 'chosen', label: 'Chosen', reasoning: [{ id: 'high', label: 'High' }] }] };
   it('refuses unsupported explicit effort with current choices instead of substituting', async () => {
-    await expect(resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'minimal', deps: hostDeps() }))
+    await expect(resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'turbo', deps: hostDeps() }))
       .rejects.toThrow('Available effort levels: high');
   });
   it('names an id-less definition as runtime in the effort refusal', async () => {
     const { id: _omitted, ...anonymous } = def;
-    await expect(resolveModelForLaunch({ def: anonymous, context: { ...context, model: 'chosen' }, effort: 'minimal', deps: hostDeps() }))
-      .rejects.toThrow("Unknown effort 'minimal' for 'runtime'. Available effort levels: high (empty means Default).");
+    await expect(resolveModelForLaunch({ def: anonymous, context: { ...context, model: 'chosen' }, effort: 'turbo', deps: hostDeps() }))
+      .rejects.toThrow("Unknown effort 'turbo' for 'runtime'. Available effort levels: high.");
   });
-  it('retains the chosen model and advertised effort, leaving omission to the runtime', async () => {
-    expect((await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'high', deps: hostDeps() })).model).toBe('chosen');
-    expect((await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, deps: hostDeps() })).model).toBe('chosen');
+  it('retains the chosen model and advertised effort, and names the default level when effort is omitted', async () => {
+    expect(await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'high', deps: hostDeps() })).toMatchObject({ model: 'chosen', effort: 'high' });
+    expect(await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, deps: hostDeps() })).toMatchObject({ model: 'chosen', effort: 'high' });
   });
 });
 

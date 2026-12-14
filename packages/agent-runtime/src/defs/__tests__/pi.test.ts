@@ -78,11 +78,11 @@ describe('piAgentDef.fetchModels', () => {
 
 describe('piAgentDef.buildArgs', () => {
   it('builds the base rpc-mode argv with no model/reasoning/extra dirs', () => {
-    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} })).toEqual(['--mode', 'rpc']);
+    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} })).toEqual(['--mode', 'rpc', '--thinking', 'medium']);
   });
 
   it('defaults extraAllowedDirs/options/runtimeContext when omitted', () => {
-    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] })).toEqual(['--mode', 'rpc']);
+    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] })).toEqual(['--mode', 'rpc', '--thinking', 'medium']);
   });
 
   it('adds --model when a non-default model is selected', () => {
@@ -91,14 +91,16 @@ describe('piAgentDef.buildArgs', () => {
       'rpc',
       '--model',
       'anthropic/claude-sonnet-4-5',
+      '--thinking',
+      'medium',
     ]);
   });
 
   it('omits --model when the model is the literal string "default"', () => {
-    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { model: 'default' }, runtimeContext: {} })).toEqual(['--mode', 'rpc']);
+    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { model: 'default' }, runtimeContext: {} })).toEqual(['--mode', 'rpc', '--thinking', 'medium']);
   });
 
-  it('adds --thinking when reasoning is set and not "default"', () => {
+  it('passes the selected picker level to --thinking', () => {
     expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: 'high' }, runtimeContext: {} })).toEqual([
       '--mode',
       'rpc',
@@ -107,8 +109,10 @@ describe('piAgentDef.buildArgs', () => {
     ]);
   });
 
-  it('omits --thinking when reasoning is the literal string "default"', () => {
-    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: 'default' }, runtimeContext: {} })).toEqual(['--mode', 'rpc']);
+  // pi's own DEFAULT_THINKING_LEVEL is "medium": a legacy saved value names the level the run got
+  // when --thinking used to be omitted, instead of leaving pi's config to decide.
+  it.each(['default', 'max', 'off', 'minimal', ''])('passes pi\'s default --thinking medium for the legacy or empty level %j', (reasoning) => {
+    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning }, runtimeContext: {} })).toEqual(['--mode', 'rpc', '--thinking', 'medium']);
   });
 
   it('adds --append-system-prompt for each absolute extraAllowedDirs entry, filtering relative/non-string ones', () => {
@@ -117,6 +121,8 @@ describe('piAgentDef.buildArgs', () => {
     expect(args).toEqual([
       '--mode',
       'rpc',
+      '--thinking',
+      'medium',
       '--append-system-prompt',
       '/abs/one',
       '--append-system-prompt',
@@ -125,11 +131,11 @@ describe('piAgentDef.buildArgs', () => {
   });
 
   it('treats an omitted extraAllowedDirs as empty (parameter default)', () => {
-    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options: {}, runtimeContext: {} })).toEqual(['--mode', 'rpc']);
+    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options: {}, runtimeContext: {} })).toEqual(['--mode', 'rpc', '--thinking', 'medium']);
   });
 
   it('treats an explicit null extraAllowedDirs as empty (the `|| []` fallback, not the parameter default)', () => {
-    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: null as unknown as string[], options: {}, runtimeContext: {} })).toEqual(['--mode', 'rpc']);
+    expect(piAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: null as unknown as string[], options: {}, runtimeContext: {} })).toEqual(['--mode', 'rpc', '--thinking', 'medium']);
   });
 
   it('composes model, reasoning, and extra dirs together', () => {
@@ -161,7 +167,9 @@ describe('piAgentDef shape', () => {
     expect(piAgentDef.fallbackModels.map((m) => m.id)).toEqual(
       expect.arrayContaining(['anthropic/claude-sonnet-5', 'anthropic/claude-opus-5']),
     );
-    expect(piAgentDef.reasoningOptions?.length).toBeGreaterThan(0);
+    expect(piAgentDef.reasoningOptions?.map((option) => option.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(piAgentDef.reasoningOptions?.map((option) => option.label)).toEqual(['Low', 'Medium', 'High', 'XHigh']);
+    expect(piAgentDef.defaultReasoning).toBe('medium');
     expect(piAgentDef.promptViaStdin).toBe(true);
     expect(piAgentDef.streamFormat).toBe('pi-rpc');
     expect(piAgentDef.imageDelivery).toBe('native');

@@ -16,7 +16,7 @@ import type {
 import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes } from './model-discovery-types.js';
 import { RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
 import { readModelConfiguration } from './model-discovery-config.js';
-import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
+import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, normalizeReasoningSelection, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
 export { ModelProbeError, modelIdentityKind, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
 export type * from './model-discovery-types.js';
 export const MODEL_CATALOG_TTL_MS = 15 * 60_000;
@@ -300,6 +300,7 @@ export type ModelDiscoveryDefinition = Partial<AgentModelDiscoveryPort> & {
   supportsCustomModel?: boolean;
   supportsConcreteModelSelection?: boolean;
   reasoningOptions?: RuntimeReasoningOption[];
+  defaultReasoning?: string;
   reasoningInModelId?: NonNullable<RuntimeAgentDef['reasoningInModelId']>;
 };
 /** The definition's declared env default, trimmed; undefined when unset or blank. */
@@ -334,7 +335,7 @@ export function modelDiscoveryForDef(
   };
 }
 /** Resolve against the actual launch scope, pinning the same ID shown by the picker. */
-export async function resolveModelForLaunch({ def, context, deps, effort }: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined }, optional: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined } = {}): Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution }> {
+export async function resolveModelForLaunch({ def, context, deps, effort }: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined }, optional: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined } = {}): Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string }> {
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
   const catalog = await discovery.discoverModels({ context }, { ...optional, deps, staleWhileRevalidate: true });
@@ -344,9 +345,15 @@ export async function resolveModelForLaunch({ def, context, deps, effort }: { de
     ? { status: 'resolved', id: context.model, selectionId: context.model, source: 'config-file', resolvedAt: new Date(deps.clock.now()).toISOString(), launchFingerprint: catalog.launchFingerprint }
     : await discovery.resolveDefaultModel({ context, catalog }, { ...optional, deps });
   if (resolution.status !== 'resolved') throw new Error(resolution.reason);
-  if (effort) {
-    const refusal = validateRuntimeModelSelection({ agent: { ...def, models: catalog.models, defaultModelResolution: resolution }, agentId: def.id ?? 'runtime', modelId: resolution.id, effort });
+  // A missing or legacy effort ('default', 'max', ...) launches at the model's own default level,
+  // named explicitly, so the argv always says which level the run gets.
+  const agent = { ...def, models: catalog.models, defaultModelResolution: resolution };
+  const launchEffort = normalizeReasoningSelection({ agent, model: catalog.models.find(row => row.id === resolution.id), effort });
+  // Only a caller's own explicit level is validated: a derived default is an offered level by
+  // construction, and a custom model outside the catalog still launches at the agent's default.
+  if (launchEffort && launchEffort === effort?.trim()) {
+    const refusal = validateRuntimeModelSelection({ agent, agentId: def.id ?? 'runtime', modelId: resolution.id, effort: launchEffort });
     if (refusal) throw new RuntimeSelectionError(refusal);
   }
-  return { model: resolution.id, catalog, resolution };
+  return { model: resolution.id, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
 }

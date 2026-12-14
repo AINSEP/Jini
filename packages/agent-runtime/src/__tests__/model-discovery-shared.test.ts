@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ModelProbeError, ProbeTimeout, concreteModelOptions, modelIdentityKind, normalizeDiscoveredModels, withModelProbeTimeout } from '../core/model-discovery-shared.js';
+import { ModelProbeError, PICKER_REASONING_OPTIONS, ProbeTimeout, concreteModelOptions, defaultReasoningFor, modelIdentityKind, normalizeDiscoveredModels, normalizeReasoningSelection, pickerReasoningLevels, withModelProbeTimeout } from '../core/model-discovery-shared.js';
 
 describe('modelIdentityKind', () => {
   it.each(['default', 'AUTO', 'provider/smart', 'grok-build'])('classifies routing token %s as routing-mode', (id) => {
@@ -162,5 +162,47 @@ describe('ModelProbeError', () => {
     expect(error).toBeInstanceOf(Error);
     expect(error.code).toBe('timeout');
     expect(error.message).toBe('timeout');
+  });
+});
+
+describe('picker reasoning levels', () => {
+  const all = [...PICKER_REASONING_OPTIONS];
+  it('are low, medium, high and xhigh, with no Default or Max', () => {
+    expect(all).toEqual([
+      { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }, { id: 'xhigh', label: 'XHigh' },
+    ]);
+    expect(pickerReasoningLevels({ levels: [{ id: 'default', label: 'Default' }, { id: 'max', label: 'Max' }, ...all] })).toEqual(all);
+  });
+});
+
+describe('defaultReasoningFor', () => {
+  const all = [...PICKER_REASONING_OPTIONS];
+  it("prefers the model's own default, then the agent's, then medium, then the first offered level", () => {
+    expect(defaultReasoningFor({ agent: { reasoningOptions: all, defaultReasoning: 'high' }, model: { defaultReasoning: 'low' } })).toBe('low');
+    expect(defaultReasoningFor({ agent: { reasoningOptions: all, defaultReasoning: 'high' }, model: {} })).toBe('high');
+    expect(defaultReasoningFor({ agent: { reasoningOptions: all } })).toBe('medium');
+    expect(defaultReasoningFor({ agent: { reasoningOptions: [{ id: 'xhigh', label: 'XHigh' }, { id: 'high', label: 'High' }] } })).toBe('xhigh');
+  });
+  it('skips a default the model does not offer', () => {
+    expect(defaultReasoningFor({ agent: { reasoningOptions: all, defaultReasoning: 'xhigh' }, model: { reasoning: [all[0]!, all[2]!], defaultReasoning: 'max' } })).toBe('low');
+  });
+  it('returns undefined when no level is offered', () => {
+    expect(defaultReasoningFor({ agent: {} })).toBeUndefined();
+    expect(defaultReasoningFor({ agent: { reasoningOptions: all, reasoningInModelId: { levels: all } } })).toBeUndefined();
+  });
+});
+
+describe('normalizeReasoningSelection', () => {
+  const agent = { reasoningOptions: [...PICKER_REASONING_OPTIONS], defaultReasoning: 'medium' };
+  it('passes an offered level through, trimmed', () => {
+    expect(normalizeReasoningSelection({ agent, effort: 'xhigh' })).toBe('xhigh');
+    expect(normalizeReasoningSelection({ agent, effort: ' low ' })).toBe('low');
+  });
+  it.each([undefined, '', '  ', 'default', 'max', 'ultra', 'none', 'minimal', 'off', 'persistent'])('maps the empty or legacy value %j to the default level', (effort) => {
+    expect(normalizeReasoningSelection({ agent, model: { defaultReasoning: 'high' }, effort })).toBe('high');
+    expect(normalizeReasoningSelection({ agent, effort })).toBe('medium');
+  });
+  it('returns any other value unchanged, so validation can refuse it by name', () => {
+    expect(normalizeReasoningSelection({ agent, effort: 'turbo' })).toBe('turbo');
   });
 });

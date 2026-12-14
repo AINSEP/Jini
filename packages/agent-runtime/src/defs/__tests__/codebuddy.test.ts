@@ -17,21 +17,15 @@ describe('codebuddyAgentDef shape', () => {
     expect(codebuddyAgentDef.streamFormat).toBe('claude-stream-json');
     expect(codebuddyAgentDef.externalMcpInjection).toBe('claude-mcp-json');
     expect(codebuddyAgentDef.resumesSessionViaCli).toBe(true);
-    expect(codebuddyAgentDef.reasoningOptions?.map((r) => r.id)).toEqual([
-      'default',
-      'minimal',
-      'low',
-      'medium',
-      'high',
-      'xhigh',
-      'max',
-    ]);
+    expect(codebuddyAgentDef.reasoningOptions?.map((r) => r.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(codebuddyAgentDef.reasoningOptions?.map((r) => r.label)).toEqual(['Low', 'Medium', 'High', 'XHigh']);
+    expect(codebuddyAgentDef.defaultReasoning).toBe('medium');
     expect(codebuddyAgentDef.fallbackModels[0]?.id).toBe('default');
   });
 });
 
 describe('codebuddyAgentDef.buildArgs', () => {
-  it('produces the base argv with no capability flags, no model, no reasoning, no dirs, no session', () => {
+  it('produces the base argv with no capability flags, no model, no dirs, no session, and the default --effort medium', () => {
     const args = codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [] });
     expect(args).toEqual([
       '-p',
@@ -40,6 +34,8 @@ describe('codebuddyAgentDef.buildArgs', () => {
       '--output-format',
       'stream-json',
       '--verbose',
+      '--effort',
+      'medium',
       '--permission-mode',
       'bypassPermissions',
     ]);
@@ -73,10 +69,17 @@ describe('codebuddyAgentDef.buildArgs', () => {
     expect(args[args.indexOf('--effort') + 1]).toBe('high');
   });
 
-  it('omits --effort for the "default" sentinel and when falsy', () => {
-    expect(codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: 'default' } })).not.toContain('--effort');
-    expect(codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: '' } })).not.toContain('--effort');
-    expect(codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {} })).not.toContain('--effort');
+  // A legacy, unknown or missing level names the default the picker preselects, so the CLI's own
+  // config cannot run a level the picker never showed.
+  it.each([{ reasoning: 'default' }, { reasoning: '' }, { reasoning: 'max' }, { reasoning: 'minimal' }, { reasoning: 'nonsense' }, {}])('passes the default --effort medium for %j', (options) => {
+    const args = codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options });
+    expect(args.filter((arg) => arg === '--effort')).toHaveLength(1);
+    expect(args[args.indexOf('--effort') + 1]).toBe('medium');
+  });
+
+  it.each(['low', 'medium', 'high', 'xhigh'])('passes the picker level %s through to --effort unchanged', (reasoning) => {
+    const args = codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning } });
+    expect(args[args.indexOf('--effort') + 1]).toBe(reasoning);
   });
 
   it('adds --add-dir with all non-empty string dirs by default', () => {
