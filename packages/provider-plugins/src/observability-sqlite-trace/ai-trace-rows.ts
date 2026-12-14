@@ -23,11 +23,27 @@ function errorText({ message, label, settings }: { message: string | null; label
   return settings.capture === 'full' ? mask({ text: message, secrets: settings.secrets }) : label;
 }
 
+function reportedModel({ event, settings }: { event: AiTraceRunStarted | AiTraceModelTurn; settings: AiTraceRowSettings }): string | null {
+  const model = event.model?.trim();
+  return model ? mask({ text: model, secrets: settings.secrets }) : null;
+}
+
+/** A run can start before the CLI identifies its model. Keep the launch model if supplied,
+ * otherwise retain the first actual report. Later switches remain visible on their own turns. */
+export function fillRunModel({ event, settings }: { event: AiTraceModelTurn; settings: AiTraceRowSettings }): Statement {
+  const { app, scenario, commit } = settings.tags;
+  return {
+    sql: `UPDATE runs SET model = ? WHERE app = ? AND scenario = ? AND "commit" = ?
+      AND trace_id = ? AND (model IS NULL OR trim(model) = '')`,
+    params: [reportedModel({ event, settings }), app, scenario, commit, event.traceId],
+  };
+}
+
 function runStart({ event, settings }: { event: AiTraceRunStarted; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
     ...settings.tags, trace_id: event.traceId, run_id: event.runId, agent_id: event.agentId,
-    provider: event.provider, model: event.model, session_id: event.sessionId,
+    provider: event.provider, model: reportedModel({ event, settings }), session_id: event.sessionId,
     started_at: event.at, input_chars: input.chars, input_text: input.text,
     tags: JSON.stringify(event.tags.map(text => mask({ text, secrets: settings.secrets }))),
     parent_trace_id: event.parentTrace?.traceId ?? null, parent_span_id: event.parentTrace?.spanId ?? null,
@@ -45,7 +61,7 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
   const usage = event.usage ?? UNREPORTED_USAGE;
   return upsert({ table: 'turns', conflictOn: TURN_KEY, row: {
     ...settings.tags, trace_id: event.traceId, turn_id: event.turnId, turn_index: event.index,
-    started_at: event.startedAt, ended_at: event.endedAt, model: event.model,
+    started_at: event.startedAt, ended_at: event.endedAt, model: reportedModel({ event, settings }),
     input_chars: input.chars, input_text: input.text, output_chars: output.chars, output_text: output.text,
     reasoning_chars: reasoning.chars, reasoning_text: reasoning.text,
     input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
