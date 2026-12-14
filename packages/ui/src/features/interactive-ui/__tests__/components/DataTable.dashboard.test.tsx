@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { DataTable } from '../../providers/native/data-table.js';
 import { expectDashboardTable } from '../dashboard-table-expectations.js';
@@ -68,5 +68,14 @@ describe('native DataTable dashboard look', () => {
   it('renders no footer at all when totals is absent, so existing payloads look the same', () => {
     const { container } = render(<DataTable columns={columns} rows={rows} />);
     expect(container.querySelector('tfoot')).toBeNull();
+  });
+
+  it('calls the injected styles hook and hands its ref the frame, in place of the real hook', () => {
+    const fakeRef = vi.fn();
+    const { container } = render(
+      <DataTable columns={columns} rows={rows} useDataTableStylesRefHook={() => fakeRef} />,
+    );
+    expect(fakeRef).toHaveBeenCalledWith(container.firstElementChild);
+    expect(document.head.querySelectorAll('style[data-jini-data-table-styles]')).toHaveLength(0);
   });
 });

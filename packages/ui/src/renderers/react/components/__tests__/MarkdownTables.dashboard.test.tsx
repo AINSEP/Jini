@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { ArtifactView } from '../ArtifactView.js';
+import { MarkdownHtml } from '../MarkdownHtml.js';
 import { createDefaultRendererRegistry } from '../../../renderers/index.js';
 import { renderMarkdownToSafeHtml } from '../../../renderers/markdown.js';
 import type { ArtifactFile, ArtifactManifest } from '../../../types.js';
@@ -65,5 +66,17 @@ describe('artifact markdown tables', () => {
     const frames = host.querySelectorAll('.md-table-wrap.jini-ui-data-table-frame > .jini-ui-data-table-scroll > table.md-table.jini-ui-data-table');
     expect(frames).toHaveLength(2);
     expect(Array.from(frames[1]!.querySelectorAll('[data-numeric="true"]'), (cell) => cell.textContent)).toEqual(['Leads', '4200']);
+  });
+
+  it('MarkdownHtml calls the injected styles hook and hands its ref the wrapper, in place of the real hook', () => {
+    const fakeRef = vi.fn();
+    const html = renderMarkdownToSafeHtml({ markdown: TABLE });
+    const { container } = render(
+      <MarkdownHtml className="doc" html={html} useDataTableStylesRefHook={() => fakeRef} />,
+    );
+    const wrapper = container.firstElementChild!;
+    expect(fakeRef).toHaveBeenCalledWith(wrapper);
+    expect(wrapper.querySelector('.jini-ui-data-table-frame table')).not.toBeNull();
+    expect(document.head.querySelectorAll('style[data-jini-data-table-styles]')).toHaveLength(0);
   });
 });

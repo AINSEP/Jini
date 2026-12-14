@@ -2224,6 +2224,10 @@
     {
       "id": "4ed5e47af1e4",
       "reason": "c4 screenshots: the site open itself now runs inside the try, so the finally closes it without a separate note."
+    },
+    {
+      "id": "18b4f143c38e",
+      "reason": "useTableOverflow now checks both axes: the shared dashboard-table scroll box caps a table's height, so 'a table can only overflow horizontally, skip the vertical branch' is no longer true. The rewritten comment above the hook keeps the rest (narrower copy of the host hook, not an import, because the package cannot depend on host code) and explains the vertical case."
     }
   ]
 }

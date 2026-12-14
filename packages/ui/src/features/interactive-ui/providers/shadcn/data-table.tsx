@@ -30,8 +30,10 @@ function resolveTablePage({ pageSize, rowCount, requestedPage }: {
 }
 
 /** Composes shadcn's real `table.tsx` primitives into the same `columns`/`rows`/`onRowClick` contract `native.data-table` exposes. */
-export function DataTable({ columns, rows, totals, onRowClick, sortable = true, pageSize }: DataTableProps) {
-  const stylesRef = useDataTableStylesRef();
+export function DataTable({
+  columns, rows, totals, onRowClick, sortable = true, pageSize, useDataTableStylesRefHook = useDataTableStylesRef,
+}: DataTableProps) {
+  const stylesRef = useDataTableStylesRefHook();
   const [sort, setSort] = useState<TableSort | null>(null);
   const [requestedPage, setPage] = useState(0);
   const numericKeys = useMemo(() => getNumericColumnKeys({ columns, rows }), [columns, rows]);

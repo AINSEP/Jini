@@ -12,12 +12,16 @@ export interface DataTableProps {
   readonly totals?: Readonly<Record<string, unknown>> | undefined;
   /** Host-wired, not part of the agent-facing wire schema — see data-table.manifest.ts. */
   readonly onRowClick?: DataTableRowClick;
+  /** Host-internal hook seam for tests; not part of the A2UI wire schema. Defaults to the real hook. */
+  readonly useDataTableStylesRefHook?: typeof useDataTableStylesRef;
 }
 
-export function DataTable({ columns, rows, totals, onRowClick }: DataTableProps) {
+export function DataTable({
+  columns, rows, totals, onRowClick, useDataTableStylesRefHook = useDataTableStylesRef,
+}: DataTableProps) {
   const numericKeys = getNumericColumnKeys({ columns, rows });
   const fractionDigits = numericColumnFractionDigits({ columns, rows, totals, numericKeys });
-  const stylesRef = useDataTableStylesRef();
+  const stylesRef = useDataTableStylesRefHook();
   return (
     <div ref={stylesRef} className="jini-ui-data-table-frame" data-table-provider="native">
       <div className="jini-ui-data-table-scroll">

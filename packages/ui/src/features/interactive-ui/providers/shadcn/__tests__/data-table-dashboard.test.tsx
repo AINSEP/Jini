@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DataTable } from '../data-table.js';
@@ -51,5 +51,14 @@ describe('shadcn DataTable dashboard look', () => {
     expect(screen.getAllByRole('row')).toHaveLength(4);
     await userEvent.click(screen.getByRole('button', { name: /next/i }));
     expect([...totalsRow().children].map((cell) => cell.textContent)).toEqual(['Total', '20,239.5', '49,710']);
+  });
+
+  it('calls the injected styles hook and hands its ref the frame, in place of the real hook', () => {
+    const fakeRef = vi.fn();
+    const { container } = render(
+      <DataTable columns={columns} rows={rows} useDataTableStylesRefHook={() => fakeRef} />,
+    );
+    expect(fakeRef).toHaveBeenCalledWith(container.firstElementChild);
+    expect(document.head.querySelectorAll('style[data-jini-data-table-styles]')).toHaveLength(0);
   });
 });
