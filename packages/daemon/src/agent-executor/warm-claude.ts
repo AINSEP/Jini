@@ -61,6 +61,12 @@ function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
+export function chatPeerIdentity({ cwd, chat, agentId }: { cwd: string; chat: Chat; agentId: string }) {
+  const key = digest([cwd, chat.workspaceId, chat.principalId, chat.conversationId, agentId]);
+  const prefix = (chat.siteName || 'chat').toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 30) || 'chat';
+  return { key, name: prefix + '-' + key.slice(0, 10) };
+}
+
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function warmLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: Chat }) {
@@ -72,9 +78,8 @@ async function warmLaunch({ scope, staged, chat }: { scope: ExecutorScope; stage
   const http = resources.preparedHttpMcp;
   const path = http?.mcpJsonPath;
   if (http && !path) return;
-  const key = digest([input.cwd, chat.workspaceId, chat.principalId, chat.conversationId, def.id]);
-  const prefix = (chat.siteName || 'chat').toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 30) || 'chat';
-  const warm = prepare({ command: invocation.command, argv: invocation.args, name: prefix + '-' + key.slice(0, 10),
+  const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
+  const warm = prepare({ command: invocation.command, argv: invocation.args, name,
     runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
   if (!warm) return;
   const servers: Frame = path ? JSON.parse(await defaultReadMcpJsonFile({ path })).mcpServers : {};

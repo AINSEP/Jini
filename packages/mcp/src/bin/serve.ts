@@ -348,5 +348,13 @@ async function runMcpExecutable(): Promise<void> {
 const isMainModule = process.argv[1] !== undefined && existsSync(process.argv[1])
   && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
 if (isMainModule) {
-  await runMcpExecutable();
+  if (process.argv[2] === 'mailbox') {
+    try {
+      const { runMailbox } = await import('./mailbox.js');
+      await runMailbox({ client: process.argv[3] ?? 'cli' });
+    } catch (error) {
+      console.error('Mailbox startup failed. Use Node 22.13+ and check access to ~/.jini-mailbox.', error);
+      process.exitCode = 1;
+    }
+  } else await runMcpExecutable();
 }
