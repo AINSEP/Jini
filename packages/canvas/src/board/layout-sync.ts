@@ -103,11 +103,11 @@ export function createLayoutSync({ initial, store, onConflict }: {
     return true;
   }
 
-  /** One compare-and-set of the staged scene against the current base. */
+  /** One compare-and-set of the staged scene against the current base. The caller passes
+   * the scene read after advance(), which may have rebased it onto a newer revision. */
   async function attempt({ scene, options, retried }: {
     scene: Scene; options: Options; retried: boolean;
   }): Promise<DrainStep> {
-    if (!advance() || !canWrite({ view, options })) return 'blocked';
     const result = await writer.commit({ base, scene, options });
     if (result === undefined) return 'blocked';
     if (!result) return retriesRejectedWrite({ retried, latest: view.board, base }) ? 'retry' : 'blocked';
@@ -120,6 +120,7 @@ export function createLayoutSync({ initial, store, onConflict }: {
   async function drain(options: Options): Promise<boolean> {
     let retried = false;
     while (dirty) {
+      if (!advance() || !canWrite({ view, options })) return writer.blocked();
       const step = await attempt({ scene: dirty, options, retried });
       if (step === 'blocked') return writer.blocked();
       retried = step === 'retry';
