@@ -1,6 +1,6 @@
 /** @file Pin host copy validation and error precedence before splitting the text loop. */
 import assert from 'node:assert/strict';
-import { test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
 import { createSiteConsentService, type ConsentServicePorts } from '../service.js';
 import { consentRevisionToken, readConsentRequest } from "../request.js";
@@ -173,3 +173,41 @@ test('validates appearance fields as a separate shape boundary', () => {
     assert.throws(() => parseConsentConfig({ value: { ...valid, customCss } }), { constructor: ToolInputError, message: 'customCss must be a string of at most 16384 characters.' });
   }
 });
+
+for (const [name, options, expectedPublishedId, warning] of [
+  ['first publication', { enabled: true }, null, 'Visitors will be asked for their consent.'],
+  ['replacement', { enabled: true }, 'previous-id', 'Visitors will be asked again for this policy revision.'],
+  ['disabled', { enabled: false }, null, 'The banner will be off. Optional declared scripts will be held.'],
+  ['off mode', { enabled: true, bannerMode: 'off' }, null, 'The banner will be off. Optional declared scripts will be held.'],
+  ['explicit opt-out', { enabled: false, heldWhenConsentOff: false }, null, 'The banner will be off. Optional declared scripts may run without a visitor choice.'],
+] as const) {
+  test(`publish card explains ${name} without exposing revision tokens`, async () => {
+    const config = { ...SITE_CONSENT_DEFAULTS, ...options };
+    const draftId = 'c1234567-1234-4321-8321-123456789abc';
+    const draft = { id: draftId, config, actorId: 'p', createdAt: '2026-11-25T00:00:00Z' };
+    const state = { draft, published: expectedPublishedId ? { ...draft, id: expectedPublishedId } : null };
+    const ports: ConsentServicePorts = {
+      workspaceId: 'w', authorize: async () => ({ allowed: true, reason: 'allowed' }),
+      ready: Promise.resolve(), clock: { nowIso: () => '2026-11-25T00:00:00Z' }, ids: { newId: () => 'draft' }, trustedRegion: false,
+      store: { read: async () => state, readPublished: async () => null, saveDraft: vi.fn(), publish: vi.fn() },
+      readLegacy: async () => config, defaultOnly: async () => false, privacyPageExists: async () => true,
+      renderPage: async () => ({ html: '', ok: true, truncated: false }), receiptStorage: async () => ({ writable: true, count: 0 }),
+      consentPagePath: ({ path }) => path, deploymentRefusal: ({ problems }) => ({ code: 'CONSENT', error: 'refused', blockingProblems: problems, choices: [] }),
+      reportConsentFailure: vi.fn(),
+    };
+    const siteConsent = createSiteConsentService({ ports });
+    const registrations = buildConsentRegistrations({ siteConsent, host: {
+      readConsentRequest, consentRevisionToken,
+      approvalToolHandler: ({ prepare, describe }) => async ctx => {
+        const prepared = await prepare({ ctx });
+        expect(prepared).toMatchObject({ draftId, expectedPublishedId });
+        return describe({ prepared });
+      },
+    } }, { surfaceExchanges: { open: () => { throw new Error('unexpected confirmation'); }, deliver: () => { throw new Error('unexpected delivery'); }, findTypedAnswerTarget: () => undefined, size: () => 0 } });
+    const publish = registrations.find(item => item.descriptor.id === 'consent_publish_settings')!;
+    const card = await publish.handler({ executionId: 'e', principal: { id: 'p' }, run: { id: 'r' }, signal: new AbortController().signal, input: { draftId, expectedPublishedId } });
+    expect(card).toMatchObject({ warning, confirmLabel: 'Publish policy', details: [{ label: 'Configuration' }] });
+    assert.ok(!JSON.stringify(card).includes(draftId));
+    assert.ok(!JSON.stringify(card).includes('previous-id'));
+  });
+}
