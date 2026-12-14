@@ -1,3 +1,4 @@
+import { ToolInputError } from '@jini-ai/core';
 import type { AcknowledgePageSelection, PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
 
 import type { AgentNavigationScreen, PageEntityLookup } from '@jini-ai/core/contracts/site/agentic';
@@ -7,9 +8,9 @@ import type { AgentNavigationScreen, PageEntityLookup } from '@jini-ai/core/cont
 function validatedQuery({ screen, query }: { screen: AgentNavigationScreen; query: Readonly<Record<string, string>> }, _options = {}): string {
   const result = new URLSearchParams(screen.path.split('?')[1]);
   for (const [key, value] of Object.entries(query)) {
-    if (!Object.hasOwn(screen.allowedQueryParams, key)) throw new Error(`Query parameter "${key}" is not allowed on ${screen.id}`);
+    if (!Object.hasOwn(screen.allowedQueryParams, key)) throw new ToolInputError({ message: `Query parameter "${key}" is not allowed on ${screen.id}` });
     const allowed = screen.allowedQueryParams[key];
-    if (typeof value !== 'string' || (allowed && !allowed.includes(value))) throw new Error(`Invalid value for "${key}"`);
+    if (typeof value !== 'string' || (allowed && !allowed.includes(value))) throw new ToolInputError({ message: `Invalid value for "${key}"` });
     result.set(key, value);
   }
   const text = result.toString();
@@ -18,10 +19,10 @@ function validatedQuery({ screen, query }: { screen: AgentNavigationScreen; quer
 
 /** Encode each resolved identifier as one segment; traversal and ambiguous dot segments fail closed. */
 function expandRoute({ template, params }: { template: string; params: Readonly<Record<string, string>> }, _options = {}): string {
-  if (!template.startsWith('/') || template.startsWith('//') || /[?#\\]/.test(template)) throw new Error('Invalid published route template');
+  if (!template.startsWith('/') || template.startsWith('//') || /[?#\\]/.test(template)) throw new ToolInputError({ message: 'Invalid published route template' });
   return template.replace(/:([A-Za-z][A-Za-z0-9]*)/g, (_match, name: string) => {
     const value = Object.hasOwn(params, name) ? params[name] : undefined;
-    if (!value || value === '.' || value === '..') throw new Error(`Missing or invalid route parameter "${name}"`);
+    if (!value || value === '.' || value === '..') throw new ToolInputError({ message: `Missing or invalid route parameter "${name}"` });
     return encodeURIComponent(value);
   });
 }
@@ -35,9 +36,11 @@ export async function resolvePageNavigation(
 ): Promise<PageNavigationResult> {
   if (!input.entity) return { path: `${screen.path.split('?')[0]}${validatedQuery({ screen, query: input.query ?? {} })}` };
   const target = requireNavigationTarget({ screen, type: input.entity.type });
-  if (!lookupEntity) throw new Error('Entity lookup is unavailable');
-  const entity = await lookupEntity({ page: screen.id, ...input.entity });
-  if (!entity) throw new Error(`Entity "${input.entity.id}" was not found`);
+  const entityId = typeof input.entity.id === 'string' ? input.entity.id.trim() : '';
+  if (!entityId) throw new ToolInputError({ message: `A ${input.entity.type} id is required to open it on ${screen.id}. List the screen's items to get valid ids.` });
+  if (!lookupEntity) throw new ToolInputError({ message: 'Entity lookup is unavailable' });
+  const entity = await lookupEntity({ page: screen.id, ...input.entity, id: entityId });
+  if (!entity) throw new ToolInputError({ message: `Entity "${entityId}" was not found on ${screen.id}. List the screen's items to get valid ids.` });
   const path = expandRoute({ template: target.routeTemplate, params: entity.params });
   const query = validatedQuery({ screen, query: { ...input.query, ...entity.query } });
   return {
@@ -51,7 +54,7 @@ function requireNavigationTarget(
   { screen, type }: { screen: AgentNavigationScreen; type: string },
 ): AgentNavigationScreen['entityTargets'][number] {
   const target = screen.entityTargets.find(candidate => candidate.type === type);
-  if (!target || !screen.routeTemplates.includes(target.routeTemplate)) throw new Error('This entity is not a published destination');
+  if (!target || !screen.routeTemplates.includes(target.routeTemplate)) throw new ToolInputError({ message: 'This entity is not a published destination' });
   return target;
 }
 

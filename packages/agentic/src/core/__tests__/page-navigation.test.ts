@@ -28,6 +28,14 @@ describe('published navigation targets', () => {
     expect(lookupEntity).not.toHaveBeenCalled();
     await expect(resolvePageNavigation({ screen: { ...pages, entityTargets: [{ type: 'page', routeTemplate: '//evil' }] }, input: { entity: { type: 'page', id: 'x' } } }, { lookupEntity })).rejects.toThrow('not a published');
   });
+  it('names a missing entity id and an unknown entity with the next step', async () => {
+    const lookupEntity = vi.fn(async () => null);
+    await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: '  ' } } }, { lookupEntity }))
+      .rejects.toThrow("A page id is required to open it on pages. List the screen's items to get valid ids.");
+    expect(lookupEntity).not.toHaveBeenCalled();
+    await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'home' } } }, { lookupEntity }))
+      .rejects.toThrow('Entity "home" was not found on pages. List the screen\'s items to get valid ids.');
+  });
   it.each(['.', '..'])('refuses a dot segment %s from an entity lookup', async slug => {
     await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'id' } } }, { lookupEntity: async () => ({ params: { slug } }) })).rejects.toThrow('invalid route parameter');
   });

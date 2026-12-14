@@ -78,7 +78,18 @@ it("admin selector prefers a normalized slug over a colliding id and preserves t
   expect(await get("/")).toEqual({ post: page });
   const missed = get("trashed");
   await expect(missed).rejects.toBeInstanceOf(PostNotFoundError);
-  await expect(missed).rejects.toThrow("post 'trashed' was not found");
+  await expect(missed).rejects.toThrow("No page or post has the id or slug 'trashed'. List pages to get their ids.");
+});
+
+it("names an unknown admin selector and points at the page list", async () => {
+  const missed = getAdminPostByIdOrSlug({ deps: { repo: postRepo(fixtures) }, input: { ...scope, idOrSlug: "home" } });
+  await expect(missed).rejects.toBeInstanceOf(PostNotFoundError);
+  await expect(missed).rejects.toThrow("No page or post has the id or slug 'home'. List pages to get their ids.");
+});
+
+it("refuses an empty admin selector with the same next step", async () => {
+  await expect(getAdminPostByIdOrSlug({ deps: { repo: postRepo(fixtures) }, input: { ...scope, idOrSlug: "  " } }))
+    .rejects.toThrow("No page or post id or slug was given. List pages to get their ids.");
 });
 
 it("previews pass pagination and time to the bounded port and discard invalid result kinds", async () => {

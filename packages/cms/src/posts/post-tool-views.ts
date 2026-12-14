@@ -1,3 +1,4 @@
+import { ToolInputError } from "@jini-ai/core";
 import type { PostRecord } from "./post.js";
 import type { PostKind } from "@jini-ai/core/contracts/site/post-kind";
 import { ROOT_SLUG } from "./post.js";
@@ -134,10 +135,25 @@ export function resolvePublicUrl({ deps, post }: { deps: PostToolViewDeps; post:
  * @complexity O(1).
  */
 export function resolveAdminUrl({ post }: { post: PostRecord }, _optional = {}): string {
-  if (post.kind === "post") return `/admin/posts/${post.id}`;
-  if (post.slug === ROOT_SLUG) return "/admin/pages/home";
-  const handle = post.slug === "home" ? post.id : post.slug;
-  return `/admin/pages/${handle}`;
+  const id = typeof post?.id === "string" ? post.id.trim() : "";
+  const slug = typeof post?.slug === "string" ? post.slug.trim() : "";
+  return post?.kind === "post" ? postAdminUrl({ id }) : pageAdminUrl({ id, slug });
+}
+
+function postAdminUrl({ id }: { id: string }): string {
+  if (!id) throw new ToolInputError({ message: "No post has an id to open. List posts to get their ids." });
+  return `/admin/posts/${id}`;
+}
+
+function pageAdminUrl({ id, slug }: { id: string; slug: string }): string {
+  if (!id && !slug) throw new ToolInputError({ message: "No page has an id or slug to open. List pages to get their ids." });
+  if (!slug) throw new ToolInputError({ message: `No page has the slug for the id '${id}'. List pages to get their ids.` });
+  if (slug === ROOT_SLUG) return "/admin/pages/home";
+  if (slug === "home") {
+    if (!id) throw new ToolInputError({ message: "No page has the id for 'home'. The page using that address is missing its required id. List pages to get their ids." });
+    return `/admin/pages/${id}`;
+  }
+  return `/admin/pages/${slug}`;
 }
 
 /**
