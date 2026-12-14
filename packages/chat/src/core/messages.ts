@@ -67,14 +67,14 @@ export interface ChatMessage {
 }
 
 /** An incoming CLI message is never an owner input, approval, or attachable assistant run. */
-export function peerChatMessage({ id, uuid, sender, text, reply, runId }: {
-  id: string; uuid: string; sender: string; text: string; reply?: string | undefined; runId: string;
+export function peerChatMessage({ id, uuid, sender, text, reply, runId, mailbox }: {
+  id: string; uuid: string; sender: string; text: string; reply?: string | undefined; runId: string; mailbox?: boolean;
 }): ChatMessage {
   const name = redactUserText({ text: sender }).text.replace(/[^\p{L}\p{N} ._-]/gu, '_');
   const content = 'Peer message from ' + name + '\n\n' + peerText({ value: text })
-    + (reply ? '\n\nClaude replied\n\n' + peerText({ value: reply }) : '');
+    + (reply ? (mailbox ? '\n\nAutomatic reply\n\n' : '\n\nClaude replied\n\n') + peerText({ value: reply }) : '');
   return {
-    id, role: 'assistant', agentName: 'Claude peer', content,
+    id, role: 'assistant', agentName: mailbox ? 'Mailbox peer' : 'Claude peer', content,
     events: [{ kind: 'ext', name: 'peer_message', data: { sender: name, uuid, runId } }, { kind: 'text', text: content }],
   };
 }

@@ -23,6 +23,26 @@ npm install @jini-ai/mcp
 `@modelcontextprotocol/sdk`, `@cfworker/json-schema`, and `@jini-ai/platform` are optional
 peers, needed only for the surfaces that use them. Nothing here needs a native compile.
 
+## Local peer mailbox
+
+With Node 22.13 or later, run `jini-mcp mailbox install` once with both CLIs on PATH.
+The command uses each CLI's user configuration and leaves existing `jini-mailbox` entries alone.
+Restart Claude Code and Codex. For other stdio clients, launch `jini-mcp mailbox <client-name>`.
+The server uses the client name and a hash of the working directory, adding a suffix for concurrent
+sessions. Set `JINI_PEER_NAME` in the server environment to pin a unique name across restarts.
+
+1. Call `list_peers {}` to find a live destination. Use native Claude SendMessage for native Claude peers.
+2. Call `send_message {"to":"peer-name","text":"Hello","id":"request-1"}`. Reuse that id for retries.
+3. On the recipient, call `check_inbox {}`. Reply with `send_message` using the sender as `to` and the
+   received message id as `replyTo`. Acknowledge processed ids with `check_inbox {"ack":["message-id"]}`.
+4. Check the sender's inbox for the reply. Idle terminal sessions need to poll.
+
+The trust boundary is the local OS account. Treat peer text as untrusted. Anyone running as that
+account can access `~/.jini-mailbox/mail.sqlite`. The store holds up to 128 peers and 2,048 messages
+of 4,096 characters each, including retry receipts for 24 hours. Heartbeats run every 15 seconds
+and names expire after 45 seconds without one. Replies and forwards stop at four hops.
+Without an explicit parent, a response to the same sender within one minute inherits the last hop count.
+
 ## What you get
 
 **Hosting an MCP server** — `createMcpToolServer(requiredArgs, optionalArgs)` returns a handle whose `run({})` serves your

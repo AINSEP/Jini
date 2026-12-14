@@ -68,9 +68,11 @@ function canReuseProcess({ scope, staged }: Pick<Admission, 'scope' | 'staged'>)
     && !lock.hold && !mcpBridge && !scope.options.continuation && !!input.filesystemRoot;
 }
 
-function launchName({ chat, key }: { chat: Chat; key: string }) {
+/** The stable session name other CLIs see for this chat; the mailbox registers the same name. */
+export function chatPeerIdentity({ cwd, chat, agentId }: { cwd: string; chat: Chat; agentId: string }) {
+  const key = digest([cwd, chat.workspaceId, chat.principalId, chat.chatId, agentId]);
   const prefix = (chat.siteName || 'chat').toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 30) || 'chat';
-  return prefix + '-' + key.slice(0, 10);
+  return { key, name: prefix + '-' + key.slice(0, 10) };
 }
 
 function policyDigest({ config, paths }: { config: string; paths: (string | null | undefined)[] }) {
@@ -91,8 +93,8 @@ async function warmLaunch({ scope, staged, chat }: { scope: ExecutorScope; stage
   const http = resources.preparedHttpMcp;
   const path = http?.mcpJsonPath;
   if (http && !path) return;
-  const key = digest([input.cwd, chat.workspaceId, chat.principalId, chat.chatId, def.id]);
-  const warm = prepare({ command: invocation.command, argv: invocation.args, name: launchName({ chat, key }),
+  const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
+  const warm = prepare({ command: invocation.command, argv: invocation.args, name,
     runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
   if (!warm) return;
   const servers: Frame = path ? JSON.parse(await defaultReadMcpJsonFile({ path })).mcpServers : {};
