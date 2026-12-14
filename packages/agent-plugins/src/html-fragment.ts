@@ -1,6 +1,8 @@
 /** Host-DOM mounts have no iframe boundary. Admit only inert markup from an
  * active bundled verdict and serve executable assets from that same verdict. */
 import type { TrustedPluginPackage } from './lifecycle/trusted-plugin-files.js';
+import { PLUGIN_UI_LOOK_ATTRIBUTE, PLUGIN_UI_ROOT_ATTRIBUTE, assertPluginUiId } from './plugin-ui/layers.js';
+import { scopePluginCss } from './plugin-ui/scope-css.js';
 
 const limit = 256 * 1024;
 const encoder = new TextEncoder();
@@ -31,6 +33,13 @@ async function read(plugin: TrustedPluginPackage, filename: string, maxBytes: nu
   }
 }
 
+// The loader owns the root and look attributes. A fragment that set them could claim another
+// plugin's stylesheets for its own markup.
+function requireUnreserved(name: string) {
+  if (name !== PLUGIN_UI_ROOT_ATTRIBUTE && name !== PLUGIN_UI_LOOK_ATTRIBUTE) return;
+  throw new Error(`Plugin page refused: ${name} is set by the plugin UI loader, not by the fragment`);
+}
+
 function safePath(path: string) {
   return path.split('/').every((part) => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part));
 }
@@ -43,6 +52,7 @@ function attributes(source: string, files: Map<string, string>) {
   while (attribute.lastIndex < source.length) {
     const match = attribute.exec(source);
     requireSafe(match && !names.has(match[1]!));
+    requireUnreserved(match[1]!);
     names.add(match[1]!);
     if (match[1] !== 'data-assets') continue;
     for (const file of match[2]!.split(/\s+/)) {
@@ -75,6 +85,8 @@ function inspect(html: string) {
 }
 
 /** Pass the original trusted verdict from findTrustedPluginPackages with requireActive.
+ * The returned html is wrapped in a `<div data-jini-plugin="<pluginId>">` mount root, which the
+ * plugin's served stylesheets are scoped to.
  * @complexity O(n) in bounded fragment bytes. */
 export async function readAgentPluginHtmlFragment(
   input: { plugin: TrustedPluginPackage; entryPath: string; maxBytes?: number },
@@ -82,6 +94,7 @@ export async function readAgentPluginHtmlFragment(
 ) {
   const { plugin, entryPath, maxBytes = limit } = input;
   requireSafe(safePath(entryPath) && entryPath.endsWith('.html'));
+  assertPluginUiId(plugin.pluginId);
   const entries = admitted.get(plugin) ?? new Map<string, ReadonlyMap<string, string>>();
   admitted.set(plugin, entries);
   // Revoke only this entry. A slower read cannot restore an admission after a newer refusal.
@@ -96,7 +109,8 @@ export async function readAgentPluginHtmlFragment(
       requireSafe(!prior || prior === path);
     }
     entries.set(entryPath, files);
-    return { html, assets: [...files.keys()] as readonly string[] };
+    const root = `<div ${PLUGIN_UI_ROOT_ATTRIBUTE}="${plugin.pluginId}">${html}</div>`;
+    return { html: root, assets: [...files.keys()] as readonly string[] };
   } finally {
     if (entries.get(entryPath) === pending) entries.delete(entryPath);
   }
@@ -120,6 +134,7 @@ function rewriteModulePaths(text: string) {
 
 /** Serve only URLs declared by the validated fragment. Shipped ESM uses .mjs
  * on disk and relative static imports, while the public route allows .js and .css.
+ * Stylesheets are served wrapped in `@layer jini-plugin` and `@scope` to the plugin's mount roots.
  * @complexity O(n) in bounded asset bytes. */
 export async function readAgentPluginAsset(
   input: { plugin: TrustedPluginPackage; assetPath: string },
@@ -130,7 +145,7 @@ export async function readAgentPluginAsset(
   requireSafe(file);
   const text = await read(plugin, file, limit);
   const css = file.endsWith('.css');
-  const body = encoder.encode(css ? text : rewriteModulePaths(text));
+  const body = encoder.encode(css ? scopePluginCss({ css: text, pluginId: plugin.pluginId }, { source: file }) : rewriteModulePaths(text));
   const contentType = css
     ? ('text/css; charset=utf-8' as const)
     : ('text/javascript; charset=utf-8' as const);

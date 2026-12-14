@@ -1,0 +1,13 @@
+/**
+ * @file `@jini-ai/agent-plugins/plugin-ui`: the styling contract for plugin UI mounted in a host
+ * page's light DOM. Plugin stylesheets are wrapped into `@layer jini-plugin` and scoped to
+ * `[data-jini-plugin="<id>"]` roots; a per-root look (`own`, `match-host`, `own+overrides`, `custom`)
+ * switches host-supplied sheets on and off at run time.
+ */
+export {
+  PLUGIN_UI_LAYERS, PLUGIN_UI_LAYER_ORDER, PLUGIN_UI_ROOT_ATTRIBUTE, PLUGIN_UI_LOOK_ATTRIBUTE,
+  PLUGIN_UI_LOOKS, PLUGIN_UI_LOOK_LAYERS, PluginUiError, assertPluginUiId, assertPluginUiLook,
+  isPluginUiLook, pluginUiRootSelector, type PluginUiLook, type PluginUiSheetLook,
+} from './layers.js';
+export { scopePluginCss, scopePluginLookCss } from './scope-css.js';
+export { createPluginUiLookController, type PluginUiLookController } from './look-controller.js';
