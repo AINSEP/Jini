@@ -1,6 +1,8 @@
 # @jini-ai/cookie-consent
 
-## Unreleased
+## 0.7.19
+
+- Hold nonessential declared scripts by default when the consent banner is off.
 
 - **Action needed:** With the banner off, non-necessary declared scripts are now held. To keep delivering them, turn the banner on, mark only essential scripts necessary, or set `heldWhenConsentOff: false` to deliver them without consent.
 

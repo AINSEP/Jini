@@ -26,7 +26,9 @@
 
 - Add `personalMcpExplicitlyOff`, the one shared check for "personal MCP is off". `mcpIsolation.perRun` claims now carry an `isolatedArgs` verifier.
 
-## Unreleased
+## 0.7.19
+
+- Align tool confirmation metadata and the published provider runtime.
 
 - Minted error ids always contain a letter, so redaction can no longer mask them as card numbers.
 

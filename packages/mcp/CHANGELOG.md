@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.19
+
+- Expose per-host HTTP limits and rejection responses and align approval expiry handling.
 
 - Let MCP HTTP hosts set the POST body limit with `maxRequestBodyBytes` and customize replies to oversized or malformed bodies with `rejectRequestBody`. The default limit is 1,000,000 bytes, and the SDK supplies the error replies when the hook is omitted.
 

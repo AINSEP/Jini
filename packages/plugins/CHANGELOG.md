@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.19
+
+- Align plugin activation and routine edit approvals with the host policy.
 
 - The package installs `semver` for plugin version checks. SQL hosts still install their database adapter.
 

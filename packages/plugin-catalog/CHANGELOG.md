@@ -1,3 +1,7 @@
+## 0.7.19
+
+- Point agent entries to the 0.7.19 distribution and refresh the provider, Calendar 0.1.1 and Cloudflare 0.3.6 metadata and file digests.
+
 ## 0.7.18
 
 - Includes Calendar and the updated SQLite trace provider digests.

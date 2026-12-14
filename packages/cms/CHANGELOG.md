@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.19
+
+- Return actionable slug errors and limit duplicate embed warnings.
 
 - Document the Kysely install required by the opt-in SQL adapters.
 - CMS installs `dompurify` and `@cfworker/json-schema`. Server-side media operations that need a DOM use the opt-in `jsdom` peer.

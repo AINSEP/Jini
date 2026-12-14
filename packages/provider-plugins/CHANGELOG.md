@@ -1,3 +1,7 @@
+## 0.7.19
+
+- Refresh provider bundles and keep the SQLite trace adapter aligned with core.
+
 ## 0.7.18
 
 - Ships the SQLite trace provider documentation in the sealed distribution alongside the matching core and protocol peers.
