@@ -33,8 +33,10 @@ export interface ChatPaneAgentOption {
   label: string;
   identityKind?: 'concrete' | 'alias' | 'routing-mode';
   resolvedId?: string;
-  /** Model-specific levels; absent inherits the runtime vocabulary, empty narrows it to Default. */
+  /** Model-specific levels; absent inherits the runtime vocabulary, empty hides the effort control. */
   reasoning?: readonly ChatPaneAgentOption[];
+  /** The level this model runs at when no effort is named; the picker preselects it. */
+  defaultReasoning?: string;
 }
 
 /**
@@ -63,6 +65,8 @@ export interface ChatPaneAgent {
     | { status: 'resolved'; id: string; selectionId?: string; source: string; resolvedAt: string; launchFingerprint: string }
     | { status: 'unresolved'; selectionId?: string; reason: string };
   reasoningOptions?: readonly ChatPaneAgentOption[];
+  /** The level a run gets when no effort is named and the model names none; preselected. */
+  defaultReasoning?: string;
   /** Effort lives in model IDs for these runtimes, so no independent control is offered. */
   reasoningInModelId?: { levels: readonly ChatPaneAgentOption[] };
   supportsCustomModel?: boolean;
