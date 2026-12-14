@@ -242,9 +242,46 @@ describe('startOAuthCallbackListener', () => {
     expect(response).toContain('Listener already consumed.');
   });
 
-  it('rejects with the raw listen error when it is not EADDRINUSE', async () => {
-    await expect(
-      startOAuthCallbackListener({ host: '256.256.256.256', port: 12345, path: '/callback', expectedState: 's1', onCallback: () => {} }),
-    ).rejects.toThrow('getaddrinfo ENOTFOUND 256.256.256.256');
+  // Host resolution for an out-of-range IPv4 literal goes through the
+  // platform resolver, so its outcome (ENOTFOUND vs a transient EAI_AGAIN)
+  // depends on the environment. Stubbing listen keeps this deterministic and
+  // exercises the non-EADDRINUSE pass-through contract without any real DNS.
+  it.each([
+    { code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND 256.256.256.256' },
+    { code: 'EAI_AGAIN', message: 'getaddrinfo EAI_AGAIN 256.256.256.256' },
+  ])('rejects with the raw listen error when it is not EADDRINUSE ($code)', async ({ code, message }) => {
+    const http = await import('node:http');
+    const failure = Object.assign(new Error(message), { code });
+    const onCallback = vi.fn();
+    let listenArgs: unknown[] = [];
+    const listenSpy = vi
+      .spyOn(http.Server.prototype, 'listen')
+      .mockImplementation(function (this: import('node:http').Server, ...args: unknown[]): import('node:http').Server {
+        listenArgs = args;
+        queueMicrotask(() => {
+          this.emit('error', failure);
+        });
+        return this;
+      });
+    try {
+      const listener = startOAuthCallbackListener({
+        host: '256.256.256.256',
+        port: 12345,
+        path: '/callback',
+        expectedState: 's1',
+        onCallback,
+      });
+      await expect(listener).rejects.toThrow(message);
+      await expect(listener).rejects.toBe(failure);
+      await expect(listener).rejects.toHaveProperty('message', message);
+      expect(listenSpy).toHaveBeenCalledTimes(1);
+      expect(listenArgs).toHaveLength(3);
+      expect(listenArgs[0]).toBe(12345);
+      expect(listenArgs[1]).toBe('256.256.256.256');
+      expect(typeof listenArgs[2]).toBe('function');
+      expect(onCallback).not.toHaveBeenCalled();
+    } finally {
+      listenSpy.mockRestore();
+    }
   });
 });
