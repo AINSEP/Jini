@@ -1,3 +1,7 @@
+## 0.7.18
+
+- Add the Calendar plugin, including its UI, event tools, recurring events and exports.
+
 ## 0.7.16
 
 - Parses the `alwaysLoaded` manifest flag and excludes it from the one-shot preflight gate; credential-save tool wording update.

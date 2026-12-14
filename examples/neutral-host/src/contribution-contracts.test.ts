@@ -113,6 +113,21 @@ function viaParserAndValidator<D extends { readonly id: string; readonly module:
   }));
 }
 
+// Calendar ships its definition as JavaScript in the plugin's public subpath. Use
+// its parser and validator so this inventory follows the same contract as a host.
+const calendarSources: ContractCheck = async file => {
+  const entry = '@jini-ai/agent-plugins/calendar/lib/event-source.mjs';
+  const calendar = await import(entry) as {
+    calendarSourceContribution(input: {
+      defineProviderContribution: typeof defineProviderContribution;
+      store: { listByRange(): Promise<readonly unknown[]> };
+    }): PluginContributionDefinition<unknown, unknown>;
+  };
+  return viaDefinition(calendar.calendarSourceContribution({
+    defineProviderContribution, store: { listByRange: async () => [] },
+  }))(file);
+};
+
 /** JSON only: the kind declares no module. */
 const credentialSchemes: ContractCheck = async file => {
   const parsed = parseCredentialSchemesFile({ raw: file.raw });
@@ -151,6 +166,7 @@ const CONTRACTS: Readonly<Record<string, ContractCheck>> = {
     viaDefinition(defineAdminSurfaceHandlerContribution({ filename: `${PREFIX}admin-surfaces.json` })),
   ),
   'agent-tools': viaDefinition(defineAgentPluginToolContribution({ filename: `${PREFIX}agent-tools.json` })),
+  'calendar-sources': calendarSources,
   'connections': viaParserAndValidator({
     kind: 'connections', parse: ({ raw }) => parseApiConnectionsFile({ raw, clientNamespace: CLIENT_NAMESPACE }),
     validate: ({ exported }) => asApiConnectionHooksModule({ exported }),
