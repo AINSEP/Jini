@@ -221,11 +221,16 @@ function deliver(input: Delivery) {
 
 type MailRow = Record<string, unknown>;
 
-/** Any process of the same account can write the store directly, so every row is checked again on read. */
+/**
+ * Any process of the same account can write the store directly, so every row is checked again on read.
+ * The recipient needs no check here: every read selects `recipient=?` with a name that already passed `NAME`.
+ */
 function isValidRow(row: MailRow) {
-  const { text, sender, hops } = row;
+  const { text, sender, hops, automatic } = row;
   return typeof text === 'string' && text.trim() !== '' && text.length <= MAX_TEXT
     && typeof sender === 'string' && NAME.test(sender)
+    // `automatic` is stored as 0 or 1. Anything else could disguise a notice as an answerable message.
+    && (automatic === 0 || automatic === 1)
     && Number.isInteger(Number(hops)) && Number(hops) >= 1 && Number(hops) <= MAX_HOPS;
 }
 

@@ -246,6 +246,22 @@ describe('daemon peer inbox', () => {
     expect(db.prepare("SELECT count(*) AS n FROM mail WHERE id NOT LIKE '%-good'").get()?.n).toBe(48);
   });
 
+  it('drops a row whose automatic flag is not 0 or 1, so a forged flag can not make a notice answerable', () => {
+    const f = fixture();
+    const inbox = f.inbox();
+    inbox.hold({ address: 'chat', state: 'awake' });
+    const db = f.raw();
+    const insert = db.prepare('INSERT INTO mail(id,sender,recipient,text,hops,sent,automatic) VALUES(?,?,?,?,?,?,?)');
+    for (const [i, automatic] of [2, -1, 'yes', 0.5].entries()) insert.run(`bad-${i}`, 'peer', 'chat', 'hi', 1, 1000, automatic);
+    insert.run('notice', 'peer', 'chat', 'saved', 4, 1000, 1);
+    insert.run('plain', 'peer', 'chat', 'hi', 1, 1000, 0);
+    expect(inbox.pendingFor({ addresses: ['chat'] })).toEqual([
+      { id: 'notice', recipient: 'chat', sender: 'peer', text: 'saved', hops: 4, automatic: true },
+      { id: 'plain', recipient: 'chat', sender: 'peer', text: 'hi', hops: 1, automatic: false },
+    ]);
+    expect(db.prepare("SELECT count(*) AS n FROM mail WHERE id LIKE 'bad-%' AND ack=1 AND saved=1").get()?.n).toBe(4);
+  });
+
   it('refuses mail to a released address as offline and ignores unknown releases', () => {
     const f = fixture();
     const inbox = f.inbox();
