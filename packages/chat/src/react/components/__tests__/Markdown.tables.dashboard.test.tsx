@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_TABLE_STYLES } from '@jini-ai/ui';
 import { Markdown } from '../Markdown.js';
 import { CHAT_PANE_STYLES } from '../../features/chat-pane/styles.js';
@@ -91,5 +91,22 @@ describe('chat markdown tables use the shared dashboard table', () => {
     expect(style.paddingTop).toBe('10px');
     expect(style.paddingLeft).toBe('12px');
     expect(style.getPropertyValue('border-bottom')).toBe('1px solid var(--jini-table-c-divider)');
+  });
+
+  it('offers "Expand table" when a long table overflows the capped scroll box vertically', () => {
+    let check = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { check = callback; } observe() {} disconnect() {} });
+    try {
+      const { container } = renderInPane(TABLE);
+      expect(screen.queryByRole('button', { name: 'Expand table' })).not.toBeInTheDocument();
+      const scroll = container.querySelector('.jini-ui-data-table-scroll')!;
+      for (const [name, value] of [['scrollWidth', 600], ['clientWidth', 600], ['scrollHeight', 1700], ['clientHeight', 448]] as const) {
+        Object.defineProperty(scroll, name, { value, configurable: true });
+      }
+      act(() => check());
+      expect(screen.getByRole('button', { name: 'Expand table' })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -430,13 +430,12 @@ function renderTableElement({ aligns, headers, rows }: TableBlockProps): ReactNo
   );
 }
 
-// Width-only overflow check for the table wrap below — a *deliberately*
-// narrower copy of the downstream host's own overflow-detection hook (see
-// this file's own module doc), same `ResizeObserver` + mount-time-check
-// shape, not an import of it: this package cannot depend on a downstream
-// host's app code, and a table can only ever overflow horizontally (its
-// wrap never constrains height), so this version skips that hook's
-// vertical-axis branch entirely.
+// Overflow check for the table wrap below: a narrower copy of the downstream
+// host's own overflow-detection hook (see this file's own module doc), same
+// `ResizeObserver` + mount-time-check shape, not an import of it, since this
+// package cannot depend on a downstream host's app code. Both axes count: the
+// shared dashboard-table scroll box caps a long table's height
+// (--jini-table-max-height), so a 40-row table overflows vertically too.
 const TABLE_OVERFLOW_SLACK_PX = 1;
 
 function useTableOverflow(): { wrapRef: RefObject<HTMLDivElement | null>; isOverflowing: boolean } {
@@ -447,7 +446,9 @@ function useTableOverflow(): { wrapRef: RefObject<HTMLDivElement | null>; isOver
     // The wrap div renders unconditionally, so its ref is attached by the time this effect runs.
     const el = wrapRef.current!;
     if (typeof ResizeObserver !== 'function') return undefined;
-    const check = () => setIsOverflowing(el.scrollWidth > el.clientWidth + TABLE_OVERFLOW_SLACK_PX);
+    const check = () => setIsOverflowing(
+      el.scrollWidth > el.clientWidth + TABLE_OVERFLOW_SLACK_PX || el.scrollHeight > el.clientHeight + TABLE_OVERFLOW_SLACK_PX,
+    );
     const observer = new ResizeObserver(check);
     observer.observe(el);
     check();
@@ -457,8 +458,8 @@ function useTableOverflow(): { wrapRef: RefObject<HTMLDivElement | null>; isOver
   return { wrapRef, isOverflowing };
 }
 
-// Wide-table pop-out: the inline table always renders (scroll-clipped by its
-// own `.jini-md-table-wrap` if wider than the message column), and once it
+// Wide/long-table pop-out: the inline table always renders (scroll-clipped by its
+// own `.jini-md-table-wrap` if wider or taller than its box), and once it
 // genuinely overflows its own box an "Expand table" button appears to reopen
 // it full-size in a native `<dialog>` — same open/close/backdrop/Escape
 // lifecycle as the downstream host's own overflow-modal component (see this

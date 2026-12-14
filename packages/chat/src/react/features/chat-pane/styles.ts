@@ -1790,11 +1790,12 @@ ${DATA_TABLE_STYLES}
   max-width: min(90vw, 900px);
   max-height: 80vh;
   overflow: auto;
-  padding: 20px;
+  /* The top padding gives the close button its own row, so the table's sticky header never covers it. */
+  padding: 44px 20px 20px;
 }
 /* The pop-out shows the whole table: long text wraps instead of truncating, and the header stays
  * pinned while the dialog's own height scrolls the body. */
-.jini-md-table-modal .jini-ui-data-table-scroll { max-height: calc(80vh - 64px); }
+.jini-md-table-modal .jini-ui-data-table-scroll { max-height: calc(80vh - 88px); }
 .jini-md-table-modal .jini-ui-data-table-cell-text { max-width: 32rem; white-space: normal; }
 .jini-md-table-modal::backdrop,
 .jini-attachment-preview-dialog::backdrop {
@@ -1804,6 +1805,7 @@ ${DATA_TABLE_STYLES}
   position: absolute;
   top: 10px;
   right: 10px;
+  z-index: 3;
   width: 28px;
   height: 28px;
   color: var(--jini-chat-muted);
