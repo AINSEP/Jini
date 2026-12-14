@@ -11,6 +11,7 @@ import type {
   AgentExecutableRepair,
   AgentExecutableSource,
   AgentModelOption,
+  AgentTestState,
   ApiKeyWarning,
   ByokConfig,
   ByokProviderCredentials,
@@ -385,6 +386,14 @@ export function selectedAgentModel({ config, agent }: { config: LocalCliConfig; 
   const chosen = config.modelByAgentId?.[agent.id]?.trim();
   if (chosen) return chosen;
   return agent.models?.[0]?.id ?? '';
+}
+
+/** Compare the actual probe input, including the first catalog model when no pick is saved. */
+export function agentTestMatches({ agentTest, config, agent }: {
+  agentTest: AgentTestState; config: LocalCliConfig; agent: ExecutionCardAgent;
+}, _options = {}): boolean {
+  return agentTest.status !== 'idle' && agentTest.agentId === agent.id
+    && (agentTest.model ?? '') === selectedAgentModel({ config, agent });
 }
 
 /** Human label for the model an agent will run, for the collapsed summary line

@@ -86,6 +86,7 @@ export function LocalCliAgentList({
           </h4>
           <p className="jini-field-hint">{t('Pick the CLI that runs your prompts.')}</p>
         </div>
+        {isRefreshing({ agents, scan }) ? <span className="jini-agent-scan-ring" role="status" aria-label={t('Scanning…')} /> : null}
         {onRescan ? (
           <button
             type="button"
@@ -116,6 +117,12 @@ export function LocalCliAgentList({
   );
 }
 
+/** A pending catalog stays busy between polls, until it settles or the read fails. */
+function isRefreshing({ agents, scan }: Pick<LocalCliAgentListProps, 'agents' | 'scan'>, _options = {}) {
+  return agents.length > 0 && (scan.status === 'scanning'
+    || (scan.status === 'ok' && agents.some(agent => agent.discoveryPending)));
+}
+
 /** Scan-state precedence and the not-installed disclosure belong to one grid. */
 function LocalCliAgentGrid({ agents, scan, list, renderCard, agentHandle, useTHook = useT }: {
   agents: readonly ExecutionCardAgent[];
@@ -126,7 +133,7 @@ function LocalCliAgentGrid({ agents, scan, list, renderCard, agentHandle, useTHo
   useTHook?: typeof useT;
 }) {
   const t = useTHook();
-  if (scan.status === 'scanning') {
+  if (scan.status === 'scanning' && agents.length === 0) {
     return (
       <div className="jini-agent-scan-card" role="status" aria-live="polite">
         <span className="jini-agent-scan-ring" aria-hidden="true" />

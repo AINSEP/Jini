@@ -17,7 +17,7 @@ describe('LocalCliAgentList characterization', () => {
     { scan: { status: 'ok', count: 0 }, agents: [], empty: true, loading: false, error: false, cards: false },
     { scan: { status: 'error', message: 'Probe failed' }, agents: [], empty: false, loading: false, error: true, cards: false },
     { scan: { status: 'scanning' }, agents: [], empty: false, loading: true, error: false, cards: false },
-    { scan: { status: 'scanning' }, agents: [installed], empty: false, loading: true, error: false, cards: false },
+    { scan: { status: 'scanning' }, agents: [installed], empty: false, loading: true, error: false, cards: true },
     { scan: { status: 'error', message: 'Probe failed' }, agents: [installed], empty: false, loading: false, error: true, cards: true },
     { scan: { status: 'ok', count: 1 }, agents: [installed], empty: false, loading: false, error: false, cards: true },
   ] satisfies { scan: AgentScanState; agents: ExecutionCardAgent[]; empty: boolean; loading: boolean; error: boolean; cards: boolean }[])(
@@ -34,6 +34,22 @@ describe('LocalCliAgentList characterization', () => {
       expect(props.onRescan).toHaveBeenCalledTimes(loading ? 0 : 1);
     },
   );
+
+  it('keeps the focused control mounted through Rescan and pending discovery', () => {
+    const props = listProps({ agents: [installed], onRescan: vi.fn() });
+    const { rerender } = render(<LocalCliAgentList {...props} />);
+    const select = screen.getByTestId('jini-agent-select-one');
+    select.focus();
+    rerender(<LocalCliAgentList {...props} scan={{ status: 'scanning' }} />);
+    expect(select).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveAccessibleName('Scanning…');
+    rerender(<LocalCliAgentList {...props} agents={[{ ...installed, discoveryPending: true }]} scan={{ status: 'ok', count: 1 }} />);
+    expect(select).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveAccessibleName('Scanning…');
+    rerender(<LocalCliAgentList {...props} scan={{ status: 'ok', count: 1 }} />);
+    expect(select).toHaveFocus();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 
   it('uses the host scope, installed count, icon, per-card handles and disclosure callback', () => {
     const props = listProps({ agents: [installed, missing], scopeLabel: 'On the server', agentHandle: 'settings-clis',

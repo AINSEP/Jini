@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CUSTOM_MODEL_SENTINEL } from '../../constants.js';
-import { agentExecutableRepairState, binPathEnvField, cliEnvFieldsForAgent } from '../../rules.js';
+import { agentExecutableRepairState, agentTestMatches, binPathEnvField, cliEnvFieldsForAgent } from '../../rules.js';
 import type { AgentCliEnvFieldSpec, AgentTestState, ExecutionCardAgent, LocalCliConfig } from '@jini-ai/core/contracts/execution';
 import { useReasoningControl, type UseReasoningControlResult } from './useReasoningControl.js';
 
@@ -76,7 +76,7 @@ export function useLocalCliAgentCard({
   });
 
   const { source, sourceLabel, sourceHint } = modelSourcePresentation({ source: agent.modelsSource, t });
-  const { testing, result, repair, repairField } = agentTestPresentation({ agent, agentTest, cliEnvFields });
+  const { testing, result, repair, repairField } = agentTestPresentation({ agent, config, agentTest, cliEnvFields });
 
   const openUrl = (url: string | undefined) => {
     if (!url) return;
@@ -159,16 +159,14 @@ function modelSourcePresentation(
 
 /** Scope probe evidence and its executable repair affordance to the card being rendered. */
 function agentTestPresentation(
-  { agent, agentTest, cliEnvFields }: Pick<UseLocalCliAgentCardInput, 'agent' | 'agentTest' | 'cliEnvFields'>,
+  { agent, config, agentTest, cliEnvFields }: Pick<UseLocalCliAgentCardInput, 'agent' | 'config' | 'agentTest' | 'cliEnvFields'>,
   _options = {},
 ): Pick<UseLocalCliAgentCardResult, 'testing' | 'result' | 'repair' | 'repairField'> {
   // The test result belongs to whichever agent was probed, so a stale verdict
   // from a previously-tested CLI never renders under this one.
-  const testing = agentTest.status === 'testing' && agentTest.agentId === agent.id;
-  const result =
-    (agentTest.status === 'ok' || agentTest.status === 'error') && agentTest.agentId === agent.id
-      ? agentTest
-      : null;
+  const matches = agentTestMatches({ agentTest, config, agent });
+  const testing = matches && agentTest.status === 'testing';
+  const result = matches && (agentTest.status === 'ok' || agentTest.status === 'error') ? agentTest : null;
 
   // The "use the binary that actually ran" / "clear the override" repair
   // affordance — only meaningful when a successful test silently fell back

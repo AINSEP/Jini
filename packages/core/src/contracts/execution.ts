@@ -307,7 +307,8 @@ export type ConnectionTestState =
  */
 export type AgentExecutableSource = 'primary' | 'fallback-invalid' | 'fallback-failed';
 
-/** Result of the per-agent Test button, surfaced under the selected card.
+/** Result of the per-agent Test button, scoped to the CLI and model passed to the probe.
+ *  An absent model means the CLI ran without a model override.
  *  Same idiom as `ConnectionTestState` — the two report the same kind of
  *  outcome for the two execution modes, so they deliberately share a shape.
  *  `usedExecutableSource`/`detectedExecutablePath` are optional passthrough
@@ -316,15 +317,16 @@ export type AgentExecutableSource = 'primary' | 'fallback-invalid' | 'fallback-f
  *  `agentExecutableRepairState`. */
 export type AgentTestState =
   | { status: 'idle' }
-  | { status: 'testing'; agentId: string }
+  | { status: 'testing'; agentId: string; model?: string | undefined }
   | {
       status: 'ok';
       agentId: string;
+      model?: string | undefined;
       message?: string | undefined;
       usedExecutableSource?: AgentExecutableSource | undefined;
       detectedExecutablePath?: string | undefined;
     }
-  | { status: 'error'; agentId: string; message: string };
+  | { status: 'error'; agentId: string; model?: string | undefined; message: string };
 
 /** The repair affordance a successful-but-fallback agent test unlocks: an
  *  operator-set binary-path override didn't work, detection silently fell

@@ -2206,6 +2206,14 @@
       "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: re-enabling no longer escalates and declined-access recording was removed with the card."
     },
     {
+      "id": "b2bb867d507d",
+      "reason": "refreshStatus moved into useInventoryHealth, which now has its own `if (!access) return` guard, so the note explaining why no guard was needed is obsolete."
+    },
+    {
+      "id": "1b848350a6c9",
+      "reason": "observeOnline now returns the previous health result (null on the first check) instead of an offline-to-online flag; its replacement doc comment describes the new contract."
+    },
+    {
       "id": "e1d9665d1a67",
       "reason": "c4 screenshots: draft previews now carry the owner's own-site session cookie, so the render is no longer credential-free. Replaced by 'a read-only page render'; the stemming note is kept."
     },
