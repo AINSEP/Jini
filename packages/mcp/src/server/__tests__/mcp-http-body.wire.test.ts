@@ -4,7 +4,9 @@ import { expect, it, vi } from 'vitest';
 import { createMcpHttpHandler, createNodeMcpHttpHandler, type McpHttpBodyRejection } from '../../index.js';
 
 const limit = 256 * 1024;
-const headers = { accept: 'application/json, text/event-stream', 'content-type': 'application/json' };
+// The auth and declared-length rejections intentionally leave their upload unread.
+// Do not pool those sockets for another request to the fixture.
+const headers = { connection: 'close', accept: 'application/json, text/event-stream', 'content-type': 'application/json' };
 const list = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
 const listed = { jsonrpc: '2.0', id: 1, result: { tools: [] } };
 const invalid = { ok: false, code: 'invalid_input', message: 'Send a valid JSON request body.' };
@@ -59,7 +61,11 @@ it('keeps a 256 KiB host contract separate from a default mount on the same Node
     ]);
     expect(call).not.toHaveBeenCalled();
   } finally {
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+      // Stop accepting connections first, then release any incomplete upload even on assertion failure.
+      server.closeAllConnections();
+    });
   }
 });
 
