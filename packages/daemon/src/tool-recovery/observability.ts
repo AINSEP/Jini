@@ -20,6 +20,7 @@ import { redactSecrets, ToolInputError, type Principal } from "@jini-ai/core";
 import type { ObservabilityPort, OperationAttributes, OperationTracker } from "@jini-ai/core/contracts/observability";
 import { endOnce, NOOP_OPERATION_TRACKER, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ToolExecutionResult, ToolExecutionStatus, ToolExecutor } from "../tool-executor-types.js";
+import { approvalEvidence } from './approval-evidence.js';
 import { decorateToolExecutor } from "./decorate-executor.js";
 import { readToolErrorId } from "../core/tool-error-id.js";
 
@@ -160,11 +161,12 @@ function reportResultFailure({ result, errorKind, settlement }: { result: ToolEx
 }
 
 /** A settled result: record (denied, cancelled and validation results never record), end once, count. */
-function settleToolResult({ result, settlement }: { result: ToolExecutionResult; settlement: ToolCallSettlement }): ToolExecutionResult {
+function settleToolResult({ result, settlement, approval }: { result: ToolExecutionResult; settlement: ToolCallSettlement; approval: OperationAttributes | undefined }): ToolExecutionResult {
   const errorKind = errorKindOf(result);
   const settled = reportResultFailure({ result, errorKind, settlement });
   const failed = FAILED_STATUSES.has(result.status);
-  endOnce({ tracker: settlement.tracker, verdict: { outcome: result.status, failed, ...(errorKind ? { attributes: { "tool.error_kind": errorKind } } : {}) } });
+  const attributes = errorKind ? { ...approval, "tool.error_kind": errorKind } : approval;
+  endOnce({ tracker: settlement.tracker, verdict: { outcome: result.status, failed, ...(attributes ? { attributes } : {}) } });
   settleToolCallMetrics({ settlement, failureKind: failureKindOf(result) });
   return settled;
 }
@@ -213,7 +215,8 @@ async function observeToolCall({ observation, required, options }: { observation
   } catch (error) {
     throw settleThrownToolCall({ error, settlement });
   }
-  return settleToolResult({ result, settlement });
+  const approval = observed ? approvalEvidence({ inner, required, result }) : undefined;
+  return settleToolResult({ result, settlement, approval });
 }
 
 /**
