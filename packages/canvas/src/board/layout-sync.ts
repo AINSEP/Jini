@@ -117,7 +117,12 @@ export function createLayoutSync({ initial, store, onConflict }: {
   function flush(options: Options = {}): Promise<boolean> {
     if (writer.conflict || !dirty) return Promise.resolve(!writer.conflict);
     if (inFlight) return inFlight.then(ok => ok && flush(options));
-    inFlight = drain(options).finally(() => { inFlight = undefined; });
+    // A store may publish synchronously inside saveLayout. Mark this write active
+    // before calling it, so a subscription cannot advance the comparison base.
+    let start!: (work: Promise<boolean>) => void;
+    const pending = new Promise<boolean>(resolve => { start = resolve; });
+    inFlight = pending.finally(() => { inFlight = undefined; });
+    start(drain(options));
     return inFlight;
   }
 

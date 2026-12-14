@@ -67,3 +67,14 @@ it('rejects concurrent drawing replacement, removed cards, and different boards'
   expect(rebaseLayout({ base: seed, board: { ...measured, screens: [] }, scene })).toBeUndefined();
   expect(rebaseLayout({ base: seed, board: { ...measured, id: 'other' }, scene })).toBeUndefined();
 });
+
+it('does not keep retrying a store that publishes another revision on every rejection', async () => {
+  const { sync, saveLayout, scene, measured, onConflict } = fixture();
+  saveLayout.mockImplementation(async ({ expectedRevision }) => {
+    sync.update({ board: { ...measured, revision: expectedRevision + 1 }, mode: 'editable' });
+    return false;
+  });
+  expect(await sync.save({ scene })).toBe(false);
+  expect(saveLayout.mock.calls.map(([edit]) => edit.expectedRevision)).toEqual([0, 1]);
+  expect(onConflict).toHaveBeenCalledOnce();
+});
