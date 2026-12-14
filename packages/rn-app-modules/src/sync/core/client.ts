@@ -115,10 +115,10 @@ export function createDataSync<T>(required: DataSyncDependencies<T>): DataSync<T
     return stored.cursor;
   }
 
-  async function pullWith({ current, cursor }: { current: SyncGrant; cursor: string | null }): Promise<PullResult<T>> {
+  async function pullWith({ current, cursor: from }: { current: SyncGrant; cursor: string | null }): Promise<PullResult<T>> {
     let page: ChangePage<T>;
     try {
-      page = await required.server.pull({ grant: current, cursor });
+      page = await required.server.pull({ grant: current, cursor: from });
     } catch (error) {
       if (!(error instanceof SyncCursorError)) throw error;
       const snapshot = await required.server.snapshot({ grant: current });
