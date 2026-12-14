@@ -59,6 +59,33 @@ function handleOpenCodeText(obj: JsonObject, onEvent: StreamEventHandler): boole
   return true;
 }
 
+/**
+ * Emits the tool_result for a terminal tool state. A completed call carries its output; a failed
+ * call gets the fixed failure copy once per session:call key, because OpenCode repeats the error
+ * frame and its raw text may hold provider internals.
+ */
+function emitOpenCodeToolOutcome(required: {
+  statePart: JsonObject;
+  callId: string;
+  key: string;
+  onEvent: StreamEventHandler;
+  state: ParserState;
+}): void {
+  const { statePart, callId, key, onEvent, state } = required;
+  if (statePart.status === 'completed') {
+    onEvent({
+      type: 'tool_result',
+      toolUseId: callId,
+      content: stringifyContent({ value: statePart.output }),
+      isError: false,
+    });
+    return;
+  }
+  if (statePart.status !== 'error' || state.opencode.toolErrors.has(key)) return;
+  state.opencode.toolErrors.add(key);
+  onEvent({ type: 'tool_result', toolUseId: callId, content: OPENCODE_FAILED_TOOL_COPY, isError: true });
+}
+
 function handleOpenCodeToolUse(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   const part = openCodePart(obj);
   if (typeof part.tool !== 'string' || typeof part.callID !== 'string') return false;
@@ -73,17 +100,7 @@ function handleOpenCodeToolUse(obj: JsonObject, onEvent: StreamEventHandler, sta
       input: safeParseJson({ value: statePart.input }) ?? statePart.input ?? null,
     });
   }
-  if (statePart.status === 'completed') {
-    onEvent({
-      type: 'tool_result',
-      toolUseId: part.callID,
-      content: stringifyContent({ value: statePart.output }),
-      isError: false,
-    });
-  } else if (statePart.status === 'error' && !state.opencode.toolErrors.has(key)) {
-    state.opencode.toolErrors.add(key);
-    onEvent({ type: 'tool_result', toolUseId: part.callID, content: OPENCODE_FAILED_TOOL_COPY, isError: true });
-  }
+  emitOpenCodeToolOutcome({ statePart, callId: part.callID, key, onEvent, state });
   return true;
 }
 
