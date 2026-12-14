@@ -26,7 +26,7 @@ export function LineChart({ data, categoryKey, valueKey, series, color, label, t
           </defs>
         )}
         <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID_STROKE} strokeOpacity={0.6} vertical={false} />
-        {/* Labels sit on their points, one line each, thinned only where they would collide (first and last kept). */}
+        {/* Same reasoning as bar-chart.tsx: thin only overlapping labels, keep the first and last. Here each label sits on its point, on one line, so a label is skipped only where it would collide. */}
         <CategoryXAxis categoryKey={categoryKey} labels={data.map((row) => String(row[categoryKey] ?? ''))} title={xAxisLabel} valueAxisWidth={valueAxis.width} singleLine />
         <YAxis {...CHART_AXIS_PROPS} {...valueAxis.props} />
         {/* Recharts deduplicates by dataKey before rendering custom content. Preserve the two

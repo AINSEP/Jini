@@ -38,14 +38,20 @@ function keepSeparatorsAttached(label: string): string {
 }
 
 /**
- * Category label sized to its own band: wraps onto up to three lines and ends in "…" only when a word
- * is wider than the band even at the smallest type (Recharts' own `Text` measuring), so long labels
- * never overlap. When bands are narrower than `MIN_TICK_WIDTH`, every `step`-th label is drawn across
- * `step` bands, always keeping the first and last. The full text stays in the tick's `<title>` and the
- * bar tooltip. `style` carries the font size because Recharts measures a label from `style` alone (as a CSS length: a bare number is dropped by the DOM), never
- * from the `fontSize` attribute: it measured every label at the browser's default 16px, which is why
- * "LinkedIn" was cut to "Link…" in a band that held it at 12px. The slot is the band less `SLOT_GAP` (it was less 4px until 2026-12-14, which cut
- * "LinkedIn" to "Link…" in a band that held it).
+ * Since 2026-12-14 the slot is the band less `SLOT_GAP`, and the "…" comes only when a word is wider than
+ * the band even at the smallest type. `style` carries the font size because Recharts measures a label from
+ * `style` alone (as a CSS length: a bare number is dropped by the DOM), never from the `fontSize`
+ * attribute, so it measured every label at the browser's default 16px and cut "LinkedIn" to "Link…" in a
+ * band that held it. The plan (`planCategoryLabels`) picks the size and line count the labels need.
+ */
+/**
+ * Category label sized to its own band: wraps onto up to three lines and ends in "…" (Recharts' own
+ * `Text` measuring), so long labels never overlap. When bands are narrower than
+ * `MIN_TICK_WIDTH`, every `step`-th label is drawn across `step` bands, always keeping the
+ * first and last. The full text stays in the tick's `<title>` and the bar tooltip.
+ * Measured in the dock (2026-10-31): at a ~300px chart each 4-bar band gave the label 52px and two
+ * lines, so "Pages · Published" became "Pages · / Publish…". The label now gets the band less
+ * 4px and three lines (host commit bd018de69).
  * @complexity O(label length · log label length) per tick (Recharts' ellipsis search).
  */
 function CategoryTick({ x, y, width, index, visibleTicksCount, payload, className, textAnchor, verticalAnchor, fontSize, singleLine }: XAxisTickContentProps & { readonly fontSize: number; readonly singleLine: number | undefined }) {
