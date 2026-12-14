@@ -21,3 +21,8 @@ export { createTaggedTextSuppressor, emitWithTextSuppressor, possibleTagStart, M
 export type { TaggedTextMatchers, TaggedTextSuppressor, ArtifactTextSuppressor, ArtifactTextSuppressorStats, StreamTextEvent, StreamEventSink } from './tagged-text-suppression.js';
 export type { MergedLocaleDictionary } from './merge-locale-overlays.js';
 export { redactOAuthUrls } from './redact-urls.js';
+export {
+  TABLE_CELL_TITLE_MIN_LENGTH, TABLE_COLUMN_MAX_PADDED_FRACTION_DIGITS, formatTableNumber, isEmptyCellText, isNumericCellText,
+  numericTextColumns, tableCellTitle, tableColumnFractionDigits,
+} from './table-cells.js';
+export { DATA_TABLE_STYLES } from './data-table-styles.generated.js';

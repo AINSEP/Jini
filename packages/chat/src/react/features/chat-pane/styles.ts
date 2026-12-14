@@ -1,3 +1,5 @@
+import { DATA_TABLE_STYLES } from '@jini-ai/core/text';
+
 export const CHAT_PANE_STYLES = `
 .jini-chat-pane {
   --jini-chat-bg: #faf9f7;
@@ -1734,61 +1736,37 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-md-link-newtab:hover { color: var(--jini-chat-muted); background: var(--jini-chat-border); }
 .jini-chat-pane .jini-md-link-newtab:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 /*
- * GFM pipe tables ('Markdown.tsx''s 'TableBlock') — same reasoning as the code-block rules directly
- * above for living in the package's own default theme rather than a host stylesheet. '.jini-md-
- * table-wrap' gets its own horizontal scrollbar so a wide table scrolls internally instead of
- * dragging '.jini-message-list' sideways with it (the exact failure mode that same downstream host's
- * stylesheet documents for the code-block case — the same fix shape applies here). The "Expand
- * table" button only renders ('TableBlock''s own logic) once the table has genuinely overflowed
- * that wrap.
+ * GFM pipe tables ('Markdown.tsx''s 'TableBlock') use the ONE dashboard-table stylesheet
+ * (@jini-ai/ui's data-table.css, shipped as text by @jini-ai/core/text and embedded below as
+ * DATA_TABLE_STYLES, since chat may import only core and protocol), the same rules A2UI data
+ * tables and the charts table fallback draw with, so every table in the pane looks alike. The pane
+ * maps the table tokens onto its own chat tokens. The table's scroll box ('.jini-md-table-wrap',
+ * also '.jini-ui-data-table-scroll') scrolls internally in both axes instead of dragging
+ * '.jini-message-list' sideways, and the "Expand table" button only renders ('TableBlock''s own
+ * logic) once the table has genuinely overflowed that box.
  */
-.jini-md-table-wrap {
-  max-width: 100%;
-  overflow-x: auto;
+.jini-chat-pane {
+  --jini-ui-table-bg: var(--jini-chat-panel);
+  --jini-ui-table-text: var(--jini-chat-text);
+  --jini-ui-table-muted: var(--jini-chat-muted);
+  --jini-ui-table-border: var(--jini-chat-border);
+  --jini-ui-table-radius: var(--jini-chat-radius);
+  --jini-ui-table-focus: var(--jini-chat-accent);
 }
-.jini-md-table {
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
+${DATA_TABLE_STYLES}
+.jini-md-table-block { margin: 2px 0; }
 /*
- * 'min-width' here, not on '.jini-md-table' itself, and picked per column rather than as one flat
- * table-wide number -- a flat table minimum sized for a typical 2-column table would leave a
- * 5-column table crushed just as badly as before (same failure this comment's neighbor above
- * describes), while one sized for 5 columns would force pointless overflow on a simple 2-column
- * table. Per-cell 'min-width' scales the effective table floor with the real column count instead.
- * 130px was picked empirically, not guessed: measured (real Chromium, not jsdom -- 'scrollWidth'/
- * 'clientWidth' are unimplemented there) against this package's narrowest known real host, an
- * admin chat dock fixed at 380px wide ('admin-chat-dock' in that host's own stylesheet), which
- * nets out to roughly 238px of usable width once that dock's own message-list padding, the 80%
- * message-bubble cap, and this content's own padding are all applied. Below 120px per column the
- * table still fits inside those 238px and never overflows -- the exact bug this fix exists to
- * correct. 130px was chosen just above that measured 120px crossover (a small margin so it clears
- * reliably rather than sitting exactly on the boundary) and reads as a genuinely defensible per-
- * column floor on its own terms too: with this rule's own 6px/10px cell padding subtracted, it
- * leaves about 110px of text room, roughly 14-16 characters per wrapped line at this rule's 12.5px
- * font -- enough that a table cell wraps in short phrases instead of one word per line, which is
- * the readability floor this fix is actually chasing. One real consequence, verified rather than
- * hand-waved: at this width, ANY 2-column table in that narrow dock now overflows and gets the
- * "Expand table" affordance, including ones with short cell content -- there is no per-cell
- * min-width value that can overflow a long-prose 2-column table without also overflowing a short
- * one at the same column count, because the browser's own auto-layout table-width algorithm sizes
- * the table to the greater of its container's width and the sum of each column's own minimum --
- * content length past that minimum only changes how much a column wraps internally, never whether
- * the table exceeds its wrap. Accepted here: in a surface already this narrow, showing "Expand
- * table" a little more eagerly is the better failure mode than silently crushing a table's own
- * content illegibly, which is the state this whole rule exists to fix.
+ * Per-cell floor, not one table-wide number: a flat table minimum sized for a 2-column table would
+ * crush a 5-column one, and one sized for 5 columns would force pointless overflow on a 2-column
+ * table. Cells no longer wrap (the shared rules keep them on one line and truncate long text at
+ * --jini-ui-table-cell-max-width), so overflow now follows real content width, which is what makes
+ * 'scrollWidth > clientWidth' (and the "Expand table" button) come true in a narrow dock. This floor
+ * only keeps a column of short values ("1", "-") from collapsing to a sliver next to its header;
+ * it was 130px while cells wrapped, when it alone had to force that overflow.
  */
 .jini-md-table th,
 .jini-md-table td {
-  padding: 6px 10px;
-  min-width: 130px;
-  border: 1px solid var(--jini-chat-border);
-  text-align: left;
-}
-.jini-md-table th {
-  background: var(--jini-chat-subtle);
-  color: var(--jini-chat-text-strong);
-  font-weight: 650;
+  min-width: 56px;
 }
 .jini-md-table-expand {
   margin-top: 4px;
@@ -1813,8 +1791,13 @@ export const CHAT_PANE_STYLES = `
   max-width: min(90vw, 900px);
   max-height: 80vh;
   overflow: auto;
-  padding: 20px;
+  /* The top padding gives the close button its own row, so the table's sticky header never covers it. */
+  padding: 44px 20px 20px;
 }
+/* The pop-out shows the whole table: long text wraps instead of truncating, and the header stays
+ * pinned while the dialog's own height scrolls the body. */
+.jini-md-table-modal .jini-ui-data-table-scroll { max-height: calc(80vh - 88px); }
+.jini-md-table-modal .jini-ui-data-table-cell-text { max-width: 32rem; white-space: normal; }
 .jini-md-table-modal::backdrop,
 .jini-attachment-preview-dialog::backdrop {
   background: rgba(0, 0, 0, .4);
@@ -1823,6 +1806,7 @@ export const CHAT_PANE_STYLES = `
   position: absolute;
   top: 10px;
   right: 10px;
+  z-index: 3;
   width: 28px;
   height: 28px;
   color: var(--jini-chat-muted);

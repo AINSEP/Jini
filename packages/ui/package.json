@@ -77,6 +77,8 @@
         "src/features/find/find-query-scheduler.ts",
         "src/features/interactive-ui/registry.ts",
         "src/features/interactive-ui/table-data.ts",
+        "src/features/interactive-ui/table-styles.ts",
+        "src/features/interactive-ui/table-cell.tsx",
         "src/features/live-views/live-views.ts",
         "src/features/panel-kit/hooks/use-serial-writes.hooks.ts",
         "src/theme/color-scheme.ts",
