@@ -95,3 +95,26 @@ describe('createPluginUiLookController', () => {
       .toThrow('Plugin stylesheet custom.css refused: @import cannot be scoped');
   });
 });
+
+describe('createPluginUiLookController host hooks', () => {
+  it('reports each look change so the host can save it', () => {
+    const { document } = page();
+    const changes: unknown[] = [];
+    const controller = createPluginUiLookController({ document }, { onLookChange: change => changes.push(change) });
+    controller.setLook({ pluginId: 'calendar', look: 'custom' });
+    expect(changes).toEqual([{ pluginId: 'calendar', look: 'custom' }]);
+    expect(() => controller.setLook({ pluginId: 'calendar', look: 'none' as never })).toThrow('Unknown plugin UI look');
+    expect(changes).toHaveLength(1);
+  });
+
+  it('loads vendor CSS into the vendor sub-layer scoped to one plugin', () => {
+    const { document, styles } = page();
+    const controller = createPluginUiLookController({ document });
+    const remove = controller.addVendorSheet({ pluginId: 'calendar', css: '.fc-button { color: red }' }, { source: 'style[data-fullcalendar]' });
+    expect(styles()[1]).toContain('@layer jini-plugin.vendor {\n@scope ([data-jini-plugin="calendar"]:not([data-jini-look="custom"])) to ([data-jini-plugin])');
+    remove();
+    expect(styles()).toEqual([PLUGIN_UI_LAYER_ORDER]);
+    expect(() => controller.addVendorSheet({ pluginId: 'calendar', css: '@page { margin: 0 }' }, { source: 'vendor.css' }))
+      .toThrow('Plugin stylesheet vendor.css refused: @page would style every printed page');
+  });
+});

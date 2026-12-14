@@ -169,6 +169,12 @@ looks.applyTo(container.firstElementChild!);                        // stamps th
 looks.setLook({ pluginId: 'calendar', look: 'match-host' });       // live, no reload
 ```
 
+Several mounts of one plugin share its look, and roots mounted later pick it up in `applyTo`. Pass
+`onLookChange` to save each choice through the host's own settings port. CSS a plugin's library
+injects at run time (for example a calendar library's `<style>`) goes through
+`addVendorSheet({ pluginId, css })`, which scopes it into the `jini-plugin.vendor` sub-layer below the
+plugin's own rules; remove the library's original element.
+
 `plugin_ui_set_look` in `./lifecycle/host-tools` gives the agent the same switch through the
 normal tool gate; its handler calls the host's `setLook`, which should save the choice and forward
 it to open pages. Light DOM is the default mount. A host that needs a hard style boundary may opt

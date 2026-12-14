@@ -9,6 +9,13 @@
 export const PLUGIN_UI_LAYERS = ['host-base', 'jini-plugin', 'host-match', 'overrides', 'custom'] as const;
 export const PLUGIN_UI_LAYER_ORDER = `@layer ${PLUGIN_UI_LAYERS.join(', ')};`;
 
+/**
+ * Sub-layer for third-party CSS a plugin depends on, such as styles a calendar library injects at
+ * run time. The plugin's own rules sit directly in `jini-plugin`, which beats every sub-layer, so
+ * the plugin restyles its vendor CSS without specificity fights.
+ */
+export const PLUGIN_UI_VENDOR_LAYER = 'jini-plugin.vendor';
+
 /** The mount root attribute naming the plugin whose stylesheets apply inside it. */
 export const PLUGIN_UI_ROOT_ATTRIBUTE = 'data-jini-plugin';
 /** The mount root attribute naming the active look. A root without it uses `own`. */

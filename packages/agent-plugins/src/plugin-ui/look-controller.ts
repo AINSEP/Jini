@@ -9,7 +9,7 @@ import {
   PLUGIN_UI_LAYER_ORDER, PLUGIN_UI_LOOK_ATTRIBUTE, PLUGIN_UI_ROOT_ATTRIBUTE, PluginUiError,
   assertPluginUiId, assertPluginUiLook, pluginUiRootSelector, type PluginUiLook, type PluginUiSheetLook,
 } from './layers.js';
-import { scopePluginLookCss } from './scope-css.js';
+import { scopePluginLookCss, scopePluginVendorCss } from './scope-css.js';
 
 export interface PluginUiLookController {
   /** Stamp the stored look on a newly mounted root that carries `data-jini-plugin`. */
@@ -19,6 +19,11 @@ export interface PluginUiLookController {
   getLook(required: { pluginId: string }): PluginUiLook;
   /** Load a host sheet for one look. Returns a function that unloads it. */
   addSheet(required: { look: PluginUiSheetLook; css: string }, optional?: { pluginId?: string; source?: string }): () => void;
+  /**
+   * Load third-party CSS a plugin depends on into `jini-plugin.vendor`, scoped to that plugin's
+   * roots. For CSS a library injects itself, pass its text here and remove the original element.
+   */
+  addVendorSheet(required: { pluginId: string; css: string }, optional?: { source?: string }): () => void;
   /** Unload every sheet this controller added. Root attributes are left as they are. */
   destroy(): void;
 }
@@ -64,11 +69,16 @@ function rootPluginId(root: Element): string {
 /**
  * @param optional.looks Looks restored from host settings, by plugin id.
  * @param optional.defaultLook The look for plugins with no stored choice. Defaults to `own`.
+ * @param optional.onLookChange Called after each `setLook`, so the host can save the choice.
  * @complexity O(r) per switch for r mounted roots of that plugin.
  */
 export function createPluginUiLookController(
   required: { document: Document },
-  optional: { looks?: Readonly<Record<string, PluginUiLook>>; defaultLook?: PluginUiLook } = {},
+  optional: {
+    looks?: Readonly<Record<string, PluginUiLook>>;
+    defaultLook?: PluginUiLook;
+    onLookChange?: (change: { pluginId: string; look: PluginUiLook }) => void;
+  } = {},
 ): PluginUiLookController {
   const { document } = required;
   const { defaultLook = 'own' } = optional;
@@ -80,8 +90,16 @@ export function createPluginUiLookController(
     looks.set(pluginId, look);
   }
   const sheets = new Set<SheetHandle>();
-  // Repeating the order statement is harmless, and it keeps the order right if the host forgot it.
-  sheets.add(loadSheet(document, PLUGIN_UI_LAYER_ORDER));
+  const track = (text: string) => {
+    const handle = loadSheet(document, text);
+    sheets.add(handle);
+    return () => {
+      if (sheets.delete(handle)) handle.remove();
+    };
+  };
+  // Repeating the order statement is harmless. Layers are ordered where first named, so this only
+  // helps when no earlier sheet named them; hosts still load plugin-layers.css first.
+  track(PLUGIN_UI_LAYER_ORDER);
 
   const getLook = ({ pluginId }: { pluginId: string }) => looks.get(pluginId) ?? defaultLook;
   return {
@@ -96,14 +114,10 @@ export function createPluginUiLookController(
       const selector = pluginUiRootSelector(pluginId);
       looks.set(pluginId, look);
       document.querySelectorAll(selector).forEach(root => root.setAttribute(PLUGIN_UI_LOOK_ATTRIBUTE, look));
+      optional.onLookChange?.({ pluginId, look });
     },
-    addSheet({ look, css }, scoping = {}) {
-      const handle = loadSheet(document, scopePluginLookCss({ css, look }, scoping));
-      sheets.add(handle);
-      return () => {
-        if (sheets.delete(handle)) handle.remove();
-      };
-    },
+    addSheet: ({ look, css }, scoping = {}) => track(scopePluginLookCss({ css, look }, scoping)),
+    addVendorSheet: ({ pluginId, css }, naming = {}) => track(scopePluginVendorCss({ css, pluginId }, naming)),
     destroy() {
       for (const handle of sheets) handle.remove();
       sheets.clear();

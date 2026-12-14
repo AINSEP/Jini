@@ -16,7 +16,7 @@
  */
 import { CssRefusal, splitCssRules, type CssRule } from './css-rules.js';
 import {
-  PLUGIN_UI_LAYER_ORDER, PLUGIN_UI_LOOK_ATTRIBUTE, PLUGIN_UI_LOOK_LAYERS, PluginUiError,
+  PLUGIN_UI_LAYER_ORDER, PLUGIN_UI_LOOK_ATTRIBUTE, PLUGIN_UI_LOOK_LAYERS, PLUGIN_UI_VENDOR_LAYER, PluginUiError,
   assertPluginUiId, assertPluginUiLook, pluginUiRootSelector, type PluginUiSheetLook,
 } from './layers.js';
 
@@ -68,6 +68,11 @@ function wrap(input: { css: string; layer: string; scope: string }): string {
     + `@scope (${input.scope}) to (${limit}) {\n${scoped.filter(Boolean).join('\n')}\n}\n}\n`;
 }
 
+function ownScope(pluginId: string): string {
+  assertPluginUiId(pluginId);
+  return `${pluginUiRootSelector(pluginId)}:not([${PLUGIN_UI_LOOK_ATTRIBUTE}="custom"])`;
+}
+
 function wrapOrRefuse(input: { css: string; layer: string; scope: string }, source: string | undefined): string {
   try {
     return wrap(input);
@@ -85,9 +90,17 @@ function wrapOrRefuse(input: { css: string; layer: string; scope: string }, sour
  */
 export function scopePluginCss(required: { css: string; pluginId: string }, optional: { source?: string } = {}): string {
   const { css, pluginId } = required;
-  assertPluginUiId(pluginId);
-  const scope = `${pluginUiRootSelector(pluginId)}:not([${PLUGIN_UI_LOOK_ATTRIBUTE}="custom"])`;
-  return wrapOrRefuse({ css, layer: 'jini-plugin', scope }, optional.source);
+  return wrapOrRefuse({ css, layer: 'jini-plugin', scope: ownScope(pluginId) }, optional.source);
+}
+
+/**
+ * Scope third-party CSS a plugin depends on (for example a library's injected `<style>`) to the
+ * plugin's roots in the `jini-plugin.vendor` sub-layer, below the plugin's own rules.
+ * @complexity O(n) in css length.
+ */
+export function scopePluginVendorCss(required: { css: string; pluginId: string }, optional: { source?: string } = {}): string {
+  const { css, pluginId } = required;
+  return wrapOrRefuse({ css, layer: PLUGIN_UI_VENDOR_LAYER, scope: ownScope(pluginId) }, optional.source);
 }
 
 /**

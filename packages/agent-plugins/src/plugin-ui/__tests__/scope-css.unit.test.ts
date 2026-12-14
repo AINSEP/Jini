@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { splitCssRules, stripCssComments } from '../css-rules.js';
 import { PLUGIN_UI_LAYER_ORDER, PluginUiError } from '../layers.js';
-import { scopePluginCss, scopePluginLookCss } from '../scope-css.js';
+import { scopePluginCss, scopePluginLookCss, scopePluginVendorCss } from '../scope-css.js';
 
 const plugin = (css: string, source?: string) => scopePluginCss({ css, pluginId: 'calendar' }, source ? { source } : {});
 const pluginScope = '@scope ([data-jini-plugin="calendar"]:not([data-jini-look="custom"])) to ([data-jini-plugin]) {';
@@ -119,5 +119,13 @@ describe('scopePluginLookCss', () => {
   it('refuses the own look and unknown looks', () => {
     expect(() => scopePluginLookCss({ css: '', look: 'own' as never })).toThrow('The own look has no extra sheets');
     expect(() => scopePluginLookCss({ css: '', look: 'loud' as never })).toThrow('Unknown plugin UI look "loud": use one of own, match-host, own+overrides, custom.');
+  });
+});
+
+describe('scopePluginVendorCss', () => {
+  it('puts vendor CSS in the jini-plugin.vendor sub-layer, under the plugin root scope', () => {
+    expect(scopePluginVendorCss({ css: '.fc { color: red }', pluginId: 'calendar' })).toBe(
+      `${PLUGIN_UI_LAYER_ORDER}\n@layer jini-plugin.vendor {\n${pluginScope}\n.fc { color: red }\n}\n}\n`,
+    );
   });
 });
