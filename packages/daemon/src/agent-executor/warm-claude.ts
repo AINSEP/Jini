@@ -422,7 +422,8 @@ function createSession({ scope, chat, config, setOwner: updateGate, scheduler, p
     } catch (error) { await stop(); throw error; }
     finally { unsubscribe(); }
   }
-  return { ...slot, chat, start, bind, active: () => binding || !!sink,
+  // The pool keys LRU order by identity, so the session must be the very object it reserved.
+  return Object.assign(slot, { chat, start, bind, active: () => binding || !!sink,
     compatible: ({ launch, input }: { launch: Launch; input: AgentExecutorRunInput }) =>
-      !closing && launch.config === config && !input.newSessionId && (!input.resumeSessionId || input.resumeSessionId === sessionId) };
+      !closing && launch.config === config && !input.newSessionId && (!input.resumeSessionId || input.resumeSessionId === sessionId) });
 }
