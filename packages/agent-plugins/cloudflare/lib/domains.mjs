@@ -70,11 +70,17 @@ async function previewExternalDomain({ api, targetId, resourceName, hostname }, 
 function registrarRecordsFor({ resourceName, hostname, domain }, _options = {}) {
   const records = [{ type: 'CNAME', name: hostname, value: `${resourceName}.pages.dev` }];
   for (const data of [domain?.validation_data, domain?.verification_data]) {
-    if (!data || typeof data !== 'object') continue;
-    if (typeof data.txt_name === 'string' && typeof data.txt_value === 'string') records.push({ type: 'TXT', name: data.txt_name, value: data.txt_value });
-    else if (typeof data.http_url === 'string') records.push({ type: 'HTTP', name: data.http_url, value: data.http_body ?? '' });
+    const record = validationRecord({ data });
+    if (record) records.push(record);
   }
   return records;
+}
+
+function validationRecord({ data }, _options = {}) {
+  if (!data || typeof data !== 'object') return undefined;
+  if (typeof data.txt_name === 'string' && typeof data.txt_value === 'string') return { type: 'TXT', name: data.txt_name, value: data.txt_value };
+  if (typeof data.http_url === 'string') return { type: 'HTTP', name: data.http_url, value: data.http_body ?? '' };
+  return undefined;
 }
 
 function externalMessage({ hostname, resourceName, status, domain, changes, registrarRecords }, _options = {}) {
@@ -118,10 +124,15 @@ export async function assertDomainApproval(input, _options = {}) {
   return { ...plan, authorize: approval.authorize };
 }
 
+/** Older plans carry the requested hostname in the host list or only on the zone. */
+function domainForCutover({ plan }, _options = {}) {
+  return plan.domain ?? plan.hostnames?.[0]?.hostname ?? plan.zone?.name;
+}
+
 /** Apply only the verified, human-approved change list. No rollback or step journal by owner scope.
  * A failure remains partial and names all unfinished hostnames; rerun a fresh preview to resume. */
 export async function applyDomains({ api, kit, plan, proof }, _options = {}) {
-  const domain = plan.domain ?? plan.hostnames?.[0]?.hostname ?? plan.zone?.name;
+  const domain = domainForCutover({ plan });
   try {
     if (typeof plan.authorize !== 'function' || !await plan.authorize({ fingerprint: plan.fingerprint, accountId: api.accountId })) {
       throw refusal({ kit, code: 'CLOUDFLARE_DOMAIN_CONFIRMATION_REQUIRED', message: `${domain} needs a current human-confirmed preview. Preview and confirm again; no domain changes were applied.`, status: 409 });
