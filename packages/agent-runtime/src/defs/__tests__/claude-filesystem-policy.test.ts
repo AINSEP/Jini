@@ -484,6 +484,14 @@ describe('local-full filesystem access level', () => {
     },
   );
 
+  it('refuses local-full without a root or without a shell sandbox', () => {
+    const options = { filesystemAccess: 'local-full' as const };
+    expect(() => claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options }))
+      .toThrow('Local-full access requires a filesystem root');
+    expect(() => claudeFilesystemSettings({ options: { ...options, filesystemRoot: '/site' } }, { platform: 'win32' }))
+      .toThrow('Local-full access requires the Claude shell sandbox on macOS or Linux');
+  });
+
   it('keeps the secret denies and the permission mode under bypass via buildArgs', () => {
     const { site } = fixture();
     const args = claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options: {

@@ -152,6 +152,7 @@ export function claudeFilesystemSettings(required: { options: RuntimeBuildOption
   const settings = parseHostFilesystemSettings({ options });
   const permissions = settings.permissions as Record<string, unknown> | undefined;
   if (options.filesystemAccess === 'local-full') {
+    if (platform === 'win32') throw new Error('Local-full access requires the Claude shell sandbox on macOS or Linux');
     return JSON.stringify(localFullSettings({ options, settings, writeProtectedPaths: required.writeProtectedPaths ?? [],
       configDirs: { staged: required.stagedConfigDir, source: required.sourceConfigDir } },
       { platform, homeDir }));
