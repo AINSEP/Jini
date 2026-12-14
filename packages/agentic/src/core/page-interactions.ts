@@ -92,6 +92,23 @@ async function pressPageKey(
   return { pressed: true };
 }
 
+/**
+ * Scrolls and reports measured movement: true or false from a driver that measures, null from a
+ * legacy driver whose scroll returns void, so a caller never reads "unknown" as "did not move".
+ */
+async function scrollPage(
+  { driver, input }: { driver: PageDriver; input: Record<string, unknown> },
+  options: { signal?: AbortSignal } = {},
+): Promise<{ scrolled: boolean | null }> {
+  const moved = await driver.scroll!({
+    direction: input.direction as PageScrollInput['direction'],
+    amount: (input.amount as PageScrollInput['amount'] | undefined) ?? 'page',
+    ...optionalHandle({ input }),
+  }, options);
+  options.signal?.throwIfAborted();
+  return { scrolled: typeof moved === 'boolean' ? moved : null };
+}
+
 /** The manifest has already validated the shallow schema. Check cross-field rules before effects. */
 export async function executePageInteraction(
   { driver, capabilityId, method, input }: {
@@ -103,15 +120,8 @@ export async function executePageInteraction(
   if (typeof driver[method] !== 'function') throw new ToolInputError({ message: `This page does not offer ${capabilityId}` });
 
   switch (method) {
-    case 'scroll': {
-      const moved = await driver.scroll!({
-        direction: input.direction as PageScrollInput['direction'],
-        amount: (input.amount as PageScrollInput['amount'] | undefined) ?? 'page',
-        ...optionalHandle({ input }),
-      }, options);
-      options.signal?.throwIfAborted();
-      return { scrolled: typeof moved === 'boolean' ? moved : null };
-    }
+    case 'scroll':
+      return scrollPage({ driver, input }, options);
     case 'pressKey':
       return pressPageKey({ driver, input }, options);
     case 'goBack':
