@@ -11,6 +11,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createNodeCredentialCrypto, createRunScopedCredentials } from '../../run-credentials.js';
 import { createAgentExecutor } from '../index.js';
+import type { PeerInboxPort } from '../live-chat/ports.js';
 import type { WarmClaudeOptions } from '../warm-claude.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
@@ -51,13 +52,14 @@ function processFixture({ args, env, pid, serverErrors = {} }: { args: readonly 
 }
 
 /** The 0.7.19 `warmClaude` alias, or the `liveChats` option that queues overlapping owner turns. */
-function chatOptions({ live, persist, ...common }: Omit<WarmClaudeOptions, never> & { live: boolean }) {
-  return live ? { liveChats: { ...common, peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
+function chatOptions({ live, persist, inbox, ...common }: Omit<WarmClaudeOptions, never> & { live: boolean; inbox: PeerInboxPort | undefined }) {
+  return live ? { liveChats: { ...common, ...(inbox ? { inbox } : {}), peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
 }
 
-function fixture({ supported = true, serverErrors = {}, projectServers, live = false }: {
-  supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean;
+function fixture({ supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox }: {
+  supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort;
 } = {}) {
+  let failSpawn = spawnError;
   const site = realpathSync(mkdtempSync(join(tmpdir(), 'warm-site-')));
   const executable = join(site, 'claude');
   writeFileSync(executable, 'fixture');
@@ -71,6 +73,7 @@ function fixture({ supported = true, serverErrors = {}, projectServers, live = f
   const timers = new Map<() => void, number>();
   let now = 0;
   const runtime = runtimeFixture({ spawn: (_command, args, options) => {
+    if (failSpawn) throw failSpawn;
     const f = processFixture({ args, env: options.env!, pid: children.length + 100, serverErrors });
     children.push(f);
     return f.child as unknown as ChildProcess;
@@ -83,7 +86,7 @@ function fixture({ supported = true, serverErrors = {}, projectServers, live = f
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
       capabilities: () => ({ sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true }),
   }, {
-    ...chatOptions({ live, persist, revoke: ({ runId }) => credentials.revoke({ runId }),
+    ...chatOptions({ live, inbox, persist, revoke: ({ runId }) => credentials.revoke({ runId }),
       hold: () => { const id = children.length; holds.add(id); return () => { holds.delete(id); }; },
       scheduler: { schedule({ delayMs, callback }) { timers.set(callback, now + delayMs); return () => { timers.delete(callback); }; } } }),
     mcpJsonInjection: { command: 'unused', daemonUrl: 'http://daemon.invalid',
@@ -115,7 +118,7 @@ function fixture({ supported = true, serverErrors = {}, projectServers, live = f
     process.result();
     expect((await lifecycle.waitForTerminal({ runId })).state).toBe('succeeded');
   }
-  return { site, start, finish, lifecycle, executor, shutdown, advance, stop, persist, children, holds, timers, credentials, endpoints };
+  return { site, failSpawn: (error: Error | undefined) => { failSpawn = error; }, start, finish, lifecycle, executor, shutdown, advance, stop, persist, children, holds, timers, credentials, endpoints };
 }
 
 const peer = { type: 'user', uuid: 'external', isReplay: true, origin: { kind: 'peer', name: 'terminal', body: 'hello' }, message: { content: 'envelope' } };
@@ -396,6 +399,36 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     expect([...started].sort()).toEqual([...runIds].sort());
     expect(f.children).toHaveLength(1);
     expect(p.frames.map(line => JSON.parse(line)).filter(frame => frame.type === 'user')).toHaveLength(4);
+  });
+
+  it('reports a missing Claude CLI with the 0.7.19 text and code under warmClaude', async () => {
+    const f = fixture({ spawnError: Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' }) });
+    const failure = await f.start().then(() => undefined, (error: { code?: string; message: string }) => error);
+    expect(failure?.code).toBe('AGENT_SPAWN_FAILED');
+    expect(failure?.message).toBe('Claude could not open a private chat with the requested tool permissions: spawn claude ENOENT. '
+      + 'Check Claude Code and send your message again. (WARM_CHAT_LAUNCH_FAILED)');
+    expect(f.children).toHaveLength(0);
+  });
+
+  it('keeps peer mail through a failed launch and delivers it once, in the next dispatched prompt', async () => {
+    const acked = new Set<string>();
+    const inbox: PeerInboxPort = { hold: () => {}, release: () => {}, send: () => ({ id: 'notice', hops: 4 }), close: () => {},
+      // The one message is addressed to whatever the chat holds first: its primary address.
+      pendingFor: ({ addresses }) => acked.has('m1') ? [] : [{ id: 'm1', recipient: addresses[0]!, sender: 'terminal', text: 'from a peer', hops: 4, automatic: false }],
+      ack: ({ ids }) => { for (const id of ids) acked.add(id); } };
+    const f = fixture({ live: true, inbox });
+    const lastPrompt = () => JSON.stringify(f.children[0]!.frames.map(line => JSON.parse(line)).filter(frame => frame.type === 'user').at(-1));
+    f.failSpawn(Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' }));
+    const failure = await f.start().then(() => undefined, (error: { message: string }) => error);
+    expect(failure?.message).toContain('spawn claude ENOENT');
+    expect(acked).toEqual(new Set(['m1']));
+    f.failSpawn(undefined);
+    const good = await f.start();
+    expect(lastPrompt()).toContain('from a peer');
+    await f.finish({ runId: good, process: f.children[0]! });
+    const next = await f.start({ resume: true });
+    expect(lastPrompt()).not.toContain('from a peer');
+    await f.finish({ runId: next, process: f.children[0]! });
   });
 
   it('fails with the server name, Claude\'s error and a specific code when the engine\'s own server fails', async () => {

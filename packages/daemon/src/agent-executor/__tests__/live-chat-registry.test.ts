@@ -223,8 +223,13 @@ describe('live chat registry', () => {
     expect(tools).toMatchObject({ code: 'WARM_CHAT_TOOL_SERVER_FAILED', message: 'Claude Code could not load the tool server.' });
     expect(toWarmChatError(new LiveChatLaunchError('x', 'LIVE_CHAT_PEER_ACTIVE'))).toMatchObject({ code: 'WARM_CHAT_PEER_ACTIVE' });
     expect(toWarmChatError(new LiveChatLaunchError('x', 'LIVE_CHAT_CONFIG_MISSING'))).toMatchObject({ code: 'WARM_CHAT_CONFIG_MISSING' });
-    const other = new Error('unrelated');
-    expect(toWarmChatError(other)).toBe(other);
+    // 0.7.19 gave any other failure (a missing CLI's spawn ENOENT, an adapter throw) its generic text and code.
+    expect(toWarmChatError(new Error('spawn claude ENOENT'))).toMatchObject({ code: 'WARM_CHAT_LAUNCH_FAILED',
+      message: 'Claude could not open a private chat with the requested tool permissions: spawn claude ENOENT. Check Claude Code and send your message again.' });
+    expect(toWarmChatError('not an Error')).toMatchObject({ code: 'WARM_CHAT_LAUNCH_FAILED',
+      message: 'Claude could not open a private chat with the requested tool permissions: not an Error. Check Claude Code and send your message again.' });
+    const unmapped = new LiveChatLaunchError('already warm', 'WARM_CHAT_PEER_ACTIVE');
+    expect(toWarmChatError(unmapped)).toBe(unmapped);
   });
 
   it('warns once when Always on serves a second principal, and at startup when the host says it serves several', () => {

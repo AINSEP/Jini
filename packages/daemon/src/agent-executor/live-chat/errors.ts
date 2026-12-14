@@ -44,11 +44,15 @@ const WARM_TEXT: Partial<Record<LiveChatErrorCode, string>> = {
 
 /**
  * The same failure as 0.7.19 reported it, for hosts still on the deprecated `warmClaude` option.
- * Anything that is not a {@link LiveChatLaunchError} passes through unchanged.
+ * Any other error (a missing Claude CLI's spawn ENOENT, an adapter throw) gets 0.7.19's generic text.
  * @complexity O(1). @overallScore 100
  */
-export function toWarmChatError(error: unknown): unknown {
-  if (!(error instanceof LiveChatLaunchError) || !(error.code in WARM_CODES)) return error;
+export function toWarmChatError(error: unknown): LiveChatLaunchError {
+  if (!(error instanceof LiveChatLaunchError)) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return new LiveChatLaunchError(`Claude could not open a private chat with the requested tool permissions: ${detail}. Check Claude Code and send your message again.`, 'WARM_CHAT_LAUNCH_FAILED');
+  }
+  if (!(error.code in WARM_CODES)) return error;
   const code = error.code as LiveChatErrorCode;
   return new LiveChatLaunchError(WARM_TEXT[code] ?? error.message, WARM_CODES[code]);
 }

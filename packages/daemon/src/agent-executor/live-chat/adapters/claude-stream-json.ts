@@ -146,7 +146,9 @@ class ClaudeStreamJsonSession implements LiveSession {
   idle() { return !this.active() && !this.peerTurn && !this.closing; }
 
   whenIdle(): Promise<void> {
-    if (!this.active() || this.closing) return Promise.resolve();
+    // While closing, wait for the close rather than resolve at once: a waiter would otherwise spin on microtasks.
+    if (this.closing) return this.closing.then(() => undefined, () => undefined);
+    if (!this.active()) return Promise.resolve();
     return new Promise(resolve => { this.idleWaiters.push(resolve); });
   }
 
