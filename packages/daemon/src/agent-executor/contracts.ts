@@ -164,7 +164,7 @@ export type ArgvPromptVariants = {
 
 export interface AgentExecutorRunInput {
   /** Trusted host identity, never inferred from prompt text or CLI frames. */
-  readonly warmChat?: { workspaceId: string; principalId: string; conversationId: string; siteName: string };
+  readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
   readonly argvPromptVariants?: ArgvPromptVariants;
   /** Host-selected mandatory filesystem boundary; no user grant may widen it. */
@@ -276,7 +276,7 @@ export interface AgentExecutorRunInput {
 }
 
 export interface AgentExecutor {
-  closeWarmSessions?(input: { conversationId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
+  closeWarmSessions?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
   /**
    * Spawns `agentId`'s CLI for `runId`, wires its stdout/stderr into
    * `lifecycle.emit()`, and resolves once the child process is confirmed

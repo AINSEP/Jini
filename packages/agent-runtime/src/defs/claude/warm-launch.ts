@@ -1,15 +1,9 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
-/** Keep an independent deny gate in the launch settings. It is already closed before the
- * SDK hook handshake, and remains closed if an idle hook callback times out. Only the
- * executor's canonical private temp base may enter the shell command. */
-export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, name, mcpPath }: {
-  command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
-  runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
+function guardedArgs({ argv, mcpPath, marker }: {
+  argv: readonly string[]; mcpPath: string | undefined; marker: string;
 }) {
-  if (!capabilities?.sessionName || !capabilities.replayUserMessages || basename(command) === 'openclaude'
-    || !runtimeTemp || !/^\/(?:private\/)?var\/tmp\/jini-[a-zA-Z0-9]{6}$/.test(runtimeTemp)) return;
   const args = [...argv];
   if (mcpPath) {
     // A static entry would shadow the SDK server set and pin the first run's bearer.
@@ -21,11 +15,25 @@ export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, nam
   if (index < 0) return;
   const settings = JSON.parse(args[index + 1]!);
   if (settings.disableAllHooks || (settings.crossSessionInbound && settings.crossSessionInbound !== 'accept')) return;
-  const marker = runtimeTemp + '/owner-turn';
   const guard = { hooks: [{ type: 'command', command: 'test -f ' + marker + ' || exit 2', timeout: 5 }] };
   const hooks = settings.hooks ?? {};
   args[index + 1] = JSON.stringify({ ...settings, crossSessionInbound: 'accept',
     hooks: { ...hooks, PreToolUse: [guard, ...(hooks.PreToolUse ?? [])] } });
+  return args;
+}
+
+/** Keep an independent deny gate in the launch settings. It is already closed before the
+ * SDK hook handshake, and remains closed if an idle hook callback times out. Only the
+ * executor's canonical private temp base may enter the shell command. */
+export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, name, mcpPath }: {
+  command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
+  runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
+}) {
+  if (!capabilities?.sessionName || !capabilities.replayUserMessages || basename(command) === 'openclaude'
+    || !runtimeTemp || !/^\/(?:private\/)?var\/tmp\/jini-[a-zA-Z0-9]{6}$/.test(runtimeTemp)) return;
+  const marker = runtimeTemp + '/owner-turn';
+  const args = guardedArgs({ argv, mcpPath, marker });
+  if (!args) return;
   args.push('--name', name, '--replay-user-messages');
   const comparable = [...args];
   const session = comparable.findIndex(arg => arg === '--resume' || arg === '--session-id');

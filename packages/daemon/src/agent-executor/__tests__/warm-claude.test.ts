@@ -88,11 +88,11 @@ function fixture({ supported = true } = {}) {
     now += ms;
     for (const [callback, when] of timers) if (when <= now) { timers.delete(callback); callback(); }
   }
-  async function start({ conversationId = 'first', model = 'model-a', resume = false } = {}) {
-    const { run } = await lifecycle.start({ contextRef: conversationId });
-    const session = 'native-' + conversationId;
+  async function start({ chatId = 'first', model = 'model-a', resume = false } = {}) {
+    const { run } = await lifecycle.start({ contextRef: chatId });
+    const session = 'native-' + chatId;
     await executor.run({ runId: run.id, agentId: 'claude', cwd: site, prompt: 'hello' }, {
-      warmChat: { workspaceId: 'site', principalId: 'owner', siteName: 'My Site', conversationId },
+      warmChat: { workspaceId: 'site', principalId: 'owner', siteName: 'My Site', chatId },
       filesystemRoot: site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
       model, ...(resume ? { resumeSessionId: session } : { newSessionId: session }),
     });
@@ -228,9 +228,9 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     p.send({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'job' }] });
     p.answer('waiting');
     p.result();
-    for (const conversationId of ['b', 'c', 'd']) await f.start({ conversationId });
+    for (const chatId of ['b', 'c', 'd']) await f.start({ chatId });
     f.advance(3_600_000);
-    const oneShot = await f.start({ conversationId: 'extra' });
+    const oneShot = await f.start({ chatId: 'extra' });
     expect(f.stop).not.toHaveBeenCalled();
     expect(f.holds.size).toBe(4);
     const extra = f.children[4]!;
@@ -263,19 +263,19 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
 
   it('isolates four chats, evicts the least recently used idle child and resumes with its stable name', async () => {
     const f = fixture();
-    for (const conversationId of ['a', 'b', 'c', 'd']) {
-      const runId = await f.start({ conversationId });
+    for (const chatId of ['a', 'b', 'c', 'd']) {
+      const runId = await f.start({ chatId });
       await f.finish({ runId, process: f.children.at(-1)! });
     }
     const [a, b] = f.children;
     expect(new Set(f.children.map(child => child.scratch)).size).toBe(4);
     expect(new Set(f.children.map(child => child.name)).size).toBe(4);
     expect(new Set(f.endpoints.values()).size).toBe(4);
-    await f.finish({ runId: await f.start({ conversationId: 'a', resume: true }), process: a! });
-    await f.finish({ runId: await f.start({ conversationId: 'e' }), process: f.children.at(-1)! });
+    await f.finish({ runId: await f.start({ chatId: 'a', resume: true }), process: a! });
+    await f.finish({ runId: await f.start({ chatId: 'e' }), process: f.children.at(-1)! });
     expect(existsSync(a!.scratch)).toBe(true);
     expect(existsSync(b!.scratch)).toBe(false);
-    await f.start({ conversationId: 'b', resume: true });
+    await f.start({ chatId: 'b', resume: true });
     expect(f.children.at(-1)!.name).toBe(b!.name);
     expect(f.children.at(-1)!.args).toContain('--resume');
     expect(f.children.at(-1)!.args).toContain('native-b');
