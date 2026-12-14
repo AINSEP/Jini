@@ -10,6 +10,7 @@ import { armHandoffWatcher } from './handoff.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
+import { WarmLaunchError } from './warm-claude.js';
 
 /**
  * Resolves once `child` emits `'spawn'`, or rejects on `'error'`. Replicates
@@ -22,8 +23,10 @@ import { measureChildSpawn } from './startup-timing.js';
  */
 function waitForSpawnOrError(child: ChildProcess): Promise<void> {
   return new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.once('spawn', resolve);
+    const failed = (error: Error) => { child.off('spawn', spawned); reject(error); };
+    const spawned = () => { child.off('error', failed); resolve(); };
+    child.once('error', failed);
+    child.once('spawn', spawned);
   });
 }
 
@@ -95,9 +98,33 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
-  const spawnResult = measureChildSpawn({ trace: scope.startupTrace,
-    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation }, deps: { spawn: scope.runtime.spawn } }),
+  const spawn = (command: CommandInvocation) => measureChildSpawn({ trace: scope.startupTrace,
+    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation: command }, deps: { spawn: scope.runtime.spawn } }),
   });
+  let warm;
+  if (scope.warm && input.warmChat) {
+    try {
+      warm = await scope.warm.acquire({ scope, staged, spawn: command => {
+        const result = spawn(command);
+        if (result.kind === 'error') throw result.error;
+        return { child: result.child, ready: waitForSpawnOrError(result.child) };
+      } });
+    } catch (error) {
+      await releaseStagedResources();
+      // Cancellation is replayed synchronously, including during the control handshake.
+      let cancelled = false;
+      const unsubscribe = scope.lifecycle.onCancelRequested({ runId: input.runId, listener: () => { cancelled = true; } });
+      unsubscribe();
+      if (cancelled) {
+        await scope.lifecycle.finish({ runId: input.runId, status: 'cancelled', code: null, signal: null, resumable: false });
+        return;
+      }
+      return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+        message: error instanceof WarmLaunchError ? error.message
+          : 'Claude could not open a private chat with the requested tool permissions. Check Claude Code and send your message again.' });
+    }
+  }
+  const spawnResult = warm ? { kind: 'ok' as const, child: warm.child } : spawn(invocation);
   if (spawnResult.kind === 'error') {
     await releaseStagedResources();
     await scope.failBeforeSpawn(
@@ -113,13 +140,14 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // so the process being gone is the release condition, not its stdio pipes draining (which a
   // grandchild inheriting them can delay arbitrarily). A spawn that never produced a process at
   // all emits no `'exit'`, and is covered instead by `releaseStagedResources` on the reject path.
-  child.once('exit', releaseRuntimeLock);
+  if (warm) releaseRuntimeLock();
+  else child.once('exit', releaseRuntimeLock);
 
-  const stdinHandle = wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }), mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID, resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}), scratchSession: resources.preparedRunHome?.sessionPersistence === 'scratch' }, {});
+  const stdinHandle = wireRunInput({ ...(warm ? { warm: warm.turn } : {}), scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }), mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID, resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}), scratchSession: resources.preparedRunHome?.sessionPersistence === 'scratch' }, {});
   const runId = input.runId;
 
   try {
-    await confirmChildSpawned({ input: { runId: input.runId, def, child }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } });
+    if (!warm) await confirmChildSpawned({ input: { runId: input.runId, def, child }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } });
   } catch (error) {
     scope.liveRunInputs.delete(runId);
     scope.liveRunRelays.delete(runId);
