@@ -3,6 +3,7 @@ import type { ArchiveMediaCopy } from "../../archive-media.js";
 import { listTables, listColumns } from "@jini-ai/db/kernel";
 import { declareDataModule } from "@jini-ai/db/data-modules";
 import { expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import Database from "better-sqlite3";
 import { sql } from "kysely";
 import { mkdtemp, rm, statfs, writeFile } from "node:fs/promises";
@@ -382,6 +383,7 @@ it("refuses undeclared portable columns and exposes only safe text for a DDL ada
   const declare = vi.fn<ShareProjectionHost["deps"]["declareDataModule"]>(async () => ({ ok: false, error: { message: "cannot apply fixture-marker" } }));
   const bound = { ...host, deps: { ...host.deps, declareDataModule: declare } };
   const present = new Set(["p_library__titles"]);
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
   try {
     await expect(prepareSharePluginTables({ host: bound, target, present, modules: [
       { ...moduleDecl, tables: [{ ...moduleDecl.tables[0]!, portability: { kind: "portable", columns: ["unknown"] } }] },
@@ -389,10 +391,11 @@ it("refuses undeclared portable columns and exposes only safe text for a DDL ada
       code: "UNSUPPORTED_SCHEMA", message: "Invalid portable columns for 'p_library__titles': its portability policy names a column the table does not declare.",
     });
     expect(declare).not.toHaveBeenCalled();
-    await expect(prepareSharePluginTables({ host: bound, target, present, modules: [moduleDecl] }, { logger: { error } })).rejects.toMatchObject({
-      code: "UNSUPPORTED_SCHEMA", message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)",
+    await expect(prepareSharePluginTables({ host: bound, target, present, modules: [moduleDecl] }, { logger: { error }, reporter })).rejects.toMatchObject({
+      code: "UNSUPPORTED_SCHEMA", message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-1111-1111-1111-0001)",
     });
-    expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)" }]]);
+    expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-1111-1111-1111-0001)" }]]);
+    expect(reports).toHaveLength(1);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='p_library__titles'").all()).toEqual([]);
   } finally { await target.close(); }
 });
@@ -465,9 +468,11 @@ it("logs a fixed diagnostic when the DDL adapter refuses without an error messag
   const target = host.deps.sqliteKernel({ source: db });
   const error = vi.fn();
   const bound = { ...host, deps: { ...host.deps, declareDataModule: vi.fn<ShareProjectionHost["deps"]["declareDataModule"]>(async () => ({ ok: false })) } };
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
   try {
-    await expect(prepareSharePluginTables({ host: bound, target, present: new Set(["p_library__titles"]), modules: [moduleDecl] }, { logger: { error } })).rejects.toMatchObject({ code: "UNSUPPORTED_SCHEMA" });
-    expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)" }]]);
+    await expect(prepareSharePluginTables({ host: bound, target, present: new Set(["p_library__titles"]), modules: [moduleDecl] }, { logger: { error }, reporter })).rejects.toMatchObject({ code: "UNSUPPORTED_SCHEMA" });
+    expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-1111-1111-1111-0001)" }]]);
+    expect(reports).toHaveLength(1);
   } finally { await target.close(); }
 });
 
@@ -484,17 +489,20 @@ it("uses a fixed report sink for native schema warnings and errors", async () =>
     return { ok: false, error: { message: "The schema could not be installed" } };
   };
   const bound = { ...host, deps: { ...host.deps, declareDataModule: declare } };
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002", "ERR-1111-1111-1111-0003"], iso: "2026-01-01T00:00:00.000Z" });
   try {
     await expect(prepareSharePluginTables({ host: bound, target, present: new Set(["p_library__titles"]),
-      modules: [moduleDecl] }, { logger })).rejects.toMatchObject({
+      modules: [moduleDecl] }, { logger, reporter })).rejects.toMatchObject({
       code: "UNSUPPORTED_SCHEMA",
-      message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)",
+      message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-1111-1111-1111-0003)",
     });
     expect(logs).toHaveLength(3);
+    expect(reports).toHaveLength(3);
     const logged = JSON.stringify(logs);
     expect(logged).not.toContain("SQLITE_ERROR");
     expect(logged).not.toContain("private_column");
-    expect(logged).toContain("ERR-0000-0000-0000-0000");
+    expect(logged).toContain("Portable plugin schema reported a problem. (error ERR-1111-1111-1111-0001)");
+    expect(logged).toContain("Portable plugin schema reported a problem. (error ERR-1111-1111-1111-0002)");
     expect(logged).not.toContain("fixture-marker");
   } finally { await target.close(); if (connection.open) connection.close(); }
 });
@@ -506,15 +514,17 @@ it("keeps real declaration diagnostics redacted and out of the share refusal", a
   const logs: unknown[] = [];
   // The real declaration service catches this injected storage failure and reports it privately.
   target.query = async () => { throw new Error("SQLITE_ERROR private_column token=fixture-marker"); };
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002"], iso: "2026-01-01T00:00:00.000Z" });
   try {
     await expect(prepareSharePluginTables({ host, target, present: new Set(["p_library__titles"]),
-      modules: [moduleDecl] }, { logger: { error: (required, optional) => { logs.push({ required, optional }); } } }))
+      modules: [moduleDecl] }, { logger: { error: (required, optional) => { logs.push({ required, optional }); } }, reporter }))
       .rejects.toMatchObject({ code: "UNSUPPORTED_SCHEMA",
-        message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)" });
+        message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-1111-1111-1111-0002)" });
     const logged = JSON.stringify(logs);
+    expect(reports).toHaveLength(2);
     expect(logged).not.toContain("SQLITE_ERROR");
     expect(logged).not.toContain("private_column");
-    expect(logged).toContain("ERR-0000-0000-0000-0000");
+    expect(logged).toContain("Portable plugin schema reported a problem. (error ERR-1111-1111-1111-0001)");
     expect(logged).not.toContain("fixture-marker");
   } finally { await target.close(); connection.close(); }
 });

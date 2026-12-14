@@ -1,13 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-const storeFailureCopy: Readonly<Record<string, string>> = {
-  KEY_IN_USE: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)",
-  VALIDATION: "Check the credential settings and try again. (error ERR-0000-0000-0000-0000)",
-  DUPLICATE_LABEL: "Choose a label that is not already used by another credential. (error ERR-0000-0000-0000-0000)",
-  NOT_FOUND: "This credential could not be found. Refresh the credential list. (error ERR-0000-0000-0000-0000)",
-  SECRET_STORE_UNCONFIGURED: "Set up or restore the site key before changing credentials. (error ERR-0000-0000-0000-0000)",
-  CONCURRENT_MODIFICATION: "This credential changed. Refresh it before making changes. (error ERR-0000-0000-0000-0000)",
-};
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+
+/** A typed 4xx store refusal answers the store's own message and records nothing; only the 503 answers fixed copy and the recorded incident id. */
+const SEALED_STORE_COPY = "Set up or restore the site key before changing credentials. (error ERR-1111-1111-1111-0001)";
 
 import { ToolInputError } from "@jini-ai/core";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -54,8 +50,8 @@ function deps(overrides: Record<string, unknown> = {}) {
     deleteCredential: async (i: unknown) => { push(`delete ${JSON.stringify(i)}`); },
     ...overrides } as never;
 }
-const run = (route: { handle: (a: never) => unknown }, d: unknown, i = input(), authorize = recording().authorize) =>
-  route.handle({ input: i, deps: d, authorize, context: { id: "p" } } as never) as Promise<unknown>;
+const run = (route: { handle: (a: never, b?: never) => unknown }, d: unknown, i = input(), authorize = recording().authorize, reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) =>
+  route.handle({ input: i, deps: d, authorize, context: { id: "p" } } as never, { reporter } as never) as Promise<unknown>;
 const logOf = (d: unknown) => (d as { log: string[] }).log;
 
 describe("publish credential routes", () => {
@@ -127,9 +123,12 @@ describe("publish credential routes", () => {
       [new ToolInputError({ message: "m" }), 409, "KEY_IN_USE"], [new ValidationError("m"), 400, "VALIDATION"], [new DuplicateLabelError("m"), 409, "DUPLICATE_LABEL"],
       [new NotFoundError("m"), 404, "NOT_FOUND"], [new SecretStoreError("m"), 503, "SECRET_STORE_UNCONFIGURED"],
     ];
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
     for (const [thrown, status, error] of cases) {
-      expect(await refusal(run(publishCredentialVerifyRoute, deps({ verifyAfterSave: async () => { throw thrown; } })))).toEqual({ status, body: { error, detail: storeFailureCopy[error] } });
+      const answer = await refusal(run(publishCredentialVerifyRoute, deps({ verifyAfterSave: async () => { throw thrown; } }), undefined, undefined, reporter));
+      expect(answer).toEqual({ status, body: { error, detail: status === 503 ? SEALED_STORE_COPY : "m" } });
     }
+    expect(reports).toHaveLength(1);
     await expect(run(publishCredentialDeleteRoute, deps({ deleteCredential: async () => { throw new Error("db down"); } }))).rejects.toThrow("db down");
   });
 });

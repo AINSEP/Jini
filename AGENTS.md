@@ -1,5 +1,14 @@
 # Jini — Directory Guide (agent entry point)
 
+## Talking to the owner — attention only, no play-by-play (standing rule)
+
+The owner does not want progress narration. Send a message to the owner only when one of these is true:
+- **It needs their action:** an approval, a sign-in, a permission prompt, a merge or publish they must OK.
+- **It needs their decision or opinion:** a choice that is theirs to make (licence, pricing, scope, product behaviour).
+- **Something is on fire:** main or a release is broken, data is at risk, a security problem, or work is blocked with no way forward.
+
+Otherwise stay quiet: no per-commit, per-CI-run or per-heartbeat updates, no "still running", no relaying routine peer reports. Keep the ledger, commit messages and handoff files as the record instead. When something does need them, lead with what you need from them, in a line or two.
+
 ## Shared bugs, gotchas and 5 Whys (`ADS-memory/shared-lessons/`, local only)
 `ADS-memory/shared-lessons/` is a private, local-only folder (the rest of ADS-memory is tracked; this folder is not) excluded from git via `.git/info/exclude`: never `git add -f` it or copy its contents into tracked files. It holds the bug pool every app built on Jini reports into, and this repo's agents own triage and Jini-layer fixes. Read `ADS-memory/shared-lessons/README.md` for the format and the steward role.
 - Before debugging a CI, Codex, Jini-package, packaging or database problem, search for the symptom (don't read the files whole): `rg -n "<error text>" ADS-memory/shared-lessons/`.

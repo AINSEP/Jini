@@ -1,10 +1,13 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { getPresentationSettings, PresentationSettingsNotFoundError } from "../../../presentation/presentation.js";
 import type { PresentationSettingsRecord, PresentationSettingsRepoPort } from "../../../presentation/presentation.js";
 import { authorizeThemeSet, type PresentationRoutePrincipal, type PresentationTemplateKind, type PresentationThemeView } from "./shared.js";
+
+/** The carrier's code for the message-only presentation refusals; `includeCode: false` keeps it off the wire (this body never carried a code). */
+const UNCODED_PRESENTATION_REFUSAL = "PRESENTATION_REFUSED";
 
 /** One card of the Themes screen's catalogue, as this route builds it. */
 export interface PresentationThemeCard {
@@ -109,7 +112,7 @@ export const presentationGetRoute = defineJsonRoute<{ kind?: PresentationTemplat
     if (kind === "post" || kind === "page") return ok({ value: { kind } });
     return rejectRoute({ status: 400, error: "kind must be 'post' or 'page'" });
   },
-  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
+  handle: async ({ input, deps, authorize }) => {
     await authorizeThemeSet({ authorize });
     try {
       // **Deliberately NOT the write allowlist.** This list is echoed straight back to the client as
@@ -126,7 +129,7 @@ export const presentationGetRoute = defineJsonRoute<{ kind?: PresentationTemplat
       const active = activeThemeResponseFields({ deps, settings: result.settings }, { kind: input.kind });
       return ok({ value: deps.toPresentationResponse({ ...active, availableThemeIds: result.availableThemeIds, availableThemes: availableThemeCards({ deps }) }) });
     } catch (err) {
-      if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: recordFailureCopy({ error: err, step: "Read presentation settings", operation: "http.route", message: "Presentation settings could not be found. Check that the site has been set up." }, { reporter }) });
+      if (err instanceof PresentationSettingsNotFoundError) rejectClientFacing({ status: 404, refusal: new ClientFacingError({ apiError: { code: UNCODED_PRESENTATION_REFUSAL, message: err.message } }) }, { includeCode: false });
       throw err;
     }
   },

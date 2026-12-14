@@ -24,6 +24,8 @@
 
 ## Unreleased
 
+- Minted error ids always contain a letter, so redaction can no longer mask them as card numbers.
+
 - Weight ID, description, keywords and usage notes separately in enriched in-memory tool catalogs while preserving legacy ID-and-description scoring.
 
 - Preserve required single-call fields in discovery signatures for JSON-serialized batch schemas, regardless of schema alternative order.

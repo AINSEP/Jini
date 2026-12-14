@@ -5,6 +5,7 @@ import { InMemoryImageTransformer } from "../../../../../media/image-transformer
 import { ImageSourceCorruptError, ImageTransformUnavailableError } from "../../../../../media/image-transformer.sharp.js";
 import { sanitizeOriginalBytes } from "../../../../../media/original-response.js";
 import type { MediaRecord } from "../../../../../media/types.js";
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { expect, it, vi } from 'vitest';
 import { createPublicMediaHandlers, mediaOriginalVideoRoute, mediaRenditionRoute } from '../../media-rendition.js';
 
@@ -186,15 +187,17 @@ it('writes a non-cacheable 410 for a gone rendition', async () => {
 });
 
 it.each([
-  { error: new ImageTransformUnavailableError({ message: 'image codec unavailable' }), status: 503, message: 'Image resizing is unavailable on this server. Try the original image. (error ERR-0000-0000-0000-0000)', headers: { 'Cache-Control': 'no-store' } },
-  { error: new ImageSourceCorruptError({ message: 'private decoder detail' }), status: 422, message: 'source image could not be processed', headers: { 'Cache-Control': 'no-store' } },
-  { error: new Error('private storage detail'), status: 500, message: 'internal error', headers: {} },
-])('maps a rendition failure to a $status response', async ({ error, status, message, headers }) => {
+  { error: new ImageTransformUnavailableError({ message: 'image codec unavailable' }), status: 503, message: 'Image resizing is unavailable on this server. Try the original image. (error ERR-1111-1111-1111-0001)', headers: { 'Cache-Control': 'no-store' }, recorded: 1 },
+  { error: new ImageSourceCorruptError({ message: 'private decoder detail' }), status: 422, message: 'source image could not be processed', headers: { 'Cache-Control': 'no-store' }, recorded: 0 },
+  { error: new Error('private storage detail'), status: 500, message: 'internal error', headers: {}, recorded: 0 },
+])('maps a rendition failure to a $status response', async ({ error, status, message, headers, recorded }) => {
   const f = mediaFixture();
   f.resolveMediaRendition.mockRejectedValueOnce(error);
   const { result, res } = responseFixture();
-  await mediaRenditionRoute({ deps: f.deps, facts: f.facts, res });
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+  await mediaRenditionRoute({ deps: { ...f.deps, reporter }, facts: f.facts, res });
   expect(result).toEqual({ status, headers, body: { error: message }, ended: false });
+  expect(reports).toHaveLength(recorded);
 });
 
 it('reads stored captions by slug and serves the requested range based on sniffed bytes', async () => {

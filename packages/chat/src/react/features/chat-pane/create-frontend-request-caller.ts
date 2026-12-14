@@ -1,5 +1,5 @@
 import { ToolInputError, type SurfaceEmission } from '@jini-ai/core';
-import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { readSurfaceFrames } from './surface-recovery-stream.js';
 
 export interface FrontendRequestCallerRequired {
@@ -74,9 +74,9 @@ function pageRequestStreamError({ value }: { value: unknown }): Error {
 }
 
 function pageActionFault({ reference }: { reference: unknown }): Error {
-  const errorId = typeof reference === 'string' && /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(reference)
-    ? reference : UNAVAILABLE_ERROR_ID;
-  return new Error(`The page action could not be executed. Share the error reference with support. (error ${errorId})`);
+  const errorId = typeof reference === 'string' && /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(reference) && reference !== UNAVAILABLE_ERROR_ID
+    ? reference : undefined;
+  return new Error(formatIncidentCopy({ message: 'The page action could not be executed.', reference: errorId }));
 }
 
 /** Only a completed gated execution has an output; typed validation can return safe guidance.

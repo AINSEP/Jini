@@ -174,7 +174,7 @@ const PACKAGE_DOMAINS = new Set([
   'integration',
   'tooling',
 ]);
-const PACKAGE_RUNTIMES = new Set(['universal', 'node', 'browser', 'desktop']);
+const PACKAGE_RUNTIMES = new Set(['universal', 'node', 'browser', 'desktop', 'react-native']);
 
 interface JiniPackageMetadata {
   readonly domain: string;

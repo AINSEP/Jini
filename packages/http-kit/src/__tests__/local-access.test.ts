@@ -1,0 +1,67 @@
+import { expect, it } from 'vitest';
+import { createLocalAccessSecretStore, decideLocalAccess } from '../local-access.js';
+
+const origin = 'http://localhost:4389';
+const secret = createLocalAccessSecretStore();
+const policy = { origin, secret };
+const host = ['Host', 'localhost:4389'] as const;
+const json = ['Content-Type', 'application/json; charset=utf-8'];
+const post = { method: 'POST', rawHeaders: [...host, ...json] };
+const bearer = ['Authorization', 'Bearer ' + secret.token()];
+
+it('opens JSON writes without browser headers or credentials by default', () => {
+  expect(decideLocalAccess(post, policy)).toEqual({ ok: true });
+});
+
+it.each([
+  [[], 'HOST_MISSING'], [[...host, ...host], 'HOST_DUPLICATE'],
+  [['Host', 'localhost:4390', 'X-Forwarded-Host', host[1]], 'HOST_MISMATCH'],
+  [['Host', 'evil.example:4389'], 'HOST_MISMATCH'],
+] as const)('requires exactly one bound authority %j', (headers, code) => {
+  expect(decideLocalAccess({ ...post, rawHeaders: [...headers, ...json] }, policy)).toMatchObject({ ok: false, code });
+});
+
+it.each(['open', 'locked'] as const)('keeps browser checks on uploads and JSON in %s', mode => {
+  for (const [name, value, code] of [
+    ['Origin', 'null', 'ORIGIN_NULL'], ['Origin', 'https://foreign.example', 'ORIGIN_MISMATCH'],
+    ['Origin', 'http://127.0.0.1:4389', 'ORIGIN_MISMATCH'], ['Origin', '', 'ORIGIN_MISMATCH'],
+    ['Sec-Fetch-Site', 'cross-site', 'FETCH_SITE'], ['Sec-Fetch-Site', 'same-site', 'FETCH_SITE'],
+  ] as const) {
+    for (const route of ['upload', 'json'] as const) {
+      const rawHeaders = [...post.rawHeaders, ...bearer, name, value];
+      expect(decideLocalAccess({ ...post, rawHeaders, route }, { ...policy, mode })).toMatchObject({ ok: false, code });
+    }
+  }
+});
+
+it.each(['text/plain', 'application/x-www-form-urlencoded', 'application/jsonp', ''])('rejects %s except on uploads', value => {
+  const rawHeaders = [...host, 'Content-Type', value, 'Origin', origin, 'Sec-Fetch-Site', 'same-origin'];
+  expect(decideLocalAccess({ ...post, rawHeaders }, policy)).toMatchObject({ code: 'JSON_REQUIRED' });
+  expect(decideLocalAccess({ ...post, rawHeaders, route: 'upload' }, policy)).toEqual({ ok: true });
+});
+
+it('locks to the current launch via either credential', () => {
+  const locked = { ...policy, mode: 'locked' as const };
+  const cookie = secret.cookie({ origin });
+  expect(cookie).toContain('4389=' + secret.token() + '; Path=/; HttpOnly; SameSite=Strict');
+  for (const extra of [[], ['Authorization', 'Bearer wrong'], ['Cookie', cookie.replace('4389', '4390')]]) {
+    const rawHeaders = [...post.rawHeaders, ...extra];
+    expect(decideLocalAccess({ ...post, rawHeaders }, locked)).toMatchObject({ status: 401, code: extra.length ? 'SECRET_INVALID' : 'SECRET_MISSING' });
+  }
+  for (const extra of [bearer, ['Cookie', 'other=x; ' + cookie.split(';')[0]]]) {
+    const rawHeaders = [...post.rawHeaders, ...extra, 'Sec-Fetch-Site', 'none'];
+    expect(decideLocalAccess({ ...post, rawHeaders }, locked)).toEqual({ ok: true });
+    expect(decideLocalAccess({ ...post, rawHeaders }, { ...locked, secret: createLocalAccessSecretStore() })).toMatchObject({ code: 'SECRET_INVALID' });
+  }
+});
+
+it('fails closed on invalid bindings, incomplete pairs and duplicate browser headers', () => {
+  expect(decideLocalAccess(post, { ...policy, origin: 'https://example.org' })).toMatchObject({ code: 'INVALID_POLICY' });
+  expect(() => secret.cookie({ origin: origin + '/path' })).toThrow(expect.objectContaining({ code: 'INVALID_POLICY' }));
+  expect(secret.cookie({ origin: 'https://localhost' })).toMatch(/^local_access_443=.*; Secure$/);
+  expect(secret.cookie({ origin: 'http://localhost' })).toMatch(/^local_access_80=/);
+  expect(decideLocalAccess({ ...post, rawHeaders: ['Host'] }, policy)).toMatchObject({ code: 'INVALID_REQUEST' });
+  const rawHeaders = [...host, 'Origin', origin, 'origin', origin];
+  expect(decideLocalAccess({ method: 'GET', rawHeaders }, policy)).toMatchObject({ code: 'ORIGIN_MISMATCH' });
+  expect(decideLocalAccess({ method: 'PATCH', rawHeaders: [...host] }, policy)).toMatchObject({ code: 'JSON_REQUIRED' });
+});

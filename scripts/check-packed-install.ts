@@ -9,7 +9,7 @@ import ts from 'typescript';
 import { runtimeImportReferences } from '../packages/devops/src/packaging/electron/typescript.js';
 import { assertPackedExports, PackedExportsError } from './lib/packed-exports.js';
 import {
-  allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+  allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedNativeAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from './lib/packed-install-policy.js';
 import {
   assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies, type WorkspaceManifest,
@@ -165,8 +165,9 @@ function probeNodeExports(
   const { manifest } = packed;
   const entries = subpaths.map(subpath => {
     const electron = isPackedElectronAsset({ manifest, subpath });
-    return { subpath, require: hasRequireExport({ manifest, subpath }), electron,
-      asset: electron || isPackedBrowserAsset({ manifest, subpath }) || isPackedPayloadAsset({ manifest, subpath }) };
+    const native = isPackedNativeAsset({ manifest, subpath });
+    return { subpath, require: hasRequireExport({ manifest, subpath }), electron, native,
+      asset: electron || native || isPackedBrowserAsset({ manifest, subpath }) || isPackedPayloadAsset({ manifest, subpath }) };
   });
   const blocked = blockedPackedPeers({ manifest, peers });
   writeFileSync(join(consumer, 'probe-input.json'), JSON.stringify({ name: packed.name, entries, blocked }));

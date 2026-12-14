@@ -1,9 +1,11 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
-import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { authorizePostRead, type PostRoutePrincipal } from "./shared.js";
+
+/** The carrier's code for the message-only not-found 404; `includeCode: false` keeps it off the wire (this body never carried a code). */
+const UNCODED_POST_NOT_FOUND = "POST_NOT_FOUND";
 
 /** The deps this route reads. `readPost` is the host's id-or-slug lookup plus its admin post DTO and
  *  published-ever check; `isPostNotFound` recognizes the host's own not-found error. */
@@ -20,7 +22,7 @@ export const postGetRoute = defineJsonRoute<{ idOrSlug: string }, { post: object
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/posts/:postId",
   parse: (raw) => ok({ value: { idOrSlug: String(raw.params.postId ?? "") } }),
-  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
+  handle: async ({ input, deps, authorize }) => {
     await authorizePostRead({ authorize });
     try {
       // Admin URLs use the slug when one resolves (cleaner than the raw stored id, 2026-08-10) — this
@@ -29,8 +31,11 @@ export const postGetRoute = defineJsonRoute<{ idOrSlug: string }, { post: object
       const { post, everPublished } = await deps.readPost({ workspaceId: deps.workspaceId, idOrSlug: input.idOrSlug });
       return ok({ value: { post: { ...post, everPublished } } });
     } catch (err) {
-      // No code: the legacy shape this route has always answered. The copy is the host's outward wording of the not-found error on older hosts. This route now supplies fixed copy and a reference.
-      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: recordFailureCopy({ error: err, step: "Read post", operation: "http.route", message: "This post could not be found. Refresh the post list." }, { reporter }) });
+      // No code: the legacy shape this route has always answered. The copy is the host's outward wording of the not-found error.
+      if (deps.isPostNotFound({ err })) {
+        const refusal = new ClientFacingError({ apiError: { code: UNCODED_POST_NOT_FOUND, message: err instanceof Error ? deps.outwardErrorMessage({ error: err }) : String(err) } });
+        rejectClientFacing({ status: 404, refusal }, { includeCode: false });
+      }
       throw err;
     }
   },

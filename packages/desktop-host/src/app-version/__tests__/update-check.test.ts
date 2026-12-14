@@ -1,5 +1,6 @@
 /** Update-check controller: one check at a time, `onDone` always runs, failures reported without text from the caller. */
 import { describe, expect, test, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createUpdateCheck } from "../update-check.js";
 
 const deferred = () => {
@@ -53,10 +54,12 @@ describe("createUpdateCheck", () => {
 
   test("a non-Error rejection is also reported with fixed copy", async () => {
     const report = vi.fn();
-    const check = createUpdateCheck({ bridge: { checkForUpdates: () => Promise.reject("boom") }, onDone: noReport, report });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const check = createUpdateCheck({ bridge: { checkForUpdates: () => Promise.reject("boom") }, onDone: noReport, report }, { reporter });
     await check.checkForUpdates();
     expect(report).toHaveBeenCalledTimes(1);
-    expect(report).toHaveBeenCalledWith({ message: "Could not start the update check. Try again. (error ERR-0000-0000-0000-0000)" });
+    expect(report).toHaveBeenCalledWith({ message: "Could not start the update check. Try again. (error ERR-1111-1111-1111-0001)" });
+    expect(reports).toHaveLength(1);
   });
 
   test("a success reports nothing and notifies subscribers of both state changes", async () => {

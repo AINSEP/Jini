@@ -30,11 +30,11 @@ describe("userDeleteRoute", () => {
   });
 
   const ladder: Array<[string, Error, { status: number; body: unknown }]> = [
-    ["forbidden", new IdentityForbiddenError({ message: "no", permission: "admin", reason: "r" }), { status: 403, body: { error: "You do not have permission to make this access change. (error ERR-0000-0000-0000-0000)", code: "FORBIDDEN", details: { permission: "admin", reason: "r" } } }],
-    ["self delete", new HostSelfDeleteError("you cannot delete your own account"), { status: 409, body: { error: "You cannot make this change to your own account here. (error ERR-0000-0000-0000-0000)", code: "SELF_DELETE" } }],
-    ["owner required", new OwnerRequiredError({ message: "owner" }), { status: 409, body: { error: "An owner must make this account change. (error ERR-0000-0000-0000-0000)", code: "OWNER_REQUIRED" } }],
-    ["not found", new IdentityNotFoundError({ message: "gone" }), { status: 404, body: { error: "This account or access record could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)", code: "RESOURCE_NOT_FOUND" } }],
-    ["no trash wiring", new HostUnsupportedError("no trash"), { status: 501, body: { error: "Account removal is unavailable on this server. (error ERR-0000-0000-0000-0000)", code: "NOT_SUPPORTED" } }],
+    ["forbidden", new IdentityForbiddenError({ message: "no", permission: "admin", reason: "r" }), { status: 403, body: { error: "no", code: "FORBIDDEN", details: { permission: "admin", reason: "r" } } }],
+    ["self delete", new HostSelfDeleteError("you cannot delete your own account"), { status: 409, body: { error: "you cannot delete your own account", code: "SELF_DELETE" } }],
+    ["owner required", new OwnerRequiredError({ message: "owner" }), { status: 409, body: { error: "owner", code: "OWNER_REQUIRED" } }],
+    ["not found", new IdentityNotFoundError({ message: "gone" }), { status: 404, body: { error: "gone", code: "RESOURCE_NOT_FOUND" } }],
+    ["no trash wiring", new HostUnsupportedError("no trash"), { status: 501, body: { error: "no trash", code: "NOT_SUPPORTED" } }],
   ];
   for (const [name, err, expected] of ladder) {
     it(`maps ${name} to its exact body`, async () => {

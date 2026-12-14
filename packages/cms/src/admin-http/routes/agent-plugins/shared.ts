@@ -1,6 +1,7 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, type JsonRouteAuthorize, type JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { clientFacingRefusalBody, rejectClientFacing } from "../../../core/client-facing-refusal.js";
 
 import type { AgentPluginRowCandidate } from "../../http/agent-plugins.js";
 
@@ -116,13 +117,18 @@ export function rejectSetEnabledError(
   },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): never {
-  const safe = (message: string): string => pluginActivationCopy({ failure: error, message }, { reporter });
-  if (isError.toolAccessLowering(error)) throw new RouteRefusalError({ status: 503, body: { error: safe("Could not reduce this plugin's tool access. Try turning it off again."), code: error.code } });
-  if (isError.hostIncompatible(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: safe("This plugin is incompatible with this server. Choose a supported version.") } });
-  if (isError.update(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: safe("The plugin state changed or an update is pending. Refresh the plugin list.") } });
-  if (isError.notReady(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: safe("The plugin is still being prepared. Wait for setup to finish.") } });
-  if (isError.linked(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: safe("Change this linked plugin from its provider plugin."), providerPluginId: error.providerPluginId } });
-  if (isError.notInstalled(error)) throw new RouteRefusalError({ status: 404, body: { error: safe("This plugin is no longer installed. Refresh the plugin list."), code: "AGENT_PLUGIN_NOT_FOUND" } });
+  // The lifecycle owner's typed refusals carry caller-safe messages: answered as-is, never recorded.
+  // A 503 is a server-side failure: fixed copy and an incident reference, as for any 5xx.
+  if (isError.toolAccessLowering(error)) throw new RouteRefusalError({ status: 503, body: { error: pluginActivationCopy({ failure: error, message: "Could not reduce this plugin's tool access. Try turning it off again." }, { reporter }), code: error.code } });
+  if (isError.hostIncompatible(error) || isError.update(error) || isError.notReady(error)) {
+    const refusal = new ClientFacingError({ apiError: { code: error.code, message: error.message } });
+    throw new RouteRefusalError({ status: 409, body: { code: refusal.apiError.code, ...clientFacingRefusalBody({ refusal }, { includeCode: false }) } });
+  }
+  if (isError.linked(error)) {
+    const refusal = new ClientFacingError({ apiError: { code: error.code, message: error.message } });
+    throw new RouteRefusalError({ status: 409, body: { code: refusal.apiError.code, ...clientFacingRefusalBody({ refusal }, { includeCode: false }), providerPluginId: error.providerPluginId } });
+  }
+  if (isError.notInstalled(error)) rejectClientFacing({ status: 404, refusal: new ClientFacingError({ apiError: { code: "AGENT_PLUGIN_NOT_FOUND", message: error.message } }) });
   return rejectActivationFault({ error, pluginId, isError, diagnose, copy }, { reporter });
 }
 

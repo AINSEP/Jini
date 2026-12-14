@@ -1,5 +1,6 @@
 /** Version loader: one read per `start()`, never a guessed version, failures contained as state. */
 import { describe, expect, test } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createAppVersionLoader } from "../loader.js";
 
 const deferred = <T>() => {
@@ -81,10 +82,12 @@ describe("createAppVersionLoader", () => {
     await settle();
     expect(failing.getSnapshot()).toEqual({ version: null, error: "The app version could not be read. (error ERR-0123-4567-89AB-CDEF)" });
     expect(incidents).toEqual([failure]);
-    const thrown = createAppVersionLoader({ bridge: { getAppVersion: (): Promise<string> => { throw "Version bridge disconnected"; } } });
+    const recording = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const thrown = createAppVersionLoader({ bridge: { getAppVersion: (): Promise<string> => { throw "Version bridge disconnected"; } } }, { reporter: recording.reporter });
     thrown.start();
     await settle();
-    expect(thrown.getSnapshot()).toEqual({ version: null, error: "The app version could not be read. (error ERR-0000-0000-0000-0000)" });
+    expect(thrown.getSnapshot()).toEqual({ version: null, error: "The app version could not be read. (error ERR-1111-1111-1111-0001)" });
+    expect(recording.reports).toHaveLength(1);
   });
 
   test("a second start clears the previous version at once and reads again", async () => {

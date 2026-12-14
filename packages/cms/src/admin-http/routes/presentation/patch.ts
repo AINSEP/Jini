@@ -1,6 +1,5 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
-import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 
 import { PresentationSettingsNotFoundError, PresentationSettingsValidationError } from "../../../presentation/presentation.js";
 import type { PresentationSettingsRecord } from "../../../presentation/presentation.js";
@@ -14,6 +13,9 @@ import { authorizeThemeSet, type PresentationRoutePrincipal, type PresentationTh
  * preview-refresh signal and the response DTO. An unexpected failure is rethrown: the host answers
  * it with its operation-only failure copy.
  */
+
+/** The carrier's code for the message-only presentation refusals; `includeCode: false` keeps it off the wire (this body never carried a code). */
+const UNCODED_PRESENTATION_REFUSAL = "PRESENTATION_REFUSED";
 
 /** One card of the PATCH response's theme list (the GET adds preview fields; this route never did). */
 export interface PresentationPatchThemeCard { id: string; name: string; tier: string; apiVersion: number | undefined }
@@ -67,7 +69,7 @@ export const presentationPatchRoute = defineJsonRoute<{ activeThemeId: string },
   path: "/api/admin/v1/workspaces/:workspaceId/presentation",
   // Missing values become ""; the write's allowlist supplies the validation refusal.
   parse: (raw) => ok({ value: { activeThemeId: String((raw.body as { activeThemeId?: unknown } | null)?.activeThemeId ?? "") } }),
-  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
+  handle: async ({ input, deps, context, authorize }) => {
     // One ladder over the whole request, as the hand-written route's single `try` covered it.
     try {
       await authorizeThemeSet({ authorize });
@@ -75,8 +77,10 @@ export const presentationPatchRoute = defineJsonRoute<{ activeThemeId: string },
       const { settings } = await deps.setActiveTheme({ activeThemeId: input.activeThemeId, actorId: context.id });
       return ok({ value: patchResponse({ settings, deps }) });
     } catch (err) {
-      if (err instanceof PresentationSettingsValidationError || deps.isThemeStylingRequired({ err })) rejectRoute({ status: 400, error: recordFailureCopy({ error: err, step: "Update presentation settings", operation: "http.route", message: "Choose a valid theme and check its presentation settings." }, { reporter }) });
-      if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: recordFailureCopy({ error: err, step: "Update presentation settings", operation: "http.route", message: "Presentation settings could not be found. Check that the site has been set up." }, { reporter }) });
+      if (err instanceof PresentationSettingsValidationError || deps.isThemeStylingRequired({ err })) {
+        rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: UNCODED_PRESENTATION_REFUSAL, message: (err as Error).message } }) }, { includeCode: false });
+      }
+      if (err instanceof PresentationSettingsNotFoundError) rejectClientFacing({ status: 404, refusal: new ClientFacingError({ apiError: { code: UNCODED_PRESENTATION_REFUSAL, message: err.message } }) }, { includeCode: false });
       throw err;
     }
   },

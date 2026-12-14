@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { expect, it } from "vitest";
 import { bodyParseRefusal, installedAgentPluginRow, knownInstallRefusal, type InstallLifecycleErrorPredicates } from "../install-response.js";
 
@@ -14,21 +15,28 @@ const lifecycleErrors: InstallLifecycleErrorPredicates = {
 };
 const classifyHostError = ({ error }: { error: unknown }) => error instanceof HostUploadError ? { kind: "upload" as const, code: error.code, message: error.message }
   : error instanceof HostInstallError ? { kind: "install" as const, code: error.code, message: error.message } : undefined;
-const refuse = (error: unknown) => knownInstallRefusal({ error, classifyHostError, lifecycleErrors });
+const refuseWith = (error: unknown, reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) => knownInstallRefusal({ error, classifyHostError, lifecycleErrors }, { reporter });
 
 it("keeps parser, archive and lifecycle refusal bodies stable without exposing warnings", () => {
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const refuse = (error: unknown) => refuseWith(error, reporter);
   expect(bodyParseRefusal({ parseError: { type: "entity.too.large" } })).toEqual({ status: 413, body: { code: "AGENT_PLUGIN_ARCHIVE_TOO_LARGE", error: "The .zip is larger than the 32 MiB limit." } });
   expect(bodyParseRefusal({ parseError: null })).toEqual({ status: 400, body: { code: "AGENT_PLUGIN_ARCHIVE_UNREADABLE", error: "The upload could not be read." } });
-  expect(refuse(new UpdateError("changed since you looked"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_UPDATE_DIGEST_MISMATCH", error: "The installed plugin changed. Refresh the plugin list before replacing it. (error ERR-0000-0000-0000-0000)" } });
-  expect(refuse(new HostUploadError("PLUGIN_ID_TAKEN", "raw"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_PLUGIN_ID_TAKEN", error: "This plugin ID is already installed. Choose Replace existing version to upgrade it. (error ERR-0000-0000-0000-0000)" } });
+  expect(refuse(new UpdateError("changed since you looked"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_UPDATE_DIGEST_MISMATCH", error: "changed since you looked" } });
+  expect(refuse(new HostUploadError("PLUGIN_ID_TAKEN", "raw"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_PLUGIN_ID_TAKEN", error: "This plugin ID is already installed. Choose Replace existing version to upgrade it." } });
   expect(refuse(new HostUploadError("ARCHIVE_UNREADABLE", "raw"))?.status).toBe(400);
-  expect(refuse(new HostUploadError("OTHER", "own message"))?.body.error).toBe("Could not save the plugin upload. Check the package and try again. (error ERR-0000-0000-0000-0000)");
+  expect(refuse(new HostUploadError("OTHER", "own message"))?.body.error).toBe("own message");
   expect(refuse(new HostInstallError("ARCHIVE_TOO_LARGE"))?.status).toBe(413);
   expect(refuse(new HostInstallError("PUBLISH_FAILED"))?.status).toBe(500);
   const unknownInstall = refuse(new HostInstallError("SYMLINK"));
-  expect(unknownInstall).toEqual({ status: 400, body: { code: "AGENT_PLUGIN_SYMLINK", error: "This .zip contains files or links that plugins may not include. (error ERR-0000-0000-0000-0000)" } });
+  expect(unknownInstall).toEqual({ status: 400, body: { code: "AGENT_PLUGIN_SYMLINK", error: "This .zip contains files or links that plugins may not include." } });
+  // Lifecycle, upload and install refusals are caller-safe typed answers: no incident reference, nothing recorded.
+  expect(JSON.stringify([refuse(new UpdateError("changed since you looked")), refuse(new HostUploadError("OTHER", "own message")), unknownInstall])).not.toContain("ERR-");
+  expect(reports).toHaveLength(0);
   const busy = refuse(new BusyError("lock at /srv/host/activations.lock"));
-  expect(busy?.body).toEqual({ code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again. (error ERR-0000-0000-0000-0000)" });
+  expect(busy?.body).toEqual({ code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again. (error ERR-1111-1111-1111-0001)" });
+  // The busy lock is an unexpected fault: it records exactly one incident, whose id the copy names.
+  expect(reports).toHaveLength(1);
   expect(JSON.stringify(busy?.body)).not.toContain("/srv/host");
   expect(busy?.warning).toEqual(busy?.body.error);
   expect(busy?.warning).not.toContain("/srv/host/activations.lock");

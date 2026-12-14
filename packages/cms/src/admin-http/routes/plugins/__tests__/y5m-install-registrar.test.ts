@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { expect, it, vi } from 'vitest';
 import { readZipUpload, registerPluginInstallRoutes, respondInstallFailure } from '../install.js';
 
@@ -72,7 +73,11 @@ it("leaves an unexpected installer failure to the host without serializing its p
   respondInstallFailure({ error, deps: { installError: InstallError, json, failure } });
   expect(json).not.toHaveBeenCalled();
   expect(failure.mock.calls).toEqual([[error]]);
-  respondInstallFailure({ error: new InstallError("private package details"), deps: { installError: InstallError, json, failure } });
-  expect(json.mock.calls).toEqual([[{ code: "PLUGIN_ID_CONFLICT", error: "A plugin with this ID is already installed. Review the installed plugin before replacing it. (error ERR-0000-0000-0000-0000)" }, 409]]);
+  // A typed 4xx installer refusal answers the installer's own caller-safe message, with no incident id and no record.
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  respondInstallFailure({ error: new InstallError("Plugin 'sample' is already installed."), deps: { installError: InstallError, json, failure } }, { reporter });
+  expect(json.mock.calls).toEqual([[{ code: "PLUGIN_ID_CONFLICT", error: "Plugin 'sample' is already installed." }, 409]]);
+  expect(JSON.stringify(json.mock.calls)).not.toContain("ERR-");
+  expect(reports).toHaveLength(0);
   expect(failure.mock.calls).toEqual([[error]]);
 });

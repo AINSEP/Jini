@@ -5,18 +5,22 @@ import { readFileSync } from 'node:fs';
 import { Socket } from 'node:net';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
-import { createCommandSurface, createMcpHttpHandler, createNodeMcpHttpHandler, META_TOOLS, type McpHttpHandlerOptions } from '../../index.js';
+import { createCommandSurface, createMcpHttpHandler, createNodeMcpHttpHandler, META_TOOLS,
+  type McpHttpBodyRejection, type McpHttpHandlerOptions } from '../../index.js';
 
 const ENDPOINT = 'https://fixture.test/mcp';
 const PROTOCOL_VERSION = '2025-11-25';
 const SCHEMA = { type: 'object' as const, properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false };
+const TOO_LARGE = { ok: false, code: 'invalid_input', message: 'The request is too large.' };
 
-function post(body: string, headers?: HeadersInit): Request {
+function post(body: string | ReadableStream<Uint8Array>, headers?: HeadersInit): Request {
   const requestHeaders = new Headers(headers);
   requestHeaders.set('accept', 'application/json, text/event-stream');
   requestHeaders.set('content-type', 'application/json');
   requestHeaders.set('mcp-protocol-version', PROTOCOL_VERSION);
-  return new Request(ENDPOINT, { method: 'POST', headers: requestHeaders, body });
+  const init: RequestInit & { duplex?: 'half' } = { method: 'POST', headers: requestHeaders, body };
+  if (typeof body !== 'string') init.duplex = 'half';
+  return new Request(ENDPOINT, init);
 }
 
 function rpc({ method, id, params }: { method: string; id: number; params?: Record<string, unknown> }, headers?: HeadersInit): Request {
@@ -91,6 +95,117 @@ describe('Fetch MCP HTTP command handler', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error: Invalid JSON' } });
     expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'default', options: {}, limitBytes: 1_000_000 },
+    { name: 'custom', options: { maxRequestBodyBytes: 256 }, limitBytes: 256 },
+  ])('returns the SDK 413 when the body exceeds the $name limit', async ({ options, limitBytes }) => {
+    const { handler, call } = fixture(options);
+    const response = await handler(post('x'.repeat(limitBytes + 1), { 'x-fixture-principal': 'alice' }));
+    expect(response.status).toBe(413);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ jsonrpc: '2.0', id: null, error: {
+      code: -32000, message: `Payload Too Large: Request body must not exceed ${limitBytes} bytes`,
+    } });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('uses the host rejection without reading a body whose Content-Length exceeds the limit', async () => {
+    const rejectRequestBody = vi.fn(async (_rejection: McpHttpBodyRejection) => Response.json(TOO_LARGE, { status: 400 }));
+    const { handler, call } = fixture({ maxRequestBodyBytes: 256, rejectRequestBody });
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => controller.close());
+    const request = post(new ReadableStream({ pull }, { highWaterMark: 0 }),
+      { 'x-fixture-principal': 'alice', 'content-length': '257' });
+    const response = await handler(request);
+
+    expect([response.status, response.headers.get('cache-control'), await response.json()]).toEqual([400, 'no-store', TOO_LARGE]);
+    expect(rejectRequestBody).toHaveBeenCalledExactlyOnceWith({ reason: 'too_large', limitBytes: 256 });
+    expect(pull).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'without Content-Length', headers: {} },
+    { name: 'with a short Content-Length', headers: { 'content-length': '4' } },
+  ])('uses the host rejection as soon as streamed bytes exceed the limit $name', async ({ headers }) => {
+    const rejectRequestBody = vi.fn((_rejection: McpHttpBodyRejection) => Response.json(TOO_LARGE, { status: 400 }));
+    const { handler, call } = fixture({ maxRequestBodyBytes: 6, rejectRequestBody });
+    const chunk = new TextEncoder().encode('éé');
+    const chunks = [chunk, chunk];
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+      const next = chunks.shift();
+      if (next === undefined) controller.close();
+      else controller.enqueue(next);
+    });
+    const request = post(new ReadableStream({ pull }, { highWaterMark: 0 }), { ...headers, 'x-fixture-principal': 'alice' });
+    const response = await handler(request);
+
+    expect([response.status, response.headers.get('cache-control'), await response.json()]).toEqual([400, 'no-store', TOO_LARGE]);
+    expect(rejectRequestBody).toHaveBeenCalledExactlyOnceWith({ reason: 'too_large', limitBytes: 6 });
+    expect(pull).toHaveBeenCalledTimes(2);
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('uses the host rejection for malformed JSON and preserves its cache policy', async () => {
+    const invalid = { ok: false, code: 'invalid_input', message: 'The request is not valid JSON.' };
+    const rejectRequestBody = vi.fn((_rejection: McpHttpBodyRejection) =>
+      Response.json(invalid, { status: 422, headers: { 'Cache-Control': 'private' } }));
+    const { handler, call } = fixture({ rejectRequestBody });
+    const response = await handler(post('{invalid', { 'x-fixture-principal': 'alice' }));
+
+    expect([response.status, response.headers.get('cache-control'), await response.json()]).toEqual([422, 'private', invalid]);
+    expect(rejectRequestBody).toHaveBeenCalledExactlyOnceWith({ reason: 'invalid_json' });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('lists and calls tools with the body rejection hook configured', async () => {
+    const rejectRequestBody = vi.fn((_rejection: McpHttpBodyRejection) => new Response(null, { status: 400 }));
+    const { handler, call } = fixture({ rejectRequestBody });
+    const headers = { 'x-fixture-principal': 'alice' };
+    const listed = await handler(rpc({ method: 'tools/list', id: 1 }, headers));
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toEqual({ jsonrpc: '2.0', id: 1, result: { tools: [
+      { name: 'records.open', description: 'Open a record.', inputSchema: SCHEMA },
+    ] } });
+
+    const input = { id: 'record-1' };
+    const called = await handler(rpc({ method: 'tools/call', id: 2, params: { name: 'records.open', arguments: input } }, headers));
+    expect(called.status).toBe(200);
+    expect(await called.json()).toEqual({ jsonrpc: '2.0', id: 2, result: { content: [{ type: 'text', text: 'record opened' }] } });
+    expect(call).toHaveBeenCalledExactlyOnceWith({ name: 'records.open', input, signal: expect.any(AbortSignal) },
+      { context: { principal: 'alice', ownerOnly: 'credential-for-alice' } });
+    expect(rejectRequestBody).not.toHaveBeenCalled();
+  });
+
+  it('returns the authentication challenge without checking the request body', async () => {
+    const rejectRequestBody = vi.fn((_rejection: McpHttpBodyRejection) => new Response(null, { status: 400 }));
+    const { handler } = fixture({ maxRequestBodyBytes: 1, rejectRequestBody });
+    const request = post('{invalid', { 'content-length': '8' });
+    const response = await handler(request);
+
+    expect([response.status, response.headers.get('www-authenticate'), await response.text()]).toEqual([401, 'Bearer', 'Authenticate first.']);
+    expect(request.bodyUsed).toBe(false);
+    expect(rejectRequestBody).not.toHaveBeenCalled();
+  });
+
+  it('reports a throwing body rejection hook and returns its incident reference', async () => {
+    const reference = 'ERR-0011-2233-4455-6677';
+    const error = new Error('private body rejection diagnostics');
+    const rejectRequestBody = vi.fn((_rejection: McpHttpBodyRejection) => { throw error; });
+    const record = vi.fn((_incident: { error: unknown; step: string; operation: string }) => ({ errorId: reference }));
+    const { handler, call } = fixture({ rejectRequestBody, reporter: { record } });
+    const response = await handler(post('{invalid', { 'x-fixture-principal': 'alice' }));
+
+    expect([response.status, response.headers.get('cache-control'), await response.text()]).toEqual([500, 'no-store',
+      `The tool server could not reject this request body. Try again. (error ${reference})`]);
+    expect(record).toHaveBeenCalledExactlyOnceWith({ error, step: 'Reject MCP HTTP request body', operation: 'mcp.http.bodyRejection' });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each([0, -1, 1.5])('rejects maxRequestBodyBytes=%s when creating the handler', maxRequestBodyBytes => {
+    expect(() => fixture({ maxRequestBodyBytes }))
+      .toThrow(new RangeError(`maxRequestBodyBytes must be a positive integer, got ${maxRequestBodyBytes}`));
   });
 
   it('lets the shared surface handle invalid command input and preserves its structured result', async () => {

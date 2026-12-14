@@ -10,6 +10,7 @@ import {
 import { setClaudeCodeModelIoForTesting } from '../claude-code-models.js';
 import { claudeAgentDef } from '../defs/claude/index.js';
 import type { RuntimeModelOption } from '@jini-ai/core/contracts/agents';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 
 // Keep the real SSRF guard and model-catalog parser; only DNS is supplied by the fixture.
 vi.mock('node:dns', () => ({
@@ -247,8 +248,10 @@ describe('loadAnthropicLiveModels through an injected catalog port', () => {
   });
   it('a failure keeps the provider detail private and keeps the static list', async () => {
     const listModels = async () => ({ ok: false, kind: 'auth_failed' as const, latencyMs: 1, detail: 'private unrecognized credential' });
-    expect(await loadAnthropicLiveModels({ env, fallbackModels: [] }, { now: () => 0, listModels })).toBeNull();
-    expect(warnings).toEqual(['[agent-runtime] Could not discover live Claude models (auth_failed). Keeping the static model list. (error ERR-0000-0000-0000-0000)']);
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+    expect(await loadAnthropicLiveModels({ env, fallbackModels: [] }, { now: () => 0, listModels, reporter })).toBeNull();
+    expect(warnings).toEqual(['[agent-runtime] Could not discover live Claude models (auth_failed). Keeping the static model list. (error ERR-1111-1111-1111-0001)']);
+    expect(reports).toHaveLength(1);
   });
   it('a success that carries no models array keeps the static list silently', async () => {
     const listModels = async () => ({ ok: true, kind: 'success' as const, latencyMs: 1 });

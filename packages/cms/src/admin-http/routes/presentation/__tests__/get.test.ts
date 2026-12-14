@@ -94,8 +94,9 @@ describe("presentationGetRoute", () => {
   it("maps a missing settings row to the flat 404 with the domain's message", async () => {
     const { deps } = makeDeps({ presentationRepo: presentationRepo("alpha") });
     deps.presentationRepo = { ...deps.presentationRepo, findByWorkspaceId: async () => null };
-    expect(await refusalOf(() => presentationGetRoute.handle({ input: {}, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize })))
-      .toEqual({ status: 404, body: { error: "Presentation settings could not be found. Check that the site has been set up. (error ERR-0000-0000-0000-0000)" } });
+    const refusal = await refusalOf(() => presentationGetRoute.handle({ input: {}, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize }));
+    expect(refusal).toEqual({ status: 404, body: { error: "presentation settings for workspace 'ws-1' were not found" } });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
   });
 
   it("rethrows an unexpected repo failure unchanged", async () => {

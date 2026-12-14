@@ -1,6 +1,6 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
-import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { ClientFacingError, defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
+import { rejectClientFacing } from '../../../core/client-facing-refusal.js';
 
 import { requireAuthorizer } from './require-authorizer.js';
 
@@ -138,9 +138,9 @@ async function findExistingRestorePointSummary({ repo, idempotencyKey }: { repo:
 
 /** Maps this route's thrown error types onto the admin error envelope; anything else rethrows to
  * the host failure port. @complexity O(1). */
-function rethrowRestorePointCreateError({ err, errors }: { err: unknown; errors: DatabaseRestorePointsCreateRouteDeps['restorePointErrors'] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
-  if (err instanceof errors.unavailable) rejectRoute({ status: 409, error: recordFailureCopy({ error: err, step: "Create restore point", operation: "http.route", message: "This site cannot create a restore point right now. Check the backup settings." }, { reporter }), code: 'RESTORE_POINT_UNAVAILABLE' });
-  if (err instanceof errors.validation) rejectRoute({ status: 400, error: recordFailureCopy({ error: err, step: "Validate restore point options", operation: "http.route", message: "Check the restore point options and acknowledge any backup costs." }, { reporter }), code: 'VALIDATION_ERROR' });
+function rethrowRestorePointCreateError({ err, errors }: { err: unknown; errors: DatabaseRestorePointsCreateRouteDeps['restorePointErrors'] }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
+  if (err instanceof errors.unavailable) rejectClientFacing({ status: 409, refusal: new ClientFacingError({ apiError: { code: 'RESTORE_POINT_UNAVAILABLE', message: err.message } }) });
+  if (err instanceof errors.validation) rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: 'VALIDATION_ERROR', message: err.message } }) });
   throw err;
 }
 

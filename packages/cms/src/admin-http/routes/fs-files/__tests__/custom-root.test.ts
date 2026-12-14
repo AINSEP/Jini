@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import {
   fsCustomRootDeleteRoute, fsCustomRootGetRoute, fsCustomRootPutRoute,
@@ -141,9 +142,14 @@ describe("fsCustomRootPutRoute", () => {
   it("maps the host's invalid-path error to a 400 INVALID_PATH carrying its own message", async () => {
     const { authorize } = recordingAuthorize();
     const store = makeRootStore();
-    expect(await refusalOf(() => fsCustomRootPutRoute.handle({ input: { path: "relative/dir" }, deps: putDeps(store), context: PRINCIPAL, authorize }))).toEqual({
-      status: 400, body: { error: "Choose an existing folder at an allowed absolute path. (error ERR-0000-0000-0000-0000)", code: "INVALID_PATH" },
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const refusal = await refusalOf(() => fsCustomRootPutRoute.handle({ input: { path: "relative/dir" }, deps: putDeps(store), context: PRINCIPAL, authorize }, { reporter }));
+    expect(refusal).toEqual({
+      status: 400, body: { error: "'relative/dir' must be an absolute path", code: "INVALID_PATH" },
     });
+    // A typed path refusal records nothing and carries no incident reference.
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("uses the injected classifier, not a built-in one", async () => {
@@ -210,7 +216,11 @@ it("returns the host-classified path validation text even when the store throws 
   const failure = "That folder is outside the allowed tree";
   const deps = { ...putDeps(), writeCustomRoot: (): void => { throw failure; },
     isInvalidRootError: ({ err }: { err: unknown }) => err === failure };
-  expect(await refusalOf(() => fsCustomRootPutRoute.handle({ input: { path: "/srv/files" }, deps,
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const refusal = await refusalOf(() => fsCustomRootPutRoute.handle({ input: { path: "/srv/files" }, deps,
     context: PRINCIPAL, authorize: recordingAuthorize().authorize,
-  }))).toStrictEqual({ status: 400, body: { error: "Choose an existing folder at an allowed absolute path. (error ERR-0000-0000-0000-0000)", code: "INVALID_PATH" } });
+  }, { reporter }));
+  expect(refusal).toStrictEqual({ status: 400, body: { error: "That folder is outside the allowed tree", code: "INVALID_PATH" } });
+  expect(JSON.stringify(refusal)).not.toContain("ERR-");
+  expect(reports).toHaveLength(0);
 });

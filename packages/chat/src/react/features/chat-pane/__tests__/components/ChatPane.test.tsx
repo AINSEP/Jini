@@ -8,7 +8,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@jini-ai/chat';
 import { FILE_SYSTEM_READ_ERROR_MESSAGE } from '@jini-ai/ui';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ChatPane } from '../../components/ChatPane.js';
+import { useQueuedMessages } from '../../hooks/useQueuedMessages.hooks.js';
 import { createTypedAnswerPoster } from '../../create-typed-answer-poster.js';
 import { CHAT_PANE_STYLES } from '../../styles.js';
 import type { ChatPaneActivity, ChatPaneAgent, ChatPaneComposerHandle, DeliverTypedAnswer } from '../../types.js';
@@ -1447,12 +1450,17 @@ describe('ChatPane accepted input recording', () => {
 // MOVE: Owner regression, 2026-10-20: preserve each submitted message and the screenshot's owner,
 // while delivery remains one paid run. Inspect rendered bubbles as well as the transport payload.
 describe('ChatPane per-message queue', () => {
-  async function queueOwnerMessages(_required: {}, _options = {}) {
+  async function queueOwnerMessages(_required: {}, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}) {
     const transport = createFakeChatTransport();
     const image = { path: 'attachment:footer', name: 'footer.png', kind: 'image' as const };
     let transcript: ChatMessage[] = [];
+    // ChatPane has no `reporter` prop of its own; its public `useQueuedMessagesHook` seam lets the
+    // test hand the real queue hook a reporter.
+    const reportingQueue = reporter
+      ? { useQueuedMessagesHook: ((options, extra) => useQueuedMessages({ ...options, reporter }, extra)) as typeof useQueuedMessages }
+      : {};
     const view = renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="first turn"
-      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} />);
+      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} {...reportingQueue} />);
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(transport.calls).toHaveLength(1));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'were you stuck?' } });
@@ -1543,11 +1551,13 @@ describe('ChatPane per-message queue', () => {
   });
 
   it('shows a failed Send now and keeps the queued bubble available for retry', async () => {
-    const { transport } = await queueOwnerMessages({});
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+    const { transport } = await queueOwnerMessages({}, { reporter });
     transport.stopRun = vi.fn(async () => { throw new Error('Could not stop the current reply'); });
     await userEvent.click(screen.getAllByRole('button', { name: 'Send now' })[1]!);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/^Queued message could not be sent\. Try Send now again\. Could not send the queued message\. Try sending it again\. \(error ERR-0000-0000-0000-0000\)$/);
+    expect(alert).toHaveTextContent(/^Queued message could not be sent\. Try Send now again\. Could not send the queued message\. Try sending it again\. \(error ERR-1111-1111-1111-0001\)$/);
+    expect(reports).toHaveLength(1);
     expect(alert).not.toHaveTextContent('Could not stop the current reply');
     expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Send now' })[1]).toBeEnabled();

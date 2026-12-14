@@ -1,13 +1,14 @@
 /** Admin-only declaration diagnostics. Sampled HTML is inspected, never converted or returned rewritten. */
-import type { DeclaredScript } from '../contract.js';
+import type { BannerMode, DeclaredScript } from '../contract.js';
 import { consentCategoryRows } from '../contracts/policy.js';
-import { validateScripts } from '../contracts/scripts.js';
+import { scriptsDeliveredWhenConsentOff, validateScripts } from '../contracts/scripts.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 export interface ConsentWarning extends ConsentProblem { source?: string | null; tag?: string; attributes?: string[] }
 export interface ConsentDeclarationEvidence { scripts: unknown; runtimeSlot: boolean; problems?: readonly (string | ConsentProblem)[] }
+type ConsentDeclarationPolicy = { bannerMode?: BannerMode; heldWhenConsentOff?: boolean | undefined };
 const LIMIT = 200;
 
 /** Diagnostics never disclose URL credentials, query values, fragments or inline code. */
@@ -59,26 +60,51 @@ function limitDeclarations({ scripts, runtimeSlot }: Pick<ConsentDeclarationEvid
   const declarationLimit = runtimeSlot ? LIMIT : LIMIT - 1;
   const overflow = Array.isArray(scripts) && scripts.length > declarationLimit;
   const input = Array.isArray(scripts) ? scripts.slice(0, declarationLimit) : scripts;
-  return { input, overflow };
+  return { input, overflow, declarationLimit };
+}
+
+function heldScriptWarning({ src, consent }: DeclaredScript, _optional = {}): ConsentWarning {
+  const categories = consent?.join(', ');
+  const label = categories ? `${categories} script` : 'Script with an empty consent category list';
+  return { code: 'CONSENT_OFF_SCRIPT_HELD', source: src,
+    message: `${label} is held because the consent banner is off. Turn the banner on, mark the script necessary only if it is essential, or set heldWhenConsentOff: false to deliver it without consent.` };
+}
+
+function declarationInventory({ scripts, available, bannerMode, heldWhenConsentOff }: {
+  scripts: readonly DeclaredScript[]; available: number;
+} & ConsentDeclarationPolicy, _optional = {}) {
+  const delivered = bannerMode === 'off' ? new Set(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff } })) : undefined;
+  const declarations: DeclaredScript[] = [];
+  const warnings: ConsentWarning[] = [];
+  for (const script of scripts) {
+    const held = delivered?.has(script) === false;
+    const entries = held ? 2 : 1;
+    if (entries > available) break;
+    available -= entries;
+    const src = sourceLabel({ value: script.src });
+    if (src === null) throw new Error('Consent readiness has a declaration with no source');
+    const declaration = { ...script, src };
+    declarations.push(declaration);
+    if (held) warnings.push(heldScriptWarning(declaration));
+  }
+  return { declarations, warnings, available, truncated: declarations.length < scripts.length };
 }
 
 /** Validate declarations and label gaps separately. No allowance simulation or page rewriting.
  * @complexity O(sample bytes + declarations), at most 1 MB and 200 returned diagnostic entries. */
-export function consentDeclarationReadiness({ html, scripts, runtimeSlot, problems: evidenceProblems = [] }: { html: string } & ConsentDeclarationEvidence, _options = {}) {
-  const { input, overflow } = limitDeclarations({ scripts, runtimeSlot });
+export function consentDeclarationReadiness({ html, scripts, runtimeSlot, problems: evidenceProblems = [], ...policy }: {
+  html: string;
+} & ConsentDeclarationEvidence & ConsentDeclarationPolicy, _options = {}) {
+  const { input, overflow, declarationLimit } = limitDeclarations({ scripts, runtimeSlot });
   const checked = validateScripts({ scripts: input });
-  const declarations: DeclaredScript[] = checked.scripts.map(script => {
-    const src = sourceLabel({ value: script.src });
-    if (src === null) throw new Error('Consent readiness has a declaration with no source');
-    return { ...script, src };
-  });
+  const declared = declarationInventory({ scripts: checked.scripts, available: declarationLimit, ...policy });
   const problems: ConsentProblem[] = [...evidenceProblems, ...checked.problems].map(problem => typeof problem === 'string' ? { code: 'INVALID_SCRIPT_DECLARATION', message: problem } : problem);
   const categories = consentCategoryRows({});
-  if (Buffer.byteLength(html, 'utf8') > 1_000_000) return { declarations, warnings: [] as ConsentWarning[], categories, truncated: true,
+  if (Buffer.byteLength(html, 'utf8') > 1_000_000) return { declarations: declared.declarations, warnings: declared.warnings, categories, truncated: true,
     problems: [...problems, { code: 'PAGE_UNAVAILABLE', message: 'The page exceeds the 1 MB audit limit.' }] };
-  const inventory = unmanagedWarnings({ html, available: LIMIT - declarations.length - (runtimeSlot ? 0 : 1) });
+  const inventory = unmanagedWarnings({ html, available: declared.available });
   if (!runtimeSlot) inventory.warnings.unshift({ code: 'MISSING_RUNTIME_SLOT', message: 'This full-document page or theme has no supported runtime loading slot. Review its authoring before moving this site.' });
-  const truncated = inventory.truncated || overflow;
+  const truncated = inventory.truncated || overflow || declared.truncated;
   if (truncated) problems.push({ code: 'INVENTORY_TRUNCATED', message: 'More than 200 diagnostic entries. Inspect a smaller page sample.' });
-  return { declarations, warnings: inventory.warnings, categories, problems, truncated };
+  return { declarations: declared.declarations, warnings: [...inventory.warnings, ...declared.warnings], categories, problems, truncated };
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ToolInputError } from "@jini-ai/core";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { customCredentialListRoute, customCredentialUpdateRoute } from "../custom-credentials.js";
 
 /** @file Spec tests for the custom-provider credential list (owner-session Shared Keys gate) and update
@@ -48,8 +49,9 @@ function updateDeps(overrides: Record<string, unknown> = {}) {
     updateCredential: async (a: unknown) => { log.push(`update ${JSON.stringify(a)}`); return { id: "c1", scope: "site", label: "new" }; },
     ...overrides } as never;
 }
-const run = (route: { handle: (a: never) => unknown }, d: unknown, body: Record<string, unknown> = {}, authorize = recording().authorize, context: unknown = OWNER) =>
-  route.handle({ input: { id: "c1", body }, deps: d, authorize, context } as never) as Promise<unknown>;
+const run = (route: { handle: (a: never, b?: never) => unknown }, d: unknown, body: Record<string, unknown> = {}, authorize = recording().authorize, context: unknown = OWNER, reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) =>
+  route.handle({ input: { id: "c1", body }, deps: d, authorize, context } as never, { reporter } as never) as Promise<unknown>;
+const recordingReporter = () => createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
 const logOf = (d: unknown) => (d as { log: string[] }).log;
 
 describe("custom credential list route", () => {
@@ -96,10 +98,16 @@ describe("custom credential list route", () => {
     expect(logOf(d)).toEqual(["kind", "owner", "inventory", "keys"]);
   });
 
-  it("maps store errors through the ladder (KEY_IN_USE first); an unknown error escapes unchanged", async () => {
+  it("maps store errors through the ladder (KEY_IN_USE first) with the store's own message and no record; an unknown error escapes unchanged", async () => {
     const thrown = (error: Error) => listDeps({ listInventory: async () => { throw error; } });
-    expect(await refusal(run(customCredentialListRoute, thrown(new NotFoundError("gone"))))).toEqual({ status: 404, body: { error: "NOT_FOUND", detail: "This credential could not be found. Refresh the credential list. (error ERR-0000-0000-0000-0000)" } });
-    expect(await refusal(run(customCredentialListRoute, thrown(new ToolInputError({ message: "busy" }))))).toEqual({ status: 409, body: { error: "KEY_IN_USE", detail: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)" } });
+    const { reporter, reports } = recordingReporter();
+    const notFound = await refusal(run(customCredentialListRoute, thrown(new NotFoundError("gone")), {}, recording().authorize, OWNER, reporter));
+    expect(notFound).toEqual({ status: 404, body: { error: "NOT_FOUND", detail: "gone" } });
+    expect(JSON.stringify(notFound)).not.toContain("ERR-");
+    const inUse = await refusal(run(customCredentialListRoute, thrown(new ToolInputError({ message: "busy" })), {}, recording().authorize, OWNER, reporter));
+    expect(inUse).toEqual({ status: 409, body: { error: "KEY_IN_USE", detail: "busy" } });
+    expect(JSON.stringify(inUse)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
     const boom = new Error("vault corrupted");
     await expect(run(customCredentialListRoute, thrown(boom))).rejects.toBe(boom);
   });
@@ -142,6 +150,10 @@ describe("custom credential update route", () => {
 
   it("maps store errors through the ladder incl. CONCURRENT_MODIFICATION", async () => {
     const d = updateDeps({ updateCredential: async () => { throw new ConcurrentError("raced"); } });
-    expect(await refusal(run(customCredentialUpdateRoute, d))).toEqual({ status: 409, body: { error: "CONCURRENT_MODIFICATION", detail: "This credential changed. Refresh it before making changes. (error ERR-0000-0000-0000-0000)" } });
+    const { reporter, reports } = recordingReporter();
+    const answer = await refusal(run(customCredentialUpdateRoute, d, {}, recording().authorize, OWNER, reporter));
+    expect(answer).toEqual({ status: 409, body: { error: "CONCURRENT_MODIFICATION", detail: "raced" } });
+    expect(JSON.stringify(answer)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 });

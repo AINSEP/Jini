@@ -1,4 +1,5 @@
 import { ToolInputError } from "@jini-ai/core";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 
 import { EntityNotLiveError } from "../../../../core/index.js";
@@ -38,8 +39,11 @@ function makeDeps(optional: { storeError?: Error; warnings?: readonly unknown[] 
   return { deps, calls };
 }
 
-const run = (deps: PageUpdateHtmlRouteDeps, body: { html: unknown; expectedVersion?: unknown }, authorize = recordingAuthorize().authorize) =>
-  pageUpdateHtmlRoute.handle({ input: { pageId: "p1", ...body }, deps, context: PRINCIPAL, authorize });
+const run = (deps: PageUpdateHtmlRouteDeps, body: { html: unknown; expectedVersion?: unknown }, authorize = recordingAuthorize().authorize, reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) =>
+  pageUpdateHtmlRoute.handle({ input: { pageId: "p1", ...body }, deps, context: PRINCIPAL, authorize }, { reporter });
+
+/** A recording reporter: a typed caller refusal must record nothing. */
+const recording = () => createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
 
 describe("pageUpdateHtmlRoute", () => {
   it("keeps PUT …/pages/:pageId/html, the default 200 and no spec-level body cap (the host binds its own 413 copy)", () => {
@@ -93,9 +97,13 @@ describe("pageUpdateHtmlRoute", () => {
 
   it("a malformed expectedVersion is a 400 VALIDATION_ERROR before the store is built", async () => {
     const { deps, calls } = makeDeps();
-    expect(await refusalOf(() => run(deps, { html: "x", expectedVersion: "3" }))).toEqual({
-      status: 400, body: { error: "'expectedVersion' must be a non-negative integer when present (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" },
+    const { reporter, reports } = recording();
+    const refusal = await refusalOf(() => run(deps, { html: "x", expectedVersion: "3" }, undefined, reporter));
+    expect(refusal).toEqual({
+      status: 400, body: { error: "'expectedVersion' must be a non-negative integer when present", code: "VALIDATION_ERROR" },
     });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
     expect(calls).toEqual([]);
   });
 
@@ -104,14 +112,6 @@ describe("pageUpdateHtmlRoute", () => {
   });
 
   it("maps store failures in the hand-written ladder's order", async () => {
-    const expectedCopy: Record<string, string> = {
-  VALIDATION_ERROR: "Check the page HTML and embedded content, then try saving again.",
-  ENTITY_IN_TRASH: "Restore this page from the trash before editing it.",
-  ENTITY_TOMBSTONED: "This page has been permanently deleted.",
-  KIND_MISMATCH: "This entry cannot be edited as a page.",
-  ENTRY_NOT_FOUND: "This page could not be found. Refresh the page list.",
-  CONCURRENT_EDIT: "The page changed while you were editing. Reload it before saving again.",
-    };
     const cases: [Error, number, string][] = [
       [new ToolInputError({ message: "bad html" }), 400, "VALIDATION_ERROR"],
       // `EntityNotLiveError` subclasses ToolInputError, so its rung must sit ahead of the generic
@@ -126,9 +126,15 @@ describe("pageUpdateHtmlRoute", () => {
       [new FakeNotFound("gone"), 404, "ENTRY_NOT_FOUND"],
       [new FakeConcurrentEdit("moved on"), 409, "CONCURRENT_EDIT"],
     ];
+    // A typed store refusal answers its own caller-safe message, carries no incident id and records nothing.
+    const { reporter, reports } = recording();
     for (const [error, status, code] of cases) {
-      expect(await refusalOf(() => run(makeDeps({ storeError: error }).deps, { html: "x" }))).toEqual({ status, body: { error: expectedCopy[code] + " (error ERR-0000-0000-0000-0000)", code } });
+      const refusal = await refusalOf(() => run(makeDeps({ storeError: error }).deps, { html: "x" }, undefined, reporter));
+      expect(refusal).toEqual({ status, body: { error: error.message, code } });
+      expect(JSON.stringify(refusal)).not.toContain("ERR-");
     }
+    expect(cases.map(([error]) => error.message).slice(0, 2)).toEqual(["bad html", "ENTITY_IN_TRASH: post 'p1' is in the Trash. Restore it from the Trash before changing it."]);
+    expect(reports).toHaveLength(0);
   });
 
   it("rethrows an unmapped failure unchanged (the host's redacted 500), skipping the write", async () => {
@@ -156,5 +162,5 @@ it("uses the recognized host failure's string when the underlying store rejects 
   });
   deps.isPageConcurrentEdit = ({ err }) => err === failure;
   expect(await refusalOf(() => run(deps, { html: "<main>Edited</main>" })))
-    .toStrictEqual({ status: 409, body: { error: "The page changed while you were editing. Reload it before saving again. (error ERR-0000-0000-0000-0000)", code: "CONCURRENT_EDIT" } });
+    .toStrictEqual({ status: 409, body: { error: "page changed during conversion", code: "CONCURRENT_EDIT" } });
 });

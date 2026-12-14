@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { expect, it, vi } from 'vitest';
 import { registerExternalMcpOAuthConnectRoutes, registerExternalMcpOAuthPollRoute } from '../oauth.js';
 
@@ -91,8 +92,9 @@ it("binds the saved-selection service receiver lazily and handles classified ver
       try { await run(); } catch (error) { binding.failure({ error, json, incident }); }
     });
   };
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
   registerExternalMcpOAuthConnectRoutes({
-    mountJson, mountRaw: () => {}, browserPath: "/browser", sharedPermission: "owner-only", operation: "external-mcp-oauth",
+    mountJson, mountRaw: () => {}, browserPath: "/browser", sharedPermission: "owner-only", operation: "external-mcp-oauth", reporter,
     service, makeBinding: () => "binding", bindingCookie: () => "cookie",
     errors: { apiConnection: Connection, validation: Validation, reauth: Reauth, secretStoreUnconfigured: SecretStoreUnconfigured, oauth: OAuth },
     invalidDestination: () => new Error("destination"), invalidCredential: () => new Error("credential"),
@@ -116,7 +118,9 @@ it("binds the saved-selection service receiver lazily and handles classified ver
   await useSaved();
   failure = privateFailure;
   await useSaved();
-  expect(json.mock.calls).toEqual([[{ error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" }, 503]]);
+  expect(json.mock.calls).toEqual([[{ error: "Set up or restore the site key before reconnecting. (error ERR-1111-1111-1111-0001)", code: "SECRET_STORE_UNCONFIGURED" }, 503]]);
+  // Only the classified secret-store fault records through the reporter; the private failure goes to the host's incident port.
+  expect(reports).toHaveLength(1);
   expect(incident.mock.calls).toEqual([[privateFailure, { operation: "external-mcp-oauth", code: "INTERNAL_ERROR" }]]);
 });
 
@@ -139,7 +143,7 @@ function mountedService(_required: Record<string, never>) {
   } satisfies OAuthRegistrar["service"];
 }
 
-function mountedOAuthFixture(_required: Record<string, never>) {
+function mountedOAuthFixture(_required: Record<string, never>, { reporter }: { reporter?: OAuthRegistrar["reporter"] } = {}) {
   type JsonMount = Parameters<OAuthRegistrar["mountJson"]>[0];
   const before = new Map<string, JsonMount["before"]>();
   const failures = new Map<string, JsonMount["failure"]>();
@@ -160,7 +164,7 @@ function mountedOAuthFixture(_required: Record<string, never>) {
   };
   const required: OAuthRegistrar = {
     mountJson, mountRaw: binding => { raw.push(binding); failures.set("get /browser", binding.failure); },
-    service, browserPath: "/browser", sharedPermission: "shared-owner", operation: "oauth-mount",
+    service, browserPath: "/browser", sharedPermission: "shared-owner", operation: "oauth-mount", ...(reporter ? { reporter } : {}),
     errors: { apiConnection: MountConnectionError, validation: MountValidationError, reauth: MountReauthError,
       secretStoreUnconfigured: MountSecretStoreError, oauth: MountOAuthError },
     makeBinding: () => "binding", bindingCookie: () => "cookie", invalidDestination: () => new Error("destination"),
@@ -215,17 +219,21 @@ it.each([
 it.each(["get /browser", `get ${OAUTH_BASE}/shared`, `delete ${OAUTH_BASE}/shared`, `post ${OAUTH_BASE}/shared`,
   `post ${OAUTH_BASE}/connect`, `post ${OAUTH_BASE}/device/poll`])(
   "the mounted failure callback for %s returns classified errors and reports private incidents", key => {
-    const failure = mountedOAuthFixture({}).failures.get(key);
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const failure = mountedOAuthFixture({}, { reporter }).failures.get(key);
     if (!failure) throw new Error(`missing failure callback ${key}`);
     const json = vi.fn();
     const incident = vi.fn();
     const denied = new MountConnectionError("Owner access required");
     const privateError = new Error("private database path");
     failure({ error: denied, json, incident });
-    expect(json.mock.calls).toEqual([[{ error: "Owner access required. (error ERR-0000-0000-0000-0000)", code: "access-denied" }, 403]]);
+    // The access denial is a typed refusal: its own message, no incident reference, nothing recorded.
+    expect(json.mock.calls).toEqual([[{ error: "Owner access required", code: "access-denied" }, 403]]);
+    expect(JSON.stringify(json.mock.calls)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
     expect(incident.mock.calls).toEqual([]);
     failure({ error: privateError, json, incident });
-    expect(json.mock.calls).toEqual([[{ error: "Owner access required. (error ERR-0000-0000-0000-0000)", code: "access-denied" }, 403]]);
+    expect(json.mock.calls).toEqual([[{ error: "Owner access required", code: "access-denied" }, 403]]);
     expect(incident.mock.calls).toEqual([[privateError, { operation: "oauth-mount", code: "INTERNAL_ERROR" }]]);
   },
 );

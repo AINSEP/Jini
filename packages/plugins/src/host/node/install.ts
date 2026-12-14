@@ -14,7 +14,7 @@ import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import { constants, type Stats } from "node:fs";
 import { lstat, realpath, readdir, readFile, open, mkdir, mkdtemp, writeFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { hash } from "./plugin-digest.js";
 import * as semver from "semver";
 import { validateManifest, validatePluginIdFormat, type PluginManifest } from "../manifest.js";
 import type { ArchiveReaderPort, ManifestHostPorts, PluginTierPolicy } from "../ports.js";
@@ -53,7 +53,6 @@ export interface PluginPackageSnapshot extends Map<string, Buffer> { readonly en
 const MAX_ENTRIES = 4096;
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
-const hash = (bytes: Buffer) => `sha256-${createHash("sha256").update(bytes).digest("hex")}`;
 function fail(code: string, message: string): never { throw new PluginInstallError(code, message); }
 const inside = (parent: string, child: string) => child === parent || child.startsWith(parent + path.sep);
 function assertRealDirectory(info: Stats, message: string): void {

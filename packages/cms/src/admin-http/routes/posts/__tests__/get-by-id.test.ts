@@ -35,17 +35,17 @@ describe("postGetRoute", () => {
   it("words the 404 through the host's outwardErrorMessage, never the raw error text", async () => {
     const { authorize } = recordingAuthorize();
     const d = deps({ readPost: async () => { throw new FakeNotFound("stored text"); }, outwardErrorMessage: () => "outward copy" });
-    expect(await refusalOf(() => postGetRoute.handle({ input: { idOrSlug: "missing" }, deps: d, context: PRINCIPAL, authorize }))).toEqual({
-      status: 404, body: { error: "This post could not be found. Refresh the post list. (error ERR-0000-0000-0000-0000)" },
-    });
+    const refusal = await refusalOf(() => postGetRoute.handle({ input: { idOrSlug: "missing" }, deps: d, context: PRINCIPAL, authorize }));
+    expect(refusal).toEqual({ status: 404, body: { error: "outward copy" } });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
   });
 
-  it("refuses an unknown post with 404 and fixed recovery copy, no code", async () => {
+  it("refuses an unknown post with 404 and the not-found error's own message, no code and no incident id", async () => {
     const { authorize } = recordingAuthorize();
     const d = deps({ readPost: async () => { throw new FakeNotFound("post 'missing' was not found"); } });
-    expect(await refusalOf(() => postGetRoute.handle({ input: { idOrSlug: "missing" }, deps: d, context: PRINCIPAL, authorize }))).toEqual({
-      status: 404, body: { error: "This post could not be found. Refresh the post list. (error ERR-0000-0000-0000-0000)" },
-    });
+    const refusal = await refusalOf(() => postGetRoute.handle({ input: { idOrSlug: "missing" }, deps: d, context: PRINCIPAL, authorize }));
+    expect(refusal).toEqual({ status: 404, body: { error: "post 'missing' was not found" } });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
   });
 
   it("rethrows any other failure unchanged for the host's error port", async () => {
@@ -67,5 +67,5 @@ it("maps a host-classified post lookup string without passing it to the Error fo
   const d = deps({ readPost: async () => { throw failure; }, isPostNotFound: ({ err }) => err === failure,
     outwardErrorMessage: () => { throw new Error("format only Error objects"); } });
   expect(await refusalOf(() => postGetRoute.handle({ input: { idOrSlug: "old-slug" }, deps: d,
-    context: PRINCIPAL, authorize: recordingAuthorize().authorize }))).toStrictEqual({ status: 404, body: { error: "This post could not be found. Refresh the post list. (error ERR-0000-0000-0000-0000)" } });
+    context: PRINCIPAL, authorize: recordingAuthorize().authorize }))).toStrictEqual({ status: 404, body: { error: "post 'old-slug' was not found" } });
 });

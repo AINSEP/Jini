@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createMembersController } from '../controllers/members.controller.js';
 import { createAuthController } from '../controllers/auth.controller.js';
 import { PeopleApiError, type MembersApiPort } from '../ports.js';
@@ -84,25 +85,29 @@ describe('members controller failure and race paths', () => {
 describe('auth controller', () => {
   it('shows a typed refusal by its own message and falls back to "login failed" when that message is empty', async () => {
     const onLogin = () => {};
-    const named = createAuthController({ api: { login: () => Promise.reject(new PeopleApiError({ code: 'UNAUTHENTICATED', message: 'invalid username or password' })) }, onLogin });
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001', 'ERR-1111-1111-1111-0002'], iso: '2026-01-01T00:00:00.000Z' });
+    const named = createAuthController({ api: { login: () => Promise.reject(new PeopleApiError({ code: 'UNAUTHENTICATED', message: 'invalid username or password' })) }, onLogin }, { reporter });
     named.setDraft({ patch: { username: 'admin', password: 'pw' } });
     await expect(named.submit({})).resolves.toBe(false);
-    expect(named.getSnapshot({})).toMatchObject({ error: 'The username or password is incorrect. Check your credentials and try again. (error ERR-0000-0000-0000-0000)', busy: false });
-    const blank = createAuthController({ api: { login: () => Promise.reject(new PeopleApiError({ code: 'UNAUTHENTICATED', message: '' })) }, onLogin });
+    expect(named.getSnapshot({})).toMatchObject({ error: 'The username or password is incorrect. Check your credentials and try again. (error ERR-1111-1111-1111-0001)', busy: false });
+    const blank = createAuthController({ api: { login: () => Promise.reject(new PeopleApiError({ code: 'UNAUTHENTICATED', message: '' })) }, onLogin }, { reporter });
     blank.setDraft({ patch: { username: 'admin', password: 'pw' } });
     await expect(blank.submit({})).resolves.toBe(false);
-    expect(blank.getSnapshot({})).toMatchObject({ error: 'The username or password is incorrect. Check your credentials and try again. (error ERR-0000-0000-0000-0000)', busy: false });
+    expect(blank.getSnapshot({})).toMatchObject({ error: 'The username or password is incorrect. Check your credentials and try again. (error ERR-1111-1111-1111-0002)', busy: false });
+    expect(reports).toHaveLength(2);
   });
 
   it('falls back to a generic message when the port rejects with a non-Error value', async () => {
     const onLogin = () => {};
-    const c = createAuthController({ api: { login: () => Promise.reject('nope') }, onLogin });
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001', 'ERR-1111-1111-1111-0002'], iso: '2026-01-01T00:00:00.000Z' });
+    const c = createAuthController({ api: { login: () => Promise.reject('nope') }, onLogin }, { reporter });
     c.setDraft({ patch: { username: 'admin', password: 'pw' } });
     await expect(c.submit({})).resolves.toBe(false);
-    expect(c.getSnapshot({})).toMatchObject({ error: 'Could not sign in. Check your connection and try again. (error ERR-0000-0000-0000-0000)', busy: false });
-    const real = createAuthController({ api: authApi(), onLogin });
+    expect(c.getSnapshot({})).toMatchObject({ error: 'Could not sign in. Check your connection and try again. (error ERR-1111-1111-1111-0001)', busy: false });
+    const real = createAuthController({ api: authApi(), onLogin }, { reporter });
     real.setDraft({ patch: { username: 'admin', password: 'wrong' } });
     await real.submit({});
-    expect(real.getSnapshot({}).error).toBe('The username or password is incorrect. Check your credentials and try again. (error ERR-0000-0000-0000-0000)');
+    expect(real.getSnapshot({}).error).toBe('The username or password is incorrect. Check your credentials and try again. (error ERR-1111-1111-1111-0002)');
+    expect(reports).toHaveLength(2);
   });
 });

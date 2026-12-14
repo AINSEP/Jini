@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ToolInputError } from "@jini-ai/core";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import {
   sourceControlProvidersRoute, sourceControlListRoute, sourceControlCreateRoute, sourceControlUpdateRoute, sourceControlDeleteRoute,
   type SourceControlCreateRouteDeps,
@@ -81,18 +82,25 @@ describe("source-control credential routes", () => {
     await expect(sourceControlListRoute.handle({ input: { id: "", body: {} }, deps: { workspaceId: "ws-1", storeErrors, listCredentials: async () => [] } })).rejects.toThrow(/no authorizer/);
   });
 
-  it("maps the store-error ladder in order (ToolInputError first, subclass via its parent) and rethrows the rest", async () => {
+  it("maps the store-error ladder in order (ToolInputError first, subclass via its parent): 4xx keep the store's message unrecorded, the 503 records an incident, and the rest rethrow", async () => {
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
     const cases: [Error, unknown][] = [
-      [new ToolInputError({ message: "in use" }), { status: 409, body: { error: "KEY_IN_USE", detail: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)" } }],
-      [new SubValidationError("bad"), { status: 400, body: { error: "VALIDATION", detail: "Check the credential settings and try again. (error ERR-0000-0000-0000-0000)" } }],
-      [new DuplicateLabelError("dup"), { status: 409, body: { error: "DUPLICATE_LABEL", detail: "Choose a label that is not already used by another credential. (error ERR-0000-0000-0000-0000)" } }],
-      [new NotFoundError("gone"), { status: 404, body: { error: "NOT_FOUND", detail: "This credential could not be found. Refresh the credential list. (error ERR-0000-0000-0000-0000)" } }],
-      [new SecretStoreUnconfiguredError("sealed"), { status: 503, body: { error: "SECRET_STORE_UNCONFIGURED", detail: "Set up or restore the site key before changing credentials. (error ERR-0000-0000-0000-0000)" } }],
+      [new ToolInputError({ message: "in use" }), { status: 409, body: { error: "KEY_IN_USE", detail: "in use" } }],
+      [new SubValidationError("bad"), { status: 400, body: { error: "VALIDATION", detail: "bad" } }],
+      [new DuplicateLabelError("dup"), { status: 409, body: { error: "DUPLICATE_LABEL", detail: "dup" } }],
+      [new NotFoundError("gone"), { status: 404, body: { error: "NOT_FOUND", detail: "gone" } }],
     ];
     for (const [thrown, expected] of cases) {
       const deps = { workspaceId: "ws-1", storeErrors, updateCredential: async () => { throw thrown; } };
-      expect(await refusal(sourceControlUpdateRoute.handle({ input: { id: "c1", body: {} }, deps, authorize: recording().authorize }))).toEqual(expected);
+      const answer = await refusal(sourceControlUpdateRoute.handle({ input: { id: "c1", body: {} }, deps, authorize: recording().authorize }, { reporter }));
+      expect(answer).toEqual(expected);
+      expect(JSON.stringify(answer)).not.toContain("ERR-");
     }
+    expect(reports).toHaveLength(0);
+    const sealedDeps = { workspaceId: "ws-1", storeErrors, updateCredential: async () => { throw new SecretStoreUnconfiguredError("sealed"); } };
+    expect(await refusal(sourceControlUpdateRoute.handle({ input: { id: "c1", body: {} }, deps: sealedDeps, authorize: recording().authorize }, { reporter })))
+      .toEqual({ status: 503, body: { error: "SECRET_STORE_UNCONFIGURED", detail: "Set up or restore the site key before changing credentials. (error ERR-1111-1111-1111-0001)" } });
+    expect(reports).toHaveLength(1);
     const deps = { workspaceId: "ws-1", storeErrors, deleteCredential: async () => { throw new Error("SECRET repo detail"); } };
     await expect(sourceControlDeleteRoute.handle({ input: { id: "c1", body: {} }, deps, authorize: recording().authorize })).rejects.toThrow("SECRET repo detail");
   });

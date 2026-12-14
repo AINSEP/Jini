@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import type { DomainEvent, OutboxPort } from "@jini-ai/core/contracts/events";
 import { createRevertRegistry } from "../../../../core/commands/appliers.js";
@@ -40,8 +41,9 @@ function setup(options: { status?: "applied" | "proposed"; current?: number | nu
   return { deps, events, applied, changeSets };
 }
 
-const run = (deps: ChangeSetRevertRouteDeps, input: { changeSetId: string; force: boolean }, context: { id: string; kind: "user" | "agent" | "api_key" | "system" } = PRINCIPAL, authorize = recordingAuthorize().authorize) =>
-  changeSetRevertRoute.handle({ input, deps, context, authorize });
+const run = (deps: ChangeSetRevertRouteDeps, input: { changeSetId: string; force: boolean }, context: { id: string; kind: "user" | "agent" | "api_key" | "system" } = PRINCIPAL, authorize = recordingAuthorize().authorize, reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) =>
+  changeSetRevertRoute.handle({ input, deps, context, authorize }, { reporter });
+const recordingReporter = () => createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
 
 describe("changeSetRevertRoute", () => {
   it("keeps the method and path, answers 200 and declares no body cap", () => {
@@ -94,25 +96,30 @@ describe("changeSetRevertRoute", () => {
 
   it("maps every revert error to its status, code and details, from the real service", async () => {
     const cases: Array<[string, ReturnType<typeof setup>, { changeSetId: string; force: boolean }, "user" | "agent", { status: number; body: unknown }]> = [
-      ["not found", setup(), { changeSetId: "nope", force: false }, "user", { status: 404, body: { error: "This change set could not be found. Refresh the change history. (error ERR-0000-0000-0000-0000)", code: "CHANGE_SET_NOT_FOUND" } }],
-      ["invalid status", setup({ status: "proposed" }), { changeSetId: "cs-1", force: false }, "user", { status: 409, body: { error: "Only applied change sets can be reverted. (error ERR-0000-0000-0000-0000)", code: "CHANGE_SET_INVALID_STATUS" } }],
-      ["forbidden", setup(), { changeSetId: "cs-1", force: true }, "agent", { status: 403, body: { error: "An agent cannot force this revert. Ask a person with permission to review the conflict. (error ERR-0000-0000-0000-0000)", code: "REVERT_FORBIDDEN", details: { reason: "AGENT_CANNOT_FORCE" } } }],
+      ["not found", setup(), { changeSetId: "nope", force: false }, "user", { status: 404, body: { error: "change set 'nope' was not found", code: "CHANGE_SET_NOT_FOUND" } }],
+      ["invalid status", setup({ status: "proposed" }), { changeSetId: "cs-1", force: false }, "user", { status: 409, body: { error: "change set 'cs-1' is 'proposed', only 'applied' can be reverted", code: "CHANGE_SET_INVALID_STATUS" } }],
+      ["forbidden", setup(), { changeSetId: "cs-1", force: true }, "agent", { status: 403, body: { error: "agent principals may not force a revert past a version conflict", code: "REVERT_FORBIDDEN", details: { reason: "AGENT_CANNOT_FORCE" } } }],
       ["conflict", setup({ current: 5, actor: "editor-9" }), { changeSetId: "cs-1", force: false }, "user", {
         status: 409,
         body: {
-          error: "A newer edit conflicts with this revert. Review the current version before trying again. (error ERR-0000-0000-0000-0000)",
+          error: "entity 'post:post-1' changed since this change set (expected version 2, found 5, last changed by principal 'editor-9')",
           code: "REVERT_CONFLICT", details: { currentVersion: 5, currentActorId: "editor-9" },
         },
       }],
       ["missing entity", setup({ current: null }), { changeSetId: "cs-1", force: false }, "user", {
         status: 409,
-        body: { error: "A newer edit conflicts with this revert. Review the current version before trying again. (error ERR-0000-0000-0000-0000)", code: "REVERT_CONFLICT", details: { currentVersion: null, currentActorId: null } },
+        body: { error: "entity 'post:post-1' changed since this change set (expected version 2, found missing)", code: "REVERT_CONFLICT", details: { currentVersion: null, currentActorId: null } },
       }],
-      ["not possible", setup({ registered: false }), { changeSetId: "cs-1", force: false }, "user", { status: 422, body: { error: "This change set cannot be undone automatically. (error ERR-0000-0000-0000-0000)", code: "REVERT_NOT_POSSIBLE" } }],
+      ["not possible", setup({ registered: false }), { changeSetId: "cs-1", force: false }, "user", { status: 422, body: { error: "no inverse applier registered for 'post/update'", code: "REVERT_NOT_POSSIBLE" } }],
     ];
+    // Typed revert refusals answer with the service's own message: no incident reference, nothing recorded.
+    const { reporter, reports } = recordingReporter();
     for (const [name, fixture, input, kind, expected] of cases) {
-      expect({ name, refusal: await refusalOf(() => run(fixture.deps, input, { id: "p", kind })) }).toEqual({ name, refusal: expected });
+      const refusal = await refusalOf(() => run(fixture.deps, input, { id: "p", kind }, undefined, reporter));
+      expect({ name, refusal }).toEqual({ name, refusal: expected });
+      expect(JSON.stringify(refusal)).not.toContain("ERR-");
     }
+    expect(reports).toHaveLength(0);
   });
 
   it("lets a user force past a stale version (the agent-cannot-force rule is the service's, not this layer's)", async () => {
@@ -183,8 +190,11 @@ describe("changeSetRevertRoute per-item policy", () => {
 
   it("admin revert answers 403, not 500, for a denied item and for force on a non-forceable item", async () => {
     const denied = policySetup();
-    const refusal = await refusalOf(() => run(denied.deps, { changeSetId: "cs-1", force: false }, PRINCIPAL, refusingAuthorize(["documents.write_raw"]).authorize));
-    expect(refusal).toEqual({ status: 403, body: { error: "You don't have permission to undo one of the changes in this set. (error ERR-0000-0000-0000-0000)", code: "REVERT_FORBIDDEN", details: { reason: "ITEM_PERMISSION_DENIED" } } });
+    const { reporter, reports } = recordingReporter();
+    const refusal = await refusalOf(() => run(denied.deps, { changeSetId: "cs-1", force: false }, PRINCIPAL, refusingAuthorize(["documents.write_raw"]).authorize, reporter));
+    expect(refusal).toEqual({ status: 403, body: { error: "You don't have permission to undo one of the changes in this set.", code: "REVERT_FORBIDDEN", details: { reason: "ITEM_PERMISSION_DENIED" } } });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
     expect(JSON.stringify(refusal)).not.toContain("internal grant detail");
     expect(JSON.stringify(refusal)).not.toContain("documents.write_raw");
     expect(denied.writes).toEqual([]);

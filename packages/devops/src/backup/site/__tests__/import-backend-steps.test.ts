@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -120,8 +121,10 @@ describe("startImportedSite", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const secret = "S".repeat(24);
     const errorLogOptions = { extraPatterns: [{ name: "sample_key", regex: /(?<=samplekey_)[A-Z]{20,}/g }] };
-    const started = await startImportedSite({ row: ready, name: "site", startSite: async () => { throw new Error(`failed samplekey_${secret}`); }, host: host({ errorLogOptions }) });
-    expect(started.error).toBe("Site created with its owner. Start it from Sites to open admin. (error ERR-0000-0000-0000-0000)");
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const started = await startImportedSite({ row: ready, name: "site", startSite: async () => { throw new Error(`failed samplekey_${secret}`); }, host: host({ errorLogOptions, reporter }) });
+    expect(started.error).toBe("Site created with its owner. Start it from Sites to open admin. (error ERR-1111-1111-1111-0001)");
+    expect(reports).toHaveLength(1);
     expect(warn.mock.calls).toEqual([[`[site-import] ${started.error}`]]);
     expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
   });

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ToolInputError } from '@jini-ai/core';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { findCapabilityInputError, type CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 
 import { useChatSurfaces, type AgentModelContextToolRegistration } from '../../../surfaces.js';
@@ -196,8 +196,7 @@ async function executeChatAction(
         ? undefined : { attributes: { 'tool.invocation_id': invocationId } }),
       fallback: undefined, step,
     });
-    const errorId = report?.errorId ?? UNAVAILABLE_ERROR_ID;
-    return { ok: false, message: `The browser action could not finish. Share the error reference with support. (error ${errorId})` };
+    return { ok: false, message: formatIncidentCopy({ message: 'The browser action could not finish. Share the error reference with support.', reference: usableReference(report?.errorId) }) };
   }
 }
 
@@ -233,9 +232,14 @@ async function deliverBridgeAction(
   } catch (error) {
     const errorId = reportDeliveryFailure({ error, invocationId, step: 'Deliver action result' }, { reporter });
     // The action may have written state. The fallback only answers the invocation.
-    const message = `The action completed, but its result could not be delivered. (error ${errorId})`;
+    const message = formatIncidentCopy({ message: 'The action completed, but its result could not be delivered.', reference: usableReference(errorId) });
     await deliverActionError({ bridge, invocationId, message }, { reporter });
   }
+}
+
+/** A reference worth showing: the host's own id, never the all-zero placeholder. */
+function usableReference(reference: string | undefined): string | undefined {
+  return reference === UNAVAILABLE_ERROR_ID ? undefined : reference;
 }
 
 function reportDeliveryFailure(

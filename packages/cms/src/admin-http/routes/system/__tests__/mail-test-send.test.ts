@@ -94,9 +94,11 @@ describe("mailTestSendRoute", () => {
   it.each(["short", "x".repeat(65), "has space!", 12345, null])("refuses requestId %j with a 400 before authorizing", async (requestId) => {
     const { authorize, calls } = recordingAuthorize();
     const deps = makeDeps();
-    expect(await refusalOf(() => call(deps, { requestId }, authorize))).toEqual({
-      status: 400, body: { error: "requestId must be 8-64 letters, digits, '-' or '_'. Nothing was sent. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT" },
+    const answer = await refusalOf(() => call(deps, { requestId }, authorize));
+    expect(answer).toEqual({
+      status: 400, body: { error: "requestId must be 8-64 letters, digits, '-' or '_'. Nothing was sent.", code: "INVALID_INPUT" },
     });
+    expect(JSON.stringify(answer)).not.toContain("ERR-");
     expect(calls).toEqual([]);
     expect(deps.sent).toEqual([]);
   });
@@ -112,15 +114,19 @@ describe("mailTestSendRoute", () => {
     const { authorize, calls } = recordingAuthorize();
     const readTestRecipient = () => { throw new ToolInputError({ message: "to must be one email address. Nothing was sent." }); };
     const deps = makeDeps({ readTestRecipient });
-    expect(await refusalOf(() => call(deps, { to: "nope", requestId: "bad" }, authorize))).toEqual({
-      status: 400, body: { error: "Choose a valid recipient address for the test email. Nothing was sent. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT" },
+    const answer = await refusalOf(() => call(deps, { to: "nope", requestId: "bad" }, authorize));
+    expect(answer).toEqual({
+      status: 400, body: { error: "to must be one email address. Nothing was sent.", code: "INVALID_INPUT" },
     });
+    expect(JSON.stringify(answer)).not.toContain("ERR-");
     expect(calls).toEqual([]);
   });
 
-  it("answers a caller error raised while sending as a 400 INVALID_INPUT", async () => {
+  it("answers a caller error raised while sending as a 400 INVALID_INPUT with its own message", async () => {
     const deps = makeDeps({ sendTestMail: async () => { throw new ToolInputError({ message: "Your account has no email address." }); } });
-    expect(await refusalOf(() => call(deps))).toEqual({ status: 400, body: { error: "Choose a valid recipient address for the test email. Nothing was sent. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT" } });
+    const answer = await refusalOf(() => call(deps));
+    expect(answer).toEqual({ status: 400, body: { error: "Your account has no email address.", code: "INVALID_INPUT" } });
+    expect(JSON.stringify(answer)).not.toContain("ERR-");
   });
 
   it("rethrows an unexpected fault unchanged for the host's 500", async () => {

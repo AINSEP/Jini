@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { memberRequestMagicLinkRoute, type MemberRequestSignInLinkFn, type MemberRequestMagicLinkRouteDeps } from "../request-magic-link.js";
@@ -97,14 +98,21 @@ describe("memberRequestMagicLinkRoute", () => {
   });
 
   for (const [error, status, body] of [
-    [new FakeSignInUnavailableError("Site mail is disabled"), 503, { error: "The site could not send the sign-in link. Check the mail configuration. (error ERR-0000-0000-0000-0000)", code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
+    [new FakeSignInUnavailableError("Site mail is disabled"), 503, { error: "The site could not send the sign-in link. Check the mail configuration. (error ERR-1111-1111-1111-0001)", code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
     [new FakeSenderNotConfiguredError("smtp sender missing"), 503, { error: SENDER_COPY, code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
-    [new FakeMemberValidationError("invalid address"), 400, { error: "Check the member details and try again. (error ERR-0000-0000-0000-0000)" }],
+    [new FakeMemberValidationError("invalid address"), 400, { error: "invalid address" }],
   ] as const) {
     it(`maps ${error.constructor.name} to ${status}`, async () => {
       const { deps } = fixture({ send: async () => { throw error; } });
       const { authorize } = recordingAuthorize();
-      expect(await refusalOf(() => memberRequestMagicLinkRoute.handle({ input: { body: { email: "a@b.co" } }, deps, context: PRINCIPAL, authorize }))).toEqual({ status, body });
+      const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+      const refusal = await refusalOf(() => memberRequestMagicLinkRoute.handle({ input: { body: { email: "a@b.co" } }, deps, context: PRINCIPAL, authorize }, { reporter }));
+      expect(refusal).toEqual({ status, body });
+      // Only a 5xx fault records an incident and carries its reference; typed refusals and the host's
+      // sender copy record nothing.
+      const recordsIncident = JSON.stringify(body).includes("(error ERR-");
+      expect(reports).toHaveLength(recordsIncident ? 1 : 0);
+      expect(JSON.stringify(refusal).includes("ERR-")).toBe(recordsIncident);
     });
   }
 
@@ -128,9 +136,12 @@ it("returns the classified mailer failure if it is delivered as a string", async
   const failure = "Sign-in mail is temporarily disabled";
   const { deps, order } = fixture({ send: async () => { throw failure; } });
   const classifyMemberError: MemberErrorClassifier = ({ err }) => err === failure ? "sign-in-unavailable" : undefined;
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
   expect(await refusalOf(() => memberRequestMagicLinkRoute.handle({
     input: { body: { email: "maria@example.test" } }, deps: { ...deps, classifyMemberError },
     context: PRINCIPAL, authorize: recordingAuthorize().authorize,
-  }))).toStrictEqual({ status: 503, body: { error: "The site could not send the sign-in link. Check the mail configuration. (error ERR-0000-0000-0000-0000)", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
+  }, { reporter }))).toStrictEqual({ status: 503, body: { error: "The site could not send the sign-in link. Check the mail configuration. (error ERR-1111-1111-1111-0001)", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
+  // A mail outage is a 5xx fault: exactly one incident, whose id the copy names.
+  expect(reports).toHaveLength(1);
   expect(order[0]).toStrictEqual({ key: "maria@example.test" });
 });

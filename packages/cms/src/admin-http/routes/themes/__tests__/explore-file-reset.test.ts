@@ -49,7 +49,9 @@ describe("themeFileResetRoute", () => {
     const d = deps();
     expect(await run(d, "dist/a.js")).toEqual({ ok: true, value: { scope: "release", restoredFiles: ["dist/a.js"] } });
     expect(d.log).toEqual(["find:t1", "restore-tree", "reload:t1"]);
-    expect(await refusalOf(() => run(deps({ restoreGeneratedTree: () => { throw new FakePathError("no release"); } }), "dist/a.js"))).toEqual({ status: 409, body: { error: "The theme release has no stored copy to restore. (error ERR-0000-0000-0000-0000)", code: "NO_ORIGINAL" } });
+    const missing = await refusalOf(() => run(deps({ restoreGeneratedTree: () => { throw new FakePathError("no release"); } }), "dist/a.js"));
+    expect(missing).toEqual({ status: 409, body: { error: "no release", code: "NO_ORIGINAL" } });
+    expect(JSON.stringify(missing)).not.toContain("ERR-");
     // Other failures fall through to the route's own mapping.
     expect(await refusalOf(() => run(deps({ restoreGeneratedTree: () => { throw new FakeReadOnlyError("ro"); } }), "dist/a.js"))).toEqual({ status: 403, body: { error: "ro", code: "GENERATED_READONLY" } });
   });
@@ -76,5 +78,7 @@ describe("themeFileResetRoute", () => {
 it("preserves a classified string path fault as the generated-tree refusal", async () => {
   const reason = "No original release was stored.";
   const d = deps({ restoreGeneratedTree: () => { throw reason; }, isThemePathError: ({ err }) => err === reason });
-  expect(await refusalOf(() => run(d, "dist/a.js"))).toEqual({ status: 409, body: { error: "The theme release has no stored copy to restore. (error ERR-0000-0000-0000-0000)", code: "NO_ORIGINAL" } });
+  const answer = await refusalOf(() => run(d, "dist/a.js"));
+  expect(answer).toEqual({ status: 409, body: { error: "No original release was stored.", code: "NO_ORIGINAL" } });
+  expect(JSON.stringify(answer)).not.toContain("ERR-");
 });

@@ -1,5 +1,6 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { ClientFacingError, defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { PostAutosaveSnapshot as DomainPostAutosaveSnapshot } from "../../../posts/post.js";
@@ -172,13 +173,13 @@ function parseAutosaveBody({ rawBody, normalizeAuthor }: { rawBody: unknown; nor
  * message, any other malformed shape answers "invalid autosave body". Other failures are rethrown.
  * @complexity O(1) plus the normalizer.
  */
-function readAutosaveBody({ rawBody, deps }: { rawBody: unknown; deps: Pick<PostAutosavePutRouteDeps, "normalizeAuthor" | "isPostValidation"> }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): PostAutosaveBody {
+function readAutosaveBody({ rawBody, deps }: { rawBody: unknown; deps: Pick<PostAutosavePutRouteDeps, "normalizeAuthor" | "isPostValidation"> }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): PostAutosaveBody {
   let parsed: PostAutosaveBody | null;
   try {
     parsed = parseAutosaveBody({ rawBody, normalizeAuthor: deps.normalizeAuthor });
   } catch (err) {
     if (!deps.isPostValidation({ err })) throw err;
-    rejectRoute({ status: 400, error: recordFailureCopy({ error: err, step: "Validate draft author", operation: "http.route", message: "Check the draft author and try saving again." }, { reporter }), code: "VALIDATION_ERROR" });
+    rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: { code: "VALIDATION_ERROR", message: err instanceof Error ? err.message : String(err) } }) });
   }
   if (!parsed) rejectRoute({ status: 400, error: "invalid autosave body", code: "VALIDATION_ERROR" });
   return parsed;

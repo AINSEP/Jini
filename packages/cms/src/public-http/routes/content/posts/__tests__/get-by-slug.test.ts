@@ -70,23 +70,28 @@ describe("contentPostGetRoute", () => {
   it("SECURITY: a gated post refused to an anonymous visitor is the same 404 as a missing slug, with no post content", async () => {
     const gated = await refusal(call(deps({ row: post('{"tiers":["gold"]}'), allowed: ({ context }) => context.member !== null })));
     const missing = await refusal(call(deps({ row: null })));
-    expect(gated.response).toEqual({ status: 404, body: { error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" } });
+    expect(gated.response).toEqual({ status: 404, body: { error: "post 'hello' was not found" } });
     expect(gated.response).toEqual(missing.response);
+    expect(JSON.stringify(gated.response)).not.toContain("ERR-");
     expect(JSON.stringify(gated.response)).not.toContain("Hello");
   });
 
   it("SECURITY: a member whose tier is insufficient gets the same 404", async () => {
     const gated = await refusal(call(deps({ token: "silver-member", row: post('{"tiers":["gold"]}'), allowed: () => false })));
-    expect(gated.response).toEqual({ status: 404, body: { error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" } });
+    const missing = await refusal(call(deps({ token: "silver-member", row: null })));
+    expect(gated.response).toEqual({ status: 404, body: { error: "post 'hello' was not found" } });
+    expect(gated.response).toEqual(missing.response);
   });
 
-  it("uses the same referenced 404 for a supplied or absent slug", async () => {
-    expect((await refusal(call(deps({ allowed: () => false }), "Hello "))).response.body).toEqual({ error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" });
-    expect((await refusal(call(deps({ row: null }), null))).response.body).toEqual({ error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" });
+  it("answers a supplied or absent slug with the not-found error's own message and no incident id", async () => {
+    expect((await refusal(call(deps({ allowed: () => false }), "Hello "))).response.body).toEqual({ error: "post 'Hello ' was not found" });
+    const absent = await refusal(call(deps({ row: null }), null));
+    expect(absent.response.body).toEqual({ error: "post '' was not found" });
+    expect(JSON.stringify(absent.response)).not.toContain("ERR-");
   });
 
-  it("answers missing presentation settings with the referenced post 404", async () => {
-    expect((await refusal(call(deps({ settings: null })))).response).toEqual({ status: 404, body: { error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" } });
+  it("answers missing presentation settings with a 404 carrying the not-found error's own message", async () => {
+    expect((await refusal(call(deps({ settings: null })))).response).toEqual({ status: 404, body: { error: "presentation settings for workspace 'ws-1' were not found" } });
   });
 
   // Mutation `presentation-dep-ignored`: the handler reads the theme from a hard-coded value / skips the injected read.
@@ -102,7 +107,7 @@ describe("contentPostGetRoute", () => {
     class HostMissing extends Error {}
     const missing = new HostMissing("theme store is empty");
     const recognising: ContentPostGetRouteDeps<Ctx> = { ...deps(), readPresentationSettings: async () => { throw missing; }, isPresentationSettingsNotFound: (error): error is Error => error instanceof HostMissing };
-    expect((await refusal(call(recognising))).response).toEqual({ status: 404, body: { error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" } });
+    expect((await refusal(call(recognising))).response).toEqual({ status: 404, body: { error: "theme store is empty" } });
     const declining: ContentPostGetRouteDeps<Ctx> = { ...recognising, isPresentationSettingsNotFound: (_error): _error is Error => false };
     await expect(call(declining)).rejects.toBe(missing);
   });

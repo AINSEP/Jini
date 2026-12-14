@@ -6,6 +6,8 @@
 import assert from "node:assert/strict";
 import { act, renderHook as render } from "@testing-library/react";
 import { test, vi } from "vitest";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { useResourceReadings, type ResourceReadingsPorts, type ResourceReadingsRequest } from "../use-resource-readings.hooks.js";
 
 interface Snapshot { status: "available" | "unavailable"; pollIntervalMs: number }
@@ -22,7 +24,7 @@ async function settle() {
   await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
 }
 
-function fixture() {
+function fixture({ reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}) {
   let hidden = false;
   const listeners = new Set<() => void>();
   const timers = new Map<number, { run: () => void; delay: number }>();
@@ -38,6 +40,7 @@ function fixture() {
     },
     setTimer: ({ run, delay }) => { const id = ++nextTimer; timers.set(id, { run, delay }); return id; },
     clearTimer: ({ id }) => { timers.delete(id); },
+    ...(reporter ? { reporter } : {}),
   };
   return { ports, requests, timers, listeners,
     setRead: (next: typeof read) => { read = next; },
@@ -111,7 +114,8 @@ test("starts hidden without a read; IPC failures withdraw stale data and retry p
 });
 
 test("IPC failure logs once across polls and panel changes until a successful read", async () => {
-  const f = fixture();
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const f = fixture({ reporter });
   const logs: unknown[][] = [];
   vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { logs.push(args); });
   f.setRead(async () => { throw Object.assign(new Error("boom acct_ak_0123456789ab.SECRETSECRETSECRETSECRET"), { code: "ECONNRESET" }); });
@@ -121,7 +125,8 @@ test("IPC failure logs once across polls and panel changes until a successful re
   assert.equal(logs.length, 1, "only the first failure in a streak is logged");
   const firstLog = logs[0]?.join(" ") ?? "";
   assert.match(firstLog, /\[resources\] Could not read resource usage/);
-  assert.match(firstLog, /ERR-0000-0000-0000-0000/);
+  assert.match(firstLog, /\(error ERR-1111-1111-1111-0001\)/);
+  assert.equal(reports.length, 1);
   assert.match(firstLog, /Error/);
   assert.match(firstLog, /ECONNRESET/);
   assert.doesNotMatch(firstLog, /boom|SECRETSECRETSECRETSECRET/);

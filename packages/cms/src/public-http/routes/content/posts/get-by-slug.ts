@@ -1,6 +1,5 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
-import { ok, routeReply, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
-import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { ClientFacingError, ok, routeReply, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../../core/client-facing-refusal.js";
 
 import { PostNotFoundError, type PublicPostRecord } from "../../../../posts/post.js";
 import { getPublishedPostBySlug } from "../../../../posts/post-read.js";
@@ -11,6 +10,9 @@ import { toContentPostResponse } from "../../../http/content/posts.js";
  * its presentation, behind the post's member gate. The host's public mount owns the foreign-workspace
  * 404 and the unexpected-failure copy; the member session and the access decision are the host's.
  */
+
+/** The carrier's code for the message-only not-found 404; `includeCode: false` keeps it off the wire (this body never carried a code). */
+const UNCODED_POST_NOT_FOUND = "POST_NOT_FOUND";
 
 /** The host's member access gate for one request: the caller's context, then the decision on one post. */
 interface ContentPostMemberAccess<MemberContext> {
@@ -50,7 +52,7 @@ export const contentPostGetRoute: JsonRouteSpec<{ slug: string }, unknown, Conte
   method: "get",
   path: "/api/content/v1/workspaces/:workspaceId/posts/:slug",
   parse: (raw) => ok({ value: { slug: String(raw.params.slug ?? "") } }),
-  handle: async ({ input: { slug }, deps }, { reporter } = {}) => {
+  handle: async ({ input: { slug }, deps }) => {
     try {
       const { post, settings, allowed } = await readPostView({ deps, slug });
       // ADR-030 §4 gate, matching `routes/site/pages.ts`'s `GET /:slug` single-post gate: a denied
@@ -69,8 +71,7 @@ export const contentPostGetRoute: JsonRouteSpec<{ slug: string }, unknown, Conte
       // `routes/site/media-rendition.ts`'s gated branch both send the identical `private, no-store`.
       return ok({ value: routeReply({ status: 200, body: toContentPostResponse({ post, activeThemeId: settings.activeThemeId }), headers: { "Cache-Control": "private, no-store" } }) });
     } catch (err) {
-      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectRoute({ status: 404, error: recordFailureCopy({ error: err, operation: "posts.read", step: "Find published post",
-        message: "Could not find the published post." }, { reporter }) });
+      if (err instanceof PostNotFoundError || deps.isPresentationSettingsNotFound(err)) return rejectClientFacing({ status: 404, refusal: new ClientFacingError({ apiError: { code: UNCODED_POST_NOT_FOUND, message: err.message } }) }, { includeCode: false });
       throw err;
     }
   },

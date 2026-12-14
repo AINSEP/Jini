@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { expect, test } from "vitest";
 import Database from "better-sqlite3";
 import { sql } from "kysely";
@@ -61,7 +62,9 @@ test("failed health read does not open an empty deny list", async () => {
 test("an unreadable store makes list return ok:false, never an empty ok:true", async () => {
   const base = sqliteKernel<PublishTrustRevocationDatabase>({ source: new Database(":memory:") });
   try {
-    expect(await new SqlPublishTrustRevocationStore({ kernel: base }).list()).toMatchObject({ ok: false, reason: "The list of disconnected computers could not be read. (error ERR-0000-0000-0000-0000)" });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    expect(await new SqlPublishTrustRevocationStore({ kernel: base }, { reporter }).list()).toMatchObject({ ok: false, reason: "The list of disconnected computers could not be read. (error ERR-1111-1111-1111-0001)" });
+    expect(reports).toHaveLength(1);
   } finally { await base.close(); }
 });
 
@@ -108,7 +111,8 @@ test("returns a write refusal when the database rejects insert or delete without
   const kernel = sqliteKernel<PublishTrustRevocationDatabase>({ source: new Database(":memory:") });
   try {
     await kernel.execute(sql`CREATE TABLE publish_trust_revocations (source_installation_id TEXT PRIMARY KEY, revoked_at TEXT NOT NULL, note TEXT)`);
-    const store = new SqlPublishTrustRevocationStore({ kernel });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002"], iso: "2026-01-01T00:00:00.000Z" });
+    const store = new SqlPublishTrustRevocationStore({ kernel }, { reporter });
     const nowIso = "2026-11-25T00:00:00Z";
     expect(await store.revoke({ sourceInstallationId: "kept", nowIso })).toEqual({
       ok: true, changed: true, revocations: [{ sourceInstallationId: "kept", revokedAt: nowIso, note: null }],
@@ -116,11 +120,12 @@ test("returns a write refusal when the database rejects insert or delete without
     await kernel.execute(sql`CREATE TRIGGER deny_insert BEFORE INSERT ON publish_trust_revocations BEGIN SELECT RAISE(ABORT, 'insert refused'); END`);
     await kernel.execute(sql`CREATE TRIGGER deny_delete BEFORE DELETE ON publish_trust_revocations BEGIN SELECT RAISE(ABORT, 'delete refused'); END`);
     expect(await store.revoke({ sourceInstallationId: "missing", nowIso })).toEqual({
-      ok: false, reason: "The disconnected-computer list could not be updated. Refresh it before trying again. (error ERR-0000-0000-0000-0000)",
+      ok: false, reason: "The disconnected-computer list could not be updated. Refresh it before trying again. (error ERR-1111-1111-1111-0001)",
     });
     expect(await store.restore({ sourceInstallationId: "kept" })).toEqual({
-      ok: false, reason: "The disconnected-computer list could not be updated. Refresh it before trying again. (error ERR-0000-0000-0000-0000)",
+      ok: false, reason: "The disconnected-computer list could not be updated. Refresh it before trying again. (error ERR-1111-1111-1111-0002)",
     });
+    expect(reports).toHaveLength(2);
     expect(await store.list()).toEqual({ ok: true, revocations: [{ sourceInstallationId: "kept", revokedAt: nowIso, note: null }] });
   } finally {
     await kernel.close();

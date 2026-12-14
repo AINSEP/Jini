@@ -20,7 +20,7 @@ export type { CommandDefinition, CommandAdmission, CommandDispatch, CommandObser
 export { META_TOOLS, COMMAND_SURFACE_GUIDANCE, scriptedCall } from './server/command-meta.js';
 export { CommandRefusal } from './server/command-refusal.js';
 export { createMcpHttpHandler, createNodeMcpHttpHandler } from './server/adapters/mcp-http-handler.js';
-export type { McpHttpCommandSurface, McpHttpHandlerOptions } from './server/adapters/mcp-http-handler.js';
+export type { McpHttpBodyRejection, McpHttpCommandSurface, McpHttpHandlerOptions } from './server/adapters/mcp-http-handler.js';
 export { bindBrowserBridgeTools, type BrowserBridgeTools, type BrowserBridgeToolsInput } from './server/tools/browser-bridge-tools.js';
 export { searchComponentsTool, describeComponentTool, COMPONENT_CATALOG_TOOLS } from './server/tools/component-catalog-tools.js';
 export { installOwnedJsonAgent } from './agent-install/owned-json-install.js';

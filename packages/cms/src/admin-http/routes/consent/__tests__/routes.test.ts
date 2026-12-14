@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { ToolInputError, ToolPermissionDeniedError } from "@jini-ai/core";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
@@ -46,10 +47,10 @@ function recording() {
 
 const raw = ({ body, query = {} }: { body?: unknown; query?: Record<string, unknown> | undefined } = {}) => ({ body, query, params: { workspaceId: "ws" } });
 
-async function run(route: typeof consentSettingsGetRoute, { body, query, deps = fakeDeps().deps, authorize = recording().authorize }: { body?: unknown; query?: Record<string, unknown>; deps?: ConsentRouteDeps; authorize?: ReturnType<typeof recording>["authorize"] } = {}) {
+async function run(route: typeof consentSettingsGetRoute, { body, query, deps = fakeDeps().deps, authorize = recording().authorize, reporter }: { body?: unknown; query?: Record<string, unknown>; deps?: ConsentRouteDeps; authorize?: ReturnType<typeof recording>["authorize"]; reporter?: ReturnType<typeof createRecordingReporter>["reporter"] } = {}) {
   const parsed = route.parse(raw({ body, query }));
   if (!parsed.ok) throw new Error("parse refused");
-  return route.handle({ input: parsed.value, deps, context: PRINCIPAL, authorize }, { signal });
+  return route.handle({ input: parsed.value, deps, context: PRINCIPAL, authorize }, { signal, reporter });
 }
 
 async function refusalOf(fn: () => Promise<unknown>) {
@@ -107,19 +108,27 @@ describe("consent route specs", () => {
   });
 
   it("refuses malformed requests with the validation 400 (code first), after authorization", async () => {
-    const validation = () => ({ status: 400, body: { code: "CONSENT_VALIDATION_FAILED", error: "Check the cookie consent settings and try again. (error ERR-0000-0000-0000-0000)" } });
-    expect(await refusalOf(() => run(consentReadinessRoute, { query: { path: ["/a"] } }))).toEqual(validation());
-    expect(await refusalOf(() => run(consentDryRunRoute, { body: { path: 7 } }))).toEqual(validation());
-    expect(await refusalOf(() => run(consentPreviewRoute, { body: { path: 7 } }))).toEqual(validation());
-    expect(await refusalOf(() => run(consentDryRunRoute, { body: { confirm: true } }))).toEqual(validation());
-    expect(await refusalOf(() => run(consentPublishRoute, { body: { draftId: null, expectedPublishedId: null } }))).toEqual(validation());
-    const refusal = await refusalOf(() => run(consentPreviewRoute, { body: { confirm: true } }));
+    // A typed input refusal answers with its own caller-safe message: no incident reference, nothing recorded.
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const validation = (error: string) => ({ status: 400, body: { code: "CONSENT_VALIDATION_FAILED", error } });
+    expect(await refusalOf(() => run(consentReadinessRoute, { query: { path: ["/a"] }, reporter }))).toEqual(validation("path must be one local page path."));
+    expect(await refusalOf(() => run(consentDryRunRoute, { body: { path: 7 }, reporter }))).toEqual(validation("path must be one local page path."));
+    expect(await refusalOf(() => run(consentPreviewRoute, { body: { path: 7 }, reporter }))).toEqual(validation("path must be one local page path."));
+    expect(await refusalOf(() => run(consentDryRunRoute, { body: { confirm: true }, reporter }))).toEqual(validation("Unknown consent request field."));
+    expect(await refusalOf(() => run(consentPublishRoute, { body: { draftId: null, expectedPublishedId: null }, reporter }))).toEqual(validation("draftId must name a saved draft."));
+    const refusal = await refusalOf(() => run(consentPreviewRoute, { body: { confirm: true }, reporter }));
     expect(Object.keys(refusal.body as object)).toEqual(["code", "error"]);
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("maps a revision conflict to 409 and a permission denial to the fixed 403 copy; rethrows anything else", async () => {
     const conflict = fakeDeps(() => { throw new ConflictFake("draft moved"); }).deps;
-    expect(await refusalOf(() => run(consentSettingsPutRoute, { deps: conflict, body: { config: {}, expectedDraftId: null } }))).toEqual({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: "Cookie consent settings changed. Reload the latest settings before trying again. (error ERR-0000-0000-0000-0000)" } });
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const conflictRefusal = await refusalOf(() => run(consentSettingsPutRoute, { deps: conflict, body: { config: {}, expectedDraftId: null }, reporter }));
+    expect(conflictRefusal).toEqual({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: "draft moved" } });
+    expect(JSON.stringify(conflictRefusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
     const denied = fakeDeps(() => { throw new ToolPermissionDeniedError({ message: "secret reason" } as never); }).deps;
     expect(await refusalOf(() => run(consentSettingsGetRoute, { deps: denied }))).toEqual({ status: 403, body: { code: "FORBIDDEN", error: "Permission to access cookie consent was denied." } });
     const broken = fakeDeps(() => { throw new Error("disk gone"); }).deps;

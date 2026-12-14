@@ -1,6 +1,8 @@
 import type { RunAgentInput } from "@ag-ui/core";
 import { createAgUiApprovalRunClient, type AgUiClient, type AgUiDurableLocalCliBinding } from "../ag-ui-transport.js";
 import { describe, expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createAgUiApprovalRelay, createAgUiResumeInput, routeApprovalToolCall } from "../ag-ui-approval-relay.js";
 
 describe("AG-UI parked approvals", () => {
@@ -284,14 +286,14 @@ it("keeps only a bounded window of retired exchanges and settles each turn once"
   expect(handlers.onDone).toHaveBeenCalledTimes(count);
 });
 
-function composed(durableLocalCli?: AgUiDurableLocalCliBinding) {
+function composed(durableLocalCli?: AgUiDurableLocalCliBinding, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}) {
   const inputs: RunAgentInput[] = [];
   const observers: Parameters<ReturnType<AgUiClient["run"]>["subscribe"]>[0][] = [];
   const aborts: ReturnType<typeof vi.fn>[] = [];
   let id = 0;
   const client = createAgUiApprovalRunClient({ ports: {
     endpoint: "/wire", runIdPrefix: "ag-", customEventNames: { usage: "usage", status: "status", extensionPrefix: "ext." },
-    mintId: () => String(++id), ...(durableLocalCli ? { durableLocalCli } : {}),
+    mintId: () => String(++id), ...(durableLocalCli ? { durableLocalCli } : {}), ...(reporter ? { reporter } : {}),
     createAgent: () => {
       const controller = new AbortController();
       const abortRun = vi.fn(() => controller.abort());
@@ -377,7 +379,8 @@ it.each(["transport", "run error frame"] as const)("lets the card retry a %s fai
 });
 
 it("failed or superseded turns cannot retain an answer right", async () => {
-  const { client, handlers, observers, input } = composed();
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+  const { client, handlers, observers, input } = composed(undefined, { reporter });
   const first = client.startAgUiRun({ input, handlers });
   observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-1" });
   observers[0]!.next(wireInterrupt("ag-1"));
@@ -387,7 +390,8 @@ it("failed or superseded turns cannot retain an answer right", async () => {
   observers[0]!.next(wireInterrupt("ag-1", "late"));
   observers[1]!.error(new Error("pre-start failure"));
   // Log safety (log-safety-g.test.ts) forbids echoing the raw cause; the public copy is exact.
-  await expect(next).rejects.toEqual(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
+  await expect(next).rejects.toEqual(new Error("The assistant connection stopped. Send the message again. (error ERR-1111-1111-1111-0001)"));
+  expect(reports).toHaveLength(1);
   await expect(first).resolves.toEqual({ runId: "ag-1" });
   expect(client.approvals.answersExchange({ exchangeId: "late" })).toBe(false);
   expect(await client.approvals.answer({ exchangeId: "exchange", allow: true })).toBe(false);
