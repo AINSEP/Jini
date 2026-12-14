@@ -105,7 +105,7 @@ async function failWarmLaunch({ scope, staged, error }: {
   }
   return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
     message: error instanceof WarmLaunchError ? error.message
-      : 'Claude could not open a private chat with the requested tool permissions. Check Claude Code and send your message again.' });
+      : `Claude could not open a private chat with the requested tool permissions: ${error instanceof Error ? error.message : String(error)}. Check Claude Code and send your message again. (WARM_CHAT_LAUNCH_FAILED)` });
 }
 
 function wireSpawnedInput({ scope, staged, child, warm }: {
