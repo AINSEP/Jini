@@ -3,6 +3,7 @@ import { withoutUndefined } from '@jini-ai/core/records';
 import { MAX_STARTUP_TOOL_DESCRIPTOR_BATCH } from '@jini-ai/core/tool-exposure';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createCheckMessagesTool, messageRelayInstructions, type McpMessageRelay } from './message-relay.js';
+import { createLoopbackFetch } from './loopback-fetch.js';
 import type { ToolDescriptor } from '@jini-ai/core';
 import type { McpToolServerRequiredArgs, McpToolServerOptions } from './tool-server.js';
 import type { McpToolDef, ToolPublication } from './tool-protocol.js';
@@ -90,7 +91,9 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
   const required: McpToolServerRequiredArgs = { name: SERVER_NAME, version: SERVER_VERSION, resolveBaseUrl,
     tools: [...buildTools({ runId, delegatedGatewayOptions, options }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
   // Absent credential => no authHeaders, preserving unauthenticated loopback hosts.
-  const fetchImpl = options.trackFetch?.(options.fetchImpl ?? fetch) ?? options.fetchImpl;
+  // Both HTTP and stdio may wait for approval longer than global fetch's five-minute header deadline.
+  const send = options.fetchImpl ?? createLoopbackFetch();
+  const fetchImpl = options.trackFetch?.(send) ?? send;
   const serverOptions: McpToolServerOptions = {
     resources: [...(options.activeContext ? [activeContextResource] : []), createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,

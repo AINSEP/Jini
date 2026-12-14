@@ -101,6 +101,22 @@ function approvalFixture(input: unknown = {}) {
   return { surfaces, ctx, ordinary };
 }
 
+it("an abandoned approval cannot restart the tool through a late card reply", async () => {
+  const { ctx, surfaces, ordinary } = approvalFixture();
+  const controller = new AbortController();
+  const retry = vi.fn(async () => {});
+  const emit: SurfaceEmitter = Object.assign(async () => { controller.abort(); }, {
+    exchangeLifetime: { signal: controller.signal, runId: "r", toolId: "delete", principalId: "person", retry },
+  });
+  const outcome = await requireHumanConfirm({ ctx: { ...ctx, signal: controller.signal }, surfaces,
+    spec: ordinary, requireDeleteGrant: async () => {}, render: () => CARD }, { emitSurface: emit });
+  expect(outcome).toEqual({ confirmed: false, reason: "abandoned" });
+  expect(surfaces.surfaceExchanges.size()).toBe(0);
+  expect(await surfaces.surfaceExchanges.restore!({ exchangeId: "exchange", principalId: "person", emit },
+    { toolId: "delete", params: { decision: "confirm" } })).toEqual({ ok: false, reason: "unknown-or-closed" });
+  expect(retry).not.toHaveBeenCalled();
+});
+
 it("refuses a headless confirmation without rendering a card", async () => {
   const { ctx, surfaces, ordinary } = approvalFixture();
   const render = vi.fn(() => CARD);

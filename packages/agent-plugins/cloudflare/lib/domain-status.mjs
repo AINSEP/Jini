@@ -30,7 +30,18 @@ async function workerState({ api, plan }, _options = {}) {
 async function probeHostname({ api, kit, plan, proof, hostname, workers }, _options = {}) {
   const state = workers ? workerHostnameState({ workers, plan, hostname }) : await pagesHostnameState({ api, plan, hostname });
   const verified = state.active && typeof kit.probeContent === 'function' && await kit.probeContent({ url: `https://${hostname}${proof.path}`, expected: proof.expected });
-  return { hostname, url: `https://${hostname}`, status: verified ? 'ready' : 'pending', certificateStatus: state.certificateStatus, domainStatus: state.domainStatus ?? 'pending', contentVerified: Boolean(verified), message: verified ? `${hostname} serves the deployed content over HTTPS.` : `${hostname} is awaiting domain validation, certificate or deployed content. Recheck in Cloudflare, then preview and publish again to resume.` };
+  const failed = Boolean(state.errorMessage) || state.domainStatus === 'error';
+  const status = verified ? 'ready' : failed ? 'failed' : 'pending';
+  return { hostname, url: `https://${hostname}`, status, certificateStatus: state.certificateStatus, domainStatus: state.domainStatus ?? 'pending', contentVerified: Boolean(verified), ...(status === 'failed' ? { errorCode: 'CLOUDFLARE_DOMAIN_VALIDATION_FAILED' } : {}), message: hostnameMessage({ hostname, verified, state, plan }) };
+}
+
+function hostnameMessage({ hostname, verified, state, plan }, _options = {}) {
+  if (verified) return `${hostname} serves the deployed content over HTTPS.`;
+  if (state.errorMessage) return `${hostname}: ${state.errorMessage} Fix the DNS record at your provider, then preview and publish again.`;
+  const cname = plan.registrarRecords?.find(record => record.type === 'CNAME');
+  if (state.domainStatus === 'error') return `${hostname} is in error at Cloudflare without a provider message. Check its custom domain in the Cloudflare dashboard, then preview and publish again.`;
+  if (cname) return `${hostname} is ${state.domainStatus ?? 'pending'} at Cloudflare. Create ${cname.type} ${cname.name} → ${cname.value} at your DNS provider, then preview and publish again.`;
+  return `${hostname} is awaiting domain validation, certificate or deployed content. Recheck in Cloudflare, then preview and publish again to resume.`;
 }
 
 function workerHostnameState({ workers, plan, hostname }, _options = {}) {
@@ -44,5 +55,11 @@ function certificateMatches({ host, hostname }, _options = {}) {
 }
 async function pagesHostnameState({ api, plan, hostname }, _options = {}) {
   const domain = await api.request({ path: `${api.accountPath}/pages/projects/${segment({ value: plan.resourceName })}/domains/${segment({ value: hostname })}` });
-  return { active: domain.status === 'active', domainStatus: domain.status, certificateStatus: domain.status === 'active' ? 'active' : 'pending' };
+  return { active: domain.status === 'active', domainStatus: domain.status ?? 'pending', certificateStatus: domain.status === 'active' ? 'active' : 'pending', errorMessage: domainErrorMessage({ domain }) };
+}
+
+/** Cloudflare's own explanation for a domain in an error state, from the domain or its validation records. */
+export function domainErrorMessage({ domain }, _options = {}) {
+  const messages = [domain?.error_message, domain?.validation_data?.error_message, domain?.verification_data?.error_message];
+  return messages.find(message => typeof message === 'string' && message.trim().length > 0) ?? '';
 }

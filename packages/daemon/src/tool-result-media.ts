@@ -3,6 +3,7 @@ import { isNonArrayRecord } from "@jini-ai/core/records";
 import { batchOutcomeFor } from '@jini-ai/core';
 import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionResult } from "./tool-executor-types.js";
+import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
 
 /**
  * Extracts UI-renderable media blocks from a tool handler's raw MCP-style content envelope
@@ -107,7 +108,7 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
     case 'confirmation-denied':
       return 'Tool execution denied during confirmation.';
     case 'timed-out':
-      return 'Tool execution timed out.';
+      return result.approvalTimedOut === true ? APPROVAL_TIMEOUT_MESSAGE : 'Tool execution timed out.';
     case 'cancelled':
       return 'Tool execution cancelled.';
     case 'failed':

@@ -6,7 +6,7 @@ import type { HtmlEmbedResolver } from "./resolver-contracts.js";
 import { resolveWidgetTypeEmbeds, resolveFormTypeEmbeds } from "./html-widget-embeds.js";
 import { resolveMediaTypeEmbeds } from "./media-embed-resolution.js";
 import { resolvePostTypeEmbeds } from "./post-embed-resolution.js";
-import { resolveContentTypeEmbeds } from "./content-embed-resolution.js";
+import { createContentEmbedResolver } from "./content-embed-resolution.js";
 
 /**
  * Registry of known embed types (generalized 2026-08-07). Adding a new embed type is
@@ -49,7 +49,7 @@ export const HTML_EMBED_RESOLVERS: Readonly<Record<string, HtmlEmbedResolver>> =
     reportIssue: ({ key, messages }) => widgetReport({ context }).warn({ message: 'unresolved gallery embed' }, { meta: { workspaceId: context.workspaceId, key, messages } }),
   }),
   post: (refs, deps, context) => resolvePostTypeEmbeds({ refs, deps, context }),
-  content: (refs, deps, context) => resolveContentTypeEmbeds({ refs, deps, context }),
+  content: createContentEmbedResolver(),
 } satisfies Record<PageEmbedType, HtmlEmbedResolver>;
 
 /**

@@ -55,6 +55,7 @@ export interface CaptureContextOptions {
   acceptDownloads: false;
   ignoreHTTPSErrors: false;
   javaScriptEnabled: true;
+  colorScheme?: NonNullable<PageCaptureRequest["colorScheme"]>;
 }
 export interface CaptureBrowser {
   newContext(options: CaptureContextOptions): Promise<CaptureContext>;
@@ -232,7 +233,7 @@ async function consumeCapture(
   { session: { page, response, finalUrl, budget, phaseTimedOut }, request, router, plan, clock }: { session: RenderSession; request: PageCaptureRequest; router: { report(): { blocked: number } }; plan: CaptureBudget; clock: CaptureClock },
   _optional = {},
 ): Promise<PageCapture> {
-  const { viewport } = request;
+  const { viewport, colorScheme } = request;
   const scrollCutShort = request.fullPage && await scrollWithinWorkTime({ page, budget, cap: request.maxPageHeightPx, plan, clock });
   const pageHeight = request.fullPage ? await measuredHeight({ page, budget, fallback: viewport.height }) : viewport.height;
   const { capturedHeight, clip } = frameGeometry({ request, pageHeight });
@@ -334,16 +335,20 @@ function createCaptureShooter({ browser, httpClient, ownSiteFetch, routerOptions
     } catch (error) {
       throw errors.createCaptureError({ kind: "unavailable", message: (error as Error).message });
     }
-    const { viewport } = request;
+    const { viewport, colorScheme } = request;
     // Product HTTP signature adapter; Jini owns pinned request routing and redirect/budget rules.
     // Security rationale and why Chromium never receives redirects live in Jini's request-guard.ts.
     // Adapt the host signature without opening any raw public transport.
     const routerClient = { send: ({ request: hop }: { request: HttpRequest }) => httpClient.send(hop) };
-    const router = createRequestRouter({ httpClient: routerClient, ownSiteFetch, allowedOrigins: request.allowedOrigins, signal }, { ...routerOptions, allowDataRequests: false });
+    const router = createRequestRouter({ httpClient: routerClient, ownSiteFetch, allowedOrigins: request.allowedOrigins, signal }, {
+      ...routerOptions, allowDataRequests: false,
+      ...(request.draftPreview ? { previewUrl: request.url } : {}),
+    });
     const contextOptions: CaptureContextOptions = {
       viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: viewport.deviceScaleFactor,
       isMobile: viewport.isMobile, hasTouch: viewport.isMobile, serviceWorkers: "block", acceptDownloads: false,
       ignoreHTTPSErrors: false, javaScriptEnabled: true,
+      ...(colorScheme === undefined ? {} : { colorScheme }),
     };
     try {
       return await renderPage({

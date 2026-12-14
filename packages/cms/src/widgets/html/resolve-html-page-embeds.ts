@@ -2,7 +2,7 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { UUID } from "@jini-ai/core/primitives";
 import { HTML_EMBED_RESOLVERS, THEME_OWNED_MARKER_TYPES } from "../resolver-service.js";
 import { type ResolveHtmlPageEmbedsDeps } from "../resolver-contracts.js";
-import type { WidgetRenderIR, WidgetResolveContext } from "../types.js";
+import type { WidgetPageIdentity, WidgetRenderIR, WidgetResolveContext } from "../types.js";
 import { scanHtmlEmbeds, type PageHtmlEmbedRef } from "./html-embeds.js";
 import { resolvePluginExportEmbeds } from "./plugin-export.js";
 
@@ -41,6 +41,10 @@ export type ResolveHtmlPageEmbedsResult = ReadonlyMap<string, ReadonlyMap<string
  * placeholder" — that conflation is exactly what made this stage's own logging misleading (see
  * `THEME_OWNED_MARKER_TYPES`'s doc for the live incident this caused).
  *
+ * `input.page` is diagnostic identity only (see {@link WidgetPageIdentity}): it is carried into the
+ * resolver context so a per-reference warning can name the page it came from, and nothing in the
+ * resolution path reads it. Omitting it (every pre-existing call site) renders byte-identically.
+ *
  * @complexity O(e) over the page's embed-reference count (capped at `MAX_HTML_EMBEDS_PER_PAGE`) for
  * the scan plus grouping, plus each registered type present incurring its own resolver's cost (the
  * widget path: one batched widget-listing query plus at most one `resolveWidgetType` call per
@@ -51,13 +55,13 @@ export type ResolveHtmlPageEmbedsResult = ReadonlyMap<string, ReadonlyMap<string
 export async function resolveHtmlPageEmbeds(
   required: {
   deps: ResolveHtmlPageEmbedsDeps;
-  input: { readonly workspaceId: UUID; readonly html: string };
+  input: { readonly workspaceId: UUID; readonly html: string; readonly page?: WidgetPageIdentity };
 },
   _optional: Record<string, never> = {},
 ): Promise<ResolveHtmlPageEmbedsResult> {
   const { deps, input } = required;
   const report = deps.report ?? createConsoleLogger({ prefix: "widgets" });
-  const context: WidgetResolveContext = { workspaceId: input.workspaceId, preview: false, report };
+  const context: WidgetResolveContext = { workspaceId: input.workspaceId, preview: false, report, ...(input.page ? { page: input.page } : {}) };
   const refs = scanHtmlEmbeds({ html: input.html });
 
   const refsByType = new Map<string, PageHtmlEmbedRef[]>();

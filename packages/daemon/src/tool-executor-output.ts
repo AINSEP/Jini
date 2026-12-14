@@ -1,7 +1,8 @@
 import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
-import { recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
+import { isToolIncidentId, recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
+import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
 import type { CreateToolExecutorOptions } from './tool-executor-types.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ToolExecutionErrorKind, ToolOutputValidation } from './tool-executor-types.js';
@@ -26,9 +27,22 @@ function truncateOutput(output: unknown, maxOutputBytes: number | undefined): { 
   return { output: decoded.endsWith('�') ? decoded.slice(0, -1) : decoded, truncated: true };
 }
 
-export function createExecutionTerminal({ appendEvent }: { appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
-  /** Records a terminal transition that carries no detail and returns its bare result. */
-  function terminal({ executionId, status }: { executionId: string; status: 'cancelled' | 'denied' | 'confirmation-denied' | 'timed-out' }): ToolExecutionResult {
+export function createExecutionTerminal(
+  { appendEvent }: { appendEvent: ReturnType<typeof createExecutionAppendEvent> },
+  { reporter }: NonNullable<FailureReporting> = {},
+) {
+  function terminal({ executionId, status, approvalTimedOut }: {
+    executionId: string; status: 'cancelled' | 'denied' | 'confirmation-denied' | 'timed-out'; approvalTimedOut?: true;
+  }): ToolExecutionResult {
+    if (approvalTimedOut) {
+      const error = APPROVAL_TIMEOUT_MESSAGE;
+      appendEvent(executionId, status, error);
+      const result: ToolExecutionResult = { executionId, status, approvalTimedOut, error };
+      if (!reporter) return result;
+      const errorId = recordToolIncident({ executionId, error: new Error(error), step: 'Wait for tool approval' }, { reporter });
+      return isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
+    }
+    // Records a terminal transition that carries no detail and returns its bare result.
     appendEvent(executionId, status);
     return { executionId, status };
   }

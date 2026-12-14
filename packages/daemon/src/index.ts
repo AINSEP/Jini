@@ -108,6 +108,7 @@ export * from './frontend-session-registry.js';
 export * from './frontend-capability-tools.js';
 export * from './page-approval-context.js';
 export * from './agent-executor/index.js';
+export { createWarmClaudePool, type WarmClaudeOptions } from './agent-executor/warm-claude.js';
 export * from './terminal-session.js';
 export * from './tokens.js';
 export * from './run/core/result.js';

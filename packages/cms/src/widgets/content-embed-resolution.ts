@@ -2,9 +2,35 @@ import { widgetReport } from "./resolver-contracts.js";
 import type { PostRecord } from "./host-ports.js";
 import type { PageHtmlEmbedRef } from "./html/html-embeds.js";
 import type { WidgetRenderIR, WidgetResolveContext } from "./types.js";
-import type { ResolveHtmlPageEmbedsDeps } from "./resolver-contracts.js";
+import type { HtmlEmbedResolver, ResolveHtmlPageEmbedsDeps } from "./resolver-contracts.js";
 import { resolvePostContentRenderContext } from "./post-content-context.js";
 import { findPublishedPostByRef } from "./post-embed-resolution.js";
+
+/**
+ * The registry keeps one resolver across renders. Each instance owns its warning history so a
+ * broken marker logs once per workspace/page/reference without suppressing another registry.
+ * Only unresolved references are recorded, so this grows with distinct broken markers, never
+ * with traffic.
+ */
+export function createContentEmbedResolver(): HtmlEmbedResolver {
+  const warned = new Set<string>();
+  return (refs, deps, context) => resolveContentTypeEmbeds({ refs, deps, context, warned });
+}
+
+/** The page a warning names: `context.page` when the caller supplied one, else both fields read "unknown". */
+function pageForLog({ context }: { context: WidgetResolveContext }): { id: string; slug: string } {
+  return { id: context.page?.id ?? "unknown", slug: context.page?.slug ?? "unknown" };
+}
+
+/**
+ * One raw `data-embed-config` value as a short log token: JSON so a non-string (`7`, `true`, an
+ * object) stays visibly distinct from the string it was meant to be, `absent` when the key is not
+ * there at all, and capped so an oversized authored value cannot flood the log it fails to parse in.
+ */
+function describeConfigValue({ value }: { value: unknown }): string {
+  const text = value === undefined ? "absent" : (JSON.stringify(value) ?? String(value));
+  return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+}
 
 /** Whether the preview override stands in for `ref`: by id when the ref carries one, else by slug. */
 function matchesPendingOverride(
@@ -36,8 +62,27 @@ async function postContentIr({ source, ref, deps, context }: {
   };
 }
 
+function warnInvalidContentRef({ ref, context, warned }: {
+  ref: PageHtmlEmbedRef;
+  context: WidgetResolveContext;
+  warned: Set<string>;
+}): void {
+  const page = pageForLog({ context });
+  const reference = `id=${describeConfigValue({ value: ref.config?.id })} slug=${describeConfigValue({ value: ref.config?.slug })}`;
+  // Id is the page's identity when present; a slug-only caller still dedupes per page, and a
+  // caller that supplied neither shares one "unknown page" bucket rather than flooding per render.
+  const warnKey = `${context.workspaceId}\u0000${context.page?.id ?? context.page?.slug ?? "unknown-page"}\u0000${reference}`;
+  if (warned.has(warnKey)) return;
+  warned.add(warnKey);
+  widgetReport({ context }).warn(
+    { message: `resolveHtmlPageEmbeds: unresolved "content" reference on page id=${page.id} slug=${page.slug} (${reference}) — data-embed-config has no usable "id"/"slug"; give the marker a valid "id" or "slug", or remove it` },
+    { meta: { workspaceId: context.workspaceId, pageId: context.page?.id, pageSlug: context.page?.slug, embedRef: reference } },
+  );
+}
+
 /** Resolves one `"content"` ref into `resolved` (keyed by its id, else slug), or logs why it stays unresolved. */
-async function resolveOneContentEmbed({ ref, deps, context, resolved }: {
+async function resolveOneContentEmbed({ ref, deps, context, resolved, warned }: {
+  warned: Set<string>;
   ref: PageHtmlEmbedRef;
   deps: ResolveHtmlPageEmbedsDeps;
   context: WidgetResolveContext;
@@ -46,7 +91,7 @@ async function resolveOneContentEmbed({ ref, deps, context, resolved }: {
   const { postRepo, pendingContentOverride } = deps;
   const key = ref.id ?? ref.slug;
   if (key === null) {
-    widgetReport({ context }).warn({ message: 'resolveHtmlPageEmbeds: unresolved "content" reference — missing or invalid "id"/"slug" in data-embed-config' }, { meta: { workspaceId: context.workspaceId } });
+    warnInvalidContentRef({ ref, context, warned });
     return;
   }
 
@@ -138,8 +183,8 @@ async function resolveOneContentEmbed({ ref, deps, context, resolved }: {
  * {@link ResolveHtmlPageEmbedsDeps.pendingContentOverride}, run concurrently via `Promise.all`,
  * mirroring every other resolver in this registry.
  */
-export async function resolveContentTypeEmbeds(
-  { refs, deps, context }: { refs: readonly PageHtmlEmbedRef[]; deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
+async function resolveContentTypeEmbeds(
+  { refs, deps, context, warned }: { warned: Set<string>; refs: readonly PageHtmlEmbedRef[]; deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
   _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   // Keyed by `ref.id`, ONE staged IR per id — not per occurrence. Any prop set here from
@@ -160,7 +205,7 @@ export async function resolveContentTypeEmbeds(
     return resolved;
   }
 
-  await Promise.all(refs.map((ref) => resolveOneContentEmbed({ ref, deps, context, resolved })));
+  await Promise.all(refs.map((ref) => resolveOneContentEmbed({ ref, deps, context, resolved, warned })));
 
   return resolved;
 }

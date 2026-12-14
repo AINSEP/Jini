@@ -296,23 +296,46 @@ export function stringifyToolResult({ content }: { content: unknown }, _optional
   return JSON.stringify(content);
 }
 
+function peerBlockText(content: unknown): string {
+  if (!Array.isArray(content)) return '';
+  return content.flatMap(block => isRecord(block) && block.type === 'text' && typeof block.text === 'string'
+    ? [block.text] : []).join('\n');
+}
+
+function emitPeerMessage({ obj, origin, onEvent }: {
+  obj: Record<string, unknown>; origin: Record<string, unknown>; onEvent: EventSink;
+}): void {
+  // A replay is untrusted text, even when a block resembles a tool result.
+  if (typeof obj.uuid !== 'string' || !obj.uuid) return;
+  const content = isRecord(obj.message) ? obj.message.content : undefined;
+  const text = firstString(origin.body, content) ?? peerBlockText(content);
+  const sender = firstString(origin.name, origin.from)?.trim().slice(0, 128) || 'Claude';
+  if (text) onEvent({ type: 'peer_message', uuid: obj.uuid, sender, text });
+}
+
+function emitToolResult({ block, onEvent }: { block: Record<string, unknown>; onEvent: EventSink }): void {
+  const delegated = readDelegatedResult({ content: block.content });
+  onEvent({
+    type: 'tool_result',
+    toolUseId: block.tool_use_id,
+    // Keep original pixels until the daemon verifies the run, outcome and digest.
+    content: stringifyToolResult({ content: block.content }),
+    ...(delegated ? { delegatedToolUseId: delegated.marker.toolUseId, delegatedResultContent: delegated.content } : {}),
+    isError: Boolean(block.is_error),
+  });
+}
+
 // `user` messages in a stream-json transcript are usually tool_result
 // wrappers from prior turns.
 export function handleUserMessage({ obj, onEvent }: { obj: Record<string, unknown>; onEvent: EventSink }, _optional: Record<string, never> = {}): void {
+  if (isRecord(obj.origin) && obj.origin.kind === 'peer') {
+    emitPeerMessage({ obj, origin: obj.origin, onEvent });
+    return;
+  }
   if (!isRecord(obj.message) || !Array.isArray(obj.message.content)) return;
   for (const block of obj.message.content) {
-    if (!isRecord(block)) continue;
-    if (block.type === 'tool_result') {
-      const delegated = readDelegatedResult({ content: block.content });
-      onEvent({
-        type: 'tool_result',
-        toolUseId: block.tool_use_id,
-        // Keep original pixels until the daemon verifies the run, outcome and digest.
-        content: stringifyToolResult({ content: block.content }),
-        ...(delegated ? { delegatedToolUseId: delegated.marker.toolUseId, delegatedResultContent: delegated.content } : {}),
-        isError: Boolean(block.is_error),
-      });
-    }
+    if (!isRecord(block) || block.type !== 'tool_result') continue;
+    emitToolResult({ block, onEvent });
   }
 }
 

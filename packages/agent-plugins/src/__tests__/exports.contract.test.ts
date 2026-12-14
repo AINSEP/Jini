@@ -20,6 +20,7 @@ test('runtime metadata and export targets agree for every code entry', async () 
     ['./lifecycle/tools', 'lifecycle/tools/index', 'node'],
     ['./admin-surfaces', 'admin-surfaces/index', 'universal'],
     ['./admin-surfaces/client', 'admin-surfaces/surface-client', 'universal'],
+    ['./plugin-ui', 'plugin-ui/index', 'universal'],
   ] as const) {
     expect(pkg.exports[subpath]).toEqual({ types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js` });
     expect(pkg.jini.entries[subpath]).toBe(runtime);

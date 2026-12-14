@@ -27,7 +27,7 @@ async function confirmAndRun(
   if (needsConfirmation({ descriptor, requireConfirmation })) {
     const presentation = describeToolApproval({ descriptor, input, format: call.summarizeApproval });
     const confirmationInput = call.summarizeApproval === undefined ? input : structuredClone(input);
-    const declined = await confirmGate({ executionId, principal, run, tool: descriptor, input: confirmationInput, presentation });
+    const declined = await confirmGate({ controller: call.controller, request: { executionId, principal, run, tool: descriptor, input: confirmationInput, presentation } });
     if (declined) {
       cleanupCancellation();
       return declined;
@@ -73,13 +73,14 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
     const executionId = openAudit(principal, run, toolId);
 
     // Observes `signal` for this execution's ENTIRE remaining lifetime, not just the handler-run
-    // phase. `requestConfirmation()`'s wait below is unbounded — it settles only when a human
-    // answers or `resumeConfirmation`/`cancel` is called — so a transport disconnect or run-cancel
+    // phase. `requestConfirmation()`'s wait used to be unbounded — it settled only when a human
+    // answered or `resumeConfirmation`/`cancel` was called — so a transport disconnect or run-cancel
     // that only reached a handler-phase `AbortController` (this file's previous design) had no way
     // to end a still-parked confirmation; `execute()` simply never settled. Routed through the
     // existing `cancel(executionId)` rather than a bespoke handler, so every trigger — an explicit
     // `cancel()` call, a run cancellation, and now a transport disconnect — resolves a pending
     // confirmation and an in-flight handler the exact same way.
+    // The new deadline bounds the wait, but cancellation must still release it immediately.
     if (signal?.aborted) return terminal({ executionId, status: 'cancelled' });
     const controller = new AbortController();
     activeControllers.set(executionId, controller);

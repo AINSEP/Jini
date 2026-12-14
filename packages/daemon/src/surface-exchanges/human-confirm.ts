@@ -82,10 +82,9 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
   // Observe-only and synchronous inside the exchange; the answer below still comes only from the card.
   const receipts = surfaces.approvalReceiptsFor?.({ ctx });
   const binding = { toolId, principalId: ctx.principal.id };
-  return receipts
-    ? surfaces.surfaceExchanges.open({ binding,
-      emit: receipts.restorable === false ? withoutRestore(emitSurface) : emitSurface }, { onApprovalReceipt: receipts.onApprovalReceipt })
-    : surfaces.surfaceExchanges.open({ binding, emit: emitSurface });
+  // A late click must never reissue a cancelled write. Live cards can still reconnect.
+  const emit = withoutRestore(emitSurface);
+  return surfaces.surfaceExchanges.open({ binding, emit }, receipts ? { onApprovalReceipt: receipts.onApprovalReceipt } : {});
 }
 
 /**

@@ -60,6 +60,8 @@ it.each([null, '2026-11-12T12:00:00Z'] as const)('scopes pending document conten
   } }, { pendingBodyJson });
   expect(html).toBe('<article>Draft cover</article>');
   expect(resolveHtmlPageEmbeds).toHaveBeenCalledOnce();
+  // Diagnostic identity only: the warning a broken marker emits can name this entry.
+  expect(resolveHtmlPageEmbeds.mock.calls[0]![0].page).toEqual({ id: 'p', slug: 'page' });
   expect(resolveHtmlPageEmbeds.mock.calls[0]![0].pendingContentOverride()).toEqual({
     pendingContentOverride: { id: 'p', title: 'Page', slug: 'page', updatedAt: 'now', publishAt, bodyJson: pendingBodyJson },
   });

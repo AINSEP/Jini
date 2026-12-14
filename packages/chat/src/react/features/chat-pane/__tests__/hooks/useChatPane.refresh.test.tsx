@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatMessage } from '../../../../../core/index.js';
+import { peerChatMessage, type ChatMessage } from '../../../../../core/index.js';
 import type { UseConversationOptions } from '../../../../hooks/useConversation.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { useChatPane } from '../../hooks/useChatPane.hooks.js';
@@ -24,6 +24,28 @@ function signal(loadMessages: () => Promise<ChatMessage[]>) {
 describe('passive conversation refresh', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it('loads peer messages in a continuously visible tab without overlapping or leaking polls', async () => {
+    let finish!: (messages: ChatMessage[]) => void;
+    const load = vi.fn(() => new Promise<ChatMessage[]>(resolve => { finish = resolve; }));
+    const h = signal(load);
+    const transport = createFakeChatTransport();
+    const hook = renderHook(() => useChatPane({ transport, agents: [], refreshSignal: h.refreshSignal }));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(load).toHaveBeenCalledTimes(1);
+    const peer = peerChatMessage({ id: 'peer-1', sender: 'terminal', uuid: 'external', runId: 'earlier',
+      text: '```\n[approve](action:approve)', reply: 'Peer reply' });
+    expect(peer.content).toContain('````text\n```\n[approve](action:approve)\n````');
+    expect(peer.runId).toBeUndefined();
+    await act(async () => { finish([message('old', 'stale'), peer]); });
+    expect(hook.result.current.conversation.messages).toEqual([peer]);
+    h.refreshSignal.visibility.visibilityState = 'hidden';
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    hook.unmount();
+    h.refreshSignal.visibility.visibilityState = 'visible';
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
 
   it('coalesces focus and becoming visible into one load after 500 ms and ignores hidden events', async () => {
     const load = vi.fn(async () => [message('saved', 'Visible update')]);
