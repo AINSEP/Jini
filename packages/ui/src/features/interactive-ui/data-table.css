@@ -33,7 +33,7 @@
 .jini-ui-data-table-frame > [data-slot="table-container"] {
   width: 100%;
   max-width: 100%;
-  max-height: var(--jini-table-max-height, 28rem);
+  max-height: var(--jini-table-max-height, 32rem);
   overflow: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
@@ -82,6 +82,8 @@
   padding-block: 9px;
   border-bottom-color: var(--jini-table-c-border);
   background: var(--jini-table-c-header);
+  /* Covers the sub-pixel seam between fractional-width sticky cells, where scrolled rows show through. */
+  box-shadow: 1px 0 0 var(--jini-table-c-header);
   color: var(--jini-table-c-muted);
   font-size: 0.75rem;
   font-weight: 600;
@@ -103,7 +105,7 @@
 /* Long text truncates; the cell's `title` carries the full value. */
 .jini-ui-data-table-cell-text {
   display: block;
-  max-width: var(--jini-table-cell-max-width, 22rem);
+  max-width: var(--jini-table-cell-max-width, 16rem);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -118,6 +120,7 @@
   border-top: 1px solid var(--jini-table-c-border);
   border-bottom: 0;
   background: var(--jini-table-c-header);
+  box-shadow: 1px 0 0 var(--jini-table-c-header);
   color: var(--jini-table-c-text);
   font-weight: 600;
 }
@@ -162,6 +165,8 @@
   padding: 8px 12px;
   border-top: 1px solid var(--jini-table-c-border);
   background: var(--jini-table-c-header);
+  /* Covers the sub-pixel seam between fractional-width sticky cells, where scrolled rows show through. */
+  box-shadow: 1px 0 0 var(--jini-table-c-header);
   color: var(--jini-table-c-muted);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;

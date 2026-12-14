@@ -1,4 +1,4 @@
-import { formatTableNumber, tableCellTitle } from '@jini-ai/core/text';
+import { formatTableNumber, tableCellTitle, tableColumnFractionDigits } from '@jini-ai/core/text';
 
 export interface DataTableColumn {
   readonly key: string;
@@ -67,16 +67,40 @@ export interface TableCellDisplay {
  * carry a `title`, since numbers are never truncated.
  */
 export function tableCellDisplay(
-  { value, numeric, locale }: { readonly value: unknown; readonly numeric: boolean; readonly locale?: string | undefined },
+  { value, numeric, locale, fractionDigits }: {
+    readonly value: unknown; readonly numeric: boolean; readonly locale?: string | undefined;
+    /** Pads a number to this many fraction digits (never rounds), so a column's decimals line up. */
+    readonly fractionDigits?: number | undefined;
+  },
   _options: Record<string, never> = {},
 ): TableCellDisplay {
-  const text = cellValueText({ value, locale });
+  const text = cellValueText({ value, locale, fractionDigits });
   return numeric ? { text } : { text, title: tableCellTitle(text) };
 }
 
-function cellValueText({ value, locale }: { readonly value: unknown; readonly locale?: string | undefined }): string {
+/**
+ * Per numeric column, the fraction digits its numbers pad to so decimals line up (24,810.50 over
+ * 12,400.00), from the body rows and the totals record. Columns that are not numeric are absent.
+ */
+export function numericColumnFractionDigits(
+  { columns, rows, totals, numericKeys }: TableData & {
+    readonly totals?: Readonly<Record<string, unknown>> | undefined;
+    readonly numericKeys: ReadonlySet<string>;
+  },
+  _options: Record<string, never> = {},
+): ReadonlyMap<string, number> {
+  const all = totals ? [...rows, totals] : rows;
+  return new Map(columns.filter(({ key }) => numericKeys.has(key))
+    .map(({ key }) => [key, tableColumnFractionDigits(all.map((row) => row[key]))]));
+}
+
+function cellValueText(
+  { value, locale, fractionDigits }: {
+    readonly value: unknown; readonly locale?: string | undefined; readonly fractionDigits?: number | undefined;
+  },
+): string {
   if (value === null || value === undefined) return '';
-  if (typeof value === 'number') return formatTableNumber({ value, locale });
+  if (typeof value === 'number') return formatTableNumber({ value, locale, minimumFractionDigits: fractionDigits });
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
 }
@@ -89,11 +113,13 @@ export const TOTALS_ROW_LABEL = 'Total';
  * "Total" when the record has no value for it, so the row is always labelled.
  */
 export function tableTotalsCells(
-  { columns, totals, numericKeys, locale }: {
+  { columns, totals, numericKeys, locale, fractionDigits }: {
     readonly columns: readonly { readonly key: string }[];
     readonly totals: Readonly<Record<string, unknown>>;
     readonly numericKeys: ReadonlySet<string>;
     readonly locale?: string | undefined;
+    /** Per-column padding from {@link numericColumnFractionDigits}, so totals line up with the body. */
+    readonly fractionDigits?: ReadonlyMap<string, number> | undefined;
   },
   _options: Record<string, never> = {},
 ): (TableCellDisplay & { readonly key: string; readonly numeric: boolean })[] {
@@ -101,7 +127,9 @@ export function tableTotalsCells(
     const numeric = numericKeys.has(key);
     const value = totals[key];
     const unlabelled = index === 0 && cellValueText({ value }) === '';
-    const display = unlabelled ? { text: TOTALS_ROW_LABEL } : tableCellDisplay({ value, numeric, locale });
+    const display = unlabelled
+      ? { text: TOTALS_ROW_LABEL }
+      : tableCellDisplay({ value, numeric, locale, fractionDigits: fractionDigits?.get(key) });
     return { key, numeric, ...display };
   });
 }

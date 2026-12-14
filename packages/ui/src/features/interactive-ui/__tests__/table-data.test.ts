@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getNumericColumnKeys, sortTableRows, tableCellDisplay, tableTotalsCells, TOTALS_ROW_LABEL } from '../table-data.js';
+import { getNumericColumnKeys, numericColumnFractionDigits, sortTableRows, tableCellDisplay, tableTotalsCells, TOTALS_ROW_LABEL } from '../table-data.js';
 
 describe('shared table data', () => {
   it('recognizes finite numeric values and strings but excludes mixed, empty and nonfinite columns', () => {
@@ -57,5 +57,14 @@ describe('shared table data', () => {
     expect(TOTALS_ROW_LABEL).toBe('Total');
     expect(tableTotalsCells({ columns, totals: { campaign: '', spend: null }, numericKeys })[0]).toEqual({ key: 'campaign', numeric: false, text: 'Total' });
     expect(tableTotalsCells({ columns, totals: { campaign: 'All campaigns' }, numericKeys })[0]).toEqual({ key: 'campaign', numeric: false, text: 'All campaigns', title: undefined });
+  });
+
+  it('pads each numeric column to its most written fraction digits, counting totals and skipping text columns', () => {
+    const columns = ['campaign', 'spend', 'clicks', 'rate'].map((key) => ({ key }));
+    const rows = [{ campaign: 'A', spend: 12400, clicks: 10, rate: 0.0423 }, { campaign: 'B', spend: 8120.5, clicks: 3, rate: 1 }];
+    const numericKeys = getNumericColumnKeys({ columns, rows });
+    expect([...numericColumnFractionDigits({ columns, rows, numericKeys })]).toEqual([['spend', 1], ['clicks', 0], ['rate', 2]]);
+    expect(numericColumnFractionDigits({ columns, rows, numericKeys, totals: { spend: 20520.25 } }).get('spend')).toBe(2);
+    expect(tableCellDisplay({ value: 12400, numeric: true, locale: 'en-US', fractionDigits: 2 })).toEqual({ text: '12,400.00' });
   });
 });

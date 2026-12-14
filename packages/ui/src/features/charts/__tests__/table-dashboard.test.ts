@@ -42,13 +42,13 @@ describe('chart data-table fallback dashboard look', () => {
     });
   });
 
-  it('groups typed numbers in the spec locale but shows the category label as written', () => {
+  it('groups typed numbers in the spec locale, lines decimals up, and shows the category label as written', () => {
     const element = renderInto({
       ...spec, categoryKey: 'year', totals: undefined, format: { locale: 'de-DE' },
       series: [{ key: 'spend' }], data: [{ year: 2024, spend: 1234567.25 }, { year: 2025, spend: 990 }],
     });
     expect(Array.from(element.querySelectorAll('tbody tr'), (row) => Array.from(row.children, (cell) => cell.textContent)))
-      .toEqual([['2024', '1.234.567,25'], ['2025', '990']]);
+      .toEqual([['2024', '1.234.567,25'], ['2025', '990,00']]);
   });
 
   it('titles long category labels and draws the totals row bold under the body', () => {

@@ -57,6 +57,14 @@ describe('native DataTable dashboard look', () => {
     expect(within(totals).getByRole('rowheader')).toHaveAttribute('scope', 'row');
   });
 
+  it('lines decimals up down each numeric column, totals included, without rounding any value', () => {
+    render(<DataTable columns={columns} rows={rows} totals={{ spend: 18240, clicks: 49500, ctr: 0.0331 }} />);
+    const column = (index: number) => screen.getAllByRole('row').slice(1).map((row) => row.children[index]!.textContent);
+    expect(column(2)).toEqual(['12,840.5', '5,400.0', '18,240.0']);
+    expect(column(3)).toEqual(['48,210', '1,290', '49,500']);
+    expect(column(4)).toEqual(['0.0312', '0.0871', '0.0331']);
+  });
+
   it('renders no footer at all when totals is absent, so existing payloads look the same', () => {
     const { container } = render(<DataTable columns={columns} rows={rows} />);
     expect(container.querySelector('tfoot')).toBeNull();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  TABLE_CELL_TITLE_MIN_LENGTH, formatTableNumber, isEmptyCellText, isNumericCellText, numericTextColumns, tableCellTitle,
+  TABLE_CELL_TITLE_MIN_LENGTH, TABLE_COLUMN_MAX_PADDED_FRACTION_DIGITS, formatTableNumber, isEmptyCellText, isNumericCellText,
+  numericTextColumns, tableCellTitle, tableColumnFractionDigits,
 } from '../index.js';
 
 describe('table cell display rules', () => {
@@ -39,5 +40,22 @@ describe('table cell display rules', () => {
     const long = 'x'.repeat(TABLE_CELL_TITLE_MIN_LENGTH);
     expect(tableCellTitle(long)).toBe(long);
     expect(tableCellTitle(long.slice(1))).toBeUndefined();
+  });
+
+  it('pads a number to the column minimum without ever rounding it', () => {
+    expect(formatTableNumber({ value: 24810.5, locale: 'en-US', minimumFractionDigits: 2 })).toBe('24,810.50');
+    expect(formatTableNumber({ value: 12400, locale: 'en-US', minimumFractionDigits: 2 })).toBe('12,400.00');
+    expect(formatTableNumber({ value: 0.0423, locale: 'en-US', minimumFractionDigits: 2 })).toBe('0.0423');
+    expect(formatTableNumber({ value: 3.1, locale: 'de-DE', minimumFractionDigits: 2 })).toBe('3,10');
+    expect(formatTableNumber({ value: 7, locale: 'en-US', minimumFractionDigits: -3 })).toBe('7');
+    expect(formatTableNumber({ value: Number.NaN, minimumFractionDigits: 2 })).toBe('NaN');
+  });
+
+  it('lines a column up on the most written fraction digits, capped and ignoring non-numbers', () => {
+    expect(tableColumnFractionDigits([24810.5, 12400, 8120.25])).toBe(2);
+    expect(tableColumnFractionDigits([1.5, 3, 'n/a', null, Number.POSITIVE_INFINITY])).toBe(1);
+    expect(tableColumnFractionDigits([12, 0.0423])).toBe(TABLE_COLUMN_MAX_PADDED_FRACTION_DIGITS);
+    expect(tableColumnFractionDigits([12, 300])).toBe(0);
+    expect(tableColumnFractionDigits([])).toBe(0);
   });
 });

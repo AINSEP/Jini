@@ -60,16 +60,35 @@ function fractionDigits(value: number): number {
 
 /**
  * A typed number with thousands separators and every fraction digit it was written with:
- * 1234567 → "1,234,567", 0.0423 → "0.0423", 1234.5 → "1,234.5". Non-finite numbers are returned
- * as written. `locale` defaults to the runtime's.
+ * 1234567 → "1,234,567", 0.0423 → "0.0423", 1234.5 → "1,234.5". `minimumFractionDigits` pads
+ * (never rounds), so a column can line its decimals up: 1234.5 with 2 → "1,234.50". Non-finite
+ * numbers are returned as written. `locale` defaults to the runtime's.
  */
 export function formatTableNumber(
-  { value, locale }: { readonly value: number; readonly locale?: string | undefined },
+  { value, locale, minimumFractionDigits = 0 }: {
+    readonly value: number; readonly locale?: string | undefined; readonly minimumFractionDigits?: number | undefined;
+  },
   _options: Record<string, never> = {},
 ): string {
   if (!Number.isFinite(value)) return String(value);
-  const digits = fractionDigits(value);
+  const digits = Math.max(fractionDigits(value), Math.min(20, Math.max(0, minimumFractionDigits)));
   return new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+}
+
+/** The most fraction digits a column pads its numbers to; longer values keep their own digits. */
+export const TABLE_COLUMN_MAX_PADDED_FRACTION_DIGITS = 2;
+
+/**
+ * The fraction digits a numeric column pads every value to, so decimals line up: the most any
+ * finite number in it was written with, capped at {@link TABLE_COLUMN_MAX_PADDED_FRACTION_DIGITS}
+ * (so 0.0423 in a column of whole numbers does not turn 12 into "12.0000"). Non-numbers are ignored.
+ */
+export function tableColumnFractionDigits(values: readonly unknown[]): number {
+  let digits = 0;
+  for (const value of values) {
+    if (typeof value === 'number' && Number.isFinite(value)) digits = Math.max(digits, fractionDigits(value));
+  }
+  return Math.min(digits, TABLE_COLUMN_MAX_PADDED_FRACTION_DIGITS);
 }
 
 /** The `title` a text cell carries so a value cut off with an ellipsis can still be read in full. */

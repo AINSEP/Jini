@@ -24,7 +24,7 @@ export function expectDashboardTable(
   const scrollStyle = getComputedStyle(scroller!);
   expect(scrollStyle.overflow).toBe('auto');
   expect(scrollStyle.maxWidth).toBe('100%');
-  expect(scrollStyle.maxHeight).toBe('var(--jini-table-max-height, 28rem)');
+  expect(scrollStyle.maxHeight).toBe('var(--jini-table-max-height, 32rem)');
   expect(scroller!.querySelector('table')).toHaveClass('jini-ui-data-table');
 
   // Header: sticky inside the scroller, muted 12px/600 on the tinted surface token.

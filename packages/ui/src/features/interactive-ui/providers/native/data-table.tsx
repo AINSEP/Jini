@@ -1,4 +1,6 @@
-import { type DataTableColumn, getNumericColumnKeys, tableCellDisplay, tableTotalsCells } from '../../table-data.js';
+import {
+  type DataTableColumn, getNumericColumnKeys, numericColumnFractionDigits, tableCellDisplay, tableTotalsCells,
+} from '../../table-data.js';
 import { clickableRowProps, type DataTableRowClick } from '../../table-row-activation.js';
 import { tableCellProps, useDataTableStylesRef } from '../../table-cell.js';
 
@@ -14,6 +16,7 @@ export interface DataTableProps {
 
 export function DataTable({ columns, rows, totals, onRowClick }: DataTableProps) {
   const numericKeys = getNumericColumnKeys({ columns, rows });
+  const fractionDigits = numericColumnFractionDigits({ columns, rows, totals, numericKeys });
   const stylesRef = useDataTableStylesRef();
   return (
     <div ref={stylesRef} className="jini-ui-data-table-frame" data-table-provider="native">
@@ -35,7 +38,7 @@ export function DataTable({ columns, rows, totals, onRowClick }: DataTableProps)
               >
                 {columns.map((column) => {
                   const numeric = numericKeys.has(column.key);
-                  return <td key={column.key} {...tableCellProps({ display: tableCellDisplay({ value: row[column.key], numeric }), numeric })} />;
+                  return <td key={column.key} {...tableCellProps({ display: tableCellDisplay({ value: row[column.key], numeric, fractionDigits: fractionDigits.get(column.key) }), numeric })} />;
                 })}
               </tr>
             ))}
@@ -43,7 +46,7 @@ export function DataTable({ columns, rows, totals, onRowClick }: DataTableProps)
           {totals && (
             <tfoot>
               <tr className="jini-ui-data-table-totals">
-                {tableTotalsCells({ columns, totals, numericKeys }).map(({ key, numeric, ...display }, index) => index === 0
+                {tableTotalsCells({ columns, totals, numericKeys, fractionDigits }).map(({ key, numeric, ...display }, index) => index === 0
                   ? <th key={key} scope="row" {...tableCellProps({ display, numeric })} />
                   : <td key={key} {...tableCellProps({ display, numeric })} />)}
               </tr>

@@ -5,7 +5,9 @@ export { nativeDataTableManifest, nativeDataTablePropsSchema } from './providers
 export { DataTable as NativeDataTable } from './providers/native/data-table.js';
 export { DATA_TABLE_STYLES, ensureDataTableStyles } from './table-styles.js';
 export { tableCellProps, useDataTableStylesRef } from './table-cell.js';
-export { tableCellDisplay, tableTotalsCells, TOTALS_ROW_LABEL, type TableCellDisplay } from './table-data.js';
+export {
+  numericColumnFractionDigits, tableCellDisplay, tableTotalsCells, TOTALS_ROW_LABEL, type TableCellDisplay,
+} from './table-data.js';
 export {
   shadcnDataTableManifest,
   shadcnDataTablePropsSchema,

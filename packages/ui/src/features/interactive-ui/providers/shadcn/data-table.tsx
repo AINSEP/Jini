@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { DataTableProps as NativeDataTableProps } from '../native/data-table.js';
 import {
-  type DataTableColumn, getNumericColumnKeys, sortTableRows, tableCellDisplay, tableTotalsCells, type TableSort,
+  type DataTableColumn, getNumericColumnKeys, numericColumnFractionDigits, sortTableRows, tableCellDisplay, tableTotalsCells, type TableSort,
 } from '../../table-data.js';
 import { tableCellProps, useDataTableStylesRef } from '../../table-cell.js';
 import { clickableRowProps } from '../../table-row-activation.js';
@@ -35,6 +35,9 @@ export function DataTable({ columns, rows, totals, onRowClick, sortable = true, 
   const [sort, setSort] = useState<TableSort | null>(null);
   const [requestedPage, setPage] = useState(0);
   const numericKeys = useMemo(() => getNumericColumnKeys({ columns, rows }), [columns, rows]);
+  const fractionDigits = useMemo(
+    () => numericColumnFractionDigits({ columns, rows, totals, numericKeys }), [columns, rows, totals, numericKeys],
+  );
   const activeSort = sortable && columns.some((column) => column.key === sort?.key) ? sort : null;
   const sortedRows = useMemo(() => sortTableRows({ rows, sort: activeSort, numericKeys }), [rows, activeSort, numericKeys]);
   const pagination = resolveTablePage({ pageSize, rowCount: rows.length, requestedPage });
@@ -53,7 +56,7 @@ export function DataTable({ columns, rows, totals, onRowClick, sortable = true, 
             <TableRow key={index} {...clickableRowProps({ row, index }, { onRowClick })}>
               {columns.map((column) => {
                 const numeric = numericKeys.has(column.key);
-                return <TableCell key={column.key} {...tableCellProps({ display: tableCellDisplay({ value: row[column.key], numeric }), numeric })} />;
+                return <TableCell key={column.key} {...tableCellProps({ display: tableCellDisplay({ value: row[column.key], numeric, fractionDigits: fractionDigits.get(column.key) }), numeric })} />;
               })}
             </TableRow>
           ))}
@@ -61,7 +64,7 @@ export function DataTable({ columns, rows, totals, onRowClick, sortable = true, 
         {totals && (
           <TableFooter>
             <TableRow className="jini-ui-data-table-totals">
-              {tableTotalsCells({ columns, totals, numericKeys }).map(({ key, numeric, ...display }, index) => index === 0
+              {tableTotalsCells({ columns, totals, numericKeys, fractionDigits }).map(({ key, numeric, ...display }, index) => index === 0
                 ? <TableHead key={key} scope="row" {...tableCellProps({ display, numeric })} />
                 : <TableCell key={key} {...tableCellProps({ display, numeric })} />)}
             </TableRow>
