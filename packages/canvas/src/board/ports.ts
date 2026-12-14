@@ -36,7 +36,11 @@ export interface BoardSceneChange {
   readonly viewport: BoardViewport;
 }
 
+export type BoardZoom = 'in' | 'out' | { readonly to: number };
+
 export interface BoardSceneController {
+  zoom?(action: BoardZoom): void;
+  refresh?(): void;
   /** Apply projections without adding entries to the local undo stack. */
   replaceScene(required: { readonly scene: readonly BoardSceneElement[] }): void;
   fit(required: { readonly scene: readonly BoardSceneElement[] }): void;
@@ -75,9 +79,21 @@ export interface BoardDocumentPort {
 export interface BoardLayoutHandle {
   /** Settle pending edits before tearing down the host's board transport. False means a conflict. */
   flushLayout(): Promise<boolean>;
+  fit(): void;
+  zoom(action: BoardZoom): void;
+  refresh(): void;
+  /** Explicitly abandon a conflicting local draft and restore the latest snapshot. */
+  discardConflict(): boolean;
 }
 
 export interface BoardCanvasProps {
+  /** Allow custom cards to handle pointer events. Offline document frames stay inert. */
+  readonly interactiveCards?: boolean;
+  /** Keep host-measured screen dimensions while allowing moves and drawing. */
+  readonly fixedScreenSize?: boolean;
+  /** Disable automatic fitting to keep a host-specified initial viewport. */
+  readonly autoFit?: boolean;
+  readonly renderLayoutConflict?: (options: { discardConflict(): boolean }) => ReactNode;
   readonly layoutRef?: Ref<BoardLayoutHandle>;
   readonly board: CanvasSnapshot;
   readonly mode: BoardMode;

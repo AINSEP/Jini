@@ -1,13 +1,26 @@
+import { createRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BoardCanvas, type BoardScenePort, type BoardStorePort } from '@jini-ai/canvas/board';
-import { excalidrawBoardScene } from '@jini-ai/canvas/adapters/excalidraw';
+import { BoardCanvas, type BoardLayoutHandle, type BoardScenePort, type BoardStorePort } from '@jini-ai/canvas/board';
+import { createExcalidrawBoardScene, excalidrawBoardScene } from '@jini-ai/canvas/adapters/excalidraw';
 import type { CanvasDrawingElement, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
 import { captureSample } from './capture-fixture.js';
 
-const key = 'canvas-browser-regression-board';
+const narrow = new URLSearchParams(location.search).has('narrow');
+const key = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
+const layoutRef = createRef<BoardLayoutHandle>();
+const engine = narrow ? createExcalidrawBoardScene({
+  UIOptions: { tools: { image: false } }, initialAppState: { viewBackgroundColor: '#f6fffa' },
+  minFitZoom: 0.5, overlayCards: true,
+}) : excalidrawBoardScene;
+let zoom = 0;
 const saved = localStorage.getItem(key);
 let board: CanvasSnapshot = saved ? JSON.parse(saved) as CanvasSnapshot : sample as CanvasSnapshot;
+if (narrow && !saved) {
+  const template = board.screens[0]!;
+  const screens = Array.from({ length: 12 }, (_, i) => ({ ...template, id: 'card-' + i, x: i * 438 }));
+  board = { ...board, screens, startScreenId: screens[0]!.id, hotspots: [] };
+}
 let selection: readonly string[] = [];
 let liveDrawing: readonly CanvasDrawingElement[] = [];
 const listeners = new Set<(board: CanvasSnapshot) => void>();
@@ -30,7 +43,8 @@ const store: BoardStorePort = {
 };
 
 const scene: BoardScenePort = {
-  Surface: (props) => <excalidrawBoardScene.Surface {...props} onChange={(change) => {
+  Surface: (props) => <engine.Surface {...props} onChange={(change) => {
+    zoom = change.viewport.zoom;
     liveDrawing = change.scene.flatMap(row => row.drawing ? [row.drawing] : []);
     props.onChange(change);
   }} />,
@@ -50,13 +64,25 @@ Object.assign(window, { canvasSmoke: {
   liveDrawing: () => liveDrawing,
   savedDrawing: () => board.drawing,
   capture: captureSample,
+  zoom: () => zoom,
+  fit: () => layoutRef.current?.fit(),
+  changeZoom: (to: number) => layoutRef.current?.zoom({ to }),
+  screen: (id: string) => board.screens.find(row => row.id === id),
   hasEditTools,
 } });
 
-createRoot(document.querySelector('#root')!).render(<BoardCanvas
+const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
   board={board} mode="editable" store={store} scene={scene} onSelection={ids => { selection = ids; }}
   documents={{
     resolveDocument: ({ screen }) => screen.html,
     renderScreen: ({ screen }) => <article className="sample-card" data-screen-card={screen.id}><h2>{screen.title}</h2></article>,
   }}
-/>);
+/>;
+
+createRoot(document.querySelector('#root')!).render(narrow
+  ? <main style={{ width: 580, height: 640 }}>
+    <div style={{ height: 100 }} />
+    <div style={{ height: 600 }}>{editor}</div>
+    <div style={{ height: 200 }} />
+  </main>
+  : editor);

@@ -1,9 +1,10 @@
 import { Excalidraw, MainMenu } from '@excalidraw/excalidraw';
 import { useCallback, useRef, useState, type ComponentProps, type ReactElement } from 'react';
 import type { BoardSceneController, BoardSceneElement, BoardScenePort } from '../../board/ports.js';
+import { zoomBoard } from './board-viewport.js';
 import { sceneId } from './board-visual-links.js';
 import { boardElements, boardViewport, fromBoardElements, replaceBoardElements } from './board-scene.js';
-import type { BinaryFiles, ExcalidrawImperativeAPI, OrderedExcalidrawElement } from './types.js';
+import type { BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, OrderedExcalidrawElement } from './types.js';
 
 type SurfaceProps = ComponentProps<BoardScenePort['Surface']>;
 type Menus = ComponentProps<typeof Excalidraw>['children'];
@@ -25,17 +26,33 @@ function publishFiles({ mode, files, port, boardId, previous }: {
   port.stage({ boardId, files });
 }
 
-function registerController({ api, items, onConnect }: {
+export interface ExcalidrawBoardOptions {
+  readonly files?: ExcalidrawBoardFilesPort;
+  readonly UIOptions?: ComponentProps<typeof Excalidraw>['UIOptions'];
+  readonly initialAppState?: ExcalidrawInitialDataState['appState'];
+  readonly minFitZoom?: number;
+  readonly detectScroll?: boolean;
+  /** Render managed cards as DOM projections over draggable link-free rectangles. */
+  readonly overlayCards?: boolean;
+}
+
+function registerController({ api, items, onConnect, options }: {
+  options: ExcalidrawBoardOptions;
   api: ExcalidrawImperativeAPI;
   items: { current: ReadonlyMap<string, BoardSceneElement> };
   onConnect: (controller: BoardSceneController) => void;
 }): void {
+  const overlay = options.overlayCards === true;
+  const minimum = options.minFitZoom;
+  const fit = minimum !== undefined && Number.isFinite(minimum) ? { minZoom: Math.min(1, Math.max(0.1, minimum)) } : {};
   onConnect({
+    zoom: action => zoomBoard({ api, action }),
+    refresh: () => api.refresh(),
     replaceScene: ({ scene }) => {
       items.current = new Map(scene.map(row => [row.id, row]));
-      replaceBoardElements({ api, scene });
+      replaceBoardElements({ api, scene, overlay });
     },
-    fit: ({ scene }) => api.scrollToContent(boardElements(scene), { fitToContent: true, viewportZoomFactor: 0.8 }),
+    fit: ({ scene }) => api.scrollToContent(boardElements(scene, { overlay }), { fitToContent: true, viewportZoomFactor: 0.8, ...fit }),
   });
 }
 
@@ -53,32 +70,56 @@ function renderCard({ element, items, renderItem }: {
   return item ? <>{renderItem({ ...item, x: element.x, y: element.y, width: element.width, height: element.height })}</> : null;
 }
 
-function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, renderItem, filePort }: SurfaceProps & { filePort?: ExcalidrawBoardFilesPort | undefined }): ReactElement {
+const defaults: ExcalidrawBoardOptions = {};
+type Overlay = { cards: readonly BoardSceneElement[]; view: ReturnType<typeof boardViewport> };
+
+function cardOverlay({ cards, view, renderItem }: Overlay & Pick<SurfaceProps, 'renderItem'>): ReactElement {
+  return <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
+    {cards.map(card => <div key={card.id} style={{ position: 'absolute', width: card.width, height: card.height,
+      left: (card.x + view.x) * view.zoom, top: (card.y + view.y) * view.zoom,
+      transformOrigin: 'top left', transform: `scale(${view.zoom})` }}>{renderItem(card)}</div>)}
+  </div>;
+}
+
+function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, renderItem, options = defaults }:
+  SurfaceProps & { options?: ExcalidrawBoardOptions }): ReactElement {
+  const { files: filePort, overlayCards = false, initialAppState } = options;
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
   const items = useRef<ReadonlyMap<string, BoardSceneElement>>(new Map(initialScene.map(row => [row.id, row])));
-  const [initialData] = useState(() => ({ elements: boardElements(initialScene), files: filePort?.read({ boardId }) ?? {} }));
+  const [initialData] = useState(() => ({ elements: boardElements(initialScene, { overlay: overlayCards }),
+    ...(initialAppState ? { appState: initialAppState } : {}), files: filePort?.read({ boardId }) ?? {} }));
   const previousFiles = useRef(Object.keys(initialData.files).sort().join(','));
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const connect = useCallback((next: ExcalidrawImperativeAPI) => {
     setApi(next);
-    registerController({ api: next, items, onConnect });
-  }, [onConnect]);
+    registerController({ api: next, items, onConnect, options });
+  }, [onConnect, options]);
   const publishChange: NonNullable<ComponentProps<typeof Excalidraw>['onChange']> = (elements, state, files) => {
     publishFiles({ mode, files, port: filePort, boardId, previous: previousFiles });
     const scene = fromBoardElements({ elements, known: items.current });
+    if (overlayCards) {
+      const cards = scene.filter(row => row.kind === 'screen' || row.kind === 'note' || row.kind === 'image');
+      const next = { cards, view: boardViewport(state) };
+      setOverlay(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
+    }
     onChange({ scene, selectedIds: Object.keys(state.selectedElementIds).filter(id => state.selectedElementIds[id]), viewport: boardViewport(state) });
   };
-  return <Excalidraw
+  return <><Excalidraw
+    {...(options.UIOptions ? { UIOptions: options.UIOptions } : {})}
+    detectScroll={options.detectScroll ?? true}
     initialData={initialData} excalidrawAPI={connect} onChange={publishChange}
     onScrollChange={() => { if (api) publishChange(api.getSceneElements(), api.getAppState(), api.getFiles()); }}
     viewModeEnabled={mode !== 'editable'}
     validateEmbeddable={link => items.current.has(sceneId({ link }) ?? '')}
     onLinkOpen={(_element, event) => event.preventDefault()}
     renderEmbeddable={element => renderCard({ element: element as OrderedExcalidrawElement, items: items.current, renderItem })}
-  >{boardMenu()}</Excalidraw>;
+  >{boardMenu()}</Excalidraw>
+    {overlay && cardOverlay({ ...overlay, renderItem })}
+  </>;
 }
 
-export function createExcalidrawBoardScene({ files }: { readonly files: ExcalidrawBoardFilesPort }): BoardScenePort {
-  return { Surface: props => <ExcalidrawBoard {...props} filePort={files} /> };
+export function createExcalidrawBoardScene(options: ExcalidrawBoardOptions = {}): BoardScenePort {
+  return { Surface: props => <ExcalidrawBoard {...props} options={options} /> };
 }
 
 export const excalidrawBoardScene: BoardScenePort = { Surface: ExcalidrawBoard };
