@@ -334,6 +334,8 @@ export const claudeAgentDef = {
     // replace" behavior as before this moved.
     systemPromptDelivery: { strategy: 'append-flag', flag: '--append-system-prompt', capabilityKey: 'appendSystemPrompt' },
     resumesSessionViaCli: true,
+    // Stream-json keeps one process per chat and a PreToolUse owner-turn hook disables every tool for peer turns.
+    liveChat: { transport: 'claude-stream-json', peerTurns: 'gated' },
     // See this file's module doc's "Image delivery" section — the CLI reads
     // a local file once its path is named in the prompt, so the daemon
     // augments the prompt text and widens `extraAllowedDirs` on this def's

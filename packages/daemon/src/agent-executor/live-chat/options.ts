@@ -1,0 +1,111 @@
+import { createTimeoutScheduler, type SchedulerPort } from '../../scheduler.js';
+import { createLiveChatPool, type LiveChatPool } from './pool.js';
+import type { PeerInboxPort, PeerTurnRecord, PeerTurnStore } from './ports.js';
+
+/** A live chat's process sleeps after this much idle time unless the host sets `idleMs`. */
+export const DEFAULT_LIVE_CHAT_IDLE_MS = 15 * 60_000;
+/** The `warmClaude` alias keeps its shipped one-hour idle until hosts move to `liveChats`. */
+export const LEGACY_WARM_CLAUDE_IDLE_MS = 60 * 60_000;
+/** A sleeping chat keeps its peer address this long after its last owner turn. */
+export const DEFAULT_DORMANT_LEASE_MS = 7 * 24 * 60 * 60_000;
+/** How often the daemon reads the peer inbox for every held address, in one batch. */
+export const DEFAULT_PEER_POLL_MS = 2_000;
+
+/**
+ * Executor option that keeps every chat's agent up between turns ("Always on").
+ * One instance serves every chat the executor runs; the pool may be shared across executors.
+ */
+export interface LiveChatsOptions {
+  /** Keep the host process alive while any live chat holds a process. Returns the release. */
+  hold(): () => void;
+  /** Revoke a finished run's scoped credentials. */
+  revoke?(input: { runId: string }): void;
+  /** Durable record of every peer exchange. */
+  peerTurns: PeerTurnStore;
+  /** Local peer mailbox. Without one, only the runtime's own peer plane (if any) reaches the chat. */
+  inbox?: PeerInboxPort;
+  pool?: LiveChatPool;
+  /** Idle time before the process sleeps. Default {@link DEFAULT_LIVE_CHAT_IDLE_MS}. */
+  idleMs?: number;
+  /** How long a sleeping chat keeps its peer address. Default {@link DEFAULT_DORMANT_LEASE_MS}. */
+  dormantLeaseMs?: number;
+  /** Peer inbox poll interval. Default {@link DEFAULT_PEER_POLL_MS}. */
+  pollMs?: number;
+  /**
+   * Host lock. `false` turns Always on off for every chat, whatever the chat or person chose.
+   * A hosted host that serves more than one principal must set `false`: the local peer mailbox is
+   * shared by every process of the OS account, so it can not keep one principal's chats from another's.
+   */
+  allow?: boolean;
+  /** Set when this daemon serves more than one principal. With Always on allowed, the executor logs a warning at startup. */
+  multiPrincipal?: boolean;
+  scheduler?: SchedulerPort;
+}
+
+/** The legacy peer record shape `warmClaude.persist` receives. */
+export interface WarmClaudePeerRecord { uuid: string; sender: string; text: string; runId: string; reply?: string }
+
+/** @deprecated One-release alias of {@link LiveChatsOptions}. Keeps the one-hour idle and the old `persist` shape. */
+export interface WarmClaudeOptions {
+  hold(): () => void;
+  revoke?(input: { runId: string }): void;
+  persist(input: WarmClaudePeerRecord): Promise<void>;
+  pool?: LiveChatPool;
+  scheduler?: SchedulerPort;
+}
+
+/** Fully defaulted live-chat settings the registry runs on. */
+export interface ResolvedLiveChats {
+  readonly hold: () => () => void;
+  readonly revoke: ((input: { runId: string }) => void) | undefined;
+  readonly record: (record: PeerTurnRecord) => Promise<void>;
+  readonly inbox: PeerInboxPort | undefined;
+  readonly pool: LiveChatPool;
+  readonly idleMs: number;
+  readonly dormantLeaseMs: number;
+  readonly pollMs: number;
+  readonly allow: boolean;
+  readonly multiPrincipal: boolean;
+  /** Resolved from the deprecated `warmClaude` option: keep 0.7.19's fail-fast overlap and `WARM_CHAT_*` errors. */
+  readonly legacy: boolean;
+  readonly scheduler: SchedulerPort;
+}
+
+/** Map a peer turn back to the shape `warmClaude.persist` shipped with. @complexity O(1). @overallScore 100 */
+export function toWarmClaudePeerRecord(record: PeerTurnRecord): WarmClaudePeerRecord {
+  return { uuid: record.messageId, sender: record.sender, text: record.text, runId: record.ownerRunId ?? '',
+    ...(record.reply ? { reply: record.reply } : {}) };
+}
+
+/**
+ * Resolve the executor's live-chat option. `liveChats` wins over the deprecated `warmClaude`.
+ * @returns undefined when the host enabled neither.
+ * @complexity O(1). @overallScore 100
+ */
+export function resolveLiveChatsOptions({ liveChats, warmClaude }: { liveChats?: LiveChatsOptions | undefined; warmClaude?: WarmClaudeOptions | undefined }): ResolvedLiveChats | undefined {
+  if (liveChats) {
+    const store = liveChats.peerTurns;
+    return {
+      hold: liveChats.hold, revoke: liveChats.revoke, inbox: liveChats.inbox,
+      record: async record => { await store.record(record); },
+      pool: liveChats.pool ?? createLiveChatPool(),
+      idleMs: liveChats.idleMs ?? DEFAULT_LIVE_CHAT_IDLE_MS,
+      dormantLeaseMs: liveChats.dormantLeaseMs ?? DEFAULT_DORMANT_LEASE_MS,
+      pollMs: liveChats.pollMs ?? DEFAULT_PEER_POLL_MS,
+      allow: liveChats.allow !== false,
+      multiPrincipal: liveChats.multiPrincipal === true,
+      legacy: false,
+      scheduler: liveChats.scheduler ?? createTimeoutScheduler({}),
+    };
+  }
+  if (!warmClaude) return undefined;
+  const { persist } = warmClaude;
+  return {
+    hold: warmClaude.hold, revoke: warmClaude.revoke, inbox: undefined,
+    record: record => persist(toWarmClaudePeerRecord(record)),
+    pool: warmClaude.pool ?? createLiveChatPool(),
+    idleMs: LEGACY_WARM_CLAUDE_IDLE_MS, dormantLeaseMs: DEFAULT_DORMANT_LEASE_MS, pollMs: DEFAULT_PEER_POLL_MS, allow: true,
+    multiPrincipal: false, legacy: true,
+    scheduler: warmClaude.scheduler ?? createTimeoutScheduler({}),
+  };
+}

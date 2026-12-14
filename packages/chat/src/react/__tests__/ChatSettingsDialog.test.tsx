@@ -150,4 +150,37 @@ describe('host extras in the Display tab', () => {
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Agent permissions' }));
     expect(screen.queryByRole('button', { name: 'Clean up chats' })).toBeNull();
   });
+  it('offers Always on beside the permissions and says a peer can read the chat', async () => {
+    const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
+    const { rerender } = render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
+      alwaysOn={{ on: true, onChange: change }} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    const toggle = screen.getByRole('switch', { name: 'Always on' }) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.getAttribute('aria-describedby') && document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent)
+      .toContain('A peer can read whatever this chat sends it.');
+    await user.click(toggle);
+    expect(change).toHaveBeenCalledWith({ on: false });
+    rerender(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
+      alwaysOn={{ on: true, onChange: change, error: 'The setting could not be saved. (CHAT_SETTING_SAVE_FAILED)' }} />);
+    expect(screen.getByRole('alert').textContent).toBe('The setting could not be saved. (CHAT_SETTING_SAVE_FAILED)');
+  });
+  it('shows a host-locked Always on as off and disabled, and hides it when the host offers none', async () => {
+    const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
+    const { unmount } = render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
+      alwaysOn={{ on: true, locked: true, onChange: change }} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    const toggle = screen.getByRole('switch', { name: 'Always on' }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(true);
+    expect(screen.getByText('Your host has turned Always on off for every chat.')).toBeTruthy();
+    await user.click(toggle);
+    expect(change).not.toHaveBeenCalled();
+    unmount();
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions} />);
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    expect(screen.queryByRole('switch', { name: 'Always on' })).toBeNull();
+  });
 });

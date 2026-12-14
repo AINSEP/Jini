@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
-import { useChatSettingsView, type ChatPermissionsPort, type ChatSettingsSection } from './ChatSettingsDialog.hooks.js';
+import { useChatSettingsView, type ChatAlwaysOnPort, type ChatPermissionsPort, type ChatSettingsSection } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
 
 /** One switch row, with optional inline description and help beside the control and label.
@@ -38,6 +38,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   useChatSettingsViewHook?: typeof useChatSettingsView;
   open: boolean; onClose: () => void; displaySections: readonly ChatSettingsSection[];
   permissions: ChatPermissionsPort; t?: (key: string) => string;
+  /** The chat's Always on setting; absent hides the switch (hosts without live chats). */
+  alwaysOn?: ChatAlwaysOnPort;
   /** A host control after the display groups (the dock's chat cleanup); absent shows nothing extra. */
   displayExtra?: ReactNode;
 }) {
@@ -113,6 +115,12 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>) {
     </div>
     {vm.permissions.busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
     {vm.permissions.error && <p role="alert" className="jini-chat-settings-error">{vm.permissions.error}</p>}
+    {vm.alwaysOn && <div className="jini-chat-settings-always-on">
+      <SettingSwitch label={vm.alwaysOn.label} checked={vm.alwaysOn.checked} disabled={vm.alwaysOn.disabled}
+        onChange={checked => vm.alwaysOn?.onCheckedChange({ checked })}
+        description={vm.alwaysOn.description} descriptionId={vm.alwaysOn.descriptionId} />
+      {vm.alwaysOn.error && <p role="alert" className="jini-chat-settings-error">{vm.alwaysOn.error}</p>}
+    </div>}
   </>;
 }
 

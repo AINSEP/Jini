@@ -10,7 +10,8 @@ import { armHandoffWatcher } from './handoff.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
-import { WarmLaunchError, type WarmTurn } from './warm-claude.js';
+import { LiveChatLaunchError } from './live-chat/errors.js';
+import type { LiveTurn } from './live-chat/session.js';
 
 /**
  * Resolves once `child` emits `'spawn'`, or rejects on `'error'`. Replicates
@@ -104,13 +105,13 @@ async function failWarmLaunch({ scope, staged, error }: {
     return;
   }
   return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
-    message: error instanceof WarmLaunchError ? error.message
-      : `Claude could not open a private chat with the requested tool permissions: ${error instanceof Error ? error.message : String(error)}. Check Claude Code and send your message again. (WARM_CHAT_LAUNCH_FAILED)` });
+    message: error instanceof LiveChatLaunchError ? `${error.message} (${error.code})`
+      : `The agent could not keep this chat open with the requested tool permissions: ${error instanceof Error ? error.message : String(error)}. Check the agent CLI and send your message again. (LIVE_CHAT_LAUNCH_FAILED)` });
 }
 
 function wireSpawnedInput({ scope, staged, child, warm }: {
   scope: ExecutorScope; staged: StagedLaunch; child: ChildProcess;
-  warm: WarmTurn | undefined;
+  warm: LiveTurn | undefined;
 }) {
   const { admitted: { input, def, streamFormat, modelCatalog }, resources, cleanupStagedFiles, mcpBridge } = staged.prepared;
   return wireRunInput({
@@ -132,7 +133,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
     spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation: command }, deps: { spawn: scope.runtime.spawn } }),
   });
   let warm;
-  if (scope.warm && input.warmChat) {
+  if (scope.warm && (input.liveChat || input.warmChat)) {
     try {
       warm = await scope.warm.acquire({ scope, staged, spawn: command => {
         const result = spawn(command);
@@ -148,7 +149,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
 
 async function dispatchChild({ scope, staged, warm, spawn }: {
   scope: ExecutorScope; staged: StagedLaunch;
-  warm: { child: ChildProcess; turn: WarmTurn } | undefined;
+  warm: { child: ChildProcess; turn: LiveTurn } | undefined;
   spawn: (command: CommandInvocation) => SpawnAgentChildProcessResult;
 }): Promise<void> {
   const { prepared, invocation } = staged;
@@ -193,4 +194,5 @@ async function dispatchChild({ scope, staged, warm, spawn }: {
   );
 
   await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
+  scope.warm?.settlePrompt({ runId, delivered: true });
 }

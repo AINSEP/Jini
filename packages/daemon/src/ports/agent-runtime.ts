@@ -75,13 +75,20 @@ export type EnvContentBridgeEntry =
   | { readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> }
   | { readonly type: 'remote'; readonly url: string; readonly headers: Readonly<Record<string, string>> };
 
+/** See `AgentRuntimeStrategies.liveChatLaunch`. */
+export type LiveChatLaunchStrategy = (required: {
+  command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
+  runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
+}) => { args: string[]; comparable: string[]; setOwner(input: { active: boolean }): void } | undefined;
+
 /** Vendor behaviour for one definition. Every slot is optional: a definition that needs none gets `{}`, and the launcher
  * then does nothing vendor-specific for it. The binding picks each slot from what the definition declares. */
 export interface AgentRuntimeStrategies {
-  warmClaudeLaunch?(required: {
-    command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
-    runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
-  }): { args: string[]; comparable: string[]; setOwner(input: { active: boolean }): void } | undefined;
+  /** Rewrites a one-shot launch into a live-chat process for the def's `liveChat.transport`, or returns undefined
+   * when this launch can not stay up. `setOwner` opens and closes the tool gate around owner turns. */
+  liveChatLaunch?: LiveChatLaunchStrategy;
+  /** @deprecated One-release alias of `liveChatLaunch`. */
+  warmClaudeLaunch?: LiveChatLaunchStrategy;
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
   /** Re-shapes one parsed stream event so a native tool call carries its bridge-correlation candidate; absent: events pass unchanged. */
   readonly toolCallReceipt?: (required: { event: Record<string, unknown> }) => Record<string, unknown>;

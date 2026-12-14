@@ -22,7 +22,7 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
-  readonly warm?: import('./warm-claude.js').WarmTurn | undefined;
+  readonly warm?: import('./live-chat/session.js').LiveTurn | undefined;
   readonly scratchSession?: boolean | undefined;
   readonly startupTrace?: StartupTrace | undefined;
   readonly streams: AgentRuntimePort['streams'];
