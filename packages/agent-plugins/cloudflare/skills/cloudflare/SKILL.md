@@ -42,11 +42,17 @@ A preview with authenticated inspection needs `projectName`, using the SAME labe
 `target`, optional `credentialId`, and the descriptor's config fields. It issues authenticated **GETs
 only**. Secrets are resolved server-side, never returned. Domain input is `customDomain` (a hostname
 such as example.com or app.example.com) and optional `zoneId`. An apex in an account-owned zone
-inspects and attaches both apex and www. A hostname whose DNS is outside this Cloudflare account
-(a subdomain like app.example.com, or any domain on another provider) is attached to Pages as an
-external-DNS plan: the preview returns `registrarRecords`, and you MUST give the person the exact
-records to create at their DNS provider (the CNAME to `<project>.pages.dev` plus any validation TXT
-records). Never invent an account, domain or project name for the person.
+inspects and attaches both apex and www. Never invent an account, domain or project name for the person.
+
+When this account has no matching zone, Pages offers external DNS only for a confirmed subdomain
+such as `app.example.com`. The hostname must have no SOA record of its own, and the nearest parent
+with an SOA must have at least two labels. For an apex such as `example.com` or `example.co.uk`,
+or if DNS cannot confirm a subdomain, the preview returns `CLOUDFLARE_ZONE_REQUIRED`. Tell the person
+to add the domain to this Cloudflare account as a zone, then preview again. Never suggest an external
+CNAME for an apex.
+
+For an external-DNS plan, give the person the exact `registrarRecords` from the preview to create
+at their DNS provider, including the CNAME to `<project>.pages.dev` and any validation TXT records.
 
 The execute tool shows the exact current records/bindings/routes and changes in a human confirmation
 card. Only the person's click authorizes domain cutover. A model-supplied `confirmed:true`, opaque

@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
+import { resolveSoa } from 'node:dns/promises';
 import { refusal, segment } from './api.mjs';
 import { normalizeDomain, resolveZone } from './zones.mjs';
 import { planDns } from './dns.mjs';
 import { readDomainInventory, planBindings } from './domain-inventory.mjs';
 import { pollDomains, domainErrorMessage } from './domain-status.mjs';
 
-/** Authenticated reads only. Unknown inventory always produces an empty executable change list.
+/** Read-only inspection. Unknown inventory always produces an empty executable change list.
  * Both hostnames retain current records, bindings, routes and individual states for the later UI.
- * A Pages hostname with no zone in this account gets an external-DNS plan instead of a refusal. */
+ * Only confirmed Pages subdomains can use external DNS. */
 export async function previewDomains({ api, kit, targetId, resourceName, domain, zoneId }, _options = {}) {
   const hostname = normalizeDomain({ domain, kit });
   let hostnames = [hostname, `www.${hostname}`];
@@ -16,6 +17,10 @@ export async function previewDomains({ api, kit, targetId, resourceName, domain,
     if (!zone) {
       if (targetId !== 'cloudflare-pages') throw refusal({ kit, code: 'CLOUDFLARE_ZONE_REQUIRED', message: `No accessible zone matches ${hostname}. Add it to this Cloudflare account or select its Zone ID and grant Zone Read.` });
       hostnames = [hostname];
+      if (!await isConfirmedSubdomain({ hostname, lookup: kit.resolveSoa })) {
+        return { inventoryStatus: 'unknown', targetId, resourceName, hostnames: [{ hostname, status: 'unknown' }], changes: [],
+          errorCode: 'CLOUDFLARE_ZONE_REQUIRED', message: `DNS did not confirm that ${hostname} is a subdomain. Pages requires a zone for an apex domain. Add the domain to this Cloudflare account as a zone, then preview again.` };
+      }
       return await previewExternalDomain({ api, targetId, resourceName, hostname });
     }
     // An apex owns its whole zone, so it keeps the apex+www pair. A subdomain is one hostname in a parent zone.
@@ -29,6 +34,21 @@ export async function previewDomains({ api, kit, targetId, resourceName, domain,
   } catch (error) {
     return { inventoryStatus: 'unknown', targetId, resourceName, hostnames: hostnames.map(name => ({ hostname: name, status: 'unknown' })), changes: [], errorCode: 'CLOUDFLARE_INVENTORY_UNKNOWN', message: `Cannot safely inspect ${hostname}. ${error.message} Complete account/zone read permissions and preview again.` };
   }
+}
+
+/** The first SOA marks the zone apex. A single-label parent cannot establish a subdomain. */
+async function isConfirmedSubdomain({ hostname, lookup = resolveSoa }, _options = {}) {
+  let name = hostname;
+  while (name.includes('.')) {
+    try {
+      const soa = await lookup(name);
+      return name !== hostname && Boolean(soa);
+    } catch (error) {
+      if (error?.code !== 'ENODATA' && error?.code !== 'ENOTFOUND') return false;
+      name = name.slice(name.indexOf('.') + 1);
+    }
+  }
+  return false;
 }
 
 /** A Pages custom domain whose DNS is outside this account: attach it, then hand the person the exact
@@ -91,7 +111,7 @@ export async function assertDomainApproval(input, _options = {}) {
   const { api, kit, approval } = input;
   if (typeof approval?.authorize !== 'function') throw refusal({ kit, code: 'CLOUDFLARE_DOMAIN_CONFIRMATION_REQUIRED', message: `Review the exact domain preview for ${input.domain} and confirm it through deployment_execute_static_publish in chat. A request flag cannot approve DNS or binding changes.`, status: 409 });
   const plan = await previewDomains(input);
-  if (plan.inventoryStatus !== 'complete') throw refusal({ kit, code: 'CLOUDFLARE_INVENTORY_UNKNOWN', message: plan.message, status: 409 });
+  if (plan.inventoryStatus !== 'complete') throw refusal({ kit, code: plan.errorCode, message: plan.message, status: 409 });
   if (approval.plan.fingerprint !== plan.fingerprint) throw refusal({ kit, code: 'CLOUDFLARE_DOMAIN_PLAN_STALE', message: `${input.domain} changed since review. Preview and confirm the new records, bindings and routes.`, status: 409 });
   if (!await approval.authorize({ fingerprint: plan.fingerprint, accountId: api.accountId })) throw refusal({ kit, code: 'CLOUDFLARE_DOMAIN_CONFIRMATION_REQUIRED', message: `Confirmation expired or does not match ${input.domain}. Preview and confirm again.`, status: 409 });
   return { ...plan, authorize: approval.authorize };
@@ -107,6 +127,7 @@ export async function applyDomains({ api, kit, plan, proof }, _options = {}) {
     }
     // Uploads may take time. Verify the same approved write set again immediately before cutover.
     const current = await previewDomains({ api, kit, targetId: plan.targetId, resourceName: plan.resourceName, domain, ...(plan.zone ? { zoneId: plan.zone.id } : {}) });
+    if (current.errorCode === 'CLOUDFLARE_ZONE_REQUIRED') throw refusal({ kit, code: current.errorCode, message: current.message, status: 409 });
     if (current.fingerprint !== plan.fingerprint) throw refusal({ kit, code: 'CLOUDFLARE_DOMAIN_PLAN_STALE', message: `${domain} changed while hosting uploaded. Preview and confirm the new state; no domain changes were applied.`, status: 409 });
     for (const change of plan.changes) await applyChange({ api, kit, change });
     return await pollDomains({ api, kit, plan, proof });

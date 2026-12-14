@@ -189,18 +189,73 @@ test('inventory response ordering alone does not change the approved fingerprint
   assert.equal(first.fingerprint, reordered.fingerprint);
 });
 
-test('a subdomain outside every account zone attaches to Pages and returns the registrar CNAME', async () => {
+function soaResolver({ zones = ['example.net'], errors = {} } = {}) {
+  return async hostname => {
+    if (zones.includes(hostname)) return { nsname: `ns.${hostname}` };
+    const code = errors[hostname] ?? 'ENODATA';
+    throw Object.assign(new Error(code), { code });
+  };
+}
+
+function externalSetup({ domain, dns }) {
   const f = fixture({ respond: routes([
     ['/zones', 'GET', () => json([])],
-    ['/pages/projects/jini-demo/domains/blog.example.net', null, () => json(null, 404)],
+    [`/pages/projects/jini-demo/domains/${domain}`, 'GET', () => json(null, 404)],
   ]) });
+  f.kit.resolveSoa = soaResolver(dns);
   const api = createApi({ credential, kit: f.kit });
-  const plan = await previewDomains({ api, kit: f.kit, targetId: 'cloudflare-pages', resourceName: 'jini-demo', domain: 'blog.example.net' });
+  return { ...f, request: { api, kit: f.kit, targetId: 'cloudflare-pages', resourceName: 'jini-demo', domain } };
+}
+
+for (const [reason, domain, dns] of [
+  ['an apex', 'example.com', { zones: ['example.com', 'com'] }],
+  ['an apex under a multi-label suffix', 'example.co.uk', { zones: ['example.co.uk', 'co.uk'] }],
+  ['a single-label parent', 'example.net', { zones: ['net'] }],
+  ['no SOA', 'blog.example.net', { zones: [] }],
+  ['a DNS timeout', 'blog.example.net', { errors: { 'blog.example.net': 'ETIMEOUT' } }],
+  ['a parent lookup failure', 'shop.blog.example.net', { errors: { 'blog.example.net': 'ESERVFAIL' } }],
+]) {
+  test(`Pages refuses external DNS for ${reason}`, async () => {
+    const f = externalSetup({ domain, dns });
+    const plan = await previewDomains(f.request);
+    assert.equal(plan.inventoryStatus, 'unknown');
+    assert.equal(plan.errorCode, 'CLOUDFLARE_ZONE_REQUIRED');
+    assert.match(plan.message, /add .* to this Cloudflare account as a zone, then preview again/i);
+    assert.deepEqual(plan.changes, []);
+    assert.equal(plan.registrarRecords, undefined);
+    assert.equal(f.calls.length, 1, 'only the account zones should be read');
+  });
+}
+
+test('a subdomain outside every account zone attaches to Pages and returns the registrar CNAME', async () => {
+  const f = externalSetup({ domain: 'blog.example.net' });
+  const plan = await previewDomains(f.request);
   assert.equal(plan.inventoryStatus, 'complete');
   assert.equal(plan.dnsMode, 'external');
   assert.deepEqual(plan.changes.map(change => [change.method, change.path, change.body]), [['POST', '/accounts/account/pages/projects/jini-demo/domains', { name: 'blog.example.net' }]]);
   assert.deepEqual(plan.registrarRecords, [{ type: 'CNAME', name: 'blog.example.net', value: 'jini-demo.pages.dev' }]);
   assert.ok(f.calls.every(call => (call.init.method ?? 'GET') === 'GET'));
+});
+
+test('Pages walks past a missing hostname and an intermediate name without an SOA', async () => {
+  const domain = 'shop.blog.example.net';
+  const f = externalSetup({ domain, dns: { errors: { [domain]: 'ENOTFOUND' } } });
+  const plan = await previewDomains(f.request);
+  assert.equal(plan.dnsMode, 'external');
+  assert.deepEqual(plan.registrarRecords, [{ type: 'CNAME', name: domain, value: 'jini-demo.pages.dev' }]);
+});
+
+test('a new zone apex blocks both approval and cutover of an earlier external plan', async () => {
+  const domain = 'blog.example.net';
+  const f = externalSetup({ domain });
+  const approval = { plan: await previewDomains(f.request), authorize: async () => true };
+  const plan = await assertDomainApproval({ ...f.request, approval });
+  f.kit.resolveSoa = soaResolver({ zones: [domain, 'example.net'] });
+  await assert.rejects(assertDomainApproval({ ...f.request, approval }), { code: 'CLOUDFLARE_ZONE_REQUIRED' });
+  const [state] = await applyDomains({ api: f.request.api, kit: f.kit, plan, proof: { path: '/proof', expected: 'digest' } });
+  assert.equal(state.errorCode, 'CLOUDFLARE_ZONE_REQUIRED');
+  assert.match(state.message, /as a zone, then preview again/);
+  assert.ok(f.calls.every(call => call.init.method === 'GET'));
 });
 
 test('an apex in an account-owned zone keeps the apex+www zone plan', async () => {
@@ -225,6 +280,7 @@ test('an already attached external domain reports its status with no changes and
       ['/zones', 'GET', () => json([])],
       ['/pages/projects/jini-demo/domains/blog.example.net', null, () => json({ name: 'blog.example.net', status, validation_data: { txt_name: '_acme-challenge.blog.example.net', txt_value: 'token' } })],
     ]) });
+    f.kit.resolveSoa = soaResolver();
     const api = createApi({ credential, kit: f.kit });
     const plan = await previewDomains({ api, kit: f.kit, targetId: 'cloudflare-pages', resourceName: 'jini-demo', domain: 'blog.example.net' });
     assert.equal(plan.status, status);
@@ -241,6 +297,7 @@ test('the external plan goes through the same approval and reports the attached 
     if (init.method === 'POST') { attached = { name: JSON.parse(init.body).name, status: 'pending' }; return json(attached); }
     return attached ? json(attached) : json(null, 404);
   } });
+  f.kit.resolveSoa = soaResolver();
   const api = createApi({ credential, kit: f.kit });
   const input = { api, kit: f.kit, targetId: 'cloudflare-pages', resourceName: 'jini-demo', domain: 'blog.example.net' };
   const preview = await previewDomains(input);
