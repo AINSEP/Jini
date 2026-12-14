@@ -169,6 +169,7 @@ export const TR: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "Bu sohbette gelecekteki kullanımı durdurur. Önceden yüklenen yönergeler mevcut bağlamda kalır.",
   "Submit your answers": "Yanıtları gönder",
   "Switch to BYOK": "BYOK’a geç",
+  "The model catalog didn't load.": "Model kataloğu yüklenemedi.",
   "The quick brown fox": "Hızlı kahverengi tilki",
   "The run ended before this call returned a result.": "Bu çağrı sonuç döndürmeden çalıştırma sona erdi.",
   "The selected agent isn't available.": "Seçilen aracı kullanılamıyor.",

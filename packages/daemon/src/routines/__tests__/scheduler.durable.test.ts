@@ -7,13 +7,15 @@ import { createFakeChild, launchAt, type SpawnPort } from '../../agent-executor/
 import { agentRuntimeFixture, runtimeFixture } from '../../agent-executor/__tests__/runtime-fixture.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
+import { createTimeoutScheduler } from '../../scheduler.js';
+import type { SchedulerPort } from '../../scheduler.js';
 import { RoutineService } from '../scheduler.js';
 import { RoutineActiveError } from '../routine-errors.js';
 import type { Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart, RoutineRunHandler, RoutineAgentPauseGate } from '../types.js';
 
 const hour = 3_600_000;
 const boot = Date.UTC(2026, 10, 24, 12);
-function fixture({ agentPauseGate }: { agentPauseGate?: RoutineAgentPauseGate } = {}) {
+function fixture({ agentPauseGate, timers }: { agentPauseGate?: RoutineAgentPauseGate; timers?: SchedulerPort } = {}) {
   vi.useFakeTimers();
   vi.setSystemTime(boot);
   const routine: Routine = { id: 'r', name: 'Brief', prompt: 'Brief', schedule: { kind: 'hourly', minute: 0 },
@@ -55,7 +57,7 @@ function fixture({ agentPauseGate }: { agentPauseGate?: RoutineAgentPauseGate } 
   const log = vi.fn();
   const report = vi.fn<ErrorReporter['record']>(() => ({ errorId: 'ERR-AAAA-BBBB-CCCC-0001' }));
   const onInterrupted = vi.fn(async () => {});
-  const service = new RoutineService({ persistence, ...(agentPauseGate ? { agentPauseGate } : {}) }, { holderId: 'a', now: Date.now, newId: () => String(++id), log, onInterrupted, reporter: { record: report } });
+  const service = new RoutineService({ persistence, ...(agentPauseGate ? { agentPauseGate } : {}) }, { holderId: 'a', now: Date.now, newId: () => String(++id), log, onInterrupted, reporter: { record: report }, ...(timers ? { timers } : {}) });
   const prepare = vi.fn();
   const start = vi.fn();
   const discardUnstarted = vi.fn();
@@ -511,5 +513,79 @@ it('keeps the passive acquisition cadence when a retry throws after readiness', 
     await vi.advanceTimersByTimeAsync(90_000);
     expect(f.service.leaseState()).toBe('owner');
     expect(f.persistence.claimDueSlot).toHaveBeenCalledTimes(1);
+  } finally { f.service.stop({}); }
+});
+
+it('reports a startup reconcile failure when reacquisition cannot list in-flight runs after a post-readiness lease loss', async () => {
+  const f = fixture();
+  f.routine.nextRunAt = boot + 31_000;
+  const failure = new Error('in-flight lookup unavailable');
+  f.service.start({});
+  try {
+    await f.service.whenReady();
+    vi.mocked(f.persistence.acquireLease).mockReturnValueOnce(false);
+    vi.spyOn(f.persistence, 'listInFlight').mockImplementationOnce(() => { throw failure; });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(f.service.leaseState()).toBe('passive');
+    expect(f.persistence.claimDueSlot).not.toHaveBeenCalled();
+    expect(f.handler).not.toHaveBeenCalled();
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({ error: failure, step: 'Reconcile routine startup', operation: 'routine.schedule' });
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(f.service.leaseState()).toBe('owner');
+    expect(f.persistence.claimDueSlot).toHaveBeenCalledTimes(1);
+    expect(f.handler).toHaveBeenCalledTimes(1);
+  } finally { f.service.stop({}); }
+});
+
+it('reports a lease-renewal rearm failure after a successful refresh and recovers the canceled slot', async () => {
+  const failure = new Error('heartbeat timer unavailable');
+  let heartbeatArms = 0;
+  const base = createTimeoutScheduler({}, {});
+  const timers: SchedulerPort = {
+    schedule: ({ delayMs, callback }) => {
+      if (delayMs === 30_000 && ++heartbeatArms === 2) throw failure;
+      return base.schedule({ delayMs, callback });
+    },
+  };
+  const f = fixture({ timers });
+  f.routine.nextRunAt = boot + 31_000;
+  f.service.start({});
+  try {
+    await f.service.whenReady();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(f.service.leaseState()).toBe('passive');
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({ error: failure, step: 'Schedule routine lease renewal', operation: 'routine.schedule' });
+    expect(f.persistence.acquireLease).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(f.service.leaseState()).toBe('passive');
+    expect(f.persistence.claimDueSlot).not.toHaveBeenCalled();
+    expect(f.handler).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(89_000);
+    expect(f.service.leaseState()).toBe('owner');
+    expect(f.persistence.claimDueSlot).toHaveBeenCalledTimes(1);
+    expect(f.handler).toHaveBeenCalledTimes(1);
+    expect(f.report).toHaveBeenCalledTimes(1);
+  } finally { f.service.stop({}); }
+});
+
+it('reports and rethrows a list failure from a direct reconcile while keeping the future slot intact', async () => {
+  const f = fixture();
+  f.routine.nextRunAt = boot + 10_000;
+  const failure = new Error('routine list unavailable');
+  f.service.start({});
+  try {
+    await f.service.whenReady();
+    vi.spyOn(f.persistence, 'list').mockImplementationOnce(() => { throw failure; });
+    await expect(f.service.reconcile({ reason: 'edit' })).rejects.toBe(failure);
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({ error: failure, step: 'Reconcile routine schedule', operation: 'routine.schedule' });
+    expect(f.service.leaseState()).toBe('owner');
+    expect(f.persistence.claimDueSlot).not.toHaveBeenCalled();
+    expect(f.handler).not.toHaveBeenCalled();
+    await expect(f.service.reconcile({ reason: 'edit' })).resolves.toBeUndefined();
+    expect(f.report).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(f.persistence.claimDueSlot).toHaveBeenCalledTimes(1);
+    expect(f.handler).toHaveBeenCalledTimes(1);
+    expect(f.report).toHaveBeenCalledTimes(1);
   } finally { f.service.stop({}); }
 });

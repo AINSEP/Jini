@@ -13,9 +13,9 @@ export function validateFilesystemLaunch(required: {
   filesystemRoot: string; cwd: string; extraAllowedDirs?: readonly string[]; imagePaths?: readonly string[];
 }, _optional = {}): string {
   if (!isAbsolute(required.filesystemRoot)) throw new Error('filesystemRoot must be an absolute directory');
-  const root = realpathSync(required.filesystemRoot);
+  const root = canonical(required.filesystemRoot);
   if (!statSync(root).isDirectory()) throw new Error('filesystemRoot must be a directory');
-  if (realpathSync(required.cwd) !== root) throw new Error('Working directory must equal filesystemRoot');
+  if (canonical(required.cwd) !== root) throw new Error('Working directory must equal filesystemRoot');
   const reader = createGuardedFileReader({ rootPath: root, filesystem: createNodeGuardedReaderFilesystem({}),
     denyRules: { segments: new Set(), filenamePatterns: [] },
     limits: { maxFileBytes: 1, binarySniffBytes: 1, maxListedFiles: 1, maxWalkDepth: 32, maxWalkEntries: 1 },
@@ -23,7 +23,7 @@ export function validateFilesystemLaunch(required: {
   for (const path of [...(required.extraAllowedDirs ?? []), ...(required.imagePaths ?? [])]) {
     // Canonicalize first: root is a realpath, so a symlinked component such as macOS /var would
     // otherwise make every in-site path look outside. A broken link throws here and is refused.
-    reader.resolve({ relativePath: relative(root, realpathSync(resolve(required.cwd, path))) || '.' });
+    reader.resolve({ relativePath: relative(root, canonical(resolve(required.cwd, path))) || '.' });
   }
   return root;
 }
@@ -36,12 +36,12 @@ export function validateFilesystemLaunch(required: {
 export function validateReadOnlyExtraDirs(required: { filesystemRoot: string; dirs: readonly string[] }, {
   homeDir = homedir(),
 }: { homeDir?: string } = {}): string[] {
-  const site = realpathSync(required.filesystemRoot);
-  const home = realpathSync(homeDir);
+  const site = canonical(required.filesystemRoot);
+  const home = canonical(homeDir);
   return required.dirs.map((dir) => {
     if (!isAbsolute(dir)) throw new Error('Read-only directory must be absolute');
     if (lstatSync(dir).isSymbolicLink()) throw new Error('Read-only directory must not be a symlink');
-    const real = realpathSync(dir);
+    const real = canonical(dir);
     if (!statSync(real).isDirectory()) throw new Error('Read-only directory must be a directory');
     if ([home, site].some(path => isSameOrInside({ path, dir: real })) || isSameOrInside({ path: real, dir: site })) {
       throw new Error('Read-only directory must not contain home or the site, nor lie inside the site');
@@ -53,6 +53,10 @@ export function validateReadOnlyExtraDirs(required: { filesystemRoot: string; di
 /** Whether `path` equals `dir` or lies beneath it. `/` contains everything. Pure, O(p). */
 function isSameOrInside({ path, dir }: { path: string; dir: string }, _optional = {}): boolean {
   return path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+}
+
+function canonical(path: string): string {
+  return process.platform === 'win32' ? realpathSync.native(path) : realpathSync(path);
 }
 
 /** Create one executor's probe cache; no filesystem access until the returned probe is called.

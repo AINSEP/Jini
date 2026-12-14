@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    { "id": "workspace-calendar", "label": "Workspace calendar", "module": "providers/event-source.mjs" }
+  ]
+}
