@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DaemonResponseTooLargeError, getDaemonJson, postDaemonJson } from '../daemon-client.js';
+import { DaemonRequestTimeout, DaemonResponseTooLargeError, getDaemonJson, postDaemonJson } from '../daemon-client.js';
 
 function jsonResponse(status: number, body: unknown): Response {
   return {
@@ -264,7 +264,10 @@ describe('getDaemonJson / postDaemonJson', () => {
           });
         }),
     );
-    await expect(getDaemonJson({ baseUrl: 'http://d.example', route: '/api/x' }, { fetchImpl, timeoutMs: 10 })).rejects.toThrow('This operation was aborted');
+    const pending = getDaemonJson({ baseUrl: 'http://d.example', route: '/api/x' }, { fetchImpl, timeoutMs: 10 });
+    await expect(pending).rejects.toBeInstanceOf(DaemonRequestTimeout);
+    await expect(pending).rejects.toHaveProperty('message', 'request to /api/x timed out after 10ms');
+    expect(fetchImpl.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   });
 
   it('aborts when a caller-supplied signal fires, even before timeoutMs elapses', async () => {
