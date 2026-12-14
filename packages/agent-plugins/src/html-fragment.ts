@@ -1,8 +1,8 @@
 /** Host-DOM mounts have no iframe boundary. Admit only inert markup from an
  * active bundled verdict and serve executable assets from that same verdict. */
 import type { TrustedPluginPackage } from './lifecycle/trusted-plugin-files.js';
-import { PLUGIN_UI_LOOK_ATTRIBUTE, PLUGIN_UI_ROOT_ATTRIBUTE, assertPluginUiId } from './plugin-ui/layers.js';
-import { scopePluginCss } from './plugin-ui/scope-css.js';
+import { PLUGIN_UI_LOOK_ATTRIBUTE, PLUGIN_UI_ROOT_ATTRIBUTE, assertPluginUiId } from './core/plugin-ui/layers.js';
+import { scopePluginCss } from './core/plugin-ui/scope-css.js';
 
 const limit = 256 * 1024;
 const encoder = new TextEncoder();

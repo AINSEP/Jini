@@ -148,11 +148,12 @@ test('inert fragment grammar rejects active markup, escapes, excess bytes and na
     'é'.repeat(131073),
   ]) {
     await assert.rejects(
-      readAgentPluginHtmlFragment({ plugin: { readPageText: async () => html }, entryPath }),
+      readAgentPluginHtmlFragment({ plugin: { pluginId: 'calendar', readPageText: async () => html }, entryPath }),
       { message: 'Plugin page refused' }
     );
   }
   const plugin = {
+    pluginId: 'calendar',
     async readPageText() {
       throw new Error('/sensitive/path');
     },

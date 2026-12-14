@@ -8,6 +8,6 @@ export {
   PLUGIN_UI_LAYERS, PLUGIN_UI_LAYER_ORDER, PLUGIN_UI_ROOT_ATTRIBUTE, PLUGIN_UI_LOOK_ATTRIBUTE,
   PLUGIN_UI_LOOKS, PLUGIN_UI_LOOK_LAYERS, PLUGIN_UI_VENDOR_LAYER, PluginUiError, assertPluginUiId, assertPluginUiLook,
   isPluginUiLook, pluginUiRootSelector, type PluginUiLook, type PluginUiSheetLook,
-} from './layers.js';
-export { scopePluginCss, scopePluginLookCss, scopePluginVendorCss } from './scope-css.js';
+} from '../core/plugin-ui/layers.js';
+export { scopePluginCss, scopePluginLookCss, scopePluginVendorCss } from '../core/plugin-ui/scope-css.js';
 export { createPluginUiLookController, type PluginUiLookController } from './look-controller.js';

@@ -21,7 +21,7 @@ import {
 } from './layers.js';
 
 const hoistable = /^@(?:-webkit-)?(?:font-face|keyframes|property|counter-style|font-palette-values|font-feature-values)$/;
-const groups = new Set(['@media', '@supports', '@container', '@layer', '@starting-style', '@scope']);
+const groups: ReadonlySet<string> = new Set(['@media', '@supports', '@container', '@layer', '@starting-style', '@scope']);
 const refusals: Readonly<Record<string, string>> = {
   '@import': '@import cannot be scoped to the plugin root; list each stylesheet in the fragment\'s data-assets instead',
   '@namespace': '@namespace cannot appear inside @layer or @scope',

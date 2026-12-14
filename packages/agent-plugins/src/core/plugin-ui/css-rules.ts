@@ -28,6 +28,10 @@ function skipOpaque(css: string, at: number): number {
     return end + 2;
   }
   if (char !== '"' && char !== "'") return -1;
+  return afterQuotedString(css, at, char);
+}
+
+function afterQuotedString(css: string, at: number, char: string): number {
   for (let index = at + 1; index < css.length; index++) {
     if (css[index] === '\\') index++;
     else if (css[index] === char) return index + 1;
@@ -79,6 +83,10 @@ export function stripCssComments(text: string): string {
   return out;
 }
 
+function appendStatement(rules: CssRule[], prelude: string): void {
+  if (prelude) rules.push({ prelude });
+}
+
 /** Split one level of CSS into rules. Call again on a block to read nested rules.
  * @complexity O(n) in css length, plus one extra pass per nesting level. */
 export function splitCssRules(css: string): CssRule[] {
@@ -86,14 +94,11 @@ export function splitCssRules(css: string): CssRule[] {
   let at = 0;
   for (;;) {
     const stop = findTopLevel(css, at, '{};');
-    if (stop < 0) {
-      if (stripCssComments(css.slice(at)).trim()) throw new CssRefusal('it ends with a rule that has no block or closing ";"');
-      return rules;
-    }
+    if (stop < 0) break;
     if (css[stop] === '}') throw new CssRefusal('it has a "}" without its opening "{"');
     const prelude = stripCssComments(css.slice(at, stop)).trim();
     if (css[stop] === ';') {
-      if (prelude) rules.push({ prelude });
+      appendStatement(rules, prelude);
       at = stop + 1;
       continue;
     }
@@ -101,4 +106,6 @@ export function splitCssRules(css: string): CssRule[] {
     rules.push({ prelude, block: css.slice(stop + 1, end) });
     at = end + 1;
   }
+  if (stripCssComments(css.slice(at)).trim()) throw new CssRefusal('it ends with a rule that has no block or closing ";"');
+  return rules;
 }

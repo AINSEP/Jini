@@ -8,8 +8,8 @@
 import {
   PLUGIN_UI_LAYER_ORDER, PLUGIN_UI_LOOK_ATTRIBUTE, PLUGIN_UI_ROOT_ATTRIBUTE, PluginUiError,
   assertPluginUiId, assertPluginUiLook, pluginUiRootSelector, type PluginUiLook, type PluginUiSheetLook,
-} from './layers.js';
-import { scopePluginLookCss, scopePluginVendorCss } from './scope-css.js';
+} from '../core/plugin-ui/layers.js';
+import { scopePluginLookCss, scopePluginVendorCss } from '../core/plugin-ui/scope-css.js';
 
 export interface PluginUiLookController {
   /** Stamp the stored look on a newly mounted root that carries `data-jini-plugin`. */

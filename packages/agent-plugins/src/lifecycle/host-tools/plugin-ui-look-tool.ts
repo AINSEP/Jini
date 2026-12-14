@@ -6,7 +6,7 @@
  * `@jini-ai/agent-plugins/plugin-ui` restyles the mounted roots without a reload.
  */
 import { requireInputRecord, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler } from '@jini-ai/core';
-import { PLUGIN_UI_LOOKS, PluginUiError, assertPluginUiId, isPluginUiLook, type PluginUiLook } from '../../plugin-ui/layers.js';
+import { PLUGIN_UI_LOOKS, PluginUiError, assertPluginUiId, isPluginUiLook, type PluginUiLook } from '../../core/plugin-ui/layers.js';
 
 export const PLUGIN_UI_SET_LOOK = 'plugin_ui_set_look';
 

@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { createPluginUiLookController } from '../look-controller.js';
-import { PLUGIN_UI_LAYER_ORDER } from '../layers.js';
+import { PLUGIN_UI_LAYER_ORDER } from '../../core/plugin-ui/layers.js';
 
 // JSDOM cannot apply cascade layers or @scope, so these tests check the attributes and sheets the
 // controller manages. The cascade itself is the browser's job.

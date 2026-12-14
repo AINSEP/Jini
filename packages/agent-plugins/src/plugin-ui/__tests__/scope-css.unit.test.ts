@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { splitCssRules, stripCssComments } from '../css-rules.js';
-import { PLUGIN_UI_LAYER_ORDER, PluginUiError } from '../layers.js';
-import { scopePluginCss, scopePluginLookCss, scopePluginVendorCss } from '../scope-css.js';
+import { splitCssRules, stripCssComments } from '../../core/plugin-ui/css-rules.js';
+import { PLUGIN_UI_LAYER_ORDER, PluginUiError } from '../../core/plugin-ui/layers.js';
+import { scopePluginCss, scopePluginLookCss, scopePluginVendorCss } from '../../core/plugin-ui/scope-css.js';
 
 const plugin = (css: string, source?: string) => scopePluginCss({ css, pluginId: 'calendar' }, source ? { source } : {});
 const pluginScope = '@scope ([data-jini-plugin="calendar"]:not([data-jini-look="custom"])) to ([data-jini-plugin]) {';

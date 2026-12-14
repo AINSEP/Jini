@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { readAgentPluginAsset, readAgentPluginHtmlFragment } from '../html-fragment.js';
-import { scopePluginCss } from '../plugin-ui/scope-css.js';
+import { scopePluginCss } from '../core/plugin-ui/scope-css.js';
 
 const scoped = (css: string, source: string) => scopePluginCss({ css, pluginId: 'test' }, { source });
 

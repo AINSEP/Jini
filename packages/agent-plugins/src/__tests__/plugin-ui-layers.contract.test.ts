@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
-import { PLUGIN_UI_LAYER_ORDER, PLUGIN_UI_LAYERS } from '../plugin-ui/layers.js';
+import { PLUGIN_UI_LAYER_ORDER, PLUGIN_UI_LAYERS } from '../core/plugin-ui/layers.js';
 
 // The canonical order lives in @jini-ai/ui. Its source stylesheet is read directly so this check
 // does not depend on a built copy of that package.
