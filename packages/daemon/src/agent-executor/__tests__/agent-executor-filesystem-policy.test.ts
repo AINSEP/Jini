@@ -57,6 +57,37 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
     } finally { rmSync(site, { recursive: true, force: true }); }
   });
 
+  it.each(['missing-root', 'unsupported', 'unknown', 'missing-adapter'] as const)(
+    'refuses explicit local-full before spawn when protection is unavailable (%s)', async scenario => {
+      const site = mkdtempSync(join(tmpdir(), 'executor-local-full-'));
+      const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+      const probe = vi.fn(async () => scenario === 'unknown' ? undefined : scenario !== 'unsupported');
+      const agentRuntime = agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel,
+        resolveAgentLaunch: () => ({ selectedPath: process.execPath, pathResolvedPath: process.execPath, configuredOverridePath: null,
+          launchPath: process.execPath, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
+        applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: probe });
+      const spawnChild = vi.fn(() => { throw new Error('unexpected spawn'); });
+      try {
+        const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin', HOME: site },
+          runtime: runtimeFixture({ spawn: spawnChild }),
+          agentRuntime: scenario === 'missing-adapter' ? { ...agentRuntime, strategies: { for: () => ({}) } } : agentRuntime });
+        const { run } = await lifecycle.start({ contextRef: 'local-full' });
+        const missingRoot = scenario === 'missing-root';
+        await expect(executor.run({ runId: run.id, agentId: 'claude', cwd: site, prompt: 'hello' }, {
+          ...(missingRoot ? {} : { filesystemRoot: site }), filesystemAccess: 'local-full',
+          nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', cliParity: true,
+        })).rejects.toMatchObject({
+          code: missingRoot ? 'FILESYSTEM_POLICY_INVALID' : 'FILESYSTEM_POLICY_UNSUPPORTED',
+          message: expect.stringContaining(missingRoot ? 'Open a folder' : 'use a supported agent version'),
+        });
+        expect(probe).toHaveBeenCalledTimes(missingRoot ? 0 : 1);
+        expect(existsSync(join(site, '.agent-runtime'))).toBe(false);
+        expect(spawnChild).not.toHaveBeenCalled();
+        expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
+      } finally { rmSync(site, { recursive: true, force: true }); }
+    },
+  );
+
   it.each(['outside-image', 'outside-directory', 'wrong-cwd', 'invalid-settings', 'unsupported-claude', 'codex', 'unknown-version', 'valid', 'configured-temp', 'long-configured-temp'] as const)('enforces %s through the real executor before spawn', async scenario => {
     const base = mkdtempSync(join(tmpdir(), 'executor-filesystem-'));
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -1,3 +1,6 @@
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryEventLog } from '../../event-log.js';
@@ -68,20 +71,26 @@ it("a 'local-full' run stages the config dir before buildArgs, hands its path ov
   } });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const agentRuntime = agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
-    resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env });
+    assertClaudeFilesystemSupport: async () => true, resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env });
   const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin' },
     runtime: runtimeFixture({ spawn: () => { throw new Error('spawn failed'); } }),
     agentRuntime: { ...agentRuntime, strategies: { for: () => ({
+      filesystem: { supported: ({ input }) => { order.push('policy'); expect(input.filesystemAccess).toBe('local-full'); } },
       configDir: { envKey: 'FIXTURE_CONFIG', stage: async () => {
         order.push('stage-config'); return { path: '/fake/config', cleanup: cleanupConfig };
       } },
     }) } },
   }, { claudeConfigDirIsolationEnabled: true });
   const { run } = await lifecycle.start({ contextRef: 'local-full' });
-  await expect(executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: '/work' }, { filesystemAccess: 'local-full' })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-  expect(order).toEqual(['stage-config', 'build-args', 'cleanup-config']);
-  expect(seen[0]).toMatchObject({ stagedConfigDir: '/fake/config' });
-  expect(cleanupConfig).toHaveBeenCalledTimes(1);
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'executor-local-full-')));
+  try {
+    await expect(executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd }, {
+      filesystemRoot: cwd, filesystemAccess: 'local-full',
+    })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+    expect(order).toEqual(['policy', 'stage-config', 'build-args', 'cleanup-config']);
+    expect(seen[0]).toMatchObject({ stagedConfigDir: '/fake/config' });
+    expect(cleanupConfig).toHaveBeenCalledTimes(1);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
 it('an immediate child exit cannot beat lifecycle registration', async () => {

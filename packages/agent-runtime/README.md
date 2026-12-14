@@ -162,3 +162,7 @@ published subpath and verifies independent session auth and ledger wiring withou
 
 - `'restricted'` (default, also when omitted): the strict policy. Reads stay inside the root, home and shared temp are denied, writes go only to the root and private temp. Use this for hosted and shared sessions.
 - `'local-full'`: for owner-only local chats. Reads and writes are open, the network is not filtered, local ports can bind, `open` and `osascript` work. Credential stores (`LOCAL_FULL_SECRET_PATHS`) stay denied for read and write, and the agent's own settings, managed settings and generated MCP config stay denied for write. Host deny rules still apply. Deny rules and the sandbox both hold under `bypassPermissions`.
+
+For `local-full`, supply the workspace root and a supported Claude Code installation on macOS or Linux.
+The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
+denials are retained independently. An omitted access level keeps the existing provider fallback.

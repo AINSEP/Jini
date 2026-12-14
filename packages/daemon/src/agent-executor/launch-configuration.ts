@@ -48,7 +48,8 @@ async function stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnE
   return runtimeTemps;
 }
 
-/** Apply supported confinement without removing providers; unknown versions keep the settings.
+/** Only an explicit local-full request requires positive evidence of protection.
+ * An ordinary folder-limited run keeps the existing unsupported and unknown provider behavior.
  * Runtime and git config reads are explicit infrastructure exceptions; network is unchanged.
  * O(1) metadata/staging I/O plus the cached, bounded version probe.
  */
@@ -56,14 +57,21 @@ export async function enforceFilesystemRuntime({ scope, input, def, launch, spaw
   input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
 }): Promise<void> {
   const { filesystemRoot } = input;
+  const localFull = input.filesystemAccess === 'local-full';
+  if (localFull && filesystemRoot === undefined) {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID',
+      message: 'Local access needs a workspace folder to protect your settings. Open a folder and try again.' });
+  }
   if (filesystemRoot === undefined) return;
   // Any staging error fails closed with a fixed message because host errors can include private paths.
   const prepared = await orFallback({
     step: 'Prepare folder-limited runtime', fallback: false,
     work: async () => {
       const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
+      const slot = scope.agentRuntime.strategies.for({ def }).filesystem;
+      if (localFull && (supported !== true || !slot)) return false;
       const runtimeTemps = await stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnEnv, fs: fsPromises });
-      const filesystemAdapter = filesystemHooks({ slot: scope.agentRuntime.strategies.for({ def }).filesystem });
+      const filesystemAdapter = filesystemHooks({ slot });
       const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
       if (preparation) await preparation;
       if (supported === false) {
@@ -81,7 +89,9 @@ export async function enforceFilesystemRuntime({ scope, input, def, launch, spaw
     },
   });
   if (!prepared) {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: localFull
+      ? 'Could not protect credentials and settings for local access. Check your sandbox settings and use a supported agent version.'
+      : 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
   }
 }
 
