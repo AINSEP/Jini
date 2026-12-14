@@ -435,3 +435,35 @@ Gemini reviewed this doc against copies of the origin/main files (review saved a
   - The Tovu host wiring, done by Tovu.
 - **M2:** S11 (rehydrate on boot), S7 (Claude gated wakes with daemon replies), S9 (Codex app-server, record-only peers), and S4b (per-person preference).
 - **M3:** S8 (ACP) and S10 (pi-rpc).
+
+---
+
+## 13. S0 spike findings (M1, 2026-12-14)
+
+Spikes ran on the dev Mac against `codex-cli 0.177.3` and `Claude Code 2.1.346`, with no paid model calls. Each finding says how it was checked.
+
+**(a) Codex `app-server`.**
+- *Checked by generating the protocol schema* (`codex app-server generate-json-schema`). `TurnStartParams` has `approvalPolicy`, `approvalsReviewer`, `sandboxPolicy`, `disabledPluginIds`, `cwd`, `model`, `effort`, `clientUserMessageId` and `input`. There is **no per-turn field that disables every tool** (built-in shell reads, `web_search`, MCP). `thread/fork`, `turn/interrupt`, `turn/steer` and `config/mcpServer/reload` all exist.
+- *Consequence:* confirms §12 decision 4. Codex peer turns are `record-only`. Whether `untrusted` + `read-only` auto-runs known-safe reads needs a paid run and no longer changes the decision, so it was not run.
+- *Checked in code:* `defs/codex/home-staging.ts:234-236` refuses `resumeSessionId` without a `profile` ("Configure an app-private Codex session store before resuming a staged session."). `home-config.ts:113` writes `default_tools_approval_mode = "approve"` when the host owns tool approval. Both match §12 decision 11 and Gemini's review. They block S9 (M2), not M1.
+
+**(b) ACP defs.**
+- *Checked in code:* `devin` passes `--permission-mode dangerous` (`defs/devin/index.ts:43`) and `trae-cli` passes `--yolo` (`defs/trae-cli/index.ts:17`) outside `restricted`. `hermes` passes `--accept-hooks` (`defs/hermes/index.ts:42`). `acp/rpc.ts:171` can answer `allow_always` under `cliParity`, after which the agent never asks again in that session.
+- *Consequence:* every ACP def is `record-only` (§12 decision 4). The multi-turn and `session/load` questions move to S8 (M3).
+
+**(c) pi.**
+- *Checked in code:* `agent-protocol/pi-rpc/session.ts:84-89` auto-resolves `confirm` dialogs to `true`. So pi is `record-only`.
+
+**(d) Claude native peer replies (loop risk).**
+- *Not run.* It needs two live, paid Claude sessions messaging each other. M1 never injects mailbox mail into a Claude process (that is S7, M2), and native peer frames keep the #50 behaviour, which is tools denied, so this cannot loop through the Jini mailbox in M1. The spike moves to S7, together with Gemini's stdin-injection `origin` question.
+
+**(e) Claude interrupt barrier.**
+- *Checked in code and against the stream-json control protocol:* the warm session already speaks `control_request` (initialize, `mcp_set_servers`). M1 adds `{subtype:'interrupt'}` for the §12.9 barrier. How Claude Code treats an owner message that was written while a native peer turn runs is not documented. M1 therefore handles both cases. If the owner line is replayed during the peer turn, the daemon interrupts the peer turn, waits up to 2 s for its terminal `result`, then re-sends the owner message under a fresh uuid. If the terminal frame does not arrive, the daemon kills the process and the turn ends with the saved-conversation message.
+
+**Resulting declared capabilities for M1** (the def guard test in `agent-runtime` pins this table):
+
+| Runtime | `liveChat.transport` | `peerTurns` |
+|---|---|---|
+| claude | `claude-stream-json` | `gated` |
+| every other def that resumes through its CLI (`resumesSessionViaCli`) | `resume` (derived default) | `record-only` |
+| every other def | `none` (derived default) | `record-only` |
