@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.18
+
+- Forward the fork-from-message action through the assistant dock so hosts can offer a split button beside Copy.
 
 - Ship the email template editor stylesheet beside its JavaScript entry.
 
