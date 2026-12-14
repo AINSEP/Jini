@@ -86,8 +86,8 @@ export function stripRelayNotice({ text }: { text: string }): { text: string; st
 }
 
 /**
- * An incoming peer message, from another CLI session or the mailbox. It is never an owner input,
- * approval, or attachable assistant run. `agent` names the runtime that answered it (for example
+ * An incoming CLI message is never an owner input, approval, or attachable assistant run.
+ * It comes from another CLI session or the mailbox. `agent` names the runtime that answered it (for example
  * the chat's agent display name); it defaults to `'Claude'` for one release, the only runtime that
  * answered peers before Always on.
  */

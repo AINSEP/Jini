@@ -17,7 +17,8 @@ export function digest(value: unknown): string {
 }
 
 /**
- * The stable peer address other local CLIs see for this chat, plus the process key.
+ * The stable session name other CLIs see for this chat; the mailbox registers the same name.
+ * It is returned with the process key.
  * The address omits the agent, so switching the chat's agent keeps its peer address (design §12.7);
  * the process key keeps it, so two agents never share one process.
  * @complexity O(1). @overallScore 100

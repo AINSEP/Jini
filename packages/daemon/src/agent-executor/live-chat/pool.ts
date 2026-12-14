@@ -5,7 +5,7 @@ export interface LiveChatSlot { idle(): boolean; stop(): Promise<void> }
 export const DEFAULT_LIVE_CHAT_LIMIT = 4;
 
 /**
- * Share only capacity across executors. Each executor owns its own conversation map.
+ * Share only capacity across site executors. Each executor owns its own conversation map.
  * A full pool evicts its least recently used idle slot; when none is idle the caller falls back to a one-shot run.
  * @complexity O(limit) per reserve, O(1) otherwise. @overallScore 100
  */
