@@ -31,3 +31,13 @@ export function chatPeerIdentity({ cwd, chat, agentId }: { cwd: string; chat: Li
   const prefix = (label || 'chat').toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 30) || 'chat';
   return { key, name: prefix + '-' + address.slice(0, 10) };
 }
+
+/**
+ * The address 0.7.19 gave the same chat: the agent was part of it. Held as an alias for one release,
+ * so peers that saved the old name still reach the chat (design §12.7).
+ * @deprecated Remove with the `warmClaude` alias.
+ * @complexity O(1). @overallScore 100
+ */
+export function legacyPeerName({ key, name }: { key: string; name: string }) {
+  return name.slice(0, name.lastIndexOf('-') + 1) + key.slice(0, 10);
+}

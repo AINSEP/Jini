@@ -572,11 +572,16 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
     runId: requiredArgs.runId, options, work: async startupTrace => {
       const runScope = startupTrace ? { ...scope, startupTrace } : scope;
       const prompt = scope.warm ? await scope.warm.preparePrompt({ input: { ...requiredArgs, ...optionalArgs } }) : requiredArgs.prompt;
-      const admitted = await admitLaunch({ scope: runScope, requiredArgs: { ...requiredArgs, prompt }, optionalArgs });
-      const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
-      const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
-      const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });
-      await handoffLaunch({ scope: runScope, staged });
+      try {
+        const admitted = await admitLaunch({ scope: runScope, requiredArgs: { ...requiredArgs, prompt }, optionalArgs });
+        const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
+        const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
+        const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });
+        await handoffLaunch({ scope: runScope, staged });
+      } finally {
+        // Peer messages taken into this prompt go back to the chat's queue unless the prompt was dispatched.
+        scope.warm?.settlePrompt({ runId: requiredArgs.runId, delivered: false });
+      }
     },
   });
 

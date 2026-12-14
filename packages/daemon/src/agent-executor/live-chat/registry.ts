@@ -5,8 +5,8 @@ import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { claudeStreamJsonAdapter } from './adapters/claude-stream-json.js';
-import { LiveChatLaunchError } from './errors.js';
-import { chatPeerIdentity, type LiveChatIdentity } from './identity.js';
+import { LiveChatLaunchError, toWarmChatError } from './errors.js';
+import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
 import { createPeerRelay, type PeerRelay } from './peer-relay.js';
 import { liveChatPoolFullDetail } from './pool.js';
@@ -47,8 +47,12 @@ interface RegistryState {
   readonly logger: { warn(input: { message: string }): void };
   readonly now: () => number;
   readonly entries: Map<string, LiveSession>;
+  /** Per process key: the tail of the owner turns waiting to bind (see `joinTurnQueue`). */
+  readonly turns: Map<string, Promise<void>>;
   readonly crashes: Map<string, number[]>;
   readonly relay: PeerRelay | undefined;
+  /** Principals seen so far, to warn once when Always on serves more than one without the host saying so. */
+  readonly principals: Set<string>;
   disposed: boolean;
 }
 
@@ -76,22 +80,56 @@ function emitStatus({ scope, runId, status }: { scope: ExecutorScope; runId: str
   return scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'live_chat_status', ...status } } });
 }
 
-/** Overlapping owner turns queue behind the active one rather than failing; a cancel ends the wait. */
-async function waitForTurn({ entries, scope, key, runId }: { entries: Map<string, LiveSession>; scope: ExecutorScope; key: string; runId: string }) {
-  let entry = entries.get(key);
-  if (!entry?.active()) return entry;
+/**
+ * Join the chat's turn queue. `ready` (absent for the first turn) settles once every earlier turn has
+ * bound or given up; `release` lets the next one through. Held across the wait and the bind, so two
+ * queued turns woken by the same answer never bind one process.
+ */
+function joinTurnQueue(turns: Map<string, Promise<void>>, key: string) {
+  const ready = turns.get(key);
+  let done: () => void = () => {};
+  const mine = new Promise<void>(resolve => { done = resolve; });
+  const tail = ready ? ready.then(() => mine) : mine;
+  turns.set(key, tail);
+  return { ready, release: () => { done(); if (turns.get(key) === tail) turns.delete(key); } };
+}
+
+/** Resolves when the cancel listener fires. The listener is removed by `unsubscribe`. */
+function cancellation(scope: ExecutorScope, runId: string) {
   let cancelled = false;
   let wake: () => void = () => {};
-  const cancel = new Promise<void>(resolve => { wake = resolve; });
+  const signal = new Promise<void>(resolve => { wake = resolve; });
   const unsubscribe = scope.lifecycle.onCancelRequested({ runId, listener: () => { cancelled = true; wake(); } });
+  return { signal, unsubscribe, cancelled: () => cancelled };
+}
+
+/**
+ * Overlapping owner turns queue behind the active one rather than failing; a cancel ends the wait.
+ * @returns the chat's session (if any) with this turn holding the queue: call `release` once it is bound.
+ */
+async function waitForTurn(state: RegistryState, { scope, key, runId }: { scope: ExecutorScope; key: string; runId: string }) {
+  const turn = joinTurnQueue(state.turns, key);
+  const cancel = cancellation(scope, runId);
   try {
-    while (entry?.active() && !cancelled) {
-      await Promise.race([entry.whenIdle(), cancel]);
-      entry = entries.get(key);
+    if (turn.ready) await Promise.race([turn.ready, cancel.signal]);
+    let entry = state.entries.get(key);
+    while (entry?.active() && !cancel.cancelled()) {
+      await Promise.race([entry.whenIdle(), cancel.signal]);
+      entry = state.entries.get(key);
     }
-  } finally { unsubscribe(); }
-  if (cancelled) throw new LiveChatLaunchError('The message was cancelled while it waited for the previous answer.', 'LIVE_CHAT_CANCELLED');
-  return entry;
+    if (cancel.cancelled()) throw new LiveChatLaunchError('The message was cancelled while it waited for the previous answer.', 'LIVE_CHAT_CANCELLED');
+    return { entry, release: turn.release };
+  } catch (error) {
+    turn.release();
+    throw error;
+  } finally { cancel.unsubscribe(); }
+}
+
+/** The deprecated `warmClaude` option kept #50's behaviour: a message sent while Claude answers fails at once. */
+function refuseOverlap(state: RegistryState, key: string) {
+  if (state.turns.has(key) || state.entries.get(key)?.active()) {
+    throw new LiveChatLaunchError('Claude is still answering in this chat. Wait for it to finish and try again.', 'LIVE_CHAT_BUSY');
+  }
 }
 
 async function tryReuse({ previous, input, launch, staged }: LiveBinding & { previous: LiveSession }) {
@@ -151,7 +189,7 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   }
   const bound = await startReserved(state, { entry, spawn, input, launch, staged });
   if (bound) {
-    await state.relay?.hold({ address: launch.name, chat, state: 'awake' }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
+    await state.relay?.hold({ address: launch.name, chat, state: 'awake', aliases: [legacyPeerName(launch)] }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
     await emitStatus({ scope, runId: input.runId, status: { ...status, state: 'awake' } });
   }
   return bound;
@@ -172,13 +210,16 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
       reason: 'The agent stopped unexpectedly three times in ten minutes, so this chat will not stay on. Close and reopen the chat to try again.' } });
     return;
   }
-  const previous = await waitForTurn({ entries: state.entries, scope, key: launch.key, runId: input.runId });
-  const reused = previous && await tryReuse({ previous, input, launch, staged });
-  if (reused) {
-    await emitStatus({ scope, runId: input.runId, status: { ...status, state: 'awake' } });
-    return reused;
-  }
-  return startLive(state, { scope, staged, spawn, chat, adapter, launch, status });
+  if (state.live.legacy) refuseOverlap(state, launch.key);
+  const { entry: previous, release } = await waitForTurn(state, { scope, key: launch.key, runId: input.runId });
+  try {
+    const reused = previous && await tryReuse({ previous, input, launch, staged });
+    if (reused) {
+      await emitStatus({ scope, runId: input.runId, status: { ...status, state: 'awake' } });
+      return reused;
+    }
+    return await startLive(state, { scope, staged, spawn, chat, adapter, launch, status });
+  } finally { release(); }
 }
 
 /** Bind this run to the chat's live process, starting one if needed. Undefined: run one-shot. */
@@ -209,19 +250,31 @@ async function preparePrompt(state: RegistryState, { input }: { input: Pick<Agen
   const { relay } = state;
   const chat = liveChatOf(input);
   if (!relay || !chat) return input.prompt;
-  const { name: address } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: input.agentId });
+  const identity = chatPeerIdentity({ cwd: input.cwd, chat, agentId: input.agentId });
+  const address = identity.name;
   try {
     if (!isOn(state, chat)) {
       await relay.release({ address });
       return input.prompt;
     }
     // A newly held address starts asleep; `acquire` marks it awake once a live process is bound.
-    if (!relay.has(address)) await relay.hold({ address, chat, state: 'asleep' });
+    if (!relay.has(address)) await relay.hold({ address, chat, state: 'asleep', aliases: [legacyPeerName(identity)] });
     return (await relay.drain({ address, runId: input.runId })) + input.prompt;
   } catch (error) {
     state.logger.warn({ message: `Peer messages for this chat could not be read (${describeErrorForLog({ err: error })}). The message is sent without them.` });
     return input.prompt;
   }
+}
+
+/** Warn once when one daemon serves Always on to more than one principal: the local mailbox can not separate them. */
+function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
+  if (state.live.multiPrincipal || !isOn(state, chat) || state.principals.has(chat.principalId)) return;
+  state.principals.add(chat.principalId);
+  if (state.principals.size === 2) warnMultiPrincipal(state.logger);
+}
+
+function warnMultiPrincipal(logger: RegistryState['logger']) {
+  logger.warn({ message: 'Always on is allowed and this daemon serves more than one person. Every process of this OS account can list and message their chats through the local peer mailbox. A hosted multi-tenant host must set liveChats.allow to false.' });
 }
 
 /**
@@ -231,12 +284,20 @@ async function preparePrompt(state: RegistryState, { input }: { input: Pick<Agen
 export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters = DEFAULT_ADAPTERS, logger, now = Date.now }: {
   adapters?: Partial<Record<LiveChatTransport, LiveChatAdapter>>; logger: { warn(input: { message: string }): void }; now?: () => number;
 }) {
-  const state: RegistryState = { live, adapters, logger, now, entries: new Map(), crashes: new Map(), disposed: false,
+  const state: RegistryState = { live, adapters, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), principals: new Set(), disposed: false,
     relay: live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
+  if (live.allow && live.multiPrincipal) warnMultiPrincipal(logger);
   return {
-    acquire: (input: Admission) => acquire(state, input),
+    acquire: (input: Admission) => {
+      const chat = liveChatOf(input.staged.prepared.admitted.input);
+      if (chat) notePrincipal(state, chat);
+      const bound = acquire(state, input);
+      return live.legacy ? bound.catch(error => { throw toWarmChatError(error); }) : bound;
+    },
     close: (input: CloseInput) => closeChats(state, input),
     preparePrompt: (input: Parameters<typeof preparePrompt>[1]) => preparePrompt(state, input),
+    /** After a run: `delivered` once its prompt reached the agent, so its peer messages are not offered again. */
+    settlePrompt: (input: { runId: string; delivered: boolean }) => state.relay?.settle(input),
   };
 }
 

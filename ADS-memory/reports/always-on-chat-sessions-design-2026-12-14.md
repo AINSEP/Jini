@@ -459,6 +459,11 @@ Spikes ran on the dev Mac against `codex-cli 0.177.3` and `Claude Code 2.1.346`,
 
 **(e) Claude interrupt barrier.**
 - *Checked in code and against the stream-json control protocol:* the warm session already speaks `control_request` (initialize, `mcp_set_servers`). M1 adds `{subtype:'interrupt'}` for the §12.9 barrier. How Claude Code treats an owner message that was written while a native peer turn runs is not documented. M1 therefore handles both cases. If the owner line is replayed during the peer turn, the daemon interrupts the peer turn, waits up to 2 s for its terminal `result`, then re-sends the owner message under a fresh uuid. If the terminal frame does not arrive, the daemon kills the process and the turn ends with the saved-conversation message.
+- *Open, for S7:* nothing shows whether Claude Code later replays the **interrupted** owner line under its original uuid after the daemon re-sends it under a fresh one. M1 ignores a replay whose uuid is not the current `ownerMessageId`, which is safe for the tool gate. S7 must probe it with a real session and confirm that the late replay is never counted as a second owner message or echoed into the transcript (`TODO(S7, design §13)` in `adapters/claude-stream-json.ts`).
+
+**(f) Review follow-ups (PR #81, 2026-12-14).**
+- *Principals.* The local mailbox (`~/.jini-mailbox`) is shared by every process of the OS account and knows only names, so it can not scope `list_peers` or delivery by principal. The daemon scopes what it can: it drops (and acknowledges) mail between two chats it holds for different principals, and logs a warning when one executor serves Always on to more than one principal (or the host sets `liveChats.multiPrincipal`). **A hosted multi-tenant host must set `liveChats.allow: false`.** The `allow` default stays `true` (owner decision, "always on, default yes").
+- *Old mailbox servers* (0.7.19 and earlier) count every lease, asleep ones included, against their 128-peer cap. Moving asleep leases to a separate table would hide sleeping chats from those servers' `send_message` ("That peer is offline"), so asleep leases stay in `peers` and the changeset says so.
 
 **Resulting declared capabilities for M1** (the def guard test in `agent-runtime` pins this table):
 

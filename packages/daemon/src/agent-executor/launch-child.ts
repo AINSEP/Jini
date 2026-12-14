@@ -194,4 +194,5 @@ async function dispatchChild({ scope, staged, warm, spawn }: {
   );
 
   await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
+  scope.warm?.settlePrompt({ runId, delivered: true });
 }

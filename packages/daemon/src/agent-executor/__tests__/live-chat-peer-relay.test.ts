@@ -45,7 +45,7 @@ function fixture() {
   const box = fakeInbox();
   const live: ResolvedLiveChats = {
     hold: () => () => {}, revoke: undefined, inbox: box.inbox, record: async record => { records.push(record); },
-    pool: createLiveChatPool(), idleMs: DEFAULT_LIVE_CHAT_IDLE_MS, dormantLeaseMs: DEFAULT_DORMANT_LEASE_MS, pollMs: 2000, allow: true,
+    pool: createLiveChatPool(), idleMs: DEFAULT_LIVE_CHAT_IDLE_MS, dormantLeaseMs: DEFAULT_DORMANT_LEASE_MS, pollMs: 2000, allow: true, multiPrincipal: false, legacy: false,
     scheduler: { schedule: ({ delayMs, callback }) => {
       const timer = { delayMs, callback, cancelled: false };
       timers.push(timer);
@@ -109,6 +109,8 @@ describe('resolveLiveChatsOptions', () => {
     const custom = resolveLiveChatsOptions({ liveChats: { hold: () => () => {}, peerTurns, idleMs: 60_000, allow: false } })!;
     expect(custom.idleMs).toBe(60_000);
     expect(custom.allow).toBe(false);
+    expect([defaults.legacy, defaults.multiPrincipal]).toEqual([false, false]);
+    expect(resolveLiveChatsOptions({ liveChats: { hold: () => () => {}, peerTurns, multiPrincipal: true } })!.multiPrincipal).toBe(true);
     expect(resolveLiveChatsOptions({})).toBeUndefined();
   });
 
@@ -117,12 +119,14 @@ describe('resolveLiveChatsOptions', () => {
     const legacy = resolveLiveChatsOptions({ warmClaude: { hold: () => () => {}, persist } })!;
     expect(legacy.idleMs).toBe(LEGACY_WARM_CLAUDE_IDLE_MS);
     expect(legacy.inbox).toBeUndefined();
+    expect([legacy.legacy, legacy.multiPrincipal]).toEqual([true, false]);
     await legacy.record({ id: 'r', chat, address: 'a', plane: 'native', mode: 'gated', messageId: 'uuid-1', sender: 'terminal',
       text: 'hi', status: 'answered', reply: 'hello back', ownerRunId: 'run-1', at: 1 });
     expect(persist).toHaveBeenCalledWith({ uuid: 'uuid-1', sender: 'terminal', text: 'hi', runId: 'run-1', reply: 'hello back' });
     const peerTurns = { record: vi.fn() };
     const both = resolveLiveChatsOptions({ liveChats: { hold: () => () => {}, peerTurns }, warmClaude: { hold: () => () => {}, persist } })!;
     expect(both.idleMs).toBe(DEFAULT_LIVE_CHAT_IDLE_MS);
+    expect(both.legacy).toBe(false);
   });
 });
 
@@ -250,5 +254,91 @@ describe('peer relay (record-only delivery)', () => {
     expect(await f.relay.drain({ address: 'nobody', runId: 'run-1' })).toBe('');
     await f.relay.sleep({ address: 'nobody' });
     expect(f.holds).toEqual([]);
+  });
+});
+
+describe('peer relay (claims, aliases and principals)', () => {
+  it('gives drained mail back when the turn was not dispatched, and keeps it gone once it was', async () => {
+    const f = fixture();
+    await f.relay.hold({ address: 'addr', chat, state: 'awake' });
+    f.deliver({ id: 'm1', text: 'first' });
+    expect(await f.relay.drain({ address: 'addr', runId: 'failed' })).toContain('first');
+    f.deliver({ id: 'm2', text: 'second' });
+    f.relay.settle({ runId: 'failed', delivered: false });
+    const block = await f.relay.drain({ address: 'addr', runId: 'good' });
+    expect(block.indexOf('first')).toBeLessThan(block.indexOf('second'));
+    f.relay.settle({ runId: 'good', delivered: true });
+    f.relay.settle({ runId: 'good', delivered: false });
+    f.relay.settle({ runId: 'never-drained', delivered: false });
+    expect(await f.relay.drain({ address: 'addr', runId: 'next' })).toBe('');
+    expect(f.records.map(record => record.messageId)).toEqual(['m1', 'm2']);
+  });
+
+  it('keeps the queue cap when a claim is given back, and drops a claim whose chat was released', async () => {
+    const f = fixture();
+    await f.relay.hold({ address: 'addr', chat, state: 'awake' });
+    for (let i = 0; i < PEER_QUEUE_LIMIT; i++) f.deliver({ id: `a${i}`, text: `early ${i}` });
+    await f.relay.drain({ address: 'addr', runId: 'failed' });
+    f.deliver({ id: 'late', text: 'late one' });
+    await f.relay.poll();
+    f.relay.settle({ runId: 'failed', delivered: false });
+    const block = await f.relay.drain({ address: 'addr', runId: 'good' });
+    expect(block).not.toContain('early 0\n');
+    expect(block).toContain('late one');
+    expect(block.match(/\[\d+\] From/g)).toHaveLength(PEER_QUEUE_LIMIT);
+    f.deliver({ id: 'gone', text: 'for a closed chat' });
+    await f.relay.drain({ address: 'addr', runId: 'orphan' });
+    await f.relay.release({ address: 'addr' });
+    f.relay.settle({ runId: 'orphan', delivered: false });
+    await f.relay.hold({ address: 'addr', chat, state: 'awake' });
+    expect(await f.relay.drain({ address: 'addr', runId: 'fresh' })).toBe('');
+  });
+
+  it('holds older addresses as aliases of one chat, reads their mail into its queue and releases them together', async () => {
+    const f = fixture();
+    await f.relay.hold({ address: 'addr', chat, state: 'awake', aliases: ['addr', 'old-addr'] });
+    expect(f.holds).toEqual([{ address: 'addr', state: 'awake' }, { address: 'old-addr', state: 'awake' }]);
+    expect(f.relay.has('old-addr')).toBe(true);
+    f.deliver({ id: 'm1', recipient: 'old-addr', text: 'to the old name' });
+    await f.relay.poll();
+    expect(f.records[0]).toMatchObject({ address: 'addr', messageId: 'm1' });
+    expect(f.acks).toEqual([{ address: 'old-addr', ids: ['m1'] }]);
+    expect(await f.relay.drain({ address: 'addr', runId: 'r1' })).toContain('to the old name');
+    await f.relay.sleep({ address: 'addr' });
+    expect(f.holds.slice(2)).toEqual([{ address: 'addr', state: 'asleep' }, { address: 'old-addr', state: 'asleep' }]);
+    await f.relay.releaseWhere({ chatId: 'c' });
+    expect(f.released).toEqual(['addr', 'old-addr']);
+    expect(f.relay.has('old-addr')).toBe(false);
+  });
+
+  it('drops an older address it can not hold, with a warning, so it never reads that holder\'s mail', async () => {
+    const f = fixture();
+    const hold = f.inbox.hold;
+    f.inbox.hold = input => { if (input.address === 'old-addr') throw new Error('held by another session'); return hold(input); };
+    await f.relay.hold({ address: 'addr', chat, state: 'awake', aliases: ['old-addr', 'older'] });
+    expect(f.warnings).toEqual(['The older peer address old-addr could not be held, so peers that saved it can not reach this chat. Ask them to use addr from list_peers.']);
+    expect([f.relay.has('addr'), f.relay.has('old-addr'), f.relay.has('older')]).toEqual([true, false, true]);
+    f.deliver({ id: 'theirs', recipient: 'old-addr' });
+    await f.relay.poll();
+    expect(f.acks).toEqual([]);
+    await f.relay.sleep({ address: 'addr' });
+    expect(f.warnings).toHaveLength(1);
+    await f.relay.release({ address: 'addr' });
+    expect(f.released).toEqual(['addr', 'older']);
+  });
+
+  it('drops mail between two of its chats that belong to different people, and still acknowledges it', async () => {
+    const f = fixture();
+    await f.relay.hold({ address: 'addr', chat, state: 'awake' });
+    await f.relay.hold({ address: 'mine-too', chat: { ...chat, chatId: 'd' }, state: 'awake' });
+    await f.relay.hold({ address: 'theirs', chat: { ...chat, chatId: 'e', principalId: 'q' }, state: 'awake' });
+    f.deliver({ id: 'cross', sender: 'theirs', text: 'not for you' });
+    f.deliver({ id: 'same', sender: 'mine-too', text: 'same person' });
+    f.deliver({ id: 'outside', sender: 'terminal', text: 'from a terminal' });
+    await f.relay.poll();
+    expect(f.warnings).toEqual(['A peer message from theirs to addr was dropped: the two chats belong to different people.']);
+    expect(f.records.map(record => record.messageId)).toEqual(['same', 'outside']);
+    expect(f.acks).toEqual([{ address: 'addr', ids: ['cross', 'same', 'outside'] }]);
+    expect(await f.relay.drain({ address: 'addr', runId: 'r1' })).not.toContain('not for you');
   });
 });

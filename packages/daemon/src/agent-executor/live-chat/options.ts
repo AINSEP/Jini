@@ -31,8 +31,14 @@ export interface LiveChatsOptions {
   dormantLeaseMs?: number;
   /** Peer inbox poll interval. Default {@link DEFAULT_PEER_POLL_MS}. */
   pollMs?: number;
-  /** Host lock. `false` turns Always on off for every chat, whatever the chat or person chose. */
+  /**
+   * Host lock. `false` turns Always on off for every chat, whatever the chat or person chose.
+   * A hosted host that serves more than one principal must set `false`: the local peer mailbox is
+   * shared by every process of the OS account, so it can not keep one principal's chats from another's.
+   */
   allow?: boolean;
+  /** Set when this daemon serves more than one principal. With Always on allowed, the executor logs a warning at startup. */
+  multiPrincipal?: boolean;
   scheduler?: SchedulerPort;
 }
 
@@ -59,6 +65,9 @@ export interface ResolvedLiveChats {
   readonly dormantLeaseMs: number;
   readonly pollMs: number;
   readonly allow: boolean;
+  readonly multiPrincipal: boolean;
+  /** Resolved from the deprecated `warmClaude` option: keep 0.7.19's fail-fast overlap and `WARM_CHAT_*` errors. */
+  readonly legacy: boolean;
   readonly scheduler: SchedulerPort;
 }
 
@@ -84,6 +93,8 @@ export function resolveLiveChatsOptions({ liveChats, warmClaude }: { liveChats?:
       dormantLeaseMs: liveChats.dormantLeaseMs ?? DEFAULT_DORMANT_LEASE_MS,
       pollMs: liveChats.pollMs ?? DEFAULT_PEER_POLL_MS,
       allow: liveChats.allow !== false,
+      multiPrincipal: liveChats.multiPrincipal === true,
+      legacy: false,
       scheduler: liveChats.scheduler ?? createTimeoutScheduler({}),
     };
   }
@@ -94,6 +105,7 @@ export function resolveLiveChatsOptions({ liveChats, warmClaude }: { liveChats?:
     record: record => persist(toWarmClaudePeerRecord(record)),
     pool: warmClaude.pool ?? createLiveChatPool(),
     idleMs: LEGACY_WARM_CLAUDE_IDLE_MS, dormantLeaseMs: DEFAULT_DORMANT_LEASE_MS, pollMs: DEFAULT_PEER_POLL_MS, allow: true,
+    multiPrincipal: false, legacy: true,
     scheduler: warmClaude.scheduler ?? createTimeoutScheduler({}),
   };
 }

@@ -111,6 +111,8 @@ class ClaudeStreamJsonSession implements LiveSession {
   private settling: Promise<void> | undefined;
   private sink: LiveTurnSink | undefined;
   private binding = true;
+  /** A bind is running or its turn is not attached yet. */
+  private claimed = false;
   private initialized = false;
   private runId = '';
   private ownerMessageId = '';
@@ -268,6 +270,9 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.barrier = undefined;
     if (!barrier || !this.sink || this.closing) return;
     barrier.cancel();
+    // TODO(S7, design §13): probe whether Claude Code replays the interrupted owner uuid after this
+    // resend. If it does, that late replay no longer matches `ownerMessageId` and is ignored, which is
+    // safe, but the probe must confirm it is not counted as a second owner message.
     this.ownerMessageId = randomUUID();
     this.send({ type: 'user', message: barrier.message, uuid: this.ownerMessageId });
   }
@@ -466,11 +471,21 @@ class ClaudeStreamJsonSession implements LiveSession {
     return { child: this.child, turn: {
       ownerMessageId: this.ownerMessageId, sessionId: reuse ? this.sessionId : undefined,
       complete: () => this.complete(), peer: event => this.peer(event), stop: () => this.stop(),
-      attach: value => { this.sink = value; this.binding = false; },
+      attach: value => { this.sink = value; this.binding = false; this.claimed = false; },
     } };
   }
 
+  /**
+   * The registry queues owner turns so only one binds at a time. A second bind would take over the
+   * first turn's run id, owner message and control slot, so refuse it rather than corrupt the first.
+   */
+  private claim() {
+    if (this.claimed || this.sink) throw new LiveChatLaunchError('Claude is already answering in this chat. Send your message again when it finishes.', 'LIVE_CHAT_BUSY');
+    this.claimed = true;
+  }
+
   async bind({ input, launch, staged }: LiveBinding): Promise<BoundLiveTurn | undefined> {
+    this.claim();
     this.binding = true;
     const reuse = this.initialized;
     this.runId = input.runId;
@@ -484,6 +499,7 @@ class ClaudeStreamJsonSession implements LiveSession {
       const policy = await this.acceptPolicy(launch, input.runId);
       if (policy !== true) {
         if (this.canRetryWithFreshChild(reuse, input)) {
+          this.claimed = false;
           await this.stop();
           return;
         }
@@ -492,7 +508,7 @@ class ClaudeStreamJsonSession implements LiveSession {
       if (this.peerDone) await this.peerDone;
       this.cancelTimer?.();
       return this.openTurn({ input, staged, reuse });
-    } catch (error) { await this.stop(); throw error; }
+    } catch (error) { this.claimed = false; await this.stop(); throw error; }
     finally { unsubscribe(); }
   }
 }

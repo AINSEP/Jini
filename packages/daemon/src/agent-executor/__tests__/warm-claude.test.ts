@@ -50,7 +50,14 @@ function processFixture({ args, env, pid, serverErrors = {} }: { args: readonly 
     temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, marker: join(env.CLAUDE_CODE_TMPDIR!, 'owner-turn') };
 }
 
-function fixture({ supported = true, serverErrors = {}, projectServers }: { supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown> } = {}) {
+/** The 0.7.19 `warmClaude` alias, or the `liveChats` option that queues overlapping owner turns. */
+function chatOptions({ live, persist, ...common }: Omit<WarmClaudeOptions, never> & { live: boolean }) {
+  return live ? { liveChats: { ...common, peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
+}
+
+function fixture({ supported = true, serverErrors = {}, projectServers, live = false }: {
+  supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean;
+} = {}) {
   const site = realpathSync(mkdtempSync(join(tmpdir(), 'warm-site-')));
   const executable = join(site, 'claude');
   writeFileSync(executable, 'fixture');
@@ -76,8 +83,9 @@ function fixture({ supported = true, serverErrors = {}, projectServers }: { supp
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
       capabilities: () => ({ sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true }),
   }, {
-    warmClaude: { persist, revoke: ({ runId }) => credentials.revoke({ runId }), hold: () => { const id = children.length; holds.add(id); return () => { holds.delete(id); }; },
-      scheduler: { schedule({ delayMs, callback }) { timers.set(callback, now + delayMs); return () => { timers.delete(callback); }; } } },
+    ...chatOptions({ live, persist, revoke: ({ runId }) => credentials.revoke({ runId }),
+      hold: () => { const id = children.length; holds.add(id); return () => { holds.delete(id); }; },
+      scheduler: { schedule({ delayMs, callback }) { timers.set(callback, now + delayMs); return () => { timers.delete(callback); }; } } }),
     mcpJsonInjection: { command: 'unused', daemonUrl: 'http://daemon.invalid',
       prepareHttp: async ({ runId }) => {
         const token = credentials.mint({ runId });
@@ -107,7 +115,7 @@ function fixture({ supported = true, serverErrors = {}, projectServers }: { supp
     process.result();
     expect((await lifecycle.waitForTerminal({ runId })).state).toBe('succeeded');
   }
-  return { start, finish, lifecycle, executor, shutdown, advance, stop, persist, children, holds, timers, credentials, endpoints };
+  return { site, start, finish, lifecycle, executor, shutdown, advance, stop, persist, children, holds, timers, credentials, endpoints };
 }
 
 const peer = { type: 'user', uuid: 'external', isReplay: true, origin: { kind: 'peer', name: 'terminal', body: 'hello' }, message: { content: 'envelope' } };
@@ -349,12 +357,53 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     ]);
   });
 
+  it('fails an overlapping message at once, as 0.7.19 did, and reuses the child once the first answer ends', async () => {
+    const f = fixture();
+    const first = await f.start();
+    const p = f.children[0]!;
+    const failure = await f.start({ resume: true }).then(() => undefined, (error: { code?: string; message: string }) => error);
+    expect(failure?.code).toBe('AGENT_SPAWN_FAILED');
+    expect(failure?.message).toBe('Claude is still answering in this chat. Wait for it to finish and try again. (WARM_CHAT_LAUNCH_FAILED)');
+    await f.finish({ runId: first, process: p });
+    const third = await f.start({ resume: true });
+    await f.finish({ runId: third, process: p });
+    expect(f.children).toHaveLength(1);
+  });
+
+  it('binds owner turns queued behind an answer one at a time with Always on, each on the same child', async () => {
+    const f = fixture({ live: true });
+    const first = await f.start();
+    const p = f.children[0]!;
+    const queued = [0, 1, 2].map(() => f.lifecycle.start({ contextRef: 'first' }).then(({ run }) => run.id));
+    const runIds = await Promise.all(queued);
+    const started: string[] = [];
+    const runs = runIds.map(runId => f.executor.run({ runId, agentId: 'claude', cwd: f.site, prompt: 'next ' + runId }, {
+      liveChat: { workspaceId: 'site', principalId: 'owner', siteName: 'My Site', chatId: 'first' },
+      filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
+      model: 'model-a', resumeSessionId: 'native-first',
+    }).then(() => { started.push(runId); }));
+    await f.finish({ runId: first, process: p });
+    // Turns bind in the order they reach the chat, one at a time: the next starts only after an answer.
+    for (let index = 0; index < runIds.length; index++) {
+      await vi.waitFor(() => expect(started).toHaveLength(index + 1));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(started).toHaveLength(index + 1);
+      const runId = started.at(-1)!;
+      expect(JSON.stringify(JSON.parse(p.frames.at(-1)!).message.content)).toContain('next ' + runId);
+      await f.finish({ runId, process: p });
+    }
+    await Promise.all(runs);
+    expect([...started].sort()).toEqual([...runIds].sort());
+    expect(f.children).toHaveLength(1);
+    expect(p.frames.map(line => JSON.parse(line)).filter(frame => frame.type === 'user')).toHaveLength(4);
+  });
+
   it('fails with the server name, Claude\'s error and a specific code when the engine\'s own server fails', async () => {
     const f = fixture({ serverErrors: { jini: 'connect ECONNREFUSED' } });
     const failure = await f.start().then(() => undefined, (error: { code?: string; message: string }) => error);
     expect(failure?.code).toBe('AGENT_SPAWN_FAILED');
     expect(failure?.message).toBe('Claude Code could not load the "jini" tool server this chat needs: connect ECONNREFUSED. '
-      + 'Send your message again; if it keeps failing, report this message with your Claude Code version. (LIVE_CHAT_TOOL_SERVER_FAILED)');
+      + 'Send your message again; if it keeps failing, report this message with your Claude Code version. (WARM_CHAT_TOOL_SERVER_FAILED)');
     const [run] = await f.lifecycle.list({}, { contextRef: 'first' });
     expect(run?.state).toBe('failed');
     expect(f.children[0]!.child.stdin.writableEnded).toBe(true);

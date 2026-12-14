@@ -39,12 +39,14 @@ function isSafeLabel(arg: ts.Node, file: ts.SourceFile): boolean {
 
 /** The core `Logger` form `logger.x({ message: <label> }, { error })`, which the server shutdown path uses:
  * the message object holds only a safe label and the second argument only the error bag the host sink
- * describes (the exemption `isLoggerErrorBagProperty` and `scripts/check-log-safety.mjs` already grant). */
+ * describes (the exemption `isLoggerErrorBagProperty` and `scripts/check-log-safety.mjs` already grant).
+ * A message built from other values (a peer-chosen name) is safe once it passed a shared redactor. */
 function isLoggerRecordArg(arg: ts.Expression, index: number, file: ts.SourceFile): boolean {
   if (!ts.isObjectLiteralExpression(arg)) return false;
   if (index === 1) return arg.properties.every(isLoggerErrorBagProperty);
   return index === 0 && arg.properties.every(property =>
-    ts.isPropertyAssignment(property) && property.name.getText(file) === 'message' && isSafeLabel(property.initializer, file));
+    ts.isPropertyAssignment(property) && property.name.getText(file) === 'message'
+    && (isSafeLabel(property.initializer, file) || isSafeDiagnostic(property.initializer)));
 }
 
 function rawErrorLogs(source: string): string[] {
@@ -139,6 +141,13 @@ describe('HTTP exception logging class guard', () => {
   it("accepts the core Logger's labelled message with the error in its bag", () => {
     expect(rawErrorLogs('logger.error({ message: `[shutdown] closing ${label} failed` }, { error })')).toEqual([]);
     expect(rawErrorLogs('logger.error({ message: `[shutdown] did not settle within ${timeoutMs} ms` })')).toEqual([]);
+  });
+
+  it('accepts a logger message built from other values only when the shared redactor wraps it', () => {
+    expect(rawErrorLogs('logger.warn({ message: redactSecrets({ input: `notice to ${message.sender} failed` }) })')).toEqual([]);
+    expect(rawErrorLogs('logger.warn({ message: `notice to ${message.sender} failed` })')).not.toEqual([]);
+    expect(rawErrorLogs('logger.warn({ message: redactPeer(`notice to ${message.sender} failed`) })')).not.toEqual([]);
+    expect(rawErrorLogs('logger.warn({ message: redactSecrets({ input: name }), extra: name })')).not.toEqual([]);
   });
 
   it('requires the shared redactor at every exception log in HTTP packages', () => {
