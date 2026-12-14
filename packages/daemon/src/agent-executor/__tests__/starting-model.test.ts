@@ -138,9 +138,24 @@ it('checks an explicit effort before a trusted parity launch sends a prompt', as
   const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: (() => { spawned = true; throw new Error('Must not spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
   const { run } = await lifecycle.start({ contextRef: 'parity-effort' });
   await expect(executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' },
-    { cliParity: true, nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', model: 'cli-pinned', reasoning: 'minimal' }))
-    .rejects.toMatchObject({ code: 'AGENT_MODEL_UNRESOLVED', message: "AgentExecutor: Unknown effort 'minimal' for 'fixture'. Available effort levels: high (empty means Default)." });
+    { cliParity: true, nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', model: 'cli-pinned', reasoning: 'turbo' }))
+    .rejects.toMatchObject({ code: 'AGENT_MODEL_UNRESOLVED', message: "AgentExecutor: Unknown effort 'turbo' for 'fixture'. Available effort levels: high." });
   expect(spawned).toBe(false);
+});
+
+// A saved "Default" or "Max" from before those options left the picker launches at the model's
+// own default level, and the CLI is told that level explicitly.
+it.each([undefined, 'default', 'max'])('hands buildArgs the model default level for the saved effort %j', async reasoning => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const agent = def(); const efforts: unknown[] = [];
+  agent.discoverModels = async ({ context }) => ({ ...(await fixtureModelDiscovery.discoverModels({ context })),
+    models: [{ id: 'cli-pinned', label: 'Pinned', identityKind: 'concrete', reasoning: [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }], defaultReasoning: 'high' }] });
+  agent.buildArgs = (_input, { options = {} } = {}) => { efforts.push(options.reasoning); return ['--model', options.model!]; };
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: (() => { throw new Error('Fixture stops before a real process'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+  const { run } = await lifecycle.start({ contextRef: `legacy-effort-${String(reasoning)}` });
+  await expect(executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' }, { model: 'cli-pinned', ...(reasoning === undefined ? {} : { reasoning }) }))
+    .rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+  expect(efforts).toEqual(['high']);
 });
 
 it.each([false, true])('W5 forwards launch-scoped discovery context and declared env (parity %s)', async cliParity => {
