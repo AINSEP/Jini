@@ -48,7 +48,9 @@ async function stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnE
   return runtimeTemps;
 }
 
-/** Only an explicit local-full request requires positive evidence of protection.
+/** Apply supported confinement without removing providers; unknown versions keep the settings.
+ * Only an explicit local-full request requires positive evidence of protection: there an unsupported
+ * or unknown version, or a runtime with no filesystem slot, refuses the launch instead.
  * An ordinary folder-limited run keeps the existing unsupported and unknown provider behavior.
  * Runtime and git config reads are explicit infrastructure exceptions; network is unchanged.
  * O(1) metadata/staging I/O plus the cached, bounded version probe.
