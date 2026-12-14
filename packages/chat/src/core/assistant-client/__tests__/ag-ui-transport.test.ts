@@ -129,9 +129,13 @@ describe("createAgUiRunClient", () => {
 
   it("rejects the start when the stream errors before any event, wrapping a non-Error", async () => {
     const { reporter, reports } = recording();
+    const record = vi.spyOn(reporter, "record");
     const { client, agents, handlers } = setup({ reporter });
     const started = client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers });
     agents[0]!.observer!.error("401 unauthorized");
+    agents[0]!.observer!.error(new Error("late reset"));
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(reports[0]?.context.incidentId).toBe("ERR-1111-1111-1111-0001");
     await expect(started).rejects.toEqual(new Error(STOPPED));
     expect(reports).toHaveLength(1);
     expect(handlers.onDone).not.toHaveBeenCalled();
@@ -153,6 +157,7 @@ describe("createAgUiRunClient", () => {
 
   it("reports a mid-stream failure and still hands the collected events to onDone", async () => {
     const { reporter, reports } = recording();
+    const record = vi.spyOn(reporter, "record");
     const { client, agents, handlers } = setup({ reporter });
     void client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers });
     agents[0]!.observer!.next({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m", delta: "partial" });
@@ -163,8 +168,12 @@ describe("createAgUiRunClient", () => {
     expect(handlers.onError).toHaveBeenCalledWith(new Error(STOPPED));
     expect(handlers.onError).toHaveBeenCalledTimes(1);
     // The shown reference is the first recorded incident. The repeated error after the run settled
-    // currently records a second, unshown incident (`failed` records before `finish` checks
-    // `turn.settled`); that is a known product defect, deliberately not pinned here.
+    // previously recorded a second, unshown incident (`failed` records before `finish` checks
+    // `turn.settled`). That is a known product defect, deliberately not pinned here as expected
+    // behavior until `failed` learned to return once the turn settled; a single attempt is pinned now.
+    // Count attempts even if the reporter deduplicates the failure.
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(reports).toHaveLength(1);
     expect(reports[0]?.context.incidentId).toBe("ERR-1111-1111-1111-0001");
     expect(handlers.onDone).toHaveBeenCalledTimes(1);
     expect(handlers.onError.mock.calls[0]![0]).not.toHaveProperty("cause");
@@ -172,7 +181,9 @@ describe("createAgUiRunClient", () => {
   });
 
   it("stops through the host signal or stopAgUiRun, finishing cleanly when the fetch then rejects", async () => {
-    const { client, agents, handlers } = setup();
+    const { reporter, reports } = recording();
+    const record = vi.spyOn(reporter, "record");
+    const { client, agents, handlers } = setup({ reporter });
     const signal = new AbortController();
     void client.startAgUiRun({ input: { history, signal: signal.signal }, handlers });
     agents[0]!.observer!.next({ type: EventType.TEXT_MESSAGE_START, messageId: "m", role: "assistant" });
@@ -182,10 +193,14 @@ describe("createAgUiRunClient", () => {
     expect(handlers.onError).not.toHaveBeenCalled();
     expect(handlers.onDone).toHaveBeenCalledWith([{ kind: 'status', code: 'step_start', label: '', data: { messageId: 'm' } }]);
 
-    void client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers });
+    const stopped = client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers });
     await client.stopAgUiRun({ runId: "agui-id3" });
     expect(agents[1]!.abortRun).toHaveBeenCalledTimes(1);
+    agents[1]!.observer!.error(new DOMException("aborted", "AbortError"));
+    await expect(stopped).rejects.toHaveProperty("name", "AbortError");
     await client.stopAgUiRun({ runId: "agui-unknown" });
+    expect(record).not.toHaveBeenCalled();
+    expect(reports).toHaveLength(0);
   });
 
   it("answers reattach and status honestly: there is no server-side run to resume", async () => {
