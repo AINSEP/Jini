@@ -1,3 +1,7 @@
+## 0.7.18
+
+- Includes Calendar and the updated SQLite trace provider digests.
+
 ## 0.7.17
 
 - Pins the provider-plugins 0.7.17 digests.

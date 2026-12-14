@@ -1,3 +1,7 @@
+## 0.7.18
+
+- Aligns the protocol peer version with the provider distribution. No wire changes.
+
 ## 0.7.17
 
 - Version aligned with core for the provider-plugins bundle; no API change.
