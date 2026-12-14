@@ -83,7 +83,9 @@ describe('readLoginShellEnvironment default reader', () => {
     const ports: LoginShellPorts = { platform: 'win32', userShell: () => null,
       runCommand: async (request) => { calls.push(request); return { stdout: JSON.stringify({
         // Uppercase PATH on purpose: a registry `Path` beside the baseline `PATH` is the case-collision
-        // covered separately below. This case checks the PowerShell bootstrap and exclusions.
+        // question a separate correction still holds, so this test does not pin either answer.
+
+        // That original hold is now resolved by the separate mixed-case regression below.
         USERPROFILE: 'C:\\Registry\\op', PATH: 'C:\\Tools', HOST_INTEGRATIONS_ROOT_KEY: 'root-secret', JINI_DAEMON_TOKEN: 'token', ComSpec: 'registry-cmd', Comspec: 'registry-variant',
       }) }; } };
     const result = await readLoginShellEnvironment({
