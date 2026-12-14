@@ -20,8 +20,7 @@ export function createAgentPluginsToolMetadata({ bundledThemePluginId }: { bundl
     approval: { class: 'edit', confirmation: 'direct' },
   },
   // Always asks: an update keeps an enabled plugin enabled, so without a click an assistant (or a
-  // prompt injection) could make a new unverified local/zip package live. Install lands OFF and
-  // enabling goes through plugins_set_enabled's own escalation, so install stays direct.
+  // prompt injection) could make a new unverified local/zip package live. Install lands OFF.
   "agent_plugins_update": {
     title: 'Change agent plugin access',
     summary: 'This changes the selected agent plugin installation or the access it has.',

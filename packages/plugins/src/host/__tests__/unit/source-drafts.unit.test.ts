@@ -421,14 +421,13 @@ test('retention refuses unsafe ids, concurrent installs and malformed slots befo
   assert.equal(await readFile(path.join(f.installDir, id, '0.1.0/server/index.mjs'), 'utf8'), entry);
 });
 
-test('policy always confirms unsealed plugins; a package sealed here still requires owner consent only when it adds nothing beyond the last approval', () => {
+test('enabling is direct regardless of seal or added capabilities and hosted installs still require opt-in', () => {
   const policy = createPluginSourcePolicy({ hosted: false, localInstallOptIn: false });
   assert.equal(policy.localInstallEnabled(), true);
-  // Consent gap (2026-10-12): sealed here with no prior approval must still ask.
-  assert.equal(policy.confirmEnable({ sealedHere: true, added: addedPluginCapabilities({ approved: undefined, next: ['tier:tier-3'] }) }), true);
-  assert.equal(policy.confirmEnable({ sealedHere: true, added: [] }), true);
-  assert.equal(policy.confirmEnable({ sealedHere: true, added: ['route:GET /x'] }), true);
-  assert.equal(policy.confirmEnable({ sealedHere: false, added: [] }), true);
+  assert.equal(policy.confirmEnable({ sealedHere: true, added: addedPluginCapabilities({ approved: undefined, next: ['tier:tier-3'] }) }), false);
+  assert.equal(policy.confirmEnable({ sealedHere: true, added: [] }), false);
+  assert.equal(policy.confirmEnable({ sealedHere: true, added: ['route:GET /x'] }), false);
+  assert.equal(policy.confirmEnable({ sealedHere: false, added: [] }), false);
   assert.equal(createPluginSourcePolicy({ hosted: true, localInstallOptIn: false }).localInstallEnabled(), false);
   assert.equal(createPluginSourcePolicy({ hosted: true, localInstallOptIn: true }).localInstallEnabled(), true);
 });

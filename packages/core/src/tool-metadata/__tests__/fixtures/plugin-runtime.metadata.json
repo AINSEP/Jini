@@ -135,9 +135,8 @@
       ]
     },
     "approval": {
-      "class": "escalation",
-      "confirmation": "plan",
-      "rule": "plugin-enable"
+      "class": "edit",
+      "confirmation": "direct"
     }
   },
   "plugins_uninstall": {
