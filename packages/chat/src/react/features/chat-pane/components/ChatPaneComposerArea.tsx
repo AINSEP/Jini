@@ -118,7 +118,7 @@ export function ChatPaneComposerArea({
       ) : null}
       <ChatPaneComposerBlocker uploadsPending={pane.sendBlocker === 'uploads-pending'} sendDisabledReasonId={sendDisabledReasonId}
         sendDisabledReason={sendDisabledReason} showsNotice={showsNotice}
-        {...(showsRetry && onRetryCatalog ? { onRetry: onRetryCatalog, retryLabel: t('Retry') } : {})} />
+        showsRetry={showsRetry} onRetry={onRetryCatalog} retryLabel={t('Retry')} />
       <Composer
         report={report}
         agentHandle={agentHandle}
@@ -145,16 +145,17 @@ export function ChatPaneComposerArea({
   );
 }
 
-function ChatPaneComposerBlocker({ uploadsPending, sendDisabledReasonId, sendDisabledReason, showsNotice, onRetry, retryLabel }: {
+function ChatPaneComposerBlocker({ uploadsPending, sendDisabledReasonId, sendDisabledReason, showsNotice, showsRetry, onRetry, retryLabel }: {
   uploadsPending: boolean; sendDisabledReasonId: string;
   sendDisabledReason: string | undefined; showsNotice: boolean;
-  onRetry?: () => void; retryLabel?: string;
+  /** The Retry button renders only when the stalled-catalog notice is showing AND the host wired a retry. */
+  showsRetry: boolean; onRetry: (() => void) | undefined; retryLabel: string;
 }): ReactNode {
   return showsNotice ? (
         <div id={sendDisabledReasonId} className="jini-chat-pane__status jini-chat-pane__blocker" role="status">
           {uploadsPending ? <Icon name="spinner" size={13} /> : null}
           <span>{sendDisabledReason}</span>
-          {onRetry ? <button type="button" className="jini-chat-pane__error-action" onClick={onRetry}>{retryLabel}</button> : null}
+          {showsRetry && onRetry ? <button type="button" className="jini-chat-pane__error-action" onClick={onRetry}>{retryLabel}</button> : null}
         </div>
   ) : null;
 }
