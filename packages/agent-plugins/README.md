@@ -123,9 +123,56 @@ Catalog format) that this package does not implement.
 | `./admin-surfaces` | universal | Plugin-owned admin surfaces: the contribution definition (host-named file), sandboxed-iframe/CSP/bootstrap helpers, the host-page message gate and the server-side action dispatcher. See "Admin surfaces" below. |
 | `./admin-surfaces/client` | universal | `createAdminSurfaceClient(...)`: the self-contained surface-side protocol client a plugin's UI imports or copies. |
 | `./admin-surfaces/node` | node | `createIssuedSignInCollector({ admitHttp })`: per-request (AsyncLocalStorage) registry of the sign-in links the connections port issued during one action, for the host page to open. |
+| `./plugin-ui` | universal | Styling contract for plugin UI mounted in the host page: `scopePluginCss`, `scopePluginLookCss`, `createPluginUiLookController`, the layer order and the `data-jini-plugin` / `data-jini-look` attribute names. See "Plugin UI styling" below. |
 
 The universal root handles structural validation. The separate Node lifecycle entry implements
 local archive installation and host-owned activation policy; it does not implement remote catalog discovery.
+
+## Plugin UI styling
+
+Plugin pages read with `readAgentPluginHtmlFragment` mount in the host page's light DOM, inside a
+`<div data-jini-plugin="<pluginId>">` root the reader adds. `readAgentPluginAsset` serves each
+declared stylesheet wrapped as
+
+```css
+@layer host-base, jini-plugin, host-match, overrides, custom;
+@layer jini-plugin {
+  /* @font-face, @keyframes, @property … hoisted here */
+  @scope ([data-jini-plugin="<id>"]:not([data-jini-look="custom"])) to ([data-jini-plugin]) { … }
+}
+```
+
+so plugin rules beat host element rules in `@layer host-base` whatever their specificity, never
+leak out of the root, and stay out of another plugin nested inside it. `:root` becomes `:scope`;
+`@charset` is dropped; `@import`, `@namespace`, `@page` and unknown at-rules are refused with an
+error naming the stylesheet. Keyframe, font-family and custom-property names declared by hoisted
+rules stay document-wide, so prefix them per plugin. Unlayered host CSS beats every layer.
+
+Each root shows one look, kept in `data-jini-look` (missing means `own`):
+
+| look | layers in play |
+|---|---|
+| `own` | the plugin's stylesheet |
+| `match-host` | plus host sheets in `host-match` (host colours, fonts, button and input shapes) |
+| `own+overrides` | plus host sheets in `overrides` |
+| `custom` | host sheets in `custom`; the plugin's stylesheet is switched off |
+
+```ts
+import '@jini-ai/ui/styles/plugin-layers.css'; // first, so the layer order is fixed
+import { createPluginUiLookController } from '@jini-ai/agent-plugins/plugin-ui';
+
+const looks = createPluginUiLookController({ document }, { looks: savedLooks });
+looks.addSheet({ look: 'match-host', css: hostMatchCss });         // every plugin
+looks.addSheet({ look: 'custom', css: myCalendarCss }, { pluginId: 'calendar' });
+container.innerHTML = fragment.html;                                // from readAgentPluginHtmlFragment
+looks.applyTo(container.firstElementChild!);                        // stamps the saved look
+looks.setLook({ pluginId: 'calendar', look: 'match-host' });       // live, no reload
+```
+
+`plugin_ui_set_look` in `./lifecycle/host-tools` gives the agent the same switch through the
+normal tool gate; its handler calls the host's `setLook`, which should save the choice and forward
+it to open pages. Light DOM is the default mount. A host that needs a hard style boundary may opt
+into an iframe of its own; Shadow DOM is not used.
 
 ## Admin surfaces
 
