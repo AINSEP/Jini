@@ -169,6 +169,7 @@ export const BN: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "এই চ্যাটে পরবর্তী ব্যবহার বন্ধ করে। ইতিমধ্যে লোড করা নির্দেশনা বর্তমান প্রসঙ্গে থেকে যায়।",
   "Submit your answers": "উত্তর জমা দিন",
   "Switch to BYOK": "BYOK-তে যান",
+  "The model catalog didn't load.": "মডেল ক্যাটালগ লোড হয়নি।",
   "The quick brown fox": "দ্রুত বাদামি শিয়াল",
   "The run ended before this call returned a result.": "এই কলের ফল ফেরার আগেই রান শেষ হয়েছে।",
   "The selected agent isn't available.": "বেছে নেওয়া এজেন্ট উপলভ্য নয়।",

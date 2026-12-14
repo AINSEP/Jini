@@ -169,6 +169,7 @@ export const FA: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "استفاده در ادامهٔ این گفتگو را متوقف می‌کند. راهنمایی‌های بارگذاری‌شده در زمینهٔ فعلی باقی می‌مانند.",
   "Submit your answers": "ارسال پاسخ‌ها",
   "Switch to BYOK": "تغییر به BYOK",
+  "The model catalog didn't load.": "فهرست مدل‌ها بارگذاری نشد.",
   "The quick brown fox": "روباه قهوه‌ای چابک",
   "The run ended before this call returned a result.": "اجرا پیش از بازگشت نتیجهٔ این فراخوانی پایان یافت.",
   "The selected agent isn't available.": "عامل انتخاب‌شده در دسترس نیست.",

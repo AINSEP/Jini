@@ -169,6 +169,7 @@ export const ID: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "Menghentikan penggunaan berikutnya dalam obrolan ini. Panduan yang sudah dimuat tetap berada dalam konteks saat ini.",
   "Submit your answers": "Kirim jawaban",
   "Switch to BYOK": "Beralih ke BYOK",
+  "The model catalog didn't load.": "Katalog model tidak dimuat.",
   "The quick brown fox": "Rubah cokelat yang lincah",
   "The run ended before this call returned a result.": "Eksekusi berakhir sebelum panggilan ini mengembalikan hasil.",
   "The selected agent isn't available.": "Agen yang dipilih tidak tersedia.",

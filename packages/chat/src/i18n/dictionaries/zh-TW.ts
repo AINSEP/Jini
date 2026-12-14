@@ -169,6 +169,7 @@ export const ZH_TW: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "停止在此聊天中繼續使用。已載入的指引仍保留在目前的上下文中。",
   "Submit your answers": "提交回答",
   "Switch to BYOK": "切換至 BYOK",
+  "The model catalog didn't load.": "模型目錄未能載入。",
   "The quick brown fox": "敏捷的棕色狐狸",
   "The run ended before this call returned a result.": "這次呼叫傳回結果前，執行已結束。",
   "The selected agent isn't available.": "所選代理程式無法使用。",

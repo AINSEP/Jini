@@ -1,0 +1,97 @@
+export interface SqliteCalendarStoreOptions {
+  db: Pick<import('node:sqlite').DatabaseSync, 'exec' | 'prepare'>;
+  workspaceId: string;
+  nowMs?: () => number;
+  newId?: () => string;
+}
+
+export interface CalendarStore {
+  listByRange(input: {
+    start: string;
+    end: string;
+    timeZone?: string;
+    signal?: AbortSignal;
+  }): Promise<readonly CalendarEvent[]>;
+  get(input: { id: string; signal?: AbortSignal }): Promise<CalendarEvent | undefined>;
+  create(input: { event: CalendarEventInput; signal?: AbortSignal }): Promise<CalendarEvent>;
+  update(input: {
+    id: string;
+    etag: string;
+    event: CalendarEventPatch;
+    signal?: AbortSignal;
+  }): Promise<CalendarEvent>;
+  addException(input: { id: string; etag: string; exception: CalendarException; signal?: AbortSignal }): Promise<CalendarEvent>;
+  removeException(input: { id: string; etag: string; originalStart: string; signal?: AbortSignal }): Promise<CalendarEvent>;
+  delete(input: { id: string; etag: string; signal?: AbortSignal }): Promise<void>;
+}
+
+export type CalendarEvent = CalendarEventFields & {
+  id: string;
+  etag: string;
+  createdAt: string;
+  updatedAt: string;
+  recurrence?: CalendarRecurrence;
+  exceptions?: readonly CalendarException[];
+};
+
+export type CalendarEventFields = {
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  timeZone?: string;
+  location?: string;
+  notes?: string;
+};
+
+export type CalendarRecurrence = {
+  timing: CalendarTiming;
+  timeZone: string;
+};
+
+export type CalendarTiming =
+  | { kind: 'once'; at: string }
+  | { kind: 'cron'; expression: string }
+  | { kind: 'hourly'; minute: number }
+  | { kind: 'daily' | 'weekdays'; time: string }
+  | { kind: 'weekly'; time: string; weekday: number };
+
+export type CalendarException =
+  | { kind: 'cancelled'; originalStart: string }
+  | ({ kind: 'moved'; originalStart: string; start: string; end: string } & Partial<CalendarEventFields>);
+
+export interface CalendarEventSourceV1 {
+  readonly id: string;
+  list(input: {
+    start: string;
+    end: string;
+    timeZone?: string;
+    signal: AbortSignal;
+  }): Promise<readonly CalendarSourceEvent[]>;
+}
+
+export type CalendarSourceEvent = {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  timeZone?: string;
+  location?: string;
+  notes?: string;
+};
+
+export type CalendarEventInput = Pick<CalendarEventFields, 'title' | 'start'> &
+  Partial<Omit<CalendarEventFields, 'title' | 'start'>> &
+  Pick<CalendarEvent, 'recurrence' | 'exceptions'>;
+export type CalendarEventPatch = Partial<Omit<CalendarEventInput, 'recurrence'>> & {
+  recurrence?: CalendarRecurrence | null;
+};
+export type CalendarSpan = Pick<CalendarEventFields, 'start' | 'end'>;
+export type CalendarBounds = CalendarSpan & { timeZone?: string };
+export type CalendarView = 'day' | 'week' | 'month' | 'list';
+export type CalendarVisibleRange = CalendarBounds & { view: CalendarView };
+export type CalendarPanelTab = 'details' | 'sources';
+export type CalendarRead = Pick<CalendarStore, 'get' | 'listByRange'>;
+export type CalendarRefusal = Error & { readonly code: string };
+export type CalendarOccurrence = CalendarEvent & { originalStart?: string };

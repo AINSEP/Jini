@@ -169,6 +169,7 @@ export const HU: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "Leállítja a további használatot ebben a csevegésben. A már betöltött útmutatás megmarad az aktuális kontextusban.",
   "Submit your answers": "Válaszok elküldése",
   "Switch to BYOK": "Váltás BYOK-ra",
+  "The model catalog didn't load.": "A modellkatalógus nem töltődött be.",
   "The quick brown fox": "Árvíztűrő tükörfúrógép",
   "The run ended before this call returned a result.": "A futtatás véget ért, mielőtt a hívás eredményt adott volna.",
   "The selected agent isn't available.": "A kiválasztott ügynök nem érhető el.",
