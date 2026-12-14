@@ -52,14 +52,18 @@ import {
 const secret = createLocalAccessSecretStore();
 const modes = createLocalAccessModeStore({ checkpoint, confirmUnlock });
 const access = { origin: listenerOrigin, modes, secret };
+// Register public handlers first. All remaining routes require local access.
 app.use(createLocalAccessMiddleware({ ...access, isUpload }));
 server.on('upgrade', createLocalAccessUpgradeGuard({ ...access, accept }));
 const pack = createLocalAccessPack({ ...access, policy, tokenLocation, deliverToShell });
 ```
 
 - Use the listener's canonical HTTP(S) origin including any nondefault port.
-  Mount before parsers and CORS, including on MCP. In Node pass the same middleware
-  a request, response and continuation. Make the upgrade guard the **only**
+  Register explicit public routes first. Mount the middleware on protected APIs
+  (including MCP) before parsers and CORS. A same-origin plain-text beacon on a JSON route
+  gets HTTP 415 (`JSON_REQUIRED`). Keep user authentication and authorization
+  on protected routes, including GETs, even when local access is locked.
+  In Node pass the same middleware a request, response and continuation. Make the upgrade guard the **only**
   upgrade listener and pass the WebSocket handler as `accept`. Classify uploads
   from trusted route definitions. Other writes default to JSON.
 - `decideLocalAccess(request, policy)` accepts `LocalAccessRequest` (method, rawHeaders,
