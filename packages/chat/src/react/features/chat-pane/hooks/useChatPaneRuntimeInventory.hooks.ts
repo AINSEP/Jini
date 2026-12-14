@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useLatestOperation } from '../../../hooks/useLatestOperation.js';
+import { useLatestOperation, type LatestOperation } from '../../../hooks/useLatestOperation.js';
 import { agentAwaitsCatalog } from '../readiness.js';
 import type { ChatPaneAgent, ChatPaneRuntimeAccess } from '../types.js';
 
@@ -185,6 +185,36 @@ export function useChatPaneRuntimeInventory({
     } });
   }, [access, health, reloadOnReconnect, retry]);
 
+  useInventoryLifecycle({ access, pollIntervalMs, retry, inventory, health, loadAgents, refreshStatus });
+
+  useReloadOnFocus({ access, refreshStatus, reload: reloadIfUnansweredOrStalled });
+
+  const rescanAgents = useCallback(() => loadAgents(true), [loadAgents]);
+
+  return {
+    agents,
+    scanningAgents,
+    connectingAgents,
+    daemonOnline,
+    catalogStalled,
+    runtimeInventoryError,
+    rescanAgents,
+  };
+}
+
+/**
+ * Why it exists: keeps the mount/unmount lifecycle (first load, visible-only health polling, cleanup)
+ * out of `useChatPaneRuntimeInventory` so that hook stays under the function-size ratchet.
+ */
+function useInventoryLifecycle({ access, pollIntervalMs, retry, inventory, health, loadAgents, refreshStatus }: {
+  access: ChatPaneRuntimeAccess | undefined;
+  pollIntervalMs: number;
+  retry: InventoryRetry;
+  inventory: LatestOperation;
+  health: LatestOperation;
+  loadAgents: (rescan: boolean, fresh?: boolean) => Promise<void>;
+  refreshStatus: () => Promise<void>;
+}): void {
   useEffect(() => {
     if (!access) return undefined;
     retry.reset();
@@ -227,7 +257,17 @@ export function useChatPaneRuntimeInventory({
       health.supersede();
     };
   }, [access, health, inventory, loadAgents, pollIntervalMs, refreshStatus, retry]);
+}
 
+/**
+ * Why it exists: the focus/visibility reload listeners are their own concern, split out of
+ * `useChatPaneRuntimeInventory` to keep that hook under the function-size ratchet.
+ */
+function useReloadOnFocus({ access, refreshStatus, reload }: {
+  access: ChatPaneRuntimeAccess | undefined;
+  refreshStatus: () => Promise<void>;
+  reload: () => void;
+}): void {
   useEffect(() => {
     if (!access) return undefined;
     // The status check on becoming visible belongs to the polling effect above; this one only
@@ -235,11 +275,11 @@ export function useChatPaneRuntimeInventory({
     const onFocus = (): void => {
       if (document.visibilityState === 'hidden') return;
       void refreshStatus();
-      reloadIfUnansweredOrStalled();
+      reload();
     };
     const onVisible = (): void => {
       if (document.visibilityState === 'hidden') return;
-      reloadIfUnansweredOrStalled();
+      reload();
     };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
@@ -247,19 +287,7 @@ export function useChatPaneRuntimeInventory({
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [access, refreshStatus, reloadIfUnansweredOrStalled]);
-
-  const rescanAgents = useCallback(() => loadAgents(true), [loadAgents]);
-
-  return {
-    agents,
-    scanningAgents,
-    connectingAgents,
-    daemonOnline,
-    catalogStalled,
-    runtimeInventoryError,
-    rescanAgents,
-  };
+  }, [access, refreshStatus, reload]);
 }
 
 interface InventoryRetry {
