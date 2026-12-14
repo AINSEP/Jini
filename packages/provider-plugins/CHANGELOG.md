@@ -1,3 +1,7 @@
+## 0.7.18
+
+- Ships the SQLite trace provider documentation in the sealed distribution alongside the matching core and protocol peers.
+
 ## 0.7.17
 
 - Re-bundles core 0.7.17 into the observability-opentelemetry, observability-sentry, observability-sqlite-trace and xai plugins. No API change; peers stay `^0.7.16`.
