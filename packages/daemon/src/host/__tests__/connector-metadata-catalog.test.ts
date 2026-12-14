@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { createRunToolCatalog } from '../run-tool-catalog.js';
 
-it('does not expose host-only tools through ranked hits, capture fallback or guidance', () => {
+it.each(['host-only', 'authenticated-frontend'] as const)('does not expose %s tools through ranked hits, capture fallback or guidance', callerScope => {
   const visible = { id: 'operation.visible', description: 'Run an operation', source: 'host', score: 1 };
   const privateHit = { ...visible, id: 'operation.private' };
-  const privateTool = { ...privateHit, metadata: { callerScope: 'host-only' as const } };
+  const privateTool = { ...privateHit, metadata: { callerScope } };
   const catalog = createRunToolCatalog({ registry: { list: () => [visible, privateTool] }, catalog: {
     describe: ({ id }) => id === privateHit.id ? privateHit : null,
     search: () => [privateHit],

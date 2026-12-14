@@ -1,3 +1,4 @@
+import { canExposeRunTool } from '../core/tool-target.js';
 import { randomUUID } from 'node:crypto';
 import { ToolInputError, isReadOnlyTool, normalizeToolInput, type Principal, type ToolDescriptor, type ToolRegistry } from '@jini-ai/core';
 import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
@@ -58,7 +59,8 @@ async function executeScoped({ args, options, routed, localIds, catalog, entry }
   args: Parameters<ToolExecutor['execute']>[0]; options: NonNullable<Parameters<ToolExecutor['execute']>[1]>;
   routed: ToolExecutor; localIds: ReadonlySet<string>; catalog: RunToolCatalog | undefined; entry: Entry;
 }) {
-  const commandContract = options.validateCommandInput ? catalog?.commandFor({ id: args.toolId }) : undefined;
+  // A narrower run contract is a scope restriction, including for direct host callers.
+  const commandContract = catalog?.commandFor({ id: args.toolId });
   const local = localIds.has(args.toolId);
   if (commandContract && !local) {
     // A remote executor owns its own wire contract and cannot receive a local validator closure.
@@ -69,11 +71,11 @@ async function executeScoped({ args, options, routed, localIds, catalog, entry }
     if (blocked) return blocked;
   }
   const signals = [entry.controller.signal, ...(options.signal ? [options.signal] : [])];
-  return routed.execute(args, { ...options, ...(local && commandContract ? { commandContract } : {}), signal: AbortSignal.any(signals) });
+  return routed.execute(args, { ...options, ...(local && commandContract ? { commandContract, validateCommandInput: true } : {}), signal: AbortSignal.any(signals) });
 }
 
-function matchesRun({ entry, args, registry }: { entry: Entry; args: Parameters<ToolExecutor['execute']>[0]; registry: RunToolView['registry'] }): boolean {
-  return !entry.controller.signal.aborted && args.run.id === entry.runId && args.principal.id === entry.principalId && registry.has({ toolId: args.toolId });
+function matchesRun({ entry, args }: { entry: Entry; args: Parameters<ToolExecutor['execute']>[0] }): boolean {
+  return !entry.controller.signal.aborted && args.run.id === entry.runId && args.principal.id === entry.principalId;
 }
 
 function scopedExecutor(
@@ -84,10 +86,11 @@ function scopedExecutor(
     cancel: args => routed.cancel(args),
     getAuditRecord: args => routed.getAuditRecord(args),
     execute: async (args, options = {}) => {
-      if (!matchesRun({ entry, args, registry })) {
+      if (!matchesRun({ entry, args })) {
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available for this run` });
       }
       const descriptor = registry.list({}).find(tool => tool.id === args.toolId);
+      if (!descriptor) throw new ToolInputError({ message: 'This tool is not available for this run.' });
       if (principalIsReadOnlyConstrained({ principal: args.principal }) && !isReadOnlyTool({ descriptor })) {
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
       }
@@ -107,7 +110,7 @@ function modelRunRegistry({ descriptors, authoritativeCatalog }: {
   descriptors: ReturnType<typeof snapshotToolDescriptors>; authoritativeCatalog: RunToolCatalog | undefined;
 }): RunToolView['registry'] {
   return descriptorRegistry({ descriptors: Object.freeze(descriptors.filter(tool =>
-    tool.metadata?.callerScope !== 'host-only' && (!authoritativeCatalog || authoritativeCatalog.has({ id: tool.id })))) });
+    canExposeRunTool({ tool }) && (!authoritativeCatalog || authoritativeCatalog.has({ id: tool.id })))) });
 }
 
 async function prepareCatalog<Scope>(
@@ -129,7 +132,7 @@ async function makeView<Scope>(
   },
   _optional: Pad = {},
 ): Promise<RunToolView> {
-  const { localExecutor, catalogFor } = deps;
+  const { localExecutor } = deps;
   const { remote, unclassified } = await prepareFederatedApproval({
     descriptors: prepared?.descriptors ?? [], review: deps.reviewFederatedApproval, run: args,
   });
@@ -138,7 +141,7 @@ async function makeView<Scope>(
   const localIds = new Set(local.map(tool => tool.id));
   const fullRegistry = descriptorRegistry({ descriptors });
   const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
-  const registry = modelRunRegistry({ descriptors, authoritativeCatalog: catalogFor ? runCatalog : undefined });
+  const registry = modelRunRegistry({ descriptors, authoritativeCatalog: runCatalog });
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
   const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds }), audit: deps.attemptAudit });
   const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
