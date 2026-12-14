@@ -660,8 +660,8 @@ describe('LocalCliAgentCard — effort encoded in the model id', () => {
       agent: agent({ reasoningOptions: [{ id: 'default', label: 'Default' }, { id: 'high', label: 'High' }] }),
     });
     const select = screen.getByTestId('jini-agent-reasoning-claude');
+    // An older host's "Default" entry is not a picker level, so only the real level is offered.
     expect(within(select).getAllByRole('option').map((option) => (option as HTMLOptionElement).value)).toEqual([
-      'default',
       'high',
     ]);
   });

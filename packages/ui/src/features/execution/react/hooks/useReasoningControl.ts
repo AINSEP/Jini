@@ -1,8 +1,10 @@
 import { useCallback, useEffect } from 'react';
 import { CUSTOM_MODEL_SENTINEL } from '../../constants.js';
 import {
+  defaultReasoningLevel,
   modelIdForReasoningLevel,
   pickerModelOptions,
+  pickerReasoningOptions,
   reasoningModelGroupFor,
   reasoningModelGroups,
   selectedAgentModel,
@@ -94,10 +96,11 @@ export function useReasoningControl(
   const { modelGroups, activeGroup, activeLevel } =
     suffixReasoning({ agent, models, resolvedModel });
 
-  const flatReasoningOptions = agent.reasoningOptions ?? [];
+  // Low through xhigh only: an older host may still report a "Default" or "Max" entry.
+  const flatReasoningOptions = pickerReasoningOptions({ options: agent.reasoningOptions });
   const reasoningOptions = effortOptions({ flatReasoningOptions, activeGroup, models, resolvedModel });
   const hasReasoning = reasoningOptions.length > 0;
-  const reasoningValue = effortValue({ agent, config, flatReasoningOptions, activeLevel, reasoningOptions });
+  const reasoningValue = effortValue({ agent, config, flatReasoningOptions, activeLevel, reasoningOptions, models, resolvedModel });
   // A base model with exactly one variant has a real, fixed level worth showing — but nothing to
   // choose between, so the control is shown disabled rather than offering an illusion of choice.
   const reasoningDisabled = flatReasoningOptions.length === 0 && reasoningOptions.length < 2;
@@ -221,17 +224,19 @@ function effortOptions({ flatReasoningOptions, activeGroup, models, resolvedMode
   // with genuinely zero levels then hides the control: falling back to the union for `[]` too would
   // just move today's "every model sees every level" bug one layer down instead of fixing it.
   const selectedModelReasoning = models.find((model) => model.id === resolvedModel)?.reasoning;
-  return selectedModelReasoning === undefined ? flatReasoningOptions : selectedModelReasoning;
+  return selectedModelReasoning === undefined ? flatReasoningOptions : pickerReasoningOptions({ options: selectedModelReasoning });
 }
 
-/** The value the reasoning select renders: the persisted / derived pick, or the first offered level
- *  when that pick is not among the options. */
-function effortValue({ agent, config, flatReasoningOptions, activeLevel, reasoningOptions }: {
+/** The value the reasoning select renders: the persisted / derived pick, or the level the CLI runs
+ *  the model at with no effort named when that pick is not among the options. */
+function effortValue({ agent, config, flatReasoningOptions, activeLevel, reasoningOptions, models, resolvedModel }: {
   agent: ExecutionCardAgent;
   config: LocalCliConfig;
   flatReasoningOptions: readonly AgentModelOption[];
   activeLevel: string | null;
   reasoningOptions: readonly AgentModelOption[];
+  models: readonly AgentModelOption[];
+  resolvedModel: string;
 }): string {
   const rawReasoningValue =
     flatReasoningOptions.length > 0
@@ -243,8 +248,11 @@ function effortValue({ agent, config, flatReasoningOptions, activeLevel, reasoni
   // silently show whatever the browser highlights first while the underlying value stays wrong. This
   // guards what actually renders; the effect further down clears the persisted copy so every other
   // reader of `config.reasoningByAgentId` (not just this hook) sees the correction too.
+  // A saved legacy value (`default`, `max`) lands here too, and shows as the level the run gets.
   const reasoningSupported = reasoningOptions.some((option) => option.id === rawReasoningValue);
-  return reasoningSupported ? rawReasoningValue : (reasoningOptions[0]?.id ?? '');
+  if (reasoningSupported) return rawReasoningValue;
+  const model = models.find((row) => row.id === resolvedModel);
+  return defaultReasoningLevel({ agent, model, options: reasoningOptions });
 }
 
 /** Whether the agent's persisted flat-reasoning pick names a level the current options no longer
