@@ -102,4 +102,29 @@ describe('mutation id deduplication', () => {
     expect(snapshot.records).toHaveLength(1);
     expect(snapshot.records[0]).toMatchObject({ id: 'note-1', revision: 1, value: { title: 'stable' } });
   });
+
+  it('refuses a reused id whose value changed under the first fingerprint, keeping the original receipt', async () => {
+    const fixture = createSyntheticSyncFixture();
+    await fixture.signIn();
+    const grant = currentGrant(fixture);
+    const original = queuedMutation({
+      mutationId: 'm-1', scope: fixture.scope, grantEpoch: grant.epoch,
+      id: 'note-1', value: note({ title: 'first' }), baseRevision: 0,
+    });
+    // Same id, record and base, and the caller's stale fingerprint field, but a different value.
+    const forged = Object.freeze({ ...original, value: note({ title: 'different' }) });
+
+    const applied = await fixture.server.push({ grant, mutations: [original] });
+    await expect(fixture.server.push({ grant, mutations: [forged] })).rejects.toBeInstanceOf(SyncMutationConflictError);
+    const replay = await fixture.server.push({ grant, mutations: [original] });
+
+    expect(replay.results[0]).toMatchObject({
+      status: 'duplicate', change: { sequence: 1, revision: 1, value: { title: 'first' } }, record: { revision: 1 },
+    });
+    expect(replay.results[0]?.change).toEqual(applied.results[0]?.change);
+    const page = await fixture.server.pull({ grant, cursor: null });
+    expect(page.changes.map(change => change.sequence)).toEqual([1]);
+    const snapshot = await fixture.server.snapshot({ grant });
+    expect(snapshot.records).toEqual([expect.objectContaining({ id: 'note-1', revision: 1, value: { title: 'first', body: '' } })]);
+  });
 });

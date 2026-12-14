@@ -15,7 +15,7 @@ import type {
   SyncGrant, SyncRecord,
 } from '../core/contracts.js';
 import { SyncCursorError, SyncMutationConflictError, SyncScopeDeniedError } from '../core/errors.js';
-import { snapshotRecord, snapshotValue } from '../core/fingerprint.js';
+import { snapshotRecord, snapshotValue, syncMutationFingerprint } from '../core/fingerprint.js';
 import type { SyncGrantAuthorization, SyncServerHost } from '../core/ports.js';
 import { normalizeSyncScope, syncScopeKey } from '../core/scope.js';
 import type { FaultInjector } from './faults.js';
@@ -174,9 +174,13 @@ function applyMutation<T>(required: {
   faults: FaultInjector | undefined;
 }): PushMutationResult<T> {
   const { draft, mutation, faults } = required;
+  // The server derives the fingerprint from the payload it actually received. Trusting the
+  // caller's field would let a reused id carry a different value under the first fingerprint
+  // and be answered as an exact replay instead of a conflict.
+  const fingerprint = syncMutationFingerprint({ value: mutation.value });
   const prior = draft.receipts.get(mutation.mutationId);
   if (prior !== undefined) {
-    if (prior.fingerprint !== mutation.fingerprint
+    if (prior.fingerprint !== fingerprint
       || prior.id !== mutation.id
       || prior.baseRevision !== mutation.baseRevision) {
       throw new SyncMutationConflictError({ mutationId: mutation.mutationId });
@@ -209,7 +213,7 @@ function applyMutation<T>(required: {
     sequence, id: record.id, revision: record.revision, value: record.value, deleted: false,
   });
   draft.receipts.set(mutation.mutationId, Object.freeze({
-    fingerprint: mutation.fingerprint, id: mutation.id, baseRevision: mutation.baseRevision, record, change,
+    fingerprint, id: mutation.id, baseRevision: mutation.baseRevision, record, change,
   }));
   faults?.checkpoint('server.push.receipt');
   draft.changes.push(Object.freeze({ sequence, change }));

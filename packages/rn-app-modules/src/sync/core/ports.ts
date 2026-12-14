@@ -118,7 +118,9 @@ export interface SyncLocalHost<T> {
  * - authorize every mutation against the current grant epoch;
  * - commit an authorized mutation, its deduplication receipt and its ordered change together, or
  *   none of them;
- * - dedupe by mutation id, refusing a reused id with a different fingerprint;
+ * - dedupe by mutation id, refusing a reused id with a different fingerprint, record id or base
+ *   revision, with the fingerprint derived from the received payload rather than the caller's
+ *   field, and answer an exact replay with the originally accepted record and change;
  * - reject a mutation whose base revision is not the current revision, writing nothing for it;
  * - keep an ordered, resumable change feed per scope with tombstones and a bounded retention.
  */
