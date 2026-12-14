@@ -1,5 +1,6 @@
-## Unreleased
+## 0.7.12
 
+- **Migration for strict TypeScript hosts.** The catalog owns transactions. Pass a database with `exec` and `prepare` to `createSqliteCatalogStoreFactory`. Remove the extra `transaction` property from inline `ToolCatalogSqliteDb` adapters.
 - Find tools by declared capability names even when keyword enrichment is disabled. Partial name fragments do not count as name matches.
 - Run SQLite tool catalogs on either Node's built-in driver or better-sqlite3, reopen existing catalogs, and rank keywords, usage notes, and nearby terms without changing search previews.
 

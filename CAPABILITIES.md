@@ -2,6 +2,10 @@
 
 Checked 2026-10-07 against the working tree. Find the owning entry point here, then read its linked package docs and contracts before adding behavior. This is an index; [package metadata and runtime rules](packages/README.md) and package READMEs/source maps remain the detailed references.
 
+### Unreleased changes and host upgrades
+
+The index describes the checkout. A manifest version can already be on npm while the checkout contains later edits. Verify the export or declaration in the registry archive for the exact version a host pins. Before upgrading, check the package changelogs for migration notes and resolve the Jini dependency set together. In particular, an old MCP build can import a core export that a newer core has retired. Keep the tested versions together in the host lockfile.
+
 **Coverage:** 36 packages (35 top-level plus nested `packages/cms/forms`), 271 declared export entries; 120 entries have no direct production importer in the consumer scope below. Wildcard exports count as one declared entry.
 
 **Used by:** direct static/dynamic imports and re-exports found with `rg` in other Jini packages and `Tovu/apps`, including type-only contract users. Tests, fixtures, generated output, examples, scripts and same-package imports are excluded. `none yet` describes that entry point in this scope; its implementation may still be used internally or through a broader barrel. Commerce imports include retained, currently unmounted host adapters.
