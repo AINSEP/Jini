@@ -72,6 +72,8 @@ interface CategoryXAxisProps {
   readonly valueAxisWidth: number;
   /** Draw each label on one line and skip labels that would collide, instead of wrapping (line charts). */
   readonly singleLine?: boolean;
+  /** Injected so the width can be faked without a Recharts chart context; defaults to the real hook. */
+  readonly useChartWidthHook?: () => number | undefined;
 }
 
 /**
@@ -82,8 +84,8 @@ interface CategoryXAxisProps {
  * labels on top of each other (2026-10-12).
  * @complexity O(characters) per render for the plan; Recharts owns layout.
  */
-export function CategoryXAxis({ categoryKey, labels, title, valueAxisWidth, singleLine = false }: CategoryXAxisProps) {
-  const chartWidth = useChartWidth() ?? 0;
+export function CategoryXAxis({ categoryKey, labels, title, valueAxisWidth, singleLine = false, useChartWidthHook = useChartWidth }: CategoryXAxisProps) {
+  const chartWidth = useChartWidthHook() ?? 0;
   const band = Math.max(0, chartWidth - PLOT_MARGIN_X - valueAxisWidth) / Math.max(1, labels.length);
   const step = Math.max(1, Math.ceil(MIN_TICK_WIDTH / Math.max(1, band)));
   // One-line mode reserves the widest label (plus air) per drawn label; it never wraps or cuts one.
