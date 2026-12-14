@@ -168,6 +168,7 @@ export const EN = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "Stops future use in this chat. Guidance already loaded stays in the current context.",
   "Submit your answers": "Submit your answers",
   "Switch to BYOK": "Switch to BYOK",
+  "The model catalog didn't load.": "The model catalog didn't load.",
   "The quick brown fox": "The quick brown fox",
   "The run ended before this call returned a result.": "The run ended before this call returned a result.",
   "The selected agent isn't available.": "The selected agent isn't available.",

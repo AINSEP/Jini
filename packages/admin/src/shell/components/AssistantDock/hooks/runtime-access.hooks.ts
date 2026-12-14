@@ -44,7 +44,8 @@ export function useRuntimeAccess(
   }, [readDaemonOnline]);
   return useMemo(
     () => ({
-      listAgents: () => loader.load().then(agents => recordAgents({ agents })),
+      // `fresh` bypasses the loader's deadline so a stale pre-restart snapshot cannot be served again.
+      listAgents: (options) => (options?.fresh ? loader.load(undefined, { fresh: true }) : loader.load()).then(agents => recordAgents({ agents })),
       getAgentsRefreshAt: loader.refreshAt,
       rescanAgents: () => rescanAgentsInto({ loader }),
       // A health probe must reach loopback even when the browser reports no internet connection.
