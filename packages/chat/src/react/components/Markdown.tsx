@@ -33,6 +33,7 @@ import { closeLightboxDialog, openLightboxDialog } from './dialog-lifecycle.js';
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { CopyMessageButton } from './CopyMessageButton.js';
 import { renderInline } from './markdown-inline.js';
+import { numericTextColumns, tableCellTitle } from '@jini-ai/core/text';
 export { SAFE_LINK_HREF } from './markdown-inline.js';
 
 export interface MarkdownProps {
@@ -370,31 +371,58 @@ interface TableBlockProps {
   rows: string[][];
 }
 
+// A cell's visible text with inline markdown removed (`**bold**`, `` `code` ``, `[label](url)`), used
+// only to decide whether a column is numeric and to fill a truncated cell's `title`. The cell itself
+// still renders the author's markdown untouched.
+function plainCellText(cell: string): string {
+  return cell
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|__|\*|`/g, '')
+    .trim();
+}
+
 // Renders the `<table>` element itself — shared between the inline (possibly
 // scroll-clipped) copy and the pop-out modal's full-size copy, so the two
 // never drift. Each cell goes through the same `renderInline` pass every
 // other block uses, so `**bold**`/`` `code` ``/links inside a cell render as
-// markup rather than literal text.
+// markup rather than literal text. It uses the shared dashboard-table classes from
+// @jini-ai/ui (embedded in CHAT_PANE_STYLES): a column whose every non-empty body cell is a
+// written number is marked `data-numeric` (right-aligned tabular figures, the author's text kept
+// exactly); other body cells truncate inside a span and carry their full text as `title` when long.
+// An explicit GFM alignment still wins over the numeric default.
 function renderTableElement({ aligns, headers, rows }: TableBlockProps): ReactNode {
   const cellStyle = (idx: number): { textAlign: 'left' | 'right' | 'center' } | undefined => {
     const align = aligns[idx];
     return align ? { textAlign: align } : undefined;
   };
+  const numeric = numericTextColumns({
+    rows: rows.map((row) => headers.map((_, idx) => plainCellText(row[idx] ?? ''))),
+    columnCount: headers.length,
+  });
+  const numericAttr = (idx: number): 'true' | undefined => (numeric.has(idx) ? 'true' : undefined);
   return (
-    <table className="jini-md-table">
+    <table className="jini-md-table jini-ui-data-table">
       <thead>
         <tr>
           {headers.map((cell, idx) => (
-            <th key={idx} style={cellStyle(idx)}>{renderInline(cell)}</th>
+            <th key={idx} style={cellStyle(idx)} data-numeric={numericAttr(idx)}>{renderInline(cell)}</th>
           ))}
         </tr>
       </thead>
       <tbody>
         {rows.map((row, rowIndex) => (
           <tr key={rowIndex}>
-            {headers.map((_, cellIndex) => (
-              <td key={cellIndex} style={cellStyle(cellIndex)}>{renderInline(row[cellIndex] ?? '')}</td>
-            ))}
+            {headers.map((_, cellIndex) => {
+              const cell = row[cellIndex] ?? '';
+              if (numeric.has(cellIndex)) {
+                return <td key={cellIndex} style={cellStyle(cellIndex)} data-numeric="true">{renderInline(cell)}</td>;
+              }
+              return (
+                <td key={cellIndex} style={cellStyle(cellIndex)} title={tableCellTitle(plainCellText(cell))}>
+                  <span className="jini-ui-data-table-cell-text">{renderInline(cell)}</span>
+                </td>
+              );
+            })}
           </tr>
         ))}
       </tbody>
@@ -454,8 +482,10 @@ function TableBlock({ useTableOverflowHook = useTableOverflow, useTHook = useT, 
 
   return (
     <div className="jini-md-table-block">
-      <div className="jini-md-table-wrap" ref={wrapRef}>
-        {renderTableElement(props)}
+      <div className="jini-ui-data-table-frame">
+        <div className="jini-md-table-wrap jini-ui-data-table-scroll" ref={wrapRef}>
+          {renderTableElement(props)}
+        </div>
       </div>
       {isOverflowing ? (
         <button type="button" className="jini-md-table-expand" onClick={() => setExpanded(true)}>
@@ -476,7 +506,13 @@ function TableBlock({ useTableOverflowHook = useTableOverflow, useTHook = useT, 
         <button type="button" className="jini-md-table-modal-close" onClick={() => setExpanded(false)} aria-label={t('Close')}>
           ×
         </button>
-        <div className="jini-md-table-modal-body">{expanded ? renderTableElement(props) : null}</div>
+        <div className="jini-md-table-modal-body">
+          {expanded ? (
+            <div className="jini-ui-data-table-frame">
+              <div className="jini-ui-data-table-scroll">{renderTableElement(props)}</div>
+            </div>
+          ) : null}
+        </div>
       </dialog>
     </div>
   );
