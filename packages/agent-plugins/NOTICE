@@ -14,3 +14,11 @@ its own LICENSE and NOTICE.
 
 This distribution does not include the provider-plugin aggregate or its Open SaaS
 Stripe adaptations. See LICENSE for the Apache License, Version 2.0.
+
+The software-engineering, react, expo-rn, design-taste, database, operations and
+ai-engineering guide plugins each carry their own LICENSE, NOTICE and
+THIRD_PARTY_NOTICES.md. Their vendored skills come from vercel-labs/agent-skills
+(MIT), expo/skills (MIT), Leonxlnx/taste-skill (MIT), google-gemini/demolab
+(Apache-2.0), pbakaus/impeccable (Apache-2.0), supabase/agent-skills (MIT),
+mattpocock/skills (MIT) and obra/superpowers (MIT), at the revisions pinned in
+each plugin's sources.json.
