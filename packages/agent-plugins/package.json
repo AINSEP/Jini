@@ -36,6 +36,9 @@
       "./persistent-state": "node",
       "./folder-zip": "universal",
       "./folder-zip/node": "node",
+      "./html-fragment": "universal",
+      "./calendar": "universal",
+      "./calendar/*": "universal",
       "./ffmpeg-transcode": "universal",
       "./ffmpeg-transcode/adapter": "node",
       "./ffmpeg-transcode/*": "universal",
@@ -324,6 +327,13 @@
       "import": "./dist/admin-surfaces/surface-client.js",
       "default": "./dist/admin-surfaces/surface-client.js"
     },
+    "./html-fragment": {
+      "types": "./dist/html-fragment.d.ts",
+      "import": "./dist/html-fragment.js",
+      "default": "./dist/html-fragment.js"
+    },
+    "./calendar": "./calendar/plugin.json",
+    "./calendar/*": "./calendar/*",
     "./ffmpeg-transcode": "./ffmpeg-transcode/plugin.json",
     "./ffmpeg-transcode/adapter": {
       "types": "./dist/ffmpeg-transcode/adapter.d.ts",
@@ -597,6 +607,7 @@
     "core",
     "ainsep-browser",
     "charts-echarts",
+    "calendar",
     "ffmpeg-transcode",
     "calendly",
     "charts-recharts",
