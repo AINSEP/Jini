@@ -8,7 +8,7 @@ metadata:
 
 # Skill: System Design
 
-Use this as a shared reference skill for macro system design. It combines distributed-systems design guidance with architecture-spec structure.
+Use this as a shared reference skill for macro system design. It pairs a requirements-first design workflow with operational depth and architecture-spec structure.
 
 This skill is not a pipeline owner. It supports `system-blueprint`, `architecture-decisions`, and architecture-document writing. It should sharpen decisions, not replace those stages.
 
@@ -31,8 +31,6 @@ This skill is not a pipeline owner. It supports `system-blueprint`, `architectur
 
 Read this file for the runtime contract. Open references only when needed:
 
-- `references/requirements-and-capacity.md` for requirements framing, estimates, and high-level component shaping
-- `references/distributed-systems-patterns.md` for storage, cache, queue, reliability, scaling, and tradeoff patterns
 - `references/distributed-systems-decision-triggers.md` when a design has replicated state, multi-region availability, distributed writes, cross-service transactions, or leader/coordinator concerns
 - `references/operational-depth-patterns.md` for production-depth operational patterns: hot keys, idempotency, deduplication, concurrency failures, graceful degradation, rate limiting, secrets, auth, abuse detection, and more
 - `references/architecture-spec-template.md` for a generic architecture-document structure

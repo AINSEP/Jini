@@ -1821,7 +1821,7 @@
   {
     "kind": "agent",
     "path": "software-engineering",
-    "pluginVersion": "0.4.2",
+    "pluginVersion": "0.4.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1832,12 +1832,12 @@
     "version": "0.7.19",
     "description": "Plan, implement, debug, test and review software changes with explicit boundaries and honest verification.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-09730bfaee112487d0797e0bb68ae3f8134c52b2ed4392f506e64d38272d86ec",
+      "CHANGELOG.md": "sha256-f5780ab379f3dcc8f39e4b98419eadf3b8921fc9b727e8f034b844ac69761133",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "NOTICE": "sha256-b948b694b55b514ac4912c5b1541be3711346a2f2e93a53387726db49bb345a1",
+      "NOTICE": "sha256-b5dfb3b93cd57ce4bf29b2714de23b3ad3f7f9d582dcd8d3d610ad4534692f91",
       "README.md": "sha256-e1fb4131c256b8aee257182b0709746999d5ab40e9dac8c582bb342b5023fed8",
       "THIRD_PARTY_NOTICES.md": "sha256-455804c03bff37f06e377520fc1d055b70170629b3c0b540193ee492d12e0ffd",
-      "plugin.json": "sha256-89727b9d57817505bac9f2b755ce236bb5e42422313ddf24077571c30d665744",
+      "plugin.json": "sha256-a05f2f868e6eff06568ee66ea660881733ef8f65b68a6b1b63c750ec49108a4d",
       "skills/adversarial-test-design/SKILL.md": "sha256-684a91d16af88e8ccad1f3774f1bbfb1336f325b3ac2a45f33ed6504741527aa",
       "skills/adversarial-test-design/references/testing-mistakes.md": "sha256-5f705d802c10dbd721500f68aad31b0194d2efbfac120d5a69045322ba6f9fff",
       "skills/api-contracts/SKILL.md": "sha256-fa0005b294c3b614223d62ca15cbc93a3f96dabd506e47967431148ccc631dca",
@@ -1971,14 +1971,12 @@
       "skills/syntax-aware-editing/SKILL.md": "sha256-64b94ed447384dddac3700c9dee955eace3cfaabc52bc3359c1db24ef1f6ff80",
       "skills/syntax-aware-editing/references/typescript-javascript-tsx.md": "sha256-a9cd40784a4b4c6158c0b418b581b66d95b6cec4644cf61cfcf7eab6a50b55c9",
       "skills/system-blueprint/SKILL.md": "sha256-49a10cc7bdd5565759d4c3fef39611655dce8dd46d716f7cf943020050628307",
-      "skills/system-design/ORIGINAL.md": "sha256-8c7e86628575b1c6b26c82dfea9dc160c70c02430e0a954040b3b6ef43a0a28b",
-      "skills/system-design/SKILL.md": "sha256-10ff9e1229475a45b13a750124d8e8bbc25a3a41b5ee458075353dc14b43370a",
+      "skills/system-design/ORIGINAL.md": "sha256-7b497de3d141b75f01c16de305cb19224ecdc40f9dd326ac77e300e3a71e9be5",
+      "skills/system-design/SKILL.md": "sha256-fd2d913a007b78d22198fb9bcff20bc3a8b12fee88858d3040d1dfb69aa8d8bd",
       "skills/system-design/references/apple-platform-architecture.md": "sha256-75d070a18c203d3ad44dfd413279d3ad549b5807dbf04fa88e9282ba0efddad8",
       "skills/system-design/references/architecture-spec-template.md": "sha256-0b3e7fa0db934d56b646e7b5416b90790e2d6dc947b965aa765fb5faed298984",
       "skills/system-design/references/distributed-systems-decision-triggers.md": "sha256-94597209021098dbc661e8d5e2192b1bf00a6d5d9ce4a9955b595d51fc1446f0",
-      "skills/system-design/references/distributed-systems-patterns.md": "sha256-93149bc7e6756d40298bce87b23607476a81bd7dff667a8b8e8939f971c1e274",
-      "skills/system-design/references/operational-depth-patterns.md": "sha256-203a998af1e88d496d5ad4450677e3a252d2444c3fffbaa27b4a4e31b4091bab",
-      "skills/system-design/references/requirements-and-capacity.md": "sha256-4a62c3eafb0d9e6d04dad75ba0f327ef4d4ab7a2c0111ccb6faf4ed0275ed8a2",
+      "skills/system-design/references/operational-depth-patterns.md": "sha256-0711b15bd8d9a0442df669e66f9c500919b25541ed9090afbf314fb076e0cbc2",
       "skills/systematic-debugging/SKILL.md": "sha256-601ae4df83e24ae401174aa26c600d5f8041ad7c0d99a3763693a60327e9bc01",
       "skills/systematic-debugging/condition-based-waiting-example.ts": "sha256-40ae5ebe497fdf310200e43fe986552546d0a22837c0d39e855db1cfd33eb88e",
       "skills/systematic-debugging/condition-based-waiting.md": "sha256-e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26",
@@ -1999,7 +1997,7 @@
       "skills/testable-design-patterns/references/testability-patterns-example.md": "sha256-b5243fd28c0e579c93baa93651cb3ec9777c195aab3a6389964f4813e8aba72e",
       "skills/vibe-coding/SKILL.md": "sha256-1ac26120cb480fda96613be239d787a8b24c5ddeab771873e1e7b5840b995a66",
       "skills/vibe-coding/references/product-validation.md": "sha256-896fb9173b1d0d631946a7712709bc7e03dac1acf4f31b70a14c4547a337d5bc",
-      "sources.json": "sha256-580eb6faa4a582ed4ff19fde7d1fad90f08d833f380e6a4aaf03de9735b3f9fc"
+      "sources.json": "sha256-e9a4f6ecc0b7a2defa779e9bca8ed39684ec0d28df0b88c40afc775288eb38a8"
     }
   },
   {

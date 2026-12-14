@@ -1,6 +1,6 @@
 # Operational Depth Patterns
 
-Production-level operational patterns that go deeper than the surface coverage in `distributed-systems-patterns.md`. Use this reference when designing systems that must handle real-world failure modes, concurrency, and abuse.
+Production-level operational patterns for the stateful, concurrent and abuse-exposed parts of a design. Use this reference when designing systems that must handle real-world failure modes, concurrency, and abuse.
 
 ## Hot Keys / Hot Rows
 
@@ -370,8 +370,7 @@ CLOSED → (failure threshold exceeded) → OPEN → (timeout expires) → HALF-
 
 ## References
 
-- `distributed-systems-patterns.md` — surface-level storage, cache, queue, scaling, and reliability patterns (this file adds operational depth on top)
-- `requirements-and-capacity.md` — requirements framing and capacity estimates that inform when these patterns are needed
+- `distributed-systems-decision-triggers.md` — when replicated state, multi-region availability or distributed writes need an explicit decision
 - `architecture-spec-template.md` — document structure for capturing these decisions in formal architecture specs
 - `harness-engineering/quality/stage-output-schema.md` — schema enforcement for multi-stage handoffs (relevant when designing async processing or saga outputs)
 - the `observability-implementation` skill in the `operations` plugin (when that plugin is enabled) — instrumentation patterns for health checks, degradation detection, and abuse monitoring

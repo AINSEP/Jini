@@ -614,14 +614,12 @@
     },
     "system-design": {
       "files": {
-        "ORIGINAL.md": "8c7e86628575b1c6b26c82dfea9dc160c70c02430e0a954040b3b6ef43a0a28b",
-        "SKILL.md": "10ff9e1229475a45b13a750124d8e8bbc25a3a41b5ee458075353dc14b43370a",
+        "ORIGINAL.md": "7b497de3d141b75f01c16de305cb19224ecdc40f9dd326ac77e300e3a71e9be5",
+        "SKILL.md": "fd2d913a007b78d22198fb9bcff20bc3a8b12fee88858d3040d1dfb69aa8d8bd",
         "references/apple-platform-architecture.md": "75d070a18c203d3ad44dfd413279d3ad549b5807dbf04fa88e9282ba0efddad8",
         "references/architecture-spec-template.md": "0b3e7fa0db934d56b646e7b5416b90790e2d6dc947b965aa765fb5faed298984",
         "references/distributed-systems-decision-triggers.md": "94597209021098dbc661e8d5e2192b1bf00a6d5d9ce4a9955b595d51fc1446f0",
-        "references/distributed-systems-patterns.md": "93149bc7e6756d40298bce87b23607476a81bd7dff667a8b8e8939f971c1e274",
-        "references/operational-depth-patterns.md": "203a998af1e88d496d5ad4450677e3a252d2444c3fffbaa27b4a4e31b4091bab",
-        "references/requirements-and-capacity.md": "4a62c3eafb0d9e6d04dad75ba0f327ef4d4ab7a2c0111ccb6faf4ed0275ed8a2"
+        "references/operational-depth-patterns.md": "0711b15bd8d9a0442df669e66f9c500919b25541ed9090afbf314fb076e0cbc2"
       },
       "origin": "ads-skill",
       "rewrites": 1,

@@ -9,16 +9,11 @@ See LICENSE for this package’s Apache License, Version 2.0.
 Additional attribution
 ----------------------
 
-skills/system-design is a first-party rewrite merging two skill packages, as
-recorded in skills/system-design/ORIGINAL.md:
-
-- architecture-spec from rshankras/claude-code-apple-skills
-  (https://github.com/rshankras/claude-code-apple-skills).
-  MIT License, Copyright (c) 2025 Ravishankar, under the terms below.
-- system-architecture from yennanliu/CS_basics
-  (https://github.com/yennanliu/CS_basics), which publishes no license. Only
-  the general shape of a system-design interview framework is reused; the
-  text is rewritten (a single generic question line coincides).
+skills/system-design adapts architecture-spec from
+rshankras/claude-code-apple-skills
+(https://github.com/rshankras/claude-code-apple-skills), as recorded in
+skills/system-design/ORIGINAL.md.
+MIT License, Copyright (c) 2025 Ravishankar, under these terms:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
