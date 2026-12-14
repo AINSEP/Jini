@@ -49,6 +49,8 @@ describe('A5: isolated native permissions in the actual provider argument builde
           ...(key === 'fileWrite' ? ['-c', 'sandbox_mode="read-only"'] : resume
             ? ['-c', 'sandbox_mode="danger-full-access"'] : ['--sandbox', 'danger-full-access']),
           '-c', 'approval_policy="never"', ...codex.flatMap(value => ['-c', value]),
+          // A Codex launch always names its effort since #88, defaulting to medium.
+          '-c', 'model_reasoning_effort="medium"',
           ...(resume ? ['saved-thread'] : []),
         ]);
       });
@@ -78,6 +80,8 @@ for (const resume of [false, true]) {
       'exec', ...(resume ? ['resume'] : []), '--json', '--skip-git-repo-check',
       ...(resume ? ['-c', 'sandbox_mode="danger-full-access"'] : ['--sandbox', 'danger-full-access']),
       '-c', 'approval_policy="never"', ...[...skills, 'features.plugins=false'].flatMap(value => ['-c', value]),
+      // A Codex launch always names its effort since #88, defaulting to medium.
+      '-c', 'model_reasoning_effort="medium"',
       ...(resume ? ['saved-thread'] : []),
     ]);
   });
