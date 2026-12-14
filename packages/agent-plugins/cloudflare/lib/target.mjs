@@ -94,7 +94,7 @@ function publishResult({ targetId, name, accountId, hosting, link, hostnames, pl
   const complete = hostnames.every(hostname => hostname.status === 'ready' && !hostname.operationFailed);
   return { targetId, url: hosting.url, deploymentId: hosting.deploymentId, status: complete ? link.status : 'link-delayed',
     statusMessage: complete ? link.statusMessage : `Hosting is ${link.status}; custom domains are unfinished. ${hostnames.filter(host => host.status !== 'ready' || host.operationFailed).map(host => host.message).join(' ')}`,
-    providerMetadata: { resourceName: name, projectName: name, accountId, hosting: { ...link, url: hosting.url }, hostnames, ...(plan ? { domainChanges: plan.changes, zoneId: plan.zone.id } : {}),
+    providerMetadata: { resourceName: name, projectName: name, accountId, hosting: { ...link, url: hosting.url }, hostnames, ...(plan ? { domainChanges: plan.changes, ...(plan.zone ? { zoneId: plan.zone.id } : {}), ...(plan.registrarRecords ? { registrarRecords: plan.registrarRecords } : {}) } : {}),
       ...(forms ? { formSubmissions: forms.summary } : {}) } };
 }
 

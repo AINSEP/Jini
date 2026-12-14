@@ -40,9 +40,13 @@ when a check fails.
 
 A preview with authenticated inspection needs `projectName`, using the SAME label as execute, plus
 `target`, optional `credentialId`, and the descriptor's config fields. It issues authenticated **GETs
-only**. Secrets are resolved server-side, never returned. Domain input is `customDomain` (apex only,
-e.g. the person's actual domain) and optional `zoneId`. Both apex and www are inspected and attached.
-Never invent an account, domain or project name for the person.
+only**. Secrets are resolved server-side, never returned. Domain input is `customDomain` (a hostname
+such as example.com or app.example.com) and optional `zoneId`. An apex in an account-owned zone
+inspects and attaches both apex and www. A hostname whose DNS is outside this Cloudflare account
+(a subdomain like app.example.com, or any domain on another provider) is attached to Pages as an
+external-DNS plan: the preview returns `registrarRecords`, and you MUST give the person the exact
+records to create at their DNS provider (the CNAME to `<project>.pages.dev` plus any validation TXT
+records). Never invent an account, domain or project name for the person.
 
 The execute tool shows the exact current records/bindings/routes and changes in a human confirmation
 card. Only the person's click authorizes domain cutover. A model-supplied `confirmed:true`, opaque

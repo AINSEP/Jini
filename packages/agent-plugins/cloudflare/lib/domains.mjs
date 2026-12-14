@@ -1,26 +1,67 @@
 import { createHash } from 'node:crypto';
-import { refusal } from './api.mjs';
+import { refusal, segment } from './api.mjs';
 import { normalizeDomain, resolveZone } from './zones.mjs';
 import { planDns } from './dns.mjs';
 import { readDomainInventory, planBindings } from './domain-inventory.mjs';
-import { pollDomains } from './domain-status.mjs';
+import { pollDomains, domainErrorMessage } from './domain-status.mjs';
 
 /** Authenticated reads only. Unknown inventory always produces an empty executable change list.
- * Both hostnames retain current records, bindings, routes and individual states for the later UI. */
+ * Both hostnames retain current records, bindings, routes and individual states for the later UI.
+ * A Pages hostname with no zone in this account gets an external-DNS plan instead of a refusal. */
 export async function previewDomains({ api, kit, targetId, resourceName, domain, zoneId }, _options = {}) {
-  const apex = normalizeDomain({ domain, kit });
-  const hostnames = [apex, `www.${apex}`];
+  const hostname = normalizeDomain({ domain, kit });
+  let hostnames = [hostname, `www.${hostname}`];
   try {
-    const zone = await resolveZone({ api, domain: apex, zoneId: zoneId ?? api.zoneId });
+    const zone = await resolveZone({ api, domain: hostname, zoneId: zoneId ?? api.zoneId });
+    if (!zone) {
+      if (targetId !== 'cloudflare-pages') throw refusal({ kit, code: 'CLOUDFLARE_ZONE_REQUIRED', message: `No accessible zone matches ${hostname}. Add it to this Cloudflare account or select its Zone ID and grant Zone Read.` });
+      hostnames = [hostname];
+      return await previewExternalDomain({ api, targetId, resourceName, hostname });
+    }
+    // An apex owns its whole zone, so it keeps the apex+www pair. A subdomain is one hostname in a parent zone.
+    hostnames = hostname === zone.name ? [hostname, `www.${hostname}`] : [hostname];
     const inventory = await readDomainInventory({ api, zone });
-    const hosts = hostnames.map(hostname => planHostname({ inventory, hostname, targetId, resourceName, zone, accountPath: api.accountPath }));
+    const hosts = hostnames.map(name => planHostname({ inventory, hostname: name, targetId, resourceName, zone, accountPath: api.accountPath }));
     // A wildcard route can occur in both host views. Remove it ONCE, with the full before-image.
     const changes = [...new Map(hosts.flatMap(host => host.changes).map(change => [`${change.method}:${change.path}:${JSON.stringify(change.body)}`, change])).values()];
     const details = { targetId, resourceName, accountId: api.accountId, zone, hostnames: hosts, changes };
-    return { ...details, inventoryStatus: 'complete', fingerprint: fingerprint({ details }), message: 'Review every change. DNS, binding and certificate propagation can interrupt the existing site. Mail, TXT and CAA records are preserved.' };
+    return { ...details, dnsMode: 'zone', domain: hostname, inventoryStatus: 'complete', fingerprint: fingerprint({ details }), message: 'Review every change. DNS, binding and certificate propagation can interrupt the existing site. Mail, TXT and CAA records are preserved.' };
   } catch (error) {
-    return { inventoryStatus: 'unknown', targetId, resourceName, hostnames: hostnames.map(hostname => ({ hostname, status: 'unknown' })), changes: [], errorCode: 'CLOUDFLARE_INVENTORY_UNKNOWN', message: `Cannot safely inspect ${apex}. ${error.message} Complete account/zone read permissions and preview again.` };
+    return { inventoryStatus: 'unknown', targetId, resourceName, hostnames: hostnames.map(name => ({ hostname: name, status: 'unknown' })), changes: [], errorCode: 'CLOUDFLARE_INVENTORY_UNKNOWN', message: `Cannot safely inspect ${hostname}. ${error.message} Complete account/zone read permissions and preview again.` };
   }
+}
+
+/** A Pages custom domain whose DNS is outside this account: attach it, then hand the person the exact
+ * registrar records. No DNS record in Cloudflare is read or changed. */
+async function previewExternalDomain({ api, targetId, resourceName, hostname }, _options = {}) {
+  const projectPath = `${api.accountPath}/pages/projects/${segment({ value: resourceName })}`;
+  const attached = await api.request({ path: `${projectPath}/domains/${segment({ value: hostname })}` }, { allowMissing: true });
+  const registrarRecords = registrarRecordsFor({ resourceName, hostname, domain: attached });
+  const changes = attached ? [] : [{ method: 'POST', path: `${projectPath}/domains`, hostname, body: { name: hostname }, reason: `Attach ${hostname} to Pages project ${resourceName}; its DNS stays at your provider.` }];
+  const status = attached?.status ?? 'not-attached';
+  const hostnames = [{ hostname, status: attached ? status : 'changes-required', certificateStatus: status === 'active' ? 'active' : 'unknown', contentVerified: false }];
+  const details = { targetId, resourceName, accountId: api.accountId, status, registrarRecords, hostnames, changes };
+  return { ...details, dnsMode: 'external', domain: hostname, inventoryStatus: 'complete', fingerprint: fingerprint({ details }), message: externalMessage({ hostname, resourceName, status, domain: attached, changes, registrarRecords }) };
+}
+
+/** The records the person must create at their own DNS provider: the routing CNAME to the Pages
+ * project plus whatever TXT/HTTP validation Cloudflare already returned for the domain. */
+function registrarRecordsFor({ resourceName, hostname, domain }, _options = {}) {
+  const records = [{ type: 'CNAME', name: hostname, value: `${resourceName}.pages.dev` }];
+  for (const data of [domain?.validation_data, domain?.verification_data]) {
+    if (!data || typeof data !== 'object') continue;
+    if (typeof data.txt_name === 'string' && typeof data.txt_value === 'string') records.push({ type: 'TXT', name: data.txt_name, value: data.txt_value });
+    else if (typeof data.http_url === 'string') records.push({ type: 'HTTP', name: data.http_url, value: data.http_body ?? '' });
+  }
+  return records;
+}
+
+function externalMessage({ hostname, resourceName, status, domain, changes, registrarRecords }, _options = {}) {
+  const cname = registrarRecords.find(record => record.type === 'CNAME');
+  const record = `${cname.type} ${cname.name} → ${cname.value}`;
+  const error = domainErrorMessage({ domain });
+  if (!changes.length) return `${hostname} is already attached to Pages project ${resourceName} with status ${status}. ${error ? `Cloudflare reports: ${error} ` : ''}The routing record at your DNS provider is ${record}.`;
+  return `Attach ${hostname} to Pages project ${resourceName}. Create ${record} at your DNS provider; no DNS in this Cloudflare account changes.`;
 }
 
 function planHostname(input, _options = {}) {
@@ -59,13 +100,14 @@ export async function assertDomainApproval(input, _options = {}) {
 /** Apply only the verified, human-approved change list. No rollback or step journal by owner scope.
  * A failure remains partial and names all unfinished hostnames; rerun a fresh preview to resume. */
 export async function applyDomains({ api, kit, plan, proof }, _options = {}) {
+  const domain = plan.domain ?? plan.hostnames?.[0]?.hostname ?? plan.zone?.name;
   try {
     if (typeof plan.authorize !== 'function' || !await plan.authorize({ fingerprint: plan.fingerprint, accountId: api.accountId })) {
-      throw refusal({ kit, code: 'CLOUDFLARE_DOMAIN_CONFIRMATION_REQUIRED', message: `${plan.zone.name} needs a current human-confirmed preview. Preview and confirm again; no domain changes were applied.`, status: 409 });
+      throw refusal({ kit, code: 'CLOUDFLARE_DOMAIN_CONFIRMATION_REQUIRED', message: `${domain} needs a current human-confirmed preview. Preview and confirm again; no domain changes were applied.`, status: 409 });
     }
     // Uploads may take time. Verify the same approved write set again immediately before cutover.
-    const current = await previewDomains({ api, kit, targetId: plan.targetId, resourceName: plan.resourceName, domain: plan.zone.name, zoneId: plan.zone.id });
-    if (current.fingerprint !== plan.fingerprint) throw refusal({ kit, code: 'CLOUDFLARE_DOMAIN_PLAN_STALE', message: `${plan.zone.name} changed while hosting uploaded. Preview and confirm the new state; no domain changes were applied.`, status: 409 });
+    const current = await previewDomains({ api, kit, targetId: plan.targetId, resourceName: plan.resourceName, domain, ...(plan.zone ? { zoneId: plan.zone.id } : {}) });
+    if (current.fingerprint !== plan.fingerprint) throw refusal({ kit, code: 'CLOUDFLARE_DOMAIN_PLAN_STALE', message: `${domain} changed while hosting uploaded. Preview and confirm the new state; no domain changes were applied.`, status: 409 });
     for (const change of plan.changes) await applyChange({ api, kit, change });
     return await pollDomains({ api, kit, plan, proof });
   } catch (error) {

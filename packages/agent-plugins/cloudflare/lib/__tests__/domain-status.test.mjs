@@ -18,6 +18,15 @@ test('Workers needs the right binding, active covering certificate and exact con
   }
 });
 
+test('a Pages domain error reports Cloudflare\'s own text instead of a generic pending message', async () => {
+  const f = fixture({ respond: () => json({ status: 'error', validation_data: { status: 'error', error_message: 'CNAME record does not point to jini-demo.pages.dev' } }) });
+  const plan = { ...base, targetId: 'cloudflare-pages', hostnames: [{ hostname: 'blog.example.net' }], registrarRecords: [{ type: 'CNAME', name: 'blog.example.net', value: 'jini-demo.pages.dev' }] };
+  const result = await pollDomains({ api: createApi({ credential, kit: f.kit }), kit: f.kit, plan, proof }, { attempts: 1 });
+  assert.equal(result[0].status, 'failed');
+  assert.equal(result[0].errorCode, 'CLOUDFLARE_DOMAIN_VALIDATION_FAILED');
+  assert.match(result[0].message, /CNAME record does not point to jini-demo\.pages\.dev/);
+});
+
 test('Pages keeps per-host partial states, bounded backoff and missing-probe refusal', async () => {
   const f = fixture({ respond: ({ url }) => json({ status: url.pathname.endsWith('/example.com') ? 'active' : 'pending' }) });
   const plan = { ...base, targetId: 'cloudflare-pages' };
