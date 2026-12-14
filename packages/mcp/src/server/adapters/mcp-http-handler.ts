@@ -91,11 +91,13 @@ async function callSurface<Ctx>({ surface, context, required, reporter }: {
 type ParsedRequestBody = { parsedBody: unknown };
 
 async function parseRequestBody(request: Request, limitBytes: number): Promise<ParsedRequestBody | McpHttpBodyRejection> {
+  // A stream failure belongs to the transport reporter. Only a complete body can be invalid JSON.
+  const body = await readRequestBody(request, limitBytes);
+  if (body.tooLarge) return { reason: 'too_large', limitBytes };
   try {
-    const body = await readRequestBody(request, limitBytes);
-    if (body.tooLarge) return { reason: 'too_large', limitBytes };
     return { parsedBody: JSON.parse(body.text) as unknown };
-  } catch {
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
     return { reason: 'invalid_json' };
   }
 }
