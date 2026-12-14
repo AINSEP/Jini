@@ -35,13 +35,30 @@ The host closes the database.
    to read the fragment. If the host obtains a new verdict, read the fragment
    again on that object before serving any assets, even if the digest is unchanged.
    Send the returned contentType, headers and body without credentials or cookies. The reader maps declared
-   .mjs files and relative imports and re-exports to .js URLs.
-4. Mount the inert section in the host DOM under the host CSP. Load ui/calendar.css
-   and import ui/calendar.js. Set data-today, data-selected or data-view as needed.
-   Call `mountCalendar({root,invoke},{timeZone,locale})` with the section and an
+   .mjs files and relative imports and re-exports to .js URLs. The returned html
+   is the section wrapped in `<div data-jini-plugin="<pluginId>">`, and ui/calendar.css
+   is served inside `@layer jini-plugin` and `@scope` to that wrapper.
+4. Mount the returned html in the host DOM under the host CSP. Load ui/calendar.css
+   and import ui/calendar.js. Set data-today, data-selected or data-view on the
+   `.jini-calendar` section as needed.
+   Call `mountCalendar({root,invoke},{timeZone,locale})` with the section (not the
+   wrapper) and an
    authorized bridge taking a local tool name and input. Await ready and call
    destroy on unmount. Choose this occurrence or the whole series
    before confirming a recurring edit or deletion.
+5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet
+   and put the host's bare element rules (`button { … }`, `input { … }`) in
+   `@layer host-base { … }` so the calendar's own controls win over them. Unlayered
+   host CSS beats every layer, including the calendar's. To restyle the calendar,
+   set the `--jini-surface`, `--jini-text`, `--jini-text-muted`, `--jini-border`,
+   `--jini-accent`, `--jini-on-accent` and `--jini-font-sans` tokens, or create
+   `createPluginUiLookController({document})` from `@jini-ai/agent-plugins/plugin-ui`,
+   call `applyTo(wrapper)` after mounting, and register host sheets with `addSheet`
+   for the `match-host`, `own+overrides` or `custom` looks. `setLook` switches a
+   mounted calendar without a reload; the `plugin_ui_set_look` host tool lets the
+   agent do the same. The light-DOM mount above is the default and the only one
+   this package provides. A host that needs a hard style boundary may opt into
+   rendering the page in its own iframe instead; Shadow DOM is not used.
 
 See [the calendar skill](skills/calendar/SKILL.md) for time and exception rules.
 
