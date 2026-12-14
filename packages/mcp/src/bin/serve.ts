@@ -105,7 +105,8 @@ export interface ServeDeps {
   readonly createMcpToolServer?: typeof createMcpToolServerDefault;
   /** Threaded into `execute_delegated_tool`'s per-call correlation id. @default node:crypto randomUUID */
   readonly generateToolUseId?: (required: Record<string, never>) => string;
-  /** Threaded into every tool's daemon call. Defaults to the run host's loopback transport. */
+  // Previous transport contract: Threaded into every tool's daemon call. @default the global fetch
+  /** Omit to use the run host's loopback transport, whose header wait can outlast global fetch. */
   readonly fetchImpl?: typeof fetch;
   readonly reporter?: Pick<ErrorReporter, 'record'>;
   /** @default process.stdin */
@@ -222,6 +223,7 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   startupTrace: StartupTrace | undefined;
 }, deps: ServeDeps = {}): Promise<void> {
   const diagnosticToolIds = parseLaunchToolIds({ env, key: 'JINI_DIAGNOSTIC_TOOL_IDS' });
+  // The daemon call has no header wait of its own (global fetch gives up after 300 s); the caller's signal and each route's deadline still end it.
   // Absent credential => no `authHeaders` at all => byte-identical request headers to before this
   // env var existed. See DAEMON_TOKEN_ENV_VAR's doc for why an unset value is not a startup failure.
   const assembled = await assembleRunToolHost({ runId, resolveBaseUrl }, {

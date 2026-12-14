@@ -72,7 +72,15 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
 
     const executionId = openAudit(principal, run, toolId);
 
-    // Keep cancellation connected across authorization, confirmation and execution.
+    // Observes `signal` for this execution's ENTIRE remaining lifetime, not just the handler-run
+    // phase. `requestConfirmation()`'s wait used to be unbounded — it settled only when a human
+    // answered or `resumeConfirmation`/`cancel` was called — so a transport disconnect or run-cancel
+    // that only reached a handler-phase `AbortController` (this file's previous design) had no way
+    // to end a still-parked confirmation; `execute()` simply never settled. Routed through the
+    // existing `cancel(executionId)` rather than a bespoke handler, so every trigger — an explicit
+    // `cancel()` call, a run cancellation, and now a transport disconnect — resolves a pending
+    // confirmation and an in-flight handler the exact same way.
+    // The new deadline bounds the wait, but cancellation must still release it immediately.
     if (signal?.aborted) return terminal({ executionId, status: 'cancelled' });
     const controller = new AbortController();
     activeControllers.set(executionId, controller);

@@ -60,6 +60,7 @@ export function createExecutionResumeConfirmation({ pendingConfirmations }: { pe
 
 export function createExecutionCancel({ activeControllers }: { activeControllers: Map<string, AbortController> }) {
   return function cancel({ executionId }: { readonly executionId: string }): void {
+    // The controller also exists while confirmation is pending; aborting must still unblock it.
     activeControllers.get(executionId)?.abort();
   };
 }
@@ -86,7 +87,17 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
   appendEvent: ReturnType<typeof createExecutionAppendEvent>;
   terminal: ReturnType<typeof createExecutionTerminal>;
 }) {
-  /** Both inline promises and resumable prompts must end even if the delegate never answers. */
+  /**
+   * Runs the confirmation gate: `undefined` once confirmed (recorded), otherwise the terminal result.
+   *
+   * Only ever awaited on the confirmation path. It was once kept inline in `execute()` because
+   * hoisting it into an `async` function that every call awaited added microtask ticks to the
+   * *un*-confirmed path too, and callers observe that timing — a test cancels an in-flight
+   * execution after a fixed number of ticks and needs the handler to have already started by then.
+   * `confirmAndRun()` awaits this only inside its `needsConfirmation` branch, so the un-confirmed path
+   * keeps its tick count, and the delegate still runs synchronously on entry.
+   * Both inline promises and resumable prompts must end even if the delegate never answers.
+   */
   async function confirmGate({ request, controller }: { request: ToolConfirmationRequest; controller: AbortController }): Promise<ToolExecutionResult | undefined> {
     const { executionId } = request;
     const { signal } = controller;
@@ -108,12 +119,19 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
         if (decision !== undefined) Promise.resolve(decision).then(resolve, reject);
         else if (!signal.aborted) pendingConfirmations.set(executionId, resolve);
       });
+      // `cancel(executionId)` (called directly, or via the transport-abort listener) resolves a
+      // pending confirmation the same way a human `deny` does, but the two are not the same OUTCOME:
+      // `confirmation-denied` asserts a decision was made, which is false when the requester vanished
+      // before answering. The abort signal distinguishes them so the audit trail never
+      // reports a decision nobody made.
+      // The deadline also aborts this controller, so expiry takes precedence.
       if (expired) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
       if (signal.aborted) return terminal({ executionId, status: 'cancelled' });
       if (confirmation !== 'confirm') return terminal({ executionId, status: 'confirmation-denied' });
       appendEvent(executionId, 'confirmed');
       return undefined;
     } catch (cause) {
+      // Same reasoning as the authorization gate: terminal, recorded, and generic.
       return operationalFailure({ executionId, error: 'confirmation failed', cause });
     } finally {
       clearTimeout(timer);

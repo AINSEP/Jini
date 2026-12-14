@@ -165,6 +165,17 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
     if (refusal) return refusal;
     const timeout = startTimeout(controller, descriptor.timeoutMs);
 
+    // Previously cleanup (clear the timeout) was repeated at
+    // each return below rather than centralized in a `finally` — a
+    // try/finally here produced a synthetic "abrupt completion" branch
+    // istanbul/v8 instruments for the finally block itself, which was
+    // unreachable in practice (every path through the try/catch below
+    // returns normally; nothing here can throw a *second* exception past
+    // the catch). Repeating one call avoided leaving an uncoverable branch
+    // behind instead of writing a contrived test or suppressing it.
+    // The approval listener and pending write block now share the timer's lifetime.
+    // Release all three on every exit, including a throw during settlement.
+
     // A prompt can outlive its transport. Only interrupt a parked approval, never detach a running write.
     let settled = false;
     let abandon!: () => void;

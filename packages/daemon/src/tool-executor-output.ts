@@ -42,6 +42,7 @@ export function createExecutionTerminal(
       const errorId = recordToolIncident({ executionId, error: new Error(error), step: 'Wait for tool approval' }, { reporter });
       return isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
     }
+    // Records a terminal transition that carries no detail and returns its bare result.
     appendEvent(executionId, status);
     return { executionId, status };
   }

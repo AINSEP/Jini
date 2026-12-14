@@ -103,7 +103,8 @@ function linkCancellation({ lifecycle, runId }: Pick<DelegatedCall, 'lifecycle' 
   let runEnded = false;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => controller.abort() });
   const terminalWatch = new AbortController();
-  // A CLI can exit without requesting cancellation. Close its unanswered prompts too.
+  // A CLI can time out/exit without requesting cancellation. Its unanswered cards must stop
+  // holding the daemon busy, while the exchange owner retains their safe restoration handle.
   void lifecycle.waitForTerminal({ runId }, { signal: terminalWatch.signal }).then(
     () => { runEnded = true; controller.abort(); },
     () => { /* Disposal cancels only this observation; transport cancellation is wired below. */ },
