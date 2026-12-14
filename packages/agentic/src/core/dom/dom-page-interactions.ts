@@ -213,7 +213,11 @@ export function bindDomPageInteractions(
     async scroll(input, { signal } = {}) {
       signal?.throwIfAborted();
       const element = scrollTarget({ root: scope.root, handle: input.handle, restricted: Boolean(publication), region });
-      element.scrollTop = scrollPosition({ element, input });
+      const top = scrollPosition({ element, input });
+      const before = element.scrollTop;
+      if (typeof element.scrollTo === 'function') element.scrollTo({ top, behavior: 'instant' });
+      else element.scrollTop = top;
+      return element.scrollTop !== before;
     },
     // Visitor publications authorize specific actions, not arbitrary keyboard handlers, history or uploads.
     ...(!publication ? {
