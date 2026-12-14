@@ -97,6 +97,12 @@ async function decision({ goal, outcome, ports }: {
  * rejects for host recovery. Notification failures are reported separately after commit.
  * @complexity O(1) beyond the injected ports. */
 export function createGoalEngine(ports: GoalPorts, _optional: Options = {}) {
+  async function readGoal({ workspaceId, subjectId, goalId }: GoalKey): Promise<GoalRecord | undefined> {
+    const key = { workspaceId, subjectId, goalId };
+    const goal = await ports.store.read(key);
+    return goal && matchesKey({ goal, key }) && validCounters({ goal }) ? goal : undefined;
+  }
+
   async function commit({ goal, state }: { goal: GoalRecord; state: GoalState }): Promise<boolean> {
     const attempt = goal.attempt + (state.kind === 'running' ? 1 : 0);
     const next = { ...goal, version: goal.version + 1, state, attempt };
@@ -109,8 +115,8 @@ export function createGoalEngine(ports: GoalPorts, _optional: Options = {}) {
   }
 
   async function settled({ attempt, outcome }: { attempt: GoalAttempt; outcome: GoalOutcome }, _optional: Options = {}): Promise<boolean> {
-    const goal = await ports.store.read(attempt);
-    if (!goal || !matchesKey({ goal, key: attempt }) || !validCounters({ goal })) return false;
+    const goal = await readGoal(attempt);
+    if (!goal) return false;
     if (goal.state.kind !== 'running' || goal.attempt !== attempt.attempt || goal.state.attemptId !== attempt.attemptId) return false;
     return commit({ goal, state: await decision({ goal, outcome, ports }) });
   }
@@ -119,8 +125,8 @@ export function createGoalEngine(ports: GoalPorts, _optional: Options = {}) {
   async function claimOnce({ key, version, attemptId }: {
     key: GoalKey; version: number; attemptId: string;
   }, _optional: Options = {}): Promise<GoalClaim> {
-    const goal = await ports.store.read(key);
-    if (!goal || !matchesKey({ goal, key }) || !validCounters({ goal })) return { won: false };
+    const goal = await readGoal(key);
+    if (!goal) return { won: false };
     if (goal.version !== version || goal.state.kind !== 'queued' || !attemptId.trim()) return { won: false };
     const stop = await retryStop({ goal, ports });
     const won = await commit({ goal, state: stop ?? { kind: 'running', attemptId } });
