@@ -10,6 +10,7 @@ import type {
 import { BarChart } from './bar-chart.js';
 import { LineChart } from './line-chart.js';
 import { PieChart } from './pie-chart.js';
+import { cartesianChartProps, pieSlices, sharedChartProps } from './chart-props.js';
 import { supportsRechartsSpec } from './descriptor.js';
 
 export class UnsupportedChartSpecError extends Error {
@@ -32,21 +33,8 @@ class ProviderBoundary extends Component<{ children: ReactNode; onError: (error:
 /** Commit acknowledgement lets the framework-free host retain its table until rendering succeeds. */
 function ProviderChart({ spec, onReady }: ChartRenderInput & { onReady: () => void }): ReactElement {
   useLayoutEffect(onReady, [onReady]);
-  const series = spec.series[0]!;
-  const format = spec.axes?.y?.format ?? spec.format;
-  const shared = { data: spec.data, categoryKey: spec.categoryKey!, valueKey: series.key,
-    ...(series.color !== undefined ? { color: series.color } : {}), ...(series.label !== undefined ? { label: series.label } : {}),
-    ...(spec.title !== undefined ? { title: spec.title } : {}), ...(spec.description !== undefined ? { description: spec.description } : {}),
-    ...(format !== undefined ? { format } : {}),
-  };
-  if (spec.kind === 'pie') {
-    const data = spec.data.map((row) => ({ name: String(row[spec.categoryKey!] ?? ''), value: row[series.key] as number }));
-    return <PieChart {...shared} data={data} />;
-  }
-  const cartesian = { ...shared, series: spec.series,
-    ...(spec.axes?.x?.label !== undefined ? { xAxisLabel: spec.axes.x.label } : {}),
-    ...(spec.axes?.y?.label !== undefined ? { yAxisLabel: spec.axes.y.label } : {}),
-  };
+  if (spec.kind === 'pie') return <PieChart {...sharedChartProps(spec)} data={pieSlices(spec)} />;
+  const cartesian = cartesianChartProps(spec);
   return spec.kind === 'bar' ? <BarChart {...cartesian} /> : <LineChart {...cartesian} />;
 }
 
