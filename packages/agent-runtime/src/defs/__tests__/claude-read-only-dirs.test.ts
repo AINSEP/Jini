@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, promises as fsPromises, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ function fixture() {
 describe('validateReadOnlyExtraDirs', () => {
   it('returns the canonical picked folder outside the site', () => {
     const { home, site, picked } = fixture();
-    expect(validateReadOnlyExtraDirs({ filesystemRoot: site, dirs: [picked] }, { homeDir: home })).toEqual([picked]);
+    expect(validateReadOnlyExtraDirs({ filesystemRoot: site, dirs: [picked] }, { homeDir: home })).toEqual([process.platform === 'win32' ? realpathSync.native(picked) : picked]);
   });
 
   it('refuses /, home, an ancestor of home, an ancestor of the site, the site and paths inside it', () => {
@@ -42,6 +42,17 @@ describe('validateReadOnlyExtraDirs', () => {
     ] as const) {
       expect(() => validateReadOnlyExtraDirs({ filesystemRoot: site, dirs: [dir] }, { homeDir: home }), dir).toThrow(message);
     }
+  });
+
+  it('refuses a real inside-site folder against a raw site spelling', async () => {
+    const { home, site } = fixture();
+    const child = join(site, 'inner');
+    mkdirSync(child);
+    const rawSite = process.platform === 'win32' && /^[A-Za-z]:/.test(site)
+      ? (site.charAt(0) === site.charAt(0).toLowerCase() ? site.charAt(0).toUpperCase() + site.slice(1) : site.charAt(0).toLowerCase() + site.slice(1))
+      : site;
+    const requested = await fsPromises.realpath(child);
+    expect(() => validateReadOnlyExtraDirs({ filesystemRoot: rawSite, dirs: [requested] }, { homeDir: home })).toThrow('Read-only directory must not contain home or the site, nor lie inside the site');
   });
 
   it.skipIf(process.platform === 'win32')('refuses a symlinked folder even when its target is acceptable', () => {

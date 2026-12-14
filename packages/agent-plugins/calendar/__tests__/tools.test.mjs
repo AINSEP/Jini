@@ -1,0 +1,268 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Validator } from '@cfworker/json-schema';
+import {
+  defineAgentPluginToolContribution,
+  parseAgentPluginToolsFile,
+} from '@jini-ai/agent-plugins/lifecycle/tools';
+import { readFile } from 'node:fs/promises';
+import { installedCalendar, workspace, range, zone } from './calendar-harness.mjs';
+import {
+  createAgentPluginToolProjection,
+  createIssuedTokenMemories,
+} from '@jini-ai/agent-plugins/lifecycle/tools';
+import { createCommandValidation } from '@jini-ai/core/tool-command-validation';
+import {
+  buildPluginContributionToolRegistrations,
+  createPluginContributionRegistry,
+  pluginToolIdFor,
+} from '@jini-ai/plugins/host';
+
+const declaration = JSON.parse(await readFile(new URL('../jini-agent-tools.json', import.meta.url), 'utf8'));
+const modules = new Map();
+for (const { name, module } of declaration.tools) modules.set(name, (await import('../' + module)).default);
+function bind(context = workspace()) {
+  return (name, input = {}) =>
+    modules
+      .get('calendar_' + name)
+      .withWorkspace(context)
+      .invoke({ input });
+}
+
+test('the real parser, schema validator and executable loader accept all five declarations', async (t) => {
+  const parsed = parseAgentPluginToolsFile({ raw: JSON.stringify(declaration) });
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(
+    parsed.descriptors.map((d) => d.effect),
+    ['read', 'read', 'write', 'write', 'destructive']
+  );
+  for (const { inputSchema: schema } of parsed.descriptors) {
+    assert.equal(schema.examples.length, 1);
+    assert.equal(new Validator(schema, '2020-12').validate(schema.examples[0]).valid, true);
+  }
+  const { lifecycle, workspaceId } = await installedCalendar(t);
+  const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
+  const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
+  assert.deepEqual(refusals, []);
+  assert.equal(items.length, 5);
+  const context = workspace();
+  for (const { module, descriptor } of items) {
+    const input = descriptor.inputSchema.examples[0];
+    if (descriptor.effect !== 'read') assert.equal(module.describeAffectedResources({ input }).length, 1);
+    const result = await module.withWorkspace(context).invoke({ input });
+    if (['calendar_update_event', 'calendar_delete_event'].includes(descriptor.name))
+      assert.equal(result.error, 'NOT_FOUND');
+    if (descriptor.effect === 'write' && descriptor.name === 'calendar_create_event')
+      assert.equal(result.event.title, input.title);
+  }
+});
+
+test('workspace today, list filter, moves, switches, etag conflicts and deletion', async () => {
+  const call = bind();
+  const { event } = await call('create_event', {
+    title: 'Review',
+    start: '2026-03-08T09:30',
+    location: 'Room A',
+  });
+  assert.equal(event.end, '2026-03-08T17:30:00.000Z');
+  assert.equal(event.timeZone, zone);
+  const day = await call('create_event', { title: 'Off', start: '2026-03-09' });
+  assert.equal(day.event.end, '2026-03-10');
+  assert.deepEqual((await call('list_events')).events, [event]);
+  assert.deepEqual((await bind()('list_events')).events, []);
+  assert.deepEqual((await call('list_events', { query: 'ROOM', limit: 1 })).events, [event]);
+  assert.deepEqual((await call('list_events', { query: 'unknown' })).events, []);
+  assert.equal(
+    (await call('list_events', { range: { ...range, end: '2026-04-28T08:00Z' } })).error,
+    'INVALID_RANGE'
+  );
+  const ref = { eventId: event.id, etag: event.etag };
+  const moved = await call('update_event', { ...ref, start: '2026-03-09T10:00' });
+  assert.equal(moved.event.end, '2026-03-09T18:00:00.000Z');
+  assert.equal((await call('update_event', { ...ref, title: 'stale' })).error, 'CHANGED');
+  const changed = await call('update_event', {
+    ...ref,
+    etag: moved.event.etag,
+    start: '2026-03-09',
+    end: '2026-03-10',
+    allDay: true,
+  });
+  assert.equal(changed.event.allDay, true);
+  assert.equal((await call('delete_event', { eventId: event.id })).error, 'INVALID_INPUT');
+  assert.deepEqual(await call('delete_event', { ...ref, etag: changed.event.etag }), { deleted: true });
+  assert.equal((await call('get_event', { eventId: event.id })).error, 'NOT_FOUND');
+});
+
+test('lookup uses original start and removal of recurrence leaves a single master', async () => {
+  const call = bind();
+  const recurrence = { timing: { kind: 'daily', time: '09:00' }, timeZone: zone };
+  const { event } = await call('create_event', { title: 'Daily', start: '2026-03-01T09:00', recurrence });
+  const eventId = event.id;
+  const occurrenceStart = '2026-03-08T16:00:00.000Z';
+  assert.equal((await call('get_event', { eventId, occurrenceStart })).event.originalStart, occurrenceStart);
+  assert.equal((await call('list_events')).events.length, 1);
+  assert.equal(
+    (await call('update_event', { eventId, etag: event.etag, recurrence: null })).event.recurrence,
+    undefined
+  );
+  assert.deepEqual((await call('list_events')).events, []);
+});
+
+test('native failures are withheld and no unbound tool can access another workspace', async () => {
+  const store = {
+    get() {
+      throw new Error('SQLITE_ERROR /private/file token');
+    },
+  };
+  const input = { eventId: '1' };
+  assert.deepEqual(await bind({ store })('get_event', input), { error: 'CALENDAR_UNAVAILABLE' });
+  assert.deepEqual(await modules.get('calendar_get_event').invoke({ input }), {
+    error: 'CALENDAR_UNAVAILABLE',
+  });
+});
+
+test('each projected calendar command preserves its validated example separately', async (t) => {
+  const { lifecycle, workspaceId } = await installedCalendar(t);
+  const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
+  const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
+  const context = workspace();
+  const loaded = items.map((item) => ({ ...item, module: item.module.withWorkspace(context) }));
+  const contributions = createPluginContributionRegistry({});
+  const projection = createAgentPluginToolProjection({
+    registry: contributions,
+    toolIdFor: pluginToolIdFor,
+    issuedTokens: createIssuedTokenMemories(),
+    capabilities: () => assert.fail('registration must not invoke tools'),
+  });
+  assert.deepEqual(projection.sync({ loaded, refusals }).refusals, []);
+  const registrations = buildPluginContributionToolRegistrations({
+    contributions,
+    metadata: {},
+    isEnabled: async () => true,
+    resolveAuth: async () => null,
+  });
+  assert.equal(registrations.length, 5);
+  const { compileCommandValidator } = createCommandValidation(
+    (schema) => new Validator(schema, '2020-12', false)
+  );
+  for (const { name, inputSchema } of declaration.tools) {
+    const id = pluginToolIdFor({ pluginId: 'calendar', name });
+    const { descriptor } = registrations.find((tool) => tool.descriptor.id === id);
+    const { examples, ...schema } = inputSchema;
+    assert.deepEqual(descriptor.inputSchema, schema);
+    assert.deepEqual(descriptor.inputExample, examples[0]);
+    assert.deepEqual(compileCommandValidator(descriptor).validate(examples[0]), []);
+  }
+});
+
+test('one occurrence can be edited, moved, cancelled and restored without changing its siblings', async () => {
+  const context = workspace();
+  const call = bind(context);
+  const recurrence = { timing: { kind: 'daily', time: '09:00' }, timeZone: zone };
+  const { event } = await call('create_event', { title: 'Daily', start: '2026-03-01T09:00', recurrence });
+  const occurrenceStart = '2026-03-08T16:00:00.000Z';
+  const ref = { eventId: event.id, occurrenceStart, etag: event.etag, scope: 'occurrence' };
+  const edit = { ...ref, title: 'Only today', location: 'Hall', start: '2026-03-08T11:00' };
+  for (const input of [edit, ref]) {
+    const schema = declaration.tools.find(tool => tool.name === (input.title ? 'calendar_update_event' : 'calendar_delete_event')).inputSchema;
+    assert.equal(new Validator(schema, '2020-12').validate(input).valid, true);
+  }
+  const moved = await call('update_event', edit);
+  const [exception] = (await context.store.get({ id: event.id })).exceptions;
+  assert.equal(exception.title, 'Only today');
+  assert.equal(exception.location, 'Hall');
+  assert.equal(Object.hasOwn(exception, 'timeZone'), false);
+  assert.equal(Object.hasOwn(exception, 'notes'), false);
+  assert.equal(moved.event.start, '2026-03-08T18:00:00.000Z');
+  assert.equal(moved.event.end, '2026-03-08T19:00:00.000Z');
+  assert.equal((await call('list_events')).events[0].title, 'Only today');
+  assert.equal((await call('get_event', { eventId: event.id, occurrenceStart })).event.location, 'Hall');
+  assert.equal((await call('get_event', { eventId: event.id, occurrenceStart: '2026-03-09T16:00Z' })).event.title, 'Daily');
+  assert.equal((await call('delete_event', ref)).error, 'CHANGED');
+  const current = { ...ref, etag: moved.event.etag };
+  assert.equal((await call('delete_event', { ...current, scope: 'series' })).error, 'INVALID_INPUT');
+  assert.deepEqual(await call('delete_event', current), { deleted: true });
+  assert.deepEqual(await call('list_events'), { events: [] });
+  const master = (await call('get_event', { eventId: event.id })).event;
+  const restored = await context.store.removeException({ id: event.id, etag: master.etag, originalStart: occurrenceStart });
+  assert.equal((await call('list_events')).events[0].start, occurrenceStart);
+  assert.deepEqual(await call('delete_event', { eventId: event.id, scope: 'series', etag: restored.etag }), { deleted: true });
+});
+
+test('list collects bounded rows before doing one global sort and limit', async t => {
+  const context = workspace();
+  const call = bind(context);
+  for (const hour of [12, 11, 10, 9]) {
+    await call('create_event', { title: 'Window', start: '2026-03-08T' + String(hour).padStart(2, '0') + ':00' });
+  }
+  const sizes = [];
+  const sort = Array.prototype.sort;
+  t.after(() => { Array.prototype.sort = sort; });
+  Array.prototype.sort = function (compare) {
+    if (this[0]?.title === 'Window') sizes.push(this.length);
+    return sort.call(this, compare);
+  };
+  const result = await call('list_events', { limit: 2 });
+  assert.deepEqual(result.events.map(row => row.start), ['2026-03-08T16:00:00.000Z', '2026-03-08T17:00:00.000Z']);
+  assert.deepEqual(sizes, [4]);
+});
+
+test('search includes a later occurrence with an edited title even at limit one', async () => {
+  const call = bind();
+  const recurrence = { timing: { kind: 'hourly', minute: 0 }, timeZone: zone };
+  const { event } = await call('create_event', { title: 'Daily', start: '2026-03-08T09:00', recurrence });
+  await call('update_event', { eventId: event.id, etag: event.etag, scope: 'occurrence',
+    occurrenceStart: '2026-03-08T20:00Z', title: 'Lunch' });
+  const result = await call('list_events', { query: 'Lunch', limit: 1 });
+  assert.deepEqual(result.events.map(row => row.title), ['Lunch']);
+});
+
+test('all-day tool writes omit the workspace zone even when a timed event changes form', async () => {
+  const context = workspace();
+  const call = bind(context);
+  const day = { title: 'Holiday', start: '2026-03-08', end: '2026-03-09', allDay: true };
+  const captured = bind({ store: { create: ({ event }) => event }, timeZone: zone });
+  assert.deepEqual((await captured('create_event', { ...day, timeZone: zone })).event, day);
+  const { event } = await call('create_event', { title: 'Timed', start: '2026-03-08T10:00' });
+  const changed = await call('update_event', { eventId: event.id, etag: event.etag, ...day });
+  assert.equal(Object.hasOwn(changed.event, 'timeZone'), false);
+  assert.equal(Object.hasOwn(await context.store.get({ id: event.id }), 'timeZone'), false);
+});
+
+test('updates look up a zone only for unzoned wall times, including end-only edits', async () => {
+  const reads = [];
+  const store = {
+    get({ id }) { reads.push(id); return { timeZone: 'Asia/Tokyo' }; },
+    update({ event }) { return event; },
+  };
+  const call = bind({ store, timeZone: zone });
+  const ref = { eventId: 'workshop', etag: '42' };
+  const end = '2026-03-08T10:00';
+  for (const patch of [{ end, timeZone: 'UTC' }, { end: end + 'Z' }, { title: 'Later' }]) {
+    assert.deepEqual(await call('update_event', { ...ref, ...patch }), { event: patch });
+  }
+  for (const patch of [{ start: '2026-03-08' }, { allDay: true }]) {
+    assert.deepEqual(await call('update_event', { ...ref, ...patch, timeZone: zone }), { event: patch });
+  }
+  assert.deepEqual(reads, []);
+  assert.deepEqual(await call('update_event', { ...ref, end }), { event: { end, timeZone: 'Asia/Tokyo' } });
+  assert.deepEqual(reads, [ref.eventId]);
+});
+
+for (const timeZone of ['America/Los_Angeles', 'Asia/Tokyo']) {
+  test(`list orders all-day events at local day start before applying limit in ${timeZone}`, async () => {
+    const call = bind({ ...workspace(), timeZone });
+    const range = { start: '2026-03-08T00:00:00Z', end: '2026-03-10T00:00:00Z' };
+    for (const [title, start] of [
+      ['Morning', '2026-03-09T01:00'],
+      ['All day', '2026-03-09'],
+      ['Evening', '2026-03-08T22:00'],
+    ]) {
+      assert.equal((await call('create_event', { title, start })).event.title, title);
+    }
+    const titles = async (limit) => (await call('list_events', { range, limit })).events.map(row => row.title);
+    assert.deepEqual(await titles(3), ['Evening', 'All day', 'Morning']);
+    assert.deepEqual(await titles(1), ['Evening']);
+    assert.deepEqual(await titles(2), ['Evening', 'All day']);
+  });
+}

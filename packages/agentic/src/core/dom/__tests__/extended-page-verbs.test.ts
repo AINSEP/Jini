@@ -91,6 +91,85 @@ describe('page.scroll', () => {
     await expect(execute({ capabilityId: 'page.scroll', input: { direction: 'down', handle: 'missing' } })).rejects.toThrow(/no element published/);
     await expect(execute({ capabilityId: 'page.scroll', input: { direction: 'down', handle: 'save' } })).rejects.toThrow(/not scrollable/);
   });
+
+  it('attributes scroll to the viewport when only a nested region can scroll', async () => {
+    const doc = document.scrollingElement ?? document.documentElement;
+    doc.scrollTop = 0;
+    vi.spyOn(doc, 'clientHeight', 'get').mockReturnValue(100);
+    vi.spyOn(doc, 'scrollHeight', 'get').mockReturnValue(100);
+    const region = scrollBox(find('[data-agent-element=region]'));
+    const { execute } = page();
+    await expect(execute({ capabilityId: 'page.scroll', input: { direction: 'down' } })).resolves.toEqual({ scrolled: false });
+    expect(doc.scrollTop).toBe(0);
+    expect(region.scrollTop).toBe(0);
+    await expect(execute({ capabilityId: 'page.scroll', input: { direction: 'down', handle: 'region' } })).resolves.toEqual({ scrolled: true });
+    expect(region.scrollTop).toBe(100);
+    expect(doc.scrollTop).toBe(0);
+  });
+
+  it('reports no movement for a zero-extent viewport', async () => {
+    const doc = document.scrollingElement ?? document.documentElement;
+    doc.scrollTop = 0;
+    vi.spyOn(doc, 'clientHeight', 'get').mockReturnValue(0);
+    vi.spyOn(doc, 'scrollHeight', 'get').mockReturnValue(0);
+    await expect(page().execute({ capabilityId: 'page.scroll', input: { direction: 'down' } })).resolves.toEqual({ scrolled: false });
+    expect(doc.scrollTop).toBe(0);
+  });
+
+  it('uses instant scrollTo and reports the measured movement or ignored effect', async () => {
+    const region = scrollBox(find('[data-agent-element=region]'));
+    const scrollTo = vi.fn((options: ScrollToOptions) => { region.scrollTop = options.top ?? 0; });
+    Object.defineProperty(region, 'scrollTo', { value: scrollTo, configurable: true });
+    const { execute } = page();
+    await expect(execute({ capabilityId: 'page.scroll', input: { direction: 'down', amount: 'half', handle: 'region' } }))
+      .resolves.toEqual({ scrolled: true });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 50, behavior: 'instant' });
+    expect(region.scrollTop).toBe(50);
+    scrollTo.mockImplementation(() => {});
+    await expect(execute({ capabilityId: 'page.scroll', input: { direction: 'down', amount: 'half', handle: 'region' } }))
+      .resolves.toEqual({ scrolled: false });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 100, behavior: 'instant' });
+    expect(region.scrollTop).toBe(50);
+  });
+
+  it('reports movement when a page-scroll request is clamped at the boundary', async () => {
+    const region = scrollBox(find('[data-agent-element=region]'));
+    region.scrollTop = 390;
+    await expect(page().execute({ capabilityId: 'page.scroll', input: { direction: 'down', handle: 'region' } }))
+      .resolves.toEqual({ scrolled: true });
+    expect(region.scrollTop).toBe(400);
+  });
+
+  it('reports no movement when scroll-snap restores the offset', async () => {
+    const region = scrollBox(find('[data-agent-element=region]'));
+    const scrollTo = vi.fn((options: ScrollToOptions) => {
+      region.scrollTop = options.top ?? 0;
+      region.scrollTop = 0;
+    });
+    Object.defineProperty(region, 'scrollTo', { value: scrollTo, configurable: true });
+    await expect(page().execute({ capabilityId: 'page.scroll', input: { direction: 'down', handle: 'region' } }))
+      .resolves.toEqual({ scrolled: false });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 100, behavior: 'instant' });
+    expect(region.scrollTop).toBe(0);
+  });
+
+  it('reports no movement when a published region is already at the requested boundary', async () => {
+    const region = scrollBox(find('[data-agent-element=region]'));
+    const { execute } = page();
+    region.scrollTop = 0;
+    await expect(execute({ capabilityId: 'page.scroll', input: { direction: 'up', amount: 'top', handle: 'region' } }))
+      .resolves.toEqual({ scrolled: false });
+    region.scrollTop = 400;
+    await expect(execute({ capabilityId: 'page.scroll', input: { direction: 'down', amount: 'bottom', handle: 'region' } }))
+      .resolves.toEqual({ scrolled: false });
+    expect(region.scrollTop).toBe(400);
+  });
+
+  it('reports an unverified legacy driver that returns void', async () => {
+    const driver = { ...createDomPageDriver({ root, pages: {} }), scroll: vi.fn(async () => {}) };
+    await expect(createDriverPagePort({ driver }).execute({ capabilityId: 'page.scroll', input: { direction: 'down' } }))
+      .resolves.toEqual({ scrolled: null });
+  });
 });
 
 describe('page.press_key', () => {

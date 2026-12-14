@@ -1,0 +1,31 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "calendar",
+  "version": "0.1.0",
+  "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
+  "author": { "name": "Jini" },
+  "license": "Apache-2.0",
+  "keywords": ["calendar", "events", "appointments", "recurrence", "schedule"],
+  "extensions": {
+    "jini": {
+      "id": "jini/calendar",
+      "displayName": "Calendar",
+      "summary": "Keep events in this workspace and expand recurring ones.",
+      "provides": ["calendar", "calendar.event-source"],
+      "exports": {
+        "events-calendar": {
+          "template": "exports/events-calendar.html",
+          "styles": "exports/events-calendar.css",
+          "version": 1,
+          "consent": "necessary",
+          "staticExport": "fallback-only",
+          "props": {
+            "type": "object",
+            "properties": { "view": { "type": "string", "enum": ["month", "list"] } },
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  }
+}
