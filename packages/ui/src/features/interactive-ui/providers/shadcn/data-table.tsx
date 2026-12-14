@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { DataTableProps as NativeDataTableProps } from '../native/data-table.js';
-import { type DataTableColumn, getNumericColumnKeys, sortTableRows, type TableSort } from '../../table-data.js';
+import {
+  type DataTableColumn, getNumericColumnKeys, numericColumnFractionDigits, sortTableRows, tableCellDisplay, tableTotalsCells, type TableSort,
+} from '../../table-data.js';
+import { tableCellProps, useDataTableStylesRef } from '../../table-cell.js';
 import { clickableRowProps } from '../../table-row-activation.js';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table.js';
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from './table.js';
 
 /** Header glyph per column sort state; `none` marks a sortable but unsorted column. */
 const SORT_GLYPHS: Record<TableSort['direction'] | 'none', string> = { ascending: '↑', descending: '↓', none: '↕' };
@@ -27,17 +30,23 @@ function resolveTablePage({ pageSize, rowCount, requestedPage }: {
 }
 
 /** Composes shadcn's real `table.tsx` primitives into the same `columns`/`rows`/`onRowClick` contract `native.data-table` exposes. */
-export function DataTable({ columns, rows, onRowClick, sortable = true, pageSize }: DataTableProps) {
+export function DataTable({
+  columns, rows, totals, onRowClick, sortable = true, pageSize, useDataTableStylesRefHook = useDataTableStylesRef,
+}: DataTableProps) {
+  const stylesRef = useDataTableStylesRefHook();
   const [sort, setSort] = useState<TableSort | null>(null);
   const [requestedPage, setPage] = useState(0);
   const numericKeys = useMemo(() => getNumericColumnKeys({ columns, rows }), [columns, rows]);
+  const fractionDigits = useMemo(
+    () => numericColumnFractionDigits({ columns, rows, totals, numericKeys }), [columns, rows, totals, numericKeys],
+  );
   const activeSort = sortable && columns.some((column) => column.key === sort?.key) ? sort : null;
   const sortedRows = useMemo(() => sortTableRows({ rows, sort: activeSort, numericKeys }), [rows, activeSort, numericKeys]);
   const pagination = resolveTablePage({ pageSize, rowCount: rows.length, requestedPage });
   const visibleRows = pagination ? sortedRows.slice(pagination.start, pagination.end) : sortedRows;
 
   return (
-    <div className="jini-ui-data-table-frame" data-table-provider="shadcn">
+    <div ref={stylesRef} className="jini-ui-data-table-frame" data-table-provider="shadcn">
       <Table className="jini-ui-data-table">
         <TableHeader><TableRow>
           {columns.map((column) => <ColumnHeading key={column.key} column={column} sort={activeSort}
@@ -47,12 +56,22 @@ export function DataTable({ columns, rows, onRowClick, sortable = true, pageSize
           {rows.length === 0 && <TableRow><TableCell className="jini-ui-data-table-empty" colSpan={columns.length}>No results.</TableCell></TableRow>}
           {visibleRows.map(({ row, index }) => (
             <TableRow key={index} {...clickableRowProps({ row, index }, { onRowClick })}>
-              {columns.map((column) => (
-                <TableCell key={column.key} data-numeric={numericKeys.has(column.key)}>{String(row[column.key] ?? '')}</TableCell>
-              ))}
+              {columns.map((column) => {
+                const numeric = numericKeys.has(column.key);
+                return <TableCell key={column.key} {...tableCellProps({ display: tableCellDisplay({ value: row[column.key], numeric, fractionDigits: fractionDigits.get(column.key) }), numeric })} />;
+              })}
             </TableRow>
           ))}
         </TableBody>
+        {totals && (
+          <TableFooter>
+            <TableRow className="jini-ui-data-table-totals">
+              {tableTotalsCells({ columns, totals, numericKeys, fractionDigits }).map(({ key, numeric, ...display }, index) => index === 0
+                ? <TableHead key={key} scope="row" {...tableCellProps({ display, numeric })} />
+                : <TableCell key={key} {...tableCellProps({ display, numeric })} />)}
+            </TableRow>
+          </TableFooter>
+        )}
       </Table>
       {pagination && (
         <div className="jini-ui-data-table-pagination">

@@ -17,6 +17,8 @@ export interface ChartSpec {
   description?: string | undefined;
   axes?: { x?: ChartAxis | undefined; y?: ChartAxis | undefined } | undefined;
   format?: ChartFormat | undefined;
+  /** Optional totals row for the data-table view, keyed like `data` rows. Chart providers may ignore it. */
+  totals?: Record<string, ChartValue> | undefined;
   provider?: string | undefined;
 }
 

@@ -1,5 +1,5 @@
 import { Cell, Pie, PieChart as RechartsPieChart, Tooltip } from 'recharts';
-import { createChartConfig, formatChartValue } from './chart-config.js';
+import { createChartConfig, formatChartValue, type ChartNumberFormat } from './chart-config.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
 
 interface PieDatum {
@@ -12,15 +12,17 @@ interface PieChartProps {
   readonly color?: string;
   readonly title?: string;
   readonly description?: string;
+  readonly format?: ChartNumberFormat;
 }
 
-export function PieChart({ data, color, title = "Distribution", description: suppliedDescription }: PieChartProps) {
+export function PieChart({ data, color, title: suppliedTitle, description: suppliedDescription, format }: PieChartProps) {
+  const title = suppliedTitle ?? "Distribution";
   const slices = data.map((entry, index) => ({ ...entry, _jiniChartKey: `slice-${index}` }));
   const config = createChartConfig({ series: slices.map((entry) => ({ key: entry._jiniChartKey, label: entry.name, value: entry.value })) }, { color });
   const total = data.reduce((sum, entry) => sum + entry.value, 0);
-  const description = suppliedDescription ?? `Donut chart with ${data.length} categories. Total: ${formatChartValue({ value: total })}. Values are listed in the legend.`;
+  const description = suppliedDescription ?? `Donut chart with ${data.length} categories. Total: ${formatChartValue({ value: total }, { format })}. Values are listed in the legend.`;
   return (
-    <ChartContainer config={config} title={title} description={description}>
+    <ChartContainer config={config} title={title} titleVisible={suppliedTitle !== undefined} description={description} format={format}>
       <RechartsPieChart accessibilityLayer title={title} desc={description} margin={{ top: 12, right: 12, bottom: 12, left: 12 }}>
         <Tooltip content={<ChartTooltipContent />} isAnimationActive={false} />
         {/* Animation off by default — same reasoning as bar-chart.tsx's `Bar`. */}
@@ -30,7 +32,7 @@ export function PieChart({ data, color, title = "Distribution", description: sup
           ))}
         </Pie>
         <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle" className="jini-chart-total" aria-hidden="true">
-          <tspan x="50%" dy="-0.2em">{formatChartValue({ value: total }, { notation: 'compact' })}</tspan>
+          <tspan x="50%" dy="-0.2em">{formatChartValue({ value: total }, { notation: 'compact', format })}</tspan>
           <tspan x="50%" dy="1.8em" className="jini-chart-total-label">Total</tspan>
         </text>
       </RechartsPieChart>

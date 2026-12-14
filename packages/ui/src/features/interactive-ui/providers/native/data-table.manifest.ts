@@ -19,6 +19,10 @@ export const nativeDataTablePropsSchema = z
   .object({
     columns: z.array(z.object({ key: z.string(), label: z.string() }).strict()).min(1),
     rows: z.array(z.record(z.unknown())),
+    totals: z.record(z.unknown()).optional().describe(
+      'Optional totals row keyed like rows, e.g. {"spend": 18240, "clicks": 9120}; drawn bold under the body. '
+      + 'The first column reads "Total" unless the record gives it a value.',
+    ),
   })
   .passthrough();
 
@@ -27,5 +31,5 @@ export const nativeDataTableManifest: InteractiveComponentManifest = {
   provider: 'native',
   capabilities: ['data-table', 'table', 'tabular-data', 'spreadsheet', 'list-of-records'],
   propsSchema: nativeDataTablePropsSchema,
-  description: 'Styled HTML table fallback for tabular data, spreadsheets and lists of records: columns + rows, optional row click. Borders, row separators, padded cells, muted left-aligned headers, hover and horizontal scroll. No sorting or paging; prefer shadcn.data-table for the full table experience. Load @jini-ai/ui/interactive-ui.css in the renderer host.',
+  description: 'Styled HTML table fallback for tabular data, spreadsheets and lists of records: columns + rows, optional totals row, optional row click. Dashboard look: rounded frame, sticky muted header, hairline row dividers, hover, right-aligned grouped numbers, truncated long text and internal scroll. No sorting or paging; prefer shadcn.data-table for the full table experience. Styles load with the component; @jini-ai/ui/interactive-ui.css carries the same rules.',
 };
