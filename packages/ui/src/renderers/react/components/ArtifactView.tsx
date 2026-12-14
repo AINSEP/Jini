@@ -14,6 +14,7 @@ import { RendererRegistry, type ArtifactRenderMatch } from '../../registry.js';
 import type { ArtifactFile } from '../../types.js';
 import type { BuildSrcDocOptions } from '../../srcdoc/build.js';
 import { renderMarkdownToSafeHtml } from '../../renderers/markdown.js';
+import { MarkdownHtml } from './MarkdownHtml.js';
 import { useT } from '../i18n.js';
 import { SrcDocSandbox } from './SrcDocSandbox.js';
 import { useArtifactView } from './ArtifactView.hooks.js';
@@ -79,8 +80,7 @@ function renderBuiltIn(
       return <SrcDocSandbox className={className} html={content} options={srcDocOptions} title={match.manifest.title} />;
     case 'markdown': {
       const html = match.renderer.renderPartial ? match.renderer.renderPartial(content) : renderMarkdownToSafeHtml({ markdown: content });
-      // eslint-disable-next-line react/no-danger -- html is produced by renderMarkdownToSafeHtml, which escapes/allow-lists links; see markdown.ts.
-      return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+      return <MarkdownHtml className={className} html={html} />;
     }
     default:
       return (

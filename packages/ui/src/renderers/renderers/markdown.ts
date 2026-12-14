@@ -9,6 +9,7 @@ import { resolveArtifactManifest, type ArtifactRenderer } from '../registry.js';
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import { trimTrailingWhere } from '../../utils/trim-chars.js';
+import { numericTextColumns, tableCellTitle } from '@jini-ai/core/text';
 
 export function renderMarkdownToSafeHtml({ markdown }: { markdown: string }, _optional: Record<string, never> = {}): string {
   return postProcessMarkdownHtml(
@@ -71,8 +72,10 @@ function postProcessMarkdownHtml(html: string): string {
   out = out.replace(/<pre><code([^>]*)>([\s\S]*?)\n<\/code><\/pre>/g, '<pre><code$1>$2</code></pre>');
   out = out.replace(/<blockquote><p>([\s\S]*?)<\/p><\/blockquote>/g, '<blockquote>$1</blockquote>');
   out = out.replace(/\salign="(left|center|right)"/g, ' style="text-align:$1"');
-  out = out.replace(/<table>/g, '<div class="md-table-wrap"><table class="md-table">');
-  out = out.replace(/<\/table>/g, '</table></div>');
+  out = out.replace(/<table>([\s\S]*?)<\/table>/g, (_match, inner: string) => (
+    '<div class="md-table-wrap jini-ui-data-table-frame"><div class="jini-ui-data-table-scroll">'
+    + `<table class="md-table jini-ui-data-table">${decorateTableCells(inner)}</table></div></div>`
+  ));
   out = out.replace(/<a href="([^"]*)">([\s\S]*?)<\/a>/g, (_match, rawHref: string, body: string) => {
     const href = normalizeSafeHref(rawHref);
     if (!href) return body;
@@ -81,6 +84,48 @@ function postProcessMarkdownHtml(html: string): string {
     return `<a href="${safeHref}"${rel}>${body}</a>`;
   });
   return out;
+}
+
+const TABLE_ROW = /<tr>([\s\S]*?)<\/tr>/g;
+const TABLE_CELL = /<(t[hd])((?:\s[^>]*)?)>([\s\S]*?)<\/\1>/g;
+
+/** Visible text of a cell's HTML, entities decoded, for the numeric test and the `title`. */
+function cellText(html: string): string {
+  return decodeEntities(html.replace(/<[^>]*>/g, '')).trim();
+}
+
+/**
+ * Dashboard-table markup for one GFM table's rows: numeric columns (every non-empty body cell a
+ * written number, see `numericTextColumns`) get `data-numeric="true"` for right alignment and
+ * tabular numbers, and keep the author's text exactly. Text cells wrap their content in the
+ * truncating span and carry the full text as `title` when it is long.
+ */
+function decorateTableCells(inner: string): string {
+  const rows = [...inner.matchAll(TABLE_ROW)].map(([, row = '']) => [...row.matchAll(TABLE_CELL)].map(([, tag, , body = '']) => ({ tag, text: cellText(body) })));
+  const bodyRows = rows.filter((cells) => cells.some(({ tag }) => tag === 'td')).map((cells) => cells.map(({ text }) => text));
+  const numeric = numericTextColumns({ rows: bodyRows, columnCount: Math.max(0, ...rows.map((cells) => cells.length)) });
+  return inner.replace(TABLE_ROW, (_row, row: string) => {
+    let column = 0;
+    const cells = row.replace(TABLE_CELL, (_cell, tag: string, attrs: string, body: string) => {
+      const isNumeric = numeric.has(column);
+      column += 1;
+      if (isNumeric) return `<${tag}${attrs} data-numeric="true">${body}</${tag}>`;
+      if (tag === 'th') return `<${tag}${attrs}>${body}</${tag}>`;
+      const title = tableCellTitle(cellText(body));
+      const titleAttr = title === undefined ? '' : ` title="${escapeHtmlAttribute(title)}"`;
+      return `<${tag}${attrs}${titleAttr}><span class="jini-ui-data-table-cell-text">${body}</span></${tag}>`;
+    });
+    return `<tr>${cells}</tr>`;
+  });
+}
+
+function decodeEntities(value: string): string {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
 }
 
 function normalizeSafeHref(href: string): string | null {
