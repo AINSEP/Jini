@@ -1,6 +1,7 @@
 import type { PublicPostRecord as PostRecord } from "../../../../posts/post.js";
 import type { DeclaredScript } from "@jini-ai/core/contracts/site/cookie-consent";
 import type { ResolveHtmlPageEmbedsResult } from "../../../../widgets/html/resolve-html-page-embeds.js";
+import type { WidgetPageIdentity } from "../../../../widgets/types.js";
 import type { FeaturedImageView as StaticFeaturedImage } from "../../../http/site/render/template-render-data.js";
 import type { StaticMenuContent } from "./render-context/static-menus.js";
 import type { PostPreviewsResult } from "./render-context/post-previews.js";
@@ -64,7 +65,7 @@ export async function finishStaticTierDocument<TMenu = StaticMenuContent, TAcces
   { deps, input }: { deps: {
     DEFAULT_THEME_SLOTS: typeof DEFAULT_THEME_SLOTS;
     expandPartials(required: { defaultSlots: typeof DEFAULT_THEME_SLOTS; html: string }): string;
-    resolveHtmlPageEmbeds(required: { html: string }): Promise<ResolveHtmlPageEmbedsResult | undefined>;
+    resolveHtmlPageEmbeds(required: { html: string; page?: WidgetPageIdentity }): Promise<ResolveHtmlPageEmbedsResult | undefined>;
     renderHtmlPageBody(required: { html: string; resolved: ResolveHtmlPageEmbedsResult | undefined }, optional: { postAuthor: StaticTierDocumentInput<TMenu, TAccess>["postAuthor"] }): string;
     resolveStaticMenusForRender(required: { currentPath: string }, optional: { extraMenuIds: string[] }): Promise<Readonly<Record<string, TMenu>>>;
     resolvePostPreviewsForRender(required: { pageHtml: string; pagePath: string; postPreviewsAccess: TAccess }): Promise<PostPreviewsResult | undefined>;
@@ -77,7 +78,7 @@ export async function finishStaticTierDocument<TMenu = StaticMenuContent, TAcces
 ): Promise<string> {
   const { pageId, html, currentPath, staticMenus, postPreviewsAccess, featuredImage, postAuthor } = input;
 
-  const assembled = await prepareStaticTierHtml({ deps, html, postAuthor });
+  const assembled = await prepareStaticTierHtml({ deps, html, postAuthor, page: { id: pageId } });
   const { menus, postPreviews, collectionLists } = await resolveStaticTierData({ deps, assembled, currentPath, staticMenus, postPreviewsAccess });
 
   return injectExtraHeadIntoStaticPage({ html: deps.renderStaticPage({
@@ -107,9 +108,11 @@ interface StaticTierDocumentInput<TMenu = StaticMenuContent, TAccess extends obj
 }
 
 /** Steps 1–2 of {@link finishStaticTierDocument}: partials expanded, embeds resolved, listing keys assigned. */
-async function prepareStaticTierHtml<TMenu, TAccess extends object>({ deps, html, postAuthor }: { deps: Parameters<typeof finishStaticTierDocument<TMenu, TAccess>>[0]["deps"] } & Pick<StaticTierDocumentInput<TMenu, TAccess>, "html" | "postAuthor">, _optional: Record<string, never> = {}): Promise<string> {
+async function prepareStaticTierHtml<TMenu, TAccess extends object>({ deps, html, postAuthor, page }: { deps: Parameters<typeof finishStaticTierDocument<TMenu, TAccess>>[0]["deps"] } & Pick<StaticTierDocumentInput<TMenu, TAccess>, "html" | "postAuthor"> & { page: WidgetPageIdentity }, _optional: Record<string, never> = {}): Promise<string> {
   const expanded = deps.expandPartials({ defaultSlots: deps.DEFAULT_THEME_SLOTS, html: html });
-  const resolved = await deps.resolveHtmlPageEmbeds({ html: expanded });
+  // The theme page id is the only identity this shared pipeline knows; an entry render's own
+  // id/slug was already supplied by the body stage that ran before it.
+  const resolved = await deps.resolveHtmlPageEmbeds({ html: expanded, page });
   // See-more listings get their keys here, on the one assembled document every resolver below and
   // the batch extractor (`finalizePublicPageHtml`) number the same way.
   return assignListingKeys({ html: deps.renderHtmlPageBody({ html: expanded, resolved }, { postAuthor }) });

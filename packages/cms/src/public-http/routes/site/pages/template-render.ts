@@ -2,6 +2,7 @@ import type { JsonObject } from "@jini-ai/core/primitives";
 import type { PublicPostRecord as PostRecord } from "../../../../posts/post.js";
 import type { RenderSiteRequired } from "../../../http/site/render-site.js";
 import type { ResolveHtmlPageEmbedsResult } from "../../../../widgets/html/resolve-html-page-embeds.js";
+import type { WidgetPageIdentity } from "../../../../widgets/types.js";
 import type { FeaturedImageView } from "../../../http/site/render/template-render-data.js";
 import type { StaticMenuContent } from "./render-context/static-menus.js";
 import type { finishStaticTierDocument } from "./static-tier.js";
@@ -16,7 +17,7 @@ type TemplateRenderDeps<TMenu = StaticMenuContent, TAccess extends object = obje
   renderAssignedTermsBlock(required: { post: PostRecord }): Promise<string>;
   placeAfterCurrentContent(required: { html: string; post: PostRecord; block: string }): string;
   resolveHtmlFormatContentMarkers(required: { html: string }, optional: { pendingHtmlOverride: { id: string; slug: string; bodyHtml: string } | undefined }): Promise<string>;
-  resolveHtmlPageEmbeds(required: { html: string; pendingContentOverride(): { pendingContentOverride?: { id: string; title: string; slug: string; updatedAt: string; publishAt: string | null; bodyJson: JsonObject } } }): Promise<ResolveHtmlPageEmbedsResult | undefined>;
+  resolveHtmlPageEmbeds(required: { html: string; page?: WidgetPageIdentity; pendingContentOverride(): { pendingContentOverride?: { id: string; title: string; slug: string; updatedAt: string; publishAt: string | null; bodyJson: JsonObject } } }): Promise<ResolveHtmlPageEmbedsResult | undefined>;
   renderHtmlPageBody(required: { html: string; resolved: ResolveHtmlPageEmbedsResult | undefined }, optional: { postAuthor: PostRecord; postPresentation: PostRecord }): string;
   finishStaticTierDocument(required: { input: Parameters<typeof finishStaticTierDocument<TMenu, TAccess>>[0]["input"] }, optional: Record<string, never>): Promise<string>;
   postPublicPath(required: { slug: string }): string;
@@ -118,6 +119,9 @@ export async function renderTemplateDocument<TMenu = StaticMenuContent, TAccess 
   });
   const withNestedContent = await deps.resolveHtmlFormatContentMarkers({ html: withTerms }, { pendingHtmlOverride: pendingBodyHtml !== undefined ? { id: post.id, slug: post.slug, bodyHtml: pendingBodyHtml } : undefined });
   const resolved = await deps.resolveHtmlPageEmbeds({
+    // Diagnostic identity only (never read by resolution): a broken embed marker's warning says
+    // which entry it came from instead of repeating an anonymous line on every render.
+    page: { id: post.id, slug: post.slug },
     pendingContentOverride: () => (pendingBodyJson !== undefined
         ? { pendingContentOverride: { id: post.id, title: post.title, slug: post.slug, updatedAt: post.updatedAt, publishAt: post.publishAt ?? null, bodyJson: pendingBodyJson } }
         : {}),

@@ -227,12 +227,27 @@ export interface WidgetRenderIR {
   readonly children?: readonly WidgetRenderIR[];
 }
 
+/**
+ * The page an embed-resolution pass is rendering, when the caller knows it. `id`/`slug` are the CMS
+ * entry's own for an entry render; a theme page has only its theme page id (`theme.pages` key).
+ * Both optional because this is diagnostic identity, never something resolution branches on:
+ * resolvers only read it to say WHICH page a warning came from (see
+ * `content-embed-resolution.ts`'s unresolved-reference warning), so an absent field degrades that
+ * line's wording, never a render.
+ */
+export interface WidgetPageIdentity {
+  readonly id?: string;
+  readonly slug?: string;
+}
+
 /** Context passed to a resolver for one page render (REQ-23). */
 export interface WidgetResolveContext {
   readonly report?: Pick<Logger, "warn">;
   readonly workspaceId: UUID;
   readonly locale?: string;
   readonly preview: boolean;
+  /** The page being rendered, when the caller knows it (see {@link WidgetPageIdentity}). */
+  readonly page?: WidgetPageIdentity;
 }
 
 /** A minimal, read-only view of a widget instance passed into a resolver — never a raw DB handle (the batching contract). */
