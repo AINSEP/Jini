@@ -2228,6 +2228,14 @@
     {
       "id": "18b4f143c38e",
       "reason": "useTableOverflow now checks both axes: the shared dashboard-table scroll box caps a table's height, so 'a table can only overflow horizontally, skip the vertical branch' is no longer true. The rewritten comment above the hook keeps the rest (narrower copy of the host hook, not an import, because the package cannot depend on host code) and explains the vertical case."
+    },
+    {
+      "id": "316838c948b8",
+      "reason": "Script deleted in #89: software-engineering (and the other guide plugins) no longer has curated reference excerpts. scripts/sync-agentic-plugins.sh regenerates whole skill trees through the AI-Dev-Shop toolkit's update_agentic_plugins.py at the commit pinned in scripts/agent-plugins/toolkit-ref, and each plugin's sources.json records that commit plus a SHA-256 per shipped file, which the bundled-package test re-verifies. No code in this repo extracts sections from an upstream checkout any more, so the comment has nothing to sit beside."
+    },
+    {
+      "id": "4402f9eb6d96",
+      "reason": "Script deleted in #89 along with its section() helper: the guide plugins now ship whole upstream skills instead of slicing named SKILL.md sections, so there is no heading-based extraction left to refuse drift. Upstream drift now shows up as SHA-256 mismatches against each plugin's sources.json and as a sync-agentic-plugins.sh --check diff."
     }
   ]
 }
