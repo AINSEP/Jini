@@ -111,7 +111,12 @@ Pages are private to their scope. The cache evicts the least recently used scope
 
 Build the surface once. For live commands pass `{ revision: () => revision, list: () => commands }`
 or `() => ({ revision, commands })`. Increment or replace the revision after registration changes.
-Jini caches the compiled schemas and memory index by revision, not per call. It evaluates
+Jini caches the compiled schemas and memory index by revision. For expensive lists use the
+two-method form or a lazy `get commands()` on each snapshot. Keep revision reads cheap.
+If lists differ by workspace or principal, bind a separate surface to each trusted scope.
+Change its revision when definitions change, including add-ons, integrations and remote tools.
+A revision is a metadata key. Recheck current grants in `admit` on each call, including after
+revocation when an old snapshot might still be active. Jini evaluates
 `admit` with the out-of-band context so hidden commands are absent from search and indistinguishable
 from unknown commands in describe and execute. `admit` checks command-level visibility. Keep
 input-dependent authorization inside `dispatch`, where the input has already been validated.

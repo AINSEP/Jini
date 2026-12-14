@@ -130,7 +130,9 @@ function commandRejection(error: SnapshotCommandError, original: SurfaceCommand)
 
 function isPublicCommand(command: SurfaceCommand): boolean {
   const metadata = { value: command.metadata };
-  return !isNonArrayRecord(metadata) || metadata.value.callerScope !== 'host-only';
+  if (!isNonArrayRecord(metadata)) return true;
+  const scope = metadata.value.callerScope;
+  return scope !== 'host-only' && scope !== 'authenticated-frontend';
 }
 
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
@@ -196,8 +198,9 @@ function withRejections(snapshot: PreparedSnapshot, rejected: readonly Unavailab
 
 function readRevision(source: LiveCommands) {
   if (typeof source === 'function') {
-    const { revision, commands } = source();
-    return { revision: requireRevision(revision), list: () => commands };
+    const current = source();
+    // Hosts may expose an expensive command list through a getter. Read only after a revision change.
+    return { revision: requireRevision(current.revision), list: () => current.commands };
   }
   return { revision: requireRevision(registryRevision(source)), list: () => source.list({}) };
 }
