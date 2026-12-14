@@ -153,15 +153,20 @@ A general-purpose, reusable, headless, agent-drivable engine extracted from Open
 
 ```
 pnpm install
-pnpm guard        # boundary + neutrality checks
-pnpm typecheck
+pnpm guard                                    # boundary + neutrality checks
+pnpm lint:ox                                  # oxlint (fast, native)
+cd packages/<pkg> && pnpm exec tsrs -p tsconfig.json --noEmit   # tsrs: Rust type checker, ONE package
 ```
+
+### NEVER run the regular TypeScript compiler on the Mac (owner rule, 2026-12-14)
+
+Locally, run no `tsc` in any form (`npx tsc`, `pnpm exec tsc`, `vue-tsc`), no `pnpm typecheck` / `pnpm -r typecheck`, no `pnpm -r build`, and no package `build` script (each one is `tsc -p tsconfig.json`). For type and lint checks, use **tsrs** and **oxlint**, scoped to one package. They are installed for exactly this. `tsc`, builds and package test suites run in **cloud CI**: push and read the result. A subagent's local `tsc` drove the owner's Mac to a load average of 86 on 8 cores. A user-level hook blocks these commands. Don't route around it, and put this rule in every subagent or Codex dispatch prompt. tsrs is a beta: it reports a few diagnostics tsc doesn't (TS7031 in tests, TS2304/TS2591 for Node globals), so CI's tsc stays the authority.
 
 ## Cloud dispatch — standing rules
 
 Applies to every unattended run launched against this repository: `RemoteTrigger`, scheduled routines, any agent working with no human watching. Every rule here has already cost a real run.
 
-**1. Set up before reading a single source file.** `dist/` is gitignored, so a fresh clone has **no build output** and every `@jini-ai/*` import resolves to nothing. Run `pnpm install && pnpm -r build` first. Host repos (Tovu, Tovu-Runner, Zana) declare their deps as `file:../Jini/packages/*`, so when one is mounted alongside, this checkout must be named **exactly** `Jini`. Then record a **green baseline on the unmodified tree**, so a setup failure is never mistaken for your own breakage.
+**1. Set up before reading a single source file.** `dist/` is gitignored, so a fresh clone has **no build output** and every `@jini-ai/*` import resolves to nothing. Run `pnpm install && pnpm -r build` first. *(This applies to cloud runners only. Never run it on the owner's Mac; see "NEVER run the regular TypeScript compiler" above.)* Host repos (Tovu, Tovu-Runner, Zana) declare their deps as `file:../Jini/packages/*`, so when one is mounted alongside, this checkout must be named **exactly** `Jini`. Then record a **green baseline on the unmodified tree**, so a setup failure is never mistaken for your own breakage.
 
 **2. Commit and push every 5–10 minutes, or per package/logical unit — whichever comes first.** Never batch a job into one commit at the end. `wip:` prefixes are fine; history can be squashed, lost work cannot be recovered. Two reasons:
 - **Partial work must survive.** 300 of 523 edits committed beats 523 edited and lost.
