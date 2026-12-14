@@ -95,6 +95,29 @@ function compareEvents(a: TraceTimelineEvent, b: TraceTimelineEvent): number {
   return left.order - right.order || compareIds(a[left.id], b[right.id]) || compareIds(a.trace_id, b.trace_id);
 }
 
+interface RunEvidence { model?: string; toolError?: true }
+
+/** Lifecycle success proves that the reply finished. A tool failure may have been recovered,
+ * so surface it without rewriting the terminal status or inferring whether the task succeeded. */
+function summarizeRun(row: SqliteTraceRow, evidence: RunEvidence = {}): SqliteTraceRow {
+  const toolError = Number(row.tool_errors) > 0 || evidence.toolError;
+  const model = typeof row.model === 'string' && row.model.trim() ? row.model : evidence.model ?? null;
+  const summary = row.outcome === 'succeeded' && toolError ? 'succeeded_with_tool_errors' : row.outcome;
+  return { ...row, model, summary };
+}
+
+/** Also covers older trace files and in-progress runs with no terminal totals yet. */
+function summarizeRuns({ runs, events }: { runs: readonly SqliteTraceRow[]; events: TraceTimelineEvent[] }): SqliteTraceRow[] {
+  const evidence = new Map<unknown, RunEvidence>();
+  for (const event of events) {
+    const facts = evidence.get(event.trace_id) ?? {};
+    if (event.kind === 'turn' && typeof event.model === 'string' && event.model.trim()) facts.model ??= event.model;
+    if (event.kind === 'tool_call' && event.is_error === 1) facts.toolError = true;
+    evidence.set(event.trace_id, facts);
+  }
+  return runs.map(row => summarizeRun(row, evidence.get(row.trace_id)));
+}
+
 async function readChain({ db, match, matches }: { db: TraceQuery; match: SqliteTraceRow; matches: readonly SqliteTraceRow[] }): Promise<TraceTimeline> {
   const tags = [match.app, match.scenario, match.commit] as string[];
   const traces = await traceChain({ db, traceId: match.trace_id as string, tags });
@@ -111,7 +134,8 @@ async function readChain({ db, match, matches }: { db: TraceQuery; match: Sqlite
     const rows = await db.query({ sql: `SELECT * FROM ${EVENTS[kind].table} ${where}`, params });
     for (const row of rows) events.push(asEvent(row, kind));
   }
-  return { traces, run, events: events.sort(compareEvents) };
+  events.sort(compareEvents);
+  return { traces, run: summarizeRuns({ runs: run, events }), events };
 }
 
 /** Reads one conversation using only the database's query port. Tags narrow the lookup and scope every resumed segment. */

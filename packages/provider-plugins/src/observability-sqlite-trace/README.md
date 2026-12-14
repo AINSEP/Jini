@@ -183,6 +183,19 @@ const { errorId } = reporter.record({ error, step, operation, tracker });
 - `app`, `scenario`, `commit` — tag columns on every row (defaults `jini`, `default`, `unknown`).
 - `capture` (AI trace only) — `off`, `metadata` or `full` (default `full`).
 
+## Reading a run
+
+The launch model takes precedence. When the runtime names a model only after
+launch, the first nonblank turn model fills the run row. Each turn keeps its own
+model if the runtime switches later. The reader also fills this gap for older
+files without writing to them.
+
+The stored `outcome` describes the run lifecycle. A completed reply can still
+include failed tool attempts. The CLI and the reader's `run[].summary` show
+`succeeded_with_tool_errors` in that case. Check individual results to tell
+whether a retry recovered the operation. A missing terminal outcome stays
+unknown.
+
 ## Schema
 
 Five tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, each carrying `app`,

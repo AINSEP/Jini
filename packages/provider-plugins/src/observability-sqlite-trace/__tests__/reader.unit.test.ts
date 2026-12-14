@@ -61,6 +61,25 @@ describe('readTraceTimeline', () => {
 
   afterEach(async () => { await db.close({}); });
 
+  it('qualifies only the affected run when an older trace lacks a model and a tool error count', async () => {
+    await db.exec({ sql: resumeFixture + `
+      UPDATE runs SET outcome = 'succeeded';
+      UPDATE turns SET model = 'original' WHERE trace_id = 'trace-1' AND turn_id = 'turn-b';
+      UPDATE turns SET model = 'resumed' WHERE trace_id = 'trace-2';` });
+    const timeline = await readTraceTimeline({ db, by: { runId: 'run-2' } });
+    expect(timeline.run).toMatchObject([
+      { run_id: 'run-1', model: 'original', outcome: 'succeeded', summary: 'succeeded_with_tool_errors' },
+      { run_id: 'run-2', model: 'resumed', outcome: 'succeeded', summary: 'succeeded' },
+    ]);
+    expect(await db.query({ sql: 'SELECT model FROM runs WHERE model IS NOT NULL' })).toEqual([]);
+  });
+
+  it.each(['failed', 'cancelled', null])('keeps a non-success terminal outcome of %s even with tool errors', async outcome => {
+    await db.run({ sql: 'UPDATE runs SET outcome = ?', params: [outcome] });
+    const timeline = await readTraceTimeline({ db, by: { runId: 'run-1' } });
+    expect(timeline.run).toMatchObject([{ outcome, summary: outcome, model: null }]);
+  });
+
   it.each([
     ['incident ID', { incidentId }],
     ['run ID', { runId: 'run-1' }],

@@ -6,7 +6,7 @@ import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { appendSerialTask } from '@jini-ai/core/primitives';
 import type { AiContentCapture, AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import type { OpenSqliteTraceDatabase, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
-import { aiTraceStatement } from './ai-trace-rows.js';
+import { aiTraceStatement, fillRunModel } from './ai-trace-rows.js';
 import { errorStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { migrate } from './schema.js';
 import type { Statement } from './statements.js';
@@ -103,7 +103,12 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   return {
     capture,
     tags: settings.tags,
-    recordAiTrace: ({ event }) => queue.write({ create: () => aiTraceStatement({ event, settings }) }),
+    recordAiTrace({ event }) {
+      queue.write({ create: () => aiTraceStatement({ event, settings }) });
+      if (event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()) {
+        queue.write({ create: () => fillRunModel({ event, settings }) });
+      }
+    },
     recordSpan: input => queue.write({ create: () => spanStartStatement({ input, settings }) }),
     finishSpan: input => queue.write({ create: () => spanEndStatement({ input, settings }) }),
     recordError: input => queue.write({ create: () => errorStatement({ input, settings }) }),
