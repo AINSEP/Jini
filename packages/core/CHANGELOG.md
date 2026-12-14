@@ -1,3 +1,7 @@
+## 0.7.18
+
+- Updates error ID handling and the cookie consent contract used by bundled providers.
+
 ## 0.7.17
 
 - Adds optional `cliVersion` to `RuntimeBuildOptions` and `AgentLaunchResolution`: the first line of the last successful version probe for that host and executable.

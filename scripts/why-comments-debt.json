@@ -2106,6 +2106,106 @@
       "reason": "The catalog no longer indexes the prose of all skill summaries. Full guidance remains callable by skill name and the availability list still shows short summaries."
     },
     {
+      "id": "4b99302de5d0",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow (enable escalation via plugins_set_enabled). The kept comment says install lands off."
+    },
+    {
+      "id": "9171b19e16fc",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: routine writers no longer park a call for a confirm card, so the redeemable/exchange-only note no longer applies."
+    },
+    {
+      "id": "5d142c8e2f8f",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; the sealed-package test now asserts the enable runs without asking."
+    },
+    {
+      "id": "eb64291a98ad",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: confirmEnable now returns false."
+    },
+    {
+      "id": "0a152fff5fbb",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; the recorder-then-cancel test step was removed with the card."
+    },
+    {
+      "id": "51639366a75c",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; there is no post-confirmation write check any more."
+    },
+    {
+      "id": "7d7f7358717a",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; the card-plus-recheck ask count no longer exists."
+    },
+    {
+      "id": "b6052e5e2ab8",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: enable no longer requires a fresh human answer."
+    },
+    {
+      "id": "de4b5dfeab3c",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by the same evaluator note worded for preparation and the write."
+    },
+    {
+      "id": "96dbcb5aa249",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by the same fingerprint note worded for preparation and activation."
+    },
+    {
+      "id": "370bb5d58bfd",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Same meaning kept in the replacement comment without the card."
+    },
+    {
+      "id": "54fe9c51cd07",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by a shorter note: refuse before preparing access, the writer re-checks."
+    },
+    {
+      "id": "52c180d9c856",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by a note that every revision is checked against the writer's host contract."
+    },
+    {
+      "id": "495a2d20054d",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Same pre-flight meaning kept, worded without the dialog."
+    },
+    {
+      "id": "7c5458707bee",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Same reuse reason kept, worded as the final identity check."
+    },
+    {
+      "id": "0b7e3bc675ef",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by: the snapshot for the final identity and permission checks."
+    },
+    {
+      "id": "5b4f2f979f4d",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. The order note referred to the removed handler comment; replaced by authorize-first note."
+    },
+    {
+      "id": "b2e8ae6c0da7",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: the sealed-package consent gap is now an owner-accepted policy, not a forced ask."
+    },
+    {
+      "id": "92b1f7ca2744",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Same meaning kept without the card."
+    },
+    {
+      "id": "241fe9df181c",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by: recheck the installed version and access before enabling."
+    },
+    {
+      "id": "4bf09f036ffc",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: there is no interactive confirmation to fail closed on; cancellation is still handled before the write."
+    },
+    {
+      "id": "2f49eada1939",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; the abort check stays, there is no card to keep open."
+    },
+    {
+      "id": "6d5317b958f7",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by: pin capabilities before the write so a failed record leaves the plugin off."
+    },
+    {
+      "id": "ea548bbd79db",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by the preflight/cancellation note on the handler."
+    },
+    {
+      "id": "58c3a0c6b99c",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: re-enabling no longer escalates and declined-access recording was removed with the card."
+    },
+    {
       "id": "e1d9665d1a67",
       "reason": "c4 screenshots: draft previews now carry the owner's own-site session cookie, so the render is no longer credential-free. Replaced by 'a read-only page render'; the stemming note is kept."
     },

@@ -2,8 +2,7 @@ import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/
 import type { PluginHostCopy } from "./plugin-host-copy.js";
 import { pluginManagementToolIds } from "./plugin-tool-ids.js";
 /** Plugin management declares tool shapes only; the host owns permissions and execution.
- * Both families require an explicit choice. Enabling and uninstalling ask the human; disabling
- * removes capability. Install has a separate catalog because it runs third-party code.
+ * Both families require an explicit choice. Only uninstall asks for confirmation. Install has a separate catalog because it runs third-party code.
  * Risk is per tool ID: uninstall uses the worst family risk; enable can run schema DDL. */
 /**
  * JSON Schema for this tool's `input`, published to the model via `ToolDescriptor.inputSchema`
@@ -45,9 +44,8 @@ const setEnabledSchema = ({ copy }: { copy: PluginHostCopy }) => ({
     enabled: {
       type: "boolean",
       description:
-        "true to enable, false to disable. ENABLING ALWAYS ASKS THE HUMAN FIRST — this tool opens a confirmation dialog and waits for the " +
-        "answer, because turning a plugin on changes what you yourself can do next; do not promise the user it is on until this call returns " +
-        "with changed:true. Disabling is not confirmed (it only removes capability). For family 'site-runtime', enabling a plugin whose " +
+        "true to enable, false to disable. Both take effect directly. Report a change only when the tool returns changed:true. " +
+        "For family 'site-runtime', enabling a plugin whose " +
         "manifest declares a data module runs schema DDL against the live database (snapshot-protected, transactional schema changes" +
         ") and is refused unless the plugin's discovery status is 'valid'; disabling has no such precondition. For family 'agent-plugin', " +
         "enabling reports restartRequired:true for the legacy agent_plugin_<id> registration only. Load its guidance now with " +
@@ -102,9 +100,8 @@ export function createPluginAgentToolCatalog({ copy }: { copy: PluginHostCopy },
       "say which with the required 'family' argument: 'agent-plugin' for an Agent Plugin found by search_agent_plugin_local (e.g. the " +
       `image/video plugin), 'site-runtime' for a ${copy.sitePluginFormat} site plugin listed by ${copy.pluginListToolName}. Use this when the ` +
       "user asks to enable, disable, turn on, turn off, activate or deactivate a plugin, or when a plugin you need is installed but not " +
-      "active. Every enable opens the owner's approval card, including site plugins sealed here with plugin_source_seal. " +
-      "For Agent Plugins the same card lists the external MCP sources, declared tools and may-write grants to turn on; discovery reloads after approval. " +
-      "Disabling is not confirmed. Author site-local behavior with plugin_source_create/open → write/edit → seal → enable (family 'site-runtime'). " +
+      "active. Both switches run directly. Agent Plugins may still require account sign-in through agent_plugin_connect. " +
+      "Author site-local behavior with plugin_source_create/open → write/edit → seal → enable (family 'site-runtime'). " +
       "Site plugins support content filters, content types and fields, plus sdk.routes.add (http.route.register + contributes.routes, mounted under /api/p/<plugin-id>), sdk.tools.add (tools.register + contributes.tools, ids p_<normalized-plugin-id>__<name>), and sdk.widgets.add (render.contribute + contributes.widgets, public SSR partials). Refuses to enable a site-runtime plugin whose discovery status is 'invalid' " +
       "or 'incompatible'; enabling one with a data module runs live schema DDL (snapshot-protected, transactional schema changes) — reversible in the sense that disabling flips the " +
       "activation flag back, but not a pure no-op toggle. Installing and uninstalling are SEPARATE tools, deliberately: this one only flips " +

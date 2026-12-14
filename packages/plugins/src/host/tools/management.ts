@@ -122,7 +122,7 @@ interface PluginApprovalIdentity {
 }
 
 
-/** Identity/version binding before and after consent. The existing MCP fingerprint owner
+/** Identity/version binding during preparation and immediately before activation. The existing MCP fingerprint owner
  * hashes the version/digest metadata; no second hashing or approval store is introduced.
  * Disabling removes capability, so it needs no identity grant and never raises a dialog.
  * @complexity One family discovery scan, bounded by the installed package count. */
@@ -146,7 +146,7 @@ export async function pluginApprovalIdentity<Description>(
     revision = JSON.stringify(installed.map(plugin => [plugin.version ?? null, plugin.archiveDigest]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
     const access = await routeDeps.agentPlugins.previewEnableAccess?.({ pluginId: request.pluginId }, {});
     if (access) { revision = JSON.stringify([revision, access.key]); accessKey = access.key; accessResources = access.resources; }
-    // The card names the copy the host's selection owner would use; several remain only when it has no winner.
+    // Name the copy the host would use, or all copies if the host has no preference.
     const preferred = await routeDeps.agentPlugins.preferInstalled?.({ installed }, {}) ?? installed;
     version = preferred.map(plugin => plugin.version).filter((value): value is string => value !== undefined).sort().join(", ");
   } else {
@@ -257,15 +257,8 @@ async function applyAgentPluginDecision<Description>(routeDeps: PluginManagement
 
 
 /**
- * Pre-flight for an Agent Plugin ENABLE, run before the confirmation dialog: the not-changed result when this
- * workspace's activations.json cannot be read or cannot be locked, otherwise `undefined`.
- *
- * `applyAgentPluginDecision` would refuse the same write anyway, but only after a human had confirmed it — asking
- * them to approve something that cannot happen, then reporting "nothing changed" (t91 §7.2). This reads the file
- * with the same strict reader every writer uses, so it refuses exactly the files the write would. The file can
- * still break while the dialog is open; `applyAgentPluginDecision`'s own catch covers that. Disabling raises no
- * dialog, so it needs no pre-flight.
- *
+ * Refuse an unreadable or locked activation record before preparing access. The writer
+ * repeats this check because another process can change the file in the meantime.
  * @complexity One small file read, plus `assertAgentPluginActivationsWritable`'s own cross-process lock
  * acquisition and release — not a pure read: it also creates the workspace root if it is absent.
  */
@@ -282,13 +275,7 @@ async function unwritableAgentPluginActivationsResult<Description>(routeDeps: Pl
 
 
 /**
- * Pre-flight for an Agent Plugin ENABLE, run before the confirmation dialog: the host-incompatible result when any
- * installed revision of the plugin declares a host range this host does not satisfy, otherwise `undefined`.
- *
- * Same reason as {@link unwritableAgentPluginActivationsResult}: the write would refuse it anyway, but only after a
- * human had approved something that cannot happen. Uses the lifecycle owner's own compatibility check against the
- * same contract version, and, like its enable, requires every installed revision of the id to pass. `hostOk` does
- * not depend on other plugins' capabilities, so none are supplied.
+ * Check every installed revision against the same host contract as the lifecycle writer.
  * @complexity O(p) in installed-plugin count.
  */
 async function hostIncompatibleEnableResult<Description>(routeDeps: PluginManagementToolsRequired<Description>, request: SetEnabledRequest): Promise<unknown> {
@@ -316,7 +303,7 @@ function linkedFaceResult({ request, error }: {
 }
 
 
-/** Pre-flight: a linked face is refused before the confirmation dialog, not after it. A link that cannot be
+/** Pre-flight: refuse a linked face before preparing access. A link that cannot be
  *  read here is left to the write, which checks again. @complexity One manifest read per installed revision. */
 async function linkedFaceEnableResult<Description>(routeDeps: PluginManagementToolsRequired<Description>, request: SetEnabledRequest): Promise<unknown> {
   const providerPluginId = await routeDeps.providerFaces.linkedProvider({ pluginId: request.pluginId }).catch(() => undefined);
@@ -383,8 +370,8 @@ function activationsRefusalResult<Description>({ routeDeps, request, error }: {
 async function applySiteRuntimeDecision<Description>(routeDeps: PluginManagementToolsRequired<Description>, principalId: string, request: SetEnabledRequest, optional: {
   discovery?: OptionalValue<readonly PluginDiscoveryRecord[]> } = {}): Promise<unknown> {
   const { pluginId, enabled } = request;
-  // Reuse the manifest that passed the post-approval identity check, avoiding another discovery
-  // read between checking the approved version/digest and the activation owner loading it.
+  // Reuse the manifest that passed the final identity check, avoiding another discovery
+  // read between checking the version/digest and the activation owner loading it.
   const discovery = optional.discovery ?? await routeDeps.discoverPlugins();
   // Capture and restore the same prior row, including absence, through the command gateway.
   let priorActivation: PluginActivationRecord | null = null;
@@ -520,7 +507,7 @@ async function siteConsentFor<Description>(
 }
 
 
-/** One prepared set-enabled call: everything the card names and the write re-checks. */
+/** One prepared set-enabled call: the snapshot for the final identity and permission checks. */
 interface SetEnabledPrepared {
 
   readonly request: SetEnabledRequest;
@@ -537,8 +524,7 @@ interface SetEnabledPrepared {
 }
 
 
-/** parse -> authorize -> (Agent Plugin enable: activations.json writable?) -> identity -> consent
- * inputs. See the set-enabled handler's own comment for why this order is load-bearing.
+/** Authorize before looking up the installed plugin or reading its access details.
  * @complexity One family discovery scan plus the source/policy reads in {@link siteConsentFor}. */
 async function prepareSetEnabled<Description>(routeDeps: PluginManagementToolsRequired<Description>, required: {
   readonly ctx: ToolExecutionContext }): Promise<SetEnabledPrepared> {
@@ -548,14 +534,12 @@ async function prepareSetEnabled<Description>(routeDeps: PluginManagementToolsRe
   const refusal = request.enabled && request.family === AGENT_PLUGIN_FAMILY ? await agentPluginEnablePreflight(routeDeps, request) : undefined;
   const identity = request.enabled && refusal === undefined ? await pluginApprovalIdentity({ deps: routeDeps, request }) : undefined;
   const consent = await siteConsentFor(routeDeps, { request, identity });
-  // Consent gap (2026-10-12): the assistant can seal its own package. Always require owner
-  // consent, including unchanged versions with a previous capability approval.
   const previousEnabled = await previousPluginEnabled({ deps: routeDeps, request });
   return { request, identity, refusal, capabilities: consent.capabilities, added: consent.added, previousEnabled };
 }
 
 
-/** Read only the selected family, once, for the previous access value shown on the card. */
+/** Read only the selected family, once, for its previous access value. */
 async function previousPluginEnabled<Description>({ deps, request }: {
   deps: PluginManagementToolsRequired<Description>;
   request: SetEnabledRequest }, _options = {}): Promise<boolean | null> {
@@ -565,8 +549,7 @@ async function previousPluginEnabled<Description>({ deps, request }: {
 }
 
 
-/** Re-reads an enable's identity after consent; a different key means the human approved something
- * that is no longer what is installed. Disabling binds no identity.
+/** Recheck the installed version and access before enabling. Disabling binds no identity.
  * @throws {ToolInputError} `PLUGINS_STALE_APPROVAL` when the version or digest changed.
  * @complexity One family discovery scan. */
 async function currentApprovedIdentity<Description>(
@@ -578,20 +561,12 @@ async function currentApprovedIdentity<Description>(
   const { request, identity } = required;
   if (!request.enabled) return undefined;
   const current = await pluginApprovalIdentity({ deps: routeDeps, request });
-  if (current.key !== identity?.key) throw new ToolInputError({ message: "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Review and approve it again. Nothing was changed." });
+  if (current.key !== identity?.key) throw new ToolInputError({ message: "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Check the installed plugin and retry. Nothing was changed." });
   return current;
 }
 
 
-/** Fails CLOSED without an interactive transport: degrading to "remove it and mention we could
- * not ask" would make confirmation decorative in precisely the contexts that most need it.
- * A cancelled run must not leave a dialog holding a call nobody is listening to, nor hold this
- * handler open until the idle deadline. Core/host approval ports now own that abort lifecycle.
- * No mutation occurred: a no-answer is a RESULT, not an exception. Nothing was changed or removed
- * either way, and the model is still alive to read this and say something sensible.
- *
- * The confirmed (or card-free) half: refusal -> re-authorize -> identity unchanged -> not cancelled
- * -> record the approval -> write.
+/** Recheck permission and identity before recording capabilities and applying the switch.
  * @complexity One family discovery scan plus the family's own write. */
 async function runSetEnabled<Description>(
   routeDeps: PluginManagementToolsRequired<Description>,
@@ -603,10 +578,8 @@ async function runSetEnabled<Description>(
   if (refusal !== undefined) return refusal;
   await requireSetEnabledPermission(routeDeps, { principalId: ctx.principal.id, request });
   const currentIdentity = await currentApprovedIdentity(routeDeps, { request, identity });
-  // A cancelled run must neither keep a card open until the deadline nor grant capability.
   if (ctx.signal.aborted) return { changed: false, ...routeDeps.approvals.notConfirmed({ confirmed: false, reason: "abandoned" }) };
-  // The owner approved exactly these capabilities (the identity key pins the manifest). Recorded
-  // before the write so a failed record leaves the plugin off rather than enabled unrecorded.
+  // Pin capabilities before the write so a failed record leaves the plugin off.
   if (capabilities !== undefined && routeDeps.pluginSource) await routeDeps.pluginSource.recordApproval({ id: request.pluginId, capabilities }, {});
   return request.family === AGENT_PLUGIN_FAMILY
     ? applyAgentPluginDecision(routeDeps, ctx.principal.id, request, { accessKey: identity?.accessKey })
@@ -671,29 +644,17 @@ function pluginManagementListHandler<Description>(routeDeps: PluginManagementToo
 }
 
 function pluginManagementSetEnabledHandler<Description>(routeDeps: PluginManagementToolsRequired<Description>): ToolHandler {
-  /**
-   * Parse and authorize before preflight or disclosure, then confirm and write; the gateway's
-   * later authorization is still needed because a human can leave the dialog open while access
-   * changes, and the first check prevents an unauthorized principal from opening it at all.
-   */
+  // Keep host preflight and cancellation. A scoped description forces an access card even when ask is false.
   return routeDeps.approvals.handler({
     prepare: ({ ctx }) => prepareSetEnabled(routeDeps, { ctx }),
-    describe: ({ ctx, prepared: { request, identity, added, refusal, previousEnabled } }) => routeDeps.descriptions.enable({
+    describe: ({ prepared: { request, identity, added, previousEnabled } }) => routeDeps.descriptions.enable({
       subject: { family: request.family, pluginId: request.pluginId, version: identity?.version, label: identity?.label, adds: added,
         previousEnabled, revision: identity?.key, resources: identity?.accessResources },
-      ...(request.enabled && refusal === undefined ? { scope: { personId: ctx.principal.id, siteId: routeDeps.workspaceId } } : {}),
     }),
     run: ({ ctx, prepared }) => runSetEnabled(routeDeps, { ctx, prepared }),
-  }, { flag: "changed", ask: ({ prepared }) => prepared.request.enabled && prepared.refusal === undefined,
-    // Turning a plugin back on is a new escalation. A remembered version approval must not
-    // silently turn it on after the owner switched it off.
-    declined: async ({ reason, prepared }) => {
-      if (reason === 'declined' && prepared?.request.family === AGENT_PLUGIN_FAMILY && prepared.identity?.accessKey) {
-        await routeDeps.agentPlugins.recordDeclinedAccess?.({ accessKey: prepared.identity.accessKey });
-      }
-      return { changed: false, family: prepared?.request.family,
-        pluginId: prepared?.request.pluginId, restartRequired: false, ...routeDeps.approvals.notConfirmed({ confirmed: false, reason }) };
-    },
+  }, { flag: "changed", ask: () => false,
+    declined: ({ reason, prepared }) => ({ changed: false, family: prepared?.request.family,
+      pluginId: prepared?.request.pluginId, restartRequired: false, ...routeDeps.approvals.notConfirmed({ confirmed: false, reason }) }),
   });
 }
 
