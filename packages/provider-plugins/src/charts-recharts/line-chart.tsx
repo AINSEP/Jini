@@ -5,7 +5,8 @@ import { createChartConfig, niceYAxis, resolveSeries, type CartesianChartProps }
 import { CategoryXAxis, valueAxisSpec } from './axes.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
 
-export function LineChart({ data, categoryKey, valueKey, series, color, label, title = `${valueKey} by ${categoryKey}`, description = `Line chart with ${data.length} points. Use arrow keys to explore values.`, xAxisLabel, yAxisLabel, format }: CartesianChartProps) {
+export function LineChart({ data, categoryKey, valueKey, series, color, label, title: suppliedTitle, description = `Line chart with ${data.length} points. Use arrow keys to explore values.`, xAxisLabel, yAxisLabel, format }: CartesianChartProps) {
+  const title = suppliedTitle ?? `${valueKey} by ${categoryKey}`;
   const gradientId = `jini-chart-area-${useId().replace(/:/g, '')}`;
   const plotted = resolveSeries({ series, valueKey, label, color });
   const config = createChartConfig({ series: plotted });
@@ -14,7 +15,7 @@ export function LineChart({ data, categoryKey, valueKey, series, color, label, t
   const filled = plotted.length === 1;
   const first = config[plotted[0]!.key]!.color;
   return (
-    <ChartContainer config={config} title={title} description={description} format={format}>
+    <ChartContainer config={config} title={title} titleVisible={suppliedTitle !== undefined} description={description} format={format}>
       <ComposedChart data={data as Record<string, unknown>[]} accessibilityLayer title={title} desc={description} margin={{ top: 16, right: 12, bottom: 8, left: 0 }}>
         {filled && (
           <defs>

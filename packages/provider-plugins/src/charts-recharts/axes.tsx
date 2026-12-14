@@ -42,7 +42,9 @@ function keepSeparatorsAttached(label: string): string {
  * is wider than the band even at the smallest type (Recharts' own `Text` measuring), so long labels
  * never overlap. When bands are narrower than `MIN_TICK_WIDTH`, every `step`-th label is drawn across
  * `step` bands, always keeping the first and last. The full text stays in the tick's `<title>` and the
- * bar tooltip. The slot is the band less `SLOT_GAP` (it was less 4px until 2026-12-14, which cut
+ * bar tooltip. `style` carries the font size because Recharts measures a label from `style` alone (as a CSS length: a bare number is dropped by the DOM), never
+ * from the `fontSize` attribute: it measured every label at the browser's default 16px, which is why
+ * "LinkedIn" was cut to "Link…" in a band that held it at 12px. The slot is the band less `SLOT_GAP` (it was less 4px until 2026-12-14, which cut
  * "LinkedIn" to "Link…" in a band that held it).
  * @complexity O(label length · log label length) per tick (Recharts' ellipsis search).
  */
@@ -56,8 +58,8 @@ function CategoryTick({ x, y, width, index, visibleTicksCount, payload, classNam
     <g>
       <title>{label}</title>
       {singleLine === undefined
-        ? <Text {...{ x, y, className, textAnchor, verticalAnchor }} {...CHART_AXIS_TICK} fontSize={fontSize} width={band * step - SLOT_GAP} maxLines={3}>{keepSeparatorsAttached(label)}</Text>
-        : <Text {...{ x, y, className, textAnchor, verticalAnchor }} {...CHART_AXIS_TICK} fontSize={fontSize}>{label}</Text>}
+        ? <Text {...{ x, y, className, textAnchor, verticalAnchor }} {...CHART_AXIS_TICK} fontSize={fontSize} style={{ fontSize: `${fontSize}px` }} width={band * step - SLOT_GAP} maxLines={3}>{keepSeparatorsAttached(label)}</Text>
+        : <Text {...{ x, y, className, verticalAnchor }} textAnchor={index === last ? 'end' : textAnchor} {...CHART_AXIS_TICK} fontSize={fontSize} style={{ fontSize: `${fontSize}px` }}>{label}</Text>}
     </g>
   );
 }

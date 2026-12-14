@@ -21,7 +21,7 @@ function emWidth(char: string): number {
   if (MEDIUM.test(char)) return 0.3;
   if (WIDE.test(char)) return 0.85;
   if (CAPITAL.test(char)) return 0.68;
-  return 0.56;
+  return 0.6;
 }
 
 /**

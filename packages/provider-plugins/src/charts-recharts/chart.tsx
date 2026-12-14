@@ -11,24 +11,29 @@ interface ChartContainerProps {
   readonly config: ChartConfig;
   readonly title: string;
   readonly description: string;
+  /** Show the title as a visible heading. Only titles the spec supplied qualify; a derived name is not worth the room. */
+  readonly titleVisible?: boolean | undefined;
   readonly format?: ChartNumberFormat | undefined;
   readonly children: ReactElement;
 }
 
 /** Shared, measurable chart frame with an accessible caption and a wrapping legend. */
-export function ChartContainer({ config, title, description, format, children }: ChartContainerProps): ReactElement {
+export function ChartContainer({ config, title, description, titleVisible = false, format, children }: ChartContainerProps): ReactElement {
   const id = useId();
   return (
     <ChartContext.Provider value={config}>
       <ChartFormatContext.Provider value={format}>
       <figure data-chart-provider="plugin.recharts" className="jini-chart" aria-label={title} aria-describedby={`${id}-description`}>
-        <figcaption className="jini-chart-caption">
-          <span>{title}</span>
-          <span id={`${id}-description`}>{description}</span>
+        <figcaption className={titleVisible ? 'jini-chart-caption jini-chart-caption--visible' : 'jini-chart-caption'}>
+          <span className="jini-chart-title">{title}</span>
+          <span id={`${id}-description`} className="jini-chart-description">{description}</span>
         </figcaption>
-        <ResponsiveContainer width="100%" height={300} minWidth={0}>
-          {children}
-        </ResponsiveContainer>
+        {/* The plot gives up height to the legend instead of pushing it out of the card. */}
+        <div className="jini-chart-plot">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+            {children}
+          </ResponsiveContainer>
+        </div>
         <ChartLegendContent />
       </figure>
       </ChartFormatContext.Provider>
