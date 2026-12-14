@@ -152,10 +152,10 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
   method: 'get',
   path: '/api/tools/:id',
   parse: (input) => parseCatalogDescribeInput({ input }),
-  handle: ({ input, context }, { reporter } = {}) => {
+  handle: ({ input, context, deps }, { reporter } = {}) => {
     if (!context) return missingCatalogView();
     const entry = context.describe({ id: input.id });
-    if (!entry) return missingEntry({ id: input.id });
+    if (!entry) return missingEntry({ id: input.id, deps });
     const descriptor = describedEntry({ entry, reporter });
     // Like batch describe, publish the registry's validated example, including {} for no arguments.
     if (entry.registeredDescriptor !== undefined) return ok({ value: descriptor });
@@ -165,7 +165,11 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
   },
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 
-function missingEntry({ id }: { id: string }, _optional: Record<string, never> = {}): Result<never> {
+// Scoped discovery and invocation must not reveal whether a missing id belongs to another caller.
+export const SCOPED_TOOL_MISS = 'This tool is not available in this chat. Use search_tools to find available tools.';
+
+function missingEntry({ id, deps }: { id: string; deps: ToolCatalogHttpDeps }, _optional: Record<string, never> = {}): Result<never> {
+  if ('catalogFor' in deps) return err({ error: createApiError({ code: 'UNKNOWN_TOOL', message: SCOPED_TOOL_MISS }) });
   return err({ error: createApiError({ code: 'NOT_FOUND', message: `no catalog entry for tool id "${id}"` }) });
 }
 
@@ -196,7 +200,8 @@ function describedEntry({ entry, reporter }: { entry: ToolCatalogDescribeEntry; 
   return inspectDescribedCommand(entry, reporter);
 }
 
-function describeBatch({ input, context, reporter }: {
+function describeBatch({ input, context, reporter, deps }: {
+  deps: ToolCatalogHttpDeps;
   input: { ids: readonly string[] }; context?: ToolCatalogQuery | undefined; reporter: Pick<ErrorReporter, 'record'> | undefined;
 }, _optional: Record<string, never> = {},
 ): Result<{ descriptors: readonly ToolCatalogEntry[] }> {
@@ -204,7 +209,7 @@ function describeBatch({ input, context, reporter }: {
   const descriptors: ToolCatalogEntry[] = [];
   for (const id of input.ids) {
     const entry = context.describe({ id });
-    if (!entry) return missingEntry({ id });
+    if (!entry) return missingEntry({ id, deps });
     descriptors.push(describedEntry({ entry, reporter }));
   }
   return ok({ value: { descriptors } });
