@@ -337,6 +337,8 @@ function subscribeRun(
       reject(error ?? new DOMException("Run cancelled", "AbortError"));
     };
     const failed = (error: unknown): void => {
+      // runStreamError records an incident before finish can check settlement.
+      if (turn.settled) return;
       finish(segmentAborted(turn) || turn.durable?.accepted ? undefined : runStreamError({ failure: error }, { reporter: ports.reporter }));
     };
     try {
