@@ -14,8 +14,22 @@ it('admits signed cartesian numbers but not missing or nonfinite series values',
   }
 });
 
-it('declines axis labels and number formats the single-series artifact would discard', () => {
-  expect(supportsRechartsSpec({ spec: base })).toBe(true);
-  expect(supportsRechartsSpec({ spec: { ...base, axes: { y: { label: 'Orders' } } } })).toBe(false);
-  expect(supportsRechartsSpec({ spec: { ...base, format: { locale: 'en-US' } } })).toBe(false);
+it('admits axis labels and number formats, which the renderer now draws', () => {
+  expect(supportsRechartsSpec({ spec: { ...base, axes: { x: { label: 'Week' }, y: { label: 'Orders' } } } })).toBe(true);
+  expect(supportsRechartsSpec({ spec: { ...base, format: { locale: 'en-US', notation: 'compact' } } })).toBe(true);
+  expect(supportsRechartsSpec({ spec: { ...base, axes: { y: { format: { locale: 'de-DE' } } } } })).toBe(true);
+});
+
+const twoSeries: ChartSpec = { ...base, series: [{ key: 'total', label: 'Spend' }, { key: 'clicks', label: 'Clicks' }], data: [{ week: 'one', total: 2, clicks: 5 }, { week: 'two', total: 3, clicks: 1 }] };
+
+it('admits multi-series bar and line charts when every series is finite numbers', () => {
+  expect(supportsRechartsSpec({ spec: twoSeries })).toBe(true);
+  expect(supportsRechartsSpec({ spec: { ...twoSeries, kind: 'line' } })).toBe(true);
+  expect(supportsRechartsSpec({ spec: { ...twoSeries, data: [{ week: 'one', total: 2, clicks: 5 }, { week: 'two', total: 3, clicks: '1' }] } })).toBe(false);
+  expect(supportsRechartsSpec({ spec: { ...twoSeries, data: [{ week: 'one', total: 2, clicks: 5 }, { week: 'two', total: 3 }] } })).toBe(false);
+});
+
+it('still declines a multi-series pie and a spec with no series', () => {
+  expect(supportsRechartsSpec({ spec: { ...twoSeries, kind: 'pie' } })).toBe(false);
+  expect(supportsRechartsSpec({ spec: { ...base, series: [] } })).toBe(false);
 });
