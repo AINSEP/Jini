@@ -21,6 +21,37 @@ type Held = {
 
 type Logger = { warn(input: { message: string }): void };
 
+type RelayPorts = { live: ResolvedLiveChats; inbox: PeerInboxPort; logger: Logger; now: () => number };
+
+/** Record one message, queue it for the chat's next owner turn, and tell the sender it arrived (when allowed). */
+async function accept({ live, inbox, logger, now }: RelayPorts, { address, entry, message }: { address: string; entry: Held; message: PeerInboxMessage }) {
+  if (entry.seen.has(message.id)) return;
+  const { workspaceId, principalId, chatId } = entry.chat;
+  await live.record({ id: randomUUID(), chat: { workspaceId, principalId, chatId }, address, plane: 'mailbox', mode: 'record-only',
+    messageId: message.id, sender: message.sender, text: message.text, status: 'received',
+    ...(entry.ownerRunId ? { ownerRunId: entry.ownerRunId } : {}), at: now() });
+  entry.seen.add(message.id);
+  if (entry.seen.size > SEEN_LIMIT) entry.seen.delete(entry.seen.values().next().value!);
+  entry.queued.push(message);
+  if (entry.queued.length > PEER_QUEUE_LIMIT) entry.queued.shift();
+  if (mayAcknowledge(message)) {
+    await Promise.resolve(inbox.send({ from: address, to: message.sender, text: redactPeerText(peerDeliveryNotice({ label: entry.label })),
+      replyTo: message.id, automatic: true })).catch(() => logger.warn({ message: `The delivery notice to ${message.sender} could not be sent. The message itself was saved.` }));
+  }
+}
+
+/** Accept every message for a held address, then acknowledge them per address. Mail for others stays unread. */
+async function deliverMail(ports: RelayPorts & { held: Map<string, Held> }, messages: readonly PeerInboxMessage[]) {
+  const acked = new Map<string, string[]>();
+  for (const message of messages) {
+    const entry = ports.held.get(message.recipient);
+    if (!entry) continue;
+    await accept(ports, { address: message.recipient, entry, message });
+    acked.set(message.recipient, [...(acked.get(message.recipient) ?? []), message.id]);
+  }
+  await Promise.all([...acked].map(([address, ids]) => ports.inbox.ack({ address, ids })));
+}
+
 /**
  * Holds every live chat's peer address on the host's {@link PeerInboxPort}, polls all of them in one
  * batch, records each message, acknowledges it and queues it for the chat's next owner turn
@@ -71,33 +102,6 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
     await Promise.all(matches.map(([address]) => release({ address })));
   }
 
-  async function accept({ address, entry, message }: { address: string; entry: Held; message: PeerInboxMessage }) {
-    if (entry.seen.has(message.id)) return;
-    const { workspaceId, principalId, chatId } = entry.chat;
-    await live.record({ id: randomUUID(), chat: { workspaceId, principalId, chatId }, address, plane: 'mailbox', mode: 'record-only',
-      messageId: message.id, sender: message.sender, text: message.text, status: 'received',
-      ...(entry.ownerRunId ? { ownerRunId: entry.ownerRunId } : {}), at: now() });
-    entry.seen.add(message.id);
-    if (entry.seen.size > SEEN_LIMIT) entry.seen.delete(entry.seen.values().next().value!);
-    entry.queued.push(message);
-    if (entry.queued.length > PEER_QUEUE_LIMIT) entry.queued.shift();
-    if (mayAcknowledge(message)) {
-      await Promise.resolve(inbox.send({ from: address, to: message.sender, text: redactPeerText(peerDeliveryNotice({ label: entry.label })),
-        replyTo: message.id, automatic: true })).catch(() => logger.warn({ message: `The delivery notice to ${message.sender} could not be sent. The message itself was saved.` }));
-    }
-  }
-
-  async function deliver(messages: readonly PeerInboxMessage[]) {
-    const acked = new Map<string, string[]>();
-    for (const message of messages) {
-      const entry = held.get(message.recipient);
-      if (!entry) continue;
-      await accept({ address: message.recipient, entry, message });
-      acked.set(message.recipient, [...(acked.get(message.recipient) ?? []), message.id]);
-    }
-    await Promise.all([...acked].map(([address, ids]) => inbox.ack({ address, ids })));
-  }
-
   async function expireDormant() {
     const cutoff = now() - live.dormantLeaseMs;
     const dormant = [...held].filter(([, entry]) => entry.state === 'asleep' && entry.lastOwnerAt < cutoff);
@@ -107,7 +111,7 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
   async function pollOnce() {
     await expireDormant();
     if (!held.size) return;
-    await deliver(await inbox.pendingFor({ addresses: [...held.keys()] }));
+    await deliverMail({ live, inbox, logger, now, held }, await inbox.pendingFor({ addresses: [...held.keys()] }));
   }
 
   function poll(): Promise<void> {
