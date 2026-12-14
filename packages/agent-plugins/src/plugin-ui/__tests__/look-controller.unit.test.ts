@@ -118,3 +118,50 @@ describe('createPluginUiLookController host hooks', () => {
       .toThrow('Plugin stylesheet vendor.css refused: @page would style every printed page');
   });
 });
+
+describe('opt-in isolate mounts', () => {
+  it('mirrors existing and later sheets and look changes across independent trees', () => {
+    const { document, look } = page();
+    const controller = createPluginUiLookController({ document }, { looks: { calendar: 'match-host' }, selectorPrefix: true });
+    const removeMatch = controller.addSheet({ look: 'match-host', css: 'button { color: navy }' });
+    const mount = () => {
+      const root = document.createElement('div');
+      root.setAttribute('data-jini-plugin', 'calendar');
+      const dispose = controller.mount({ mode: 'isolate', root, container: document.body, scopedCss: ['.fc { display: block }'] });
+      const tree = document.body.lastElementChild!.shadowRoot!;
+      return { root, tree, dispose };
+    };
+    const first = mount();
+    const second = mount();
+    expect(first.root.getAttribute('data-jini-look')).toBe('match-host');
+    expect(first.tree.querySelector('[data-jini-plugin]')).toBe(first.root);
+    expect(first.tree.textContent).toContain('[data-jini-plugin][data-jini-look="match-host"] button');
+    expect(second.tree.textContent).toContain('.fc { display: block }');
+    expect(document.head.textContent).not.toContain('.fc { display: block }');
+    const removeVendor = controller.addVendorSheet({ pluginId: 'calendar', css: '.fc { color: teal }' });
+    expect(first.tree.textContent).toContain('@layer jini-plugin.vendor');
+    expect(second.tree.textContent).toContain('color: teal');
+    controller.setLook({ pluginId: 'calendar', look: 'custom' });
+    expect(look('a')).toBe('custom');
+    expect(second.root.getAttribute('data-jini-look')).toBe('custom');
+    removeMatch();
+    expect(first.tree.textContent).not.toContain('navy');
+    first.dispose();
+    first.dispose();
+    expect(first.tree.host.isConnected).toBe(false);
+    expect(second.tree.host.isConnected).toBe(true);
+    removeVendor();
+    expect(second.tree.textContent).not.toContain('color: teal');
+    controller.destroy();
+    expect(second.tree.host.isConnected).toBe(false);
+    expect(document.getElementById('a')!.isConnected).toBe(true);
+  });
+
+  it('does not move an existing light DOM mount into an isolated tree', () => {
+    const { document } = page();
+    const root = document.getElementById('a')!;
+    const controller = createPluginUiLookController({ document });
+    expect(() => controller.mount({ mode: 'isolate', root, container: document.body, scopedCss: [] })).toThrow('detached root');
+    expect(root.parentNode).toBe(document.body);
+  });
+});

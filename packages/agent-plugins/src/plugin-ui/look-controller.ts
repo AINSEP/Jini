@@ -11,7 +11,17 @@ import {
 } from '../core/plugin-ui/layers.js';
 import { scopePluginLookCss, scopePluginVendorCss } from '../core/plugin-ui/scope-css.js';
 
+/** A fresh root from the trusted fragment reader and the CSS served by its asset reader. */
+export interface PluginUiIsolateMount {
+  mode: 'isolate';
+  container: Element;
+  root: Element;
+  scopedCss: readonly string[];
+}
+
 export interface PluginUiLookController {
+  /** Mount a trusted fragment behind an open style boundary. Dispose removes only this mount. */
+  mount(required: PluginUiIsolateMount): () => void;
   /** Stamp the stored look on a newly mounted root that carries `data-jini-plugin`. */
   applyTo(root: Element): PluginUiLook;
   /** Switch every mounted root of the plugin, and remember the look for roots mounted later. */
@@ -21,10 +31,10 @@ export interface PluginUiLookController {
   addSheet(required: { look: PluginUiSheetLook; css: string }, optional?: { pluginId?: string; source?: string }): () => void;
   /**
    * Load third-party CSS a plugin depends on into `jini-plugin.vendor`, scoped to that plugin's
-   * roots. For CSS a library injects itself, pass its text here and remove the original element.
+   * roots. For FullCalendar, adoptFullCalendarStyles tracks the original elements.
    */
   addVendorSheet(required: { pluginId: string; css: string }, optional?: { source?: string }): () => void;
-  /** Unload every sheet this controller added. Root attributes are left as they are. */
+  /** Unload sheets and isolated mounts. Light DOM root attributes stay in place. */
   destroy(): void;
 }
 
@@ -32,19 +42,18 @@ interface SheetHandle {
   remove(): void;
 }
 
-type AdoptingDocument = Document & { adoptedStyleSheets: CSSStyleSheet[] };
+type SheetTarget = Document | ShadowRoot;
 
-function adoptingDocument(document: Document): AdoptingDocument | undefined {
+function adoptingTarget(document: Document, target: SheetTarget): SheetTarget | undefined {
   const view = document.defaultView as (Window & { CSSStyleSheet?: typeof CSSStyleSheet }) | null;
-  const candidate = document as Partial<AdoptingDocument>;
-  if (!Array.isArray(candidate.adoptedStyleSheets) || typeof view?.CSSStyleSheet?.prototype?.replaceSync !== 'function') return;
-  return document as AdoptingDocument;
+  if (!Array.isArray(target.adoptedStyleSheets) || typeof view?.CSSStyleSheet?.prototype?.replaceSync !== 'function') return;
+  return target;
 }
 
 // Constructed sheets are not inline <style> elements, so a host CSP without 'unsafe-inline' still
 // accepts them. The <style> fallback covers realms without constructable stylesheets.
-function loadSheet(document: Document, text: string): SheetHandle {
-  const adopting = adoptingDocument(document);
+function loadSheet(document: Document, text: string, target: SheetTarget): SheetHandle {
+  const adopting = adoptingTarget(document, target);
   if (adopting) {
     const sheet = new (document.defaultView as Window & { CSSStyleSheet: typeof CSSStyleSheet }).CSSStyleSheet();
     sheet.replaceSync(text);
@@ -53,7 +62,8 @@ function loadSheet(document: Document, text: string): SheetHandle {
   }
   const style = document.createElement('style');
   style.textContent = text;
-  document.head.append(style);
+  if ('head' in target) target.head.append(style);
+  else target.append(style);
   return { remove: () => style.remove() };
 }
 
@@ -66,6 +76,71 @@ function rootPluginId(root: Element): string {
   return pluginId;
 }
 
+/** Each mounted tree owns its copies. A sheet added later must reach existing mounts too. */
+function createSheetRegistry(document: Document) {
+  const sheets = new Set<{ text: string; copies: Map<SheetTarget, SheetHandle> }>();
+  const mounts = new Map<ShadowRoot, () => void>();
+
+  function track(text: string) {
+    const copies = new Map<SheetTarget, SheetHandle>();
+    const entry = { text, copies };
+    const unload = () => {
+      sheets.delete(entry);
+      for (const handle of copies.values()) handle.remove();
+      copies.clear();
+    };
+    try {
+      copies.set(document, loadSheet(document, text, document));
+      for (const tree of mounts.keys()) copies.set(tree, loadSheet(document, text, tree));
+      sheets.add(entry);
+      return unload;
+    } catch (error) {
+      unload();
+      throw error;
+    }
+  }
+
+  function mount({ mode, container, root, scopedCss }: PluginUiIsolateMount) {
+    if (mode !== 'isolate' || root.parentNode || root.ownerDocument !== document || container.ownerDocument !== document) {
+      throw new PluginUiError('An isolate mount needs a detached root and a container in the controller document.');
+    }
+    const wrapper = document.createElement('div');
+    const tree = wrapper.attachShadow({ mode: 'open' });
+    const own: SheetHandle[] = [];
+    const dispose = () => {
+      if (!mounts.delete(tree)) return;
+      for (const { copies } of sheets) {
+        copies.get(tree)?.remove();
+        copies.delete(tree);
+      }
+      for (const handle of own) handle.remove();
+      if (root.parentNode === tree) root.remove();
+      wrapper.remove();
+    };
+    mounts.set(tree, dispose);
+    try {
+      for (const { text, copies } of sheets) copies.set(tree, loadSheet(document, text, tree));
+      for (const text of scopedCss) own.push(loadSheet(document, text, tree));
+      tree.append(root);
+      container.append(wrapper);
+      return dispose;
+    } catch (error) {
+      dispose();
+      throw error;
+    }
+  }
+
+  return {
+    track, mount,
+    roots: () => mounts.keys(),
+    destroy() {
+      for (const dispose of mounts.values()) dispose();
+      for (const { copies } of sheets) copies.get(document)?.remove();
+      sheets.clear();
+    },
+  };
+}
+
 /**
  * @param optional.looks Looks restored from host settings, by plugin id.
  * @param optional.defaultLook The look for plugins with no stored choice. Defaults to `own`.
@@ -76,6 +151,7 @@ export function createPluginUiLookController(
   required: { document: Document },
   optional: {
     looks?: Readonly<Record<string, PluginUiLook>>;
+    selectorPrefix?: boolean;
     defaultLook?: PluginUiLook;
     onLookChange?: (change: { pluginId: string; look: PluginUiLook }) => void;
   } = {},
@@ -89,14 +165,9 @@ export function createPluginUiLookController(
     assertPluginUiLook(look);
     looks.set(pluginId, look);
   }
-  const sheets = new Set<SheetHandle>();
-  const track = (text: string) => {
-    const handle = loadSheet(document, text);
-    sheets.add(handle);
-    return () => {
-      if (sheets.delete(handle)) handle.remove();
-    };
-  };
+  const sheets = createSheetRegistry(document);
+  const { track } = sheets;
+  const selectorPrefix = optional.selectorPrefix === true;
   // Repeating the order statement is harmless. Layers are ordered where first named, so this only
   // helps when no earlier sheet named them; hosts still load plugin-layers.css first.
   track(PLUGIN_UI_LAYER_ORDER);
@@ -104,6 +175,12 @@ export function createPluginUiLookController(
   const getLook = ({ pluginId }: { pluginId: string }) => looks.get(pluginId) ?? defaultLook;
   return {
     getLook,
+    mount(input) {
+      const look = getLook({ pluginId: rootPluginId(input.root) });
+      const dispose = sheets.mount(input);
+      input.root.setAttribute(PLUGIN_UI_LOOK_ATTRIBUTE, look);
+      return dispose;
+    },
     applyTo(root) {
       const look = getLook({ pluginId: rootPluginId(root) });
       root.setAttribute(PLUGIN_UI_LOOK_ATTRIBUTE, look);
@@ -113,14 +190,13 @@ export function createPluginUiLookController(
       assertPluginUiLook(look);
       const selector = pluginUiRootSelector(pluginId);
       looks.set(pluginId, look);
-      document.querySelectorAll(selector).forEach(root => root.setAttribute(PLUGIN_UI_LOOK_ATTRIBUTE, look));
+      const set = (root: Element) => root.setAttribute(PLUGIN_UI_LOOK_ATTRIBUTE, look);
+      document.querySelectorAll(selector).forEach(set);
+      for (const tree of sheets.roots()) tree.querySelectorAll(selector).forEach(set);
       optional.onLookChange?.({ pluginId, look });
     },
-    addSheet: ({ look, css }, scoping = {}) => track(scopePluginLookCss({ css, look }, scoping)),
-    addVendorSheet: ({ pluginId, css }, naming = {}) => track(scopePluginVendorCss({ css, pluginId }, naming)),
-    destroy() {
-      for (const handle of sheets) handle.remove();
-      sheets.clear();
-    },
+    addSheet: ({ look, css }, scoping = {}) => track(scopePluginLookCss({ css, look }, { ...scoping, selectorPrefix })),
+    addVendorSheet: ({ pluginId, css }, naming = {}) => track(scopePluginVendorCss({ css, pluginId }, { ...naming, selectorPrefix })),
+    destroy: sheets.destroy,
   };
 }

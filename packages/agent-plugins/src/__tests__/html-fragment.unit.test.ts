@@ -111,3 +111,19 @@ it('serves stylesheets layered and scoped, and names the stylesheet when one is 
   expect(css).toContain(':scope { --tone: red }');
   await expect(asset('bad.css')).rejects.toThrow('Plugin stylesheet bad.css refused: @import cannot be scoped to the plugin root');
 });
+
+it('serves fallback CSS only for an admitted asset and an explicit prefix request', async () => {
+  const plugin = {
+    pluginId: 'test', packageRoot: '/test',
+    async readPageText({ filename }: { filename: string }) {
+      return filename === 'index.html' ? '<section data-assets="style.css"></section>' : 'button, input { color: red }';
+    },
+  };
+  const request = { plugin, assetPath: 'style.css' };
+  await expect(readAgentPluginAsset(request, { selectorPrefix: true })).rejects.toThrow('Plugin page refused');
+  await readAgentPluginHtmlFragment({ plugin, entryPath: 'index.html' });
+  const { body } = await readAgentPluginAsset(request, { selectorPrefix: true });
+  const prefix = '[data-jini-plugin="test"]:not([data-jini-look="custom"])';
+  expect(new TextDecoder().decode(body)).toContain(`${prefix} button, ${prefix} input { color: red }`);
+  expect(new TextDecoder().decode((await readAgentPluginAsset(request)).body)).toContain('@scope (');
+});

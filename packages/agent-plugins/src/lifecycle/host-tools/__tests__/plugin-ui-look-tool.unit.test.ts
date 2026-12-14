@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
-import { PLUGIN_UI_SET_LOOK, pluginUiLookHandler, pluginUiLookRisk, pluginUiLookToolCatalog, type SetPluginUiLook } from '../index.js';
+import { PLUGIN_UI_SET_LOOK, pluginUiLookHandler, pluginUiLookRisk, pluginUiLookToolCatalog, type PluginLookPort, type SetPluginUiLook } from '../index.js';
 
 const call = (input: unknown, signal = new AbortController().signal): ToolExecutionContext => ({
   input, executionId: 'look-call', run: { id: 'restyle' }, principal: { id: 'owner' }, signal,
@@ -52,4 +52,31 @@ test('lets host failures through unchanged', async () => {
   const failure = new Error('Plugin calendar is not installed');
   const setLook = vi.fn<SetPluginUiLook>(() => { throw failure; });
   await expect(pluginUiLookHandler({ setLook })(call({ pluginId: 'calendar', look: 'own' }))).rejects.toBe(failure);
+});
+
+test('awaits a host look port instead of a setLook callback', async () => {
+  const set = vi.fn<PluginLookPort['set']>();
+  const port: PluginLookPort = { get: () => undefined, set };
+  const signal = new AbortController().signal;
+  await expect(pluginUiLookHandler({ port })(call({ pluginId: 'calendar', look: 'custom' }, signal)))
+    .resolves.toEqual({ changed: true, pluginId: 'calendar', look: 'custom' });
+  expect(set).toHaveBeenCalledWith({ pluginId: 'calendar', look: 'custom' }, { principalId: 'owner', signal });
+});
+
+test('propagates port failures unchanged and leaves an abandoned call untouched', async () => {
+  const failure = new Error('look store offline');
+  const set = vi.fn<PluginLookPort['set']>(() => { throw failure; });
+  const port: PluginLookPort = { get: () => undefined, set };
+  await expect(pluginUiLookHandler({ port })(call({ pluginId: 'calendar', look: 'own' }))).rejects.toBe(failure);
+  const controller = new AbortController();
+  controller.abort();
+  await expect(pluginUiLookHandler({ port })(call({ pluginId: 'calendar', look: 'own' }, controller.signal)))
+    .resolves.toEqual({ changed: false, reason: 'abandoned' });
+  expect(set).toHaveBeenCalledTimes(1);
+});
+
+test('refuses a handler with both or neither look source', () => {
+  const port: PluginLookPort = { get: () => undefined, set: () => undefined };
+  expect(() => pluginUiLookHandler({} as never)).toThrow('pluginUiLookHandler needs setLook or port.');
+  expect(() => pluginUiLookHandler({ setLook: () => undefined, port } as never)).toThrow('pluginUiLookHandler takes setLook or port, not both.');
 });

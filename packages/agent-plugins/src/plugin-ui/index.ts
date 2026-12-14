@@ -10,4 +10,9 @@ export {
   isPluginUiLook, pluginUiRootSelector, type PluginUiLook, type PluginUiSheetLook,
 } from '../core/plugin-ui/layers.js';
 export { scopePluginCss, scopePluginLookCss, scopePluginVendorCss } from '../core/plugin-ui/scope-css.js';
-export { createPluginUiLookController, type PluginUiLookController } from './look-controller.js';
+export { type PluginLookPort } from '../core/plugin-ui/look-port.js';
+export { createPluginUiLookController, type PluginUiLookController, type PluginUiIsolateMount } from './look-controller.js';
+export { diagnoseHostCss, type HostCssFinding, type HostCssFindingKind } from './host-css-diagnostic.js';
+export { PLUGIN_UI_HOST_TOKENS, hostTokenAliasesCss, type HostTokenAliases, type PluginUiHostToken } from './host-token-aliases.js';
+export { hasCssScopeSupport } from './css-scope-support.js';
+export { adoptFullCalendarStyles, type FullCalendarStyleAdoption } from './fullcalendar-styles.js';

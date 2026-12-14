@@ -169,16 +169,63 @@ looks.applyTo(container.firstElementChild!);                        // stamps th
 looks.setLook({ pluginId: 'calendar', look: 'match-host' });       // live, no reload
 ```
 
-Several mounts of one plugin share its look, and roots mounted later pick it up in `applyTo`. Pass
-`onLookChange` to save each choice through the host's own settings port. CSS a plugin's library
-injects at run time (for example a calendar library's `<style>`) goes through
-`addVendorSheet({ pluginId, css })`, which scopes it into the `jini-plugin.vendor` sub-layer below the
-plugin's own rules; remove the library's original element.
+Several mounts of one plugin share its look, and roots mounted later pick it up in `applyTo`.
+Use `onLookChange` for a host callback after a local switch. For the agent tool, supply a
+`PluginLookPort` to `pluginUiLookHandler({ port })` in `./lifecycle/host-tools`. The handler
+validates the input and awaits `port.set({ pluginId, look }, { principalId, signal })`. The
+host authorizes the plugin, persists the choice by principal and broadcasts it to open pages.
+Seed the controller with the result of `await port.get({ pluginId }, { principalId, signal })`.
+A missing preference uses the controller default. The existing `{ setLook }` adapter remains
+available.
 
-`plugin_ui_set_look` in `./lifecycle/host-tools` gives the agent the same switch through the
-normal tool gate; its handler calls the host's `setLook`, which should save the choice and forward
-it to open pages. Light DOM is the default mount. A host that needs a hard style boundary may opt
-into an iframe of its own; Shadow DOM is not used.
+### Host styles and compatibility
+
+Use `diagnoseHostCss({ css })` during development to find unlayered element and `.jini-*`
+selectors, including rules inside conditional blocks. Put every host rule that can reach a
+plugin in a layer, even when the diagnostic does not recognize the selector. The host loads
+the order statement before declaring layers and owns its button and input shape rules.
+
+```ts
+import {
+  adoptFullCalendarStyles, createPluginUiLookController, hasCssScopeSupport, hostTokenAliasesCss,
+} from '@jini-ai/agent-plugins/plugin-ui';
+
+const selectorPrefix = !hasCssScopeSupport({ view: window });
+const controller = createPluginUiLookController({ document }, { selectorPrefix });
+const css = hostTokenAliasesCss({ aliases: {
+  '--jini-text': '--app-ink', '--jini-surface': '--app-paper', '--jini-accent': '--app-brand',
+} });
+controller.addSheet({ look: 'match-host', css });
+```
+
+The aliases use live CSS variables. For older browsers, send the same capability choice to
+the asset route and use `readAgentPluginAsset({ plugin, assetPath }, { selectorPrefix })`.
+Prefix mode supports sibling mounts. Avoid nesting one plugin inside another in this mode,
+because a prefix cannot express the scope boundary. Keep rules flat and avoid nested
+`@scope` or sibling selectors on the root.
+
+When the host owns all FullCalendar styles in a document, call
+`adoptFullCalendarStyles({ controller, document, pluginId })` once for the plugin. It moves
+active `style[data-fullcalendar]` rules into `jini-plugin.vendor` for every mount, observes
+new and changed tags and restores the originals on `dispose()`. Call `refresh()` after
+CSSOM-only insertion into an empty style element. Dispose this handle before destroying
+the controller. Other libraries can use `controller.addVendorSheet({ pluginId, css })`.
+
+### Isolating trusted mounts
+
+Light DOM remains the default. When the host cannot layer its theme, pass a detached
+element from the trusted fragment reader and the stylesheet text from its asset reader.
+
+```ts
+const unmount = controller.mount({ mode: 'isolate', container, root, scopedCss });
+```
+
+This creates an open shadow root on a new wrapper. The controller mirrors look and vendor
+sheets across existing and future mounts. Inherited values, including custom properties,
+still cross the boundary. Keep a reference to the fragment element for event handling,
+queries and accessibility relationships. Call `unmount()` to release this mount or
+`controller.destroy()` to release them all. This is style isolation for trusted UI.
+For untrusted content, the host can provide a separate sandboxed iframe.
 
 ## Admin surfaces
 

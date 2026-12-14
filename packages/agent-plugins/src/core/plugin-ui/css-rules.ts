@@ -109,3 +109,29 @@ export function splitCssRules(css: string): CssRule[] {
   if (stripCssComments(css.slice(at)).trim()) throw new CssRefusal('it ends with a rule that has no block or closing ";"');
   return rules;
 }
+
+/** Split selectors outside functional pseudo-classes, escaped characters and attribute strings. */
+export function splitSelectorList(selectors: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let depth = 0;
+  for (let at = 0; at < selectors.length; at++) {
+    const skipped = skipOpaque(selectors, at);
+    if (skipped >= 0) { at = skipped - 1; continue; }
+    const char = selectors[at];
+    if (char === '\\') at++;
+    else if (char === '(') depth++;
+    else if (char === ')') depth--;
+    else if (char === ',' && depth === 0) {
+      parts.push(selectors.slice(start, at));
+      start = at + 1;
+    }
+  }
+  parts.push(selectors.slice(start));
+  return parts;
+}
+
+/** Nested style rules can use sibling combinators to leave the mount in prefix mode. */
+export function hasNestedStyle(block: string): boolean {
+  return findTopLevel(block, 0, '{') >= 0;
+}

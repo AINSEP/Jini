@@ -135,17 +135,19 @@ function rewriteModulePaths(text: string) {
 /** Serve only URLs declared by the validated fragment. Shipped ESM uses .mjs
  * on disk and relative static imports, while the public route allows .js and .css.
  * Stylesheets are served wrapped in `@layer jini-plugin` and `@scope` to the plugin's mount roots.
+ * @param optional.selectorPrefix Serve stylesheets with prefixed selectors instead of `@scope`,
+ * for browsers without CSSScopeRule; a nested plugin mount then shares the outer styles.
  * @complexity O(n) in bounded asset bytes. */
 export async function readAgentPluginAsset(
   input: { plugin: TrustedPluginPackage; assetPath: string },
-  _optional: Record<string, never> = {}
+  optional: { selectorPrefix?: boolean } = {}
 ) {
   const { plugin, assetPath } = input;
   const file = admittedFile(admitted.get(plugin), assetPath);
   requireSafe(file);
   const text = await read(plugin, file, limit);
   const css = file.endsWith('.css');
-  const body = encoder.encode(css ? scopePluginCss({ css: text, pluginId: plugin.pluginId }, { source: file }) : rewriteModulePaths(text));
+  const body = encoder.encode(css ? scopePluginCss({ css: text, pluginId: plugin.pluginId }, { source: file, selectorPrefix: optional.selectorPrefix === true }) : rewriteModulePaths(text));
   const contentType = css
     ? ('text/css; charset=utf-8' as const)
     : ('text/javascript; charset=utf-8' as const);

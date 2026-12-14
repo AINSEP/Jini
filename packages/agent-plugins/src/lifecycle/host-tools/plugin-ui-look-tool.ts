@@ -7,6 +7,7 @@
  */
 import { requireInputRecord, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler } from '@jini-ai/core';
 import { PLUGIN_UI_LOOKS, PluginUiError, assertPluginUiId, isPluginUiLook, type PluginUiLook } from '../../core/plugin-ui/layers.js';
+import type { PluginLookPort } from '../../core/plugin-ui/look-port.js';
 
 export const PLUGIN_UI_SET_LOOK = 'plugin_ui_set_look';
 
@@ -15,6 +16,10 @@ export type SetPluginUiLook = (
   required: { pluginId: string; look: PluginUiLook },
   optional: { principalId: string; signal: AbortSignal },
 ) => Promise<void> | void;
+
+/** Either the bare `setLook` callback or a host look port that owns persistence. */
+export type PluginUiLookHandlerSources = { setLook: SetPluginUiLook } | { port: PluginLookPort };
+export type { PluginLookPort };
 
 /** The look tool's catalog entry; the host names the permission a look change needs.
  * @complexity O(1). */
@@ -50,16 +55,29 @@ function readRequest(input: unknown): { pluginId: string; look: PluginUiLook } {
   return { pluginId, look };
 }
 
+function resolveSetLook(required: PluginUiLookHandlerSources): SetPluginUiLook {
+  const port = 'port' in required ? required.port : undefined;
+  const setLook = 'setLook' in required ? required.setLook : undefined;
+  if (port && setLook) throw new PluginUiError('pluginUiLookHandler takes setLook or port, not both.');
+  if (port) return (request, scope) => port.set(request, scope);
+  if (setLook) return setLook.bind(required);
+  throw new PluginUiError('pluginUiLookHandler needs setLook or port.');
+}
+
 /**
  * The look tool handler. Authorization and confirmation run in the tool gate as for any other
  * durable-state tool; this handler only validates input and calls the host.
- * @complexity O(1) plus the host's setLook.
+ *
+ * Pass `{ port }` instead of `{ setLook }` when the host owns persistence through `PluginLookPort`;
+ * the request and the principal scope are the same either way.
+ * @complexity O(1) plus the host's setLook or port.set.
  */
-export function pluginUiLookHandler(required: { setLook: SetPluginUiLook }, _optional: Record<string, never> = {}): ToolHandler {
+export function pluginUiLookHandler(required: PluginUiLookHandlerSources, _optional: Record<string, never> = {}): ToolHandler {
+  const setLook = resolveSetLook(required);
   return async (ctx) => {
     const request = readRequest(ctx.input);
     if (ctx.signal.aborted) return { changed: false, reason: 'abandoned' };
-    await required.setLook(request, { principalId: ctx.principal.id, signal: ctx.signal });
+    await setLook(request, { principalId: ctx.principal.id, signal: ctx.signal });
     return { changed: true, ...request };
   };
 }
