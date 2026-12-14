@@ -162,6 +162,7 @@ function claudeLaunchPolicy({ options, caps, extraAllowedDirs, imagePaths, runti
       ...(runtimeContext.stagedConfigDir ? { stagedConfigDir: runtimeContext.stagedConfigDir } : {}),
       ...(runtimeContext.sourceConfigDir ? { sourceConfigDir: runtimeContext.sourceConfigDir } : {}) }, {})] };
   }
+  if (options.filesystemAccess === 'local-full') throw new Error('Local-full access requires a filesystem root');
   return { directoryArgs: addDirArgs({ extraAllowedDirs, caps }),
     settingsArgs: options.settings ? ['--settings', options.settings] : [] };
 }

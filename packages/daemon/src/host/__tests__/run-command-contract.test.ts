@@ -42,6 +42,9 @@ it('enforces the exact schema and example published by the caller-scoped registr
   try {
     await views.prepare({ runId: 'run', principal, scope: null });
     const invoke = (page: string) => views.executor.execute({ principal, run: { id: 'run' }, toolId: 'open', input: { page } }, { validateCommandInput: true });
+    // Direct callers must also stay within the published contract when no validation option is supplied.
+    const direct = await views.executor.execute({ principal, run: { id: 'run' }, toolId: 'open', input: { page: 'private' } });
+    expect(direct).toMatchObject({ status: 'failed', failureStage: 'invalid_command_arguments' });
     const rejected = await invoke('private');
     expect(rejected).toMatchObject({ status: 'failed', failureStage: 'invalid_command_arguments', inputRecovery: {
       command: { inputSchema: publicSchema, inputExample: { page: 'public' }, usageNotes },
@@ -102,6 +105,9 @@ it('enforces the narrowed contract before dispatch to a remote owning executor',
   try {
     await views.prepare({ runId: 'run', principal, scope: null });
     const invoke = (page: string) => views.executor.execute({ principal, run: { id: 'run' }, toolId, input: { page } }, { validateCommandInput: true });
+    // Direct callers must also stay within the published contract when no validation option is supplied.
+    const direct = await views.executor.execute({ principal, run: { id: 'run' }, toolId, input: { page: 'private' } });
+    expect(direct).toMatchObject({ status: 'failed', failureStage: 'invalid_command_arguments' });
     const rejected = await invoke('private');
     expect(rejected).toMatchObject({ status: 'failed', errorKind: 'validation', failureStage: 'invalid_command_arguments', inputRecovery: {
       stage: 'invalid_command_arguments',

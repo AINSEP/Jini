@@ -4,6 +4,12 @@ import { toolFamilySentence, unknownToolSentence } from '@jini-ai/core/tool-call
 import { toolCandidates } from './tool-candidates.js';
 import { selectedFamilyMember, visibleToolFamily, type ToolFamily, type ToolFamilyPort } from './tool-family.js';
 
+/** A model run has no authenticated frontend session, even when it shares the owner's principal. */
+export function canExposeRunTool({ tool }: { tool: ToolDescriptor }, _optional: Record<string, never> = {}): boolean {
+  const scope = tool.metadata?.callerScope;
+  return scope !== 'host-only' && scope !== 'authenticated-frontend' && tool.unavailableReason === undefined;
+}
+
 /**
  * The one answer to "which tool did this request name?", read from descriptors only: a registered
  * tool, or an id the registry does not hold with the closest registered ids. Deciding this reads no

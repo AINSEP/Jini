@@ -7,7 +7,7 @@ import { fitOnGrowth } from './grow.js';
 import { reconcileBoard } from './reconcile.js';
 import { createScreenStore } from './screen-store.js';
 import { projectBoard, screenPlacement } from './scene.js';
-import type { BoardCanvasProps, BoardSceneChange, BoardSceneController, BoardSceneElement, BoardViewport } from './ports.js';
+import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneChange, BoardSceneController, BoardSceneElement, BoardViewport } from './ports.js';
 
 export function useBoardSnapshot({ board, store, onSaveFailure }: BoardCanvasProps): CanvasSnapshot {
   const source = useMemo(() => createScreenStore({ initial: board, store, onReadFailure: () => onSaveFailure?.('read') }), [board, store, onSaveFailure]);
@@ -32,21 +32,21 @@ function useThumbnails({ board, sync, onSaveFailure }: {
   }, [board, sync, onSaveFailure]);
 }
 
-function useSceneProjection({ controller, projected, live, board, sync }: {
+function useSceneProjection({ controller, projected, live, board, sync, autoFit }: {
   controller: BoardSceneController | null; projected: readonly BoardSceneElement[]; live: RefObject<readonly BoardSceneElement[]>;
-  board: CanvasSnapshot; sync: BoardSync;
+  board: CanvasSnapshot; sync: BoardSync; autoFit: boolean;
 }): void {
   const prior = useRef<readonly BoardSceneElement[]>([]);
   useEffect(() => {
     if (!controller) return;
     const previous = sync.preserveProjection({ board }) ? projected : prior.current;
     const next = reconcileBoard({ previous, next: projected, local: live.current });
-    fitOnGrowth({ scene: next, previous: prior.current, controller });
+    if (autoFit) fitOnGrowth({ scene: next, previous: prior.current, controller });
     prior.current = projected;
     if (next === live.current) return;
     live.current = next;
     controller.replaceScene({ scene: next });
-  }, [controller, live, projected, board, sync]);
+  }, [controller, live, projected, board, sync, autoFit]);
 }
 
 function useLayoutSave({ sync }: { sync: BoardSync }): (scene: readonly BoardSceneElement[]) => void {
@@ -74,7 +74,21 @@ interface BoardRuntime {
   readonly onChange: (change: BoardSceneChange) => void;
   readonly selectedIds: readonly string[];
   readonly layoutConflict: boolean;
-  readonly flushLayout: () => Promise<boolean>;
+  readonly handle: BoardLayoutHandle;
+}
+
+function fixedScreens({ projected, scene }: {
+  projected: readonly BoardSceneElement[]; scene: readonly BoardSceneElement[];
+}): readonly BoardSceneElement[] {
+  const sizes = new Map(projected.filter(row => row.kind === 'screen').map(row => [row.id, row]));
+  let changed = false;
+  const resized = scene.map(row => {
+    const host = sizes.get(row.id);
+    if (!host || (host.width === row.width && host.height === row.height)) return row;
+    changed = true;
+    return { ...row, width: host.width, height: host.height };
+  });
+  return changed ? resized : scene;
 }
 
 export function useBoardRuntime({
@@ -100,12 +114,13 @@ export function useBoardRuntime({
     notify.current?.('layout');
   } }), [store, renderThumbnail]);
   sync.update({ board, mode });
-  useSceneProjectionHook({ controller, projected, live, board, sync });
+  useSceneProjectionHook({ controller, projected, live, board, sync, autoFit: props.autoFit !== false });
   useThumbnailsHook({ board, sync, onSaveFailure });
   const schedule = useLayoutSaveHook({ sync });
   const onChange = (change: BoardSceneChange): void => {
     viewport.current = change.viewport;
-    const next = reconcileBoard({ previous: projected, next: projected, local: change.scene });
+    const local = props.fixedScreenSize ? fixedScreens({ projected, scene: change.scene }) : change.scene;
+    const next = reconcileBoard({ previous: projected, next: projected, local });
     const changed = JSON.stringify(live.current) !== JSON.stringify(next);
     live.current = next;
     if (next !== change.scene) controller?.replaceScene({ scene: next });
@@ -116,5 +131,19 @@ export function useBoardRuntime({
     }
     if (changed) schedule(next);
   };
-  return { initialScene, viewport, onConnect, onChange, selectedIds, layoutConflict, flushLayout: () => flushLayout(sync) };
+  const handle: BoardLayoutHandle = {
+    flushLayout: () => flushLayout(sync),
+    fit: () => controller?.fit({ scene: live.current }),
+    zoom: action => controller?.zoom?.(action),
+    refresh: () => controller?.refresh?.(),
+    discardConflict() {
+      const latest = sync.discardConflict();
+      if (!latest) return false;
+      live.current = projectBoard({ board: latest });
+      controller?.replaceScene({ scene: live.current });
+      setLayoutConflict(false);
+      return true;
+    },
+  };
+  return { initialScene, viewport, onConnect, onChange, selectedIds, layoutConflict, handle };
 }

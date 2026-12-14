@@ -37,12 +37,26 @@ function bindDrops({ root, route }: {
   };
 }
 
-export function useCanvasGuards({ root, viewport, props }: {
+export function useCanvasGuards({ root, viewport, props, refresh }: {
+  refresh: () => void;
   root: RefObject<HTMLDivElement | null>;
   viewport: RefObject<BoardViewport>;
   props: Pick<BoardCanvasProps, 'mode' | 'board' | 'placeImage'>;
 }): void {
   const { mode, board, placeImage } = props;
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    // Capture scroll even when an ancestor only becomes scrollable after mounting.
+    const parents: EventTarget[] = [node.ownerDocument];
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) parents.push(parent);
+    for (const parent of parents) parent.addEventListener('scroll', refresh, { passive: true });
+    node.addEventListener('pointerenter', refresh);
+    return () => {
+      for (const parent of parents) parent.removeEventListener('scroll', refresh);
+      node.removeEventListener('pointerenter', refresh);
+    };
+  }, [root, refresh]);
   useEffect(() => {
     const node = root.current;
     if (!node) return;

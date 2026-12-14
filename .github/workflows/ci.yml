@@ -60,6 +60,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify candidate SHA and first parent
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/merge-candidate/')
+        env:
+          CANDIDATE_BASE: ${{ inputs.base }}
+        run: node scripts/verify-candidate.mjs --checkout
+
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4

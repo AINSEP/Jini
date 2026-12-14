@@ -25,6 +25,7 @@ it('observes one relay refusal and does not acknowledge the invocation', async (
     frame({ type: 'invocation', invocationId: 'i', capabilityId: 'fixture.read', input: {} });
     await vi.waitFor(() => expect(end).toHaveBeenCalledExactlyOnceWith({ statusCode: 403 }));
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get('x-frontend-invocation-id')).toBe('i');
     expect(observability.trackOutboundCall).toHaveBeenCalledTimes(1);
     expect(after).not.toHaveBeenCalled();
   } finally { bridge.close(); }

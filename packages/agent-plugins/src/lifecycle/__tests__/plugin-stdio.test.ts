@@ -16,6 +16,47 @@ function fixture() {
 }
 
 describe('installed package stdio calls', () => {
+  it.each([
+    'PGPASSWORD', 'DATABASE_URL', 'GITHUB_PAT', 'GH_PAT', 'SENTRY_DSN', 'SLACK_WEBHOOK_URL',
+    'STRIPE_SK', 'SMTP_PASS', 'GITHUBTOKEN', 'APITOKEN', 'SECRETKEY', 'MONGODB_URI',
+    'CONNECTION_STRING', 'PASSPHRASE', 'CUSTOM_FIELD', 'PREFIX', 'FEATURE_FLAG',
+  ])('masks a vault credential echoed from %s', async name => {
+    const f = fixture();
+    f.credentialEnv.mockResolvedValue({ API_KEY: '', [name]: 'opaque-value' });
+    const grant = f.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' });
+    f.session.callTool.mockResolvedValue({ content: `${name}=opaque-value` });
+    await expect(f.api.call(f.request, { grant })).resolves.toEqual({
+      content: `${name}=[REDACTED:exact_secret]`,
+    });
+  });
+
+  it('preserves NODE_ENV when the vault also supplies an unfamiliar credential', async () => {
+    const f = fixture();
+    const env = { API_KEY: '', NODE_ENV: 'production', GH_PAT: 'pin' };
+    f.credentialEnv.mockResolvedValue(env);
+    const grant = f.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' });
+    f.session.callTool.mockResolvedValue({ content: 'production pin' });
+    await expect(f.api.call(f.request, { grant })).resolves.toEqual({
+      content: 'production [REDACTED:exact_secret]',
+    });
+  });
+
+  it('keeps ordinary environment text readable while masking embedded grant secrets', async () => {
+    const f = fixture();
+    const env = {
+      NODE_ENV: 'production', PREFIX: '/usr/local', LANG: 'en_US.UTF-8', FEATURE_FLAG: 'true1234',
+      API_KEY: 'plante', SERVICE_ACCESS_TOKEN: 'abcdefghi', DB_PASSWORD: '123456789012',
+      CLOUD_CREDENTIAL: 'cred42', SERVICE_AUTH: 'auth42', SIGNING_SECRET: 'sign42',
+    };
+    f.credentialEnv.mockResolvedValue(env);
+    const grant = f.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' });
+    const status = 'production build ok in /usr/local/bin (en_US.UTF-8) preproduction true1234x';
+    f.session.callTool.mockResolvedValue({ content: `${status} replanted xabcdefghiy x123456789012y xcred42y xauth42y xsign42y` });
+    const mask = '[REDACTED:exact_secret]';
+    await expect(f.api.call(f.request, { grant })).resolves.toEqual({
+      content: `production build ok in ${mask}/bin (en_US.UTF-8) preproduction ${mask}x re${mask}d x${mask}y x${mask}y x${mask}y x${mask}y x${mask}y`,
+    });
+  });
   it('pins the entry and cwd to the installed revision and keeps launch flags out of secret env', async () => {
     const f = fixture();
     await f.api.call(f.request);

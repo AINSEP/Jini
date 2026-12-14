@@ -128,6 +128,31 @@ may return an app-generated `Response` to deny or challenge the request before M
 For a native Node HTTP mount, use `createServer(createNodeMcpHttpHandler(handler))` with the Fetch handler.
 Routing and authentication must not trust the host portion of `request.url` in the Node adapter because it comes from the client's `Host` header.
 
+Set the body policy on each Fetch handler before passing it to the Node adapter.
+The default is 1,000,000 bytes. Without a rejection hook, the SDK returns JSON-RPC
+errors for malformed JSON (HTTP 400) and oversized bodies (HTTP 413). For a host
+that uses a 256 KiB limit and one JSON error format, configure both options together.
+
+```ts
+import { createMcpHttpHandler, createNodeMcpHttpHandler } from '@jini-ai/mcp';
+
+const listener = createNodeMcpHttpHandler(createMcpHttpHandler(surface, {
+  resolveContext: authenticate,
+  maxRequestBodyBytes: 256 * 1024,
+  rejectRequestBody({ reason }) {
+    const message = reason === 'too_large'
+      ? 'The request is too large.'
+      : 'Send a valid JSON request body.';
+    return Response.json({ ok: false, code: 'invalid_input', message }, { status: 400 });
+  },
+}));
+```
+
+Caller resolution runs first. A challenge returned by `resolveContext` skips the body hook.
+The limit counts incoming bytes, including streamed bodies. A request exactly at the limit
+is accepted for parsing. Rejection responses default to `Cache-Control: no-store`. Transport
+read failures go to the incident reporter. The hook receives no request text.
+
 Oversized delegated text and structured results are saved within a `stdioFor` binding, or when
 the host provides `resultScope(context)` with a stable key for the authenticated caller and run.
 Use that key to read pages across requests, including when calling `toolsFor` per request.
@@ -138,7 +163,12 @@ Pages are private to their scope. The cache evicts the least recently used scope
 
 Build the surface once. For live commands pass `{ revision: () => revision, list: () => commands }`
 or `() => ({ revision, commands })`. Increment or replace the revision after registration changes.
-Jini caches the compiled schemas and memory index by revision, not per call. It evaluates
+Jini caches the compiled schemas and memory index by revision. For expensive lists use the
+two-method form or a lazy `get commands()` on each snapshot. Keep revision reads cheap.
+If lists differ by workspace or principal, bind a separate surface to each trusted scope.
+Change its revision when definitions change, including add-ons, integrations and remote tools.
+A revision is a metadata key. Recheck current grants in `admit` on each call, including after
+revocation when an old snapshot might still be active. Jini evaluates
 `admit` with the out-of-band context so hidden commands are absent from search and indistinguishable
 from unknown commands in describe and execute. `admit` checks command-level visibility. Keep
 input-dependent authorization inside `dispatch`, where the input has already been validated.

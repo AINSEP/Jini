@@ -29,12 +29,13 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
   }
   async function allowed(id: string): Promise<Entry | undefined> {
     const entry = snapshot.byId.get(id);
-    if (!entry || !admit) return entry;
+    if (!entry || entry.original.unavailableReason !== undefined) return undefined;
+    if (!admit) return entry;
     const check = permissions.get(id) ?? orFallback({
       work: () => admit(admission(entry)), fallback: false, step: 'Check command admission',
     });
     permissions.set(id, check);
-    return await check ? entry : undefined;
+    return await check === true ? entry : undefined;
   }
   async function describe({ id }: { id: string }): Promise<ToolDescriptor | null> {
     const entry = await allowed(id);
@@ -42,7 +43,7 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
     const descriptor = publicDescriptor(entry.availability.descriptor, { checkedExample: true });
     if (!legacy || !host.catalog) return descriptor;
     const bound = await host.catalog.describe({ id });
-    if (bound?.id !== id) return null;
+    if (bound?.id !== id || bound.unavailableReason !== undefined) return null;
     // Ranking adapters do not author the command contract. In particular, absence of a checked
     // example must not expose a conflicting or unvalidated catalog example.
     return { ...publicDescriptor(bound), ...descriptor, ...(bound.readOnly === false ? { readOnly: false } : {}) };
@@ -54,6 +55,9 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
       const entry = await allowed(id);
       const indexed = snapshot.index.describe({ id });
       if (!entry || 'reason' in entry.availability || !indexed) return undefined;
+      // In the legacy binding describe also gates execution. A stale ranked hit cannot
+      // restore a revoked descriptor. Structural hosts use their catalog for ranking only.
+      if (legacy && !await describe({ id })) return undefined;
       const { description = id, readOnly } = entry.availability.descriptor;
       return { id, description, score, source, inputSignature: indexed.inputSignature,
         ...(readOnly === undefined ? {} : { readOnly }) };

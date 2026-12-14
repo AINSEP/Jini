@@ -152,6 +152,7 @@ export function claudeFilesystemSettings(required: { options: RuntimeBuildOption
   const settings = parseHostFilesystemSettings({ options });
   const permissions = settings.permissions as Record<string, unknown> | undefined;
   if (options.filesystemAccess === 'local-full') {
+    if (platform === 'win32') throw new Error('Local-full access requires the Claude shell sandbox on macOS or Linux');
     return JSON.stringify(localFullSettings({ options, settings, writeProtectedPaths: required.writeProtectedPaths ?? [],
       configDirs: { staged: required.stagedConfigDir, source: required.sourceConfigDir } },
       { platform, homeDir }));
@@ -287,6 +288,17 @@ function denyRules({ tools, paths }: { tools: readonly string[]; paths: readonly
   return paths.flatMap(path => tools.flatMap(tool => [`${tool}(${absoluteRule({ path })})`, `${tool}(${absoluteRule({ path })}/**)`]));
 }
 
+/** Preserve each host sandbox restriction in its own direction. Do not forward allowRead,
+ * which could reopen a credential subtree. Invalid path lists must fail before launch.
+ * Pure, O(n) in the combined path count. */
+function sandboxDenies({ required, host }: { required: readonly string[]; host: unknown }, _optional = {}): string[] {
+  if (host === undefined) return [...required];
+  if (!Array.isArray(host) || host.some(path => typeof path !== 'string' || !path.trim())) {
+    throw new Error('Host sandbox deny paths must be a list of nonempty strings');
+  }
+  return [...new Set([...required, ...host])];
+}
+
 /** The `local-full` access level: an owner-only local chat gets the whole machine except credentials.
  * Reads and writes are open, network is not filtered by this policy and local ports may bind, and
  * `open`/`osascript` work. Secret paths stay denied read and write; the agent's own settings and MCP
@@ -318,11 +330,20 @@ function localFullSettings({ options, settings, writeProtectedPaths, configDirs 
   const deny = [...new Set([...hostDenies,
     ...denyRules({ tools: ['Read', 'Edit', 'Write'], paths: secrets }),
     ...denyRules({ tools: ['Edit', 'Write'], paths: writeProtected })])];
-  const hostSandbox = settings.sandbox as Record<string, unknown> | undefined;
-  const hostNetwork = hostSandbox?.network as Record<string, unknown> | undefined;
   return { ...settings, autoMemoryEnabled: false,
     permissions: { ...permissions, blockReadsOutsideWorkingDirectories: false, additionalDirectories: [], deny },
-    sandbox: { enabled: platform !== 'win32', failIfUnavailable: platform !== 'win32',
+    sandbox: localFullSandbox({ settings, secrets, writeProtected, platform }),
+  };
+}
+
+/** Merge host network and filesystem restrictions without inheriting sandbox exemptions. */
+function localFullSandbox({ settings, secrets, writeProtected, platform }: {
+  settings: Record<string, unknown>; secrets: readonly string[]; writeProtected: readonly string[]; platform: NodeJS.Platform;
+}, _optional = {}) {
+  const hostSandbox = settings.sandbox as Record<string, unknown> | undefined;
+  const hostFilesystem = hostSandbox?.filesystem as Record<string, unknown> | undefined;
+  const hostNetwork = hostSandbox?.network as Record<string, unknown> | undefined;
+  return { enabled: platform !== 'win32', failIfUnavailable: platform !== 'win32',
       allowUnsandboxedCommands: platform === 'win32',
       // `open` hands a path or URL to Launch Services, which a Seatbelt child cannot reach.
       excludedCommands: platform === 'darwin' ? ['open'] : [],
@@ -331,7 +352,7 @@ function localFullSettings({ options, settings, writeProtectedPaths, configDirs 
       network: { ...hostNetwork, allowLocalBinding: true },
       // No allowRead: it would re-allow paths inside denyRead.
       filesystem: { allowWrite: ['/'],
-        denyRead: secrets, denyWrite: [...secrets, ...writeProtected] },
-    },
-  };
+        denyRead: sandboxDenies({ required: secrets, host: hostFilesystem?.denyRead }),
+        denyWrite: sandboxDenies({ required: [...secrets, ...writeProtected], host: hostFilesystem?.denyWrite }) },
+    };
 }

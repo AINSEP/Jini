@@ -125,7 +125,10 @@ describe('useChatPaneRuntimeInventory', () => {
     vi.useFakeTimers();
     const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>()
       .mockResolvedValue([{ id: 'codex', name: 'Codex', models: [{ id: 'm', label: 'M' }] }]);
-    const { unmount } = renderHook(() => useChatPaneRuntimeInventory({ access: runtimeAccess({ listAgents }), pollIntervalMs: 100 }));
+    // Built once, outside the render callback: a new `access` each render is a new host, which
+    // reloads on every render and never settles (55K listAgents calls before this assertion).
+    const access = runtimeAccess({ listAgents });
+    const { unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, pollIntervalMs: 100 }));
     await act(async () => {});
     await act(async () => vi.advanceTimersByTime(300));
     expect(listAgents).toHaveBeenCalledTimes(1);

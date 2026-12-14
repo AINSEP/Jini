@@ -36,7 +36,7 @@ describe('withAiTracing(RunLifecycle)', () => {
     const { run } = await traced.start({ contextRef: 'c' }, { agentId: 'codex' });
     await traced.emit({ runId: run.id, input: { event: 'error', data: { message: 'codex exited 1' } } });
     await traced.finish({ runId: run.id, status: 'failed', code: 1, signal: null, resumable: false });
-    expect(sink.events.at(-1)).toMatchObject({ outcome: 'failed', error: { message: 'run_error', content: { chars: 14 } } });
+    expect(sink.events.at(-1)).toMatchObject({ outcome: 'failed', error: { message: 'run_error', code: 'AGENT_EXIT_1', content: { chars: 14 } } });
   });
 
   it('an idempotent replay start does not open a second trace', async () => {
@@ -59,4 +59,22 @@ describe('withAiTracing(RunLifecycle)', () => {
     expect(sink.events.map((e) => e.kind)).toContain('run_finished');
     expect(JSON.stringify(sink.events)).not.toMatch(/SECRET/);
   });
+});
+
+it.each([
+  { status: 'failed', code: 137, signal: null, expected: 'AGENT_EXIT_137' },
+  { status: 'failed', code: null, signal: 'SIGTERM', expected: 'AGENT_SIGNAL_SIGTERM' },
+  { status: 'failed', code: 0, signal: null, expected: null },
+  { status: 'failed', code: null, signal: 'SIGPRIVATE', expected: null },
+  { status: 'cancelled', code: 137, signal: 'SIGTERM', expected: null },
+  { status: 'succeeded', code: 0, signal: null, expected: null },
+] as const)('records only observed failing process outcomes ($status, $code, $signal)', async ({ status, code, signal, expected }) => {
+  const { traced, sink } = tracedLifecycle();
+  const { run } = await traced.start({ contextRef: 'chat' }, { agentId: 'codex' });
+  await traced.finish({ runId: run.id, status, code, signal, resumable: false });
+  expect(sink.events.map(event => event.kind)).toEqual(['run_started', 'run_finished']);
+  expect(sink.events.at(-1)).toMatchObject({
+    outcome: status, error: expected ? { message: 'run_error', code: expected, content: null } : null,
+  });
+  expect(JSON.stringify(sink.events)).not.toContain('SIGPRIVATE');
 });

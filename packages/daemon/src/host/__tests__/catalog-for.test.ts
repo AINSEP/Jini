@@ -65,7 +65,7 @@ it('keeps an empty scoped catalog empty even when fallback text matches every de
     expect(view.catalog!.search({ query: 'private' })).toEqual([]);
     expect(view.catalog!.describe({ id: 'private' })).toBeNull();
     expect(view.registry.list({})).toEqual([]);
-    await expect(view.executor.execute(call('a', 'public'))).rejects.toThrow('not available');
+    await expect(view.executor.execute(call('a', 'public'))).rejects.toThrow(/^This tool is not available for this run\.$/);
     expect(f.handler).not.toHaveBeenCalled();
   } finally { await f.views.close({}); }
 });
@@ -140,7 +140,7 @@ it('cannot publish a view when asynchronous catalog preparation completes after 
   expect(f.views.get({ runId: 'a' })).toBeUndefined();
 });
 
-async function bridgeFixture() {
+async function bridgeFixture(unavailableReason?: string) {
   const f = fixture();
   const server = createInMemoryServer();
   f.required.app = { prepare: async () => ({ routeHost: fakeDaemonRouteHost(),
@@ -148,7 +148,8 @@ async function bridgeFixture() {
   const catalogFor = vi.fn<NonNullable<typeof f.required.tools.catalogFor>>(({ scope, registry }) => ({
     search: () => scope?.name === 'b' ? [{ id: 'scope_probe', description: 'Report scope', source: 'scoped', score: 1 }] : [],
     describe: ({ id }) => scope?.name === 'b' && id === 'scope_probe'
-      ? { ...registry.list({}).find(tool => tool.id === id)!, id, description: 'Report scope', source: 'scoped' } : null,
+      ? { ...registry.list({}).find(tool => tool.id === id)!, id, description: 'Report scope', source: 'scoped',
+        ...(unavailableReason === undefined ? {} : { unavailableReason }) } : null,
   }));
   f.required.tools.catalogFor = catalogFor;
   const make = stubExecutor();
@@ -208,4 +209,65 @@ it('revokes scoped search and describe after the owning run ends', async () => {
     }
     expect(f.catalogFor).toHaveBeenCalledTimes(2);
   } finally { await f.close(); }
+});
+
+it('makes unavailable, hidden and absent ids indistinguishable across scoped gateways', async () => {
+  const f = await bridgeFixture('Internal policy for a private workspace');
+  try {
+    for (const [runId, id] of [[f.a.runId, 'scope_probe'], [f.b.runId, 'scope_probe'], [f.b.runId, 'missing']] as const) {
+      const headers = { ...await f.headers(runId), 'content-type': 'application/json' };
+      const search = await f.fetch(new Request('http://host/api/tools/search?q=scope_probe', { headers }));
+      expect(await search.json()).toEqual({ hits: [] });
+      const post = (path: string, body: unknown) => new Request('http://host/api/' + path,
+        { method: 'POST', headers, body: JSON.stringify(body) });
+      const requests = [
+        new Request('http://host/api/tools/' + id, { headers }),
+        post('tools/describe-batch', { ids: [id] }),
+        ...[false, true].map(requireReadOnly => post('delegated-tool-calls',
+          { runId, toolUseId: 'probe', toolId: id, input: {}, requireReadOnly })),
+      ];
+      for (const request of requests) {
+        const response = await f.fetch(request);
+        expect([response.status, await response.json()]).toEqual([404, { error: {
+          code: 'UNKNOWN_TOOL', message: 'This tool is not available in this chat. Use search_tools to find available tools.',
+        } }]);
+      }
+    }
+    expect(f.handler).not.toHaveBeenCalled();
+  } finally { await f.close(); }
+});
+
+it('rejects a mismatched scoped row and cannot recreate it through local fallback search', async () => {
+  const f = setup(() => ({ search: () => [], describe: () => ({ id: 'foreign', description: 'Not ours', source: 'other' }) }));
+  try {
+    await f.views.prepare({ runId: 'a', scope: 'a', principal });
+    const view = f.views.get({ runId: 'a' })!;
+    expect(view.catalog!.search({ query: 'public' })).toEqual([]);
+    expect(view.catalog!.describe({ id: 'public' })).toBeNull();
+    await expect(view.executor.execute(call('a', 'public'))).rejects.toThrow(/^This tool is not available for this run\.$/);
+    expect(f.handler).not.toHaveBeenCalled();
+  } finally { await f.views.close({}); }
+});
+
+it('refuses disabled remote descriptors and disabled scoped rows before reaching their executor', async () => {
+  const localRegistry = createToolRegistry({});
+  const localExecutor = createToolExecutor({ registry: localRegistry });
+  const execute = vi.fn<typeof localExecutor.execute>(async () => ({ executionId: 'remote', status: 'completed', output: 'remote' }));
+  const views = createRunToolViews({ localRegistry, localExecutor, prepareRun: () => ({
+    descriptors: [{ ...descriptor('remote.frontend'), metadata: { callerScope: 'authenticated-frontend' } },
+      descriptor('remote.blocked'), { ...descriptor('remote.disabled'), unavailableReason: 'offline' }],
+    executor: { ...localExecutor, execute }, release: async () => {},
+  }), catalogFor: () => ({ search: () => [], describe: ({ id }) => ({
+    ...descriptor(id), description: id, source: 'scoped', ...(id === 'remote.blocked' ? { unavailableReason: '' } : {}),
+  }) }) });
+  try {
+    await views.prepare({ runId: 'a', scope: null, principal });
+    const view = views.get({ runId: 'a' })!;
+    expect(view.registry.list({})).toEqual([]);
+    for (const id of ['remote.blocked', 'remote.disabled', 'remote.frontend']) {
+      expect(view.catalog!.describe({ id })).toBeNull();
+      await expect(views.executor.execute(call('a', id))).rejects.toThrow('not available');
+    }
+    expect(execute).not.toHaveBeenCalled();
+  } finally { await views.close({}); }
 });

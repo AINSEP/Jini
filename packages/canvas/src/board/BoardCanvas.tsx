@@ -2,7 +2,7 @@ import { useImperativeHandle, useRef, type ReactElement, type ReactNode } from '
 import { useBoardRuntime, useBoardSnapshot } from './board-hooks.js';
 import { useCanvasGuards } from './canvas-guards.js';
 import { ScreenFrame } from './ScreenFrame.js';
-import type { BoardCanvasProps, BoardSceneElement } from './ports.js';
+import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneElement } from './ports.js';
 
 function content({ element, props }: { element: BoardSceneElement; props: BoardCanvasProps }): ReactNode {
   const { board, documents } = props;
@@ -14,6 +14,14 @@ function content({ element, props }: { element: BoardSceneElement; props: BoardC
   if (documents.renderScreen) return documents.renderScreen({ screen, element, board });
   const marks = documents.marks?.({ screenId: screen.id, board });
   return <ScreenFrame screen={screen} element={element} body={documents.resolveDocument({ screen, board })} {...(marks ? { marks } : {})} />;
+}
+
+function conflictNotice({ props, handle }: { props: BoardCanvasProps; handle: BoardLayoutHandle }): ReactNode {
+  if (props.renderLayoutConflict) return props.renderLayoutConflict({ discardConflict: handle.discardConflict });
+  if (props.onSaveFailure) return null;
+  return <div role="status" style={{ position: 'absolute', insetInline: 12, bottom: 12, zIndex: 2 }}>Board changes could not be saved.
+    <button type="button" onClick={handle.discardConflict}>Discard unsaved changes and reload the board</button>
+  </div>;
 }
 
 function MountedBoard({
@@ -28,13 +36,13 @@ function MountedBoard({
   const liveProps = { ...props, board };
   const root = useRef<HTMLDivElement>(null);
   const runtime = useBoardRuntimeHook({ props: liveProps });
-  useImperativeHandle(props.layoutRef, () => ({ flushLayout: runtime.flushLayout }), [runtime.flushLayout]);
-  useCanvasGuardsHook({ root, viewport: runtime.viewport, props: liveProps });
+  useImperativeHandle(props.layoutRef, () => runtime.handle, [runtime.handle]);
+  useCanvasGuardsHook({ root, viewport: runtime.viewport, props: liveProps, refresh: runtime.handle.refresh });
   const { Surface } = props.scene;
   return <div ref={root} className={props.className} style={{ position: 'relative', width: '100%', height: '100%' }}>
-    <Surface boardId={board.id} mode={props.mode} initialScene={runtime.initialScene} onConnect={runtime.onConnect} onChange={runtime.onChange}
-      renderItem={element => <div style={{ width: '100%', height: '100%', pointerEvents: 'none' }}>{content({ element, props: liveProps })}</div>} />
-    {runtime.layoutConflict && !props.onSaveFailure ? <div role="alert">Board changes were not saved. Reload the current board before editing again.</div> : null}
+    <Surface boardId={board.id} mode={runtime.layoutConflict ? 'read-only' : props.mode} initialScene={runtime.initialScene} onConnect={runtime.onConnect} onChange={runtime.onChange}
+      renderItem={element => <div style={{ width: '100%', height: '100%', pointerEvents: props.interactiveCards ? 'auto' : 'none' }}>{content({ element, props: liveProps })}</div>} />
+    {runtime.layoutConflict ? conflictNotice({ props, handle: runtime.handle }) : null}
     {props.renderCopy?.({ board, selectedIds: runtime.selectedIds })}
   </div>;
 }
