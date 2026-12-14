@@ -220,3 +220,18 @@ it.each([
   await expect(access.load()).resolves.toBe(agents);
   expect(access.refreshAt()).toBe(deadline);
 });
+
+it("fresh: true refetches past an unexpired cached snapshot and writes the answer back", async () => {
+  const stale: ChatPaneAgent[] = [{ id: "pre-restart", name: "Pre-restart" }];
+  const post: ChatPaneAgent[] = [{ id: "post-restart", name: "Post-restart" }];
+  const { loader, load } = inventoryCache(stale);
+  const access = createAgentsLoader({ loader, clock: () => 1_000 });
+  replaceAgents({ loader, agents: stale, clock: () => 1_000, resumeCapableAgentIds: { current: new Set() }, writeAgentsSnapshot: vi.fn() });
+  await expect(access.load()).resolves.toBe(stale);
+  expect(load).not.toHaveBeenCalled();
+  load.mockImplementationOnce(async () => { loader.replace({ value: post }); return post; });
+  await expect(access.load(undefined, { fresh: true })).resolves.toBe(post);
+  expect(load).toHaveBeenCalledExactlyOnceWith(undefined, { staleTime: 0 });
+  expect(loader.peek()).toBe(post);
+  expect(access.refreshAt()).toBeGreaterThan(1_000);
+});
