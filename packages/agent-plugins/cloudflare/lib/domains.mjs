@@ -37,6 +37,7 @@ export async function previewDomains({ api, kit, targetId, resourceName, domain,
 }
 
 /** The first SOA marks the zone apex. A single-label parent cannot establish a subdomain. */
+// Known gap, accepted: an unregistered name under a multi-label suffix (app.co.uk) passes, but its attach can never validate.
 async function isConfirmedSubdomain({ hostname, lookup = resolveSoa }, _options = {}) {
   let name = hostname;
   while (name.includes('.')) {
