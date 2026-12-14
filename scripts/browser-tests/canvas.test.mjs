@@ -63,3 +63,30 @@ test('Electron rasterizes the same screen and exports the composed board through
   assert.match(artifacts.pdf, /^%PDF-/u);
   assert.ok(artifacts.pdfBytes > 1000);
 });
+
+test('a narrow host can fit, zoom and drag a fixed card after its ancestor starts scrolling', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?narrow');
+  await browser.waitFor('window.canvasSmoke?.cards().length === 12');
+  await browser.eval('window.canvasSmoke.fit()');
+  await browser.waitFor('window.canvasSmoke.zoom() === 0.5');
+  assert.equal(await browser.eval('document.querySelector("main").clientWidth'), 580);
+  assert.equal(await browser.eval(`!!document.querySelector('[data-testid="toolbar-image"]')`), false);
+  await browser.eval('window.canvasSmoke.changeZoom(0.6)');
+  await browser.waitFor('window.canvasSmoke.zoom() === 0.6');
+  await browser.eval(`(() => {
+    const host = document.querySelector('main');
+    host.style.overflowY = 'auto';
+    host.scrollTop = 100;
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))));
+  })()`);
+  assert.equal(await browser.eval('document.querySelector("main").scrollTop'), 100);
+  const point = await visibleCard(browser, 'card-5');
+  await drag(browser, point, { x: point.x + 28, y: point.y + 20 });
+  await browser.waitFor('window.canvasSmoke.screen("card-5").x > 2190');
+  const screen = await browser.eval('window.canvasSmoke.screen("card-5")');
+  assert.equal(screen.width, 390);
+  assert.equal(screen.height, 720);
+  assert.equal(await browser.eval('window.canvasSmoke.screen("card-6").x'), 2628);
+});

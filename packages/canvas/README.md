@@ -54,6 +54,23 @@ Keep visual card IDs and prototype hotspots separate. Use the
 [Event schedule](examples/event-schedule.json) or [Resource checkout](examples/resource-checkout.json)
 fixture to bootstrap a board with `store.insertBoard({ board })`.
 
+A host with a separate store can import `arrangeBoard` and `saveBoardLayout` from the headless
+entry or `/board`. These pure helpers validate and project changes. The host still authorizes
+the caller and atomically checks and increments the revision. The board entry also exports
+`layoutEdit` and `rebaseLayout`. A pending move can follow a revision that changes another card.
+An overlapping move or concurrent drawing replacement requires conflict handling. Use
+`renderLayoutConflict` for a custom notice. Call `discardConflict()` only when the user elects
+to discard the local draft. A host handling `onSaveFailure` can offer the same action via `layoutRef`.
+
+For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
+minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
+The factory accepts `initialAppState` and `detectScroll`. Set `autoFit={false}` to keep a supplied
+viewport. The board refreshes on ancestor scroll and pointer entry. Use `fixedScreenSize` to keep
+host dimensions and `interactiveCards` to give custom cards pointer events. Leave the card body
+pointer-transparent and enable events on individual controls to retain canvas dragging.
+The layout ref exposes `fit()`, `refresh()`, `zoom('in')`, `zoom('out')`, and `zoom({ to: 0.75 })`
+alongside `flushLayout()`. Custom scene drivers may omit zoom and refresh support.
+
 For export, resolve only documents authorized at the requested board revision. The host can bind
 its existing desktop `RenderService.renderToPdf` and PNG capture, including a composed board.
 Use `createBrowserCapture` for full-page markup and its revision geometry. CSS coordinates are
