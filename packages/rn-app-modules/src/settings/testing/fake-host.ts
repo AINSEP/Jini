@@ -106,8 +106,158 @@ function createBarrier(): Barrier {
   return { entered, released, markEntered: () => markEntered(), release: () => release() };
 }
 
-function hold(barrier: Barrier): FakeHold {
-  return { entered: barrier.entered, release: () => barrier.release() };
+/** One parkable call site: `park` waits while a hold is armed, `hold` arms the next one. */
+interface HoldSlot {
+  park(): Promise<void>;
+  hold(): FakeHold;
+}
+
+function createHoldSlot(): HoldSlot {
+  let current: Barrier | null = null;
+  return {
+    async park() {
+      const barrier = current;
+      if (!barrier) return;
+      barrier.markEntered();
+      await barrier.released;
+    },
+    hold() {
+      const barrier = createBarrier();
+      current = barrier;
+      return {
+        entered: barrier.entered,
+        release: () => {
+          if (current === barrier) current = null;
+          barrier.release();
+        },
+      };
+    },
+  };
+}
+
+/** Switch, grant and revocation state per app+environment, plus its policy generation. */
+interface PartitionStore {
+  key(choice?: FakeSettingsPartition): string;
+  get(choice?: FakeSettingsPartition): PartitionState;
+  generation(choice: FakeSettingsPartition): number;
+  bump(choice?: FakeSettingsPartition): void;
+}
+
+function createPartitionStore(
+  primary: { appId: string; environment: SettingsEnvironment },
+  primaryKillSwitchOpen: boolean,
+): PartitionStore {
+  const partitions = new Map<string, PartitionState>();
+  const generations = new Map<string, number>();
+  const key = (choice: FakeSettingsPartition = {}): string =>
+    `${choice.appId ?? primary.appId}|${choice.environment ?? primary.environment}`;
+  return {
+    key,
+    get(choice = {}) {
+      const partitionKey = key(choice);
+      let state = partitions.get(partitionKey);
+      if (!state) {
+        state = {
+          killSwitchOpen: partitionKey === key(primary) ? primaryKillSwitchOpen : true,
+          granted: new Set(DEFAULT_GRANTED),
+          revoked: new Set(),
+        };
+        partitions.set(partitionKey, state);
+      }
+      return state;
+    },
+    generation: choice => generations.get(key(choice)) ?? 0,
+    bump(choice = {}) {
+      const partitionKey = key(choice);
+      generations.set(partitionKey, (generations.get(partitionKey) ?? 0) + 1);
+    },
+  };
+}
+
+/** The synthetic directory: two preview apps sharing one workspace, plus workspace members. */
+function createSyntheticDirectory() {
+  return {
+    mappings: new Map<string, SettingsHostBinding>([
+      ['synthetic-app|preview', { workspaceId: 'synthetic-workspace', namespace: 'core.synthetic' }],
+      ['synthetic-other-app|preview', { workspaceId: 'synthetic-workspace', namespace: 'core.synthetic-other' }],
+    ]),
+    allowedApps: new Set(['synthetic-app', 'synthetic-other-app']),
+    members: new Map<string, Set<string>>([
+      ['synthetic-workspace', new Set(['synthetic-actor', 'synthetic-member'])],
+      ['other-workspace', new Set(['foreign-member'])],
+    ]),
+    inactiveMembers: new Set<string>(),
+  };
+}
+
+type SyntheticDirectory = ReturnType<typeof createSyntheticDirectory>;
+
+/** The authorizer half of the host: records each call, parks if held, then decides. */
+function createFakeAuthorizer(store: PartitionStore, slot: HoldSlot) {
+  let calls = 0;
+  let last: FakeAuthorizationRecord | null = null;
+  const authorize: SettingsAuthorizeFn = async params => {
+    calls += 1;
+    last = { ...params };
+    await slot.park();
+    const state = store.get(params);
+    if (state.revoked.has(params.principalId)) return { allowed: false, reason: 'grant revoked' };
+    if (!state.granted.has(params.permission)) {
+      return { allowed: false, reason: `permission ${params.permission} is not granted` };
+    }
+    return { allowed: true, reason: 'synthetic grant' };
+  };
+  return { authorize, calls: () => calls, last: () => last };
+}
+
+function createPolicy(directory: SyntheticDirectory, store: PartitionStore): SettingsAppPolicy {
+  return {
+    isAppAllowed: ({ appId }) => directory.allowedApps.has(appId),
+    killSwitch: { isOpen: ({ appId, environment }) => store.get({ appId, environment }).killSwitchOpen },
+    resolveHost: ({ appId, environment }) => directory.mappings.get(`${appId}|${environment}`) ?? null,
+    generation: ({ appId, environment }) => store.generation({ appId, environment }),
+  };
+}
+
+function createPrincipals(directory: SyntheticDirectory, slot: HoldSlot): SettingsPrincipalLookupPort {
+  return {
+    findActiveById: async ({ workspaceId, id }) => {
+      await slot.park();
+      if (directory.inactiveMembers.has(id)) return null;
+      return directory.members.get(workspaceId)?.has(id) ? { id } : null;
+    },
+  };
+}
+
+/** Test controls over policy and grants; every policy change bumps that partition's generation. */
+function createPolicyControls(directory: SyntheticDirectory, store: PartitionStore) {
+  return {
+    closeKillSwitch: (choice: FakeSettingsPartition = {}) => { store.get(choice).killSwitchOpen = false; store.bump(choice); },
+    openKillSwitch: (choice: FakeSettingsPartition = {}) => { store.get(choice).killSwitchOpen = true; store.bump(choice); },
+    isKillSwitchOpen: (choice: FakeSettingsPartition = {}) => store.get(choice).killSwitchOpen,
+    grantPermission: ({ permission, ...choice }: { permission: string } & FakeSettingsPartition) => {
+      store.get(choice).granted.add(permission);
+    },
+    denyPermission: ({ permission, ...choice }: { permission: string } & FakeSettingsPartition) => {
+      store.get(choice).granted.delete(permission);
+    },
+    revokePrincipal: ({ principalId, ...choice }: { principalId: string } & FakeSettingsPartition) => {
+      store.get(choice).revoked.add(principalId);
+    },
+    restorePrincipal: ({ principalId, ...choice }: { principalId: string } & FakeSettingsPartition) => {
+      store.get(choice).revoked.delete(principalId);
+    },
+    setHostMapping: ({ appId, environment, binding }: { appId: string; environment: SettingsEnvironment; binding: SettingsHostBinding }) => {
+      directory.mappings.set(`${appId}|${environment}`, binding);
+      store.bump({ appId, environment });
+    },
+    clearHostMapping: ({ appId, environment }: { appId: string; environment: SettingsEnvironment }) => {
+      directory.mappings.delete(`${appId}|${environment}`);
+      store.bump({ appId, environment });
+    },
+    deactivateMember: ({ memberId }: { memberId: string }) => { directory.inactiveMembers.add(memberId); },
+    activateMember: ({ memberId }: { memberId: string }) => { directory.inactiveMembers.delete(memberId); },
+  };
 }
 
 /**
@@ -122,116 +272,19 @@ export function createFakeSettingsHost(required: FakeSettingsHostOptions = {}): 
     appId: required.appId ?? 'synthetic-app',
     environment: required.environment ?? 'preview',
   };
-  const mappings = new Map<string, SettingsHostBinding>([
-    ['synthetic-app|preview', { workspaceId: 'synthetic-workspace', namespace: 'core.synthetic' }],
-    ['synthetic-other-app|preview', { workspaceId: 'synthetic-workspace', namespace: 'core.synthetic-other' }],
-  ]);
-  const allowedApps = new Set(['synthetic-app', 'synthetic-other-app']);
-  const members = new Map<string, Set<string>>([
-    ['synthetic-workspace', new Set(['synthetic-actor', 'synthetic-member'])],
-    ['other-workspace', new Set(['foreign-member'])],
-  ]);
-  const inactiveMembers = new Set<string>();
-  const partitions = new Map<string, PartitionState>();
-  const generations = new Map<string, number>();
-  let calls = 0;
-  let last: FakeAuthorizationRecord | null = null;
-  let authorizationBarrier: Barrier | null = null;
-  let principalBarrier: Barrier | null = null;
-
-  const partitionKey = (choice: FakeSettingsPartition = {}): string =>
-    `${choice.appId ?? primary.appId}|${choice.environment ?? primary.environment}`;
-  const partition = (choice: FakeSettingsPartition = {}): PartitionState => {
-    const key = partitionKey(choice);
-    let state = partitions.get(key);
-    if (!state) {
-      state = {
-        killSwitchOpen: key === partitionKey(primary) ? (required.killSwitchOpen ?? true) : true,
-        granted: new Set(DEFAULT_GRANTED),
-        revoked: new Set(),
-      };
-      partitions.set(key, state);
-    }
-    return state;
-  };
-  const policyChanged = (choice: FakeSettingsPartition = {}): void => {
-    const key = partitionKey(choice);
-    generations.set(key, (generations.get(key) ?? 0) + 1);
-  };
-
+  const store = createPartitionStore(primary, required.killSwitchOpen ?? true);
+  const directory = createSyntheticDirectory();
+  const authorizationSlot = createHoldSlot();
+  const principalSlot = createHoldSlot();
+  const authorizer = createFakeAuthorizer(store, authorizationSlot);
   return {
-    policy: {
-      isAppAllowed: ({ appId }) => allowedApps.has(appId),
-      killSwitch: { isOpen: ({ appId, environment }) => partition({ appId, environment }).killSwitchOpen },
-      resolveHost: ({ appId, environment }) => mappings.get(`${appId}|${environment}`) ?? null,
-      generation: ({ appId, environment }) => generations.get(partitionKey({ appId, environment })) ?? 0,
-    },
-    authorize: async params => {
-      calls += 1;
-      last = { ...params };
-      const barrier = authorizationBarrier;
-      if (barrier) {
-        barrier.markEntered();
-        await barrier.released;
-      }
-      const state = partition(params);
-      if (state.revoked.has(params.principalId)) return { allowed: false, reason: 'grant revoked' };
-      if (!state.granted.has(params.permission)) {
-        return { allowed: false, reason: `permission ${params.permission} is not granted` };
-      }
-      return { allowed: true, reason: 'synthetic grant' };
-    },
-    principals: {
-      findActiveById: async ({ workspaceId, id }) => {
-        const barrier = principalBarrier;
-        if (barrier) {
-          barrier.markEntered();
-          await barrier.released;
-        }
-        if (inactiveMembers.has(id)) return null;
-        return members.get(workspaceId)?.has(id) ? { id } : null;
-      },
-    },
-    closeKillSwitch: (choice = {}) => { partition(choice).killSwitchOpen = false; policyChanged(choice); },
-    openKillSwitch: (choice = {}) => { partition(choice).killSwitchOpen = true; policyChanged(choice); },
-    isKillSwitchOpen: (choice = {}) => partition(choice).killSwitchOpen,
-    grantPermission: ({ permission, ...choice }) => { partition(choice).granted.add(permission); },
-    denyPermission: ({ permission, ...choice }) => { partition(choice).granted.delete(permission); },
-    revokePrincipal: ({ principalId, ...choice }) => { partition(choice).revoked.add(principalId); },
-    restorePrincipal: ({ principalId, ...choice }) => { partition(choice).revoked.delete(principalId); },
-    setHostMapping: ({ appId, environment, binding }) => {
-      mappings.set(`${appId}|${environment}`, binding);
-      policyChanged({ appId, environment });
-    },
-    clearHostMapping: ({ appId, environment }) => {
-      mappings.delete(`${appId}|${environment}`);
-      policyChanged({ appId, environment });
-    },
-    deactivateMember: ({ memberId }) => { inactiveMembers.add(memberId); },
-    activateMember: ({ memberId }) => { inactiveMembers.delete(memberId); },
-    holdNextAuthorization: () => {
-      const barrier = createBarrier();
-      authorizationBarrier = barrier;
-      return {
-        entered: barrier.entered,
-        release: () => {
-          if (authorizationBarrier === barrier) authorizationBarrier = null;
-          barrier.release();
-        },
-      };
-    },
-    holdNextPrincipalLookup: () => {
-      const barrier = createBarrier();
-      principalBarrier = barrier;
-      return {
-        entered: barrier.entered,
-        release: () => {
-          if (principalBarrier === barrier) principalBarrier = null;
-          barrier.release();
-        },
-      };
-    },
-    authorizationCalls: () => calls,
-    lastAuthorization: () => last,
+    policy: createPolicy(directory, store),
+    authorize: authorizer.authorize,
+    principals: createPrincipals(directory, principalSlot),
+    ...createPolicyControls(directory, store),
+    holdNextAuthorization: () => authorizationSlot.hold(),
+    holdNextPrincipalLookup: () => principalSlot.hold(),
+    authorizationCalls: authorizer.calls,
+    lastAuthorization: authorizer.last,
   };
 }
