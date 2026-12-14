@@ -33,6 +33,16 @@ export interface AssistantAgentsSnapshot {
 }
 
 /**
+ * Drops `discoveryPending` from a placeholder inventory. Only the live loader can say discovery is
+ * still running: a stored flag is from an earlier load. `ChatPane` blocks send while any agent says it
+ * is pending, so a stored flag would block send on every reload until the live answer arrives, which
+ * defeats a placeholder meant for a slow cold daemon. Every other field is kept. Pure, O(n).
+ */
+export function settledPlaceholderAgents(agents: readonly ChatPaneAgent[]): ChatPaneAgent[] {
+  return agents.map(({ discoveryPending: _transient, ...agent }) => agent);
+}
+
+/**
  * Builds the picker placeholder store.
  *
  * @param required.storageKey The host's key. Versioned so a future change to the stored shape can
@@ -52,10 +62,14 @@ export function createAssistantAgentsSnapshot(
     },
     key: storageKey,
   });
+  // Stripped on read as well as write: browsers on 0.7.19 and earlier already stored the flag.
   return {
-    readAgentsSnapshot: () => snapshot.read({}),
+    readAgentsSnapshot: () => {
+      const agents = snapshot.read({});
+      return agents && settledPlaceholderAgents(agents);
+    },
     writeAgentsSnapshot: ({ agents }, _opts = {}) => {
-      snapshot.write({ agents });
+      snapshot.write({ agents: settledPlaceholderAgents(agents) });
     },
   };
 }
