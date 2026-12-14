@@ -580,11 +580,11 @@ it('omits the payload when a tool result throws during JSON conversion', () => {
   expect(redactValue({ value })).toBe('[Unserializable]');
 });
 
-it('matches supplied secrets only at whole tokens in structured keys and strings', () => {
+it('requires boundaries for short tokens and masks embedded long secrets in structured data', () => {
   const value = { replanted: 'replanted plante added add internationalization international', plante: true };
   for (const policy of ['conservative', 'exact-only'] as const) {
     expect(core.redactValue({ value }, { policy, exactSecrets: ['plante', 'add', 'international'] })).toEqual({
-      replanted: 'replanted [REDACTED:exact_secret] added [REDACTED:exact_secret] internationalization [REDACTED:exact_secret]',
+      replanted: 'replanted [REDACTED:exact_secret] added [REDACTED:exact_secret] [REDACTED:exact_secret]ization [REDACTED:exact_secret]',
       '[REDACTED:exact_secret]': true,
     });
   }

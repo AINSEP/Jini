@@ -85,7 +85,7 @@ describe('@jini-ai/core — redact — characterization pins', () => {
       .toBe('api_key=[REDACTED:labeled_secret]');
   });
 
-  it('masks exact secrets only as whole tokens and keeps seven-character secrets', () => {
+  it('preserves short fragments inside words and masks standalone secrets', () => {
     expect(redactSecrets({ input: 'I added it' }, { exactSecrets: ['add'] })).toBe('I added it');
     expect(redactSecrets({ input: 'I needed need; hunter2.' }, { exactSecrets: ['need', 'hunter2'] }))
       .toBe('I needed [REDACTED:exact_secret]; [REDACTED:exact_secret].');
