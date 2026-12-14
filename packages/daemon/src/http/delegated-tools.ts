@@ -52,7 +52,7 @@ import {
 import { authorizeRunBearer, type RunScopedCallerResolver } from '../run-credentials.js';
 import * as readOnlyTools from '../core/read-only-tools.js';
 import { SCOPED_TOOL_MISS } from './tool-catalog.js';
-import { resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
+import { canExposeRunTool, resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
 import { withValidationGuidance } from './validation-guidance.js';
 import type { ToolFamilyPort } from '../core/tool-family.js';
 import type { DelegatedToolErrorDisclosureResult } from '../tool-recovery/redaction.js';
@@ -210,7 +210,7 @@ function checkToolTarget(
 ): ReturnType<typeof createApiError> | null {
   if (deps.toolRegistry === undefined) return null;
   const hostRegistry = deps.toolRegistry;
-  const registry = { list: () => hostRegistry.list({}).filter(tool => tool.metadata?.callerScope !== 'host-only' && tool.unavailableReason === undefined) };
+  const registry = { list: () => hostRegistry.list({}).filter(tool => canExposeRunTool({ tool })) };
   // Do not consult a global family resolver for a scoped id, even to build recovery advice.
   if (deps.scopedRegistry) {
     return registry.list().some(tool => tool.id === input.toolId)

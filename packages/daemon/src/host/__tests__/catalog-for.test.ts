@@ -254,7 +254,8 @@ it('refuses disabled remote descriptors and disabled scoped rows before reaching
   const localExecutor = createToolExecutor({ registry: localRegistry });
   const execute = vi.fn<typeof localExecutor.execute>(async () => ({ executionId: 'remote', status: 'completed', output: 'remote' }));
   const views = createRunToolViews({ localRegistry, localExecutor, prepareRun: () => ({
-    descriptors: [descriptor('remote.blocked'), { ...descriptor('remote.disabled'), unavailableReason: 'offline' }],
+    descriptors: [{ ...descriptor('remote.frontend'), metadata: { callerScope: 'authenticated-frontend' } },
+      descriptor('remote.blocked'), { ...descriptor('remote.disabled'), unavailableReason: 'offline' }],
     executor: { ...localExecutor, execute }, release: async () => {},
   }), catalogFor: () => ({ search: () => [], describe: ({ id }) => ({
     ...descriptor(id), description: id, source: 'scoped', ...(id === 'remote.blocked' ? { unavailableReason: '' } : {}),
@@ -263,7 +264,7 @@ it('refuses disabled remote descriptors and disabled scoped rows before reaching
     await views.prepare({ runId: 'a', scope: null, principal });
     const view = views.get({ runId: 'a' })!;
     expect(view.registry.list({})).toEqual([]);
-    for (const id of ['remote.blocked', 'remote.disabled']) {
+    for (const id of ['remote.blocked', 'remote.disabled', 'remote.frontend']) {
       expect(view.catalog!.describe({ id })).toBeNull();
       await expect(views.executor.execute(call('a', id))).rejects.toThrow('not available');
     }

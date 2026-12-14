@@ -1,3 +1,4 @@
+import { canExposeRunTool } from '../core/tool-target.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
@@ -115,13 +116,13 @@ export function createRunToolCatalog(
   const entries = new Map<string, CapturedEntry>();
   const tools = registry.list({});
   const registeredIds = new Set(tools.map(tool => tool.id));
-  for (const tool of tools.filter(tool => tool.metadata?.callerScope !== 'host-only')) {
+  for (const tool of tools.filter(tool => canExposeRunTool({ tool }))) {
     const original = catalog.describe({ id: tool.id });
     // Scoped omissions are policy decisions. Never synthesize a hidden local or remote tool.
     if (authoritative && original?.id !== tool.id) continue;
     // A descriptor and its scoped catalog row must both allow this tool. Never project
     // the host's explanation or let fallback search reconstruct an unavailable entry.
-    if (tool.unavailableReason !== undefined || original?.unavailableReason !== undefined) continue;
+    if (original?.unavailableReason !== undefined) continue;
     entries.set(tool.id, captureEntry({ tool, original, authoritative }));
   }
   const visibleToolIds = new Set(entries.keys());

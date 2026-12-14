@@ -1,3 +1,4 @@
+import { canExposeRunTool } from '../core/tool-target.js';
 import { randomUUID } from 'node:crypto';
 import { ToolInputError, isReadOnlyTool, normalizeToolInput, type Principal, type ToolDescriptor, type ToolRegistry } from '@jini-ai/core';
 import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
@@ -109,7 +110,7 @@ function modelRunRegistry({ descriptors, authoritativeCatalog }: {
   descriptors: ReturnType<typeof snapshotToolDescriptors>; authoritativeCatalog: RunToolCatalog | undefined;
 }): RunToolView['registry'] {
   return descriptorRegistry({ descriptors: Object.freeze(descriptors.filter(tool =>
-    tool.metadata?.callerScope !== 'host-only' && tool.unavailableReason === undefined && (!authoritativeCatalog || authoritativeCatalog.has({ id: tool.id })))) });
+    canExposeRunTool({ tool }) && (!authoritativeCatalog || authoritativeCatalog.has({ id: tool.id })))) });
 }
 
 async function prepareCatalog<Scope>(
