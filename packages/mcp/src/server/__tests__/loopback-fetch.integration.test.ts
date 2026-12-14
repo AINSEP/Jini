@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { postDaemonJson } from '../daemon-client.js';
 import { createLoopbackFetch } from '../loopback-fetch.js';
+import { assembleRunToolHost } from '../run-tool-host.js';
 
 /** Real local servers, no fake fetch: the adapter is judged against a wall it must not have. */
 
@@ -41,6 +42,19 @@ const json = (response: ServerResponse, status: number, body: unknown) => {
 };
 
 describe('createLoopbackFetch', () => {
+  it('the HTTP run host uses the same loopback transport as stdio for delegated approvals', async () => {
+    const baseUrl = await listen({ onRequest: (_request, response) => json(response, 200, { result: { status: 'completed' } }) });
+    const globalFetch = vi.fn<typeof fetch>().mockRejectedValue(new Error('response headers timed out'));
+    vi.stubGlobal('fetch', globalFetch);
+    try {
+      const host = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => baseUrl });
+      const gateway = host.required.tools.find(tool => tool.name === 'execute_delegated_tool')!;
+      const ctx = { baseUrl, fetchImpl: host.options.fetchImpl ?? fetch };
+      await expect(gateway.handler({ args: { toolId: 'publish' }, ctx })).resolves.toEqual({ status: 'completed' });
+      expect(globalFetch).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('waits for response headers past a wall that fails the same call through the fallback', async () => {
     const baseUrl = await listen({ onRequest: (_request, response) => { setTimeout(() => json(response, 200, { ok: true }), 1_500).unref(); } });
     const wall = fetchWithHeaderWall();

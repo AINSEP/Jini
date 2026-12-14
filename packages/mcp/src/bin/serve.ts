@@ -47,11 +47,10 @@ import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { isLoopbackHostname } from '@jini-ai/core/net';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { createErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createErrorReporter, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { withoutUndefined } from '@jini-ai/core/records';
 import { createMcpToolServer as createMcpToolServerDefault } from '../server/tool-server.js';
 import { assembleRunToolHost, type RunToolHostOptions } from '../server/run-tool-host.js';
-import { createLoopbackFetch } from '../server/loopback-fetch.js';
 import type { McpMessageRelay } from '../server/message-relay.js';
 
 /** The one run this process is scoped to for its entire lifetime. Set by the spawning daemon, never by the MCP client. */
@@ -106,8 +105,9 @@ export interface ServeDeps {
   readonly createMcpToolServer?: typeof createMcpToolServerDefault;
   /** Threaded into `execute_delegated_tool`'s per-call correlation id. @default node:crypto randomUUID */
   readonly generateToolUseId?: (required: Record<string, never>) => string;
-  /** Threaded into every tool's daemon call. @default the global fetch */
+  /** Threaded into every tool's daemon call. Defaults to the run host's loopback transport. */
   readonly fetchImpl?: typeof fetch;
+  readonly reporter?: Pick<ErrorReporter, 'record'>;
   /** @default process.stdin */
   readonly stdin?: Readable;
   /** @default process.stdout */
@@ -222,19 +222,18 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   startupTrace: StartupTrace | undefined;
 }, deps: ServeDeps = {}): Promise<void> {
   const diagnosticToolIds = parseLaunchToolIds({ env, key: 'JINI_DIAGNOSTIC_TOOL_IDS' });
-  // The daemon call has no header wait of its own (global fetch gives up after 300 s); the caller's signal and each route's deadline still end it.
   // Absent credential => no `authHeaders` at all => byte-identical request headers to before this
   // env var existed. See DAEMON_TOKEN_ENV_VAR's doc for why an unset value is not a startup failure.
   const assembled = await assembleRunToolHost({ runId, resolveBaseUrl }, {
     ...delegatedGatewayOptions,
     ...helperRouteOptions({ env }),
-    ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
+    ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl,
       messageRelayNonce: messageRelay?.nonce, startupTrace } }),
     startupToolIds: parseLaunchToolIds({ env, key: STARTUP_TOOL_IDS_ENV_VAR }),
     ...(diagnosticToolIds.length ? { diagnosticToolIds } : {}),
   });
   await createMcpToolServer(assembled.required, { ...assembled.options,
-    ...withoutUndefined({ source: { stdin: deps.stdin, stdout: deps.stdout } }),
+    ...withoutUndefined({ source: { stdin: deps.stdin, stdout: deps.stdout, reporter: deps.reporter } }),
   }).run({});
 }
 
@@ -333,7 +332,7 @@ async function runMcpExecutable(): Promise<void> {
   process.on('uncaughtException', uncaught);
   process.on('unhandledRejection', rejected);
   try {
-    await serve({}, { onStartFailure: fatal });
+    await serve({}, { onStartFailure: fatal, reporter });
   } catch (error) {
     fatal({ error, step: 'Start the MCP server' });
   } finally {

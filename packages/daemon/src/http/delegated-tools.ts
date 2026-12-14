@@ -1,5 +1,7 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import { recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
+import { formatIncidentCopy } from '@jini-ai/core/errors/reporter';
+import { isToolIncidentId, recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
+import { APPROVAL_TIMEOUT_MESSAGE } from '../tool-executor-approval.js';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 import { toolOperationDenied } from './tool-operation-denied.js';
 import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
@@ -398,6 +400,16 @@ async function toolExecutionResultWithRecovery(deps: DelegatedToolsHttpDeps, req
   principal: Principal; runId: string; toolId: string; result: ToolExecutionResult; operationId?: string | undefined; allowPlainOperationResult?: true | undefined;
 }): Promise<Result<DelegatedToolExecuteResponse>> {
   const { principal, runId, toolId, result, operationId } = required;
+  // Only an expired approval proves there was no effect to recover. Never expose a handler's text.
+  if (result.status === 'timed-out' && result.approvalTimedOut === true) {
+    const id = recordedToolIncident({ result }) ?? deps.reportInternalError({
+      report: { source: 'delegated-tool-execute', error: new Error(APPROVAL_TIMEOUT_MESSAGE), runId, toolId, status: result.status },
+      logSource: 'Wait for tool approval', message: APPROVAL_TIMEOUT_MESSAGE,
+    }, { incidentReference: true }).requestId;
+    const reference = id && isToolIncidentId({ value: id }) ? id : undefined;
+    const message = formatIncidentCopy({ message: APPROVAL_TIMEOUT_MESSAGE, reference });
+    return err({ error: createApiError({ code: 'TOOL_APPROVAL_TIMEOUT', message }, reference ? { requestId: reference } : {}) });
+  }
   if (operationId !== undefined) {
     const bound = operationResult(deps, { runId, toolId, operationId, result, allowPlainOperationResult: required.allowPlainOperationResult });
     if (bound) return bound;

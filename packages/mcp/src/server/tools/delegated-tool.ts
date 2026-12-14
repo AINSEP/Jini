@@ -49,7 +49,7 @@ interface DelegatedToolExecuteResponse {
 }
 
 /** Shared by legacy gateways and concrete definitions for every MCP-capable agent CLI. */
-const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result explicitly says it started. An approval-gated action waiting for Confirm has not started. While approval is pending, other writes are refused with awaiting_approval and started:false; reads may continue. Wait for the final result before reporting an outcome.';
+const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result explicitly says it started. An approval-gated action waiting for Confirm has not started. While approval is pending, other writes in the same run are refused with awaiting_approval and started:false; reads may continue. Wait for the final result before reporting an outcome.';
 
 /**
  * Unwraps a completed delegated call's `{executionId, status, output, ...}` envelope down to just
@@ -304,7 +304,7 @@ export function createExecuteDelegatedToolTool(requiredArgs: CreateExecuteDelega
       name: 'execute_delegated_tool',
       title: 'Execute a Jini-registered tool',
       description:
-        'Execute a Jini-registered tool (never an agent-vendor-specific tool name) against the current run, routed through the daemon\'s ToolExecutor deny-by-default gate — the same authorization/confirmation/audit path every other tool-execution mechanism in this host uses. On a completed outcome, returns {result} normally. Any other outcome surfaces as an HTTP error the caller must catch, not a status field in a 200 body: denied/confirmation-denied raise a 403 TOOL_OPERATION_DENIED; timed-out/cancelled/failed raise a 500 INTERNAL_ERROR.',
+        'Execute a Jini-registered tool (never an agent-vendor-specific tool name) against the current run, routed through the daemon\'s ToolExecutor deny-by-default gate — the same authorization/confirmation/audit path every other tool-execution mechanism in this host uses. On a completed outcome, returns {result} normally. A denial returns 403 TOOL_OPERATION_DENIED. An expired approval returns 408 TOOL_APPROVAL_TIMEOUT. Wait for a new request from the user before asking again. Other timeouts, cancellations and failures can return 500 INTERNAL_ERROR.',
       readOnly: false,
     },
   }, options);

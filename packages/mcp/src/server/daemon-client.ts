@@ -45,6 +45,9 @@ export class DaemonResponseTooLargeError extends Error {
   }
 }
 
+/** A local deadline does not tell us whether a remote write started. */
+export class DaemonRequestTimeout extends Error {}
+
 export interface DaemonRequestOptions {
   /** Exact host-registered IDs that may appear in diagnostics; credentials are always redacted. */
   diagnosticToolIds?: readonly string[];
@@ -207,7 +210,8 @@ function daemonCommandRecovery({ resp, code, details }: { resp: Response; code: 
 function readDaemonErrorReceipt(
   { status, code, incidentId }: { status: number; code: string | undefined; incidentId: unknown },
 ): { incidentId: string; code: string } | undefined {
-  const typed = (status === 500 && code === 'INTERNAL_ERROR') || (status === 422 && code === 'TOOL_EXECUTION_FAILED');
+  const typed = (status === 500 && code === 'INTERNAL_ERROR') || (status === 422 && code === 'TOOL_EXECUTION_FAILED')
+    || (status === 408 && code === 'TOOL_APPROVAL_TIMEOUT');
   if (!typed || code === undefined || typeof incidentId !== 'string') return undefined;
   if (incidentId === UNAVAILABLE_ERROR_ID || !/^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(incidentId)) return undefined;
   return { incidentId, code };
@@ -231,7 +235,7 @@ function startDeadline({ route, timeoutMs }: { route: string; timeoutMs: number 
   // An interactive delegated call is bounded by its run/caller cancellation, not human reading time.
   if (timeoutMs === null) return { signal: signal ?? timeoutController.signal, clear: () => {} };
   const timeoutHandle = setTimeout(() => {
-    timeoutController.abort(new Error(`request to ${route} timed out after ${timeoutMs}ms`));
+    timeoutController.abort(new DaemonRequestTimeout(`request to ${route} timed out after ${timeoutMs}ms`));
   }, timeoutMs);
   // A stdio server turn shouldn't be kept alive purely by this timer.
   (timeoutHandle as unknown as { unref?: () => void }).unref?.();
@@ -280,6 +284,9 @@ async function requestDaemonJson(
     try {
       resp = await fetchImpl(url, buildFetchInit(init, { headers: options.headers, signal: deadline.signal }));
     } catch (err) {
+      if (deadline.signal.reason instanceof DaemonRequestTimeout) {
+        throw new DaemonRequestTimeout(formatConnectionFailure(deadline.signal.reason, baseUrl, options));
+      }
       throw new Error(formatConnectionFailure(err, baseUrl, options));
     }
 

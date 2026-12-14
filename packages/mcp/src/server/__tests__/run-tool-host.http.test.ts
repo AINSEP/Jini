@@ -87,6 +87,60 @@ it('foreign and revoked capabilities dispatch zero tools', async () => {
   expect(handler).not.toHaveBeenCalled();
 });
 
+it('keeps the approval expiry guidance and the daemon incident in the MCP error', async () => {
+  const id = 'ERR-1234-5678-90AB-CDEF';
+  const message = `The approval expired. The action was not done because nobody approved it within 30 minutes. Ask again and approve it in the chat, or do it in the admin. (error ${id})`;
+  const host = await hostRun({ fetchImpl: async () => Response.json({
+    error: { code: 'TOOL_APPROVAL_TIMEOUT', requestId: id, message },
+  }, { status: 408 }) });
+  const { client } = await connect(host);
+  const result = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'publish' } });
+  expect(result.isError).toBe(true);
+  expect(result.content).toEqual([{ type: 'text', text: `HTTP 408: TOOL_APPROVAL_TIMEOUT: ${message}` }]);
+});
+
+it('records an approval timeout at the HTTP host when the daemon returned no reference', async () => {
+  const warn = vi.fn();
+  const message = 'The approval expired. Ask again and approve it in the chat, or do it in the admin.';
+  const assembled = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => 'http://daemon.invalid' }, {
+    credential: 'callback', fetchImpl: async () => Response.json({ error: { code: 'TOOL_APPROVAL_TIMEOUT', message } }, { status: 408 }),
+  });
+  const host = await startMcpHttpToolServer(assembled.required, { ...assembled.options, sessionMode: true, warn });
+  cleanup.push(() => host.close({}));
+  const { client } = await connect(host);
+  const result = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'publish' } });
+  expect(warn).toHaveBeenCalledOnce();
+  const id = warn.mock.calls[0]?.[0].match(/ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}/)?.[0];
+  expect(id).toBeDefined();
+  expect(id).not.toBe('ERR-0000-0000-0000-0000');
+  expect(result.isError).toBe(true);
+  expect(result.content).toEqual([{ type: 'text', text: `HTTP 408: TOOL_APPROVAL_TIMEOUT: ${message} (error ${id})` }]);
+});
+
+it('a dropped tool POST cancels the daemon request even without an SDK cancellation notification', async () => {
+  let entered!: () => void;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const cancelled = vi.fn();
+  const host = await hostRun({ fetchImpl: async (_url, init) => {
+    entered();
+    return new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => {
+      cancelled();
+      reject(init!.signal!.reason);
+    }, { once: true }));
+  } });
+  const { transport } = await connect(host);
+  const caller = new AbortController();
+  const posted = fetch(host.url, { method: 'POST', signal: caller.signal, headers: {
+    Authorization: `Bearer ${host.token}`, 'mcp-session-id': transport.sessionId!,
+    'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
+  }, body: JSON.stringify({ jsonrpc: '2.0', id: 42, method: 'tools/call',
+    params: { name: 'execute_delegated_tool', arguments: { toolId: 'publish' } } }) });
+  await ready;
+  caller.abort();
+  await posted.catch(error => expect(error.name).toBe('AbortError'));
+  await vi.waitFor(() => expect(cancelled).toHaveBeenCalledOnce(), { timeout: 1000 });
+});
+
 it('cancellation reaches the delegated handler', async () => {
   let entered!: () => void;
   const ready = new Promise<void>(resolve => { entered = resolve; });

@@ -1,8 +1,10 @@
-import { type RunRef, type ToolDescriptor, isReadOnlyTool } from '@jini-ai/core';
+import { APPROVAL_WAIT_TIMEOUT_MS, type RunRef, type ToolDescriptor, isReadOnlyTool } from '@jini-ai/core';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
 import type { createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
 
+
+export const APPROVAL_TIMEOUT_MESSAGE = `The approval expired. The action was not done because nobody approved it within ${APPROVAL_WAIT_TIMEOUT_MS / 60_000} minutes. Ask again and approve it in the chat, or do it in the admin.`;
 
 export function createExecutionApprovalStateChange({ approvalWaits }: { approvalWaits: Map<string, Map<string, string>> }) {
   /** Records only actual human waits; terminal decisions and aborts release the run's write block.
@@ -44,21 +46,6 @@ export function createExecutionApprovalRefusal({ approvalWaits, appendEvent }: {
   return approvalRefusal;
 }
 
-export function createExecutionRequestConfirmation({ delegate, pendingConfirmations }: { delegate: ExecutionDelegate; pendingConfirmations: Map<string, (decision: ConfirmationDecision) => void> }) {
-  function requestConfirmation(request: ToolConfirmationRequest): Promise<ConfirmationDecision> {
-    if (delegate.onConfirm) {
-      const result = delegate.onConfirm(request);
-      if (result !== undefined) {
-        return Promise.resolve(result);
-      }
-    }
-    return new Promise<ConfirmationDecision>((resolve) => {
-      pendingConfirmations.set(request.executionId, resolve);
-    });
-  }
-  return requestConfirmation;
-}
-
 export function createExecutionResumeConfirmation({ pendingConfirmations }: { pendingConfirmations: Map<string, (decision: ConfirmationDecision) => void> }) {
   function resumeConfirmation({ executionId, decision }: { readonly executionId: string; readonly decision: ConfirmationDecision }): void {
     const resolve = pendingConfirmations.get(executionId);
@@ -71,21 +58,10 @@ export function createExecutionResumeConfirmation({ pendingConfirmations }: { pe
   return resumeConfirmation;
 }
 
-export function createExecutionCancel({ activeControllers, pendingConfirmations, cancelledConfirmations }: { activeControllers: Map<string, AbortController>; pendingConfirmations: Map<string, (decision: ConfirmationDecision) => void>; cancelledConfirmations: Set<string> }) {
-  function cancel({ executionId }: { readonly executionId: string }): void {
-    const controller = activeControllers.get(executionId);
-    if (controller) {
-      controller.abort();
-    }
-    // The controller also exists while confirmation is pending; aborting must still unblock it.
-    const resolve = pendingConfirmations.get(executionId);
-    if (resolve) {
-      pendingConfirmations.delete(executionId);
-      cancelledConfirmations.add(executionId);
-      resolve('deny');
-    }
-  }
-  return cancel;
+export function createExecutionCancel({ activeControllers }: { activeControllers: Map<string, AbortController> }) {
+  return function cancel({ executionId }: { readonly executionId: string }): void {
+    activeControllers.get(executionId)?.abort();
+  };
 }
 
 export function createExecutionWatchTransportAbort({ cancel }: { cancel: ReturnType<typeof createExecutionCancel> }) {
@@ -102,41 +78,48 @@ export function createExecutionWatchTransportAbort({ cancel }: { cancel: ReturnT
   return watchTransportAbort;
 }
 
-export function createExecutionConfirmGate({ approvalStateChange, requestConfirmation, operationalFailure, appendEvent, cancelledConfirmations, terminal }: { approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>; requestConfirmation: ReturnType<typeof createExecutionRequestConfirmation>; operationalFailure: ReturnType<typeof createExecutionOperationalFailure>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; cancelledConfirmations: Set<string>; terminal: ReturnType<typeof createExecutionTerminal> }) {
-  /**
-   * Runs the confirmation gate: `undefined` once confirmed (recorded), otherwise the terminal result.
-   *
-   * Only ever awaited on the confirmation path. It was once kept inline in `execute()` because
-   * hoisting it into an `async` function that every call awaited added microtask ticks to the
-   * *un*-confirmed path too, and callers observe that timing — a test cancels an in-flight
-   * execution after a fixed number of ticks and needs the handler to have already started by then.
-   * `execute()` awaits this only inside its `requiresConfirmation` branch, so the un-confirmed path
-   * keeps its tick count, and `requestConfirmation()` still runs synchronously on entry.
-   */
-  async function confirmGate(request: ToolConfirmationRequest): Promise<ToolExecutionResult | undefined> {
+export function createExecutionConfirmGate({ approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal }: {
+  approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>;
+  delegate: ExecutionDelegate;
+  pendingConfirmations: Map<string, (decision: ConfirmationDecision) => void>;
+  operationalFailure: ReturnType<typeof createExecutionOperationalFailure>;
+  appendEvent: ReturnType<typeof createExecutionAppendEvent>;
+  terminal: ReturnType<typeof createExecutionTerminal>;
+}) {
+  /** Both inline promises and resumable prompts must end even if the delegate never answers. */
+  async function confirmGate({ request, controller }: { request: ToolConfirmationRequest; controller: AbortController }): Promise<ToolExecutionResult | undefined> {
     const { executionId } = request;
-    let confirmation: ConfirmationDecision;
+    const { signal } = controller;
+    if (signal.aborted) return terminal({ executionId, status: 'cancelled' });
     const state = { run: request.run, executionId, toolId: request.tool.id };
+    let expired = false;
+    const timer = setTimeout(() => { expired = true; controller.abort(); }, APPROVAL_WAIT_TIMEOUT_MS);
+    timer.unref?.();
+    let abandon!: () => void;
     try {
       approvalStateChange({ ...state, pending: true });
-      confirmation = await requestConfirmation(request);
-    } catch (cause) {
-      // Same reasoning as the authorization gate: terminal, recorded, and generic.
-      return operationalFailure({ executionId, error: 'confirmation failed', cause });
-    } finally {
-      approvalStateChange({ ...state, pending: false });
-    }
-    if (confirmation === 'confirm') {
+      const confirmation = await new Promise<ConfirmationDecision>((resolve, reject) => {
+        abandon = () => {
+          pendingConfirmations.delete(executionId);
+          resolve('deny');
+        };
+        signal.addEventListener('abort', abandon, { once: true });
+        const decision = delegate.onConfirm?.({ ...request, signal });
+        if (decision !== undefined) Promise.resolve(decision).then(resolve, reject);
+        else if (!signal.aborted) pendingConfirmations.set(executionId, resolve);
+      });
+      if (expired) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
+      if (signal.aborted) return terminal({ executionId, status: 'cancelled' });
+      if (confirmation !== 'confirm') return terminal({ executionId, status: 'confirmation-denied' });
       appendEvent(executionId, 'confirmed');
       return undefined;
+    } catch (cause) {
+      return operationalFailure({ executionId, error: 'confirmation failed', cause });
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abandon);
+      approvalStateChange({ ...state, pending: false });
     }
-    // `cancel(executionId)` (called directly, or via the transport-abort listener) resolves a
-    // pending confirmation the same way a human `deny` does, but the two are not the same OUTCOME:
-    // `confirmation-denied` asserts a decision was made, which is false when the requester vanished
-    // before answering. `cancelledConfirmations` distinguishes them so the audit trail never
-    // reports a decision nobody made.
-    if (cancelledConfirmations.delete(executionId)) return terminal({ executionId, status: 'cancelled' });
-    return terminal({ executionId, status: 'confirmation-denied' });
   }
   return confirmGate;
 }
