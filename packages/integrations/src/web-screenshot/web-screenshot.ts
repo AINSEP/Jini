@@ -179,6 +179,17 @@ function readColorScheme({ raw }: { raw: unknown }, _optional = {}): ColorScheme
   return raw;
 }
 
+function readViewportOverrides(raw: { width: unknown; height: unknown; colorScheme: unknown }) {
+  const overrides: Pick<WebScreenshotInput, "width" | "height" | "colorScheme"> = {};
+  for (const name of ["width", "height"] as const) {
+    const value = readDimension({ raw: raw[name], name });
+    if (value !== undefined) overrides[name] = value;
+  }
+  const colorScheme = readColorScheme({ raw: raw.colorScheme });
+  if (colorScheme !== undefined) overrides.colorScheme = colorScheme;
+  return overrides;
+}
+
 /** The named preset, with either dimension replaced when the caller asked for a custom size.
  *  The stored image stays within the preset's cap (scaled by its device factor) so a wide custom
  *  viewport cannot turn into an unreadable multi-thousand-pixel image. */
@@ -214,9 +225,7 @@ export function readWebScreenshotInput({ input }: { input: Readonly<Record<strin
   const validatedViewport = readViewport({ viewport });
   if (typeof fullPage !== "boolean") throw refusal({ message: "fullPage must be a boolean." });
   const validatedWaitMs = readWaitMs({ waitMs });
-  const validatedWidth = readDimension({ raw: width, name: "width" });
-  const validatedHeight = readDimension({ raw: height, name: "height" });
-  const validatedColorScheme = readColorScheme({ raw: colorScheme });
+  const overrides = readViewportOverrides({ width, height, colorScheme });
   const cookieBanners = readDismissCookieBanners({ raw: input.dismissCookieBanners });
   const target = url !== undefined
     ? { kind: "url" as const, url: readUrl({ raw: url }) }
@@ -225,10 +234,7 @@ export function readWebScreenshotInput({ input }: { input: Readonly<Record<strin
       : { kind: "draft" as const, entryId: readEntryId({ raw: entryId }) };
   return {
     target, viewport: validatedViewport, fullPage, waitMs: validatedWaitMs,
-    ...(validatedWidth === undefined ? {} : { width: validatedWidth }),
-    ...(validatedHeight === undefined ? {} : { height: validatedHeight }),
-    ...(validatedColorScheme === undefined ? {} : { colorScheme: validatedColorScheme }),
-    ...cookieBanners, ...readThemeId({ raw: themeId, target }),
+    ...overrides, ...cookieBanners, ...readThemeId({ raw: themeId, target }),
   };
 }
 
@@ -315,6 +321,16 @@ export interface WebScreenshotService {
   screenshot(required: { input: WebScreenshotInput; allowedLocalOrigins?: LocalOriginProvider; openOwnSite?: OpenOwnSite; saveCaptureFiles?: SaveCaptureFiles }, optional?: { signal?: AbortSignal }): Promise<{ content: Array<{ type: "text"; text: string } | { type: "image"; mimeType: "image/jpeg"; data: string }> }>;
 }
 
+function captureTargetFacts({ target, site, url, shot }: {
+  target: WebScreenshotInput["target"]; site: OwnSiteServer | null; url: string; shot: PageCapture;
+}) {
+  const finalPath = site && toSitePath({ finalUrl: shot.finalUrl, origin: site.origin });
+  if (target.kind === "url") return { requestedUrl: url, finalUrl: shot.finalUrl };
+  // The initial URL may contain a one-use credential. Report only the rendered path.
+  if (target.kind === "draft") return { entryId: target.entryId, previewPath: finalPath, finalPath };
+  return { sitePath: target.path, finalPath };
+}
+
 async function buildCaptureResult(
   { ports, input, site, url, shot, preset }: {
     ports: WebScreenshotPorts; input: WebScreenshotInput; site: OwnSiteServer | null;
@@ -331,14 +347,8 @@ async function buildCaptureResult(
     save: saveCaptureFiles,
     files: tiles.map((tile, index) => ({ relPath: relPaths[index]!, bytes: tile.bytes })),
   }) : {};
-  const finalPath = site && toSitePath({ finalUrl: shot.finalUrl, origin: site.origin });
   const facts = {
-    ...(input.target.kind === "url"
-      ? { requestedUrl: url, finalUrl: shot.finalUrl }
-      : input.target.kind === "draft"
-        // The initial URL may contain a one-use credential. Report only the rendered path.
-        ? { entryId: input.target.entryId, previewPath: finalPath, finalPath }
-        : { sitePath: input.target.path, finalPath }),
+    ...captureTargetFacts({ target: input.target, site, url, shot }),
     ...(input.themeId === undefined ? {} : { themeId: input.themeId }),
     status: shot.status,
     title: shot.title,
@@ -490,6 +500,15 @@ function previewPathFor({ site, entryId }: { site: OwnSiteServer; entryId: strin
   return site.previewPath;
 }
 
+function checkDraftPreview({ target, shot, observe }: {
+  target: WebScreenshotInput["target"]; shot: PageCapture; observe: (event: { outcome: "failed" }) => void;
+}): void {
+  if (target.kind === "draft" && shot.status !== null && shot.status >= 400) {
+    observe({ outcome: "failed" });
+    throw refusal({ message: `The draft preview returned HTTP ${shot.status}. Check that you can open this entry in the editor and retry.` });
+  }
+}
+
 async function captureScreenshot(
   { ports, input, openOwnSite, saveCaptureFiles, signal, allowedLocalOrigins }: {
     ports: WebScreenshotPorts; input: WebScreenshotInput;
@@ -529,10 +548,7 @@ async function captureScreenshot(
       observe({ outcome: error.kind });
       throw refusal({ message: failureMessage({ error, where }) });
     }
-    if (target.kind === "draft" && shot.status !== null && shot.status >= 400) {
-      observe({ outcome: "failed" });
-      throw refusal({ message: `The draft preview returned HTTP ${shot.status}. Check that you can open this entry in the editor and retry.` });
-    }
+    checkDraftPreview({ target, shot, observe });
     observe({ outcome: "captured" }, { blockedRequests: shot.blockedRequests });
     return await buildCaptureResult({ ports, input, site, url, shot, preset }, { saveCaptureFiles });
   } finally {
