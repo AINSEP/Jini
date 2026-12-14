@@ -14,6 +14,21 @@ checking the local address and browser headers. A different port counts as a
 different origin. JSON writes need an application/json content type. Uploads
 still pass the same browser checks.
 
+## Where hosts should check local access
+
+On protected API routes, call `decideLocalAccess` or mount the middleware
+after explicit public routes and before body parsing and CORS. Keep public routes
+narrow. A same-origin beacon that sends plain text to a protected JSON endpoint
+gets HTTP 415 (`JSON_REQUIRED`). Use a dedicated handler for that beacon and
+keep the handler's own origin, content and access checks. Classify uploads
+from trusted route definitions.
+
+Local access controls which clients can reach the service. It does not
+authenticate a user. Check the user's session and permissions on every
+protected route, including GET requests, in both Open and Locked modes.
+
+## Changing modes
+
 Ask the agent to check local access (`settings.local_access.get`) or to lock it
 (`settings.local_access.set` with `{"mode":"locked"}`). The change takes effect
 immediately. To reopen, request `{"mode":"open"}` and approve the card yourself.
