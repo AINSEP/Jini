@@ -10,6 +10,31 @@ import { createFakeChild, createDef, stopResult, flush } from './r8a-rig.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
 import type { AgentStreamSink } from '../../ports/agent-runtime.js';
 
+const codexTimingLogger = vi.hoisted(() => {
+  const state = { enabled: false };
+  const log = vi.fn();
+  Object.defineProperty(log, 'enabled', {
+    configurable: true,
+    get: () => state.enabled,
+    set: (value: boolean) => { state.enabled = value; },
+  });
+  return {
+    log,
+    enable: () => { state.enabled = true; },
+    reset: () => { state.enabled = false; log.mockClear(); },
+  };
+});
+
+vi.mock('node:util', async importOriginal => {
+  const actual = await importOriginal<typeof import('node:util')>();
+  return {
+    ...actual,
+    debuglog: (section: string) => section === 'jini-codex'
+      ? codexTimingLogger.log as unknown as ReturnType<typeof actual.debuglog>
+      : actual.debuglog(section),
+  };
+});
+
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -34,6 +59,37 @@ async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[
     collectProcessTreePids: () => [], stopProcesses: async () => stopResult, ...overrides,
   };
   return { ctx, child, lifecycle, runId: run.id, events };
+}
+
+const codexEventSequence: Record<string, unknown>[] = [
+  { type: 'text_delta', delta: 'before-spawn' },
+  { type: 'raw', line: 'raw-before-first' },
+  { type: 'text_delta', raw: '', delta: 'empty-raw' },
+  { type: 'text_delta', delta: 'first-eligible' },
+  { type: 'text_delta', delta: 'second-eligible' },
+];
+
+const expectedCodexPayloads = [
+  { type: 'text_delta', delta: 'before-spawn' },
+  { type: 'raw', line: 'raw-before-first' },
+  { type: 'text_delta', delta: 'empty-raw' },
+  { type: 'text_delta', delta: 'first-eligible' },
+  { type: 'text_delta', delta: 'second-eligible' },
+];
+
+async function codexTimingRig() {
+  const captured: { kind?: string; onEvent?: AgentStreamSink } = {};
+  const jsonEvents = ({ kind, onEvent }: { kind: string; onEvent: AgentStreamSink }) => {
+    captured.kind = kind;
+    captured.onEvent = onEvent;
+    return { feed: () => {}, flush: () => {} };
+  };
+  const rig = await fixture({
+    def: createDef({ eventParser: 'codex', streamFormat: 'json-event-stream' }),
+    streamFormat: 'json-event-stream',
+    streams: { ...agentRuntimeFixture().streams, jsonEvents },
+  });
+  return { rig, captured };
 }
 
 const structuredFormats = ['claude-stream-json', 'qoder-stream-json', 'json-event-stream'] as const;
@@ -268,4 +324,74 @@ it('reports a failed tool-event subscription without stranding the child lifecyc
   ]);
   expect(rig.ctx.onCleanupFailure).toHaveBeenCalledExactlyOnceWith({ runId: rig.runId, phase: 'tool-cancellation', pid: 7100, error: failure });
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'succeeded' } });
+});
+
+it('logs the first timing-eligible codex event once, after spawn', async () => {
+  codexTimingLogger.reset();
+  codexTimingLogger.enable();
+  try {
+    const { rig, captured } = await codexTimingRig();
+    wireChildLifecycle(rig.ctx);
+    expect(captured.kind).toBe('codex');
+    expect(captured.onEvent).toBeDefined();
+    const onEvent = captured.onEvent!;
+
+    onEvent(codexEventSequence[0]!);
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    rig.child.emit('spawn');
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    onEvent(codexEventSequence[1]!);
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    onEvent(codexEventSequence[2]!);
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    onEvent(codexEventSequence[3]!);
+    expect(codexTimingLogger.log).toHaveBeenCalledTimes(1);
+    const call = codexTimingLogger.log.mock.calls[0]!;
+    expect(call[0]).toBe('runId=%s spawnToFirstEventMs=%d');
+    expect(call[1]).toBe(rig.runId);
+    const elapsedMs: unknown = call[2];
+    expect(typeof elapsedMs).toBe('number');
+    expect(Number.isFinite(elapsedMs)).toBe(true);
+    expect(Number.isInteger(elapsedMs)).toBe(true);
+    expect(elapsedMs).toBeGreaterThanOrEqual(0);
+
+    onEvent(codexEventSequence[4]!);
+    expect(codexTimingLogger.log).toHaveBeenCalledTimes(1);
+
+    rig.child.emit('close', 0, null);
+    await rig.lifecycle.waitForTerminal({ runId: rig.runId });
+    await flush();
+    expect(rig.events.filter(event => event.kind === 'agent').map(event => event.payload)).toMatchObject(expectedCodexPayloads);
+    expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'succeeded' } });
+  } finally {
+    codexTimingLogger.reset();
+  }
+});
+
+it('forwards codex events without timing when jini-codex logging is disabled', async () => {
+  codexTimingLogger.reset();
+  try {
+    const { rig, captured } = await codexTimingRig();
+    wireChildLifecycle(rig.ctx);
+    expect(captured.kind).toBe('codex');
+    expect(captured.onEvent).toBeDefined();
+    const onEvent = captured.onEvent!;
+
+    onEvent(codexEventSequence[0]!);
+    rig.child.emit('spawn');
+    for (const event of codexEventSequence.slice(1)) onEvent(event);
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    rig.child.emit('close', 0, null);
+    await rig.lifecycle.waitForTerminal({ runId: rig.runId });
+    await flush();
+    expect(rig.events.filter(event => event.kind === 'agent').map(event => event.payload)).toMatchObject(expectedCodexPayloads);
+    expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'succeeded' } });
+  } finally {
+    codexTimingLogger.reset();
+  }
 });

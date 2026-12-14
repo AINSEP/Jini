@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync, symlinkSync, unlinkSync, utimesSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, promises as fsPromises, realpathSync, writeFileSync, rmSync, symlinkSync, unlinkSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeContext } from '@jini-ai/core/contracts/agents';
-import { assertClaudeFilesystemSupport, claudeFilesystemRuntimePaths, LOCAL_FULL_SECRET_PATHS, createClaudeFilesystemSupportProbe, claudeFilesystemSettings, validateFilesystemLaunch } from '../../claude-filesystem-policy.js';
+import { assertClaudeFilesystemSupport, claudeFilesystemRuntimePaths, LOCAL_FULL_SECRET_PATHS, createClaudeFilesystemSupportProbe, claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
 import { claudeAgentDef } from '../claude/index.js';
 
 // Owner decision 2026-10-23 / FS-REVIEW phase 1. Real filesystem canaries, no mocked containment.
@@ -21,22 +21,28 @@ function fixture() {
   return { base, site, outside };
 }
 
+const canonical = (path: string) => process.platform === 'win32' ? realpathSync.native(path) : realpathSync(path);
+
 describe('host filesystem launch boundary', () => {
   it('permits the canonical site and in-site attachment directories', () => {
     const { site } = fixture();
     mkdirSync(join(site, 'uploads'));
-    expect(validateFilesystemLaunch({ filesystemRoot: site, cwd: site, extraAllowedDirs: [join(site, 'uploads')] }, {})).toBe(realpathSync(site));
+    expect(validateFilesystemLaunch({ filesystemRoot: site, cwd: site, extraAllowedDirs: [join(site, 'uploads')] }, {})).toBe(canonical(site));
   });
 
   it('refuses absolute outside paths, parent traversal and a sibling with the same prefix', () => {
     const { site, outside } = fixture();
     for (const path of [outside, '..', '../site-other', join(outside, 'outside-canary.txt')]) {
-      const rejectedPath = relative(realpathSync(site), realpathSync(resolve(site, path)));
+      const rejectedPath = relative(canonical(site), canonical(resolve(site, path)));
       expect(() => validateFilesystemLaunch({ filesystemRoot: site, cwd: site, extraAllowedDirs: [path] }, {})).toThrow(`path '${rejectedPath}' resolves outside the allowed root`);
     }
     expect(() => validateFilesystemLaunch({ filesystemRoot: site, cwd: outside }, {})).toThrow('Working directory must equal filesystemRoot');
     expect(() => validateFilesystemLaunch({ filesystemRoot: 'relative', cwd: site }, {})).toThrow('filesystemRoot must be an absolute directory');
-    expect(() => validateFilesystemLaunch({ filesystemRoot: join(site, 'missing'), cwd: site }, {})).toThrow(`ENOENT: no such file or directory, lstat '${join(realpathSync(site), 'missing')}'`);
+    if (process.platform === 'win32') {
+      expect(() => validateFilesystemLaunch({ filesystemRoot: join(site, 'missing'), cwd: site }, {})).toThrow(`ENOENT: no such file or directory, realpath '${join(site, 'missing')}'`);
+    } else {
+      expect(() => validateFilesystemLaunch({ filesystemRoot: join(site, 'missing'), cwd: site }, {})).toThrow(`ENOENT: no such file or directory, lstat '${join(realpathSync(site), 'missing')}'`);
+    }
   });
 
   it.skipIf(process.platform === 'win32')('refuses external, broken and replaced symlinks', () => {
@@ -50,10 +56,39 @@ describe('host filesystem launch boundary', () => {
     expect(() => validateFilesystemLaunch({ filesystemRoot: site, cwd: site, extraAllowedDirs: [alias] }, {})).toThrow(`ENOENT: no such file or directory, stat '${join(realpathSync(site), 'alias')}'`);
   });
 
+  it('canonicalizes a short-name site alias against an asynchronous cwd and attachment', async () => {
+    const { site } = fixture();
+    const staged = join(site, '.agent-runtime');
+    mkdirSync(staged, { recursive: true });
+    writeFileSync(join(site, 'image.png'), 'png');
+    const cwd = await fsPromises.realpath(site);
+    const stagedReal = await fsPromises.realpath(staged);
+    const imageReal = await fsPromises.realpath(join(site, 'image.png'));
+    expect(validateFilesystemLaunch({ filesystemRoot: site, cwd, extraAllowedDirs: [stagedReal], imagePaths: [imageReal] }, {})).toBe(cwd);
+  });
+
+  it('canonicalizes a flipped drive-letter root', async () => {
+    const { site } = fixture();
+    const rawRoot = process.platform === 'win32' && /^[A-Za-z]:/.test(site)
+      ? (site.charAt(0) === site.charAt(0).toLowerCase() ? site.charAt(0).toUpperCase() + site.slice(1) : site.charAt(0).toLowerCase() + site.slice(1))
+      : site;
+    const cwd = await fsPromises.realpath(site);
+    expect(validateFilesystemLaunch({ filesystemRoot: rawRoot, cwd }, {})).toBe(await fsPromises.realpath(site));
+  });
+
+  it('refuses attachments and images reached through an in-site junction', () => {
+    const { base, site, outside } = fixture();
+    const alias = join(site, 'alias');
+    symlinkSync(outside, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    expect(() => validateFilesystemLaunch({ filesystemRoot: site, cwd: site, extraAllowedDirs: [alias] }, {})).toThrow(`path '${relative(canonical(site), canonical(outside))}' resolves outside the allowed root`);
+    expect(() => validateFilesystemLaunch({ filesystemRoot: site, cwd: site, imagePaths: [join(alias, 'outside-canary.txt')] }, {})).toThrow(`path '${relative(canonical(site), canonical(join(outside, 'outside-canary.txt')))}' resolves outside the allowed root`);
+    expect(() => validateReadOnlyExtraDirs({ filesystemRoot: site, dirs: [alias] }, { homeDir: base })).toThrow('Read-only directory must not be a symlink');
+  });
+
   it('refuses outside images independently of the original directory list', () => {
     const { site, outside } = fixture();
     const imagePaths = [join(outside, 'outside-canary.txt')];
-    expect(() => validateFilesystemLaunch({ filesystemRoot: site, cwd: site, extraAllowedDirs: [], imagePaths }, {})).toThrow(`path '${relative(realpathSync(site), realpathSync(join(outside, 'outside-canary.txt')))}' resolves outside the allowed root`);
+    expect(() => validateFilesystemLaunch({ filesystemRoot: site, cwd: site, extraAllowedDirs: [], imagePaths }, {})).toThrow(`path '${relative(canonical(site), canonical(join(outside, 'outside-canary.txt')))}' resolves outside the allowed root`);
   });
 });
 
