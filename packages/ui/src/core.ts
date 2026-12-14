@@ -275,3 +275,6 @@ export * from './features/source-config-list/rules.js';
 export * from './features/source-config-list/types.js';
 
 export { randomUUID } from './utils/uuid.js';
+
+// --- plugin UI cascade layers ---
+export { PLUGIN_UI_LAYERS, PLUGIN_UI_LAYER_ORDER, type PluginUiLayer } from './core/theme/plugin-layers.js';
