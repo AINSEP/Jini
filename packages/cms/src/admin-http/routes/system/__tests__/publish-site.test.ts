@@ -72,9 +72,10 @@ describe('publishPreviewRoute', () => {
     expect(await refusalOf(run(publishPreviewRoute, deps(async () => ({ ok: false, error: "'target' query param (non-empty string) is required" }))).result))
       .toEqual({ status: 400, body: { error: "'target' query param (non-empty string) is required" } });
   });
-  it('a provider input rejection is a 400 PROVIDER_INSPECTION_FAILED with its own message and no incident id', async () => {
-    const answer = await refusalOf(run(publishPreviewRoute, deps(async () => { throw new ToolInputError({ message: 'stale connection' }); })).result);
-    expect(answer).toEqual({ status: 400, body: { error: 'stale connection', code: 'PROVIDER_INSPECTION_FAILED' } });
+  it('a provider input rejection is a 400 PROVIDER_INSPECTION_FAILED with fixed text and no upstream detail', async () => {
+    const answer = await refusalOf(run(publishPreviewRoute, deps(async () => { throw new ToolInputError({ message: 'Provider API: secret response' }); })).result);
+    expect(answer).toEqual({ status: 400, body: { error: 'Could not inspect the hosting provider. Check its configuration and try again.', code: 'PROVIDER_INSPECTION_FAILED' } });
+    expect(JSON.stringify(answer)).not.toContain('secret response');
     expect(JSON.stringify(answer)).not.toContain('ERR-');
   });
   it('anything else is rethrown unchanged; a refusal previews nothing', async () => {
