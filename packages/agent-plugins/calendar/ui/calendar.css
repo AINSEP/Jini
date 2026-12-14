@@ -124,10 +124,34 @@
 @container (max-width: 54rem) {
   .jini-calendar__panel { order: -1; flex-basis: 100%; }
 }
+.jini-calendar__dow-narrow { display: none; }
+.jini-calendar__dow-long { display: inline; }
 @container (max-width: 40rem) {
-  .jini-calendar__grid { grid-template-columns: 1fr; }
-  .jini-calendar__day { min-height: 2rem; }
-  .jini-calendar__day[data-outside="true"]:not(:has(.jini-calendar__entry)) { display: none; }
   .jini-calendar__toolbar h2 { order: -1; flex-basis: 100%; margin: 0; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day { min-height: 4rem; padding: .15rem; font-size: .6875rem; min-width: 0; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day > button { padding: .05rem .2rem; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__dow-long { display: none; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__dow-narrow { display: inline; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__entry { margin-top: .15rem; }
+  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event {
+    padding: .1rem .2rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
+    min-width: 0;
+  }
+  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { display: none; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__resize { display: none; }
+}
+@container (max-width: 24rem) {
+  .jini-calendar__grid:not([data-view="day"]) { grid-template-columns: 1fr; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day { min-height: 2rem; font-size: .8125rem; padding: .35rem; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day[data-outside="true"]:not(:has(.jini-calendar__entry)) { display: none; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__dow-long { display: inline; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__dow-narrow { display: none; }
+  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event { white-space: normal; padding: .25rem .35rem; }
+  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { display: inline; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__resize { display: inline; }
 }
 .jini-calendar__list { flex: 1; list-style: none; padding: 0; }

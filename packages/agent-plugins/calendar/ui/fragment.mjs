@@ -89,6 +89,7 @@ export function renderCalendarFragment({
   const current = entries.find((event) =>
     event.id === selected && (!originalStart || originalStart === event.originalStart));
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  const weekdayNarrow = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
   const heading = calendarHeading({ locale, view, days, date });
   const cells = days.map((day) => {
     const content = entries.map((event, index) =>
@@ -100,7 +101,7 @@ export function renderCalendarFragment({
     return `<div class="jini-calendar__day" data-day="${escape(day)}" data-today="${today === day}"
       data-outside="${view === 'month' && day.slice(0, 7) !== date.slice(0, 7)}">
       <button type="button" data-action="new" ${pending ? 'disabled' : ''} data-date="${escape(day)}" aria-label="Add event on ${escape(day)}">
-        ${escape(weekday.format(new Date(day)))} <strong>${Number(day.slice(8))}</strong>
+        <span class="jini-calendar__dow" title="${escape(weekday.format(new Date(day)))}"><span class="jini-calendar__dow-long">${escape(weekday.format(new Date(day)))}</span><span class="jini-calendar__dow-narrow" aria-hidden="true">${escape(weekdayNarrow.format(new Date(day)))}</span></span> <strong>${Number(day.slice(8))}</strong>
       </button>${content}</div>`;
   }).join('');
   const panel = panelContent({ mode, draftDate, date, scope,
