@@ -9,7 +9,22 @@ export const complexitySourceFiles = [
   'packages/*/*.{js,mjs,cjs}',
   'packages/agent-plugins/*/**/*.{js,mjs,cjs}',
 ];
+// Third-party skill scripts that agent plugins vendor byte for byte. Each plugin's sources.json
+// pins their SHA-256 and its bundled-package test fails on any edit, so they cannot be refactored
+// here; fixes go upstream and arrive through scripts/sync-agentic-plugins.sh. Name each vendored
+// skill's scripts folder: first-party plugin scripts stay linted and gated.
+export const vendoredSkillScripts = [
+  // expo/skills @1223b9b2e3e2081f6728369472601990515d9c58 (MIT)
+  'packages/agent-plugins/expo-rn/skills/eas-app-stores/scripts/**',
+  'packages/agent-plugins/expo-rn/skills/eas-workflows/scripts/**',
+  'packages/agent-plugins/expo-rn/skills/expo-ui/scripts/**',
+  // pbakaus/impeccable @246123e2cff965b81ae1faafcacd793fb3fea470 (Apache-2.0)
+  'packages/agent-plugins/design-taste/skills/impeccable/scripts/**',
+  // google-gemini/demolab @482f4ef68d6faf4daca4443aca7a63d073f8f21d (Apache-2.0)
+  'packages/agent-plugins/design-taste/skills/nano-banana-parallax/scripts/**',
+];
 export const complexityExcludedFiles = [
+  ...vendoredSkillScripts,
   '**/{__tests__,__mocks__,__fixtures__,__measurements__,test,tests,fixtures}/**',
   '**/*.{test,spec,typecheck,stories,story}.*',
   '**/*.d.{ts,mts,cts}',
@@ -40,6 +55,8 @@ export default [
       'AI-Dev-Shop/**',
       // Generated plugin payloads carry upstream directives; authored src stays checked.
       'packages/provider-plugins/plugins/**',
+      // Byte-pinned upstream skill scripts; see vendoredSkillScripts.
+      ...vendoredSkillScripts,
     ],
   },
   { plugins: { sonarjs } },
