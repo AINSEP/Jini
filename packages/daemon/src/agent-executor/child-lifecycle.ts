@@ -22,6 +22,7 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
+  readonly warm?: import('./warm-claude.js').WarmTurn | undefined;
   readonly scratchSession?: boolean | undefined;
   readonly startupTrace?: StartupTrace | undefined;
   readonly streams: AgentRuntimePort['streams'];
@@ -178,7 +179,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   const queue = createRunEventQueue({});
   const { enqueueEmit } = queue;
   const signals: ChildRunSignals = {
-    cancelRequested: false, capturedSessionId: undefined, userVisibleOutputSeen: false, toolCallSeen: false,
+    cancelRequested: false, capturedSessionId: ctx.warm?.sessionId, userVisibleOutputSeen: false, toolCallSeen: false,
   };
   const tools = observeUnresolvedToolCalls({ ctx });
   // Bridge guard (see `expectsJiniBridge`): checked on the first init frame only. Once the bridge is
@@ -189,13 +190,19 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   if (ctx.startingModel) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.startingModel! } } }));
   const input = createChildInput({ ctx, enqueueEmit, parserFeed: chunk => streamHandler!.feed({ chunk }) });
   const streamHandler = createChildStreamHandler({ ctx: withCodexTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
-  attachChildStdout({ ctx, onData: stdout.onData });
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, enqueueEmit });
-  child.on('close', (code, signal) => {
+  const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     input.markClosed();
-    void finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
+    return finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
       stdoutDiagnostics, unsubscribeCancel, output, code, signal });
-  });
+  };
+  if (ctx.warm) {
+    ctx.warm.attach({ stdout: stdout.onData, stderr: createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' }),
+      finish, fail: message => enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'error', data: { message } } })) });
+  } else {
+    attachChildStdout({ ctx, onData: stdout.onData });
+    child.once('close', (code, signal) => { void finish(code, signal); });
+  }
   return input.handle;
 }
 
@@ -245,12 +252,14 @@ function registerChildLifecycle({ ctx, signals, enqueueEmit }: {
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}) {
   const { runId, child, lifecycle, journal } = ctx;
-  child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
-
-  observeChildIo({ child, runId, reportIo: ctx.reportIo }, { waitForSpawn: true });
+  if (!ctx.warm) {
+    child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
+    observeChildIo({ child, runId, reportIo: ctx.reportIo }, { waitForSpawn: true });
+  }
 
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     signals.cancelRequested = true;
+    if (ctx.warm) { void ctx.warm.stop(); return; }
     void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
   return unsubscribeCancel;

@@ -38,6 +38,7 @@ import {
   type ResolvedDefAndFormat,
 } from './launch-admission.js';
 import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
+import { createWarmClaudeRegistry } from './warm-claude.js';
 import { handoffLaunch } from './launch-child.js';
 import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
@@ -129,6 +130,7 @@ export interface StagedLaunch {
 }
 
 export interface ExecutorScope {
+  readonly warm?: ReturnType<typeof createWarmClaudeRegistry>;
   readonly startupTrace?: StartupTrace;
   readonly options: CreateAgentExecutorOptions;
   readonly logger: Pick<Logger, 'warn'>;
@@ -506,6 +508,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const warnedAcpSessions = new Set<string>();
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
+    ...(options.warmClaude ? { warm: createWarmClaudeRegistry(options.warmClaude) } : {}),
     filesystemTemps, liveRunInputs, liveRunRelays,
     shouldWarnAcpModelControl: (agentId, sessionId) => {
       const key = JSON.stringify([agentId, sessionId]);
@@ -549,7 +552,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "warmClaude" | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });
@@ -574,5 +577,5 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
     },
   });
 
-  return { run, ...messaging };
+  return { run, ...messaging, ...(scope.warm ? { closeWarmSessions: scope.warm.close } : {}) };
 }

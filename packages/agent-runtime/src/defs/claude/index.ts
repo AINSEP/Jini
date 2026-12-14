@@ -208,6 +208,8 @@ export const claudeAgentDef = {
       '--setting-sources': 'settingSources',
       // Also matches `--no-chrome`; both ship together (Claude Code 2.1.307 `-p --help`).
       '--chrome': 'chrome',
+      '--name': 'sessionName',
+      '--replay-user-messages': 'replayUserMessages',
     },
     // `claude` has no list-models subcommand, so the model list is answered from the best source
     // available, in this order:

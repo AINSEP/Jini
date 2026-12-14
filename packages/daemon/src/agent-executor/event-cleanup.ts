@@ -61,7 +61,7 @@ function isClosedPipe(error: NodeJS.ErrnoException): boolean {
 export function observeChildIo(
   { child, runId, reportIo }: { child: ChildProcess; runId: string; reportIo?: ReturnType<typeof bindChildIoReporter> | undefined },
   { waitForSpawn = false }: { waitForSpawn?: boolean } = {},
-): void {
+): () => void {
   let spawned = !waitForSpawn;
   if (waitForSpawn) child.once('spawn', () => { spawned = true; });
   const report = (step: ChildIoStep, error: unknown): void => {
@@ -71,14 +71,17 @@ export function observeChildIo(
   // spawn-confirmation race (see waitForSpawnOrError) has already settled —
   // EventEmitter throws on an unheard 'error' otherwise. The real outcome
   // is still decided by 'close' below.
-  child.on('error', error => { if (spawned) report('Handle agent process error', error); });
+  const onError = (error: Error) => { if (spawned) report('Handle agent process error', error); };
+  child.on('error', onError);
   // EPIPE-tolerant: a fast-exiting child that closes its stdin read end
   // before every queued write lands must not crash the host process with
   // an unhandled stream error — the real failure (if any) surfaces through
   // the 'close' handler below regardless.
-  child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
+  const onPipeError = (error: NodeJS.ErrnoException) => {
     if (spawned && !isClosedPipe(error)) report('Write agent input', error);
-  });
+  };
+  child.stdin?.on('error', onPipeError);
+  return () => { child.off('error', onError); child.stdin?.off('error', onPipeError); };
 }
 
 /** The subset of a close handler's context the two post-close guards below need. */
