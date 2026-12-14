@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { ToolApprovalPolicy } from '../../contracts/site/tool-metadata-approval-policy.js';
 import { projectToolMetadata } from '../../tool-metadata.js';
 import { createPluginRuntimeToolMetadata } from '../plugin-runtime.js';
 
@@ -40,7 +41,8 @@ describe('createPluginRuntimeToolMetadata pin', () => {
   });
 
   it('only admits card responses for source deletion and uninstall', () => {
-    const projected = projectToolMetadata({ domains: [{ domain: 'plugins', tools: metadata }] });
+    const projected = projectToolMetadata<ToolApprovalPolicy>({ domains: [{ domain: 'plugins', tools: metadata }] });
+    expect(projected.approvals.plugins_set_enabled).toEqual({ class: 'edit', confirmation: 'direct' });
     expect([...projected.redeemableIds]).toEqual(['plugin_source_delete', 'plugins_uninstall']);
     expect([...projected.exchangeOnlyIds]).toEqual(['plugin_source_delete', 'plugins_uninstall']);
   });
