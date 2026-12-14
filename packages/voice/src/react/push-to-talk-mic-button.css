@@ -24,6 +24,18 @@
   touch-action: none; /* a drag off the button must reach onPointerLeave, not scroll the page */
 }
 
+/* The icon box is exactly the 16px glyph. Left inline, the svg sat on the text baseline of a
+   line-height-tall box with descender room under it, so the mic drew 2.6px above the button's
+   centre and above the "+" and folder icons beside it (owner report, 2026-12-14). */
+.jini-push-to-talk__icon {
+  display: flex;
+  line-height: 0;
+}
+
+.jini-push-to-talk__icon svg {
+  display: block;
+}
+
 .jini-push-to-talk:hover {
   background: var(--jini-control-hover-neutral-bg);
 }
