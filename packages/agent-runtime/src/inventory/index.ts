@@ -47,8 +47,9 @@ async function summarizeAgent({ def, ports }: { def: RuntimeAgentDef; ports: Age
     available,
     version: null,
     // An explicitly empty model vocabulary must survive so the picker does not inherit agent levels.
-    models: models.map(({ id, label, reasoning }) => ({ id, label, ...(reasoning !== undefined ? { reasoning } : {}) })),
+    models: models.map(({ id, label, reasoning, defaultReasoning }) => ({ id, label, ...(reasoning !== undefined ? { reasoning } : {}), ...(defaultReasoning ? { defaultReasoning } : {}) })),
     reasoningOptions: (def.reasoningOptions ?? []).map(({ id, label }) => ({ id, label })),
+    ...(def.defaultReasoning ? { defaultReasoning: def.defaultReasoning } : {}),
     ...(def.reasoningInModelId ? { reasoningInModelId: def.reasoningInModelId } : {}),
     ...(def.supportsCustomModel === undefined ? {} : { supportsCustomModel: def.supportsCustomModel }),
     ...(available ? {} : { diagnostic: launch.diagnostic ?? `${def.name} CLI not found on PATH` }),

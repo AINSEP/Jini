@@ -25,7 +25,7 @@ describe('validateRuntimeSelection', () => {
     expect(validateRuntimeSelection({ agents, agentId: 'runtime', modelId: 'missing' })).toContain('Available models: new-from-catalog, small');
   });
   it('honors each model\'s effort vocabulary, including an explicitly empty one', () => {
-    expect(validateRuntimeSelection({ agents, agentId: 'runtime', modelId: 'new-from-catalog', effort: 'ultra' })).toContain('Available effort levels: high');
+    expect(validateRuntimeSelection({ agents, agentId: 'runtime', modelId: 'new-from-catalog', effort: 'turbo' })).toContain('Available effort levels: high');
     expect(validateRuntimeSelection({ agents, agentId: 'runtime', modelId: 'small', effort: 'high' })).toContain('Unknown effort');
   });
   it('refuses unavailable agents and lists available agents', () => {
@@ -49,9 +49,9 @@ describe('validateRuntimeSelection', () => {
   it('resolves Default before validating model-specific effort', () => {
     const catalog = [{ ...agents[0]!, defaultModelResolution: { status: 'resolved' as const, id: 'small', source: 'cli' as const, resolvedAt: 'now', launchFingerprint: 'test' } }];
     for (const modelId of ['', 'default']) {
-      expect(validateRuntimeSelection({ agents: catalog, agentId: 'runtime', modelId, effort: 'ultra' })).toContain('Unknown effort');
+      expect(validateRuntimeSelection({ agents: catalog, agentId: 'runtime', modelId, effort: 'turbo' })).toContain('Unknown effort');
     }
-    expect(validateRuntimeSelection({ agents, agentId: 'runtime', effort: 'ultra' })).toContain('Default model');
+    expect(validateRuntimeSelection({ agents, agentId: 'runtime', effort: 'turbo' })).toContain('Default model');
   });
   it('refuses static fallback catalogs even when they contain the requested id', () => {
     expect(validateRuntimeSelection({ agents: [{ ...agents[0]!, modelsSource: 'fallback' }], agentId: 'runtime', modelId: 'small' })).toContain('Live model catalog');
@@ -266,15 +266,26 @@ describe('validateRuntimeSelection characterization (pinned before the complexit
   });
 
   it('falls back to agent-wide reasoning options when the model has none', () => {
-    expect(validateRuntimeSelection({ agents: [{ ...ready, reasoningOptions: [{ id: 'mid', label: 'Mid' }] }], agentId: 'runtime', modelId: 'm-plain', effort: 'mid' })).toBeNull();
+    expect(validateRuntimeSelection({ agents: [{ ...ready, reasoningOptions: [{ id: 'medium', label: 'Medium' }] }], agentId: 'runtime', modelId: 'm-plain', effort: 'medium' })).toBeNull();
+  });
+
+  it('refuses an agent-wide level outside the picker levels, listing only the offered ones', () => {
+    expect(validateRuntimeSelection({ agents: [{ ...ready, reasoningOptions: [{ id: 'mid', label: 'Mid' }, { id: 'low', label: 'Low' }] }], agentId: 'runtime', modelId: 'm-plain', effort: 'mid' })).toBe("Unknown effort 'mid' for 'runtime'. Available effort levels: low.");
   });
 
   it('refuses effort with an empty level list when neither the model nor the agent has levels', () => {
-    expect(validateRuntimeSelection({ agents: [ready], agentId: 'runtime', modelId: 'm-plain', effort: 'mid' })).toBe("Unknown effort 'mid' for 'runtime'. Available effort levels:  (empty means Default).");
+    expect(validateRuntimeSelection({ agents: [ready], agentId: 'runtime', modelId: 'm-plain', effort: 'mid' })).toBe("Unknown effort 'mid' for 'runtime'. Available effort levels: .");
   });
 
   it('refuses any effort for a reasoning-in-model-id runtime even when the model lists the level', () => {
-    expect(validateRuntimeSelection({ agents: [{ ...ready, reasoningInModelId: { levels: [{ id: 'high', label: 'High' }] } }], agentId: 'runtime', modelId: 'm-reasoning', effort: 'high' })).toBe("Unknown effort 'high' for 'runtime'. Available effort levels:  (empty means Default).");
+    expect(validateRuntimeSelection({ agents: [{ ...ready, reasoningInModelId: { levels: [{ id: 'high', label: 'High' }] } }], agentId: 'runtime', modelId: 'm-reasoning', effort: 'high' })).toBe("Unknown effort 'high' for 'runtime'. Available effort levels: .");
+  });
+
+  // A saved setting from before "Default" and "Max" left the picker must keep launching: launch
+  // maps it to the selected model's default level (see normalizeReasoningSelection).
+  it.each(['default', 'max', 'ultra', 'minimal', 'none', 'off', 'persistent'])('accepts the legacy effort %j, even on an unresolved default', (effort) => {
+    expect(validateRuntimeSelection({ agents: [ready], agentId: 'runtime', modelId: 'm-plain', effort })).toBeNull();
+    expect(validateRuntimeSelection({ agents: [{ ...ready, defaultModelResolution: { status: 'unresolved' as const, reason: 'probe failed' } }], agentId: 'runtime', modelId: 'default', effort })).toBeNull();
   });
 });
 
@@ -308,36 +319,43 @@ describe('resolveModelForAgent characterization (pinned before the complexity re
 
 
 describe('modelReasoningOptions shared projection', () => {
-  const fallback = [{ id: 'default', label: 'CLI default' }, { id: 'ultra', label: 'Ultra' }];
+  const fallback = [{ id: 'default', label: 'CLI default' }, { id: 'low', label: 'Low' }, { id: 'ultra', label: 'Ultra' }];
   const high = { id: 'high', label: 'High' };
-  it('keeps the advertised default while narrowing to the selected model, without mutation', () => {
+  it('narrows to the selected model and drops the synthetic default, without mutation', () => {
     const model = { reasoning: [high] };
-    expect(modelReasoningOptions({ agent: { reasoningOptions: fallback }, model })).toEqual([fallback[0], high]);
+    expect(modelReasoningOptions({ agent: { reasoningOptions: fallback }, model })).toEqual([high]);
     expect(model.reasoning).toEqual([high]);
-    expect(fallback).toHaveLength(2);
+    expect(fallback).toHaveLength(3);
   });
-  it('deduplicates repeated ids and keeps the registry default label', () => {
+  it('deduplicates repeated ids, keeping the first label, and never offers a default entry', () => {
     expect(modelReasoningOptions({ agent: { reasoningOptions: fallback }, model: { reasoning: [
-      { id: 'default', label: 'Model default' }, high, high,
-    ] } })).toEqual([fallback[0], high]);
+      { id: 'default', label: 'Model default' }, high, { id: 'high', label: 'Second label' },
+    ] } })).toEqual([high]);
+  });
+  it('offers only low, medium, high and xhigh, in the given order', () => {
+    expect(modelReasoningOptions({ agent: {}, model: { reasoning: [
+      { id: 'max', label: 'Max' }, { id: 'xhigh', label: 'XHigh' }, { id: 'minimal', label: 'Minimal' }, { id: 'low', label: 'Low' },
+      { id: 'none', label: 'None' }, { id: 'medium', label: 'Medium' }, high, { id: 'ultra', label: 'Ultra' },
+    ] } }).map((level) => level.id)).toEqual(['xhigh', 'low', 'medium', 'high']);
   });
   it('does not invent a default when none is advertised', () => {
     expect(modelReasoningOptions({ agent: { reasoningOptions: [high] }, model: { reasoning: [high] } })).toEqual([high]);
     expect(modelReasoningOptions({ agent: {}, model: {} })).toEqual([]);
   });
   it('falls back for absent model levels, but honors an explicitly empty vocabulary', () => {
-    expect(modelReasoningOptions({ agent: { reasoningOptions: fallback }, model: {} })).toEqual(fallback);
-    expect(modelReasoningOptions({ agent: { reasoningOptions: fallback }, model: { reasoning: [] } })).toEqual([fallback[0]]);
+    expect(modelReasoningOptions({ agent: { reasoningOptions: fallback }, model: {} })).toEqual([fallback[1]]);
+    expect(modelReasoningOptions({ agent: { reasoningOptions: fallback }, model: { reasoning: [] } })).toEqual([]);
     expect(modelReasoningOptions({ agent: { reasoningOptions: [high] }, model: { reasoning: [] } })).toEqual([]);
-    expect(modelReasoningOptions({ agent: { reasoningOptions: fallback } })).toEqual(fallback);
+    expect(modelReasoningOptions({ agent: { reasoningOptions: fallback } })).toEqual([fallback[1]]);
   });
   it('never offers a second effort flag for suffix-based runtimes', () => {
     expect(modelReasoningOptions({ agent: { reasoningOptions: fallback, reasoningInModelId: { levels: [high] } }, model: { reasoning: [high] } })).toEqual([]);
   });
-  it('validates the same default and model-specific vocabulary the picker offers', () => {
+  it('validates the same model-specific vocabulary the picker offers, letting legacy values through', () => {
     const agent = { id: 'codex', available: true, authStatus: 'ok' as const, modelsSource: 'live' as const,
       reasoningOptions: fallback, models: [{ id: 'gpt-6-astra', label: 'Astra', reasoning: [high] }] };
-    for (const effort of ['default', 'high']) expect(validateRuntimeSelection({ agents: [agent], agentId: agent.id, modelId: 'gpt-6-astra', effort })).toBeNull();
-    expect(validateRuntimeSelection({ agents: [agent], agentId: agent.id, modelId: 'gpt-6-astra', effort: 'ultra' })).toContain('Unknown effort');
+    for (const effort of ['default', 'ultra', 'high']) expect(validateRuntimeSelection({ agents: [agent], agentId: agent.id, modelId: 'gpt-6-astra', effort })).toBeNull();
+    expect(validateRuntimeSelection({ agents: [agent], agentId: agent.id, modelId: 'gpt-6-astra', effort: 'low' })).toBe("Unknown effort 'low' for 'codex'. Available effort levels: high.");
+    expect(validateRuntimeSelection({ agents: [agent], agentId: agent.id, modelId: 'gpt-6-astra', effort: 'turbo' })).toContain('Unknown effort');
   });
 });

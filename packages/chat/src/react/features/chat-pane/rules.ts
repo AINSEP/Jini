@@ -1,5 +1,5 @@
 import { resolveChatPaneReadiness, type ReadinessAgent } from './readiness.js';
-import { concreteModelOptions, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
+import { concreteModelOptions, defaultReasoningFor, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
 import { configuredPickerModel, isConcretePickerModel } from './model-options.js';
 import type { ChatMessage } from '@jini-ai/chat';
 import { isTerminalRunStatus } from '../../../core/messages.js';
@@ -8,12 +8,6 @@ import { isAwaitingAnswer } from '../../../core/run-activity.js';
 import { redactUserText, type UserTextRedaction } from '../../../core/user-text-redaction.js';
 
 import type { ByokRuntimeSummary, ChatPaneAgent, ChatPaneAgentSelection, TypedAnswerNotice } from './types.js';
-
-function preferredOptionId(
-  options: readonly { id: string }[] | undefined,
-): string | undefined {
-  return options?.find((option) => option.id === 'default')?.id ?? options?.[0]?.id;
-}
 
 function validatedOptionId(
   options: readonly { id: string }[] | undefined,
@@ -57,7 +51,8 @@ export function defaultChatPaneSelection({ agent }: { agent: ChatPaneAgent }): C
   // Use that fallback for unresolved native defaults too: an off-list alias must not strand
   // a usable catalog. The picker still excludes aliases without concrete model evidence.
   const model = configuredPickerModel(agent) || concreteModelOptions(agent)[0]?.id;
-  const reasoning = preferredOptionId(modelReasoningOptions({ agent, model: concreteModelOptions(agent).find(option => option.id === model) }));
+  // The level the CLI runs at when no effort is named, so the picker shows what a run will get.
+  const reasoning = defaultReasoningFor({ agent, model: concreteModelOptions(agent).find(option => option.id === model) });
   return selectionOf({ agentId: agent.id, model, reasoning });
 }
 
@@ -71,8 +66,10 @@ export function resolveChatPaneSelection({ agents, requested }: { agents: readon
   const defaults = defaultChatPaneSelection({ agent: agent });
   if (agent !== requestedAgent) return defaults;
   const model = resolveRequestedModel({ agent, requested: requested.model, fallback: defaults.model });
-  const efforts = modelReasoningOptions({ agent, model: concreteModelOptions(agent).find(option => option.id === model) });
-  const reasoning = validatedOptionId(efforts, requested.reasoning, preferredOptionId(efforts));
+  const selectedModel = concreteModelOptions(agent).find(option => option.id === model);
+  const efforts = modelReasoningOptions({ agent, model: selectedModel });
+  // A saved legacy value ('default', 'max') or one the model does not offer maps to its default level.
+  const reasoning = validatedOptionId(efforts, requested.reasoning, defaultReasoningFor({ agent, model: selectedModel }));
   return selectionOf({ agentId: agent.id, model, reasoning });
 }
 

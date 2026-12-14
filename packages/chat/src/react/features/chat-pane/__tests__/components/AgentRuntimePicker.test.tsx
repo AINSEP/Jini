@@ -847,7 +847,7 @@ describe('AgentRuntimePicker model names before the live list', () => {
 });
 
 
-it('offers the selected model effort levels with the advertised Default and normalizes model changes', async () => {
+it('offers only the selected model effort levels, never the advertised Default, and normalizes model changes', async () => {
   const onChange = vi.fn();
   const agent: ChatPaneAgent = { id: 'codex', name: 'Codex', available: true,
     reasoningOptions: [{ id: 'default', label: 'Default' }, { id: 'low', label: 'Low' }, { id: 'high', label: 'High' }],
@@ -856,16 +856,34 @@ it('offers the selected model effort levels with the advertised Default and norm
   };
   const { rerender } = render(<AgentRuntimePicker agents={[agent]} value={{ agentId: 'codex', model: 'gpt-a', reasoning: 'high' }} onChange={onChange} />);
   await userEvent.click(screen.getByRole('button', { name: /^Reasoning:/ }));
-  expect(screen.getByRole('menuitemradio', { name: 'Default' })).toBeInTheDocument();
-  expect(screen.getByRole('menuitemradio', { name: 'High' })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitemradio', { name: 'Default' })).not.toBeInTheDocument();
+  expect(screen.getByRole('menuitemradio', { name: 'High', checked: true })).toBeInTheDocument();
   expect(screen.queryByRole('menuitemradio', { name: 'Low' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Default' }));
-  expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-a', reasoning: 'default' });
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'High' }));
+  expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-a', reasoning: 'high' });
   await userEvent.click(screen.getByRole('button', { name: /^Model:/ }));
   await userEvent.click(screen.getByRole('menuitemradio', { name: 'Model B' }));
-  expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-b', reasoning: 'default' });
+  expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-b', reasoning: 'low' });
   rerender(<AgentRuntimePicker agents={[{ ...agent, reasoningInModelId: { levels: [{ id: 'high', label: 'High' }] } }]} value={{ agentId: 'codex', model: 'gpt-a' }} onChange={onChange} />);
   expect(screen.queryByRole('button', { name: /^Reasoning:/ })).not.toBeInTheDocument();
+});
+
+// A saved "Default" or "Max" from before those options left the picker, or no saved value at all,
+// shows the level the CLI runs at with no flag, checked in the menu.
+it.each(['default', 'max', undefined])('preselects the model default level for the saved effort %j', async reasoning => {
+  const levels = [{ id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }, { id: 'xhigh', label: 'XHigh' }];
+  const agent: ChatPaneAgent = { id: 'codex', name: 'Codex', available: true, defaultReasoning: 'medium',
+    reasoningOptions: [{ id: 'default', label: 'Default' }, ...levels, { id: 'max', label: 'Max' }],
+    models: [{ id: 'gpt-a', label: 'Model A' }, { id: 'gpt-b', label: 'Model B', defaultReasoning: 'xhigh' }] };
+  const value = { agentId: 'codex', model: 'gpt-a', ...(reasoning === undefined ? {} : { reasoning }) };
+  const { rerender } = render(<AgentRuntimePicker agents={[agent]} value={value} onChange={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Reasoning: Medium' }));
+  const menu = within(screen.getByRole('menu', { name: 'Reasoning' }));
+  expect(menu.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Low', 'Medium', 'High', 'XHigh']);
+  expect(menu.getByRole('menuitemradio', { name: 'Medium', checked: true })).toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+  rerender(<AgentRuntimePicker agents={[agent]} value={{ ...value, model: 'gpt-b' }} onChange={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Reasoning: XHigh' })).toBeInTheDocument();
 });
 
 describe('BYOK reasoning', () => {

@@ -2,6 +2,9 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import type { RuntimeModelOption, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { PICKER_REASONING_LEVEL_IDS, PICKER_REASONING_OPTIONS } from '../../core/model-discovery-shared.js';
+
+const GROK_DEFAULT_EFFORT = 'high';
 
 /** Agent id, binary name and the routing-mode default model id. */
 const GROK_BUILD_ID = 'grok-build';
@@ -82,18 +85,21 @@ export const grokBuildAgentDef = {
     if (options.model && options.model !== DEFAULT_MODEL_OPTION.id) {
       args.push('--model', options.model);
     }
-    if (options.reasoning && grokModelSupportsReasoningEffort(options.model)) {
-      args.push('--effort', options.reasoning);
+    // Only reasoning models take an effort. No level, or a legacy one such as `max`, names
+    // `defaultReasoning`, so the run gets the level the picker showed.
+    if (grokModelSupportsReasoningEffort(options.model)) {
+      const effort = options.reasoning && PICKER_REASONING_LEVEL_IDS.includes(options.reasoning)
+        ? options.reasoning
+        : GROK_DEFAULT_EFFORT;
+      args.push('--effort', effort);
     }
     return args;
   },
-  reasoningOptions: [
-    { id: 'low', label: 'low' },
-    { id: 'medium', label: 'medium' },
-    { id: 'high', label: 'high' },
-    { id: 'xhigh', label: 'xhigh' },
-    { id: 'max', label: 'max' },
-  ],
+  // Low through xhigh only (owner rule 2026-12-14); `max` is no longer offered.
+  reasoningOptions: [...PICKER_REASONING_OPTIONS],
+  // xAI's API docs give `reasoning_effort` a default of "high" for current reasoning models.
+  // UNVERIFIED against the grok CLI itself, which is not installed here.
+  defaultReasoning: GROK_DEFAULT_EFFORT,
   promptViaFile: true,
   promptViaStdin: false,
   streamFormat: 'plain',

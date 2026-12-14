@@ -2,6 +2,7 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 /** CODEX_SANDBOX_MODE remains an adapter-scoped operator override; plugin policy is supplied
  * explicitly by the host, whose native composition resolves CODEX_DISABLE_PLUGINS. */
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { PICKER_REASONING_LEVEL_IDS, pickerReasoningLevels } from '../../core/model-discovery-shared.js';
 import type { RuntimeModelOption, RuntimeReasoningOption, RuntimeAgentDef, RuntimeBuildOptions, RuntimeContext, NativeCapabilities } from '@jini-ai/core/contracts/agents';
 import type { CodexDefOptions } from './options.js';
 
@@ -29,7 +30,16 @@ type CodexCatalogEntry = {
   name?: unknown;
   visibility?: unknown;
   supported_reasoning_levels?: unknown;
+  default_reasoning_level?: unknown;
 };
+
+/**
+ * The level Codex runs at with no `model_reasoning_effort` override and no per-model catalog
+ * default. `codex debug models` (0.177.3, 2026-12-14) reports `default_reasoning_level: "medium"`
+ * for the current models (gpt-6.3-astra, gpt-6-astra, gpt-6-sol, ...); older ones report `low`,
+ * which rides on each catalog row's `defaultReasoning` instead.
+ */
+const CODEX_DEFAULT_EFFORT = 'medium';
 
 /**
  * Display labels for the effort levels, keyed by the catalog's own `effort` token.
@@ -116,7 +126,13 @@ function codexCatalogRow(raw: unknown, takenIds: ReadonlySet<string>): RuntimeMo
   const id = codexEntryId(entry);
   if (!id || takenIds.has(id)) return null;
   const reasoning = parseCodexEntryReasoning(entry.supported_reasoning_levels);
-  return { id, label: codexEntryLabel(entry, id), ...(reasoning ? { reasoning } : {}) };
+  const defaultReasoning = codexEffortToken(entry.default_reasoning_level);
+  return {
+    id,
+    label: codexEntryLabel(entry, id),
+    ...(reasoning ? { reasoning } : {}),
+    ...(defaultReasoning ? { defaultReasoning } : {}),
+  };
 }
 
 /**
@@ -146,18 +162,18 @@ export function parseCodexDebugModels({ stdout }: { stdout: string }): RuntimeMo
 
 /**
  * Collapses the per-model effort levels on a fetched model list into the single agent-level list a
- * picker renders, in first-seen catalog order, behind the `default` sentinel.
+ * picker renders, in first-seen catalog order, keeping only the picker levels (low through xhigh,
+ * see `PICKER_REASONING_LEVEL_IDS`). There is no `default` entry: a run always names its level.
  *
  * A UNION rather than an intersection: the alternative would offer only the levels EVERY model
- * supports, which on the live 0.153.4 catalog is `low..xhigh` — precisely the truncated list this
- * exists to replace, since `gpt-5.5` would veto `max`/`ultra` for `gpt-6-astra`. Over-offering is
+ * supports, so one model missing a level would hide it for every other model. Over-offering is
  * the same failure mode the previous hardcoded list already had (it listed `none`/`minimal`, which
  * no catalog model supports), so this is strictly better; narrowing the offer per SELECTED model is
  * a picker-side concern, and the data for it rides along on each row's `reasoning` field.
  *
  * @param models - A fetched model list; rows without `reasoning` contribute nothing.
- * @returns The union, or `null` when no row carried levels — the caller's signal to keep its own
- * static list rather than replace it with an empty one.
+ * @returns The union, or `null` when no row carried a picker level — the caller's signal to keep
+ * its own static list rather than replace it with an empty one.
  * @complexity O(n·m) over n models and their m levels.
  */
 export function unionModelReasoningOptions({ models }: { models: readonly RuntimeModelOption[] }
@@ -165,13 +181,13 @@ export function unionModelReasoningOptions({ models }: { models: readonly Runtim
   const seen = new Set<string>();
   const out: RuntimeReasoningOption[] = [];
   for (const model of models) {
-    for (const level of model.reasoning ?? []) {
+    for (const level of pickerReasoningLevels({ levels: model.reasoning ?? [] })) {
       if (seen.has(level.id)) continue;
       seen.add(level.id);
       out.push(level);
     }
   }
-  return out.length > 0 ? [{ id: 'default', label: 'Default' }, ...out] : null;
+  return out.length > 0 ? out : null;
 }
 
 export function codexNeedsDangerFullAccessSandbox({  }: {  }, { platform = process.platform, env = process.env }: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv } = {}
@@ -331,14 +347,17 @@ function codexCreateOnlyArgs({ extraAllowedDirs, runtimeContext }: { extraAllowe
 
 function codexModelArgs(options: RuntimeBuildOptions): string[] {
   const args = options.model && options.model !== 'default' ? ['--model', options.model] : [];
-  if (options.reasoning && options.reasoning !== 'default') {
-    // The shared selection validator checks advertised effort before launch. Keep the explicit
-    // choice exact here; model-name heuristics must never substitute another effort.
-    const effort = options.reasoning;
-    // Codex accepts `-c key=value` config overrides; reasoning effort
-    // is exposed as `model_reasoning_effort`.
-    args.push('-c', `model_reasoning_effort="${effort}"`);
-  }
+  // The shared selection validator checks advertised effort before launch. Keep the explicit
+  // choice exact here; model-name heuristics must never substitute another effort. The validator
+  // also maps a legacy pick to the model's catalog default. A launch with no level (or a legacy one that skipped
+  // resolution) still names the CLI's own default, so the user's config.toml cannot silently
+  // change what the picker showed.
+  const effort = options.reasoning && PICKER_REASONING_LEVEL_IDS.includes(options.reasoning)
+    ? options.reasoning
+    : CODEX_DEFAULT_EFFORT;
+  // Codex accepts `-c key=value` config overrides; reasoning effort
+  // is exposed as `model_reasoning_effort`.
+  args.push('-c', `model_reasoning_effort="${effort}"`);
   return args;
 }
 
@@ -446,15 +465,15 @@ export const codexAgentDef = {
     // Rechecked with the Cloud guard on 2026-12-06, which reported GPT-6.2 Astra.
     fallbackModelsAssertedAt: '2026-12-06',
     // The OLD-CLI path only. A Codex build new enough to answer `debug models` gets its effort list
-    // derived from that catalog instead (see `deriveReasoningOptions` below), which is what makes
+    // derived from that catalog instead (see `deriveReasoningOptions` below), which is what made
     // `max` and `ultra` reachable. This list is deliberately NOT widened to match: it is what a build
     // too old to have a catalog gets, and `none`/`minimal` — which no model in the current catalog
-    // supports — are exactly the levels such a build did accept. Launch validation uses the
-    // selected model's advertised levels; argv never silently substitutes another effort.
-    reasoningOptions: [
-      { id: 'default', label: 'Default' },
-      ...['none', 'minimal', 'low', 'medium', 'high', 'xhigh'].map(id => ({ id, label: codexEffortLabel(id) })),
-    ],
+    // supports — are exactly the levels such a build did accept. Both lists now offer only low
+    // through xhigh (owner rule 2026-12-14), so none of those four is offered. Launch validation
+    // uses the selected model's advertised levels; argv never silently substitutes another effort.
+    reasoningOptions: PICKER_REASONING_LEVEL_IDS.map(id => ({ id, label: codexEffortLabel(id) })),
+    // Preselected by pickers when the selected model's catalog row names no default of its own.
+    defaultReasoning: CODEX_DEFAULT_EFFORT,
     // Replaces the list above whenever the live catalog actually reported per-model levels. See
     // `RuntimeAgentDef.deriveReasoningOptions` for the contract and `unionModelReasoningOptions` for
     // why a union and not an intersection.

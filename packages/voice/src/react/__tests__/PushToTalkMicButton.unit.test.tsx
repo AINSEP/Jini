@@ -2,6 +2,8 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { PushToTalkMicButton } from "../PushToTalkMicButton.js";
 import { fakeCapture, fakeSource, transcript } from "./fixtures.js";
@@ -67,6 +69,24 @@ describe("PushToTalkMicButton", () => {
     const button = await screen.findByRole("button", { name: "Hold to talk" });
     expect(button).toHaveAttribute("aria-pressed", "false");
     expect(button.className).not.toContain("jini-push-to-talk--recording");
+  });
+
+  // Owner report, 2026-12-14: the mic drew 2.6px above the "+" and folder icons beside it. The
+  // inline svg sat on the text baseline of its span's line box. jsdom has no layout, so this pins
+  // the declarations that take the glyph out of inline flow; the measured offset is 0 in Chromium.
+  it("centres the mic glyph in its button by keeping the icon out of the text baseline", async () => {
+    const css = readFileSync(fileURLToPath(import.meta.url).replace(/__tests__\/[^/]+$/, "push-to-talk-mic-button.css"), "utf8");
+    render(<><style>{css}</style><PushToTalkMicButton onTranscript={vi.fn()} source={fakeSource()} /></>);
+    const button = await screen.findByRole("button", { name: "Hold to talk" });
+    const icon = button.querySelector(".jini-push-to-talk__icon")!;
+    const glyph = icon.querySelector("svg")!;
+
+    expect(getComputedStyle(button).alignItems).toBe("center");
+    expect(getComputedStyle(icon).display).toBe("flex");
+    expect(getComputedStyle(icon).lineHeight).toBe("0");
+    expect(getComputedStyle(glyph).display).toBe("block");
+    expect(glyph).toHaveAttribute("width", "16");
+    expect(glyph).toHaveAttribute("height", "16");
   });
 
   it("shows the unmistakable recording state after pointerdown, and clears it after pointerup with the transcript delivered", async () => {

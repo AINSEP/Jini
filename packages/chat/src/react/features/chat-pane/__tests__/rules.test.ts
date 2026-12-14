@@ -79,11 +79,13 @@ describe('chat-pane selection rules', () => {
     })).toBeNull();
   });
 
+  // The codex fixture is a legacy inventory that still advertises a "Default" effort: that entry
+  // is no longer offered, so with no declared default the first real level is preselected.
   it('ignores synthetic defaults and chooses a concrete entry for legacy inventories', () => {
     expect(defaultChatPaneSelection({ agent: agents[0]! })).toEqual({
       agentId: 'codex',
       model: 'gpt-5.6-terra',
-      reasoning: 'default',
+      reasoning: 'high',
     });
     expect(defaultChatPaneSelection({ agent: agents[1]! })).toEqual({
       agentId: 'claude',
@@ -103,12 +105,12 @@ describe('chat-pane selection rules', () => {
     expect(resolveChatPaneSelection({ agents: agents, requested: { agentId: '' } })).toEqual({
       agentId: 'codex',
       model: 'gpt-5.6-terra',
-      reasoning: 'default',
+      reasoning: 'high',
     });
     expect(resolveChatPaneSelection({ agents: agents, requested: { agentId: 'missing' } })).toEqual({
       agentId: 'codex',
       model: 'gpt-5.6-terra',
-      reasoning: 'default',
+      reasoning: 'high',
     });
     expect(resolveChatPaneSelection({ agents: [], requested: { agentId: 'codex' } })).toEqual({ agentId: '' });
   });
@@ -133,7 +135,7 @@ describe('chat-pane selection rules', () => {
     } })).toEqual({
       agentId: 'codex',
       model: 'gpt-5.6-terra',
-      reasoning: 'default',
+      reasoning: 'high',
     });
     expect(resolveChatPaneSelection({ agents: [
       {
@@ -572,11 +574,20 @@ describe('model-specific reasoning selection', () => {
       { id: 'gpt-empty', label: 'Empty', reasoning: [] }],
     reasoningOptions: [{ id: 'default', label: 'Default' }, low, high],
   };
-  it('preserves Default and model-supported choices but drops unsupported explicit effort', () => {
+  it('maps a saved Default to a real level, keeps model-supported choices and drops unsupported explicit effort', () => {
     for (const reasoning of ['default', 'high']) {
-      expect(resolveChatPaneSelection({ agents: [agent], requested: { agentId: agent.id, model: 'gpt-a', reasoning } })).toEqual({ agentId: agent.id, model: 'gpt-a', reasoning });
+      expect(resolveChatPaneSelection({ agents: [agent], requested: { agentId: agent.id, model: 'gpt-a', reasoning } })).toEqual({ agentId: agent.id, model: 'gpt-a', reasoning: 'high' });
     }
-    expect(resolveChatPaneSelection({ agents: [agent], requested: { agentId: agent.id, model: 'gpt-b', reasoning: 'high' } })).toEqual({ agentId: agent.id, model: 'gpt-b', reasoning: 'default' });
+    expect(resolveChatPaneSelection({ agents: [agent], requested: { agentId: agent.id, model: 'gpt-b', reasoning: 'high' } })).toEqual({ agentId: agent.id, model: 'gpt-b', reasoning: 'low' });
+  });
+  it.each(['default', 'max', 'ultra', 'turbo', '', undefined])('preselects the declared default level for the saved effort %j', reasoning => {
+    const declared: ChatPaneAgent = { id: 'codex', name: 'Codex', defaultReasoning: 'medium',
+      models: [{ id: 'gpt-a', label: 'A' }, { id: 'gpt-b', label: 'B', defaultReasoning: 'xhigh' }],
+      reasoningOptions: [{ id: 'default', label: 'Default' }, low, { id: 'medium', label: 'Medium' }, high, { id: 'xhigh', label: 'XHigh' }, { id: 'max', label: 'Max' }] };
+    const requested = { agentId: declared.id, ...(reasoning === undefined ? {} : { reasoning }) };
+    expect(resolveChatPaneSelection({ agents: [declared], requested: { ...requested, model: 'gpt-a' } })).toEqual({ agentId: declared.id, model: 'gpt-a', reasoning: 'medium' });
+    expect(resolveChatPaneSelection({ agents: [declared], requested: { ...requested, model: 'gpt-b' } })).toEqual({ agentId: declared.id, model: 'gpt-b', reasoning: 'xhigh' });
+    expect(defaultChatPaneSelection({ agent: declared })).toEqual({ agentId: declared.id, model: 'gpt-a', reasoning: 'medium' });
   });
   it('chooses a model-supported fallback when no Default is advertised', () => {
     const noDefault = { ...agent, reasoningOptions: [high, low] };

@@ -26,6 +26,8 @@ export interface AssistantAgentModelDto {
   label: string;
   /** Absent means "this runtime does not report per-model levels", never "this model supports none". */
   reasoning?: AssistantIdLabelDto[];
+  /** The level this model runs at when no effort is named; pickers preselect it. */
+  defaultReasoning?: string;
 }
 
 /** One detected code-agent CLI as the execution tab's agent picker reads it. */
@@ -38,6 +40,8 @@ export interface AssistantExecutionTabAgentDto {
   models?: AssistantAgentModelDto[];
   modelsSource?: 'live' | 'fallback';
   reasoningOptions?: AssistantIdLabelDto[];
+  /** The level a run gets when no effort is named and the model names none; pickers preselect it. */
+  defaultReasoning?: string;
   reasoningInModelId?: { levels: AssistantIdLabelDto[] };
   authStatus?: 'ok' | 'missing' | 'unknown';
   authMessage?: string;

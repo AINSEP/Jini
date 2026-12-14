@@ -54,7 +54,7 @@ export function executionActorId(
  * The fields of a detected code-agent CLI these routes read — a structural subset of the agent
  * runtime's `DetectedAgent`, so this package needs no dependency on the runtime itself.
  */
-export type ExecutionDetectedAgent = Pick<RuntimeAgentDef, "id" | "name" | "reasoningOptions" | "reasoningInModelId"> & {
+export type ExecutionDetectedAgent = Pick<RuntimeAgentDef, "id" | "name" | "reasoningOptions" | "defaultReasoning" | "reasoningInModelId"> & {
   available: boolean;
   version?: string | null;
   path?: string;

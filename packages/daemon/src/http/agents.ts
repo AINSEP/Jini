@@ -30,6 +30,8 @@ export interface AgentModelSummary {
   readonly resolvedId?: string;
   /** Per-model vocabulary, including an explicitly empty list. */
   readonly reasoning?: readonly AgentModelSummary[];
+  /** The level this model runs at when no effort is named; pickers preselect it. */
+  readonly defaultReasoning?: string;
 }
 
 /**
@@ -45,6 +47,8 @@ export interface AgentSummary {
   readonly authStatus?: 'ok' | 'missing' | 'unknown';
   readonly models?: readonly AgentModelSummary[];
   readonly reasoningOptions?: readonly AgentModelSummary[];
+  /** The level a run gets when no effort is named and the model names none; pickers preselect it. */
+  readonly defaultReasoning?: string;
   readonly reasoningInModelId?: { readonly levels: readonly AgentModelSummary[] };
   readonly modelsSource?: 'live' | 'fallback';
   readonly modelCatalog?: ModelCatalogSnapshot;

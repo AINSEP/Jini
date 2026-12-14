@@ -114,8 +114,8 @@ describe('claudeAgentDef.buildArgs', () => {
   // not merely be stored: `claude --effort <level>` is the flag, and it is
   // probe-gated on `capabilityFlags['--effort']` because an older build
   // rejects an unknown option with exit 1 rather than degrading.
-  it('adds --effort <level> for every level the CLI accepts, once the probe recorded the capability', () => {
-    for (const level of ['low', 'medium', 'high', 'xhigh', 'max']) {
+  it('adds --effort <level> for every picker level, once the probe recorded the capability', () => {
+    for (const level of ['low', 'medium', 'high', 'xhigh']) {
       agentCapabilities.set('claude', { effort: true });
       const args = claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: level } });
       expect(args).toContain('--effort');
@@ -131,10 +131,27 @@ describe('claudeAgentDef.buildArgs', () => {
   // 'ultra' is codex's vocabulary, not Claude Code's — the CLI answers an
   // unrecognized level with a stderr warning and then runs at its default, so
   // forwarding one would look like the setting applied while doing nothing.
-  it('drops a level from another runtime\'s vocabulary rather than forwarding it', () => {
+  // A legacy 'default' or 'max' pick, or none at all, names the level the run
+  // got when the flag used to be omitted: the selected model's own default.
+  it.each([
+    { reasoning: 'ultra', model: undefined, expected: 'medium' },
+    { reasoning: 'default', model: 'default', expected: 'medium' },
+    { reasoning: 'max', model: 'claude-opus-4-7', expected: 'xhigh' },
+    { reasoning: undefined, model: 'claude-sonnet-4-6', expected: 'high' },
+    { reasoning: '', model: 'claude-fable-5-2', expected: 'medium' },
+    { reasoning: 'max', model: 'sonnet', expected: 'medium' },
+  ])('maps reasoning $reasoning on model $model to the model default --effort $expected', ({ reasoning, model, expected }) => {
     agentCapabilities.set('claude', { effort: true });
-    expect(claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: 'ultra' } })).not.toContain('--effort');
-    expect(claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: 'default' } })).not.toContain('--effort');
+    const options = { ...(reasoning === undefined ? {} : { reasoning }), ...(model === undefined ? {} : { model }) };
+    const args = claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options });
+    expect(args.filter((arg) => arg === '--effort')).toHaveLength(1);
+    expect(args[args.indexOf('--effort') + 1]).toBe(expected);
+  });
+
+  it('declares the four picker levels and medium as the agent-wide default', () => {
+    expect(claudeAgentDef.reasoningOptions?.map((r) => r.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(claudeAgentDef.reasoningOptions?.map((r) => r.label)).toEqual(['Low', 'Medium', 'High', 'XHigh']);
+    expect(claudeAgentDef.defaultReasoning).toBe('medium');
   });
 
   it('omits --model when falsy', () => {

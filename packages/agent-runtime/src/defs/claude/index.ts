@@ -4,6 +4,9 @@ import { loadClaudeCodeModels } from '../../claude-code-models.js';
 import { resolveNativeCapabilityDenies, resolveNativeToolDenies } from '../../native-tool-policy.js';
 import { claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
+// Reasoning's synthetic Default keeps its own label, separate from the model default: that was
+// the old picker. The picker levels and per-model defaults now live in effort.ts, with no Default.
+import { CLAUDE_DEFAULT_EFFORT, CLAUDE_REASONING_OPTIONS, claudeDefaultEffort } from './effort.js';
 /**
  * Claude Code has no dedicated image-attachment flag. imageDelivery: 'prompt-path' makes the
  * executor append local image paths to the prompt and add their directories to extraAllowedDirs;
@@ -19,25 +22,16 @@ import type {
   RuntimeBuildOptions,
   RuntimeCapabilityMap,
   RuntimeContext,
+  RuntimeModelOption,
 } from '@jini-ai/core/contracts/agents';
 
 /**
- * The levels `claude --effort` accepts, as the CLI itself reports them when
- * given an unknown one. Anything outside this set is dropped rather than
- * forwarded: the CLI answers an unrecognized level with a stderr warning and
- * then runs at its default, so passing one through would look like the setting
- * applied while silently doing nothing.
+ * The levels `buildArgs` forwards to `claude --effort`, as the CLI itself reports them when given an
+ * unknown one. Anything outside this set is replaced by the model's default level rather than
+ * forwarded: the CLI answers an unrecognized level with a stderr warning and then runs at its
+ * default, so passing one through would look like the setting applied while silently doing nothing.
  */
-// Reasoning's synthetic Default keeps its own label, separate from the model default.
-const CLAUDE_REASONING_OPTIONS = [
-  { id: 'default', label: 'Default' },
-  { id: 'low', label: 'Low' },
-  { id: 'medium', label: 'Medium' },
-  { id: 'high', label: 'High' },
-  { id: 'xhigh', label: 'XHigh' },
-  { id: 'max', label: 'Max' },
-];
-const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIONS.filter(option => option.id !== 'default').map(option => option.id));
+const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIONS.map(option => option.id));
 
 /**
  * The list a picker renders when nothing live is available — no `~/.config/mms/model-routes.json`,
@@ -65,7 +59,7 @@ const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIO
  * **This list WILL go stale, and that is now a detectable event rather than a silent one** — see
  * `fallbackModelsAssertedAt` on the def below and `scripts/check-model-fallback-freshness.ts`.
  */
-const CLAUDE_FALLBACK_MODELS = [
+const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [
   DEFAULT_MODEL_OPTION,
   { id: 'fable', label: 'Fable (alias)' },
   { id: 'sonnet', label: 'Sonnet (alias)' },
@@ -88,14 +82,23 @@ const CLAUDE_FALLBACK_MODELS = [
   { id: 'claude-sonnet-4-6', label: 'claude-sonnet-4-6' },
   { id: 'claude-opus-4-5', label: 'claude-opus-4-5' },
   { id: 'claude-sonnet-4-5', label: 'claude-sonnet-4-5' },
-];
+].map(row => {
+  // Each row carries the level Claude Code runs it at with no `--effort`, for the picker to preselect.
+  const level = claudeDefaultEffort({ modelId: row.id });
+  return level ? { ...row, defaultReasoning: level } : row;
+});
 
 // `--effort` is newer than `--model`, so it gets the same probe gate as
 // `--include-partial-messages`: an older build rejects an unknown option
 // with exit 1, which kills the chat rather than degrading it.
+// A launch with no level, or with a legacy one ('default', 'max'), still names the level it gets:
+// the model's own default, so the run behaves as it did when the flag was omitted.
 function claudeEffortArgs({ options, caps }: { options: RuntimeBuildOptions; caps: RuntimeCapabilityMap }): string[] {
+  if (!caps.effort) return [];
   const reasoning = options.reasoning;
-  return caps.effort && typeof reasoning === 'string' && CLAUDE_EFFORT_LEVELS.has(reasoning) ? ['--effort', reasoning] : [];
+  if (typeof reasoning === 'string' && CLAUDE_EFFORT_LEVELS.has(reasoning)) return ['--effort', reasoning];
+  const model = options.model && options.model !== DEFAULT_MODEL_OPTION.id ? options.model : '';
+  return ['--effort', claudeDefaultEffort({ modelId: model }) ?? CLAUDE_DEFAULT_EFFORT];
 }
 
 // Finding 2 (SEC-assistant-env-isolation-2026-09-07): `RuntimeBuildOptions.disallowedTools`/
@@ -246,12 +249,15 @@ export const claudeAgentDef = {
       if (!fromCli) return fromApi;
       return fromApi ? mergeLiveModels({ fallback: fromCli, live: fromApi }) : fromCli;
     },
-    // `claude --effort <level>`. The set differs from codex's on both ends — it
-    // has `max` and has no `none`/`minimal` — so it is spelled out rather than
-    // shared, and `CLAUDE_EFFORT_LEVELS` above is what `buildArgs` validates
+    // `claude --effort <level>`. The CLI's set differs from codex's on both ends — it
+    // has `max` and has no `none`/`minimal` — so it was spelled out rather than
+    // shared; the picker now offers the shared low-through-xhigh levels (see effort.ts),
+    // and `CLAUDE_EFFORT_LEVELS` above is what `buildArgs` validates
     // against: a level carried over from another runtime's picker must not reach
     // the CLI, which would warn on stderr and silently fall back to the default.
     reasoningOptions: CLAUDE_REASONING_OPTIONS,
+    // Preselected by pickers; see `CLAUDE_DEFAULT_EFFORT` for the evidence.
+    defaultReasoning: CLAUDE_DEFAULT_EFFORT,
     // Prompt delivered via stdin to avoid both Linux `spawn E2BIG`
     // (MAX_ARG_STRLEN caps a single argv entry at ~128 KB) and Windows
     // `spawn ENAMETOOLONG` (CreateProcess caps the full command line at

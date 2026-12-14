@@ -35,6 +35,8 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
     const work = () => trace ? models.resolveForLaunch(required, { startupTrace: trace }) : models.resolveForLaunch(required);
     const selection = await timeStartupWork({ name: 'model.discovery', trace, work });
     input.model = selection.model;
+    // The resolved level replaces an empty or legacy effort, so buildArgs always names a real level.
+    if (selection.effort !== undefined) input.reasoning = selection.effort;
     return selection.catalog;
   } catch (error) {
     // Only the shared validator's deliberately public refusal may supply a detail.
