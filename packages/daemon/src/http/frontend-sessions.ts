@@ -1,3 +1,4 @@
+import { startOperation, endOnce } from '@jini-ai/core/errors/reporter';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module frontend-sessions
@@ -33,7 +34,7 @@ import { randomUUID } from 'node:crypto';
 import type { ToolApprovalDecision } from '@jini-ai/core';
 import type { FrontendSessionHandle, FrontendSessionRegistry, FrontendSessionOwner } from '../frontend-session-registry.js';
 import { FrontendSessionCapacityError } from '../frontend-session-registry.js';
-import { defineJsonRoute, jsonResponse, createSseStream, sameOriginRefusal, validationError, err, ok, type Result, type RouteInputContext, type ServerMiddleware, type SseEvent } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, defineJsonRoute, jsonResponse, createSseStream, sameOriginRefusal, validationError, err, ok, type Result, type RouteInputContext, type ServerMiddleware, type SseEvent } from '@jini-ai/core/contracts/server';
 import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -402,13 +403,32 @@ function frontendStreamRoute({ deps, host, prefix }: { readonly deps: FrontendSe
   });
 }
 
+/** Request-scoped facts the response gates and hooks leave for the settlement continuation. */
+const FRONTEND_RESPONSE_OWNER = 'jini.frontendSession.owner';
+const FRONTEND_RESPONSE_CAPTURE = 'jini.frontendSession.response';
+
+/**
+ * The responses gate's own proof for one request: the trusted owner identity fields, snapshotted as
+ * primitives so a later change to the host's object cannot widen it, and the exact bind token read once.
+ */
+interface CheckedFrontendBinding {
+  readonly workspaceId: string;
+  readonly principalId: string;
+  readonly tabId: string;
+  readonly bindToken: string;
+}
+
 /** The gate in front of the responses route when the host authenticates owners: the owner must hold the session and its bind token. */
 function sessionOwnerGate({ deps, host, resolveOwner }: { readonly deps: FrontendSessionsHttpDeps; readonly host: DaemonRouteHost; readonly resolveOwner: NonNullable<FrontendSessionsHttpDeps['resolveOwner']> }): ServerMiddleware {
   return async ({ request, params, locals, next }) => {
     try {
       const owner = await resolveOwner({ request, locals });
-      const bindToken = request.headers.get('x-frontend-bind-token') ?? '';
-      if (!owner || !deps.registry.ownsSession({ sessionId: String(params['sessionId']), owner, bindToken })) return plainStatus({ status: 403, text: 'Forbidden' });
+      const checked: CheckedFrontendBinding | undefined = owner
+        ? { workspaceId: owner.workspaceId, principalId: owner.principalId, tabId: owner.tabId, bindToken: request.headers.get('x-frontend-bind-token') ?? '' }
+        : undefined;
+      if (!checked || !deps.registry.ownsSession({ sessionId: String(params['sessionId']), owner: checked, bindToken: checked.bindToken })) return plainStatus({ status: 403, text: 'Forbidden' });
+      // The settlement continuation rechecks exactly this snapshot; it never asks the host again.
+      locals[FRONTEND_RESPONSE_OWNER] = checked;
     } catch (error) {
       // Same 403 bytes as a refused owner; the error itself goes to the host's sink instead of being swallowed.
       host.reportInternalError({ report: { source: 'frontend-session-owner', error }, logSource: 'frontend-sessions:owner', message: 'Forbidden' });
@@ -418,11 +438,105 @@ function sessionOwnerGate({ deps, host, resolveOwner }: { readonly deps: Fronten
   };
 }
 
-/** `POST <prefix>/:sessionId/responses`, behind the owner gate when the host has an owner hook, else behind the same-origin check. */
+/** The outer origin gate for the responses route when the host has no owner hook; a refusal never reaches the body or the registry. */
+function sameOriginGate({ host }: { readonly host: DaemonRouteHost }): ServerMiddleware {
+  return async ({ request, next }) => sameOriginRefusal({ request, origin: host.context }) ?? next();
+}
+
+const MISMATCH = 'FRONTEND_INVOCATION_MISMATCH: the response invocationId does not match the request header.';
+
+/** What the authenticate hook leaves behind: the bounded invocation an answer may settle, and the parser's diagnosis when it refused the body. */
+interface FrontendResponseCapture {
+  readonly invocationId?: string;
+  readonly conflict: boolean;
+  readonly refusal?: string;
+}
+
+/** The bounded invocation id carried by the existing header, when there is one. */
+function headerInvocationId(request: Request): string | undefined {
+  const header = request.headers.get('x-frontend-invocation-id') ?? undefined;
+  return boundedId(header) ? header : undefined;
+}
+
+/**
+ * Captures, from the body the route has already parsed, the one invocation a validation refusal may
+ * fail. The header and the body naming different invocations is a conflict: the answer is refused,
+ * and only the header's invocation (the one the caller cross-checked) may be failed. Never re-reads
+ * the request.
+ */
+function captureResponseAnswer({ request, raw }: { readonly request: Request; readonly raw: RouteInputContext }): FrontendResponseCapture {
+  const header = request.headers.get('x-frontend-invocation-id');
+  const bodyRecord = { value: raw.body };
+  const bodyId = isNonArrayRecord(bodyRecord) ? bodyRecord.value['invocationId'] : undefined;
+  if (header && boundedId(bodyId) && bodyId !== header) {
+    return { conflict: true, ...(boundedId(header) ? { invocationId: header } : {}) };
+  }
+  const named = header ?? bodyId;
+  const invocationId = boundedId(named) ? named : undefined;
+  const parsed = parseFrontendSessionResponse(raw);
+  return { conflict: false, ...(invocationId ? { invocationId } : {}), ...(parsed.ok ? {} : { refusal: `${parsed.error.code}: frontend response rejected: ${parsed.error.message}` }) };
+}
+
+const UNREADABLE_RESPONSE_BODY = 'BAD_REQUEST: frontend response rejected: the request body could not be read.';
+
+/**
+ * The gate's proof, rechecked without asking the host again: standalone origin mode has no owner
+ * proof, while owner mode must still match the live attachment the gate authorized.
+ */
+function responseProofHolds({ deps, locals, sessionId }: { readonly deps: FrontendSessionsHttpDeps; readonly locals: Record<string, unknown>; readonly sessionId: string }): boolean {
+  if (!deps.resolveOwner) return true;
+  const checked = locals[FRONTEND_RESPONSE_OWNER] as CheckedFrontendBinding | undefined;
+  return checked !== undefined && deps.registry.ownsSession({ sessionId, owner: checked, bindToken: checked.bindToken });
+}
+
+/** A refused answer may fail only the exact session and unguessable invocation it names.
+ * Never guess from the remaining pending calls, even when there is only one. */
+function settleRefusedAnswer({ request, locals, sessionId, capture, deps, host }: {
+  request: Request; locals: Record<string, unknown>; sessionId: string; capture: FrontendResponseCapture | undefined; deps: FrontendSessionsHttpDeps; host: DaemonRouteHost;
+}): void {
+  const invocationId = capture?.invocationId ?? headerInvocationId(request);
+  if (!boundedId(invocationId)) return;
+  // Recheck the gate's own snapshot: a session id is reusable, so a detach/re-attach between the
+  // gate and here must not hand this refusal to the replacement. The host is not asked again.
+  if (!responseProofHolds({ deps, locals, sessionId })) return;
+  deps.registry.settle({ sessionId, invocationId, outcome: {
+    ok: false, message: capture?.conflict ? MISMATCH : capture?.refusal ?? UNREADABLE_RESPONSE_BODY,
+    onRefusal: toolCallId => {
+      const tracker = startOperation({ observability: host.context.errors?.observability, name: 'frontend.response',
+        attributes: { 'request.id': invocationId, 'tool.call_id': toolCallId, 'http.status_code': 400 } });
+      endOnce({ tracker, verdict: { outcome: 'refused', failed: false } });
+    },
+  } });
+}
+
+/**
+ * `POST <prefix>/:sessionId/responses`, behind the owner gate when the host has an owner hook, else
+ * behind the daemon's same-origin gate. Only an authorized bad-request answer is settled: a request
+ * a gate refused is not an answer and never touches a pending invocation.
+ */
 function frontendResponseRoute({ deps, host, prefix }: { readonly deps: FrontendSessionsHttpDeps; readonly host: DaemonRouteHost; readonly prefix: string }): DaemonRoute {
-  const route = gatedJsonRoute({ spec: { ...frontendSessionResponseRoute, path: `${prefix}/:sessionId/responses`, requireSameOrigin: !deps.resolveOwner }, deps, host });
-  if (!deps.resolveOwner) return route;
-  return gated({ route, gates: [{ name: 'frontend-session-owner', middleware: sessionOwnerGate({ deps, host, resolveOwner: deps.resolveOwner }) }] });
+  const route = gatedJsonRoute({ spec: { ...frontendSessionResponseRoute,
+    path: `${prefix}/:sessionId/responses`,
+    requireSameOrigin: false,
+    ports: { authenticate: ({ request, raw, locals }) => {
+      const capture = captureResponseAnswer({ request, raw });
+      locals[FRONTEND_RESPONSE_CAPTURE] = capture;
+      if (capture.conflict) throw new ClientFacingError({ apiError: validationError({ message: MISMATCH }) });
+      return undefined;
+    } } }, deps, host });
+  // The settlement stays inside the gate continuation, so a refusal answered by a gate is returned untouched.
+  const settled = { ...route, handler: async (input: Parameters<DaemonRoute['handler']>[0]) => {
+    const response = await route.handler(input);
+    if (response.status === 400) {
+      const locals = input.locals ?? {};
+      settleRefusedAnswer({ request: input.request, locals, sessionId: String(input.params['sessionId']),
+        capture: locals[FRONTEND_RESPONSE_CAPTURE] as FrontendResponseCapture | undefined, deps, host });
+    }
+    return response;
+  } };
+  return gated({ route: settled, gates: deps.resolveOwner
+    ? [{ name: 'frontend-session-owner', middleware: sessionOwnerGate({ deps, host, resolveOwner: deps.resolveOwner }) }]
+    : [{ name: 'same-origin', middleware: sameOriginGate({ host }) }] });
 }
 
 /** `POST <prefix>/:sessionId/begin`, behind the owner gate and the spec's own origin check. */
