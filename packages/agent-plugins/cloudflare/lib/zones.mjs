@@ -1,6 +1,7 @@
 import { refusal, segment, ZONES_PAGING } from './api.mjs';
 
-/** Hostname validation is deliberately strict: no URL, wildcard, port or label stripping. */
+/** Hostname validation is deliberately strict: no URL, wildcard, port or inferred parent zone.
+ * Keep every label intact. Only zone discovery may select a parent from the account inventory. */
 export function normalizeDomain({ domain, kit }, _options = {}) {
   const name = String(domain).trim().toLowerCase().replace(/\.$/, '');
   if (name.length > 253 || !name.includes('.') || !name.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
@@ -9,7 +10,8 @@ export function normalizeDomain({ domain, kit }, _options = {}) {
   return name;
 }
 
-/** Finds the zone for the hostname or its closest parent in this exact account.
+/** Absorbs the old Pages zone discovery; verifies active full zone AND exact account ownership.
+ * Finds the zone for the hostname or its closest parent in this exact account.
  * Returns null when the account has no matching zone, so a Pages hostname can use external DNS. */
 export async function resolveZone({ api, domain, zoneId }, _options = {}) {
   const zones = zoneId ? [{ id: zoneId }] : await api.list({ path: `/zones?account.id=${segment({ value: api.accountId })}` }, ZONES_PAGING);
