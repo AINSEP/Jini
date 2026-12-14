@@ -23,6 +23,15 @@ describe('run-bound chat settings', () => {
     expect(snapshot.servers).toEqual([{ id: 'known', host: 'tools.example.test' }, { id: 'local', host: 'local command' }, { id: 'malformed', host: 'unknown' }]);
     expect(JSON.stringify(snapshot)).not.toContain('SENTINEL');
   });
+  it('reports the chat\'s Always on value and source only when the host has live chats', () => {
+    expect('alwaysOn' in createChatSettingsSnapshot(input, {})).toBe(false);
+    expect(createChatSettingsSnapshot({ ...input, alwaysOn: { value: false, source: 'host_locked' } }, {}).alwaysOn)
+      .toEqual({ value: false, source: 'host_locked' });
+    const snapshot = createChatSettingsSnapshot({ ...input, alwaysOn: { value: true, source: 'default' },
+      toolIds: Array.from({ length: 1000 }, (_, i) => `tool_${i}_${'x'.repeat(100)}`) }, {});
+    expect(snapshot.alwaysOn).toEqual({ value: true, source: 'default' });
+    expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeLessThanOrEqual(2048);
+  });
   it('bounds UTF-8 output to 2 KiB and explicitly marks a truncated inventory', () => {
     const snapshot = createChatSettingsSnapshot({ ...input, toolIds: Array.from({ length: 1000 }, (_, i) => `tool_${i}_${'x'.repeat(100)}`), servers: Array.from({ length: 100 }, (_, i) => ({ id: `server-${i}`, transport: 'http', url: 'https://tools.example.test/secret' })) }, {});
     expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeLessThanOrEqual(2048);

@@ -38,7 +38,8 @@ import {
   type ResolvedDefAndFormat,
 } from './launch-admission.js';
 import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
-import { createWarmClaudeRegistry } from './warm-claude.js';
+import { resolveLiveChatsOptions } from './live-chat/options.js';
+import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
 import { handoffLaunch } from './launch-child.js';
 import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
@@ -130,7 +131,7 @@ export interface StagedLaunch {
 }
 
 export interface ExecutorScope {
-  readonly warm?: ReturnType<typeof createWarmClaudeRegistry>;
+  readonly warm?: LiveChatRegistry;
   readonly startupTrace?: StartupTrace;
   readonly options: CreateAgentExecutorOptions;
   readonly logger: Pick<Logger, 'warn'>;
@@ -494,6 +495,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const claudeConfigDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
   const filesystemTemps = new Map<string, string[]>();
   const logger = options.logger ?? createConsoleLogger({ prefix: '[agent-executor]' });
+  const liveChats = resolveLiveChatsOptions({ liveChats: options.liveChats, warmClaude: options.warmClaude });
   const cleanupFilesystemTemp = createFilesystemCleanup({ filesystemTemps, logger, reporter: options.reporter });
   const failBeforeSpawn = createLaunchFailure({ lifecycle, cleanupFilesystemTemp });
   /**
@@ -508,7 +510,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const warnedAcpSessions = new Set<string>();
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
-    ...(options.warmClaude ? { warm: createWarmClaudeRegistry(options.warmClaude) } : {}),
+    ...(liveChats ? { warm: createLiveChatRegistry(liveChats, { logger }) } : {}),
     filesystemTemps, liveRunInputs, liveRunRelays,
     shouldWarnAcpModelControl: (agentId, sessionId) => {
       const key = JSON.stringify([agentId, sessionId]);
@@ -552,7 +554,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "warmClaude" | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | "warmClaude" | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });
@@ -569,13 +571,19 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
   const run: AgentExecutor['run'] = (requiredArgs, optionalArgs = {}) => traceAgentLaunch({
     runId: requiredArgs.runId, options, work: async startupTrace => {
       const runScope = startupTrace ? { ...scope, startupTrace } : scope;
-      const admitted = await admitLaunch({ scope: runScope, requiredArgs, optionalArgs });
-      const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
-      const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
-      const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });
-      await handoffLaunch({ scope: runScope, staged });
+      const prompt = scope.warm ? await scope.warm.preparePrompt({ input: { ...requiredArgs, ...optionalArgs } }) : requiredArgs.prompt;
+      try {
+        const admitted = await admitLaunch({ scope: runScope, requiredArgs: { ...requiredArgs, prompt }, optionalArgs });
+        const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
+        const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
+        const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });
+        await handoffLaunch({ scope: runScope, staged });
+      } finally {
+        // Peer messages taken into this prompt go back to the chat's queue unless the prompt was dispatched.
+        scope.warm?.settlePrompt({ runId: requiredArgs.runId, delivered: false });
+      }
     },
   });
 
-  return { run, ...messaging, ...(scope.warm ? { closeWarmSessions: scope.warm.close } : {}) };
+  return { run, ...messaging, ...(scope.warm ? { closeLiveChats: scope.warm.close, closeWarmSessions: scope.warm.close } : {}) };
 }

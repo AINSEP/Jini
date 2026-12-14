@@ -13,6 +13,7 @@
  */
 import type { AgentModelDiscoveryPort, RuntimeEnv, RuntimeModelOption, RuntimeReasoningOption } from './model-catalog.js';
 import type { NativeToolPolicyInput } from './native-tool-policy.js';
+import type { LiveChatCapability } from './live-chat.js';
 
 export type RuntimeModelSource = 'live' | 'fallback';
 
@@ -630,6 +631,10 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // see the RuntimeContext.hasPriorAssistantTurn comment for why
   // double-context can otherwise loop a discovery-form-shaped protocol.
   resumesSessionViaCli?: boolean;
+  // "Always on" support (design 2026-12-14 §12). Absent: derived by `resolveLiveChatCapability`
+  // (`resume` + `record-only` for `resumesSessionViaCli` defs, else `none` + `record-only`).
+  // Only a def whose live transport can disable every tool for one turn may declare `peerTurns: 'gated'`.
+  liveChat?: LiveChatCapability;
   // How the resumable session id is obtained, for `resumesSessionViaCli`
   // adapters. The default (undefined/false) is "specify-style": the caller
   // mints `RuntimeContext.newSessionId` and the CLI is told to use it, so

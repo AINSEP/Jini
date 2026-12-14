@@ -2226,6 +2226,10 @@
       "reason": "c4 screenshots: the site open itself now runs inside the try, so the finally closes it without a separate note."
     },
     {
+      "id": "1f6fbbf237e3",
+      "reason": "toWarmChatError no longer passes non-LiveChatLaunchError errors through unchanged: under warmClaude they now get 0.7.19's generic launch-failure text. The replacement comment states the new behaviour; the first sentence is kept verbatim."
+    },
+    {
       "id": "18b4f143c38e",
       "reason": "useTableOverflow now checks both axes: the shared dashboard-table scroll box caps a table's height, so 'a table can only overflow horizontally, skip the vertical branch' is no longer true. The rewritten comment above the hook keeps the rest (narrower copy of the host hook, not an import, because the package cannot depend on host code) and explains the vertical case."
     },

@@ -1,5 +1,6 @@
 import { ToolInputError, type ToolRegistration } from '@jini-ai/core';
 import type { NativeCapabilities } from '@jini-ai/core/contracts/agents';
+import type { AlwaysOnSource } from './agent-executor/live-chat/setting.js';
 
 const CAPABILITY_KEYS = ['shell', 'fileWrite', 'userMcp', 'subagents', 'userSettings', 'web', 'workflows', 'loginEnvironment'] as const;
 const SETTING_KEYS = ['enabled', ...CAPABILITY_KEYS] as const;
@@ -14,6 +15,8 @@ export interface ChatSettingsSnapshot {
   source: 'provided' | 'provided+personal'; isolation: 'none' | 'no-client' | 'perRun';
   verdict: 'RUN' | 'ASK' | 'SETUP'; keys: SettingKey[]; reason?: string;
   toolIds: string[]; servers: { id: string; host: string }[]; truncated: boolean;
+  /** The chat's resolved "Always on" value and where it came from; absent when the host has no live chats. */
+  alwaysOn?: { value: boolean; source: AlwaysOnSource };
 }
 export interface ChatSettingsSnapshotInput {
   agentId: string; model?: string; effort?: string;
@@ -22,6 +25,7 @@ export interface ChatSettingsSnapshotInput {
   plan: { verdict: 'RUN' | 'ASK' | 'SETUP'; loadsOwn?: boolean; keys?: readonly string[]; reason?: string };
   isolation: 'none' | 'no-client' | 'perRun'; toolIds?: readonly string[];
   servers?: readonly { id: string; transport: string; url?: string; host?: string }[];
+  alwaysOn?: { value: boolean; source: AlwaysOnSource } | undefined;
 }
 
 /** A server's parsed hostname is the only address data exposed; stdio reveals no command or args.
@@ -66,6 +70,7 @@ export function createChatSettingsSnapshot(required: ChatSettingsSnapshotInput, 
     toolIds: [], servers: [], truncated: launchScalarsTruncated(required),
   };
   const reason = required.plan.reason;
+  if (required.alwaysOn) snapshot.alwaysOn = { value: required.alwaysOn.value, source: required.alwaysOn.source };
   if (reason && ['not_installed', 'not_signed_in', 'host_locked', 'isolation_blocked'].includes(reason)) snapshot.reason = reason;
   appendInventory(snapshot, required);
   return snapshot;

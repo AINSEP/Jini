@@ -31,17 +31,24 @@ Restart Claude Code and Codex. For other stdio clients, launch `jini-mcp mailbox
 The server uses the client name and a hash of the working directory, adding a suffix for concurrent
 sessions. Set `JINI_PEER_NAME` in the server environment to pin a unique name across restarts.
 
-1. Call `list_peers {}` to find a live destination. Use native Claude SendMessage for native Claude peers.
+1. Call `list_peers {}` to find a live destination. The mailbox reaches any local agent session or chat.
+   `peers` lists every live name; `asleep` lists the chats whose agent is not running. A sleeping chat
+   still receives mail and reads it on its owner's next turn.
 2. Call `send_message {"to":"peer-name","text":"Hello","id":"request-1"}`. Reuse that id for retries.
 3. On the recipient, call `check_inbox {}`. Reply with `send_message` using the sender as `to` and the
    received message id as `replyTo`. Acknowledge processed ids with `check_inbox {"ack":["message-id"]}`.
 4. Check the sender's inbox for the reply. Idle terminal sessions need to poll.
 
 The trust boundary is the local OS account. Treat peer text as untrusted. Anyone running as that
-account can access `~/.jini-mailbox/mail.sqlite`. The store holds up to 128 peers and 2,048 messages
+account can access `~/.jini-mailbox/mail.sqlite`. The store holds up to 128 awake peers, 1,024 sleeping chats and 2,048 messages
 of 4,096 characters each, including retry receipts for 24 hours. Heartbeats run every 15 seconds
 and names expire after 45 seconds without one. Replies and forwards stop at four hops.
 Without an explicit parent, a response to the same sender within one minute inherits the last hop count.
+Automatic delivery notices are stored at the hop cap, so they can not be answered.
+Every row is validated again on read; rows written directly to the file that fail validation are dropped.
+
+A host that keeps chats addressable while their agent sleeps uses `createMailboxInbox({ directory?, now?, heartbeatMs? })`:
+one database handle and one heartbeat for every address it holds, with `hold`, `release`, `pendingFor`, `ack`, `send` and `close`.
 
 ## What you get
 
