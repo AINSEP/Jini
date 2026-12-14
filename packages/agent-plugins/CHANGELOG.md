@@ -1,3 +1,10 @@
+## 0.7.19
+
+- Update Cloudflare to 0.3.6 for Pages subdomains managed by external DNS.
+
+- Scope plugin styles to their mounts and support persistent look choices, live host tokens and isolated mounts.
+- Update Calendar to 0.1.1 so its controls use the plugin layer. Hosts can override the controls through their own layers.
+
 ## 0.7.18
 
 - Add the Calendar plugin, including its UI, event tools, recurring events and exports.

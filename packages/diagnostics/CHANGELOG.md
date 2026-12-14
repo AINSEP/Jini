@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.19
+
+- Align screenshot diagnostics with the desktop host.
 
 - The Node `./web-evidence/page-body` entry gets `parse5` from Diagnostics dependencies.
 

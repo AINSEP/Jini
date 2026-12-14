@@ -6,7 +6,9 @@
 
 - The `token` and `routing` credential guards match whole name segments, so names like `tokenCount` are no longer denied.
 
-## Unreleased
+## 0.7.19
+
+- Reject unclassified visitor actions even when the target element is published.
 
 - The package installs `@jini-ai/protocol` for its public render adapter types. Host React remains optional.
 

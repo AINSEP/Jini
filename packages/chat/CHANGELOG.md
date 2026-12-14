@@ -11,7 +11,9 @@
 
 - Fork a new chat from any message.
 
-## Unreleased
+## 0.7.19
+
+- Receive peer messages as quoted text and refresh stale model inventory after daemon restarts.
 
 - Publish an authored example for reading a chat transcript.
 

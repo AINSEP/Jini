@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.19
+
+- Support draft and local screenshot captures.
 
 - Publish authored examples for webhook commands.
 

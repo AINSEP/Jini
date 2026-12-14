@@ -1,6 +1,8 @@
 # @jini-ai/commerce
 
-## Unreleased
+## 0.7.19
+
+- Surface actionable validation refusals without internal details.
 
 - Document `kysely` as an opt-in peer for the catalog repository and SQL ledger entries.
 

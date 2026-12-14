@@ -1,3 +1,7 @@
+## 0.7.19
+
+- Support the updated screenshot host contract.
+
 ## 0.7.15
 
 - Adds `isExternalSignInUrl` to the app-window policy so same-origin sign-in links open in the default browser.

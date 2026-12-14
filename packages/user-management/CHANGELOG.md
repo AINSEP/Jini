@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.19
+
+- Align routine edit confirmations with the updated plugin policy.
 
 - Document the Kysely install required by the opt-in SQL adapters.
 - Keep `@jini-ai/ui-kit` an opt-in peer for `/admin/react`, so backend installs do not pull in React.

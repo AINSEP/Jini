@@ -22,7 +22,9 @@
 
 - Version-only release, kept in step with @jini-ai/core 0.7.13 so @jini-ai/provider-plugins 0.7.13 can declare a matching `^0.7.13` peer. No source changes since 0.7.12.
 
-## Unreleased
+## 0.7.19
+
+- Keep the wire contracts aligned with the provider distribution.
 
 - Define delegated operation receipts that distinguish pending and denied operations from completed effects.
 

@@ -1,3 +1,7 @@
+## 0.7.19
+
+- Improve CMS slug diagnostics and handle model inventory refreshes after restarts.
+
 # Changelog
 
 ## 0.7.18

@@ -5,6 +5,10 @@
 
 - UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, and `parse5`. Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
 
+## 0.7.19
+
+- Export the plugin UI cascade layer order through the theme and core entry points and ship the optional layer declaration stylesheet.
+
 ## 0.7.6
 
 ### Changes
