@@ -169,6 +169,7 @@ export const JA: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "このチャットでの今後の使用を停止します。読み込み済みのガイダンスは現在のコンテキストに残ります。",
   "Submit your answers": "回答を送信",
   "Switch to BYOK": "BYOK に切り替え",
+  "The model catalog didn't load.": "モデルカタログを読み込めませんでした。",
   "The quick brown fox": "すばしこい茶色のキツネ",
   "The run ended before this call returned a result.": "この呼び出しが結果を返す前に実行が終了しました。",
   "The selected agent isn't available.": "選択したエージェントは利用できません。",

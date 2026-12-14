@@ -78,6 +78,41 @@ describe('readLoginShellEnvironment default reader', () => {
     expect(result).toEqual({ USERPROFILE: 'C:\\Users\\op', ComSpec: 'cmd.exe', Path: 'C:\\Tools' });
   });
 
+  it('on Windows imports the utility manifest before ConvertTo-Json and after machine-then-user collection, passing only bootstrap keys', async () => {
+    const calls: { file: string; args: readonly string[]; env: Record<string, string>; cwd: string | undefined }[] = [];
+    const ports: LoginShellPorts = { platform: 'win32', userShell: () => null,
+      runCommand: async (request) => { calls.push(request); return { stdout: JSON.stringify({
+        // Uppercase PATH on purpose: a registry `Path` beside the baseline `PATH` is the case-collision
+        // question a separate correction still holds, so this test does not pin either answer.
+        USERPROFILE: 'C:\\Registry\\op', PATH: 'C:\\Tools', HOST_INTEGRATIONS_ROOT_KEY: 'root-secret', JINI_DAEMON_TOKEN: 'token', ComSpec: 'registry-cmd', Comspec: 'registry-variant',
+      }) }; } };
+    const result = await readLoginShellEnvironment({
+      baseEnv: { USERPROFILE: 'C:\\Users\\op', ComSpec: 'cmd.exe', PATH: 'C:\\bin', PSModulePath: 'C:\\ambient\\modules', SECRET_TOKEN: 'secret' },
+      excludedPrefixes: ['HOST_', 'JINI_'], excludedKeys: ['ComSpec'],
+    }, { ports });
+    const script = calls[0]?.args[3] ?? '';
+    const collectAt = script.indexOf('GetEnvironmentVariables');
+    const importAt = script.indexOf('Import-Module');
+    const convertAt = script.indexOf('ConvertTo-Json');
+    const machineAt = script.indexOf("'Machine'");
+    const userAt = script.indexOf("'User'");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.file).toBe('powershell.exe');
+    expect(script).toContain('Import-Module "$PSHOME\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1" -ErrorAction Stop');
+    expect(script).not.toContain('PSModulePath');
+    for (const at of [collectAt, importAt, convertAt, machineAt, userAt]) {
+      expect(at).toBeGreaterThanOrEqual(0);
+    }
+    expect(collectAt).toBeLessThan(importAt);
+    expect(importAt).toBeLessThan(convertAt);
+    expect(machineAt).toBeLessThan(userAt);
+    expect(Object.keys(result).some(key => key.toUpperCase() === 'COMSPEC')).toBe(false);
+    expect(calls[0]?.env).toEqual({ USERPROFILE: 'C:\\Users\\op', ComSpec: 'cmd.exe', PATH: 'C:\\bin' });
+    expect(calls[0]?.env.PSModulePath).toBeUndefined();
+    expect(calls[0]?.env.SECRET_TOKEN).toBeUndefined();
+    expect(result).toEqual({ USERPROFILE: 'C:\\Registry\\op', PATH: 'C:\\Tools' });
+  });
+
   it('turns a command failure into the generic unavailable error', async () => {
     const ports: LoginShellPorts = { platform: 'linux', userShell: () => '/bin/sh', runCommand: async () => { throw new Error('profile leaked a value'); } };
     await expect(readLoginShellEnvironment({ baseEnv: {}, excludedPrefixes: [], excludedKeys: [] }, { ports }))
@@ -93,4 +128,15 @@ describe('readLoginShellEnvironment default reader', () => {
       env: { PROBE: 'value' }, cwd: tmpdir() });
     expect(stdout).toBe(`value|${realpathSync(tmpdir())}`);
   });
+});
+
+describe.runIf(process.platform === 'win32')('readLoginShellEnvironment on the real Windows host', () => {
+  it('reads the real registry environment within the child timeout and drops excluded host names', async () => {
+    const result = await readLoginShellEnvironment({ baseEnv: process.env, excludedPrefixes: [], excludedKeys: ['ComSpec'] },
+      { ports: nodeLoginShellPorts() });
+    const keys = new Set(Object.keys(result).map(key => key.toUpperCase()));
+    expect(keys.has('SYSTEMROOT')).toBe(true);
+    expect(keys.has('COMSPEC')).toBe(false);
+    expect(keys.has('OS') || keys.has('PROCESSOR_ARCHITECTURE')).toBe(true);
+  }, 15_000);
 });

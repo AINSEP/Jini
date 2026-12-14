@@ -21,6 +21,7 @@ import {
   routineListRoute,
   routineRunNowRoute,
   routineRunsListRoute,
+  routineUpdateRoute,
   type RoutineScheduler,
 } from '../routines.js';
 
@@ -461,6 +462,52 @@ describe('host-bound routine route behavior', () => {
     expect(deps.scheduler.rescheduleOne).toHaveBeenCalledExactlyOnceWith({ routineId: original.id });
   });
 
+  it('refuses a reuse target whose project does not exist, leaving the stored routine and scheduler untouched', async () => {
+    const deps = makeDeps();
+    const seeded = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+    const projectExists = vi.fn(async () => false);
+    const update = vi.spyOn(deps.store, 'update');
+    const result = await routineUpdateRoute.handle({
+      input: { id: seeded.id, patch: { target: { mode: 'reuse', projectId: 'ghost-project' } as const } },
+      deps: { ...deps, projectExists },
+    });
+    expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'target project ghost-project not found' } });
+    expect(projectExists).toHaveBeenCalledExactlyOnceWith({ projectId: 'ghost-project' });
+    expect(update).not.toHaveBeenCalled();
+    expect(deps.scheduler.rescheduleOne).not.toHaveBeenCalled();
+    expect(await deps.store.get({ id: seeded.id })).toMatchObject({ target: { mode: 'create_each_run' } });
+  });
+
+  it('reports a missing routine by id after committing a name-only patch, without consulting the project or rescheduling', async () => {
+    const deps = makeDeps();
+    const projectExists = vi.fn(async () => true);
+    const update = vi.spyOn(deps.store, 'update');
+    const result = await routineUpdateRoute.handle({
+      input: { id: 'missing-routine', patch: { name: 'Never saved' } },
+      deps: { ...deps, projectExists },
+    });
+    expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'routine not found' } });
+    expect(update).toHaveBeenCalledExactlyOnceWith({ id: 'missing-routine', patch: { name: 'Never saved' } });
+    expect(projectExists).not.toHaveBeenCalled();
+    expect(deps.scheduler.rescheduleOne).not.toHaveBeenCalled();
+  });
+
+  it('persists an existing reuse target and reschedules the patched routine exactly once', async () => {
+    const fireAt = new Date(Date.UTC(2026, 11, 1, 9));
+    const deps = makeDeps({ scheduler: makeScheduler({ nextRunAt: () => fireAt }) });
+    const seeded = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+    const projectExists = vi.fn(async () => true);
+    const target = { mode: 'reuse', projectId: 'project-available' } as const;
+    const result = await routineUpdateRoute.handle({
+      input: { id: seeded.id, patch: { target } },
+      deps: { ...deps, projectExists },
+    });
+    expect(projectExists).toHaveBeenCalledExactlyOnceWith({ projectId: 'project-available' });
+    expect(result).toMatchObject({ ok: true, value: { routine: { id: seeded.id, target, nextRunAt: fireAt.getTime() } } });
+    expect(await deps.store.get({ id: seeded.id })).toMatchObject({ target });
+    expect(deps.scheduler.rescheduleOne).toHaveBeenCalledExactlyOnceWith({ routineId: seeded.id });
+  });
+
   it('maps unavailable storage on each write and rethrows an unexpected storage error unchanged', async () => {
     const deps = makeDeps();
     const busy = Object.assign(new Error('private database path'), { code: 'SQLITE_BUSY' });
@@ -513,6 +560,39 @@ describe('createRoutineCreateRoute.parse', () => {
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.message).toMatch(/hourly\.minute/);
+  });
+
+  it('rejects a body with name genuinely omitted while every other valid field remains', () => {
+    const body = Object.fromEntries(Object.entries(validCreateBody()).filter(([key]) => key !== 'name'));
+    const result = spec.parse({ body, query: {}, params: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatchObject({ code: 'BAD_REQUEST', message: 'name is required' });
+      expect(result.error).not.toMatchObject({ details: { reason: 'INVALID_SCHEDULE' } });
+    }
+  });
+
+  it('rejects a body with prompt genuinely omitted while every other valid field remains', () => {
+    const body = Object.fromEntries(Object.entries(validCreateBody()).filter(([key]) => key !== 'prompt'));
+    const result = spec.parse({ body, query: {}, params: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatchObject({ code: 'BAD_REQUEST', message: 'prompt is required' });
+      expect(result.error).not.toMatchObject({ details: { reason: 'INVALID_SCHEDULE' } });
+    }
+  });
+
+  it('rejects a body with schedule genuinely omitted and tags the error INVALID_SCHEDULE', () => {
+    const body = Object.fromEntries(Object.entries(validCreateBody()).filter(([key]) => key !== 'schedule'));
+    const result = spec.parse({ body, query: {}, params: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatchObject({
+        code: 'BAD_REQUEST',
+        message: 'schedule is required',
+        details: { reason: 'INVALID_SCHEDULE' },
+      });
+    }
   });
 
   it('rejects an invalid target, surfacing validateTarget\'s own message', () => {

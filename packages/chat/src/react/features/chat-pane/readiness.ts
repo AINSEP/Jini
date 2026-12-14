@@ -42,10 +42,19 @@ function readinessReason({ agent, selection, apiModeConfigured }: {
 function modelReadinessReason({ agent, selection }: {
   agent: ReadinessAgent; selection: ChatPaneAgentSelection;
 }, _options = {}): ChatPaneReadinessReason | null {
-  if (agent.discoveryPending || catalogMismatch({ agent })) return 'model-resolving';
+  if (agentAwaitsCatalog(agent)) return 'model-resolving';
   if (agent.supportsConcreteModelSelection === false) return 'model-unresolved';
   if (requiresConcreteModel({ agent }) && (!selection.model || !isConcretePickerModel({ id: selection.model }))) return 'model-unresolved';
   return null;
+}
+
+/** Whether the agent's model catalog is still settling: discovery pending, or its resolved default was
+ * launched against a different catalog fingerprint (a daemon restart left a stale inventory behind).
+ * Both clear only when a fresh inventory arrives, so the inventory hook retries on this predicate.
+ * @complexity O(1).
+ */
+export function agentAwaitsCatalog(agent: ReadinessAgent): boolean {
+  return Boolean(agent.discoveryPending) || catalogMismatch({ agent });
 }
 
 function requiresConcreteModel({ agent }: { agent: ReadinessAgent }, _options = {}): boolean {

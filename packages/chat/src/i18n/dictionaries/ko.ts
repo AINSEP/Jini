@@ -169,6 +169,7 @@ export const KO: ChatDictionary = {
   "Stops future use in this chat. Guidance already loaded stays in the current context.": "이 채팅에서 앞으로 사용하지 않습니다. 이미 불러온 지침은 현재 컨텍스트에 남아 있습니다.",
   "Submit your answers": "답변 제출",
   "Switch to BYOK": "BYOK로 전환",
+  "The model catalog didn't load.": "모델 카탈로그를 불러오지 못했습니다.",
   "The quick brown fox": "재빠른 갈색 여우",
   "The run ended before this call returned a result.": "이 호출이 결과를 반환하기 전에 실행이 끝났습니다.",
   "The selected agent isn't available.": "선택한 에이전트를 사용할 수 없습니다.",

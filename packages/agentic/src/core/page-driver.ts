@@ -135,7 +135,16 @@ export interface PageDriver {
   navigate(required: { page: string } & PageNavigationInput, _optional?: Record<string, never>): Promise<void | PageNavigationResult>;
 
   // Optional so existing host implementations keep working without advertising unsupported verbs.
-  scroll?(required: PageScrollInput, options?: { signal?: AbortSignal }): Promise<void>;
+  /**
+   * Scrolls the viewport or one published region by the requested amount.
+   *
+   * @returns `true` when the scroll offset moved, even if the request was only partly honoured
+   * because the target hit a boundary; `false` when no net movement occurred (already at the
+   * requested boundary, a non-scrollable target, or an offset restored by scroll-snap or a
+   * scroll handler). Legacy drivers may return `void`, which the executor reports as
+   * unverified (`null`) instead of claiming the scroll happened.
+   */
+  scroll?(required: PageScrollInput, options?: { signal?: AbortSignal }): Promise<void | boolean>;
   pressKey?(required: PageKeyInput, options?: { signal?: AbortSignal }): Promise<void>;
   /** Refuse before navigating if the host cannot prove the previous entry stays in the app. */
   goBack?(required: Record<string, never>, options?: { signal?: AbortSignal }): Promise<void>;
