@@ -99,6 +99,10 @@ async function main(): Promise<void> {
     printLine({ text: JSON.stringify(timeline, null, 2) });
     return;
   }
+  for (const run of timeline.run) {
+    const text = `run ${String(run.run_id)} model=${String(run.model ?? 'unknown')} ${String(run.summary ?? 'no terminal outcome')}`;
+    printLine({ text: text.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ') });
+  }
   for (const event of timeline.events) printLine({ text: formatEvent(event) });
   if (timeline.notice !== undefined) printLine({ text: timeline.notice });
 }

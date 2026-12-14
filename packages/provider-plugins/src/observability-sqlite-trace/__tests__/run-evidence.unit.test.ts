@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { createAiTraceRecorder } from '@jini-ai/core/contracts/ai-trace';
+import { createSqliteAiTraceSink } from '../ai-trace-sink.js';
+import { readTraceTimeline } from '../reader.js';
+import { createSqliteTraceStore } from '../store.js';
+import { openTestTraceDatabase } from './trace-database.js';
+
+const tags = { app: 'test', scenario: 'checkout', commit: 'one' };
+
+describe('SQLite run evidence', () => {
+  it('fills a missing model on the first reporting turn, before finish, within the exact scope', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' });
+    const recorder = createAiTraceRecorder({ sink: createSqliteAiTraceSink({ store }), runId: 'run', agentId: 'agent' });
+    recorder.start({});
+    await store.flush({});
+    await db.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id)
+      VALUES ('test', 'checkout', 'other', 'run'), ('test', 'checkout', 'one', 'unrelated')` });
+    for (const model of ['  ', 'first', 'second']) {
+      recorder.observe({ type: 'status', label: 'requesting', model });
+      recorder.observe({ type: 'text_delta', delta: 'reply' });
+    }
+    await store.flush({});
+    expect(await db.query({ sql: 'SELECT model FROM runs WHERE ended_at IS NULL ORDER BY "commit", trace_id' }))
+      .toEqual([{ model: 'first' }, { model: null }, { model: null }]);
+    recorder.finish({ outcome: 'succeeded' });
+    await store.flush({});
+    expect(await db.query({ sql: 'SELECT model FROM turns ORDER BY turn_index' }))
+      .toEqual([{ model: null }, { model: 'first' }, { model: 'second' }]);
+    expect(await db.query({ sql: 'SELECT model FROM runs WHERE run_id = ?', params: ['run'] })).toEqual([{ model: 'first' }]);
+  });
+
+  it('retains a supplied model and reports failed tool attempts independently of lifecycle success', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:', capture: 'off' });
+    const recorder = createAiTraceRecorder({ sink: createSqliteAiTraceSink({ store }), runId: 'run', agentId: 'agent' }, { model: 'launch' });
+    recorder.start({});
+    recorder.observe({ type: 'status', label: 'requesting', model: 'changed' });
+    recorder.observe({ type: 'tool_use', name: 'read', id: 'call' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'call', isError: true, content: 'private' });
+    recorder.finish({ outcome: 'succeeded' });
+    await store.flush({});
+    const timeline = await readTraceTimeline({ db, by: { runId: 'run' } });
+    expect(timeline.run).toMatchObject([{ model: 'launch', outcome: 'succeeded', summary: 'succeeded_with_tool_errors', tool_errors: 1 }]);
+    expect(JSON.stringify(timeline)).not.toContain('private');
+  });
+});
