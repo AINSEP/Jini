@@ -1,0 +1,23 @@
+name: debug chat inventory hang (scratch, never merged)
+on:
+  push:
+    branches: ['debug/chat-inventory-hang']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@jini-ai/chat^..." -r --no-bail run build
+      - name: probe alone
+        working-directory: packages/chat
+        run: pnpm exec vitest run src/react/features/chat-pane/__tests__/hooks/probe-hang.test.tsx --reporter=verbose --testTimeout=8000 || true
+      - name: full file
+        working-directory: packages/chat
+        run: pnpm exec vitest run src/react/features/chat-pane/__tests__/hooks/useChatPaneRuntimeInventory.test.tsx --reporter=verbose --testTimeout=8000 || true
