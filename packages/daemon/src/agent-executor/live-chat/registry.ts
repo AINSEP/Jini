@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
+import { describeErrorForLog } from '@jini-ai/core';
 import { resolveLiveChatCapability, type LiveChatCapability, type LiveChatTransport } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { AgentExecutorRunInput } from '../contracts.js';
@@ -218,7 +219,7 @@ async function preparePrompt(state: RegistryState, { input }: { input: Pick<Agen
     if (!relay.has(address)) await relay.hold({ address, chat, state: 'asleep' });
     return (await relay.drain({ address, runId: input.runId })) + input.prompt;
   } catch (error) {
-    state.logger.warn({ message: `Peer messages for this chat could not be read: ${error instanceof Error ? error.message : String(error)}. The message is sent without them.` });
+    state.logger.warn({ message: `Peer messages for this chat could not be read (${describeErrorForLog({ err: error })}). The message is sent without them.` });
     return input.prompt;
   }
 }
