@@ -305,7 +305,7 @@ describe('createFrontendCapabilityRegistrations', () => {
 
       expect(invoke).toHaveBeenCalledWith(
         { runId: 'run-9', capabilityId: 'page.click', input: { element: 'save' } },
-        { signal: controller.signal },
+        { signal: controller.signal, toolCallId: 'exec-1' },
       );
     });
 
@@ -338,7 +338,7 @@ describe('createFrontendCapabilityRegistrations', () => {
 
       expect(invoke).toHaveBeenCalledWith(
         { runId: 'run-1', capabilityId: 'page.click', input: {} },
-        { signal: expect.any(AbortSignal) },
+        { signal: expect.any(AbortSignal), toolCallId: 'exec-1' },
       );
     });
 
