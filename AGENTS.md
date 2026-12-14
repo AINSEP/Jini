@@ -53,7 +53,7 @@ stays on architecture and correctness:
   network capture against the running playground. This is its main job.
 - **Mechanical code** — apply an already-decided pattern, wire a designed prop through,
   add test cases in an existing file's style, scaffold fixtures.
-- **Run and report** — `pnpm typecheck`, `pnpm guard`, package tests, builds; paste real output.
+- **Run and report**: `pnpm guard`, `pnpm lint:ox`, tsrs scoped to one package, and single test files; paste real output. Never tsc or builds locally: suites, builds and tsc run in cloud CI.
 - **Chores** — start the playground services, probe health endpoints, grep logs, confirm a
   symbol at a cited line.
 
