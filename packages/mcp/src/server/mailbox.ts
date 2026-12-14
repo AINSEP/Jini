@@ -59,6 +59,79 @@ function openStore({ directory }: { directory: string }) {
   }
 }
 
+function registerPeer({ db, requested, unique, lease, time }: {
+  db: ReturnType<typeof openStore>; requested: string; unique: boolean; lease: string; time: number;
+}) {
+  let name = requested;
+  db.prepare('DELETE FROM peers WHERE expires <= ?').run(time);
+  const taken = db.prepare('SELECT 1 FROM peers WHERE name=?');
+  if (unique) {
+    for (let n = 2; taken.get(name); n++) name = requested.slice(0, 92) + '-' + n;
+  } else if (taken.get(name)) {
+    refuse({ message: 'That peer name is in use. Set JINI_PEER_NAME to another name or wait 45 seconds after closing the old session.' });
+  }
+  if (Number(db.prepare('SELECT count(*) AS n FROM peers').get()?.n) >= 128) {
+    refuse({ message: 'The local peer list is full. Close unused sessions and retry.' });
+  }
+  db.prepare('INSERT INTO peers VALUES(?,?,?)').run(name, lease, time + TTL);
+  return name;
+}
+
+function optionalMessageId({ value }: { value: unknown }) {
+  if (value !== undefined && (typeof value !== 'string' || !NAME.test(value))) {
+    refuse({ message: 'Use a short retry id and copy replyTo from check_inbox.' });
+  }
+  return value;
+}
+
+function parseMessage({ name, input }: { name: string; input: Record<string, unknown> }) {
+  const { to, text, id, replyTo } = input;
+  if (typeof to !== 'string' || !NAME.test(to) || to === name || typeof text !== 'string' || !text.trim() || text.length > 4096) {
+    refuse({ message: 'Choose another peer from list_peers and send 1–4096 characters.' });
+  }
+  return { to, text, id: optionalMessageId({ value: id }), replyTo: optionalMessageId({ value: replyTo }) };
+}
+
+type Delivery = ReturnType<typeof parseMessage> & { db: ReturnType<typeof openStore>; name: string; time: number };
+
+function retryReceipt({ db, name, id, to, text, replyTo }: Delivery) {
+  const prior = id && db.prepare('SELECT * FROM mail WHERE sender=? AND retry=?').get(name, id);
+  if (!prior) return;
+  if (prior.recipient !== to || prior.text !== text || prior.parent !== (replyTo ?? null)) {
+    refuse({ message: 'That id already identifies another message. Use a fresh id.' });
+  }
+  return { id: String(prior.id), hops: Number(prior.hops), acknowledged: Boolean(prior.ack) };
+}
+
+function nextHops({ db, name, to, replyTo, time }: Delivery) {
+  // Even a plain {to,text} response inherits the recent inbound chain. No caller-supplied hop count.
+  const parent = replyTo
+    ? db.prepare('SELECT hops FROM mail WHERE recipient=? AND id=?').get(name, replyTo)
+    : db.prepare('SELECT hops FROM mail WHERE recipient=? AND sender=? AND sent>? ORDER BY rowid DESC LIMIT 1').get(name, to, time - 60_000);
+  if (replyTo && !parent) refuse({ message: 'This reply id is missing or expired. Copy an id from your own inbox.' });
+  const hops = Number(parent?.hops ?? 0) + 1;
+  if (hops > MAX_HOPS) refuse({ message: 'This exchange reached four hops. Stop replying and ask the owner to start a new exchange.' });
+  return hops;
+}
+
+function deliver(input: Delivery) {
+  const { db, name, time, to, text, id, replyTo } = input;
+  db.prepare('DELETE FROM mail WHERE sent <= ?').run(time - DAY);
+  const prior = retryReceipt(input);
+  if (prior) return prior;
+  const hops = nextHops(input);
+  if (!db.prepare('SELECT 1 FROM peers WHERE name=? AND expires>?').get(to, time)) {
+    refuse({ message: 'That peer is offline. Ask them to reconnect and check list_peers.' });
+  }
+  if (Number(db.prepare('SELECT count(*) AS n FROM mail').get()?.n) >= 2048) {
+    refuse({ message: 'The mailbox is full. Messages expire after 24 hours. Retry later.' });
+  }
+  const messageId = randomUUID();
+  db.prepare('INSERT INTO mail(id,sender,recipient,text,hops,sent,retry,parent) VALUES(?,?,?,?,?,?,?,?)')
+    .run(messageId, name, to, text, hops, time, id ?? null, replyTo ?? null);
+  return { id: messageId, hops, acknowledged: false };
+}
+
 /** One lease per local process or chat. All checks and mutations share a short transaction.
  * A transcript save and an agent reading mail are independent consumers of the same row. */
 export function openMailbox({ name: requested, directory = join(homedir(), '.jini-mailbox'), now = Date.now,
@@ -77,17 +150,7 @@ export function openMailbox({ name: requested, directory = join(homedir(), '.jin
       begun = true;
       const time = now();
       if (register) {
-        db.prepare('DELETE FROM peers WHERE expires <= ?').run(time);
-        const taken = db.prepare('SELECT 1 FROM peers WHERE name=?');
-        if (unique) {
-          for (let n = 2; taken.get(name); n++) name = requested.slice(0, 92) + '-' + n;
-        } else if (taken.get(name)) {
-          refuse({ message: 'That peer name is in use. Set JINI_PEER_NAME to another name or wait 45 seconds after closing the old session.' });
-        }
-        if (Number(db.prepare('SELECT count(*) AS n FROM peers').get()?.n) >= 128) {
-          refuse({ message: 'The local peer list is full. Close unused sessions and retry.' });
-        }
-        db.prepare('INSERT INTO peers VALUES(?,?,?)').run(name, lease, time + TTL);
+        name = registerPeer({ db, requested, unique, lease, time });
       } else if (!db.prepare('SELECT 1 FROM peers WHERE name=? AND lease=?').get(name, lease)) {
         refuse({ message: 'Another session replaced this mailbox. Restart with a unique peer name.' });
       }
@@ -115,41 +178,9 @@ export function openMailbox({ name: requested, directory = join(homedir(), '.jin
   }, TTL / 3);
   timer.unref();
 
-  function send({ to, text, id, replyTo }: Record<string, unknown>) {
-    if (typeof to !== 'string' || !NAME.test(to) || to === name || typeof text !== 'string' || !text.trim() || text.length > 4096) {
-      refuse({ message: 'Choose another peer from list_peers and send 1–4096 characters.' });
-    }
-    if ((id !== undefined && (typeof id !== 'string' || !NAME.test(id))) ||
-        (replyTo !== undefined && (typeof replyTo !== 'string' || !NAME.test(replyTo)))) {
-      refuse({ message: 'Use a short retry id and copy replyTo from check_inbox.' });
-    }
-    return transaction({ work: time => {
-      db.prepare('DELETE FROM mail WHERE sent <= ?').run(time - DAY);
-      const prior = id && db.prepare('SELECT * FROM mail WHERE sender=? AND retry=?').get(name, id);
-      if (prior) {
-        if (prior.recipient !== to || prior.text !== text || prior.parent !== (replyTo ?? null)) {
-          refuse({ message: 'That id already identifies another message. Use a fresh id.' });
-        }
-        return { id: String(prior.id), hops: Number(prior.hops), acknowledged: Boolean(prior.ack) };
-      }
-      // Even a plain {to,text} response inherits the recent inbound chain. No caller-supplied hop count.
-      const parent = replyTo
-        ? db.prepare('SELECT hops FROM mail WHERE recipient=? AND id=?').get(name, replyTo)
-        : db.prepare('SELECT hops FROM mail WHERE recipient=? AND sender=? AND sent>? ORDER BY rowid DESC LIMIT 1').get(name, to, time - 60_000);
-      if (replyTo && !parent) refuse({ message: 'This reply id is missing or expired. Copy an id from your own inbox.' });
-      const hops = Number(parent?.hops ?? 0) + 1;
-      if (hops > MAX_HOPS) refuse({ message: 'This exchange reached four hops. Stop replying and ask the owner to start a new exchange.' });
-      if (!db.prepare('SELECT 1 FROM peers WHERE name=? AND expires>?').get(to, time)) {
-        refuse({ message: 'That peer is offline. Ask them to reconnect and check list_peers.' });
-      }
-      if (Number(db.prepare('SELECT count(*) AS n FROM mail').get()?.n) >= 2048) {
-        refuse({ message: 'The mailbox is full. Messages expire after 24 hours. Retry later.' });
-      }
-      const messageId = randomUUID();
-      db.prepare('INSERT INTO mail(id,sender,recipient,text,hops,sent,retry,parent) VALUES(?,?,?,?,?,?,?,?)')
-        .run(messageId, name, to, text, hops, time, id ?? null, replyTo ?? null);
-      return { id: messageId, hops, acknowledged: false };
-    } });
+  function send(input: Record<string, unknown>) {
+    const message = parseMessage({ name, input });
+    return transaction({ work: time => deliver({ db, name, time, ...message }) });
   }
 
   function read({ ack = [], pending = false }: { ack?: unknown; pending?: boolean }) {
