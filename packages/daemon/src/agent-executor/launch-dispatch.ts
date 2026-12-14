@@ -57,7 +57,7 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
   };
 }
 
-export function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession }: { scope: ExecutorScope;
+export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession }: { warm?: import('./warm-claude.js').WarmTurn; scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
   writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
@@ -72,7 +72,7 @@ export function wireRunInput({ scope, input, def, streamFormat, child, modelCata
         continuation: scope.options.continuation,
         ...runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }),
         runId: input.runId,
-        scratchSession,
+        warm, scratchSession,
         startupTrace: scope.startupTrace,
         def,
         streamFormat: formatForStdin.streamFormat,
@@ -92,7 +92,7 @@ export function wireRunInput({ scope, input, def, streamFormat, child, modelCata
   scope.liveRunInputs.set(runId, stdinHandle ? stdinHandle.sendUserMessage : async ({ text, id = newMessageId(), attachmentIds }, { imageContents } = {}) => {
     return scope.liveRunRelays.get(runId)?.enqueue({ id, text, hasAttachments: (attachmentIds?.length ?? 0) > 0 || (imageContents?.length ?? 0) > 0 }) ?? 'unsupported';
   });
-  child.once('close', () => { scope.liveRunInputs.delete(runId); scope.liveRunRelays.delete(runId); });
+  if (!warm) child.once('close', () => { scope.liveRunInputs.delete(runId); scope.liveRunRelays.delete(runId); });
   return stdinHandle;
 }
 

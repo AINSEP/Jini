@@ -57,6 +57,8 @@ describe('ensureAgentCapabilities — fills the capability gate on the run path,
       settingSources: false,
       // The fixture help predates `--chrome`, so the probe records it as absent.
       chrome: false,
+      sessionName: false,
+      replayUserMessages: false,
     });
     const after = def.buildArgs({ prompt: '', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: 'high' }, runtimeContext: {} });
     expect(after).toContain('--include-partial-messages');
@@ -77,7 +79,8 @@ describe('ensureAgentCapabilities — fills the capability gate on the run path,
     await ensureAgentCapabilities({ def: def, launchPath: '/fake/bin/claude-c', env: {} });
     await ensureAgentCapabilities({ def: def, launchPath: '/fake/bin/claude-c', env: {} });
     expect(mockState.calls).toHaveLength(1);
-    expect(agentCapabilities.get('claude')).toEqual({ partialMessages: false, addDir: false, effort: false, appendSystemPrompt: false, settingSources: false, chrome: false });
+    expect(agentCapabilities.get('claude')).toEqual({ partialMessages: false, addDir: false, effort: false, appendSystemPrompt: false, settingSources: false, chrome: false,
+      sessionName: false, replayUserMessages: false });
     expect(def.buildArgs({ prompt: '', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} })).not.toContain('--include-partial-messages');
   });
 

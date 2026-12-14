@@ -64,6 +64,10 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
   if (streamFormat === 'plain') return null;
   const parser = createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { startupTrace: ctx.startupTrace, onEvent: rawEvent => {
     if (bridge.bridgeUnavailable) return;
+    if (rawEvent.type === 'peer_message') {
+      ctx.warm?.peer(rawEvent);
+      return;
+    }
     const translation = translateAgentRuntimeEvent({ rawEvent: durableSessionEvent({ ctx, rawEvent }) });
     if (translation.kind === 'agent') {
       const receipt = modelReceipt(translation.payload);
@@ -174,5 +178,6 @@ function stopForUnavailableBridge({ ctx, bridge, enqueueEmit, initStatus, bridge
       message, error: { code: MCP_BRIDGE_UNAVAILABLE, message, ...(details ? { details } : {}) },
     } } });
   });
-  void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
+  if (ctx.warm) void ctx.warm.stop();
+  else void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
 }
