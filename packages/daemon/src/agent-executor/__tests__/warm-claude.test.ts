@@ -15,7 +15,7 @@ import type { WarmClaudeOptions } from '../warm-claude.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
 
-function processFixture({ args, env, pid }: { args: readonly string[]; env: NodeJS.ProcessEnv; pid: number }) {
+function processFixture({ args, env, pid, serverErrors = {} }: { args: readonly string[]; env: NodeJS.ProcessEnv; pid: number; serverErrors?: Record<string, string> }) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const child = Object.assign(new EventEmitter(), { pid, stdin, stdout, stderr: new PassThrough(), kill: vi.fn() });
@@ -26,9 +26,11 @@ function processFixture({ args, env, pid }: { args: readonly string[]; env: Node
     frames.push(String(chunk));
     const frame = JSON.parse(String(chunk));
     if (frame.type === 'control_request') {
-      const refused = refuseReplacement && frame.request.subtype === 'mcp_set_servers';
+      const replacement = frame.request.subtype === 'mcp_set_servers';
+      const refused = refuseReplacement && replacement;
+      const errors = replacement && Object.keys(serverErrors).length ? { errors: serverErrors } : {};
       queueMicrotask(() => send({ type: 'control_response', response: { subtype: refused ? 'error' : 'success',
-        request_id: frame.request_id, response: {} } }));
+        request_id: frame.request_id, response: errors } }));
     }
   });
   const replay = () => {
@@ -48,10 +50,11 @@ function processFixture({ args, env, pid }: { args: readonly string[]; env: Node
     temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, marker: join(env.CLAUDE_CODE_TMPDIR!, 'owner-turn') };
 }
 
-function fixture({ supported = true } = {}) {
+function fixture({ supported = true, serverErrors = {}, projectServers }: { supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown> } = {}) {
   const site = realpathSync(mkdtempSync(join(tmpdir(), 'warm-site-')));
   const executable = join(site, 'claude');
   writeFileSync(executable, 'fixture');
+  if (projectServers) writeFileSync(join(site, '.mcp.json'), JSON.stringify({ mcpServers: projectServers }));
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const children: ReturnType<typeof processFixture>[] = [];
   const endpoints = new Map<string, string>();
@@ -61,7 +64,7 @@ function fixture({ supported = true } = {}) {
   const timers = new Map<() => void, number>();
   let now = 0;
   const runtime = runtimeFixture({ spawn: (_command, args, options) => {
-    const f = processFixture({ args, env: options.env!, pid: children.length + 100 });
+    const f = processFixture({ args, env: options.env!, pid: children.length + 100, serverErrors });
     children.push(f);
     return f.child as unknown as ChildProcess;
   } });
@@ -93,7 +96,7 @@ function fixture({ supported = true } = {}) {
     const session = 'native-' + chatId;
     await executor.run({ runId: run.id, agentId: 'claude', cwd: site, prompt: 'hello' }, {
       warmChat: { workspaceId: 'site', principalId: 'owner', siteName: 'My Site', chatId },
-      filesystemRoot: site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
+      filesystemRoot: site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: !!projectServers },
       model, ...(resume ? { resumeSessionId: session } : { newSessionId: session }),
     });
     return run.id;
@@ -315,5 +318,45 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     p.child.emit('close', 0, null);
     await f.lifecycle.waitForTerminal({ runId });
     expect(existsSync(p.temp)).toBe(false);
+  });
+  // 0.7.19 regression: Claude Code's mcp_set_servers spreads `args`, so a stdio server written as
+  // `{ command }` failed there and the whole warm chat was refused as "did not accept the tool policy".
+  it('gives every stdio server an explicit type and args array before replacing servers', async () => {
+    const f = fixture({ projectServers: { codebase: { command: '/bin/echo' }, typed: { type: 'stdio', command: '/bin/echo', args: ['x'], env: { A: '1' } },
+      remote: { type: 'http', url: 'http://127.0.0.1:1/mcp' } } });
+    const runId = await f.start();
+    const p = f.children[0]!;
+    const request = p.frames.map(line => JSON.parse(line)).find(frame => frame.request?.subtype === 'mcp_set_servers').request;
+    expect(request.servers.codebase).toEqual({ command: '/bin/echo', type: 'stdio', args: [] });
+    expect(request.servers.typed).toEqual({ type: 'stdio', command: '/bin/echo', args: ['x'], env: { A: '1' } });
+    expect(request.servers.remote).toEqual({ type: 'http', url: 'http://127.0.0.1:1/mcp' });
+    expect(request.servers.jini).toBeDefined();
+    await f.finish({ runId, process: p });
+  });
+
+  it('keeps the chat running when an optional server fails, and tells the owner which one', async () => {
+    const error = 'Spread syntax requires ...iterable[Symbol.iterator] to be a function';
+    const f = fixture({ projectServers: { codebase: { command: '/bin/echo' } }, serverErrors: { codebase: error } });
+    const runId = await f.start();
+    const p = f.children[0]!;
+    await f.finish({ runId, process: p });
+    const details: unknown[] = [];
+    await f.lifecycle.stream({ runId, onEvent: event => {
+      if (event.kind === 'agent' && event.payload.type === 'status' && event.payload.label === 'mcp_server_unavailable') details.push(event.payload.detail);
+    } });
+    expect(details).toEqual([
+      `The "codebase" tool server did not load, so its tools are not available in this chat: ${error}. Check that server's settings.`,
+    ]);
+  });
+
+  it('fails with the server name, Claude\'s error and a specific code when the engine\'s own server fails', async () => {
+    const f = fixture({ serverErrors: { jini: 'connect ECONNREFUSED' } });
+    const failure = await f.start().then(() => undefined, (error: { code?: string; message: string }) => error);
+    expect(failure?.code).toBe('AGENT_SPAWN_FAILED');
+    expect(failure?.message).toBe('Claude Code could not load the "jini" tool server this chat needs: connect ECONNREFUSED. '
+      + 'Send your message again; if it keeps failing, report this message with your Claude Code version. (WARM_CHAT_TOOL_SERVER_FAILED)');
+    const [run] = await f.lifecycle.list({}, { contextRef: 'first' });
+    expect(run?.state).toBe('failed');
+    expect(f.children[0]!.child.stdin.writableEnded).toBe(true);
   });
 });
