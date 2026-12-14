@@ -137,10 +137,15 @@ export function resolvePublicUrl({ deps, post }: { deps: PostToolViewDeps; post:
 export function resolveAdminUrl({ post }: { post: PostRecord }, _optional = {}): string {
   const id = typeof post?.id === "string" ? post.id.trim() : "";
   const slug = typeof post?.slug === "string" ? post.slug.trim() : "";
-  if (post?.kind === "post") {
-    if (!id) throw new ToolInputError({ message: "No post has an id to open. List posts to get their ids." });
-    return `/admin/posts/${id}`;
-  }
+  return post?.kind === "post" ? postAdminUrl({ id }) : pageAdminUrl({ id, slug });
+}
+
+function postAdminUrl({ id }: { id: string }): string {
+  if (!id) throw new ToolInputError({ message: "No post has an id to open. List posts to get their ids." });
+  return `/admin/posts/${id}`;
+}
+
+function pageAdminUrl({ id, slug }: { id: string; slug: string }): string {
   if (!id && !slug) throw new ToolInputError({ message: "No page has an id or slug to open. List pages to get their ids." });
   if (!slug) throw new ToolInputError({ message: `No page has the slug for the id '${id}'. List pages to get their ids.` });
   if (slug === ROOT_SLUG) return "/admin/pages/home";
