@@ -2,11 +2,12 @@ import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/repo
 import { ClientFacingError } from "@jini-ai/core/contracts/server";
 import { clientFacingRefusalBody } from "../../../core/client-facing-refusal.js";
 import { agentPluginRowFields, type AgentPluginRowFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
+import { publishFailure } from "./install-incident.js";
 import type { AgentPluginInstallRefusal } from "./install.js";
 import type { AgentPluginSetEnabledErrorPredicates } from "./shared.js";
 
 /**
- * @file Pure response builders for the install upload (`./install`'s raw spec, mounted by the host):
+ * @file Response builders for the install upload (`./install`'s raw spec, mounted by the host):
  * which status and body each install refusal answers, and the row a successful install reports.
  * Error bodies carry a code and a plain message; no host path ever reaches them.
  *
@@ -46,8 +47,6 @@ const INSTALL_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   TOTAL_SIZE_EXCEEDED: UNPACKED_TOO_LARGE_MESSAGE,
 };
 const INSTALL_ERROR_FALLBACK_MESSAGE = "This .zip contains files or links that plugins may not include.";
-/** Every other install refusal is the file's fault (400). */
-const INSTALL_ERROR_STATUSES: Readonly<Partial<Record<string, number>>> = { ARCHIVE_TOO_LARGE: 413, PUBLISH_FAILED: 500 };
 
 /** Upload refusals with their own text; any other upload code answers with the refusal's own caller-safe message. */
 const UPLOAD_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
@@ -76,9 +75,16 @@ function uploadErrorRefusal({ code, message }: InstallHostErrorClass): InstallRe
 }
 
 /** @complexity O(1). */
-function installErrorRefusal({ code }: InstallHostErrorClass): InstallRefusal {
+function hostErrorRefusal(
+  { host, error }: { host: InstallHostErrorClass; error: unknown },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined },
+): InstallRefusal {
+  if (host.kind === "upload") return uploadErrorRefusal(host);
+  const { code } = host;
+  if (code === "PUBLISH_FAILED") return publishFailure({ error }, { reporter });
+  // Apart from the archive size limit, every other install refusal is the file's fault (400).
   return {
-    status: INSTALL_ERROR_STATUSES[code] ?? 400,
+    status: code === "ARCHIVE_TOO_LARGE" ? 413 : 400,
     body: { code: `AGENT_PLUGIN_${code}`, error: INSTALL_ERROR_MESSAGES[code] ?? INSTALL_ERROR_FALLBACK_MESSAGE },
   };
 }
@@ -89,8 +95,8 @@ function installErrorRefusal({ code }: InstallHostErrorClass): InstallRefusal {
  * Every update refusal (changed since the operator looked, bundled, downgrade, a pending recovery,
  * another plugin's package) and an incompatible host are conflicts with the installed state: 409
  * with the lifecycle owner's code and its own plain message, which never carries a host path.
- * The activation-record faults may name host paths, so they alone answer with fixed copy and an
- * incident reference; the lifecycle, upload and install refusals are caller-safe and record nothing.
+ * The activation-record faults and publish failures may name host paths, so they alone answer with fixed copy and an
+ * incident reference; the other lifecycle, upload and install refusals are caller-safe and record nothing.
  * @complexity O(1).
  */
 export function knownInstallRefusal(
@@ -106,10 +112,12 @@ export function knownInstallRefusal(
     return { status: 409, body: { code: refusal.apiError.code, ...clientFacingRefusalBody({ refusal }, { includeCode: false }) } };
   }
   const hostError = classifyHostError({ error });
-  if (hostError) return hostError.kind === "upload" ? uploadErrorRefusal(hostError) : installErrorRefusal(hostError);
-  if (lifecycleErrors.activationsUnreadable(error) || lifecycleErrors.activationsBusy(error)) {
+  if (hostError) return hostErrorRefusal({ host: hostError, error }, { reporter });
+  const unreadable = lifecycleErrors.activationsUnreadable(error);
+  if (unreadable || lifecycleErrors.activationsBusy(error)) {
+    const code = unreadable ? "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE" : "AGENT_PLUGIN_ACTIVATIONS_BUSY";
     const message = recordFailureCopy({ error, message: "Could not install the plugin. Try again.", operation: "agent-plugin.install", step: "Install uploaded plugin" }, { reporter });
-    return { status: 409, body: { code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: message }, warning: message };
+    return { status: 409, body: { code, error: message }, warning: message };
   }
   return undefined;
 }

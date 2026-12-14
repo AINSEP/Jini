@@ -1,6 +1,13 @@
 // The install/update upload spec: permission, then the update target, then the digest, then the body
 // (read only through `raw.readBody`), then replace. The host's wire is pinned by its own integration tests.
 import { describe, expect, it, vi } from "vitest";
+import { once } from "node:events";
+import express from "express";
+import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { mountRawRoute } from "@jini-ai/http-kit";
+import { TEST_ERROR_PREDICATES } from "./helpers.js";
+import { knownInstallRefusal } from "../install-response.js";
 import type { RawRouteInputContext, RouteBodyRead } from "@jini-ai/core/contracts/server";
 import { agentPluginInstallZipRoute, agentPluginUpdateZipRoute, type AgentPluginInstallRouteDeps } from "../install.js";
 
@@ -81,4 +88,66 @@ it("an already-installed archive answers 200 and defaults missing warnings to an
     body: { alreadyInstalled: true, warnings: [], agentPlugin: { pluginId: "p" } },
   });
   expect(f.deps.installUpload).toHaveBeenCalledWith(expect.objectContaining({ replace: false }));
+});
+
+async function mountedPublishFailure({ reporter, clone }: {
+  reporter: ReturnType<typeof createRecordingReporter>["reporter"]; clone: boolean;
+}) {
+  const app = express();
+  const { deps, authorize } = fixture();
+  const error = new Error("Could not publish /srv/host/plugin");
+  const installRefusal: AgentPluginInstallRouteDeps["installRefusal"] = (failure, options) => {
+    const refusal = knownInstallRefusal({
+      ...failure, lifecycleErrors: TEST_ERROR_PREDICATES,
+      classifyHostError: input => input.error === error ? { kind: "install", code: "PUBLISH_FAILED", message: error.message } : undefined,
+    }, options);
+    return clone && refusal ? { ...refusal } : refusal;
+  };
+  mountRawRoute({
+    app, spec: { ...agentPluginInstallZipRoute, ports: { authenticate: () => ({ id: "u1" }), authorize } },
+    deps: { ...deps, installUpload: async () => { throw error; }, installRefusal },
+    adapter: { originPolicy: { isSameOrigin: () => true }, errors: { reporter, observability: createNoopObservabilityPort({}) } },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const { port } = server.address() as { port: number };
+    const path = agentPluginInstallZipRoute.path.replace(":workspaceId", "ws");
+    const response = await fetch(`http://127.0.0.1:${port}${path}?expectedSha256=${DIGEST}`, {
+      method: "POST", headers: { "content-type": "application/zip" }, body: new Uint8Array([1]), signal: AbortSignal.timeout(3000),
+    });
+    return { status: response.status, body: await response.json(), error };
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(failure => failure ? reject(failure) : resolve()));
+  }
+}
+
+const recording = () => createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002"], iso: "2026-01-01T00:00:00.000Z" });
+
+it.each([false, true])("keeps a publish failure on the raw mount with one reporting attempt (reporter throws = %s)", async broken => {
+  const { reporter, reports } = recording();
+  const record = vi.spyOn(reporter, "record");
+  if (broken) record.mockImplementationOnce(() => { throw new Error("/srv/host/reporter"); });
+  const { status, body, error } = await mountedPublishFailure({ reporter, clone: false });
+  expect(status).toBe(500);
+  expect(body).toStrictEqual({
+    code: "AGENT_PLUGIN_PUBLISH_FAILED",
+    error: broken ? "Could not install the plugin. Try again." : "Could not install the plugin. Try again. (error ERR-1111-1111-1111-0001)",
+  });
+  expect(record).toHaveBeenCalledTimes(1);
+  expect(record.mock.calls[0]?.[0].step).toBe("Install uploaded plugin");
+  expect(record.mock.calls[0]?.[0].error).toBe(error);
+  expect(reports).toHaveLength(broken ? 0 : 1);
+  if (!broken) expect(reports[0]?.error).toBe(error);
+});
+
+it("does not let a cloned refusal bypass the raw mount's fallback", async () => {
+  const { reporter, reports } = recording();
+  const { status, body, error } = await mountedPublishFailure({ reporter, clone: true });
+  expect(status).toBe(500);
+  expect(body).toMatchObject({ error: { code: "INTERNAL_ERROR", requestId: "ERR-1111-1111-1111-0002" } });
+  expect(reports).toHaveLength(2);
+  expect(reports[0]?.error).toBe(error);
+  expect(reports[1]?.error).not.toBe(error);
+  expect(JSON.stringify(body)).not.toContain("/srv/host");
 });
