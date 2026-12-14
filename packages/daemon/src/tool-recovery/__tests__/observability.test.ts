@@ -318,7 +318,7 @@ test("one observed execution joins the gate and frontend decisions without expor
     },
   });
   let now = 10;
-  const inner = createToolExecutor({ registry, now: () => ++now, delegate: { onConfirm: () => "confirm" } });
+  const inner = createToolExecutor({ registry }, { now: () => ++now, delegate: { onConfirm: () => "confirm" } });
   const executor = withToolCallObservability({ inner, reporter: recording().reporter, observability: fake.port });
   const result = await executor.execute({ ...CALL, input: { value: "private-input" } });
   const audit = inner.getAuditRecord({ executionId: result.executionId });
@@ -340,7 +340,7 @@ test("a rejected gate is traced as a decision and never invokes the handler", as
   const registry = createToolRegistry({});
   const handler = vi.fn(async () => 1);
   registry.register({ descriptor: { id: CALL.toolId, requiresConfirmation: true }, policy: { authorize: () => "allow" }, handler });
-  const inner = createToolExecutor({ registry, now: () => 181, delegate: { onConfirm: () => "deny" } });
+  const inner = createToolExecutor({ registry }, { now: () => 181, delegate: { onConfirm: () => "deny" } });
   const executor = withToolCallObservability({ inner, reporter: recording().reporter, observability: fake.port });
   const result = await executor.execute(CALL);
   expect(handler).not.toHaveBeenCalled();
