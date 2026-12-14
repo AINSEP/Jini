@@ -67,14 +67,20 @@ async function claudeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope;
   const warm = prepare({ command: invocation.command, argv: invocation.args, name,
     runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
   if (!warm) return;
-  const servers: Frame = path ? JSON.parse(await defaultReadMcpJsonFile({ path })).mcpServers : {};
-  const { [JINI_MCP_SERVER_KEY]: bridge, ...personal } = servers;
-  if (http && !bridge) throw new LiveChatLaunchError('The private tool configuration is missing. Reopen the chat and try again.', 'LIVE_CHAT_CONFIG_MISSING');
+  const { servers, bridge, personal } = await readLiveServers({ path, required: Boolean(http) });
   const config = JSON.stringify([invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
     input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
   const paths = [input.filesystemTempDir, input.filesystemRuntimeTempBase, path];
   return { key, name, config: policyDigest({ config, paths }), invocation: { ...invocation, args: warm.args }, servers, setOwner: warm.setOwner };
+}
+
+/** The run's MCP servers, split into the jini bridge and the owner's own. `required`: the bridge must be there. */
+async function readLiveServers({ path, required }: { path: string | undefined; required: boolean }) {
+  const servers: Frame = path ? JSON.parse(await defaultReadMcpJsonFile({ path })).mcpServers : {};
+  const { [JINI_MCP_SERVER_KEY]: bridge, ...personal } = servers;
+  if (required && !bridge) throw new LiveChatLaunchError('The private tool configuration is missing. Reopen the chat and try again.', 'LIVE_CHAT_CONFIG_MISSING');
+  return { servers, bridge, personal };
 }
 
 function ownerGate({ setOwner }: Pick<LiveLaunch, 'setOwner'>) {

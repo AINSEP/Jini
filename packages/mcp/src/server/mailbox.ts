@@ -173,20 +173,29 @@ function retryReceipt({ db, name, id, to, text, replyTo }: Delivery) {
   return { id: String(prior.id), hops: Number(prior.hops), acknowledged: Boolean(prior.ack) };
 }
 
-function nextHops({ db, name, to, replyTo, time, automatic }: Delivery) {
+/** The message this one answers: the named reply, or else the peer's last message within a minute. */
+function parentMessage({ db, name, to, replyTo, time }: Delivery) {
   // Even a plain {to,text} response inherits the recent inbound chain. No caller-supplied hop count.
   const parent = replyTo
     ? db.prepare('SELECT hops, automatic FROM mail WHERE recipient=? AND id=?').get(name, replyTo)
     : db.prepare('SELECT hops, automatic FROM mail WHERE recipient=? AND sender=? AND sent>? ORDER BY rowid DESC LIMIT 1').get(name, to, time - 60_000);
   if (replyTo && !parent) refuse({ message: 'This reply id is missing or expired. Copy an id from your own inbox.' });
+  return parent;
+}
+
+/** Nothing answers an automatic notice, whether by its id or as the peer's latest message. */
+function refuseAnswerToNotice({ parent, replyTo }: { parent: ReturnType<typeof parentMessage>; replyTo: Delivery['replyTo'] }) {
+  if (!parent?.automatic) return;
+  refuse({ message: replyTo
+    ? 'That message is an automatic notice and can not be answered. Ask the owner to start a new exchange.'
+    : 'The last message from that peer was an automatic notice, so replies to it are refused for one minute. Ask the owner to start a new exchange.' });
+}
+
+function nextHops(input: Delivery) {
+  const parent = parentMessage(input);
   // An automatic notice is stored at the hop cap, so nothing can answer it and two chats can not ping-pong.
-  if (automatic) return MAX_HOPS;
-  if (parent?.automatic && replyTo) {
-    refuse({ message: 'That message is an automatic notice and can not be answered. Ask the owner to start a new exchange.' });
-  }
-  if (parent?.automatic) {
-    refuse({ message: 'The last message from that peer was an automatic notice, so replies to it are refused for one minute. Ask the owner to start a new exchange.' });
-  }
+  if (input.automatic) return MAX_HOPS;
+  refuseAnswerToNotice({ parent, replyTo: input.replyTo });
   const hops = Number(parent?.hops ?? 0) + 1;
   if (hops > MAX_HOPS) refuse({ message: 'This exchange reached four hops. Stop replying and ask the owner to start a new exchange.' });
   return hops;
