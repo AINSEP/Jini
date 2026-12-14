@@ -330,12 +330,20 @@ function localFullSettings({ options, settings, writeProtectedPaths, configDirs 
   const deny = [...new Set([...hostDenies,
     ...denyRules({ tools: ['Read', 'Edit', 'Write'], paths: secrets }),
     ...denyRules({ tools: ['Edit', 'Write'], paths: writeProtected })])];
+  return { ...settings, autoMemoryEnabled: false,
+    permissions: { ...permissions, blockReadsOutsideWorkingDirectories: false, additionalDirectories: [], deny },
+    sandbox: localFullSandbox({ settings, secrets, writeProtected, platform }),
+  };
+}
+
+/** Merge host network and filesystem restrictions without inheriting sandbox exemptions. */
+function localFullSandbox({ settings, secrets, writeProtected, platform }: {
+  settings: Record<string, unknown>; secrets: readonly string[]; writeProtected: readonly string[]; platform: NodeJS.Platform;
+}, _optional = {}) {
   const hostSandbox = settings.sandbox as Record<string, unknown> | undefined;
   const hostFilesystem = hostSandbox?.filesystem as Record<string, unknown> | undefined;
   const hostNetwork = hostSandbox?.network as Record<string, unknown> | undefined;
-  return { ...settings, autoMemoryEnabled: false,
-    permissions: { ...permissions, blockReadsOutsideWorkingDirectories: false, additionalDirectories: [], deny },
-    sandbox: { enabled: platform !== 'win32', failIfUnavailable: platform !== 'win32',
+  return { enabled: platform !== 'win32', failIfUnavailable: platform !== 'win32',
       allowUnsandboxedCommands: platform === 'win32',
       // `open` hands a path or URL to Launch Services, which a Seatbelt child cannot reach.
       excludedCommands: platform === 'darwin' ? ['open'] : [],
@@ -346,6 +354,5 @@ function localFullSettings({ options, settings, writeProtectedPaths, configDirs 
       filesystem: { allowWrite: ['/'],
         denyRead: sandboxDenies({ required: secrets, host: hostFilesystem?.denyRead }),
         denyWrite: sandboxDenies({ required: [...secrets, ...writeProtected], host: hostFilesystem?.denyWrite }) },
-    },
-  };
+    };
 }
