@@ -22,6 +22,7 @@ The index describes the checkout. A manifest version can already be on npm while
 | Human answer lifecycle / exchange store | `@jini-ai/daemon/surface-exchanges` | `askThenReport`, `createSurfaceExchangeStore` |
 | Application confirm dialog | `@jini-ai/ui-kit/react` | `ConfirmDialog` |
 | Plan / approve / execute a mutation | `@jini-ai/core/gated-mutations` | `plan`, `confirm`, `execute` |
+| Collapsible file tree from paths | `@jini-ai/ui`, `@jini-ai/ui/styles/file-tree.css` | `FileTree` with `hooks={{ useFileTree }}`, optional host binding in `AdminKit.fileTree` |
 | Tab bar and scrolling | `@jini-ai/ui/tab-strip` | `TabBar`, `useScrollableTabStrip` |
 | Simple select control | `@jini-ai/ui-kit/react` | `Select` |
 | Searchable / custom rich select | `@jini-ai/ui/admin-widgets` | `Select` |

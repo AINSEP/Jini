@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FetchQueryProvider, useFetchQuery } from "@jini-ai/ui/fetch-query";
-import { useCodeWrap } from "@jini-ai/ui";
+import { FileTree, useCodeWrap, useFileTree } from "@jini-ai/ui";
 import type { AgentPluginFiles } from "../../../agent-plugins/models.js";
 import { useAgentPluginFileTree } from "../../../agent-plugins/react/hooks/AgentPluginInspector.hooks.js";
-import { AdminKitProvider } from "../../../react/kit.js";
+import { AdminKitProvider, type AdminKit } from "../../../react/kit.js";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
 import { PackageFilesModal } from "../PackageFilesModal.js";
 import { PluginPackageFilesModal } from "../PluginPackageFilesModal.js";
@@ -143,4 +143,42 @@ it("updates the popup title only when the selected view is plugin memory", () =>
   expect(result.current.title).toBe("Index Notes");
   act(() => result.current.onView("dashboard"));
   expect(result.current.title).toBe("Index package files");
+});
+
+it("binds the shared file tree in the real viewer with the same row handles and keyboard selection as the legacy kit", async () => {
+  const shared = {
+    ...kit,
+    fileTree: { FileTree: props => <FileTree {...props} hooks={{ useFileTree }} /> },
+  } satisfies AdminKit;
+  const files = [
+    { relativePath: "guide.md", content: "Top" },
+    { relativePath: "docs/guide.md", content: "Nested" },
+  ];
+  const onSelectFile = vi.fn();
+  const viewer = (binding: AdminKit) => <AdminKitProvider kit={binding}>
+    <PackageFilesModal title="Package contents" files={files} selectedFile={files[1]!} handlePrefix="agent-plugin-file"
+      onClose={vi.fn()} t={t} onSelectFile={onSelectFile} status={null} />
+  </AdminKitProvider>;
+  const rows = () => within(screen.getByRole("tree", { name: "Package files" })).getAllByRole("treeitem");
+  const describeRows = () => rows().map(row => [row.title, row.getAttribute("data-agent-element"),
+    row.getAttribute("aria-selected"), row.getAttribute("aria-expanded"), row.tabIndex]);
+  const legacy = render(viewer(kit));
+  const expected = describeRows();
+  legacy.unmount();
+  render(viewer(shared));
+  expect(screen.getByRole("tree")).toHaveClass("jini-ui-file-tree");
+  expect(describeRows()).toEqual(expected);
+  const [root, folder, nested] = rows();
+  expect(folder!.getAttribute("data-agent-element")).toMatch(/^agent-plugin-file-folder-.*-toggle$/);
+  expect(nested!.getAttribute("data-agent-element")).toMatch(/^agent-plugin-file-.*-select$/);
+  expect(nested!.title).toBe("docs/guide.md");
+  const user = userEvent.setup();
+  act(() => nested!.focus());
+  await user.keyboard("{ArrowLeft}{ArrowLeft}");
+  expect(folder).toHaveFocus();
+  expect(folder).toHaveAttribute("aria-expanded", "false");
+  expect(rows().map(row => row.title)).toEqual(["guide.md", "docs"]);
+  await user.keyboard("{Home}{Enter}");
+  expect(root).toHaveFocus();
+  expect(onSelectFile).toHaveBeenCalledExactlyOnceWith("guide.md");
 });

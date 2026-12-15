@@ -1,0 +1,35 @@
+.jini-ui-file-tree {
+  min-inline-size: 0;
+  color: var(--jini-ui-file-tree-text, inherit);
+  font: inherit;
+}
+.jini-ui-file-tree__row {
+  display: flex;
+  align-items: center;
+  gap: var(--jini-ui-file-tree-gap, 0.3rem);
+  padding: var(--jini-ui-file-tree-padding, 0.25rem 0.375rem);
+  min-inline-size: 0;
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--jini-ui-file-tree-radius, 0.25rem);
+}
+.jini-ui-file-tree__row:hover {
+  background: var(--jini-ui-file-tree-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+.jini-ui-file-tree__row[aria-selected="true"] {
+  background: var(--jini-ui-file-tree-selected, Highlight);
+  color: var(--jini-ui-file-tree-selected-text, HighlightText);
+}
+.jini-ui-file-tree__row:focus-visible {
+  outline: 2px solid var(--jini-ui-file-tree-focus, currentColor);
+  outline-offset: -2px;
+}
+.jini-ui-file-tree__indent {
+  align-self: stretch;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(to right, var(--jini-ui-file-tree-guide, color-mix(in srgb, currentColor 25%, transparent)) 0 1px, transparent 1px var(--jini-ui-file-tree-indent, 1rem));
+}
+.jini-ui-file-tree__toggle { flex: 0 0 16px; }
+.jini-ui-file-tree__icon { flex-shrink: 0; color: var(--jini-ui-file-tree-icon, currentColor); }
+.jini-ui-file-tree__icon.is-folder { color: var(--jini-ui-file-tree-folder, currentColor); }
+.jini-ui-file-tree__label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
