@@ -162,7 +162,7 @@ function createDiagramAttempt({ element, renderer, fallback, state }: DiagramPor
 type DiagramAttempt = ReturnType<typeof createDiagramAttempt>;
 
 function createMountedDiagram(
-  { fallback, state }: DiagramPorts,
+  { fallback, renderer, state }: DiagramPorts,
   { report, dispose, showList, candidates, isStale }: DiagramPresentation,
   attempt: DiagramAttempt,
   ready: Promise<void>,
