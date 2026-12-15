@@ -75,7 +75,7 @@ export function unknownToolMessage(
  * can pick one member and call it as an ordinary tool. Nothing else about the group is sent.
  *
  * @returns `{ family: { id, members, selector? } }`, or `undefined` when the id is not a visible group.
- * @complexity O(m + s) for m members and s selector entries (each at most 64).
+ * @complexity O(m + s) for m members and s selector entries.
  */
 export function unknownToolDetails(
   { target }: { readonly target: Extract<ToolTarget, { kind: 'unknown' }> },

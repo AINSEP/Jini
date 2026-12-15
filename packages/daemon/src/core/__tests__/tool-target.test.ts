@@ -108,12 +108,12 @@ describe('resolveToolTarget: a tool family answers as a group', () => {
     expect(unknownToolDetails({ target })).toBeUndefined();
   });
 
-  it('keeps only own, short, string selector entries and at most 64 members', () => {
+  it('keeps only own, short, string selector entries and every visible member', () => {
     const ids = Array.from({ length: 70 }, (_, index) => `fam.m${index}`);
     const byValue = { ok: 'fam.m0', ['x'.repeat(65)]: 'fam.m1', num: 3 as unknown as string, gone: 'fam.zzz' };
     const families = familyPort({ members: ids, selector: { keys: ['kind', 'k'.repeat(65)], byValue } });
     const target = unknown(resolveToolTarget({ toolId: 'fam', registry: registryWith(ids) }, { families }));
-    expect(target.family?.members).toEqual(ids.slice(0, 64));
+    expect(target.family?.members).toEqual(ids);
     expect(target.family?.selector).toEqual({ keys: ['kind'], byValue: { ok: 'fam.m0' } });
   });
 
