@@ -1,3 +1,7 @@
+## 0.7.22
+
+- Catalog points provider plugins at @jini-ai/provider-plugins 0.7.22.
+
 ## 0.7.21
 
 - Point agent entries to the 0.7.21 distribution, which adds the react, expo-rn, design-taste, database, operations and ai-engineering guide plugins and Calendar 0.1.2.
