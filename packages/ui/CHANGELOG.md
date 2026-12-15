@@ -1,3 +1,7 @@
+## 0.7.23
+
+- Export FileTree and useFileTree for lists of file paths, with keyboard navigation, file icons and full path tooltips. Import @jini-ai/ui/styles/file-tree.css for default styling. The plugin viewer accepts a host-bound FileTree through AdminKit.fileTree and retains the existing viewer for older kits.
+
 ## 0.7.22
 
 - Fix the charts data-table fallback staying visible beside a mounted chart: `.jini-ui-data-table-frame` and the pagination bar now honour the `hidden` attribute.

@@ -1,3 +1,7 @@
+## 0.7.23
+
+- `RoutineRow` gains optional `missedRun` and `tenant`, and `RoutineRunSummary` gains the `skipped` status with optional `missedCount` and `lastSlotAt`. All the additions are optional, so existing consumers keep compiling. (`RoutineSchedule` `once` and `cron` kinds shipped in 0.7.22.)
+
 ## 0.7.22
 
 - Regenerate `DATA_TABLE_STYLES` so the dashboard table frame and pagination bar honour the `hidden` attribute.

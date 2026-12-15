@@ -1,3 +1,7 @@
+## 0.7.23
+
+- Rebundles @jini-ai/core 0.7.23 licence metadata in each provider plugin; no plugin code changes.
+
 ## 0.7.22
 
 - Rebundles @jini-ai/core 0.7.22 licence metadata in each provider plugin; no plugin code changes.
