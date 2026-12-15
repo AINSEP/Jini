@@ -421,7 +421,7 @@ export class RoutineService {
           error: completion.error ?? null,
           errorCode: completion.errorCode ?? null,
         } });
-        if (completion.status === 'succeeded') return this.disableFinishedOnce(attempt.routine);
+        if (completion.status === 'succeeded' && attempt.run.trigger === 'scheduled') return this.disableFinishedOnce(attempt.routine);
         return undefined;
       })
       .catch((error) => {
@@ -437,8 +437,9 @@ export class RoutineService {
   }
 
   /**
-   * Turns a `once` routine off after its run succeeded. A failed once run leaves the routine
-   * enabled with no next run, so it shows as failed and does not fire again. A routine edited
+   * Turns a `once` routine off after its scheduled run succeeded. A failed once run leaves the
+   * routine enabled with no next run, so it shows as failed and does not fire again. A manual
+   * "run now" before the instant is a trial and leaves the scheduled run in place. A routine edited
    * while its run was going fails the revision check, and the edit stands.
    */
   private disableFinishedOnce(routine: Routine): Promise<void> | undefined {

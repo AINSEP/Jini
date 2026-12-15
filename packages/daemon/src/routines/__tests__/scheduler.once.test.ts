@@ -215,6 +215,29 @@ describe('once routines on the durable path', () => {
     }
   });
 
+  it('a successful manual run before the instant is a trial: the routine stays on and still fires at its instant', async () => {
+    const f = fixture({ schedule: onceSchedule, nextRunAt: at });
+    const service = f.makeService('a');
+    service.start({});
+    try {
+      await service.whenReady({}, {});
+      await service.runNow({ routineId: 'r' });
+      f.completions[0]!({ status: 'succeeded' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.runs[0]).toMatchObject({ trigger: 'manual', status: 'succeeded' });
+      expect(f.setEnabled).not.toHaveBeenCalled();
+      expect(f.routine).toMatchObject({ enabled: true, nextRunAt: at });
+      await vi.advanceTimersByTimeAsync(2 * hour);
+      expect(f.handler).toHaveBeenCalledTimes(2);
+      expect(f.handler.mock.calls[1]?.[0]).toMatchObject({ trigger: 'scheduled', slotAt: at });
+      f.completions[1]!({ status: 'succeeded' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.setEnabled).toHaveBeenCalledExactlyOnceWith({ id: 'r', enabled: false }, { expectedRevision: 1 });
+    } finally {
+      service.stop({});
+    }
+  });
+
   it('without a store, a finished once routine stays enabled but cannot fire again', async () => {
     const f = fixture({ schedule: onceSchedule, nextRunAt: at, withStore: false });
     const service = f.makeService('a');
