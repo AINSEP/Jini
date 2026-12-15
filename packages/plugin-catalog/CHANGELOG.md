@@ -1,3 +1,7 @@
+## 0.7.23
+
+- Catalog points provider plugins at @jini-ai/provider-plugins 0.7.23.
+
 ## 0.7.22
 
 - Catalog points provider plugins at @jini-ai/provider-plugins 0.7.22.
