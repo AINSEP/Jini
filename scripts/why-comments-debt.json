@@ -2240,6 +2240,26 @@
     {
       "id": "4402f9eb6d96",
       "reason": "Script deleted in #89 along with its section() helper: the guide plugins now ship whole upstream skills instead of slicing named SKILL.md sections, so there is no heading-based extraction left to refuse drift. Upstream drift now shows up as SHA-256 mismatches against each plugin's sources.json and as a sync-agentic-plugins.sh --check diff."
+    },
+    {
+      "id": "a48b1c491e45",
+      "reason": "Scheduler slice 1b moved daily/weekday/weekly presets to the cron DST rule, so a repeated fall-back wall time fires once. The test was renamed to that rule; its comment keeps the 05:30Z/06:30Z fold facts and states the new next-day expectation and the old one."
+    },
+    {
+      "id": "2a3fa020b915",
+      "reason": "Scheduler slice 1b fires a spring-forward gap time at the transition instant, not the old post-gap fallback. The replacement comment keeps the gap-day facts and names the new fire instant (03:00 EDT, 07:00Z)."
+    },
+    {
+      "id": "c56502cb7dd0",
+      "reason": "Scheduler slice 1b replaced the post-gap fallback with the transition instant (tzWallToUtcGapTransition), as cron does. The replacement comment in resolveDayFireInstant explains the new gap rule."
+    },
+    {
+      "id": "80f2e2764e06",
+      "reason": "Described the old fold behavior (fire the second, EST occurrence after the first passed). Scheduler slice 1b fires a fold once, at the first occurrence, as cron does; the replacement comment in resolveDayFireInstant explains that."
+    },
+    {
+      "id": "e1c21a87cbde",
+      "reason": "Reworded, not dropped: nextWallTimeMatching now says it walks calendar day by calendar day, as cron does, and why stepping now by 24 hours skipped the date before a 23-hour day (fixed in scheduler slice 1b)."
     }
   ]
 }
