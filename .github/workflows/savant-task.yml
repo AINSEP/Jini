@@ -1,0 +1,170 @@
+name: savant-task
+
+# Reusable workflow: runs OpenCode + SubQ Savant on ONE coding task in the CALLER repo,
+# then commits and pushes the result to `branch`. Never opens a PR (the dispatcher does).
+on:
+  workflow_call:
+    inputs:
+      task_b64:
+        description: "Task spec, base64 UTF-8 (in fix mode: the CI failure log)"
+        type: string
+        required: true
+      title:
+        type: string
+        required: true
+      base:
+        description: "SHA or ref to start from (new mode)"
+        type: string
+        required: true
+      branch:
+        description: "Branch to push"
+        type: string
+        required: true
+      mode:
+        description: "new or fix"
+        type: string
+        default: new
+      jini_ref:
+        description: "AINSEP/Jini ref (pin a SHA) that provides scripts/savant-task/"
+        type: string
+        default: main
+    secrets:
+      SUBQ_API_KEY:
+        required: true
+    outputs:
+      changed:
+        description: "true when a commit was pushed"
+        value: ${{ jobs.task.outputs.changed }}
+
+permissions:
+  contents: write
+
+jobs:
+  task:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - name: Check out the caller repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.mode == 'fix' && inputs.branch || inputs.base }}
+          # The model runs with bash allowed. Keep the write token out of .git/config so it
+          # can only reach the remote through the commit step below.
+          persist-credentials: false
+
+      - name: Prepare the branch
+        env:
+          BRANCH: ${{ inputs.branch }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = "new" ]; then
+            if git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" >/dev/null 2>&1; then
+              echo "::error::branch $BRANCH already exists on the remote"; exit 1
+            fi
+            git checkout -b "$BRANCH"
+          elif [ "$MODE" = "fix" ]; then
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            echo "::error::mode must be new or fix"; exit 1
+          fi
+          # Keep tool output and build artefacts out of the commit.
+          printf '%s\n' '.savant-task-tool/' 'savant-task-out/' '.savant/' 'node_modules/' 'dist/' 'build/' >> .git/info/exclude
+
+      - name: Check out the task tool
+        uses: actions/checkout@v4
+        with:
+          repository: AINSEP/Jini
+          ref: ${{ inputs.jini_ref }}
+          path: .savant-task-tool
+          sparse-checkout: scripts/savant-task
+          token: ${{ github.token }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies (best effort)
+        continue-on-error: true
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            corepack enable
+            pnpm install --frozen-lockfile
+          fi
+
+      - name: Install OpenCode
+        run: npm i -g opencode-ai@1.18.31
+
+      - name: Run OpenCode
+        id: oc
+        # Leave room under the 60-minute job cap for the commit, summary and upload steps.
+        timeout-minutes: 50
+        env:
+          SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
+          OPENCODE_CONFIG_CONTENT: '{"provider":{"subq":{"models":{"subq-savant-1.4":{"options":{"reasoningEffort":"max"}}}}},"permission":{"edit":"allow","bash":"allow","webfetch":"deny","external_directory":"deny"},"snapshot":false}'
+          TASK_B64: ${{ inputs.task_b64 }}
+          TASK_TITLE: ${{ inputs.title }}
+          TASK_MODE: ${{ inputs.mode }}
+        run: |
+          mkdir -p savant-task-out
+          python3 .savant-task-tool/scripts/savant-task/prompt.py savant-task-out/prompt.md
+          set +e
+          timeout 45m opencode run -m subq/subq-savant-1.4 --format json --dir "$GITHUB_WORKSPACE" "$(cat savant-task-out/prompt.md)" > savant-task-out/opencode.jsonl 2> savant-task-out/opencode.stderr
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Extract the summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os
+          last = ""
+          try:
+              for line in open("savant-task-out/opencode.jsonl", encoding="utf-8", errors="replace"):
+                  try:
+                      ev = json.loads(line)
+                  except ValueError:
+                      continue
+                  if ev.get("type") == "text":
+                      t = (ev.get("part") or {}).get("text") or ev.get("text") or ""
+                      if t.strip():
+                          last = t.strip()
+          except OSError:
+              pass
+          os.makedirs("savant-task-out", exist_ok=True)
+          open("savant-task-out/summary.md", "w", encoding="utf-8").write((last or "(no summary text produced)") + "\n")
+          PY
+          cat savant-task-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit and push
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ inputs.title }}
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          git add -A -- . ':(exclude).savant-task-tool' ':(exclude)savant-task-out' ':(exclude).savant' ':(exclude)**/node_modules' ':(exclude)**/dist' ':(exclude)**/build'
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git config user.name "savant-bot"
+          git config user.email "savant-bot@users.noreply.github.com"
+          { printf 'savant: %s\n\n' "$TITLE"; cat savant-task-out/summary.md; } > "$RUNNER_TEMP/msg.txt"
+          git commit -q -F "$RUNNER_TEMP/msg.txt"
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" push origin "HEAD:refs/heads/$BRANCH"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload task output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: savant-task-${{ github.event.repository.name }}-${{ github.run_id }}
+          path: savant-task-out/
+          if-no-files-found: warn
