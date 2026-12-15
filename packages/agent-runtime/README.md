@@ -100,7 +100,11 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
   `createCliProbeCache({ initial, probe }, { expiresAt, retryAfterMs })`, injecting `initial` (the
   empty/placeholder snapshot), `probe` (its detection/inventory port) and optionally the catalog
   expiry reader and failure cooldown (e.g. `MODEL_CATALOG_TTL_MS`/`MODEL_NEGATIVE_TTL_MS`). HTTP
-  readers call `read({})`; Rescan calls `read({ force: true })`.
+  readers call `read({})`; Rescan calls `read({ force: true })`. The probe gets a second argument,
+  a `CliProbeProgress` port: a probe that drives `collectSettledAgents({ stream, current, progress })`
+  over `runtime.detectAgentsStream({}, { force })` publishes each agent as it settles, so readers are
+  served the fast agents mid-scan and `isPending({ key: agentId })` is true only for the agents still
+  probing. `isPending({})` stays scan-wide; a probe that never publishes keeps today's behaviour.
 - **Custom instructions overlay** (`@jini-ai/agent-runtime/custom-instructions`): the host injects
   `settingsRepo`, `getEffective` (from `@jini-ai/core/settings`), `instructionsNamespace` (its
   settings namespace holding the `custom` key), `warn(message, error)` (its log sink for the
