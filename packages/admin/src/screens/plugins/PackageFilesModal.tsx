@@ -116,6 +116,14 @@ function treeHandles({ folders, handlePrefix, fileHandleByPath }: Pick<PackageTr
     : agentHandle({ handle: `${fileHandleByPath.get(path)}-select` }, { role: "button", label: `Select the "${path}" file` });
 }
 
+/**
+ * The file list as a WAI-ARIA tree, one flat row per visible node (`aria-level` carries the
+ * nesting), so the selected row's highlight spans the pane's full width the way VS Code's does.
+ * The tree is the host-bound `AdminKit.fileTree` (`FileTree` from @jini-ai/ui), which owns expansion,
+ * focus and keys; hosts without it fall back to Jini's `useAgentPluginFileTree` viewer. A row's full
+ * path is its tooltip, since long names truncate rather than wrap. File rows keep the `…-select`
+ * agent handles the flat list had.
+ */
 function PackageFileTree({ useAdminKitHook = useAdminKit, ...props }: PackageTreeProps & { useAdminKitHook?: typeof useAdminKit }) {
   const Tree = useAdminKitHook().fileTree?.FileTree;
   if (!Tree) return <LegacyPackageFileTree {...props} />;
