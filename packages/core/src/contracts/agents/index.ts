@@ -8,3 +8,4 @@ export { RuntimeSelectionError } from './model-catalog.js';
 export { personalMcpExplicitlyOff } from './native-tool-policy.js';
 export type * from './live-chat.js';
 export { resolveLiveChatCapability } from './live-chat.js';
+export { shortAgentVersion } from './agent-version.js';
