@@ -2264,6 +2264,10 @@
     {
       "id": "92b5c1987247",
       "reason": "Corrected, not dropped: a CLI's version is no longer display-ready (Hermes's raw --version line overlapped the agent name). runtimeAgentStatus now says a diagnostic is display-ready and a new comment explains why the version is reduced to one release token."
+    },
+    {
+      "id": "ce4af3bdb4e9",
+      "reason": "The comment described MAX_FAMILY_ENTRIES as a bound on the reply size. That count cap is removed on purpose (no count caps on tool families). The replacement comment on MAX_SELECTOR_KEY_LENGTH explains the one remaining bound, which limits a single string's length, not a count."
     }
   ]
 }
