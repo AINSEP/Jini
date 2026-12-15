@@ -3,7 +3,7 @@ import {
   getNumericColumnKeys, numericColumnFractionDigits, tableCellDisplay, tableTotalsCells, type TableCellDisplay,
 } from '../interactive-ui/table-data.js';
 import { ensureDataTableStyles } from '../interactive-ui/table-styles.js';
-import type { ChartSpec, ChartTheme } from '@jini-ai/core/contracts/charts';
+import type { ChartSpec, ChartTheme, ChartValue } from '@jini-ai/core/contracts/charts';
 
 /** Apply only chart tokens; a provider cannot use theme input to style unrelated host chrome. */
 export function applyChartTheme(
@@ -52,6 +52,14 @@ function appendTotalsRow(
   });
 }
 
+/** The totals record to draw, or undefined when the spec has none, opts out with `totals: false`,
+ * or has no columns to put a row under. */
+function chartTotals(
+  { spec, columns }: { spec: ChartSpec; columns: readonly unknown[] }, _options: Record<string, never> = {},
+): Record<string, ChartValue> | undefined {
+  return spec.totals && columns.length > 0 ? spec.totals : undefined;
+}
+
 /** Keep every row/key, including data from unsupported kinds. textContent supplies escaping;
  * never feed agent data to innerHTML. The table rules are injected next to the element (and are
  * the same rules @jini-ai/ui/interactive-ui.css carries), so the fallback never renders bare.
@@ -64,7 +72,7 @@ export function renderChartTable(
   const doc = element.ownerDocument;
   const locale = spec.format?.locale;
   const columns = chartTableColumns({ spec });
-  const totals = spec.totals === false ? undefined : spec.totals;
+  const totals = chartTotals({ spec, columns });
   const numeric = getNumericColumnKeys({ columns, rows: spec.data });
   const digits = numericColumnFractionDigits({ columns, rows: spec.data, totals, numericKeys: numeric });
   const displayOf = (key: string, value: unknown): TableCellDisplay => key === spec.categoryKey
@@ -87,7 +95,7 @@ export function renderChartTable(
     const cell = body.insertRow().insertCell(); cell.colSpan = Math.max(1, columns.length);
     cell.className = 'jini-ui-data-table-empty'; cell.textContent = 'No results.';
   }
-  if (totals && columns.length > 0) {
+  if (totals) {
     appendTotalsRow({ table, cells: tableTotalsCells({ columns, totals, numericKeys: numeric, locale, fractionDigits: digits }) });
   }
   scroll.append(table); element.className = 'jini-ui-data-table-frame'; element.dataset.tableProvider = 'native';
