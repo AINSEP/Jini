@@ -1,3 +1,7 @@
+## 0.7.22
+
+- Rebundles @jini-ai/core 0.7.22 licence metadata in each provider plugin; no plugin code changes.
+
 ## 0.7.20
 
 - Recharts provider: draw multi-series bar and line charts, axis titles and number formats, size axes to their labels and keep the legend inside the card.
