@@ -162,7 +162,7 @@ describe('searchToolsTool', () => {
     if (block?.type !== 'text') throw new Error('Expected a JSON search result');
     expect(block.text.length).toBeLessThan(6_000);
     expect(JSON.parse(block.text)).toEqual(hits.map((hit, index) => ({ ...hit,
-      description: index < 3 ? summary : hit.description, inputSignature: fallbackSignature,
+      description: index < 3 ? `${summary} (truncated; describe_tool has the full text)` : hit.description, inputSignature: fallbackSignature,
     })));
     if (mode === 'daemon') getDaemonJson.mockResolvedValueOnce(full);
     await expect(definitions[1]!.handler({ args: { id: full.id }, ctx })).resolves.toMatchObject({ description });
@@ -178,10 +178,27 @@ describe('searchToolsTool', () => {
     const block = result.content[0];
     if (block?.type !== 'text') throw new Error('Expected a JSON search result');
     const [hit] = JSON.parse(block.text);
-    expect(hit.description).toMatch(/^é+…$/u);
+    expect(hit.description).toMatch(/^é+… \(truncated; describe_tool has the full text\)$/u);
     expect(hit.description.length).toBeLessThanOrEqual(300);
     expect(hit).toMatchObject({ inputSignature: fallbackSignature });
     expect(hit).not.toHaveProperty('signature');
+  });
+
+  it('keeps a description within the preview allowance verbatim', async () => {
+    const description = 'List files in the workspace.';
+    getDaemonJson.mockResolvedValueOnce({ hits: [{ id: 'preview', description, source: 'test', score: 1 }] });
+    await expect(searchToolsTool.handler({ args: { query: 'preview' }, ctx }))
+      .resolves.toEqual([{ id: 'preview', description, source: 'test', score: 1, inputSignature: fallbackSignature }]);
+  });
+
+  it('marks a hard-cut description as truncated and points at describe_tool', async () => {
+    const description = 'word '.repeat(100).trim();
+    getDaemonJson.mockResolvedValueOnce({ hits: [{ id: 'preview', description, source: 'test', score: 1 }] });
+    const [hit] = await searchToolsTool.handler({ args: { query: 'preview' }, ctx }) as [{ description: string }];
+    const suffix = '… (truncated; describe_tool has the full text)';
+    expect(hit.description.endsWith(suffix)).toBe(true);
+    expect(hit.description.length).toBeLessThanOrEqual(300);
+    expect(description.startsWith(hit.description.slice(0, -suffix.length))).toBe(true);
   });
 
   it('requires query', async () => {
