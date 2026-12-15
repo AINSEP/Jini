@@ -192,6 +192,13 @@ it('a single response beyond the retained character budget is an explicit error'
   expect(text(result)).not.toContain('resultId');
 });
 
+it('returns an oversized catalog read whole when asked, while an ordinary result keeps the explicit refusal', () => {
+  const pages = createToolResultPages({});
+  const result = { content: [{ type: 'text' as const, text: 'x'.repeat(2_000_001) }] };
+  expect(pages.project({ result, oversize: 'inline' })).toBe(result);
+  expect(pages.project({ result })).toMatchObject({ isError: true });
+});
+
 it('pages a large structured result instead of leaving the JSON body inline', async () => {
   const pages = createToolResultPages({}, { generateId: () => 'saved-json' });
   const structuredContent = { records: ['x'.repeat(15000)] };

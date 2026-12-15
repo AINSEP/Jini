@@ -108,7 +108,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   const tools = [
     ...createScopedToolCatalogTools(scopeOf, { unavailableReason: UNAVAILABLE_COMMAND,
       executeInstruction: ({ descriptor }) => toolCallText({ toolId: descriptor.id }, { readOnly: isReadOnlyTool({ descriptor }) }),
-    }),
+    }).map(tool => pagedCatalogTool(tool, pages)),
     commandGateway(createExecuteDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: false }),
     commandGateway(createExecuteReadonlyDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: true }),
   ].map(tool => observer === undefined ? tool : { ...tool, observeCall: observer });
@@ -137,6 +137,15 @@ export type CommandSurface<Ctx = undefined> = ReturnType<typeof createCommandSur
 
 function toolMetadata({ name, description, annotations, inputSchema }: McpToolDef) {
   return { name, description, inputSchema, ...(annotations === undefined ? {} : { annotations }) };
+}
+
+/** A catalog read answers the caller's own question, so an oversized answer goes through the same
+ * saved-result pages as a delegated result instead of reaching the agent as one huge text block.
+ * Small answers are unchanged: `project` returns them as they were. A read too large for the page
+ * store is returned whole, never refused for size. */
+function pagedCatalogTool(tool: McpToolDef, pages: ReturnType<typeof createToolResultPages>): McpToolDef {
+  return { ...tool, handler: async request =>
+    pages.project({ result: okResult({ payload: await tool.handler(request) }), ctx: request.ctx, oversize: 'inline' }) };
 }
 
 function bindContext(tool: McpToolDef, bind: (ctx: McpToolContext) => McpToolContext): McpToolDef {
