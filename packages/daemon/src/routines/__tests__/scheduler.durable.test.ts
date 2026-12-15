@@ -157,12 +157,12 @@ describe('durable routine slots', () => {
   it("an agent-created routine set to skip records the skip instead of holding a late run for the gate", async () => {
     const allowed = vi.fn(async () => false);
     const f = fixture({ agentPauseGate: { agentWorkAllowed: allowed } });
-    Object.assign(f.routine, { createdByKind: 'agent', missedRun: 'skip', nextRunAt: boot - 3 * hour });
+    Object.assign(f.routine, { createdByKind: 'agent', missedRun: 'skip', nextRunAt: boot - 3 * hour, agentId: 'claude', model: 'opus' });
     f.service.start({}); await f.service.whenReady({}, {}); await vi.advanceTimersByTimeAsync(0);
     expect(f.handler).not.toHaveBeenCalled();
     expect(allowed).not.toHaveBeenCalled();
     expect(f.runs).toEqual([expect.objectContaining({ status: 'skipped', missedCount: 4, slotAt: boot - 3 * hour, lastSlotAt: boot,
-      holderId: 'a', projectId: '', conversationId: '', agentRunId: '' })]);
+      holderId: 'a', projectId: '', conversationId: '', agentRunId: '', agentId: 'claude', model: 'opus' })]);
     expect(f.routine.nextRunAt).toBe(boot + hour);
     expect(f.service.nextRunAt({ routineId: 'r' })?.getTime()).toBe(boot + hour);
     f.service.stop({});
