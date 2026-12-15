@@ -133,6 +133,25 @@ it('shares detection within a host and drains an in-flight scan before clearing 
   await b.dispose({});
 });
 
+it('streams host-bound detection in completion order, so a fast agent arrives before a slow one settles', async () => {
+  const runtime = createNativeAgentRuntime({ env: { PATH: '/missing', HOME: '/missing' } });
+  let release!: () => void;
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  const probeAgent: NonNullable<Parameters<typeof runtime.detectAgentsStream>[1]>['probeAgent'] = async ({ def }) => {
+    if (def.id === 'aider') await slow;
+    return { ...def, available: def.id === 'claude', models: [], modelsSource: 'fallback' } as DetectedAgent;
+  };
+  const stream = runtime.detectAgentsStream({ agentIds: ['aider', 'claude'] }, { probeAgent });
+  const first = await stream.next();
+  expect(first.value?.id).toBe('claude');
+  release();
+  expect((await stream.next()).value?.id).toBe('aider');
+  expect((await stream.next()).done).toBe(true);
+  expect(runtime.state.detections.size).toBe(2);
+  await runtime.dispose({});
+  await expect(runtime.detectAgentsStream({}).next()).rejects.toThrow('Agent runtime is disposed');
+});
+
 it('binds model probing and launch resolution to the host env, and refuses probing after disposal', async () => {
   const { mkdtemp, mkdir, writeFile, chmod, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
