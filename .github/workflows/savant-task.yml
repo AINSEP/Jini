@@ -149,7 +149,9 @@ jobs:
           BRANCH: ${{ inputs.branch }}
         run: |
           set -euo pipefail
-          git add -A -- . ':(exclude).savant-task-tool' ':(exclude)savant-task-out' ':(exclude).savant' ':(exclude)**/node_modules' ':(exclude)**/dist' ':(exclude)**/build'
+          # The tool and output folders are in .git/info/exclude (see "Prepare the branch").
+          # Naming an ignored path in the pathspec makes git add exit 1, so add everything.
+          git add -A
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
