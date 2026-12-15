@@ -1,3 +1,7 @@
+## Unreleased
+
+- Update Calendar to 0.1.2 so the month view stays a 7-column grid down to about 24rem wide, with single-letter weekdays and truncated event chips, and only becomes a one-column list below that.
+
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.

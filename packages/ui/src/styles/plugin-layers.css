@@ -8,6 +8,12 @@
  *   overrides   tweaks on the plugin's own look
  *   custom      a full replacement look
  *
+ * HOST REQUIREMENT: this must be the first stylesheet the host loads, and its @layer statement must come
+ * before ANY other @layer mention in the host's CSS. CSS fixes a layer's position where its name first
+ * appears, and a later re-declaration (including the plugin sheets' own) cannot reorder it. A host that
+ * names `overrides` earlier silently ends up below `jini-plugin`: "a host @layer override loses to plugin
+ * CSS; only unlayered rules win". Put host overrides of plugin UI in `overrides` or `custom`, after this.
+ *
  * Unlayered CSS beats every layer, so a host rule outside @layer still overrides plugin UI.
  * Put host element rules in @layer host-base { ... }.
  */

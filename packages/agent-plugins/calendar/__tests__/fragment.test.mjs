@@ -203,3 +203,19 @@ test('toolbar headings distinguish daily and weekly dates from month and list ca
   assert.equal(heading('list'), 'March 2026');
   assert.match(heading('week'), /^March 2\s*–\s*8, 2026$/);
 });
+
+test('month cells carry a full weekday name and an aria-hidden narrow one for compact grids', () => {
+  const html = renderCalendarFragment({ today, date: today, view: 'month', timeZone, locale: 'en', events: [] });
+  const cell = JSDOM.fragment(html).querySelector('.jini-calendar__day > button');
+  assert.ok(cell.querySelector('.jini-calendar__dow-long').textContent.length >= 3);
+  const narrow = cell.querySelector('.jini-calendar__dow-narrow');
+  assert.equal(narrow.textContent.length, 1);
+  assert.equal(narrow.getAttribute('aria-hidden'), 'true');
+  assert.match(cell.getAttribute('aria-label'), /^Add event on \d{4}-\d{2}-\d{2}$/);
+});
+
+test('month grid keeps seven columns until the container is narrower than 24rem', async () => {
+  const css = await read('ui/calendar.css');
+  assert.match(css, /@container \(max-width: 24rem\)/);
+  assert.doesNotMatch(css, /@container \(max-width: 40rem\)[^}]*grid-template-columns: 1fr/);
+});

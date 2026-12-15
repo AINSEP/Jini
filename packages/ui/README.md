@@ -442,6 +442,18 @@ a stylesheet with no rules of its own:
 }
 ```
 
+**Order matters.** This stylesheet must be the first the host loads, and its `@layer` statement must
+precede every other `@layer` mention in the host's CSS: a layer's position is fixed where its name first
+appears, and later re-declarations (the plugin sheets repeat the order) cannot move it. Symptom of
+getting this wrong: *a host `@layer` override loses to plugin CSS; only unlayered rules win*, because a
+host that named `overrides` first has it sorted below `jini-plugin`. Put host overrides in `overrides` or
+`custom`, after the import:
+
+```css
+@import '@jini-ai/ui/styles/plugin-layers.css'; /* before any other @layer */
+@layer overrides { [data-jini-plugin="calendar"] .jini-calendar__day { min-height: 5rem; } }
+```
+
 `host-base` holds the host's bare element rules, `jini-plugin` the plugin stylesheets (layered and
 scoped by `@jini-ai/agent-plugins/plugin-ui`), and `host-match`, `overrides` and `custom` the host
 sheets for each plugin look. **Unlayered CSS beats every layer**: a host rule left outside
