@@ -157,6 +157,16 @@ Each root shows one look, kept in `data-jini-look` (missing means `own`):
 | `own+overrides` | plus host sheets in `overrides` |
 | `custom` | host sheets in `custom`; the plugin's stylesheet is switched off |
 
+Load `plugin-layers.css` before any other host CSS that mentions `@layer`: a layer's order is fixed where
+its name first appears, so a host that names `overrides` earlier ends up below `jini-plugin` ("a host
+`@layer` override loses to plugin CSS; only unlayered rules win"). Put overrides in `overrides` or
+`custom`, after the import:
+
+```css
+@import '@jini-ai/ui/styles/plugin-layers.css';
+@layer overrides { [data-jini-plugin="calendar"] button { border-radius: 999px; } }
+```
+
 ```ts
 import '@jini-ai/ui/styles/plugin-layers.css'; // first, so the layer order is fixed
 import { createPluginUiLookController } from '@jini-ai/agent-plugins/plugin-ui';

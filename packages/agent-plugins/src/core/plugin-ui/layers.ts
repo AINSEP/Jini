@@ -6,6 +6,10 @@
  * React UI package; `src/__tests__/plugin-ui-layers.contract.test.ts` fails if the copies drift.
  */
 
+/**
+ * Host rule: the host must declare this order first, before any other `@layer` mention in its CSS,
+ * or a host layer named `overrides` sorts below `jini-plugin` and loses. See `plugin-layers.css` in `@jini-ai/ui`.
+ */
 export const PLUGIN_UI_LAYERS = ['host-base', 'jini-plugin', 'host-match', 'overrides', 'custom'] as const;
 export const PLUGIN_UI_LAYER_ORDER = `@layer ${PLUGIN_UI_LAYERS.join(', ')};`;
 
