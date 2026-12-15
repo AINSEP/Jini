@@ -1,3 +1,7 @@
+## 0.7.21
+
+- Document that hosts must load `plugin-layers.css` first and declare its `@layer` order before any other `@layer`, so a host `overrides` layer is not sorted below `jini-plugin`. No API changes.
+
 ## 0.7.20
 
 - Share one dashboard table style across `native.data-table`, `shadcn.data-table`, the chart data-table fallback and markdown tables, with an optional `totals` row.

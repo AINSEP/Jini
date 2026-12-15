@@ -1,6 +1,8 @@
-## Unreleased
+## 0.7.21
 
+- Publish the react, expo-rn, design-taste, database, operations and ai-engineering guide plugins, each as its own subpath (`@jini-ai/agent-plugins/<name>` resolves to its `plugin.json`, and `<name>/*` to its files). Update software-engineering from 0.2.1 to 0.4.3; its system-design skill no longer ships the two references adapted from the unlicensed yennanliu/CS_basics. Each plugin carries its own LICENSE, NOTICE and THIRD_PARTY_NOTICES.md for the skills it vendors. The React bindings keep their `./react/...` entries; the new `./react/*` pattern only adds the guide's files.
 - Update Calendar to 0.1.2 so the month view stays a 7-column grid down to about 24rem wide, with single-letter weekdays and truncated event chips, and only becomes a one-column list below that.
+- Document that hosts must declare the plugin layer order before any other `@layer`, so a host `overrides` layer is not sorted below `jini-plugin`.
 
 ## 0.7.20
 
