@@ -1,0 +1,77 @@
+name: savant-audit
+
+# Reusable workflow: audits the CALLER repo with SubQ Savant. Produces findings data only; never edits code.
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: "Space-separated path prefixes to audit; empty means the whole repo"
+        type: string
+        default: ""
+      max_chunks:
+        type: number
+        default: 40
+      chunk_tokens:
+        type: number
+        default: 200000
+      parallel:
+        type: number
+        default: 2
+      jini_ref:
+        description: "AINSEP/Jini ref (pin a SHA) that provides scripts/savant-audit/"
+        type: string
+        default: main
+    secrets:
+      SUBQ_API_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the caller repo
+        uses: actions/checkout@v4
+
+      - name: Check out the audit tool
+        uses: actions/checkout@v4
+        with:
+          repository: AINSEP/Jini
+          ref: ${{ inputs.jini_ref }}
+          path: .savant-audit-tool
+          sparse-checkout: scripts/savant-audit
+          token: ${{ github.token }}
+
+      - name: Run the audit
+        env:
+          SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
+          AUDIT_PATHS: ${{ inputs.paths }}
+          AUDIT_MAX_CHUNKS: ${{ inputs.max_chunks }}
+          AUDIT_CHUNK_TOKENS: ${{ inputs.chunk_tokens }}
+          AUDIT_PARALLEL: ${{ inputs.parallel }}
+        run: |
+          python3 .savant-audit-tool/scripts/savant-audit/audit.py \
+            --paths "$AUDIT_PATHS" \
+            --max-chunks "$AUDIT_MAX_CHUNKS" \
+            --chunk-tokens "$AUDIT_CHUNK_TOKENS" \
+            --parallel "$AUDIT_PARALLEL" \
+            --repo "$GITHUB_REPOSITORY" \
+            --out savant-audit-out
+
+      - name: Write the report summary
+        if: always()
+        run: |
+          if [ -f savant-audit-out/report.md ]; then
+            head -c 60000 savant-audit-out/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload audit output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: savant-audit-${{ github.event.repository.name }}-${{ github.run_id }}
+          path: savant-audit-out/
+          if-no-files-found: warn
