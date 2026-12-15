@@ -210,13 +210,17 @@ Example: `const terminals = createTerminalSessionManager({loadSpawnPty: hostPtyL
 |---|---|
 | `createRunByteJournal({ eventLog }: { readonly eventLog: EventLog })` | RunByteJournal; record({runId,entry: JournalEntry}):Promise<void>; use a separate journal log |
 | `createDefaultRunStartHandler({agentExecutor, resolveRunInput})` | async handler accepting `{request:{contextRef,agentId?},run:{id}}` |
-| `new RoutineService({persistence}, {now?,newId?} = {})` | scheduler described below |
+| `new RoutineService({persistence, store?, agentPauseGate?}, {now?,newId?,holderId?,log?} = {})` | scheduler described below |
 | `createInMemoryRoutineStore(_requiredArgs: Record<string, never>, { now = Date.now, newId = randomUUID }: { now?: () => number; newId?: () => string } = {})` | InMemoryRoutineStore |
 | `summarizeLastRun({ run }: { readonly run: RoutineRun \| null })` | Record<string,unknown> or null |
 
 resolveRunInput receives `{runId,contextRef,agentId?}` and supplies required agentId/prompt/cwd plus optional permissionMode/model/reasoning/env/credentialEnv/imagePaths/extraAllowedDirs/uploadRoot. Example: `const onRunStarted = createDefaultRunStartHandler({agentExecutor: driver, resolveRunInput: hostInputResolver});` Attach this callback to the host's run creation path.
 
-RoutinePersistence is synchronous: list(); insertRun({run},{scheduledSlotAt?}); updateRun({id,patch}); getLatestRun({routineId}). false on insert means an already-claimed slot. RoutineRunHandler receives one record with routine/trigger/startedAt/runId and returns projectId/conversationId/agentRunId/completion plus optional prepare/start/discard/discardUnstarted hooks.
+RoutinePersistence is synchronous: list(); insertRun({run},{scheduledSlotAt?}); updateRun({id,patch}); getLatestRun({routineId}). false on insert means an already-claimed slot. The durable persistence (`RoutineDurablePersistence`, from `createSqliteRoutineStore`) adds the lease, `claimDueSlot`, `setNextRunAt` and `recordSkipped({routineId,expected,nextRunAt,run,holderId,now})`: one transaction that checks the lease and the expected slot, inserts the skipped run and moves the routine to `nextRunAt`, or turns it off when `nextRunAt` is null.
+
+Pass `store` (the routine store, `Pick<RoutineStore,'setEnabled'>`) to every RoutineService that runs `once` routines. The service turns a once routine off through it after a successful run, with the revision it fired at. Without `store` a finished once routine stays enabled with no next run, and the service logs `ROUTINES_ONCE_WITHOUT_STORE` once, the first time it schedules a once routine. `store` stays optional so hosts with no once routines need not pass it.
+
+Missed runs: a routine's `missedRun` setting decides what happens to slots missed past the grace period (a stopped or sleeping host). `catch-up-one`, the default, runs one late run with `catchUp: true` for all of them. `skip` runs nothing: it writes one run with status `skipped`, `missedCount`, `slotAt` (the first missed slot) and `lastSlotAt`, then waits for the next future slot; a missed `once` routine is turned off. Counting stops at 1,000 slots, and the summary then says "at least". An on-time slot runs as usual either way. RoutineRunHandler receives one record with routine/trigger/startedAt/runId and returns projectId/conversationId/agentRunId/completion plus optional prepare/start/discard/discardUnstarted hooks.
 
 | RoutineService method | Return |
 |---|---|
@@ -224,7 +228,7 @@ RoutinePersistence is synchronous: list(); insertRun({run},{scheduledSlotAt?}); 
 | `rescheduleOne({routineId})` / `unschedule({routineId})` | void |
 | `nextRunAt({routineId})` / `runNow({routineId})` | Date or null / Promise<RoutineRunHandlerStart> |
 
-RoutineStore methods are async: list(); get({id}); create({name,prompt,schedule,target},{skillId?,agentId?,context?,enabled?}); update({id,patch}); delete({id}):boolean; listRuns({routineId,limit},{cursor?}) → {items,nextCursor} (newest first; nextCursor is null on the last page, a bad cursor is refused); getLatestRun({routineId}). InMemoryRoutineStore additionally has recordRun({run}) and patchRun({id,patch}). enabled defaults true; validation helpers are separate from create.
+RoutineStore methods are async: list(); get({id}); create({name,prompt,schedule,target,missedRun?},{skillId?,agentId?,context?,enabled?,creatorId?,createdByKind?,tenant?}) (creatorId, createdByKind and tenant are host-trusted: a host sets them, never copies them from a request); update({id,patch}); delete({id}):boolean; listRuns({routineId,limit},{cursor?}) → {items,nextCursor} (newest first; nextCursor is null on the last page, a bad cursor is refused); getLatestRun({routineId}). InMemoryRoutineStore additionally has recordRun({run}) and patchRun({id,patch}). enabled defaults true; validation helpers are separate from create.
 
 Example: use createInMemoryRoutineStore for CRUD, adapt its recordRun/patchRun to RoutinePersistence, set the host's run handler, then start the scheduler. stop clears future scheduling; it does not stop already running agent work.
 
@@ -234,6 +238,7 @@ Example: use createInMemoryRoutineStore for CRUD, adapt its recordRun/patchRun t
 |---|---|
 | `partsInTimezone({ timezone, atUtc }: { readonly timezone: string; readonly atUtc: Date })` | {year,month,day,hour,minute,second,weekday} |
 | `tzWallToUtcCandidates({ timezone, year, month, day, hour, minute }: { readonly timezone: string; readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number })` / `tzWallToUtcGapFallback({ timezone, year, month, day, hour, minute }: { readonly timezone: string; readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number })` | Date[] / Date or null |
+| `tzWallToUtcGapTransition({ timezone, year, month, day, hour, minute }: { readonly timezone: string; readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number })` | Date or null: the instant the clocks jump, for a wall time inside a spring-forward gap; null when the wall time exists. Daily, weekday and weekly presets and cron all fire a gap time at this instant, and a repeated (fall-back) wall time once, at its first occurrence. |
 | `nextHourlyRunAt({ minute }: { readonly minute: number }, { now = new Date() }: { readonly now?: Date } = {})` | Date |
 | `nextWallTimeMatching({ timezone, time, predicate, now }: { readonly timezone: string; readonly time: string; readonly predicate: (weekday: Weekday) => boolean; readonly now: Date })` | Date or null |
 | `nextRunAtForSchedule({ schedule }: { readonly schedule: RoutineSchedule }, { now = new Date() }: { readonly now?: Date } = {})` | Date or null |

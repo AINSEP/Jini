@@ -8,7 +8,16 @@ export type { Weekday, RoutineSchedule };
  * typechecks under NodeNext," not a product coupling, so the port is a straight lift.
  */
 
-export type RoutineRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'interrupted';
+/** `skipped` is a scheduler record, never a run: one row per reconcile for the slots a `missedRun: 'skip'` routine missed. */
+export type RoutineRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'interrupted' | 'skipped';
+
+/**
+ * What the durable scheduler does with slots that came due while nothing was running (sleep, a
+ * stopped daemon), once they are past the grace period. `catch-up-one` runs one late run for all of
+ * them (the behavior before this field existed). `skip` runs nothing and records one `skipped` run
+ * with how many slots were missed; a missed `once` routine is then turned off.
+ */
+export type RoutineMissedRun = 'catch-up-one' | 'skip';
 
 export type RoutineRunTrigger = 'manual' | 'scheduled';
 
@@ -48,6 +57,10 @@ export interface Routine {
   /** Immutable provenance. Omitted legacy records retain their historical person-owned behavior. */
   createdByKind?: RoutineCreatorKind;
   model?: string | null;
+  /** Omitted means `catch-up-one`. */
+  missedRun?: RoutineMissedRun;
+  /** Opaque, host-set partition inside one scope (for example an owner and workspace pair); never inferred from a caller. */
+  tenant?: string | null;
 }
 
 export interface RoutineRun {
@@ -72,6 +85,9 @@ export interface RoutineRun {
   assistantMessageId?: string | null;
   agentId?: string | null;
   model?: string | null;
+  /** On a `skipped` run: how many slots were missed. `slotAt` is the first of them and `lastSlotAt` the last. */
+  missedCount?: number;
+  lastSlotAt?: number;
 }
 
 export interface RoutineRunHandlerStart {
@@ -166,6 +182,13 @@ export interface RoutineDurablePersistence extends RoutinePersistence {
   claimDueSlot(required: { routineId: string; expectedNextRunAt: number; nextRunAt: number | null;
     run: RoutineRun; holderId: string; now: number }, optional?: Record<string, never>): ClaimResult;
   setNextRunAt(required: { routineId: string; expected: number | null; nextRunAt: number | null;
+    holderId: string; now: number }, optional?: Record<string, never>): boolean;
+  /**
+   * In one transaction, and only while `holderId` holds the lease and the routine is still enabled
+   * at `expected`: insert the `skipped` run and move the routine to `nextRunAt`. A `null`
+   * `nextRunAt` turns the routine off (a missed `once`). Returns whether it was written.
+   */
+  recordSkipped(required: { routineId: string; expected: number; nextRunAt: number | null; run: RoutineRun;
     holderId: string; now: number }, optional?: Record<string, never>): boolean;
   listInFlight(required: { excludeHolderId?: string }, optional?: Record<string, never>): RoutineRun[];
   markInterrupted(required: { runIds: string[]; now: number; holderId: string }, optional?: Record<string, never>): void;

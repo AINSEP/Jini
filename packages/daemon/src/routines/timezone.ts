@@ -69,7 +69,7 @@ export function partsInTimezone({ timezone, atUtc }: { readonly timezone: string
  * sorted ascending. Most days have exactly one match. On a fall-back transition day the requested
  * time inside the repeated hour has two matches (one before the transition, one after); outside
  * that hour it still has one. On a spring-forward gap the requested time inside the gap has zero
- * matches — callers fall back to {@link tzWallToUtcGapFallback} to land on a post-gap instant the
+ * matches — callers use {@link tzWallToUtcGapTransition} to land on the transition instant the
  * same day. Probes offsets at three reference points across the day so that both pre- and
  * post-transition offsets are sampled regardless of which side of the transition `tentative`
  * happens to land on. Returns `[]` if `timezone` is invalid.
@@ -127,6 +127,46 @@ export function tzWallToUtcGapFallback({ timezone, year, month, day, hour, minut
   }
 }
 
+/**
+ * Spring-forward gap, the cron rule: when the requested wall time doesn't exist in `timezone` on
+ * this day, return the transition instant itself, the first valid wall time after the gap (02:30
+ * in Los Angeles on 2026-03-08 gives 03:00 PDT, 10:00Z). Preset schedules and fixed-time cron both
+ * use this, so `daily 02:30` and `30 2 * * *` fire at the same instant. Returns `null` if
+ * `timezone` is invalid or the instant cannot be represented.
+ *
+ * The two probes are the requested wall time read with the offset on each side of the
+ * transition. For a time inside a gap they straddle the transition by construction (one offset
+ * puts it before, the other after), so a binary search between them finds it.
+ */
+export function tzWallToUtcGapTransition({ timezone, year, month, day, hour, minute }: { readonly timezone: string; readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number }
+): Date | null {
+  try {
+    const tentative = Date.UTC(year, month - 1, day, hour, minute, 0);
+    const candidate1 = tentative - tzOffsetMinutes(timezone, new Date(tentative)) * 60_000;
+    const candidate2 = tentative - tzOffsetMinutes(timezone, new Date(candidate1)) * 60_000;
+    const toMs = Math.max(candidate1, candidate2);
+    const toOffset = tzOffsetMinutes(timezone, new Date(toMs));
+    return new Date(tzTransitionInstant({ timezone, fromMs: Math.min(candidate1, candidate2), toMs, toOffset }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The first millisecond in `(fromMs, toMs]` whose offset is `toOffset`, given `fromMs` has another
+ * offset: the instant the clocks change. Shared by the preset gap rule above and {@link ./cron.js}.
+ */
+export function tzTransitionInstant({ timezone, fromMs, toMs, toOffset }: { readonly timezone: string; readonly fromMs: number; readonly toMs: number; readonly toOffset: number }): number {
+  let low = fromMs;
+  let high = toMs;
+  while (high - low > 1) {
+    const middle = low + Math.floor((high - low) / 2);
+    if (tzOffsetMinutes(timezone, new Date(middle)) === toOffset) high = middle;
+    else low = middle;
+  }
+  return high;
+}
+
 function matchesWallClock(
   timezone: string,
   at: Date,
@@ -142,7 +182,7 @@ function matchesWallClock(
 }
 
 /** Minutes east of UTC for `timezone` at instant `at`. e.g. Asia/Shanghai returns 480. */
-function tzOffsetMinutes(timezone: string, at: Date): number {
+export function tzOffsetMinutes(timezone: string, at: Date): number {
   const p = partsInTimezone({ timezone: timezone, atUtc: at });
   const asIfUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
   return Math.round((asIfUtc - at.getTime()) / 60_000);

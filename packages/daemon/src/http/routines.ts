@@ -97,6 +97,7 @@ import {
   type Routine,
   type RoutineContextSelection,
   type RoutineCreateInput,
+  type RoutineMissedRun,
   type RoutineProjectTarget,
   type RoutineRun,
   type RoutineSchedule,
@@ -201,7 +202,16 @@ const ROUTINE_FIELD_PARSERS: ReadonlyArray<readonly [keyof RoutineCreateInput, (
     return parsed.ok && parsed.value && parsed.value.length > 200 ? err({ error: validationError({ message: 'model must be at most 200 characters' }) }) : parsed; }],
   ['context', (body) => parseContextSelection(body.context)],
   ['enabled', (body) => readOptionalBoolean({ body, key: 'enabled' })],
+  ['missedRun', (body) => parseMissedRun(body.missedRun)],
 ];
+
+const MISSED_RUN_VALUES: readonly unknown[] = ['catch-up-one', 'skip'] satisfies RoutineMissedRun[];
+
+/** `missedRun` is optional; when given it must be one of the two settings. */
+function parseMissedRun(value: unknown): Result<RoutineMissedRun | undefined> {
+  if (value === undefined || MISSED_RUN_VALUES.includes(value)) return ok({ value: value as RoutineMissedRun | undefined });
+  return err({ error: validationError({ message: "missedRun must be 'catch-up-one' or 'skip' when provided" }) });
+}
 
 /**
  * Parses supplied routine fields in table order, omitting values that parse to `undefined`.

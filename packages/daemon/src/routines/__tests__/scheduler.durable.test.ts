@@ -45,6 +45,12 @@ function fixture({ agentPauseGate, timers }: { agentPauseGate?: RoutineAgentPaus
       if (holder !== holderId || expiry <= now || routine.nextRunAt !== expected) return false;
       routine.nextRunAt = nextRunAt; return true;
     },
+    recordSkipped: vi.fn<RoutineDurablePersistence['recordSkipped']>(({ expected, nextRunAt, run, holderId, now }) => {
+      if (holder !== holderId || expiry <= now || !routine.enabled || routine.nextRunAt !== expected) return false;
+      routine.nextRunAt = nextRunAt;
+      if (nextRunAt === null) routine.enabled = false;
+      runs.push({ ...run }); return true;
+    }),
     listInFlight: ({ excludeHolderId } = {}) => runs.filter((r) => r.status === 'running' && r.holderId !== excludeHolderId),
     markInterrupted: vi.fn<RoutineDurablePersistence['markInterrupted']>(({ runIds }) => { for (const r of runs) if (runIds.includes(r.id)) r.status = 'interrupted'; }),
     acquireLease: vi.fn<RoutineDurablePersistence['acquireLease']>(({ holderId, now, ttlMs }) => {
@@ -146,6 +152,28 @@ describe('durable routine slots', () => {
     expect(f.handler).toHaveBeenCalledTimes(1);
     expect(f.handler.mock.calls[0]?.[0]).toMatchObject({ catchUp: true, slotAt: boot - 3 * hour });
     expect(f.routine.nextRunAt).toBe(boot + hour);
+    f.service.stop({});
+  });
+  it("an agent-created routine set to skip records the skip instead of holding a late run for the gate", async () => {
+    const allowed = vi.fn(async () => false);
+    const f = fixture({ agentPauseGate: { agentWorkAllowed: allowed } });
+    Object.assign(f.routine, { createdByKind: 'agent', missedRun: 'skip', nextRunAt: boot - 3 * hour, agentId: 'claude', model: 'opus' });
+    f.service.start({}); await f.service.whenReady({}, {}); await vi.advanceTimersByTimeAsync(0);
+    expect(f.handler).not.toHaveBeenCalled();
+    expect(allowed).not.toHaveBeenCalled();
+    expect(f.runs).toEqual([expect.objectContaining({ status: 'skipped', missedCount: 4, slotAt: boot - 3 * hour, lastSlotAt: boot,
+      holderId: 'a', projectId: '', conversationId: '', agentRunId: '', agentId: 'claude', model: 'opus' })]);
+    expect(f.routine.nextRunAt).toBe(boot + hour);
+    expect(f.service.nextRunAt({ routineId: 'r' })?.getTime()).toBe(boot + hour);
+    f.service.stop({});
+  });
+  it('a skip that loses its write arms the slot the store now holds', async () => {
+    const f = fixture(); Object.assign(f.routine, { missedRun: 'skip', nextRunAt: boot - 3 * hour });
+    const winner = boot + 30 * 60_000;
+    vi.mocked(f.persistence.recordSkipped).mockImplementationOnce(() => { f.routine.nextRunAt = winner; return false; });
+    f.service.start({}); await f.service.whenReady({}, {}); await vi.advanceTimersByTimeAsync(0);
+    expect(f.runs).toEqual([]);
+    expect(f.service.nextRunAt({ routineId: 'r' })?.getTime()).toBe(winner);
     f.service.stop({});
   });
   it('20 ms late timer is not catch-up', async () => {
