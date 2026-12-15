@@ -271,7 +271,11 @@ describe('createMcpFederationInstaller connect', () => {
       intervalSeconds: 5,
     }));
     const { installer } = setup({ oauth: { beginConnect, disconnect: async () => undefined } });
-    expect((await installer.connect({ listing: listing({ auth: 'oauth' }) })).authUrl).toBe('https://auth.example/device?code=ABCD');
+    expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toEqual({
+      status: 'needs_auth',
+      serverId: 'com-acme-docs',
+      authUrl: 'https://auth.example/device?code=ABCD',
+    });
   });
 
   it('falls back to the plain verification link when the device grant has no complete URI', async () => {
@@ -284,7 +288,11 @@ describe('createMcpFederationInstaller connect', () => {
       intervalSeconds: 5,
     }));
     const { installer } = setup({ oauth: { beginConnect, disconnect: async () => undefined } });
-    expect((await installer.connect({ listing: listing({ auth: 'oauth' }) })).authUrl).toBe('https://auth.example/device');
+    expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toEqual({
+      status: 'needs_auth',
+      serverId: 'com-acme-docs',
+      authUrl: 'https://auth.example/device',
+    });
   });
 
   it('needs auth for a header listing until the host can supply a token, writing nothing', async () => {

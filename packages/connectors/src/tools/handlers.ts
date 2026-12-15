@@ -76,11 +76,10 @@ export function findConnectorHandler({ catalog }: ConnectorToolDeps, _optional =
 }
 
 function connectResult({ result }: { result: ConnectResult }): Record<string, unknown> {
-  return {
-    status: result.status,
-    serverId: result.serverId,
-    ...(result.authUrl === undefined ? {} : { authUrl: result.authUrl }),
-  };
+  if (result.status === 'needs_auth' && result.authUrl !== undefined) {
+    return { status: result.status, serverId: result.serverId, authUrl: result.authUrl };
+  }
+  return { status: result.status, serverId: result.serverId };
 }
 
 async function install({

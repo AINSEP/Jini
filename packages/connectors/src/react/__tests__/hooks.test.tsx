@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorUiProvider } from '../context.js';
+import { ConnectorUiProvider, useConnectorUiPorts } from '../context.js';
 import { useConnectorCatalog, useConnectorInstaller } from '../hooks.js';
 import { copy, fakeCatalog, fakeInstaller, listing } from './fixtures.js';
 
@@ -62,15 +62,27 @@ describe('useConnectorCatalog', () => {
     await waitFor(() => expect(vi.mocked(catalog.list).mock.calls.length).toBe(before + 1));
   });
 
-  it('falls back to the provider ports', async () => {
+  it('falls back to the provider ports and seeds the query', async () => {
     const catalog = fakeCatalog();
     const installer = fakeInstaller();
     const wrapper = ({ children }: { children: ReactNode }) => (
       <ConnectorUiProvider ports={{ catalog, installer, copy }}>{children}</ConnectorUiProvider>
     );
-    const { result } = renderHook(() => useConnectorCatalog(), { wrapper });
+    const { result } = renderHook(() => useConnectorCatalog({ initialQuery: 'seed' }), { wrapper });
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(catalog.list).toHaveBeenCalled();
+    expect(catalog.list).toHaveBeenCalledWith({ query: 'seed', includeCommunity: false });
+  });
+
+  it('exposes the provider ports and refuses to run without them', () => {
+    const catalog = fakeCatalog();
+    const installer = fakeInstaller();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ConnectorUiProvider ports={{ catalog, installer, copy }}>{children}</ConnectorUiProvider>
+    );
+    const { result } = renderHook(() => useConnectorUiPorts(), { wrapper });
+    expect(result.current).toEqual({ catalog, installer, copy });
+    silenceReactErrors();
+    expect(() => renderHook(() => useConnectorUiPorts())).toThrow(/ConnectorUiProvider/);
   });
 
   it('names the missing port', () => {
@@ -108,6 +120,15 @@ describe('useConnectorInstaller', () => {
     });
     expect(result.current.error?.message).toBe('refused');
     expect(result.current.pendingId).toBeNull();
+  });
+
+  it('falls back to the provider installer', async () => {
+    const installer = fakeInstaller();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ConnectorUiProvider ports={{ catalog: fakeCatalog(), installer, copy }}>{children}</ConnectorUiProvider>
+    );
+    renderHook(() => useConnectorInstaller(), { wrapper });
+    await waitFor(() => expect(installer.list).toHaveBeenCalled());
   });
 
   it('refreshes the installed list on demand', async () => {

@@ -12,4 +12,4 @@ export type {
 export { ConnectorCard } from './ConnectorCard.js';
 export type { ConnectorCardProps, ConnectorCardState } from './ConnectorCard.js';
 export { ConnectorsPage } from './ConnectorsPage.js';
-export type { ConnectorsPageProps } from './ConnectorsPage.js';
+export type { ConnectorsPageHookInjection, ConnectorsPageProps } from './ConnectorsPage.js';

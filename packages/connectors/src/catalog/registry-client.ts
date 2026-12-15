@@ -117,6 +117,22 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
   const clock: Clock = deps.clock ?? { nowMs: () => Date.now() };
   const untrustedNamespaces = deps.untrustedNamespaces ?? [];
 
+  async function fetchPage(input: RegistryListInput): Promise<RegistryPage> {
+    const response = await deps.fetch({ url: requestUrl({ baseUrl, input }) });
+    if (!response.ok) throw new Error(`the registry responded with HTTP ${response.status}`);
+    const parsed = RegistryResponseSchema.safeParse(await response.json());
+    if (!parsed.success) throw new Error('the registry response did not match its documented shape');
+    return toPage({ response: parsed.data, untrustedNamespaces });
+  }
+
+  async function attemptFetch(input: RegistryListInput): Promise<{ ok: true; page: RegistryPage } | { ok: false; error: unknown }> {
+    try {
+      return { ok: true, page: await fetchPage(input) };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  }
+
   async function serveStale({ key, error }: { key: string; error: unknown }): Promise<RegistryPage> {
     const raw = await deps.cache?.get({ key, nowMs: clock.nowMs() });
     const page = raw === undefined ? undefined : parseCachedPage({ raw });
@@ -131,21 +147,15 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
   return {
     async list(input: RegistryListInput = {}): Promise<RegistryPage> {
       const key = cacheKey({ baseUrl, input });
-      try {
-        const response = await deps.fetch({ url: requestUrl({ baseUrl, input }) });
-        if (!response.ok) throw new Error(`the registry responded with HTTP ${response.status}`);
-        const parsed = RegistryResponseSchema.safeParse(await response.json());
-        if (!parsed.success) throw new Error('the registry response did not match its documented shape');
-        const page = toPage({ response: parsed.data, untrustedNamespaces });
-        await deps.cache?.set({
-          key,
-          value: JSON.stringify(page),
-          expiresAtMs: clock.nowMs() + DEFAULT_CACHE_TTL_MS,
-        });
-        return page;
-      } catch (error) {
-        return serveStale({ key, error });
-      }
+      const outcome = await attemptFetch(input);
+      if (!outcome.ok) return serveStale({ key, error: outcome.error });
+      // A cache failure is its own error, never reported as an unreachable registry.
+      await deps.cache?.set({
+        key,
+        value: JSON.stringify(outcome.page),
+        expiresAtMs: clock.nowMs() + DEFAULT_CACHE_TTL_MS,
+      });
+      return outcome.page;
     },
   };
 }

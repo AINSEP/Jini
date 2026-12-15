@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorError } from '../../core/errors.js';
 import type { ConnectorListing } from '../../ports/index.js';
 import { ConnectorsPage } from '../ConnectorsPage.js';
+import { ConnectorUiProvider } from '../context.js';
 import { copy, fakeCatalog, fakeInstaller, listing } from './fixtures.js';
 
 afterEach(() => {
@@ -30,6 +31,18 @@ describe('ConnectorsPage', () => {
     page();
     expect(screen.getByRole('heading', { name: copy.pageTitle })).toBeDefined();
     expect(screen.getByRole('link', { name: copy.settingsLabel }).getAttribute('href')).toBe(copy.settingsLink);
+    await screen.findByRole('heading', { name: 'Docs' });
+  });
+
+  it('takes ports and copy from the provider', async () => {
+    const catalog = fakeCatalog();
+    const installer = fakeInstaller();
+    render(
+      <ConnectorUiProvider ports={{ catalog, installer, copy }}>
+        <ConnectorsPage />
+      </ConnectorUiProvider>,
+    );
+    expect(screen.getByRole('heading', { name: copy.pageTitle })).toBeDefined();
     await screen.findByRole('heading', { name: 'Docs' });
   });
 
