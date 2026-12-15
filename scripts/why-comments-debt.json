@@ -2260,6 +2260,10 @@
     {
       "id": "e1c21a87cbde",
       "reason": "Reworded, not dropped: nextWallTimeMatching now says it walks calendar day by calendar day, as cron does, and why stepping now by 24 hours skipped the date before a 23-hour day (fixed in scheduler slice 1b)."
+    },
+    {
+      "id": "92b5c1987247",
+      "reason": "Corrected, not dropped: a CLI's version is no longer display-ready (Hermes's raw --version line overlapped the agent name). runtimeAgentStatus now says a diagnostic is display-ready and a new comment explains why the version is reduced to one release token."
     }
   ]
 }
