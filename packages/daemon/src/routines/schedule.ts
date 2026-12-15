@@ -12,8 +12,8 @@ import type { RoutineProjectTarget, RoutineSchedule, Weekday } from './types.js'
 // ---------- timezone math ----------
 
 // The helpers live in ./timezone.js (a leaf cron.ts can import); re-exported here unchanged.
-export { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback } from './timezone.js';
-import { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback } from './timezone.js';
+export { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback, tzWallToUtcGapTransition } from './timezone.js';
+import { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapTransition } from './timezone.js';
 import { nextCronRunAt, parseCron } from './cron.js';
 import { RoutineScheduleError } from './routine-errors.js';
 
@@ -99,20 +99,15 @@ function resolveDayFireInstant(
   now: Date,
 ): DayResolution {
   const candidates = tzWallToUtcCandidates({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute });
-  if (candidates.length === 0) {
-    // Spring-forward gap: no valid wall instant exists today; pick the synthesized post-gap
-    // fallback so the routine still fires today.
-    const fallback = tzWallToUtcGapFallback({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute });
-    if (!fallback) return { kind: 'abandon' };
-    return fallback.getTime() > now.getTime() ? { kind: 'fire', at: fallback } : { kind: 'next-day' };
-  }
-  // Iterate candidates in ascending order so that on a fall-back overlap day, when `now`
-  // already passed the first occurrence (EDT), we still pick the second one (EST) before
-  // walking to the next day.
-  for (const candidate of candidates) {
-    if (candidate.getTime() > now.getTime()) return { kind: 'fire', at: candidate };
-  }
-  return { kind: 'next-day' };
+  // The cron DST rule (design §5 item 1), so `daily 01:30` and `30 1 * * *` fire at the same
+  // instants. Spring-forward gap: the wall time does not exist today, so fire at the transition
+  // instant, the first valid wall time after the gap (02:30 → 03:00 in Los Angeles). Fall-back
+  // fold: the wall time happens twice, so fire once, at the first occurrence.
+  const at = candidates.length === 0
+    ? tzWallToUtcGapTransition({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute })
+    : candidates[0]!;
+  if (!at) return { kind: 'abandon' };
+  return at.getTime() > now.getTime() ? { kind: 'fire', at } : { kind: 'next-day' };
 }
 
 export function nextWallTimeMatching({ timezone, time, predicate, now }: { readonly timezone: string; readonly time: string; readonly predicate: (weekday: Weekday) => boolean; readonly now: Date }
@@ -120,20 +115,24 @@ export function nextWallTimeMatching({ timezone, time, predicate, now }: { reado
   const wall = parseWallTime(time);
   if (!wall) return null;
 
-  // Walk day by day in the target timezone.
+  // Walk calendar day by calendar day in the target timezone, as cron does. Stepping `now` by 24
+  // hours instead skipped a whole local date when `now` sat in the last hour before a 23-hour
+  // spring-forward day (a daily 23:30 in New York, checked at 23:31 on 2026-03-07, came back as
+  // 2026-03-09, never firing on 2026-03-08).
+  const start = partsInTimezone({ timezone: timezone, atUtc: now });
   for (let offset = 0; offset < 14; offset += 1) {
-    const probe = new Date(now.getTime() + offset * 24 * 60 * 60_000);
-    const parts = partsInTimezone({ timezone: timezone, atUtc: probe });
-    if (!predicate(parts.weekday)) continue;
-    const resolution = resolveDayFireInstant(timezone, parts, wall.hour, wall.minute, now);
+    const date = new Date(Date.UTC(start.year, start.month - 1, start.day + offset));
+    if (!predicate(date.getUTCDay() as Weekday)) continue;
+    const day = { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+    const resolution = resolveDayFireInstant(timezone, day, wall.hour, wall.minute, now);
     if (resolution.kind === 'fire') return resolution.at;
-    // `abandon` means `tzWallToUtcGapFallback` returned null. Its own `catch` fires whenever the
+    // `abandon` means `tzWallToUtcGapTransition` returned null. Its own `catch` fires whenever the
     // Intl call inside it throws — which an invalid timezone causes, but so does an
     // unrepresentable instant. The latter is reachable from right here despite `timezone` being
-    // proven valid by the `partsInTimezone` call above: when `now` sits within a day of the
+    // proven valid by the `partsInTimezone` call before the loop: when `now` sits within a day of the
     // maximum representable `Date` (+275760-09-13), `Date.UTC(...)` for a later wall time that
     // same day overflows to `NaN`, `new Date(NaN)` makes `formatToParts` throw `RangeError`, and
-    // both `tzWallToUtcCandidates` (hence the empty candidate list) and `tzWallToUtcGapFallback`
+    // both `tzWallToUtcCandidates` (hence the empty candidate list) and `tzWallToUtcGapTransition`
     // swallow it. No later day can succeed either, so give up rather than spin the remaining
     // iterations. Covered by a direct test in schedule.test.ts.
     if (resolution.kind === 'abandon') return null;

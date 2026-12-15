@@ -23,7 +23,7 @@
  *   skipped, and its times inside a fold fire in both occurrences.
  */
 import { RoutineScheduleError } from './routine-errors.js';
-import { partsInTimezone, tzWallToUtcCandidates } from './timezone.js';
+import { partsInTimezone, tzOffsetMinutes, tzTransitionInstant, tzWallToUtcCandidates } from './timezone.js';
 
 /** A parsed cron expression. Build one with {@link parseCron}; the sets hold the values each field allows. */
 export interface CronRule {
@@ -232,20 +232,7 @@ function dayMatches(rule: CronRule, { year, month, day, weekday }: CalendarDay &
 
 /** Minutes east of UTC in `timezone` at `atMs`. */
 function offsetMinutes(timezone: string, atMs: number): number {
-  const p = partsInTimezone({ timezone, atUtc: new Date(atMs) });
-  return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - atMs) / MINUTE_MS);
-}
-
-/** The first millisecond in `(fromMs, toMs]` whose offset is `toOffset`, given `fromMs` has another offset: the transition. */
-function transitionInstant({ timezone, fromMs, toMs, toOffset }: { timezone: string; fromMs: number; toMs: number; toOffset: number }): number {
-  let low = fromMs;
-  let high = toMs;
-  while (high - low > 1) {
-    const middle = low + Math.floor((high - low) / 2);
-    if (offsetMinutes(timezone, middle) === toOffset) high = middle;
-    else low = middle;
-  }
-  return high;
+  return tzOffsetMinutes(timezone, new Date(atMs));
 }
 
 /** The instants one wall time on a transition day fires at, before the `now` filter. */
@@ -295,7 +282,7 @@ function firstFireOnDay({ rule, timezone, day, nowMs }: { rule: CronRule; timezo
   const before = offsetMinutes(timezone, windowStart);
   const after = offsetMinutes(timezone, windowEnd);
   if (before === after) return firstFireSteady({ rule, day, offset: before, nowMs });
-  const transition = transitionInstant({ timezone, fromMs: windowStart, toMs: windowEnd, toOffset: after });
+  const transition = tzTransitionInstant({ timezone, fromMs: windowStart, toMs: windowEnd, toOffset: after });
   let best: number | null = null;
   for (const [hour, minute] of wallTimes(rule)) {
     for (const at of instantsAcrossTransition({ rule, timezone, day, hour, minute, before, after, transition })) {
