@@ -1,3 +1,7 @@
+## 0.7.22
+
+- Fix the 0.7.20 regression that replaced a command's `unavailableReason` with the generic "This command is unavailable for this caller." text: admitted callers again get the specific reason from `describe_tool` and the delegated-tool refusals; callers that `admit` rejects still get the generic refusal.
+
 ## 0.7.20
 
 - Add `createMailboxInbox`, the daemon side of the local peer mailbox for "Always on" chats, and validate mailbox rows harder.

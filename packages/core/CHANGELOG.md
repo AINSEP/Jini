@@ -1,3 +1,7 @@
+## 0.7.22
+
+- Regenerate `DATA_TABLE_STYLES` so the dashboard table frame and pagination bar honour the `hidden` attribute.
+
 ## 0.7.20
 
 - Add the live-chat contracts, a `defaultReasoning` field on agent and model contracts, and the shared dashboard table stylesheet (`DATA_TABLE_STYLES`) with number-formatting helpers in `@jini-ai/core/text`.
