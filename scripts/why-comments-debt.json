@@ -2264,6 +2264,46 @@
     {
       "id": "92b5c1987247",
       "reason": "Corrected, not dropped: a CLI's version is no longer display-ready (Hermes's raw --version line overlapped the agent name). runtimeAgentStatus now says a diagnostic is display-ready and a new comment explains why the version is reduced to one release token."
+    },
+    {
+      "id": "c83652067dec",
+      "reason": "packages/agent-plugins/src/lifecycle/tools/__tests__/manifest.unit.test.ts:155: the 64 KiB schema bound was removed (owner decision 12-15), so 'over the bound' is false; the byte-vs-character reasoning is kept in the reworded comment beside the same assertion, which now asserts acceptance."
+    },
+    {
+      "id": "325e18daef5f",
+      "reason": "packages/agent-plugins/src/lifecycle/tools/manifest.ts:23-24: the two loaders no longer share limits. The Agent Plugin tools parser's count, description and schema caps were removed (owner decision 12-15), so there is nothing left to mirror."
+    },
+    {
+      "id": "0f13a5d17a98",
+      "reason": "packages/agent-plugins/src/lifecycle/tools/manifest.ts:36: the optional-examples branch and the byte-size measurement were removed, so the schema check no longer considers annotations and is O(1); the shortened comment says what it does now."
+    },
+    {
+      "id": "d7561c185929",
+      "reason": "packages/agent-plugins/src/lifecycle/tools/manifest.ts:42: oversized schema examples are no longer discarded. With the size limit gone the parsed schema is kept whole, so there is no discarded annotation to explain."
+    },
+    {
+      "id": "6b28cacc4a50",
+      "reason": "packages/mcp/src/federation/adapter.http.ts:154-156: the page cap was replaced by cursor-loop detection (owner decision 12-15); the complexity line now states O(p) in pages without a bound that no longer exists."
+    },
+    {
+      "id": "dc0a3437cb1c",
+      "reason": "packages/mcp/src/federation/mcp-protocol.ts:31-33: MAX_LIST_TOOLS_PAGES was removed. The reason it existed (a fresh cursor forever pins the daemon's boot) is now handled by cursor-loop detection, documented on drainToolsList."
+    },
+    {
+      "id": "bc2e0e9fae49",
+      "reason": "packages/mcp/src/federation/mcp-protocol.ts:158-165: the @throws and @complexity lines referenced MAX_LIST_TOOLS_PAGES, which is gone; the rewritten doc keeps the transport-independent explanation and documents the repeated-cursor refusal."
+    },
+    {
+      "id": "0123d5a5f401",
+      "reason": "packages/mcp/src/federation/ports.ts:150: the maxTools field was removed from FederatedMcpConnectionConfig (owner decision 12-15: no cap on discovered catalogs), so its doc has no subject left."
+    },
+    {
+      "id": "5b4154ddb57f",
+      "reason": "packages/mcp/src/federation/stdio/adapter.stdio.ts:196-198: the page cap it cited was removed; the complexity line now just states O(p) in tools/list pages."
+    },
+    {
+      "id": "df9de1a66b48",
+      "reason": "packages/mcp/src/federation/trust.ts:149-150: the 600-character description clip was removed (owner decision 12-15); descriptions are still control-stripped, which the function's own doc explains."
     }
   ]
 }
