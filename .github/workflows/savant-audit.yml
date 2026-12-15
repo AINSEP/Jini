@@ -13,10 +13,11 @@ on:
         default: 40
       chunk_tokens:
         type: number
-        default: 200000
+        default: 60000
       parallel:
+        description: "Concurrent Savant requests (org limit is 10)"
         type: number
-        default: 3
+        default: 6
       jini_ref:
         description: "AINSEP/Jini ref (pin a SHA) that provides scripts/savant-audit/"
         type: string
@@ -54,12 +55,14 @@ jobs:
           AUDIT_MAX_CHUNKS: ${{ inputs.max_chunks }}
           AUDIT_CHUNK_TOKENS: ${{ inputs.chunk_tokens }}
           AUDIT_PARALLEL: ${{ inputs.parallel }}
+          PYTHONUNBUFFERED: "1"
         run: |
           python3 .savant-audit-tool/scripts/savant-audit/audit.py \
             --paths "$AUDIT_PATHS" \
             --max-chunks "$AUDIT_MAX_CHUNKS" \
             --chunk-tokens "$AUDIT_CHUNK_TOKENS" \
             --parallel "$AUDIT_PARALLEL" \
+            --deadline-minutes 48 \
             --repo "$GITHUB_REPOSITORY" \
             --out savant-audit-out
 

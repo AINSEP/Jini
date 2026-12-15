@@ -22,7 +22,7 @@ from pathlib import PurePosixPath
 
 API_URL = "https://api.subq.ai/v1/chat/completions"
 MODEL = "subq-savant-1.4"
-CALL_TIMEOUT = 900
+CALL_TIMEOUT = 600
 COST_IN_PER_M = 0.40
 COST_OUT_PER_M = 2.00
 CHARS_PER_TOKEN = 3.5
@@ -218,7 +218,7 @@ class Usage:
             self.out += int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
 
 
-def call_api(api_key: str, content: str) -> tuple[str | None, dict | None, str | None]:
+def call_api(api_key: str, content: str, deadline: float | None = None) -> tuple[str | None, dict | None, str | None]:
     body = json.dumps({"model": MODEL, "messages": [{"role": "user", "content": content}]}).encode()
     last_err = None
     for attempt in range(3):
@@ -236,7 +236,11 @@ def call_api(api_key: str, content: str) -> tuple[str | None, dict | None, str |
         except (urllib.error.URLError, TimeoutError, OSError, KeyError, IndexError, ValueError) as e:
             last_err = f"{type(e).__name__}: {e}"
         if attempt < 2:
-            time.sleep(10 * (3 ** attempt))
+            delay = 10 * (3 ** attempt)
+            if deadline is not None and time.time() + delay + 60 >= deadline:
+                last_err = f"{last_err} (not retried: overall deadline near)"
+                break
+            time.sleep(delay)
     return None, None, last_err
 
 
@@ -271,22 +275,42 @@ def normalize(f: dict, chunk: dict, chunk_id: str) -> dict:
             "chunk": chunk_id, "area": chunk["area"], "pass": chunk["kind"]}
 
 
-def run_chunk(api_key: str, chunk: dict, chunk_id: str, out_dir: str, usage: Usage) -> dict:
+def run_chunk(api_key: str, chunk: dict, chunk_id: str, out_dir: str, usage: Usage,
+              deadline: float | None = None) -> dict:
+    result = {"chunk": chunk_id, "area": chunk["area"], "status": "ok", "findings": [], "error": None,
+              "tokens": chunk["tokens"], "seconds": 0.0}
+    if deadline is not None and time.time() >= deadline:
+        result["status"] = "not_reached"
+        log(f"chunk {chunk_id} skipped (deadline reached): ~{chunk['tokens']} tok  {chunk['area']}")
+        return result
+    log(f"chunk {chunk_id} start: ~{chunk['tokens']} tok  {chunk['area']}")
+    t0 = time.time()
     prompt = PROMPT + "\n\nFILES:\n" + chunk["text"]
-    text, u, err = call_api(api_key, prompt)
+    text, u, err = call_api(api_key, prompt, deadline)
     usage.add(u)
-    result = {"chunk": chunk_id, "area": chunk["area"], "status": "ok", "findings": [], "error": err}
+    result["error"] = err
     if text is None:
         result["status"] = "failed"
-        return result
-    with open(os.path.join(out_dir, "raw", f"{chunk_id}.txt"), "w", encoding="utf-8") as fh:
-        fh.write(text)
-    parsed = parse_findings(text)
-    if parsed is None:
-        result["status"] = "unparsed"
-        return result
-    result["findings"] = [normalize(f, chunk, chunk_id) for f in parsed]
+    else:
+        with open(os.path.join(out_dir, "raw", f"{chunk_id}.txt"), "w", encoding="utf-8") as fh:
+            fh.write(text)
+        parsed = parse_findings(text)
+        if parsed is None:
+            result["status"] = "unparsed"
+        else:
+            result["findings"] = [normalize(f, chunk, chunk_id) for f in parsed]
+    result["seconds"] = round(time.time() - t0, 1)
+    detail = f" error: {err}" if err else ""
+    log(f"chunk {chunk_id} {result['status']}: ~{chunk['tokens']} tok  {result['seconds']}s  "
+        f"{len(result['findings'])} findings  {chunk['area']}{detail}")
     return result
+
+
+def atomic_write(path: str, write) -> None:
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        write(fh)
+    os.replace(tmp, path)
 
 
 # --------------------------------------------------------------------- report
@@ -309,7 +333,8 @@ def fmt_finding(f: dict) -> str:
 
 
 def write_report(out_dir: str, findings: list[dict], results: list[dict], skipped: list[dict],
-                 usage: Usage, repo: str, notes: list[str]) -> None:
+                 usage: Usage, repo: str, notes: list[str], not_reached: list[dict] | None = None) -> None:
+    not_reached = not_reached or []
     findings = sorted(findings, key=sev_rank)
     sev_c = Counter(f["severity"] for f in findings)
     cat_c = Counter(f["category"] for f in findings)
@@ -329,11 +354,13 @@ def write_report(out_dir: str, findings: list[dict], results: list[dict], skippe
     ok = [r for r in results if r["status"] == "ok"]
     unp = [r for r in results if r["status"] == "unparsed"]
     bad = [r for r in results if r["status"] == "failed"]
+    results = [r for r in results if r["status"] != "not_reached"]
     L.append(f"- Chunks audited: {len(ok)} of {len(results)} called")
     L.append("- Areas audited: " + ("; ".join(sorted({r['area'] for r in ok})) or "none"))
     L.append("- Areas skipped (cap or test sampling): " + ("; ".join(f"{s['area']} [{s['kind']}, ~{s['tokens']} tokens]" for s in skipped) or "none"))
     L.append("- Unparsed chunks (raw reply saved in raw/): " + ("; ".join(f"{r['chunk']} ({r['area']})" for r in unp) or "none"))
     L.append("- Failed chunks (API error): " + ("; ".join(f"{r['chunk']} ({r['area']}): {r['error']}" for r in bad) or "none"))
+    L.append("- Not reached (overall deadline): " + ("; ".join(f"{r['chunk']} ({r['area']})" for r in not_reached) or "none"))
     for n in notes:
         L.append(f"- {n}")
     L.append(f"- Tokens in: {usage.inp:,}; tokens out: {usage.out:,}")
@@ -344,22 +371,25 @@ def write_report(out_dir: str, findings: list[dict], results: list[dict], skippe
         by_area[f["area"]].append(f)
     for area in sorted(by_area):
         L += [f"### {area}", ""] + [fmt_finding(f) for f in by_area[area]] + [""]
-    with open(os.path.join(out_dir, "report.md"), "w", encoding="utf-8") as fh:
-        fh.write("\n".join(L) + "\n")
-    with open(os.path.join(out_dir, "meta.json"), "w", encoding="utf-8") as fh:
-        json.dump({"repo": repo, "model": MODEL, "tokens_in": usage.inp, "tokens_out": usage.out,
+    meta = {"repo": repo, "model": MODEL, "tokens_in": usage.inp, "tokens_out": usage.out,
                    "estimated_cost_usd": round(cost, 4), "chunks_called": len(results),
-                   "unparsed": len(unp), "failed": len(bad), "skipped_areas": [s["area"] for s in skipped]}, fh, indent=2)
+                "unparsed": len(unp), "failed": len(bad), "skipped_areas": [s["area"] for s in skipped],
+                "not_reached": [{"chunk": r["chunk"], "area": r["area"]} for r in not_reached]}
+    atomic_write(os.path.join(out_dir, "report.md"), lambda fh: fh.write("\n".join(L) + "\n"))
+    atomic_write(os.path.join(out_dir, "meta.json"), lambda fh: json.dump(meta, fh, indent=2))
 
 
 # ----------------------------------------------------------------------- main
 
 def main() -> int:
+    started = time.time()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--paths", default="", help="space-separated path prefixes; empty = whole repo")
     ap.add_argument("--max-chunks", type=int, default=40)
-    ap.add_argument("--chunk-tokens", type=int, default=200000)
+    ap.add_argument("--chunk-tokens", type=int, default=60000)
     ap.add_argument("--parallel", type=int, default=2)
+    ap.add_argument("--deadline-minutes", type=float, default=48,
+                    help="no chunk starts, and no retry happens, once this many minutes have passed since start")
     ap.add_argument("--out", default="savant-audit-out")
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", os.path.basename(os.getcwd())))
     ap.add_argument("--dry-run", action="store_true", help="collect and chunk, print plan, call nothing")
@@ -389,24 +419,36 @@ def main() -> int:
         return 2
     os.makedirs(os.path.join(args.out, "raw"), exist_ok=True)
     usage = Usage()
+    deadline = started + args.deadline_minutes * 60
     jobs = [(f"{i:03d}", c) for i, c in enumerate(selected)]
-    with ThreadPoolExecutor(max_workers=max(1, min(args.parallel, 10))) as pool:
-        futures = [pool.submit(run_chunk, api_key, c, cid, args.out, usage) for cid, c in jobs]
-        results = []
-        for fut in futures:
-            r = fut.result()
-            log(f"chunk {r['chunk']} {r['status']} {len(r['findings'])} findings  {r['area']}")
+    results: list[dict] = []
+    lock = threading.Lock()
+    notes = ["No auditable files matched."] if not selected else []
+
+    def checkpoint() -> None:
+        """Rewrite findings.json, report.md and meta.json from everything finished so far."""
+        with lock:
+            done = sorted(results, key=lambda r: r["chunk"])
+            findings = [f for r in done for f in r["findings"]]
+            atomic_write(os.path.join(args.out, "findings.json"), lambda fh: json.dump(findings, fh, indent=2))
+            write_report(args.out, findings, done, skipped, usage, args.repo, notes,
+                         [r for r in done if r["status"] == "not_reached"])
+
+    def worker(cid: str, c: dict) -> dict:
+        r = run_chunk(api_key, c, cid, args.out, usage, deadline)
+        with lock:
             results.append(r)
+        checkpoint()
+        return r
 
-    findings = [f for r in results for f in r["findings"]]
-    with open(os.path.join(args.out, "findings.json"), "w", encoding="utf-8") as fh:
-        json.dump(findings, fh, indent=2)
-    notes = []
-    if not selected:
-        notes.append("No auditable files matched.")
-    write_report(args.out, findings, results, skipped, usage, args.repo, notes)
+    checkpoint()
+    with ThreadPoolExecutor(max_workers=max(1, min(args.parallel, 10))) as pool:
+        futures = [pool.submit(worker, cid, c) for cid, c in jobs]
+        for fut in futures:
+            fut.result()
 
-    if results and all(r["status"] == "failed" for r in results):
+    called = [r for r in results if r["status"] != "not_reached"]
+    if called and all(r["status"] == "failed" for r in called):
         log("every API call failed")
         return 1
     return 0
