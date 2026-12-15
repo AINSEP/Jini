@@ -1,0 +1,122 @@
+/**
+ * @file The connector ports: the interfaces a host binds and the data they carry.
+ *
+ * Types only. Every runtime piece of this package depends on these declarations,
+ * never on a concrete transport, store or UI kit; the host supplies the real
+ * implementations (the `./mcp` adapter is one for `ConnectorInstaller`, the
+ * React subpath renders `ConnectorsCopy`).
+ */
+
+/** One discoverable connector, normalized from a registry entry, a host-curated entry or a pasted URL. */
+export interface ConnectorListing {
+  /** Stable catalog identity: the registry name, or the URL-derived name for `source: 'url'`. */
+  readonly id: string;
+  /** Registry name (`namespace/server`) or URL-derived name. */
+  readonly name: string;
+  /** Namespace before the first `/` (the URL host for a URL listing). */
+  readonly publisher: string;
+  /** Short human title, e.g. `docs` for `acme/docs`. */
+  readonly title: string;
+  readonly description: string;
+  readonly version: string;
+  readonly transport: 'remote' | 'local';
+  /** The remote endpoint, present for a remote listing that names one. */
+  readonly remoteUrl?: string;
+  /** How the connector authenticates: a browser OAuth flow, operator-supplied headers, or nothing. */
+  readonly auth: 'oauth' | 'headers' | 'none';
+  /** Header names the remote requires, in declaration order, without their values. */
+  readonly requiredHeaders: readonly string[];
+  /** Whether the publisher is a verified (reverse-DNS, non-community) namespace. */
+  readonly verifiedPublisher: boolean;
+  readonly source: 'registry' | 'curated' | 'url';
+}
+
+/** One connector already stored for the current workspace. */
+export interface InstalledConnector {
+  /** The stored connection id. */
+  readonly id: string;
+  readonly title: string;
+  readonly transport: 'remote' | 'local';
+  readonly url: string | null;
+  readonly auth: 'oauth' | 'headers' | 'none';
+  readonly status: 'connected' | 'needs_auth';
+}
+
+/** What a connect attempt produced. A refusal throws a `ConnectorError` instead. */
+export type ConnectResult =
+  | { readonly status: 'connected'; readonly serverId: string }
+  | { readonly status: 'needs_auth'; readonly serverId: string; readonly authUrl?: string };
+
+/** The host-bound installation port: connect a listing or URL, list what is stored, disconnect one. */
+export interface ConnectorInstaller {
+  connect(request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult>;
+  list(): Promise<InstalledConnector[]>;
+  disconnect(id: string): Promise<void>;
+}
+
+/** The subset of a `fetch` response the registry client reads. */
+export interface RegistryFetchResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  json(): Promise<unknown>;
+}
+
+/** A fetch-like port, so the catalog runs on the host's transport (and in tests without one). */
+export type RegistryFetch = (input: { readonly url: string; readonly signal?: AbortSignal }) => Promise<RegistryFetchResponse>;
+
+/** A TTL cache for registry pages. `set` receives the absolute expiry so the cache stays clock-free. */
+export interface ListingCache {
+  get(input: { readonly key: string; readonly nowMs: number }): string | undefined | Promise<string | undefined>;
+  set(input: { readonly key: string; readonly value: string; readonly expiresAtMs: number }): void | Promise<void>;
+}
+
+/** The time source; structurally the same as `@jini-ai/core/primitives`' `Clock`. */
+export interface Clock {
+  nowMs(): number;
+}
+
+/** Host-supplied UI strings. The React subpath renders no copy of its own. */
+export interface ConnectorsCopy {
+  readonly pageTitle: string;
+  /** Where the settings screen lives, and what its link is called. */
+  readonly settingsLink: string;
+  readonly settingsLabel: string;
+  readonly searchPlaceholder: string;
+  readonly showCommunityLabel: string;
+  readonly pasteUrlLabel: string;
+  readonly urlPlaceholder: string;
+  readonly connectAction: string;
+  readonly connectingAction: string;
+  readonly connectedStatus: string;
+  readonly needsAuthStatus: string;
+  readonly disconnectAction: string;
+  readonly verifiedBadge: string;
+  readonly communityBadge: string;
+  readonly emptyState: string;
+  readonly loadingState: string;
+  readonly errorState: string;
+  readonly invalidUrl: string;
+}
+
+/** One catalog read: free-text query, whether community publishers are allowed, and whether local entries are. */
+export interface ConnectorCatalogQuery {
+  readonly query?: string;
+  readonly includeCommunity?: boolean;
+  readonly allowLocal?: boolean;
+}
+
+/** A catalog page plus what the registry client had to drop or serve stale. */
+export interface ConnectorCatalogResult {
+  readonly listings: readonly ConnectorListing[];
+  readonly nextCursor: string | null;
+  /** Entries the registry returned that failed validation. */
+  readonly dropped: number;
+  /** True when the registry was unreachable and a cached page was served instead. */
+  readonly stale: boolean;
+}
+
+/** The catalog capability the agent tools and the React hooks consume; the host binds it. */
+export interface ConnectorCatalogPort {
+  list(input?: ConnectorCatalogQuery): Promise<ConnectorCatalogResult>;
+  find(input: { readonly id: string }): Promise<ConnectorListing | undefined>;
+}

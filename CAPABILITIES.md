@@ -6,7 +6,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 
 The index describes the checkout. A manifest version can already be on npm while the checkout contains later edits. Verify the export or declaration in the registry archive for the exact version a host pins. Before upgrading, check the package changelogs for migration notes and resolve the Jini dependency set together. In particular, an old MCP build can import a core export that a newer core has retired. Keep the tested versions together in the host lockfile.
 
-**Coverage:** 36 packages (35 top-level plus nested `packages/cms/forms`), 271 declared export entries; 120 entries have no direct production importer in the consumer scope below. Wildcard exports count as one declared entry.
+**Coverage:** 37 packages (36 top-level plus nested `packages/cms/forms`), 276 declared export entries; 125 entries have no direct production importer in the consumer scope below. Wildcard exports count as one declared entry.
 
 **Used by:** direct static/dynamic imports and re-exports found with `rg` in other Jini packages and `Tovu/apps`, including type-only contract users. Tests, fixtures, generated output, examples, scripts and same-package imports are excluded. `none yet` describes that entry point in this scope; its implementation may still be used internally or through a broader barrel. Commerce imports include retained, currently unmounted host adapters.
 
@@ -64,6 +64,7 @@ The index describes the checkout. A manifest version can already be on npm while
 | Selected Library files, notes and draft citations in one chat | `@jini-ai/daemon/conversation-references` | `createConversationReferences`, `buildConversationReferenceTools`; injected host selection verification, source reader and revocable grant storage |
 | Boards / asset grids / tree browsers | `@jini-ai/ui` | ResourceBoard, AssetGrid, AssetTreeBrowser; retained families below |
 | Versions / revisions / iframe reuse | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard, IframeKeepAliveProvider; retained families below |
+| Connector discovery and install | `@jini-ai/connectors/tools` | `find_connector`, `connect_connector`; catalog and installer ports come from `@jini-ai/connectors/ports` |
 
 ## engine · `@jini-ai/core`
 
@@ -603,6 +604,18 @@ authoring · [README](packages/vibecoding/README.md)
 | `@jini-ai/vibecoding/html` | Address tagged regions of one HTML document with an injected parser/store. | `createHtmlRegionTarget`, `isValidRegionHandle` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/vibecoding/html/node` | parse5-backed region parser and whole-document validation for Node hosts. | `createParse5RegionParser`, `isValidRegionHandle` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/vibecoding/react` | Subscribable edit sessions, tool registrations and parts/preview/workbench components. | `createVibecodingSession`, `createVibecodingToolRegistrations`, `PartsViewer`, `VibecodingWorkbench` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
+
+## integration · `@jini-ai/connectors`
+
+connector-catalog · [README](packages/connectors/README.md)
+
+| Entry point | What it does | Key exports / assets | Runtime | Used by |
+|---|---|---|---|---|
+| `@jini-ai/connectors/ports` | Declare the host-bound connector interfaces and data types; no runtime code. | `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, `ConnectorListing` | universal | none yet |
+| `@jini-ai/connectors/catalog` | Read and validate the MCP registry, normalize entries, apply trust policy, merge curated rows and accept a URL. | `createRegistryClient`, `normalizeEntry`, `filterListings`, `mergeCurated`, `listingFromUrl` | universal | none yet |
+| `@jini-ai/connectors/mcp` | Adapt `ConnectorInstaller` to the hosted MCP federation store and the host's OAuth sign-in service. | `createMcpFederationInstaller` | node | none yet |
+| `@jini-ai/connectors/tools` | Agent tools for finding and connecting a connector, with an independent risk map and approval preview. | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers`, `connectorsDerivedRisk`, `previewConnectorConnect` | universal | none yet |
+| `@jini-ai/connectors/react` | Browser connector page and card over host-supplied ports and copy. | `ConnectorsPage`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller`, `ConnectorUiProvider` | browser | none yet |
 
 ## integration · `@jini-ai/integrations`
 

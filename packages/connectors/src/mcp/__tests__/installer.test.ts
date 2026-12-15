@@ -1,0 +1,401 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { VaultKind, VaultMetaParsers, VaultRecord, VaultRepoPort } from '@jini-ai/core/contracts/vault';
+import type { ExternalMcpOAuthService } from '@jini-ai/core/contracts/site/api-connections-hosted-mcp';
+import { InMemoryExternalMcpServerRepo } from '@jini-ai/mcp/federation/hosted';
+import type { HostedMcpStorePorts } from '@jini-ai/mcp/federation/hosted';
+import { ConnectorError } from '../../core/errors.js';
+import type { ConnectorListing } from '../../ports/index.js';
+import { createMcpFederationInstaller } from '../installer.js';
+import type { McpFederationInstallerDeps } from '../installer.js';
+
+const WORKSPACE = 'ws-connectors';
+const NOW = '2030-01-01T00:00:00.000Z';
+const clock = { nowMs: () => Date.parse(NOW) };
+
+class TestInputError extends Error {
+  constructor(message: string, readonly field: string) {
+    super(message);
+  }
+}
+
+const KINDS: VaultKind[] = ['mcp-env', 'mcp-auth'];
+
+function aadOf(record: { workspaceId: string; kind: string; ownerKey: string; principalId: string | null; binding: string | null; id: string }): string {
+  return JSON.stringify([record.workspaceId, record.kind, record.ownerKey, record.principalId, record.binding, record.id]);
+}
+
+function memoryVaultRepo(): VaultRepoPort {
+  const rows = new Map<string, VaultRecord>();
+  const key = (identity: { workspaceId: string; id: string }) => `${identity.workspaceId}/${identity.id}`;
+  return {
+    find: async (identity) => structuredClone(rows.get(key(identity)) ?? null),
+    list: async () => [...rows.values()],
+    put: async ({ record }) => {
+      const saved: VaultRecord = { ...record, isDefault: record.isDefault ?? false };
+      rows.set(key(record), saved);
+      return structuredClone(saved);
+    },
+    patchMeta: async () => {
+      throw new Error('unsupported');
+    },
+    delete: async (identity) => rows.delete(key(identity)),
+  };
+}
+
+const sealer = {
+  seal: async ({ plaintext, aad }: { plaintext: string; aad: string }) => ({
+    keyId: 'k1',
+    ciphertext: Buffer.from(`${aad}\n${plaintext}`).toString('base64'),
+    nonce: 'bm9uY2U=',
+    alg: 'toy',
+  }),
+  open: async ({ sealed }: { sealed: { ciphertext: string } }, optional?: { aad?: string }) => {
+    const [aad, plaintext] = Buffer.from(sealed.ciphertext, 'base64').toString().split('\n');
+    if (aad !== optional?.aad) throw new Error('aad mismatch');
+    return plaintext ?? '';
+  },
+};
+
+const keyring = {
+  activeKey: async () => ({ id: 'k1', bytes: new Uint8Array(32) }),
+  deriveSigningSecret: async () => new Uint8Array(),
+  derive: async () => new Uint8Array(),
+} as never;
+
+function createPorts(): HostedMcpStorePorts {
+  return {
+    vault: {
+      createMemoryRepo: memoryVaultRepo,
+      createService: (deps) => ({
+        put: async (input) => {
+          await deps.authorize({ action: 'put', context: input });
+          const meta = deps.metaParsers[input.kind]({ meta: input.meta, provider: input.provider });
+          const sealed = await deps.sealer.seal({
+            plaintext: JSON.stringify(input.payload),
+            key: await deps.keyring.activeKey({}),
+            aad: aadOf(input),
+          });
+          const now = deps.now();
+          await deps.repo.put({
+            expectedRevision: input.expectedRevision,
+            record: {
+              workspaceId: input.workspaceId,
+              id: input.id,
+              kind: input.kind,
+              ownerKey: input.ownerKey,
+              principalId: input.principalId,
+              binding: input.binding,
+              provider: input.provider,
+              label: input.label,
+              revision: 1,
+              tokenLength: null,
+              last4: null,
+              meta,
+              sealed,
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+          return input;
+        },
+        get: async (input) => {
+          await deps.authorize({ action: 'get', context: input });
+          const record = await deps.repo.find(input);
+          if (!record?.sealed) return null;
+          return { payload: JSON.parse(await deps.sealer.open({ sealed: record.sealed }, { aad: aadOf(record) })) };
+        },
+      }),
+    },
+    vaultErrors: { create: ({ code }) => new Error(`vault ${code}`) },
+    metaParsers: ({ validateMeta }) =>
+      Object.fromEntries(
+        KINDS.map((kind) => [kind, ({ meta }: { meta: unknown }) => validateMeta({ kind, meta: meta as never })]),
+      ) as unknown as VaultMetaParsers,
+    assertFreeField: ({ value }: { value: string; field: string }) => {
+      if (value.startsWith('sk_')) throw new TestInputError('keep secrets out of plain fields', 'field');
+    },
+    credential: {
+      normalize: ({ value }: { value: unknown }) => {
+        if (typeof value !== 'string' || value.trim() === '') throw new TestInputError('empty token', 'token');
+        return value.trim();
+      },
+      assert: () => undefined,
+      hint: ({ token }: { token: string }) => ({ length: token.length, last4: token.length >= 12 ? token.slice(-4) : null }),
+      messages: { env: 'bad env', ascii: 'ascii only', storage: 'vault offline', blank: 'blank', url: 'bad url' },
+      limit: 4096,
+      InputError: TestInputError,
+    },
+    settingsLink: 'Settings / Connectors',
+    reauthRequiredCode: 'CONNECTOR_REAUTH',
+  };
+}
+
+function defaultOAuth() {
+  return {
+    beginConnect: vi.fn<ExternalMcpOAuthService['beginConnect']>(async ({ serverId }) => ({
+      kind: 'redirect_required',
+      authorizationUrl: `https://auth.example/start?server=${serverId}`,
+      expiresAt: '2030-01-01T00:05:00.000Z',
+    })),
+    disconnect: vi.fn<ExternalMcpOAuthService['disconnect']>(async () => undefined),
+  };
+}
+
+function listing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
+  return {
+    id: 'com.acme/docs',
+    name: 'com.acme/docs',
+    publisher: 'com.acme',
+    title: 'Docs',
+    description: 'Docs search',
+    version: '1.0.0',
+    transport: 'remote',
+    remoteUrl: 'https://mcp.example/sse',
+    auth: 'none',
+    requiredHeaders: [],
+    verifiedPublisher: true,
+    source: 'registry',
+    ...overrides,
+  };
+}
+
+interface SetupOptions {
+  oauth?: Pick<ExternalMcpOAuthService, 'beginConnect' | 'disconnect'> | null;
+  allowLocal?: boolean;
+  localLaunch?: McpFederationInstallerDeps['localLaunch'];
+  headerToken?: McpFederationInstallerDeps['headerToken'];
+  allowedToolNames?: readonly string[];
+}
+
+function setup(options: SetupOptions = {}) {
+  const ports = createPorts();
+  const repo = new InMemoryExternalMcpServerRepo(ports);
+  const oauth = options.oauth === undefined ? defaultOAuth() : options.oauth;
+  const installer = createMcpFederationInstaller({
+    workspaceId: WORKSPACE,
+    principalId: 'principal-1',
+    repo,
+    sealer: sealer as never,
+    keyring,
+    clock,
+    ports,
+    ...(oauth === null ? {} : { oauth }),
+    ...(options.allowLocal === undefined ? {} : { allowLocal: options.allowLocal }),
+    ...(options.localLaunch === undefined ? {} : { localLaunch: options.localLaunch }),
+    ...(options.headerToken === undefined ? {} : { headerToken: options.headerToken }),
+    ...(options.allowedToolNames === undefined ? {} : { allowedToolNames: options.allowedToolNames }),
+  });
+  return { installer, repo, oauth };
+}
+
+async function captureError(run: Promise<unknown>): Promise<ConnectorError> {
+  try {
+    await run;
+  } catch (error) {
+    if (error instanceof ConnectorError) return error;
+    throw error;
+  }
+  throw new Error('expected a ConnectorError');
+}
+
+describe('createMcpFederationInstaller connect', () => {
+  it('saves a remote listing into the hosted store', async () => {
+    const { installer, repo } = setup({ allowedToolNames: ['search', 'read'] });
+    const result = await installer.connect({ listing: listing() });
+    expect(result).toEqual({ status: 'connected', serverId: 'com-acme-docs' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    expect(row?.url).toBe('https://mcp.example/sse');
+    expect(row?.transport).toBe('streamable_http');
+    expect(row?.authMode).toBe('none');
+    expect(row?.label).toBe('Docs');
+    expect(row?.allowedToolNames).toBe(JSON.stringify(['search', 'read']));
+  });
+
+  it('resumes an already-saved non-oauth row instead of writing again', async () => {
+    const { installer, repo } = setup();
+    await installer.connect({ listing: listing() });
+    const before = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    const result = await installer.connect({ listing: listing({ title: 'Renamed' }) });
+    const after = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    expect(result).toEqual({ status: 'connected', serverId: 'com-acme-docs' });
+    expect(after?.version).toBe(before?.version);
+    expect(after?.label).toBe('Docs');
+  });
+
+  it('starts OAuth for an oauth listing and returns its authorization URL', async () => {
+    const { installer, repo, oauth } = setup();
+    const result = await installer.connect({ listing: listing({ auth: 'oauth' }) });
+    expect(result).toEqual({
+      status: 'needs_auth',
+      serverId: 'com-acme-docs',
+      authUrl: 'https://auth.example/start?server=com-acme-docs',
+    });
+    expect(oauth?.beginConnect).toHaveBeenCalledWith({ serverId: 'com-acme-docs', delivery: 'hosted' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    expect(row?.authMode).toBe('oauth');
+  });
+
+  it('returns no auth URL when the host wired no sign-in service', async () => {
+    const { installer } = setup({ oauth: null });
+    expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toEqual({
+      status: 'needs_auth',
+      serverId: 'com-acme-docs',
+    });
+  });
+
+  it('reports a connected OAuth row as connected without starting a new sign-in', async () => {
+    const { installer, repo, oauth } = setup();
+    await installer.connect({ listing: listing({ auth: 'oauth' }) });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    await repo.upsert({ ...row!, oauthStatus: 'connected' });
+    expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toEqual({ status: 'connected', serverId: 'com-acme-docs' });
+    expect(oauth?.beginConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts sign-in for an OAuth row that is not connected', async () => {
+    const { installer, repo, oauth } = setup();
+    await installer.connect({ listing: listing({ auth: 'oauth' }) });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    await repo.upsert({ ...row!, oauthStatus: 'needs_reauth' });
+    await installer.connect({ listing: listing({ auth: 'oauth' }) });
+    expect(oauth?.beginConnect).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns the device verification link for a device-code grant', async () => {
+    const beginConnect = vi.fn<ExternalMcpOAuthService['beginConnect']>(async () => ({
+      kind: 'device_code',
+      userCode: 'ABCD',
+      verificationUri: 'https://auth.example/device',
+      verificationUriComplete: 'https://auth.example/device?code=ABCD',
+      expiresAt: '2030-01-01T00:05:00.000Z',
+      intervalSeconds: 5,
+    }));
+    const { installer } = setup({ oauth: { beginConnect, disconnect: async () => undefined } });
+    expect((await installer.connect({ listing: listing({ auth: 'oauth' }) })).authUrl).toBe('https://auth.example/device?code=ABCD');
+  });
+
+  it('falls back to the plain verification link when the device grant has no complete URI', async () => {
+    const beginConnect = vi.fn<ExternalMcpOAuthService['beginConnect']>(async () => ({
+      kind: 'device_code',
+      userCode: 'ABCD',
+      verificationUri: 'https://auth.example/device',
+      verificationUriComplete: null,
+      expiresAt: '2030-01-01T00:05:00.000Z',
+      intervalSeconds: 5,
+    }));
+    const { installer } = setup({ oauth: { beginConnect, disconnect: async () => undefined } });
+    expect((await installer.connect({ listing: listing({ auth: 'oauth' }) })).authUrl).toBe('https://auth.example/device');
+  });
+
+  it('needs auth for a header listing until the host can supply a token, writing nothing', async () => {
+    const { installer, repo } = setup();
+    const result = await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['X-Api-Key'] }) });
+    expect(result).toEqual({ status: 'needs_auth', serverId: 'com-acme-docs' });
+    expect(await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' })).toBeNull();
+  });
+
+  it('reports needs_auth for an existing header row with no stored token', async () => {
+    const { installer, repo } = setup();
+    await installer.connect({ listing: listing() });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    await repo.upsert({ ...row!, authMode: 'static_env', sealedOAuth: null });
+    expect(await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['X-Api-Key'] }) })).toEqual({
+      status: 'needs_auth',
+      serverId: 'com-acme-docs',
+    });
+  });
+
+  it('stores a host-supplied header token', async () => {
+    const headerToken = vi.fn(() => 'sk_live_token');
+    const { installer, repo } = setup({ headerToken });
+    expect(await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['X-Api-Key'] }) })).toEqual({
+      status: 'connected',
+      serverId: 'com-acme-docs',
+    });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    expect(row?.sealedOAuth).not.toBeNull();
+  });
+
+  it('refuses a local listing by default', async () => {
+    const { installer } = setup();
+    const error = await captureError(installer.connect({ listing: listing({ transport: 'local', remoteUrl: undefined }) }));
+    expect(error.code).toBe('CONNECTOR_LOCAL_NOT_ALLOWED');
+    expect(error.message).toContain('com.acme/docs');
+  });
+
+  it('refuses a local listing with no launch command even when local is allowed', async () => {
+    const { installer } = setup({ allowLocal: true });
+    const error = await captureError(installer.connect({ listing: listing({ transport: 'local', remoteUrl: undefined }) }));
+    expect(error.code).toBe('CONNECTOR_NOT_FOUND');
+    expect(error.message).toContain('com.acme/docs');
+  });
+
+  it('saves a local listing when the host allows it and supplies a launch', async () => {
+    const { installer, repo } = setup({ allowLocal: true, localLaunch: () => ({ command: 'npx', args: ['acme-docs'] }) });
+    expect(await installer.connect({ listing: listing({ transport: 'local', remoteUrl: undefined }) })).toEqual({
+      status: 'connected',
+      serverId: 'com-acme-docs',
+    });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    expect(row?.transport).toBe('stdio');
+    expect(row?.command).toBe('npx');
+    expect(row?.args).toBe(JSON.stringify(['acme-docs']));
+  });
+
+  it('accepts a URL request and slugs the URL listing into a server id', async () => {
+    const { installer, repo } = setup();
+    const result = await installer.connect({ url: 'https://mcp.example/v1/sse' });
+    expect(result).toEqual({ status: 'connected', serverId: 'url-mcp-example-v1-sse' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'url-mcp-example-v1-sse' });
+    expect(row?.url).toBe('https://mcp.example/v1/sse');
+  });
+
+  it('refuses a non-https URL request before touching the store', async () => {
+    const { installer, repo } = setup();
+    const error = await captureError(installer.connect({ url: 'http://mcp.example/sse' }));
+    expect(error.code).toBe('CONNECTOR_INVALID_URL');
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+});
+
+describe('createMcpFederationInstaller list and disconnect', () => {
+  it('lists saved rows with their connector state', async () => {
+    const { installer } = setup();
+    await installer.connect({ listing: listing() });
+    await installer.connect({ listing: listing({ id: 'com.acme/oauth', name: 'com.acme/oauth', auth: 'oauth' }) });
+    const rows = await installer.list();
+    expect(rows).toEqual([
+      expect.objectContaining({ id: 'com-acme-docs', title: 'Docs', transport: 'remote', status: 'connected' }),
+      expect.objectContaining({ id: 'com-acme-oauth', auth: 'oauth', status: 'needs_auth' }),
+    ]);
+  });
+
+  it('disconnects a stored connector', async () => {
+    const { installer } = setup();
+    await installer.connect({ listing: listing() });
+    await installer.disconnect('com-acme-docs');
+    expect(await installer.list()).toEqual([]);
+  });
+
+  it('runs the sign-in disconnect for an OAuth row first', async () => {
+    const { installer, oauth } = setup();
+    await installer.connect({ listing: listing({ auth: 'oauth' }) });
+    await installer.disconnect('com-acme-docs');
+    expect(oauth?.disconnect).toHaveBeenCalledWith({ serverId: 'com-acme-docs' });
+  });
+
+  it('throws a typed not-found for an unknown id', async () => {
+    const { installer } = setup();
+    const error = await captureError(installer.disconnect('nothing'));
+    expect(error.code).toBe('CONNECTOR_NOT_FOUND');
+    expect(error.message).toContain('nothing');
+  });
+
+  it('reports not-found when the row disappears between read and delete', async () => {
+    const { installer, repo } = setup();
+    await installer.connect({ listing: listing() });
+    vi.spyOn(repo, 'deleteByServerId').mockResolvedValueOnce(false);
+    const error = await captureError(installer.disconnect('com-acme-docs'));
+    expect(error.code).toBe('CONNECTOR_NOT_FOUND');
+  });
+});

@@ -1,0 +1,93 @@
+/**
+ * @file One connector card: title, publisher, trust badge, description and the
+ * state-dependent action. Copy is entirely host-supplied; the card never
+ * invents a label.
+ */
+
+import type { ReactNode } from 'react';
+import type { ConnectorListing, ConnectorsCopy } from '../ports/index.js';
+
+export type ConnectorCardState = 'idle' | 'connecting' | 'connected' | 'needs_auth';
+
+export interface ConnectorCardProps {
+  readonly listing: ConnectorListing;
+  readonly copy: ConnectorsCopy;
+  readonly state?: ConnectorCardState;
+  /** The stored connection id for a connected listing, used by the disconnect action. */
+  readonly installedId?: string | undefined;
+  /** Where a `needs_auth` card sends the person, when the host knows it. */
+  readonly authUrl?: string | undefined;
+  readonly onConnect?: (listing: ConnectorListing) => void;
+  readonly onDisconnect?: (installedId: string) => void;
+}
+
+function cardActions({
+  listing,
+  copy,
+  state,
+  installedId,
+  authUrl,
+  onConnect,
+  onDisconnect,
+}: Required<Pick<ConnectorCardProps, 'listing' | 'copy' | 'state'>> & Pick<ConnectorCardProps, 'installedId' | 'authUrl' | 'onConnect' | 'onDisconnect'>): ReactNode {
+  if (state === 'connecting') {
+    return <button type="button" className="jini-connectors-card__action" disabled>{copy.connectingAction}</button>;
+  }
+  if (state === 'connected') {
+    return (
+      <>
+        <span className="jini-connectors-card__status">{copy.connectedStatus}</span>
+        {installedId === undefined ? null : (
+          <button type="button" className="jini-connectors-card__action" onClick={() => onDisconnect?.(installedId)}>
+            {copy.disconnectAction}
+          </button>
+        )}
+      </>
+    );
+  }
+  if (state === 'needs_auth') {
+    return authUrl === undefined ? (
+      <span className="jini-connectors-card__status">{copy.needsAuthStatus}</span>
+    ) : (
+      <a className="jini-connectors-card__action" href={authUrl} target="_blank" rel="noreferrer noopener">
+        {copy.needsAuthStatus}
+      </a>
+    );
+  }
+  return (
+    <button type="button" className="jini-connectors-card__action" onClick={() => onConnect?.(listing)}>
+      {copy.connectAction}
+    </button>
+  );
+}
+
+export function ConnectorCard({
+  listing,
+  copy,
+  state = 'idle',
+  installedId,
+  authUrl,
+  onConnect,
+  onDisconnect,
+}: ConnectorCardProps) {
+  return (
+    <article className="jini-connectors-card" data-connector-id={listing.id} data-state={state}>
+      <header className="jini-connectors-card__header">
+        <h3 className="jini-connectors-card__title">{listing.title}</h3>
+        <span className="jini-connectors-card__publisher">{listing.publisher}</span>
+        <span
+          className={`jini-connectors-badge jini-connectors-badge--${listing.verifiedPublisher ? 'verified' : 'community'}`}
+          data-verified={listing.verifiedPublisher ? 'true' : 'false'}
+        >
+          {listing.verifiedPublisher ? copy.verifiedBadge : copy.communityBadge}
+        </span>
+      </header>
+      {listing.description === '' ? null : (
+        <p className="jini-connectors-card__description">{listing.description}</p>
+      )}
+      <footer className="jini-connectors-card__actions">
+        {cardActions({ listing, copy, state, installedId, authUrl, onConnect, onDisconnect })}
+      </footer>
+    </article>
+  );
+}

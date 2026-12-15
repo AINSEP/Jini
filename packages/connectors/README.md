@@ -1,0 +1,74 @@
+# `@jini-ai/connectors`
+
+Connector discovery and installation in one place: registry catalog rules, an MCP
+federation adapter, agent tools and a React browser. Every entry is independently
+importable; the MCP adapter declares its own interface instead of spreading into
+`@jini-ai/mcp` or `@jini-ai/agent-plugins`.
+
+## No root `.` export
+
+There is deliberately no `.` export and no `main`/`types` field. The subpaths have
+different runtimes (`./mcp` is Node, `./react` is browser) and different peer
+requirements, so no subpath is "the default". `typesVersions` covers legacy
+TypeScript `moduleResolution: "node"` consumers, which ignore `exports`.
+
+| Import subpath | Runtime | What it is |
+|---|---|---|
+| `./ports` | universal | The interfaces a host binds: `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, and the listing/result data types. Types only. |
+| `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `mergeCurated`, `listingFromUrl`. |
+| `./mcp` | node | `createMcpFederationInstaller`: `ConnectorInstaller` over `@jini-ai/mcp`'s hosted federation store and the host's OAuth sign-in service. |
+| `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and approval preview. |
+| `./react` | browser | `ConnectorsPage`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller` and the optional `ConnectorUiProvider`. |
+
+## Ports first
+
+Nothing here opens a connection, calls the network or renders copy on its own. The
+host binds the ports in `./ports`; the adapters (`./mcp` for installation, `./react`
+for the browser) consume them.
+
+```ts
+import type { ConnectorInstaller, ConnectorCatalogPort, ConnectorsCopy } from '@jini-ai/connectors/ports';
+import { createRegistryClient, filterListings, mergeCurated } from '@jini-ai/connectors/catalog';
+
+const registry = createRegistryClient({ fetch: hostFetch, cache: hostCache, clock: hostClock });
+const page = await registry.list({ search: 'docs' });
+const listings = filterListings({ listings: mergeCurated({ registry: page.listings, curated: hostCurated }) });
+```
+
+`RegistryFetch` is a fetch-like function (`({ url, signal? }) => response`), so the
+catalog runs on the host's transport and in tests without one. `ListingCache` is a
+TTL cache whose `set` receives the absolute expiry, keeping the cache clock-free.
+
+## Trust rules
+
+- The publisher is the namespace before the first `/`.
+- `verifiedPublisher` is true for reverse-DNS namespaces, false for `io.github.*`
+  and for any namespace in the injected `untrustedNamespaces` list. The
+  reverse-DNS test is a heuristic (at least two dot-separated labels), because the
+  registry publishes no ownership list.
+- `filterListings` defaults to remote-only, verified publishers, newest version per
+  name, deduplicated. `includeCommunity` keeps unverified publishers (still marked
+  `verifiedPublisher: false`); `allowLocal` lets local package entries through.
+- Curated entries are host-supplied and win on an id clash.
+
+## `./mcp`
+
+`@jini-ai/mcp` is an **optional peer**, used only by this subpath. A connect is one
+`saveExternalMcpServer` write; a listing is the workspace's stored rows; a
+disconnect is the store's delete plus the sign-in service's `disconnect`. OAuth is
+started by the host's `ExternalMcpOAuthService.beginConnect`, never re-implemented
+here. Local (stdio) listings are refused with `CONNECTOR_LOCAL_NOT_ALLOWED` unless
+the host sets `allowLocal` and supplies a launch command.
+
+## Errors
+
+One typed class, `ConnectorError`, with a stable code:
+`CONNECTOR_REGISTRY_UNAVAILABLE`, `CONNECTOR_INVALID_URL`,
+`CONNECTOR_LOCAL_NOT_ALLOWED`, `CONNECTOR_NOT_FOUND`. Every message names the
+listing id or URL it is about.
+
+## Agent skill
+
+`skills/connectors/SKILL.md` ships in the package `files`. It tells an agent when to
+use the two tools, to prefer verified remote connectors, and to point at the
+`google-workspace` and `composio` plugins when the registry has no verified entry.
