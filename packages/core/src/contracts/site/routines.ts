@@ -4,7 +4,11 @@ export type RoutineSchedule =
   | { kind: 'hourly'; minute: number }
   | { kind: 'daily'; time: string; timezone: string }
   | { kind: 'weekdays'; time: string; timezone: string }
-  | { kind: 'weekly'; time: string; timezone: string; weekday: Weekday };
+  | { kind: 'weekly'; time: string; timezone: string; weekday: Weekday }
+  /** Fires once at `at` (epoch milliseconds); `timezone` is the zone the user picked it in, for display. */
+  | { kind: 'once'; at: number; timezone: string }
+  /** A 5-field cron expression (minute hour day-of-month month day-of-week) read as wall time in `timezone`. */
+  | { kind: 'cron'; expression: string; timezone: string };
 
 export interface RoutineRunSummary {
   runId: string;
