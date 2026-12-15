@@ -3,7 +3,7 @@
  * the same `Diagram` catalog component A2UI resolves, so a diagram saved as an artifact and one
  * sent in chat look and behave identically.
  */
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { validateDiagramSpec, type DiagramSpec } from '@jini-ai/core/contracts/diagrams';
 import { DIAGRAM_COMPONENT_ID } from '../features/diagrams/catalog-manifests.js';
 import { diagramSpecSchema } from '../features/diagrams/contract.js';
@@ -65,8 +65,10 @@ export function createDiagramArtifactRenderer({ registry = createFallbackRegistr
     if (!parsed.ok) return <div className="jini-diagram-artifact-error" role="status">{parsed.message}</div>;
     const entry = registry.resolveById({ id: DIAGRAM_COMPONENT_ID });
     if (!entry) return <div className="jini-diagram-artifact-error" role="status">{`No "${DIAGRAM_COMPONENT_ID}" component is registered.`}</div>;
-    const Component = entry.Component;
-    return <Component {...parsed.spec} />;
+    // The registry narrows every entry to the generic record props; the Diagram entry is the one
+    // component whose props are a DiagramSpec, so re-narrow it here (the documented variance cast).
+    const DiagramComponent = entry.Component as unknown as ComponentType<DiagramSpec>;
+    return <DiagramComponent {...parsed.spec} />;
   };
 }
 

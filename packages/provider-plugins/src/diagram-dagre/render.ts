@@ -260,7 +260,7 @@ export function createDiagramView({ element, spec }: { element: HTMLElement; spe
   const svg = svgEl({ doc, name: 'svg', attrs: { class: 'jini-diagram-svg', role: 'img', 'aria-label': 'Diagram', focusable: 'false' } });
   const viewportGroup = svgEl({ doc, name: 'g', attrs: { class: 'jini-diagram-viewport' } });
   svg.append(viewportGroup);
-  figure.append(toolbar, caption, svg);
+  figure.append(caption, toolbar, svg);
   element.replaceChildren(figure);
 
   const viewport = { current: { x: 0, y: 0, scale: 1 } as Viewport, layout: layoutDiagram({ spec }) };

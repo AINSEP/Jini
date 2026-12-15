@@ -81,24 +81,16 @@ interface DiagramMountState {
   revision: number;
   destroyed: boolean;
 }
+interface DiagramPorts {
+  readonly element: HTMLElement;
+  readonly registry: DiagramProviderRegistry;
+  readonly options: MountDiagramOptions;
+  readonly fallback: HTMLElement;
+  readonly renderer: HTMLElement;
+  readonly state: DiagramMountState;
+}
 
-/** Mount a vanilla provider into its own child node, keeping the list visible until ready.
- * Updates and teardown invalidate pending loads so stale completions never attach to an
- * unmounted host.
- * @example mountDiagram({ element, spec, registry }, { siteProvider: 'plugin.dagre' })
- */
-export function mountDiagram(
-  { element, spec, registry }: { element: HTMLElement; spec: DiagramSpec; registry: DiagramProviderRegistry },
-  options: MountDiagramOptions = {},
-): MountedDiagram {
-  const fallback = element.ownerDocument.createElement('div'); fallback.dataset.diagramFallback = '';
-  const renderer = element.ownerDocument.createElement('div'); renderer.dataset.diagramRenderer = '';
-  element.append(fallback, renderer);
-  const state: DiagramMountState = {
-    input: { spec, theme: options.theme ?? DEFAULT_DIAGRAM_THEME },
-    active: undefined, failed: new Set<string>(), generation: 0, revision: 0, destroyed: false,
-  };
-
+function createDiagramPresentation({ element, registry, options, fallback, renderer, state }: DiagramPorts) {
   /** Provider errors never prevent another provider or the list from remaining usable. */
   function report({ entry, error, cleanup = false }: { entry: RegisteredDiagramProvider; error: unknown; cleanup?: boolean }): void {
     // A host diagnostic failure must not strand a renderer or hide the list fallback.
@@ -139,7 +131,14 @@ export function mountDiagram(
     fallback.prepend(notice);
   }
 
-  async function attempt({ token }: { token: number }): Promise<void> {
+  return { report, dispose, showList, candidates, isStale, showFailure };
+}
+
+type DiagramPresentation = ReturnType<typeof createDiagramPresentation>;
+
+/** One provider at a time; a failed entry is remembered so the chain advances instead of retrying it. */
+function createDiagramAttempt({ element, renderer, fallback, state }: DiagramPorts, { report, dispose, candidates, isStale, showFailure }: DiagramPresentation) {
+  return async function attempt({ token }: { token: number }): Promise<void> {
     for (const entry of candidates()) {
       const renderRevision = state.revision;
       try {
@@ -157,10 +156,17 @@ export function mountDiagram(
       }
     }
     showFailure({ token });
-  }
+  };
+}
 
-  showList();
-  const ready = attempt({ token: state.generation });
+type DiagramAttempt = ReturnType<typeof createDiagramAttempt>;
+
+function createMountedDiagram(
+  { fallback, state }: DiagramPorts,
+  { report, dispose, showList, candidates, isStale }: DiagramPresentation,
+  attempt: DiagramAttempt,
+  ready: Promise<void>,
+): MountedDiagram {
   return {
     ready,
     async update({ spec: nextSpec, theme = state.input.theme }, _options = {}) {
@@ -187,4 +193,28 @@ export function mountDiagram(
       state.destroyed = true; state.generation += 1; dispose(); fallback.remove(); renderer.remove();
     },
   };
+}
+
+/** Mount a vanilla provider into its own child node, keeping the list visible until ready.
+ * Updates and teardown invalidate pending loads so stale completions never attach to an
+ * unmounted host.
+ * @example mountDiagram({ element, spec, registry }, { siteProvider: 'plugin.dagre' })
+ */
+export function mountDiagram(
+  { element, spec, registry }: { element: HTMLElement; spec: DiagramSpec; registry: DiagramProviderRegistry },
+  options: MountDiagramOptions = {},
+): MountedDiagram {
+  const fallback = element.ownerDocument.createElement('div'); fallback.dataset.diagramFallback = '';
+  const renderer = element.ownerDocument.createElement('div'); renderer.dataset.diagramRenderer = '';
+  element.append(fallback, renderer);
+  const state: DiagramMountState = {
+    input: { spec, theme: options.theme ?? DEFAULT_DIAGRAM_THEME },
+    active: undefined, failed: new Set<string>(), generation: 0, revision: 0, destroyed: false,
+  };
+  const ports: DiagramPorts = { element, registry, options, fallback, renderer, state };
+  const presentation = createDiagramPresentation(ports);
+  const attempt = createDiagramAttempt(ports, presentation);
+  presentation.showList();
+  const ready = attempt({ token: state.generation });
+  return createMountedDiagram(ports, presentation, attempt, ready);
 }

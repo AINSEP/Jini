@@ -1,6 +1,6 @@
-/* Scoped diagram theme. Shared surface/ink tokens remain host-owned; no global reset. Colors are
-   set inline by the provider from --jini-diagram-* (falling back to the host's base tokens), so a
-   host that never maps them still gets readable output. */
+/* Scoped diagram theme. Shared surface/ink tokens remain host-owned; no global reset.
+   Colors are written as SVG presentation attributes from --jini-diagram-* (falling back to the
+   host's base tokens), so this file only owns layout and typography and reads no private token. */
 .jini-diagram {
   display: flex;
   flex-direction: column;
@@ -11,7 +11,7 @@
   max-height: 100%;
   min-width: 0;
   margin: 0;
-  color: var(--jini-diagram-text, var(--jini-text, #171717));
+  color: var(--jini-text, #171717);
   font-family: var(--jini-font-body, system-ui, sans-serif);
   font-size: 0.75rem;
 }
@@ -30,19 +30,19 @@
   line-height: 1;
   padding: 0.3rem 0.5rem;
   border-radius: 6px;
-  border: 1px solid var(--jini-diagram-border, var(--jini-border, #d9d9d9));
-  background: var(--jini-diagram-surface, var(--jini-surface, transparent));
-  color: var(--jini-diagram-muted, var(--jini-muted, inherit));
+  border: 1px solid var(--jini-border, #d9d9d9);
+  background: var(--jini-surface, transparent);
+  color: var(--jini-muted, inherit);
   cursor: pointer;
 }
 
 .jini-diagram-fit:hover {
-  border-color: var(--jini-diagram-accent, var(--jini-accent, currentColor));
-  color: var(--jini-diagram-text, var(--jini-text, inherit));
+  border-color: var(--jini-accent, currentColor);
+  color: var(--jini-text, inherit);
 }
 
 .jini-diagram-fit:focus-visible {
-  outline: 2px solid var(--jini-diagram-accent, var(--jini-accent, currentColor));
+  outline: 2px solid var(--jini-accent, currentColor);
   outline-offset: 2px;
 }
 
@@ -86,4 +86,21 @@
 
 .jini-diagram-edge-line {
   pointer-events: none;
+}
+
+.jini-diagram-list {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--jini-border, #d9d9d9);
+  border-radius: 8px;
+}
+
+.jini-diagram-list figcaption {
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.jini-diagram-list ul {
+  margin: 0.15rem 0 0.35rem;
+  padding-left: 1.1rem;
 }

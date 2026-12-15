@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
+import type { ComponentType } from 'react';
 import { z } from 'zod/v3';
+import type { DiagramSpec } from '@jini-ai/core/contracts/diagrams';
 import { ArtifactView } from '../react/components/ArtifactView.js';
 import { RendererRegistry } from '../registry.js';
 import { createDiagramArtifactRenderer, diagramArtifactRenderer, parseDiagramArtifact } from '../diagram.js';
 import type { ArtifactFile, ArtifactManifest } from '../types.js';
 import { InteractiveUiRegistry } from '../../features/interactive-ui/registry.js';
 
-const diagramManifest: ArtifactManifest = { version: 1, kind: 'diagram', title: 'ER map', entry: 'er.diagram.json', renderer: 'diagram', exports: ['json'] };
+const diagramManifest: ArtifactManifest = { version: 1, kind: 'diagram', title: 'ER map', entry: 'er.diagram.json', renderer: 'diagram', exports: [] };
 const registry = new RendererRegistry({ renderers: [
   { id: 'diagram', supportsStreaming: false, canRender: ({ file }) => file.name.endsWith('.diagram.json') },
 ] });
@@ -60,7 +62,7 @@ describe('diagramArtifactRenderer', () => {
   it('lets a host supply its own Diagram registry', () => {
     const customRegistry = new InteractiveUiRegistry({ entries: [{
       id: 'Diagram', provider: 'host', capabilities: ['diagram'], propsSchema: z.object({}),
-      Component: (props: Record<string, unknown>) => <div data-testid="custom-diagram">{(props.nodes as unknown[]).length} nodes</div>,
+      Component: ((props: DiagramSpec) => <div data-testid="custom-diagram">{props.nodes.length} nodes</div>) as unknown as ComponentType<Record<string, unknown>>,
     }] });
     const view = render(<ArtifactView file={file(JSON.stringify(spec))} registry={registry}
       slots={{ renderers: { diagram: createDiagramArtifactRenderer({ registry: customRegistry }) } }} />);

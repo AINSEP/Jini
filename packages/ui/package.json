@@ -100,7 +100,7 @@
       "@dnd-kit/utilities": ["./sortable/react"]
     },
     "optionalPeers": {
-      "zod": "opt-in: schema-based features; import @jini-ai/ui/interactive-ui or @jini-ai/ui/renderers for diagrams — Schema-based features could not load zod. Install zod to enable this feature, or check its installed version and native binaries.",
+      "zod": "opt-in: schema-based features; import @jini-ai/ui/interactive-ui — Schema-based features could not load zod. Install zod to enable this feature, or check its installed version and native binaries.",
       "@tanstack/react-query": "opt-in: cached react queries; import @jini-ai/ui/fetch-query/tanstack — Cached React queries could not load @tanstack/react-query. Install @tanstack/react-query to enable this feature, or check its installed version and native binaries.",
       "@mcp-ui/client": "opt-in: mcp ui renderer; import @jini-ai/ui/mcp-ui — MCP UI renderer could not load @mcp-ui/client. Install @mcp-ui/client to enable this feature, or check its installed version and native binaries.",
       "shiki": "opt-in: syntax highlighting; import @jini-ai/ui/renderers — Syntax highlighting could not load shiki. Install shiki to enable this feature, or check its installed version and native binaries.",

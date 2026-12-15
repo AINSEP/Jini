@@ -23,6 +23,12 @@ describe('validateDiagramSpec', () => {
     expect(diagramSpecError({ spec })).toBe('Edge "dangling" references unknown node "invoices".');
   });
 
+  it('names an unknown source node as well as an unknown target', () => {
+    const spec: DiagramSpec = { ...er, edges: [{ from: 'ghost', to: 'orders' }] };
+    expect(validateDiagramSpec({ spec }).map(({ message }) => message))
+      .toEqual(['Edge "ghost->orders" references unknown node "ghost".']);
+  });
+
   it('names the unknown row anchor on either end', () => {
     const spec: DiagramSpec = {
       ...er,

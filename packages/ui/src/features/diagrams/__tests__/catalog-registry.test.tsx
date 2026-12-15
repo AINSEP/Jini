@@ -1,6 +1,7 @@
 /** The browser registry is the headless catalog plus a component: same id, schema and provider. */
 import { describe, expect, it } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
+import type { ComponentType } from 'react';
 import { z } from 'zod/v3';
 import { createA2uiInterpreter, createLabCatalog } from '@jini-ai/protocol/a2ui';
 import { A2uiSurfaceRenderer } from '../../a2ui/renderer.js';
@@ -48,7 +49,7 @@ describe('createDiagramInteractiveRegistry attaches a component to the catalog m
 
   it('renders the accessible list fallback when no provider is enabled', async () => {
     const registry = createDiagramInteractiveRegistry({ registry: empty, providers: createDiagramProviderRegistry({ providers: [recorder('plugin.off', [], false)] }) });
-    const { Component } = registry.resolveById({ id: DIAGRAM_COMPONENT_ID })!;
+    const Component = registry.resolveById({ id: DIAGRAM_COMPONENT_ID })!.Component as unknown as ComponentType<DiagramSpec>;
     const view = render(<Component {...er} />);
     await waitFor(() => expect(view.container.querySelector('.jini-diagram-list')).not.toBeNull());
     expect(view.container.textContent).toContain('customers');
@@ -58,7 +59,7 @@ describe('createDiagramInteractiveRegistry attaches a component to the catalog m
   it('draws with the admitted provider, passing the spec through', async () => {
     const mounted: { provider: string; spec: DiagramSpec }[] = [];
     const providers = createDiagramProviderRegistry({ providers: [recorder('plugin.dagre', mounted)] });
-    const { Component } = createDiagramInteractiveRegistry({ registry: empty, providers }).resolveById({ id: DIAGRAM_COMPONENT_ID })!;
+    const Component = createDiagramInteractiveRegistry({ registry: empty, providers }).resolveById({ id: DIAGRAM_COMPONENT_ID })!.Component as unknown as ComponentType<DiagramSpec>;
     const view = render(<Component {...er} />);
     await waitFor(() => expect(mounted).toHaveLength(1));
     expect(mounted[0]!.provider).toBe('plugin.dagre');

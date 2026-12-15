@@ -81,17 +81,26 @@ function nodeSize({ title, subtitle, rows }: { title: string; subtitle?: string 
   return { width, height: header + rows.length * ROW_HEIGHT + FOOTER_HEIGHT };
 }
 
-/** Longest-path ranks. Cycles are bounded by the node count, so a cyclic graph still terminates
- * with a stable (if arbitrary) layering instead of looping. */
+/** Longest-path ranks in topological order (Kahn), O(V + E). A cycle leaves its nodes unqueued;
+ * they keep the ranks relaxed so far, so a cyclic graph still terminates deterministically. */
 function assignRanks({ ids, edges }: { ids: readonly string[]; edges: readonly DiagramEdge[] }): ReadonlyMap<string, number> {
   const rank = new Map(ids.map((id) => [id, 0]));
-  for (let pass = 0; pass < ids.length; pass++) {
-    let changed = false;
-    for (const { from, to } of edges) {
-      const next = Math.min((rank.get(from) ?? 0) + 1, ids.length);
-      if (next > (rank.get(to) ?? 0)) { rank.set(to, next); changed = true; }
+  const outgoing = new Map(ids.map((id) => [id, [] as string[]]));
+  const indegree = new Map(ids.map((id) => [id, 0]));
+  for (const { from, to } of edges) {
+    if (!outgoing.has(from) || !indegree.has(to)) continue;
+    outgoing.get(from)!.push(to);
+    indegree.set(to, (indegree.get(to) ?? 0) + 1);
+  }
+  // Declaration order seeds the queue, so the ranking never depends on map iteration.
+  const queue = ids.filter((id) => (indegree.get(id) ?? 0) === 0);
+  for (let head = 0; head < queue.length; head++) {
+    const id = queue[head]!;
+    for (const next of outgoing.get(id) ?? []) {
+      rank.set(next, Math.max(rank.get(next) ?? 0, (rank.get(id) ?? 0) + 1));
+      indegree.set(next, (indegree.get(next) ?? 1) - 1);
+      if (indegree.get(next) === 0) queue.push(next);
     }
-    if (!changed) break;
   }
   return rank;
 }
