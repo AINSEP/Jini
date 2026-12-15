@@ -51,8 +51,8 @@ describe("parseToolsListPage", () => {
 });
 
 describe("drainToolsList", () => {
-  it("drains 15+ pages: there is no page-count limit", async () => {
-    const pages = 16;
+  it("drains 60 pages, past the old 20-page bound: there is no page-count limit", async () => {
+    const pages = 60;
     const requested: (string | undefined)[] = [];
     const tools = await drainToolsList({ requestPage: async ({ params }) => {
       const index = typeof params.cursor === "string" ? Number(params.cursor) : 0;
@@ -67,7 +67,7 @@ describe("drainToolsList", () => {
   it("stops with a protocol error when the server repeats a cursor", async () => {
     let calls = 0;
     await expect(drainToolsList({ requestPage: async () => { calls += 1; return { tools: [], nextCursor: "again" }; } }))
-      .rejects.toThrow(/repeated a tools\/list nextCursor/);
+      .rejects.toMatchObject({ code: "MCP_TOOLS_LIST_CURSOR_REPEATED", message: expect.stringMatching(/repeated a tools\/list nextCursor/) });
     expect(calls).toBe(2);
   });
 });
