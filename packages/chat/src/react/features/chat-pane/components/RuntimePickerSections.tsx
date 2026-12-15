@@ -2,6 +2,7 @@ import { definedProps } from '../../../util/defined-props.js';
 import { useId, type ReactNode } from 'react';
 import { AgentIcon, RemixIcon, SearchableModelSelect } from '@jini-ai/ui';
 import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
+import { shortAgentVersion } from '@jini-ai/core/contracts/agents';
 import { InfoTip } from '@jini-ai/ui/admin-widgets';
 import { assessNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
 import { concreteModelOptions, defaultReasoningFor, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
@@ -13,10 +14,25 @@ import type { ChatPaneAgent, ChatPaneAgentSelection, ByokRuntimeSummary } from '
 export function runtimeAgentStatus({ agent }: { agent: ChatPaneAgent }, { t = (key) => key }: {
   t?: (key: string) => string;
 } = {}): string {
-  // A runtime diagnostic or version is already display-ready; translate the stock fallback only.
+  // A runtime diagnostic is already display-ready; translate the stock fallback only.
   if (agent.available === false) return agent.diagnostic ?? t('Not found on PATH');
   if (agent.authStatus === 'missing') return t('Installed · sign-in required');
-  return agent.version ?? t('Installed');
+  // The row has room for one release token, not a CLI's whole `--version` line (Hermes's overlapped the name).
+  const raw = agent.version?.trim();
+  return raw ? shortAgentVersion({ raw }) : t('Installed');
+}
+
+/**
+ * The full text behind a row's status cell, for its tooltip: the raw `--version` line when the cell
+ * shows a version token, otherwise the status itself (a diagnostic can be ellipsized too).
+ * @example runtimeAgentStatusDetail({ agent: { id: 'h', name: 'Hermes', version: 'Hermes Agent vgit.64a0dbb (2026.9.24)' } }) // the whole line
+ */
+export function runtimeAgentStatusDetail({ agent }: { agent: ChatPaneAgent }, { t = (key) => key }: {
+  t?: (key: string) => string;
+} = {}): string {
+  const status = runtimeAgentStatus({ agent }, { t });
+  const raw = agent.version?.trim();
+  return raw && status === shortAgentVersion({ raw }) ? raw : status;
 }
 
 /**
@@ -192,7 +208,7 @@ function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, agentI
             {t('No tools')}
           </span>
         ) : null}
-        <span className="jini-runtime-agent__status">
+        <span className="jini-runtime-agent__status" title={runtimeAgentStatusDetail({ agent }, { t })}>
           {active ? t('selected') : status}
         </span>
         {active ? (

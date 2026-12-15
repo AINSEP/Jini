@@ -68,6 +68,8 @@ describe('model-discovery policy import isolation', () => {
       'packages/agent-runtime/src/model-discovery-config.ts',
       'packages/agent-runtime/src/model-discovery-yaml.ts',
       'packages/agent-runtime/src/model-discovery.ts',
+      // The barrel re-exports shortAgentVersion, a pure leaf with no imports.
+      'packages/core/src/contracts/agents/agent-version.ts',
       // 1945f053c moved the agent vocabulary (RuntimeSelectionError, model catalog) to core/contracts/agents.
       'packages/core/src/contracts/agents/index.ts',
       // Always on: the barrel re-exports resolveLiveChatCapability, a pure leaf with no imports.

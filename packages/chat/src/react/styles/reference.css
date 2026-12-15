@@ -322,10 +322,21 @@
   box-sizing: border-box;
 }
 
-.jini-runtime-mode__meta,
-.jini-runtime-agent__status {
+.jini-runtime-mode__meta {
   flex: 0 0 auto;
   margin-left: auto;
+}
+
+/* The status may shrink: a long CLI version or diagnostic ellipsizes on one line instead of
+   pushing over the agent name (Hermes's `--version` line did); its title holds the full text. */
+.jini-runtime-agent__status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Sibling <strong>/<span> pair — inline by default, needs flex-direction:column to stack. */

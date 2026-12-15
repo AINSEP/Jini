@@ -1433,6 +1433,14 @@ export const CHAT_PANE_STYLES = `
   font-size: 12px;
   white-space: nowrap;
 }
+/* A status is one line that gives way to the agent name: a long CLI version or diagnostic
+   ellipsizes, and the row's title holds the full text. */
+.jini-runtime-agent__status {
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .jini-runtime-check { flex: 0 0 auto; color: var(--jini-chat-text); }
 /* Matches .jini-message-attachment-chip/.jini-md-table-expand's pill chrome (same
    background/border/radius formula) so this reads as the same badge language already used
