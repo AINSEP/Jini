@@ -194,6 +194,10 @@ active snapshot and commands that caused the current live revision to be rejecte
 caller admission checks.
 If the registry cannot be read or fails before a tool can be identified, the diagnostic uses
 `registry` as its ID. Pass `usageNotes` when an example value must be replaced with one from the workspace.
+A command registered with an `unavailableReason`, or disabled by its row in a legacy catalog, never runs
+and stays out of search. A caller that `admit` accepts gets that exact reason from `describe_tool`
+and as the text of the refusal from either gateway, so the model and the user can act on it. A caller
+`admit` rejects gets the generic refusal, as for an unknown command. A blank reason also gets the generic refusal.
 
 A correct first execute does not require describe. Invalid nested input returns
 `invalid_command_arguments` with plain-language field fixes, the schema, and an example if available. The outer
