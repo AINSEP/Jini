@@ -1,6 +1,7 @@
 ## 0.7.22
 
 - Regenerate `DATA_TABLE_STYLES` so the dashboard table frame and pagination bar honour the `hidden` attribute.
+- `RoutineSchedule` gains `once` and `cron` kinds (type only; daemon support ships in 0.7.23). Exhaustive switches over `kind` need the two new cases.
 
 ## 0.7.20
 
