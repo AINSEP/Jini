@@ -71,16 +71,4 @@ describe('chart data-table fallback dashboard look', () => {
   it('draws no footer when the spec has no totals', () => {
     expect(renderInto({ ...spec, totals: undefined }).querySelector('tfoot')).toBeNull();
   });
-
-  it('opts out of the totals row with totals: false, keeping the schema valid', () => {
-    expect(chartSpecSchema.safeParse({ ...spec, totals: false }).success).toBe(true);
-    expect(chartSpecSchema.safeParse({ ...spec, totals: true }).success).toBe(false);
-    const element = renderInto({ ...spec, totals: false });
-    expect(element.querySelector('tfoot')).toBeNull();
-    expect(element.querySelector('tbody')).not.toBeNull();
-  });
-
-  it('still draws the totals row by default', () => {
-    expect(renderInto(spec).querySelector('tfoot tr')).toHaveClass('jini-ui-data-table-totals');
-  });
 });

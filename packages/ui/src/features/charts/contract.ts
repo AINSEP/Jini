@@ -18,6 +18,6 @@ export const chartSpecSchema = z.object({
   description: z.string().optional(),
   axes: z.object({ x: axisSchema.optional(), y: axisSchema.optional() }).strict().optional(),
   format: formatSchema.optional(),
-  totals: z.union([z.record(chartValueSchema), z.literal(false)]).optional(),
+  totals: z.record(chartValueSchema).optional(),
   provider: z.string().min(1).optional(),
 }).strict();
