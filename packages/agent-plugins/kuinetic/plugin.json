@@ -1,20 +1,18 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "kuinetic",
-  "version": "0.1.1",
-  "description": "kUInetic, the declarative data-kui animation library: detection, setup, attribute grammar, effect names, reduced motion and opt-in tiers, as one portable Agent Plugin.",
-  "license": "Apache-2.0",
+  "description": "kUInetic, the declarative data-kui web animation library: detection, setup, attribute grammar, effect names, reduced motion and opt-in tiers, with house motion defaults.",
   "extensions": {
     "jini": {
-      "displayName": "kUInetic",
-      "summary": "Helps the assistant add kUInetic animation with the right attributes and effect names.",
-      "id": "jini/kuinetic",
       "companions": [
-        "ui-ux-design"
+        "ui-ux-design",
+        "motion"
       ],
+      "displayName": "kUInetic",
+      "id": "jini/kuinetic",
       "provides": [
         "kuinetic"
-      ]
+      ],
+      "summary": "Helps the assistant add kUInetic animation with the right attributes and effect names."
     }
   },
   "keywords": [
@@ -26,5 +24,8 @@
     "reveal",
     "transition",
     "lightbox"
-  ]
+  ],
+  "license": "Apache-2.0",
+  "name": "kuinetic",
+  "version": "0.2.0"
 }

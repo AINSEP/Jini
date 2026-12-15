@@ -4,8 +4,10 @@ Use this reference when the product should feel lively, memorable, or distinctiv
 
 This file selects where delight and personality belong. `ui-loop.md` owns the final
 motion/restraint review and accessibility baseline.
-How to animate (timing, easing, kUInetic, micro-interaction recipes) lives in
-`ui-animation.md`.
+For web animation timing, easing, and micro-interaction recipes, use the
+`kuinetic-animation` skill in the `kuinetic` plugin when enabled. If kUInetic is
+present, also read the skill's `references/catalog.md`. Use the `motion` plugin
+when enabled for choreography, gestures, and motion review.
 
 ## Default Rule
 

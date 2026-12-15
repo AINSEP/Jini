@@ -1,0 +1,30 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "description": "Animate web interfaces with craft: timing, choreography, gestures, interruptibility, performance and motion review, using kUInetic first when it is present.",
+  "extensions": {
+    "jini": {
+      "companions": [
+        "kuinetic",
+        "ui-ux-design"
+      ],
+      "displayName": "Motion",
+      "id": "jini/motion",
+      "provides": [
+        "motion"
+      ],
+      "summary": "Helps the assistant choreograph web animation, design responsive gestures, and review motion."
+    }
+  },
+  "keywords": [
+    "animation",
+    "motion",
+    "kuinetic",
+    "css",
+    "transitions",
+    "gestures",
+    "web"
+  ],
+  "license": "Apache-2.0",
+  "name": "motion",
+  "version": "0.1.0"
+}

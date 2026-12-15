@@ -1,0 +1,11 @@
+{
+  "extensions": {
+    "jini": {
+      "id": "jini/motion",
+      "displayName": "Motion",
+      "summary": "Helps the assistant choreograph web animation, design responsive gestures, and review motion.",
+      "companions": ["kuinetic", "ui-ux-design"],
+      "provides": ["motion"]
+    }
+  }
+}

@@ -3,9 +3,8 @@
 This plugin ships only as a subpath of `@jini-ai/agent-plugins`.
 
 Portable Agent Plugins payload containing six design skills: UI/UX design, interface design,
-gstack design, frontend accessibility, Vercel web guidelines, and web compliance. shadcn/ui and
-kUInetic guidance ship as their own plugins, `@jini-ai/agent-plugins/shadcn-ui` and
-`@jini-ai/agent-plugins/kuinetic`.
+gstack design, frontend accessibility, Vercel web guidelines, and web compliance.
+shadcn/ui guidance ships in `@jini-ai/agent-plugins/shadcn-ui`.
 
 `skills/ui-ux-design/SKILL.md` is the always-delivered core. It stays under 4 KiB so that, with a
 host overlay and the file inventory, it fits the 8 KiB automatic guidance limit and reaches the
@@ -20,7 +19,7 @@ verifies its digest, installs atomically, records activation and selects the bun
 Use the lifecycle's trusted installed-file readers for contributions. Host policy controls activation;
 installing this npm package grants no permission and preserves operator disablement on later boots.
 
-The npm version follows Jini's fixed release group. The inner `plugin.json` version (**0.7.0**)
+The npm version follows Jini's fixed release group. The inner `plugin.json` version (**0.8.0**)
 orders the plugin's own content releases; hosts refuse a lower one over an installed copy.
 The `./ui-ux-design/*` export exposes its raw assets for host staging.
 
@@ -43,8 +42,12 @@ c10abee, 2026-10-30). Change guidance there first, then sync here, keeping the l
 parts: the "Tool use and context" section and the "Read any supplied feature spec" bullet in
 `skills/ui-ux-design/SKILL.md`, and the `name`/`description` frontmatter in
 `skills/web-compliance/SKILL.md`. Since 0.7.0 this copy diverges in layout: the upstream SKILL.md
-body lives in `references/full-workflow.md` behind a short core, and the upstream
-`references/kuinetic-reference.md` lives in the `kuinetic` plugin.
+body lives in `references/full-workflow.md` behind a short core.
+
+For web animation, use the `kuinetic-animation` skill in the `kuinetic` plugin when enabled.
+If kUInetic is present, also read the skill's `references/catalog.md`. Use the `motion`
+plugin when enabled for choreography, gestures, and motion review. The plugins ship as
+`@jini-ai/agent-plugins/kuinetic` and `@jini-ai/agent-plugins/motion`.
 
 ## Included skills
 

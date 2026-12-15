@@ -46,8 +46,8 @@ this plugin, the skill named (default `ui-ux-design`) and the file named.
 | frame a story or infographic | `references/visual-storytelling.md` |
 | art-direct a distinctive landing page (tell the user first) | `references/openai-frontend-skill.md` |
 | add microcopy or delight | `references/delight-and-motion.md` |
-| animate anything | `references/ui-animation.md` |
-| use kUInetic, or the theme already uses it | the `kuinetic` plugin (skill `kuinetic`) first, then `references/ui-animation.md` |
+| animate on the web | the `kuinetic-animation` skill in the `kuinetic` plugin when enabled. If kUInetic is present, also read the skill's references/catalog.md. |
+| choreograph motion, design gestures, or review motion | the `motion` plugin when enabled |
 | generate imagery | `references/inclusive-ai-imagery.md` |
 | verify mobile in a browser | `references/chrome-mobile-test-matrix.md` |
 | audit accessibility | skill `frontend-accessibility` |

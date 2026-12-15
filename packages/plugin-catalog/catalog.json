@@ -29,7 +29,7 @@
       "skills/llm-operations/references/routing-and-fallbacks.md": "sha256-74df8676e2bc2a4725f8c7003632f3dd40f51c714d113f254c80a0359434f1b5",
       "skills/rag-ai-integration/SKILL.md": "sha256-4c98897807a3c3ca221bd8b98f614d4515b65d94d94dc95140aa68d8ae92d8f6",
       "skills/tool-design/SKILL.md": "sha256-4094f9d39fe97152d04eb140736b71b5ae1a407a390466c93d9ef88b58edf3d5",
-      "sources.json": "sha256-1998c4defb3660fead4e0fe7c300d469afd5f368c2d68f09dae0c41121af535f"
+      "sources.json": "sha256-b898fa7067dd9984c99febc0c91cc3ab43317c126127a8068d388cc5c4e0745a"
     }
   },
   {
@@ -430,7 +430,7 @@
       "skills/supabase-upstream/SKILL.md": "sha256-967f9b6db46cea4c737482cd7b9fb4e809352568ec2315f78dd5d65c102591e6",
       "skills/supabase-upstream/assets/feedback-issue-template.md": "sha256-ea211aa174c5a096fe76461f25143b8bc23f3bde3adc9e727cda38218cc8c282",
       "skills/supabase-upstream/references/skill-feedback.md": "sha256-09ad94c0291735dfc04c92557c8734fa259ec39e1d56bf2bd5c6a6529d838717",
-      "sources.json": "sha256-119e86bf1a4874c0361e272f6779f73db6c84b542c6396247aa625cc3ef8e4b0"
+      "sources.json": "sha256-5bcd100aa452d1bb3b60d3989ff08560e3bb55d039803409431570685afbd556"
     }
   },
   {
@@ -536,7 +536,7 @@
       "skills/redesign-existing-projects/SKILL.md": "sha256-98ad3e5b051bfb71b2795f7e8a6aa0d32b51ee095606c098a4b2822ac07926c9",
       "skills/stitch-design-taste/DESIGN.md": "sha256-0ab6740c4ebb1966dbceddb823a66d4bf027e960efbd73faca56cbf8370ae2ad",
       "skills/stitch-design-taste/SKILL.md": "sha256-46bdb08fee2dded38b6ba0a051230a502d6ac6e4044afd47592cb40c256028b5",
-      "sources.json": "sha256-17f07c0264b88496678c9a18df9140c6e4a8e70d7f884bc8e142380b8aa328ec"
+      "sources.json": "sha256-6580d5b2e3808ff42a6159ece5557cca1e8c80418882267981b7b0ca5371035c"
     }
   },
   {
@@ -722,7 +722,7 @@
       "skills/vercel-react-native-skills/rules/ui-safe-area-scroll.md": "sha256-3dd776caef2344d73529010940b50042861d06d31a192122a4df64bc06aed0e8",
       "skills/vercel-react-native-skills/rules/ui-scrollview-content-inset.md": "sha256-89e4bbe5e9a602660f4155e9d4c0dee09db1adf21c73f47213cd67ec896e5a13",
       "skills/vercel-react-native-skills/rules/ui-styling.md": "sha256-cdef4d8b1a097b844e5992ab78e66a2dc604faf1e90f8d325a0eb116e8ef6a7e",
-      "sources.json": "sha256-6487a60fd15c1440a67f7eb841b0125970bd0f14db9a5141dc18dd385802ad7e"
+      "sources.json": "sha256-00802db93a382d63a975ca3e16292339df51d3f4024106aedcea19706636b224"
     }
   },
   {
@@ -1061,7 +1061,7 @@
   {
     "kind": "agent",
     "path": "kuinetic",
-    "pluginVersion": "0.1.1",
+    "pluginVersion": "0.2.0",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1070,15 +1070,18 @@
     "publisherIdentity": "jini/kuinetic",
     "packageName": "@jini-ai/agent-plugins",
     "version": "0.7.5",
-    "description": "kUInetic, the declarative data-kui animation library: detection, setup, attribute grammar, effect names, reduced motion and opt-in tiers, as one portable Agent Plugin.",
+    "description": "kUInetic, the declarative data-kui web animation library: detection, setup, attribute grammar, effect names, reduced motion and opt-in tiers, with house motion defaults.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-1c4c7db1d2b612f0319412712144bfe5c9cd431964b7f97bb0ec4285322be69e",
-      "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-4fa946ed04421a939b21aaae86ebaf656d41c4a8104e042f04a2926b87ee21d8",
-      "skills/kuinetic/SKILL.md": "sha256-5edc0b809e172ce846d34a220c7457b8ff9520ca055bd05b60a39eb090189887",
-      "skills/kuinetic/references/effects-by-family.md": "sha256-a8d698b15245aea258f4abc7e36ef5e25cd4ac7da5cab67eff097c091db629c5",
-      "skills/kuinetic/references/opt-in-tiers.md": "sha256-eb9a229828c77b1e3f92f5e17aee31e99a20914b5893c2cdf6351bcc6bf4881f",
-      "skills/kuinetic/references/reserved-keys.md": "sha256-eb76b75a0d0f2edb8e99b572934872d48ee182bb262da2ae5954dbd588202a07"
+      "CHANGELOG.md": "sha256-db53a4513cec9fe861cd7d8b1072e6f93891f8326913733a0ff8b2c04fba573f",
+      "LICENSE": "sha256-255ec6a75d6af224a6c673e93c80bdba0c6136c8b5438cf17c79d7715d276547",
+      "NOTICE": "sha256-75f5d3dcf77acafe290ecfc5bb404bdeb3d22603d49fa59bf464e7b9728276fa",
+      "README.md": "sha256-c1b91929b26cb2d1a0e0727bef035441ff92368939cee0528f094a616ad818d6",
+      "THIRD_PARTY_NOTICES.md": "sha256-83376762a861afb38c9411e45a5ea4eb65bacac110c91bfeafbb3c5e43ae218f",
+      "plugin.json": "sha256-56bc550cffd6f2c0cad29f236447a83153368e6e26b6ae022ca45a4e83a4234d",
+      "skills/kuinetic-animation/SKILL.md": "sha256-84c4bc4965042eb762df97a66d28c02ea1032980d3e4f485b0702a6e0702ac4a",
+      "skills/kuinetic-animation/references/catalog.md": "sha256-674a5678a986f788487cb0358dd5da47e138a744226811d509f9814251a7cfcb",
+      "skills/kuinetic/SKILL.md": "sha256-918a30a0f3b68107f11303e1974c68b695f6d1e9f895a72689a6b4eb06514ab6",
+      "sources.json": "sha256-7d2cb3e9591d0e196273dba6f3281a76ac4c5d186727344348f6116e025a5cd8"
     }
   },
   {
@@ -1117,6 +1120,47 @@
       "plugin.json": "sha256-2fe57ff55c75b2b3f8ecc4ce85001134be30bd8401ff3d863ea4a791f4473a76",
       "providers/meilisearch.mjs": "sha256-7171c66a9a0007019a6456df23ea5f56a944afab64ff3a56a9ffbd79b2b6f3d4",
       "skills/meilisearch/SKILL.md": "sha256-e207e0fa84062e1184f9835cc3b3821b250b654298047b4b0a377cfb64e849d9"
+    }
+  },
+  {
+    "kind": "agent",
+    "path": "motion",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "motion",
+    "publisherIdentity": "jini/motion",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.5",
+    "description": "Animate web interfaces with craft: timing, choreography, gestures, interruptibility, performance and motion review, using kUInetic first when it is present.",
+    "expectedDigests": {
+      "CHANGELOG.md": "sha256-d177a311c97c419ed1dd0f82a2d6aaf6f58684547a7868654cfb8420ea63df49",
+      "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
+      "NOTICE": "sha256-38c2282831f6df196068a1fd6aad793b96c4a94edf589b2c59a279989f749c9d",
+      "README.md": "sha256-014c3c326df4704be9a4669ae2f427d79c6a86327befaa61b132ab206728232d",
+      "THIRD_PARTY_NOTICES.md": "sha256-b2595367a254c66cc718b73472d4a13a55628f3affb69d20912ad0b2c20535de",
+      "plugin.json": "sha256-50c16d3db35abefbf4f58256aba8536d4665973d3c0ddae992706733fcd0de98",
+      "skills/animate/RECIPES.md": "sha256-129cddcba35dedacd307ef2de7f2c71e6d23efd9c1756dde44168241207581f9",
+      "skills/animate/SKILL.md": "sha256-ed1e7bf7433aa59516eeca9bd76f55fd2feb8ff9c40fcb04ee679a135ba571a6",
+      "skills/animation-performance/SKILL.md": "sha256-fddda1077634eed8b4e1fdcfd52d47ae5f5d095d0d2610d65943a32a4eb1d099",
+      "skills/animation-vocabulary/SKILL.md": "sha256-7e0593f58ad717324713112311d0460db336965c1ce063986586e3db3df2d837",
+      "skills/apple-design/SKILL.md": "sha256-6be1c6ff92c14e4d254c31ef92ef135b6f2c57552b463779ef4136fbdb2f07b8",
+      "skills/choreograph/RECIPES.md": "sha256-c256ff760f42d905b19f97becd2c0caaf40a95b41b49770c973281374c9600cf",
+      "skills/choreograph/SKILL.md": "sha256-1f8de7bc468529709fee8ff8be25c0228012b4780f332cb04071b44262c7d2f6",
+      "skills/find-animation-opportunities/SKILL.md": "sha256-57ddad0d9e50785571717619d3f1757219bdd70c972492f400e84c9736c869e4",
+      "skills/gestures/SKILL.md": "sha256-a5eed4d371a44e9e1f530dd266d8ba047dafb6f1a5a4b17b1e4bd842a6c5ed9f",
+      "skills/improve-animations/AUDIT.md": "sha256-90312d201cd8ce7dc8add4147570cd47cdb6c901e9980951d9f7b4851b738524",
+      "skills/improve-animations/PLAN-TEMPLATE.md": "sha256-e25250c49937e183cca5bc42a057d9f5407a0cacd30d0aad1a4b6d59d7b2a844",
+      "skills/improve-animations/SKILL.md": "sha256-08167a984f84fcadc798ae4e140f1042dafd3bd93669288292643582ea4af948",
+      "skills/interrupt-ui/SKILL.md": "sha256-4a6b1d898a91b5a2c55ebfc048f6841aff02d391ed10c0012b4fa9936eab344a",
+      "skills/motion/SKILL.md": "sha256-c65e107fbb901c7807c5045e7d9e692b757c3dc746c5862c64218cc67624d02f",
+      "skills/pick-ui-library/SKILL.md": "sha256-fc593ba5f77132c48866fe6c715795934f553286ded19553306d41a9aa1a41b2",
+      "skills/remove-animations/SKILL.md": "sha256-31a729f8956b9823457ac88cd4d9e0a347858c26a5a67ca9a2aad6615c500894",
+      "skills/review-animations/SKILL.md": "sha256-2528efb498ee4740a33039c2101b5aa2b800deeb969bf87c28fb20daac062b1a",
+      "skills/review-animations/STANDARDS.md": "sha256-2d2c28e9fe98dd55a879bafa1684827c812eb31f6b63fe578141d3978ddc664e",
+      "sources.json": "sha256-3977e1e00dd6244f840a47cb59a5783ce59a52d8e801b1fbdef7eb67fbc58f14"
     }
   },
   {
@@ -1291,7 +1335,7 @@
       "skills/observability-implementation/references/sre-golden-signals.md": "sha256-f2120d2c53e4dfc0287aade57167b6fa4b836c3ecb09983c03ac1de9956bd0d1",
       "skills/operations/SKILL.md": "sha256-5b6f1d16d40f60c2eb408f38a0fd6db9aff18677e93dc9ebf4b2db6da3bbba6e",
       "skills/role-devops/SKILL.md": "sha256-ef5a6a0162c3f61a1e0c8104d3e00100ecf06b5eb7021e784f2a7307c957e1c8",
-      "sources.json": "sha256-1dab6934a8007611b6c388f2562602accf82cd60895c6a0414b8a0a6004dca55"
+      "sources.json": "sha256-43479468b258fbfa8dfef99780db70c5f76285c0cfdb558630b84193e51e3c6c"
     }
   },
   {
@@ -1506,7 +1550,7 @@
       "skills/vercel-react-best-practices/rules/server-serialization.md": "sha256-f4c7d68b29c82381baad059c4a7f09e868e71ec9c3115a26ad3ae7d24c0dfe1f",
       "skills/web-performance/SKILL.md": "sha256-dbf7cc16ac2bfb1c47a56843543709b2e9e73a77a222c1c950f6f9d25779098d",
       "skills/web-performance/references/web-performance-targets.md": "sha256-5fe5bce162ab3c03e1f216d4cbc4e66bc4f2fa70a2d2ae9de24ae99a3ab99a35",
-      "sources.json": "sha256-8d35b2740e44b8bf84be728ba8982bef797d910347611e12f238d165d91bb2d6"
+      "sources.json": "sha256-83b4e2f87f8698d8c8c8b5857818b2043ad61a6eb8e39ad23c496668bd4301cc"
     }
   },
   {
@@ -1904,7 +1948,7 @@
       "skills/testable-design-patterns/references/testability-patterns-example.md": "sha256-b5243fd28c0e579c93baa93651cb3ec9777c195aab3a6389964f4813e8aba72e",
       "skills/vibe-coding/SKILL.md": "sha256-1ac26120cb480fda96613be239d787a8b24c5ddeab771873e1e7b5840b995a66",
       "skills/vibe-coding/references/product-validation.md": "sha256-896fb9173b1d0d631946a7712709bc7e03dac1acf4f31b70a14c4547a337d5bc",
-      "sources.json": "sha256-580eb6faa4a582ed4ff19fde7d1fad90f08d833f380e6a4aaf03de9735b3f9fc"
+      "sources.json": "sha256-fd6e5410c9a744a5e8abf3c1b0750184571783bdea023e469224baf97b4e002d"
     }
   },
   {
@@ -1947,7 +1991,7 @@
   {
     "kind": "agent",
     "path": "ui-ux-design",
-    "pluginVersion": "0.7.1",
+    "pluginVersion": "0.8.0",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1958,13 +2002,13 @@
     "version": "0.7.5",
     "description": "UI/UX design, interface-design-system, accessibility and web-compliance skills bundled as one portable Agent Plugin.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-80adab2ba342f7f9cfcfc2b7ed2ce8ab3c0432930c4e6ae48ea6534cec18b1e7",
+      "CHANGELOG.md": "sha256-e23f18eb1a8557cbf2be4c97e616bdb2a6737eaec97c3bc947e425ec8126ae9c",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-9ef30e7730297fd0160811b005ce46da6fea46478de59abe739575d8004d14fc",
-      "README.md": "sha256-b69c8ea01362caeea75a9afadeed7f1b09ac30fa8702da46629edb2b920d11bc",
+      "README.md": "sha256-242eb936b176ae7a694f90fdbcc004957b979dcd4ba79308a7b4e344a2ecc552",
       "com.anthropic.claude-code/hooks/hooks.json": "sha256-370d1cfc65d33ac55e9cf35ac945d3d6127dbfe0ef827e010d0ff6ead62184f8",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-11225a820baa78878fdeb06011e0549f09b2ff8415b3f1150507cac6d15c904a",
+      "plugin.json": "sha256-92c1efe6169ad72916ac4f00d5a0e5693006287dcf59d05b47599173859af52d",
       "skills/frontend-accessibility/SKILL.md": "sha256-be7aeb4fbe026808d79af95c38b73ef42d8ceac055bf0f2124c1af485ffcedd5",
       "skills/gstack-design/SKILL.md": "sha256-6bc1db76796eaa0041fa3537db937c4e771e92122f2bd67228f101e61d1512fa",
       "skills/gstack-design/references/consultation.md": "sha256-64448181afd6bdf3ed463097bf2ca787d249630004ce77c60a17ab98fee39421",
@@ -1982,13 +2026,13 @@
       "skills/interface-design/references/examples/system-precision.md": "sha256-23400c66847997c0c250c3dc814eca8173221cfe9c638973dabb6807dcc5a2e1",
       "skills/interface-design/references/examples/system-warmth.md": "sha256-9b3b192a77a49bdd07af7380039f0ac1220ca1a33ea0e948ac93b3945f1d5bf2",
       "skills/interface-design/references/system-template.md": "sha256-cfac7d15afee4ebe00b7b5cd8892a59964874c730774a475e6f0ae52c2d21067",
-      "skills/ui-ux-design/SKILL.md": "sha256-b41e8cb2f161ae328ce4b27d34236f1ec41e9000622e77e9b26487c56db1d841",
+      "skills/ui-ux-design/SKILL.md": "sha256-4f4a4477f74d034930ca259d324febd8aaf993cae2d2f1df385bdad5fe190631",
       "skills/ui-ux-design/references/brand-and-voice.md": "sha256-1219c6e379190daf18752f97a876e1b4651c96c3e40f3543038f0c9866044ffc",
       "skills/ui-ux-design/references/chrome-mobile-test-matrix.md": "sha256-3ccfb53903d6cf2a4b7db385cdcfcfad598493b62199e282d4449b704996976e",
       "skills/ui-ux-design/references/components-and-states.md": "sha256-f42e3ce748a8b451bfde8c319e35b6db10bad92b34f110c0ec66c5d7cb71a704",
-      "skills/ui-ux-design/references/delight-and-motion.md": "sha256-2850cc26360fd9f6d60fb25be68009cd95d1bc697f8714ed26c23d716ed9eec6",
+      "skills/ui-ux-design/references/delight-and-motion.md": "sha256-31469c9470c9130eb4d4482d40b06b92e58b0f4d19686b755b52f72f9d74cfad",
       "skills/ui-ux-design/references/foundations.md": "sha256-8b9a8a8ee46a51189f0f9458408a621a06acf4991b6fc590f823d0a6b857bd1b",
-      "skills/ui-ux-design/references/full-workflow.md": "sha256-d8b8457917be085b9df9b8ed15c7c3a8d87b218f07ac673d365e66833e1d5371",
+      "skills/ui-ux-design/references/full-workflow.md": "sha256-f752b61b68a7a874fb9471d0e4957454db879cfd5dbab17439245b7ac6ed471b",
       "skills/ui-ux-design/references/inclusive-ai-imagery.md": "sha256-c219aaa9ff1415df0aa0507d9fce51945bb675025a13a7c7c13e97b3f9aa0510",
       "skills/ui-ux-design/references/kole-jain-uiux-concepts.md": "sha256-24b042fdef57e4893acd34b2f46e8b54ea0265c10915980722f1fac732df9af1",
       "skills/ui-ux-design/references/openai-frontend-skill.md": "sha256-766d1c73a75eee39e3d8e1b0051f7acb899adc17b5b0fdb58c8a49fd7ddaf355",
@@ -1996,7 +2040,6 @@
       "skills/ui-ux-design/references/research-and-validation.md": "sha256-8f4131ce3400b3a7f4413ec71f113c9fa10fa54d19f176f4767f8c93c6988833",
       "skills/ui-ux-design/references/sam-crawford-premium-websites.md": "sha256-4a002d558241b0b81cfa9db5eaf8dce249dcd839eef5c3c8fd648168faa6afef",
       "skills/ui-ux-design/references/self-made-web-designer-core-skills.md": "sha256-2e1c1eed23ee7028b41e81409ca7c23ca8ac6fa00610f83acf876cf2dec7d0c0",
-      "skills/ui-ux-design/references/ui-animation.md": "sha256-54b22de0715a23afb6f698d0d1da7c06c1e27b040adec21f1cfad614ff3e9b45",
       "skills/ui-ux-design/references/ui-loop.md": "sha256-49c80ec2d6e41abc8bc9e0e11e7149ff7731ea6c6c246190cd97efefd132799b",
       "skills/ui-ux-design/references/visual-storytelling.md": "sha256-aa3c3ae9d7937d588a69e7464abcfb8f4e317bc94bb58d52ca7e4c06624d87c5",
       "skills/vercel-web-design-guidelines/SKILL.md": "sha256-8dafb22326c1058720e47c712401d1e2709c523600a72c127f731a18e715c975",

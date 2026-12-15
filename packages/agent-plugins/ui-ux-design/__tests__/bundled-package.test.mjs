@@ -52,8 +52,21 @@ test('the core names every reference, every other skill and the split-out plugin
   for (const skill of ['frontend-accessibility', 'web-compliance', 'interface-design', 'gstack-design', 'vercel-web-design-guidelines']) {
     assert.ok(table.includes(`skill \`${skill}\``), skill);
   }
-  assert.ok(table.includes('| use kUInetic, or the theme already uses it | the `kuinetic` plugin (skill `kuinetic`) first,'));
+  assert.match(table, /\| animate on the web \| the `kuinetic-animation` skill in the `kuinetic` plugin when enabled/);
+  assert.match(table, /\| choreograph motion, design gestures, or review motion \| the `motion` plugin when enabled/);
   assert.ok(table.includes('the `shadcn-ui` plugin'));
+});
+
+test('web animation guidance routes to enabled plugins and checks for kUInetic before using the catalog', async () => {
+  for (const file of ['README.md', 'skills/ui-ux-design/SKILL.md',
+    'skills/ui-ux-design/references/full-workflow.md', 'skills/ui-ux-design/references/delight-and-motion.md']) {
+    const text = flat(await read(file));
+    const routeCount = file.endsWith('/full-workflow.md') ? 2 : 1;
+    assert.doesNotMatch(text, /ui-animation\.md|kuinetic-reference\.md|skill `kuinetic`/, file);
+    const webRoutes = text.matchAll(/the `kuinetic-animation` skill in the `kuinetic` plugin when enabled\. If kUInetic is present, also read the skill's `?references\/catalog\.md`?/g);
+    assert.equal([...webRoutes].length, routeCount, file);
+    assert.equal([...text.matchAll(/the `motion` plugin when enabled/g)].length, routeCount, file);
+  }
 });
 
 test('a redesign keeps the theme design system, and the full workflow moved intact', async () => {
@@ -64,10 +77,10 @@ test('a redesign keeps the theme design system, and the full workflow moved inta
   }
 });
 
-test('shadcn-ui and kUInetic are separate plugins, not files of this one', async () => {
+test('shadcn-ui, kUInetic and Motion ship as separate plugins', async () => {
   const files = await shippedFiles();
-  assert.deepEqual(files.filter(file => /shadcn|kuinetic-reference/.test(file)), []);
-  for (const plugin of ['shadcn-ui', 'kuinetic']) {
+  assert.deepEqual(files.filter(file => /shadcn|kuinetic-reference|ui-animation\.md/.test(file)), []);
+  for (const plugin of ['shadcn-ui', 'kuinetic', 'motion']) {
     assert.equal(JSON.parse(await readFile(path.join(root, '..', plugin, 'plugin.json'), 'utf8')).name, plugin);
   }
 });
@@ -84,7 +97,7 @@ test('the manifest keeps the card summary and the search keywords of both former
   assert.deepEqual(manifest.keywords, ['design', 'ui', 'ux', 'ui-design', 'theme', 'page', 'website', 'layout',
     'redesign', 'restyle', 'look and feel']);
   // Hosts seeded Tovu's 0.6.0; an equal or lower version over different bytes is refused or flagged.
-  assert.equal(manifest.version, '0.7.1', 'versions the portable browser and saving guidance');
+  assert.equal(manifest.version, '0.8.0', 'versions the routes to the animation plugins');
 });
 
 test('the design skill carries the shared tool-use wording, not one host\'s chat rules', async () => {

@@ -1,0 +1,155 @@
+{
+  "ads": {
+    "commit": "0f57dc18d63b895a29b74ffb76fa5a3b2c3abd15",
+    "ref": "0f57dc18d63b895a29b74ffb76fa5a3b2c3abd15"
+  },
+  "schema_version": 1,
+  "skills": {
+    "animate": {
+      "files": {
+        "RECIPES.md": "129cddcba35dedacd307ef2de7f2c71e6d23efd9c1756dde44168241207581f9",
+        "SKILL.md": "ed1e7bf7433aa59516eeca9bd76f55fd2feb8ff9c40fcb04ee679a135ba571a6"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/animate",
+      "stripped_blocks": 0
+    },
+    "animation-performance": {
+      "files": {
+        "SKILL.md": "fddda1077634eed8b4e1fdcfd52d47ae5f5d095d0d2610d65943a32a4eb1d099"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/animation-performance",
+      "stripped_blocks": 0
+    },
+    "animation-vocabulary": {
+      "files": {
+        "SKILL.md": "7e0593f58ad717324713112311d0460db336965c1ce063986586e3db3df2d837"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/animation-vocabulary",
+      "stripped_blocks": 0
+    },
+    "apple-design": {
+      "files": {
+        "SKILL.md": "6be1c6ff92c14e4d254c31ef92ef135b6f2c57552b463779ef4136fbdb2f07b8"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/apple-design",
+      "stripped_blocks": 0
+    },
+    "choreograph": {
+      "files": {
+        "RECIPES.md": "c256ff760f42d905b19f97becd2c0caaf40a95b41b49770c973281374c9600cf",
+        "SKILL.md": "1f8de7bc468529709fee8ff8be25c0228012b4780f332cb04071b44262c7d2f6"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/choreograph",
+      "stripped_blocks": 0
+    },
+    "find-animation-opportunities": {
+      "files": {
+        "SKILL.md": "57ddad0d9e50785571717619d3f1757219bdd70c972492f400e84c9736c869e4"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/find-animation-opportunities",
+      "stripped_blocks": 0
+    },
+    "gestures": {
+      "files": {
+        "SKILL.md": "a5eed4d371a44e9e1f530dd266d8ba047dafb6f1a5a4b17b1e4bd842a6c5ed9f"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/gestures",
+      "stripped_blocks": 0
+    },
+    "improve-animations": {
+      "files": {
+        "AUDIT.md": "90312d201cd8ce7dc8add4147570cd47cdb6c901e9980951d9f7b4851b738524",
+        "PLAN-TEMPLATE.md": "e25250c49937e183cca5bc42a057d9f5407a0cacd30d0aad1a4b6d59d7b2a844",
+        "SKILL.md": "08167a984f84fcadc798ae4e140f1042dafd3bd93669288292643582ea4af948"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/improve-animations",
+      "stripped_blocks": 0
+    },
+    "interrupt-ui": {
+      "files": {
+        "SKILL.md": "4a6b1d898a91b5a2c55ebfc048f6841aff02d391ed10c0012b4fa9936eab344a"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/interrupt-ui",
+      "stripped_blocks": 0
+    },
+    "motion": {
+      "files": {
+        "SKILL.md": "c65e107fbb901c7807c5045e7d9e692b757c3dc746c5862c64218cc67624d02f"
+      },
+      "origin": "router",
+      "rewrites": 0,
+      "source_path": "router.md",
+      "stripped_blocks": 0
+    },
+    "pick-ui-library": {
+      "files": {
+        "SKILL.md": "fc593ba5f77132c48866fe6c715795934f553286ded19553306d41a9aa1a41b2"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/pick-ui-library",
+      "stripped_blocks": 0
+    },
+    "remove-animations": {
+      "files": {
+        "SKILL.md": "31a729f8956b9823457ac88cd4d9e0a347858c26a5a67ca9a2aad6615c500894"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/remove-animations",
+      "stripped_blocks": 0
+    },
+    "review-animations": {
+      "files": {
+        "SKILL.md": "2528efb498ee4740a33039c2101b5aa2b800deeb969bf87c28fb20daac062b1a",
+        "STANDARDS.md": "2d2c28e9fe98dd55a879bafa1684827c812eb31f6b63fe578141d3978ddc664e"
+      },
+      "origin": "upstream",
+      "rewrites": 0,
+      "source_path": "https://github.com/emilkowalski/skills@8191efe18fc813cc77854c0b7dc10960d18130fa:skills/review-animations",
+      "stripped_blocks": 0
+    }
+  },
+  "upstreams": [
+    {
+      "license": "MIT",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "license_source": "LICENSE",
+      "notice_sha256": {},
+      "paths": [
+        "skills/animate",
+        "skills/animation-performance",
+        "skills/animation-vocabulary",
+        "skills/apple-design",
+        "skills/choreograph",
+        "skills/find-animation-opportunities",
+        "skills/gestures",
+        "skills/improve-animations",
+        "skills/interrupt-ui",
+        "skills/pick-ui-library",
+        "skills/remove-animations",
+        "skills/review-animations"
+      ],
+      "repo": "https://github.com/emilkowalski/skills",
+      "sha": "8191efe18fc813cc77854c0b7dc10960d18130fa"
+    }
+  ]
+}

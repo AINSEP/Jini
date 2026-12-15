@@ -1,5 +1,12 @@
 # @jini-ai/agent-plugins/ui-ux-design
 
+## 0.8.0 (inner plugin version)
+
+- Route web animation to the enabled `kuinetic` plugin's `kuinetic-animation` skill
+  and use its catalog when kUInetic is present.
+- Route choreography, gestures, and motion review to the enabled `motion` plugin.
+- Remove the superseded `ui-animation.md` reference.
+
 ## 0.7.1 (inner plugin version)
 
 - Follow the current project’s design authority and available browser capabilities, reuse a

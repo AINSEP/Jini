@@ -1,0 +1,29 @@
+{
+  "ads": {
+    "commit": "0f57dc18d63b895a29b74ffb76fa5a3b2c3abd15",
+    "ref": "0f57dc18d63b895a29b74ffb76fa5a3b2c3abd15"
+  },
+  "schema_version": 1,
+  "skills": {
+    "kuinetic": {
+      "files": {
+        "SKILL.md": "918a30a0f3b68107f11303e1974c68b695f6d1e9f895a72689a6b4eb06514ab6"
+      },
+      "origin": "router",
+      "rewrites": 0,
+      "source_path": "router.md",
+      "stripped_blocks": 0
+    },
+    "kuinetic-animation": {
+      "files": {
+        "SKILL.md": "84c4bc4965042eb762df97a66d28c02ea1032980d3e4f485b0702a6e0702ac4a",
+        "references/catalog.md": "674a5678a986f788487cb0358dd5da47e138a744226811d509f9814251a7cfcb"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/kuinetic-animation/SKILL.md",
+      "stripped_blocks": 2
+    }
+  },
+  "upstreams": []
+}

@@ -47,7 +47,7 @@ describe('ui-ux-design plugin', () => {
     const manifest: unknown = JSON.parse(readFileSync(join(pluginRoot, 'plugin.json'), 'utf8'));
     expect(isPluginManifest({ value: manifest })).toBe(true);
     expect((manifest as { name: string }).name).toBe('ui-ux-design');
-    expect((manifest as { version: string }).version).toBe('0.7.1');
+    expect((manifest as { version: string }).version).toBe('0.8.0');
   });
 
   it('bundles a skill directory per Web-Design-owned AI-Dev-Shop skill; shadcn-ui ships as its own plugin', () => {

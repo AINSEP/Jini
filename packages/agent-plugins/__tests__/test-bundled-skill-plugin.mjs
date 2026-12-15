@@ -25,6 +25,7 @@ export function testBundledPackage({ url, name, version }) {
     names: Object.keys((await loadJson('sources.json')).skills),
     router: await read(main),
     read,
+    payload,
   });
 
   async function payload() {

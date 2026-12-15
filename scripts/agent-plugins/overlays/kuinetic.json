@@ -1,0 +1,11 @@
+{
+  "extensions": {
+    "jini": {
+      "id": "jini/kuinetic",
+      "displayName": "kUInetic",
+      "summary": "Helps the assistant add kUInetic animation with the right attributes and effect names.",
+      "companions": ["ui-ux-design", "motion"],
+      "provides": ["kuinetic"]
+    }
+  }
+}

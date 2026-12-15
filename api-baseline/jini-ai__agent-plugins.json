@@ -871,6 +871,14 @@
   "types": null,
   "symbols": {}
  },
+ "./motion": {
+  "types": null,
+  "symbols": {}
+ },
+ "./motion/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./netlify": {
   "types": null,
   "symbols": {}

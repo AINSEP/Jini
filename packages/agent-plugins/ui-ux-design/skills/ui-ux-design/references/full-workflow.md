@@ -43,11 +43,9 @@ The complete execution, UI Loop contract, guardrails, output and decision rules 
   - `references/visual-storytelling.md` for narrative frames, visual proof, and data-storytelling methods
   - `references/openai-frontend-skill.md` for composition-first art direction and distinctive landing-page or branded-demo methods
   - `references/delight-and-motion.md` for contextual microcopy, micro-interactions, personality, and delight intensity
-  - `references/ui-animation.md` when animating anything (scroll reveals, text reveals,
-    transitions, pinned sections, micro-interactions): kUInetic-first library choice,
-    implementation defaults, and micro-interaction recipes
-  - the `kuinetic` plugin (skill `kuinetic`), loaded first, with `ui-animation.md` when the page has kUInetic
-    (`data-kui`, `vendor/kuinetic/`, the `kuinetic` package): attributes, effect names, tiers
+  - for web animation, the `kuinetic-animation` skill in the `kuinetic` plugin when enabled.
+    If kUInetic is present, also read the skill's `references/catalog.md` for attributes, effect names, and tiers.
+  - the `motion` plugin when enabled for choreography, gestures, and motion review
   - `references/inclusive-ai-imagery.md` for generated-imagery prompting and representation review
 - Treat accessibility, responsive behavior, and implementation clarity as default requirements.
 - Produce design output that Programmer, QA/E2E, and Code Inspection can execute without guessing.
@@ -142,8 +140,10 @@ When a design artifact is required, include:
 - Need narrative landing page, infographic, or campaign framing -> load `visual-storytelling.md`
 - Need visually strong landing-page composition, branded demo direction, or anti-generic UI guidance -> load `openai-frontend-skill.md`
 - Need delight, motion, or playful interaction guidance -> load `delight-and-motion.md`
-- Implementing any animation, scroll or text reveal, transition, or micro-interaction ->
-  load `ui-animation.md`; load the `kuinetic` plugin first when kUInetic is detected
+- Implementing web animation, scroll or text reveals, transitions, or micro-interactions ->
+  load the `kuinetic-animation` skill in the `kuinetic` plugin when enabled. If kUInetic is present,
+  also read the skill's `references/catalog.md`.
+- Need choreography, gestures, or motion review -> load the `motion` plugin when enabled
 - Need AI-generated imagery or inclusive representation constraints -> load `inclusive-ai-imagery.md`
 - User explicitly requests Vercel Web Interface Guidelines or a fresh external-rule
   compliance audit -> load `vercel-web-design-guidelines` as supplemental evidence,
