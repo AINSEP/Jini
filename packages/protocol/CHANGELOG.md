@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Add the `live_chat_status` agent event for "Always on" chats. Hosts that switch on event `type` should ignore types they do not know.
+
 ## 0.7.18
 
 - Aligns the protocol peer version with the provider distribution. No wire changes.

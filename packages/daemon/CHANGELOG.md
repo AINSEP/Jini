@@ -1,3 +1,8 @@
+## 0.7.20
+
+- Add "Always on" chat sessions for every agent through the `liveChats` executor option. Overlapping messages now queue, errors use `LIVE_CHAT_*` codes and peer mail survives a failed turn. `warmClaude` stays as a deprecated alias with its 0.7.19 behaviour.
+- Forward the reasoning default (`defaultReasoning`) in agent projections.
+
 ## 0.7.17
 
 - Passes the detected Codex CLI version into run argument building, so the version-matched skill overrides apply on create and resume.

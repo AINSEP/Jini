@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Align the package version with the 0.7.20 release. No API changes.
+
 ## 0.7.19
 
 - Align plugin activation and routine edit approvals with the host policy.

@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Centre the push-to-talk mic glyph in its button so it lines up with the neighbouring footer icons.
+
 ## 0.7.12
 
 - **macOS host migration.** The configured `binaryPath` supplies a directory and name. The speech helper runs from a SHA-256 subdirectory beside that path, including with overrides. The port reads `sourcePath` through Node's filesystem to compute the hash before using the helper. Supply a readable Swift file even when injecting a filesystem for compilation.

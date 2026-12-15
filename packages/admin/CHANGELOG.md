@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Forward `defaultReasoning` in agent and model projections.
+
 ## 0.7.19
 
 - Improve CMS slug diagnostics and handle model inventory refreshes after restarts.

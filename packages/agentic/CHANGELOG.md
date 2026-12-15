@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Align the package version with the 0.7.20 release. No API changes.
+
 ## 0.7.16
 
 - Adds agent navigation over the host route table and clearer tool-routing hints.
