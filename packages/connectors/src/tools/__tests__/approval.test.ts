@@ -21,6 +21,12 @@ function listing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
   };
 }
 
+/** A local entry: the remote endpoint is absent, not present-and-undefined. */
+function localListing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
+  const { remoteUrl: _remoteUrl, ...rest } = listing(overrides);
+  return { ...rest, transport: 'local' };
+}
+
 const catalog: ConnectorCatalogPort = {
   list: async () => ({ listings: [], nextCursor: null, dropped: 0, stale: false }),
   find: async ({ id }) => (id === 'com.acme/docs' ? listing() : undefined),
@@ -50,7 +56,7 @@ describe('previewConnectorConnect', () => {
   it('shows an empty URL fact for a local listing with no endpoint', async () => {
     const localCatalog: ConnectorCatalogPort = {
       ...catalog,
-      find: async () => listing({ transport: 'local', remoteUrl: undefined }),
+      find: async () => localListing(),
     };
     const preview = await previewConnectorConnect({ catalog: localCatalog, input: { id: 'com.acme/docs' } });
     expect(preview.facts).toEqual([

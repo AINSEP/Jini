@@ -15,7 +15,10 @@ function fakeFetch(initial: Mode) {
     urls.push(url);
     if (mode.kind === 'throw') throw mode.error;
     if (mode.kind === 'status') return { ok: false, status: mode.status, json: async () => ({}) };
-    return { ok: true, status: 200, json: async () => mode.body };
+    // Captured before the closure: `mode` is reassignable, so its narrowing does not
+    // survive into the deferred `json` callback.
+    const body = mode.body;
+    return { ok: true, status: 200, json: async () => body };
   };
   return { fetch, urls, setMode: (next: Mode) => { mode = next; } };
 }

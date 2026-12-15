@@ -159,6 +159,12 @@ function listing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
   };
 }
 
+/** A local entry: the remote endpoint is absent, not present-and-undefined. */
+function localListing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
+  const { remoteUrl: _remoteUrl, ...rest } = listing(overrides);
+  return { ...rest, transport: 'local' };
+}
+
 interface SetupOptions {
   oauth?: Pick<ExternalMcpOAuthService, 'beginConnect' | 'disconnect'> | null;
   allowLocal?: boolean;
@@ -326,21 +332,21 @@ describe('createMcpFederationInstaller connect', () => {
 
   it('refuses a local listing by default', async () => {
     const { installer } = setup();
-    const error = await captureError(installer.connect({ listing: listing({ transport: 'local', remoteUrl: undefined }) }));
+    const error = await captureError(installer.connect({ listing: localListing() }));
     expect(error.code).toBe('CONNECTOR_LOCAL_NOT_ALLOWED');
     expect(error.message).toContain('com.acme/docs');
   });
 
   it('refuses a local listing with no launch command even when local is allowed', async () => {
     const { installer } = setup({ allowLocal: true });
-    const error = await captureError(installer.connect({ listing: listing({ transport: 'local', remoteUrl: undefined }) }));
+    const error = await captureError(installer.connect({ listing: localListing() }));
     expect(error.code).toBe('CONNECTOR_NOT_FOUND');
     expect(error.message).toContain('com.acme/docs');
   });
 
   it('saves a local listing when the host allows it and supplies a launch', async () => {
     const { installer, repo } = setup({ allowLocal: true, localLaunch: () => ({ command: 'npx', args: ['acme-docs'] }) });
-    expect(await installer.connect({ listing: listing({ transport: 'local', remoteUrl: undefined }) })).toEqual({
+    expect(await installer.connect({ listing: localListing() })).toEqual({
       status: 'connected',
       serverId: 'com-acme-docs',
     });

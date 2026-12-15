@@ -20,6 +20,12 @@ function listing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
   };
 }
 
+/** A local entry: the remote endpoint is absent, not present-and-undefined. */
+function localListing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
+  const { remoteUrl: _remoteUrl, ...rest } = listing(overrides);
+  return { ...rest, transport: 'local' };
+}
+
 describe('compareVersions', () => {
   it('compares numeric segments, not text', () => {
     expect(compareVersions({ left: '1.10.0', right: '1.9.0' })).toBe(1);
@@ -47,7 +53,7 @@ describe('filterListings', () => {
     const kept = filterListings({
       listings: [
         listing(),
-        listing({ id: 'acme/local', name: 'acme/local', publisher: 'acme', transport: 'local', remoteUrl: undefined }),
+        localListing({ id: 'acme/local', name: 'acme/local', publisher: 'acme' }),
         listing({ id: 'acme/community', name: 'acme/community', publisher: 'acme', verifiedPublisher: false }),
       ],
     });
@@ -64,7 +70,7 @@ describe('filterListings', () => {
   });
 
   it('keeps local entries only when the host allows local listings', () => {
-    const local = listing({ id: 'acme/local', name: 'acme/local', transport: 'local', remoteUrl: undefined });
+    const local = localListing({ id: 'acme/local', name: 'acme/local' });
     expect(filterListings({ listings: [local] })).toEqual([]);
     expect(filterListings({ listings: [local] }, { allowLocal: true })).toHaveLength(1);
   });
