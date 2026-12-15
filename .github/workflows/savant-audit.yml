@@ -16,7 +16,7 @@ on:
         default: 200000
       parallel:
         type: number
-        default: 2
+        default: 3
       jini_ref:
         description: "AINSEP/Jini ref (pin a SHA) that provides scripts/savant-audit/"
         type: string
@@ -46,6 +46,8 @@ jobs:
           token: ${{ github.token }}
 
       - name: Run the audit
+        # Leave room under the 60-minute job cap so the report and artifact steps still run.
+        timeout-minutes: 52
         env:
           SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
           AUDIT_PATHS: ${{ inputs.paths }}
