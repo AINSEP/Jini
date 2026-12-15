@@ -122,31 +122,49 @@ function checkInRange({ text, spec, expression }: { text: string; spec: FieldSpe
   return value;
 }
 
-/** Adds one list item (`*`, `5`, `1-5`, `*\/15`, `7-11/2`, `5/10`) to `values`. */
-function addItem({ item, upper, spec, expression, values }: { item: string; upper: string; spec: FieldSpec; expression: string; values: Set<number> }): void {
-  const match = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/.exec(upper);
+const ITEM_PATTERN = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/;
+
+/** Splits one list item into its start, end and step texts, refusing a shape cron does not have (`*-5`, `1-2-3`). */
+function matchItem({ item, upper, spec, expression }: { item: string; upper: string; spec: FieldSpec; expression: string }): RegExpExecArray {
+  const match = ITEM_PATTERN.exec(upper);
   if (!match || (match[1] === '*' && match[2] !== undefined)) {
     invalid(`cron field "${spec.name}" has "${item}", which is not a valid value, in "${expression}"`);
   }
-  const [, startText, endText, stepText] = match;
+  return match;
+}
+
+/** Where an item's range ends: `*` spans the field (a day-of-week `*` stops at 6, so Sunday is not counted twice), `5/10` runs to the field's end. */
+function itemEnd({ startText, endText, stepText, start, spec, expression }: {
+  startText: string; endText: string | undefined; stepText: string | undefined; start: number; spec: FieldSpec; expression: string;
+}): number {
+  if (startText === '*') return spec.name === 'day-of-week' ? 6 : spec.max;
+  if (endText !== undefined) return checkInRange({ text: endText, spec, expression });
+  return stepText === undefined ? start : spec.max;
+}
+
+/** Adds one list item (`*`, `5`, `1-5`, `*\/15`, `7-11/2`, `5/10`) to `values`. */
+function addItem({ item, upper, spec, expression, values }: { item: string; upper: string; spec: FieldSpec; expression: string; values: Set<number> }): void {
+  const [, startText, endText, stepText] = matchItem({ item, upper, spec, expression });
   const step = stepText === undefined ? 1 : Number(stepText);
   if (step < 1) invalid(`cron field "${spec.name}" has "${item}", whose step must be at least 1, in "${expression}"`);
-  // `*` spans the whole field; a day-of-week `*` stops at 6 so Sunday is not counted twice.
-  const fieldMax = spec.name === 'day-of-week' ? 6 : spec.max;
   const start = startText === '*' ? spec.min : checkInRange({ text: startText!, spec, expression });
-  const end = startText === '*' ? fieldMax
-    : endText !== undefined ? checkInRange({ text: endText, spec, expression })
-      : stepText !== undefined ? spec.max : start;
+  const end = itemEnd({ startText: startText!, endText, stepText, start, spec, expression });
   if (start > end) invalid(`cron field "${spec.name}" has "${item}", a range that starts after it ends, in "${expression}"`);
   for (let value = start; value <= end; value += step) values.add(spec.name === 'day-of-week' ? value % 7 : value);
+}
+
+/** Refuses an empty list item and the Quartz tokens `#` and `?`, before any other reading of the item. */
+function refuseEmptyOrQuartz({ item, spec, expression }: { item: string; spec: FieldSpec; expression: string }): void {
+  if (item === '') invalid(`cron field "${spec.name}" has an empty list item in "${expression}"`);
+  const token = ['#', '?'].find((candidate) => item.includes(candidate));
+  if (token !== undefined) unsupported(`"${token}"`, expression);
 }
 
 function parseField({ text, spec, expression }: { text: string; spec: FieldSpec; expression: string }): ParsedField {
   const values = new Set<number>();
   let lastDay = false;
   for (const item of text.split(',')) {
-    if (item === '') invalid(`cron field "${spec.name}" has an empty list item in "${expression}"`);
-    for (const token of ['#', '?']) if (item.includes(token)) unsupported(`"${token}"`, expression);
+    refuseEmptyOrQuartz({ item, spec, expression });
     const upper = replaceNames(item.toUpperCase(), spec);
     if (spec.name === 'day-of-month' && upper === 'L') { lastDay = true; continue; }
     refuseLetters({ item, upper, spec, expression });
@@ -241,6 +259,33 @@ function transitionDayInstants({ rule, timezone, day, hour, minute, transition }
   return rule.fixedTime ? candidates.slice(0, 1) : candidates;
 }
 
+/** Every wall time the rule fires at on a matching day, earliest first. */
+function* wallTimes(rule: CronRule): Generator<readonly [hour: number, minute: number]> {
+  for (const hour of rule.hours) for (const minute of rule.minutes) yield [hour, minute];
+}
+
+/** No offset change around this day (the usual case): wall times map to instants in order. */
+function firstFireSteady({ rule, day, offset, nowMs }: { rule: CronRule; day: CalendarDay; offset: number; nowMs: number }): number | null {
+  for (const [hour, minute] of wallTimes(rule)) {
+    const at = Date.UTC(day.year, day.month - 1, day.day, hour, minute) - offset * MINUTE_MS;
+    if (at > nowMs) return at;
+  }
+  return null;
+}
+
+/** The instants one wall time fires at on a day with an offset change at `transition`. */
+function instantsAcrossTransition({ rule, timezone, day, hour, minute, before, after, transition }: {
+  rule: CronRule; timezone: string; day: CalendarDay; hour: number; minute: number; before: number; after: number; transition: number;
+}): number[] {
+  const naive = Date.UTC(day.year, day.month - 1, day.day, hour, minute);
+  const beforeAt = naive - before * MINUTE_MS;
+  const afterAt = naive - after * MINUTE_MS;
+  const beforeHolds = beforeAt < transition;
+  // Exactly one side of the transition holds this wall time: no gap or fold, no Intl lookup needed.
+  if (beforeHolds !== (afterAt >= transition)) return [beforeHolds ? beforeAt : afterAt];
+  return transitionDayInstants({ rule, timezone, day, hour, minute, transition });
+}
+
 /** The earliest instant after `nowMs` on one matching local day, or `null` if every time that day has passed. */
 function firstFireOnDay({ rule, timezone, day, nowMs }: { rule: CronRule; timezone: string; day: CalendarDay; nowMs: number }): number | null {
   const midnight = Date.UTC(day.year, day.month - 1, day.day);
@@ -249,28 +294,12 @@ function firstFireOnDay({ rule, timezone, day, nowMs }: { rule: CronRule; timezo
   const windowEnd = midnight + DAY_MS + 12 * HOUR_MS;
   const before = offsetMinutes(timezone, windowStart);
   const after = offsetMinutes(timezone, windowEnd);
-  if (before === after) {
-    // No offset change around this day (the usual case): wall times map to instants in order.
-    for (const hour of rule.hours) {
-      for (const minute of rule.minutes) {
-        const at = Date.UTC(day.year, day.month - 1, day.day, hour, minute) - before * MINUTE_MS;
-        if (at > nowMs) return at;
-      }
-    }
-    return null;
-  }
+  if (before === after) return firstFireSteady({ rule, day, offset: before, nowMs });
   const transition = transitionInstant({ timezone, fromMs: windowStart, toMs: windowEnd, toOffset: after });
   let best: number | null = null;
-  for (const hour of rule.hours) {
-    for (const minute of rule.minutes) {
-      const naive = Date.UTC(day.year, day.month - 1, day.day, hour, minute);
-      const beforeAt = naive - before * MINUTE_MS;
-      const afterAt = naive - after * MINUTE_MS;
-      // Exactly one side of the transition holds this wall time: no gap or fold, no Intl lookup needed.
-      const plain = (beforeAt < transition) !== (afterAt >= transition);
-      const instants = plain ? [beforeAt < transition ? beforeAt : afterAt]
-        : transitionDayInstants({ rule, timezone, day, hour, minute, transition });
-      for (const at of instants) if (at > nowMs && (best === null || at < best)) best = at;
+  for (const [hour, minute] of wallTimes(rule)) {
+    for (const at of instantsAcrossTransition({ rule, timezone, day, hour, minute, before, after, transition })) {
+      if (at > nowMs && (best === null || at < best)) best = at;
     }
   }
   return best;
