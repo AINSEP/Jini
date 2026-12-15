@@ -29,6 +29,10 @@
   color: var(--jini-ui-table-c-text);
 }
 
+/* A class `display` beats the UA `[hidden]` rule; the charts fallback is hidden once a chart mounts. */
+.jini-ui-data-table-frame[hidden],
+.jini-ui-data-table-pagination[hidden] { display: none; }
+
 .jini-ui-data-table-scroll,
 .jini-ui-data-table-frame > [data-slot="table-container"] {
   width: 100%;

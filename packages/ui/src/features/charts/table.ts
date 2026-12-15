@@ -64,8 +64,9 @@ export function renderChartTable(
   const doc = element.ownerDocument;
   const locale = spec.format?.locale;
   const columns = chartTableColumns({ spec });
+  const totals = spec.totals === false ? undefined : spec.totals;
   const numeric = getNumericColumnKeys({ columns, rows: spec.data });
-  const digits = numericColumnFractionDigits({ columns, rows: spec.data, totals: spec.totals, numericKeys: numeric });
+  const digits = numericColumnFractionDigits({ columns, rows: spec.data, totals, numericKeys: numeric });
   const displayOf = (key: string, value: unknown): TableCellDisplay => key === spec.categoryKey
     ? tableCellDisplay({ value: typeof value === 'number' ? String(value) : value, numeric: numeric.has(key) })
     : tableCellDisplay({ value, numeric: numeric.has(key), locale, fractionDigits: digits.get(key) });
@@ -86,8 +87,8 @@ export function renderChartTable(
     const cell = body.insertRow().insertCell(); cell.colSpan = Math.max(1, columns.length);
     cell.className = 'jini-ui-data-table-empty'; cell.textContent = 'No results.';
   }
-  if (spec.totals && columns.length > 0) {
-    appendTotalsRow({ table, cells: tableTotalsCells({ columns, totals: spec.totals, numericKeys: numeric, locale, fractionDigits: digits }) });
+  if (totals && columns.length > 0) {
+    appendTotalsRow({ table, cells: tableTotalsCells({ columns, totals, numericKeys: numeric, locale, fractionDigits: digits }) });
   }
   scroll.append(table); element.className = 'jini-ui-data-table-frame'; element.dataset.tableProvider = 'native';
   element.replaceChildren(scroll);

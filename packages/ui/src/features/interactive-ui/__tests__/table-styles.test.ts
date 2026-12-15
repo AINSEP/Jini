@@ -17,6 +17,10 @@ describe('the one dashboard-table stylesheet', () => {
     expect(read('../styles.css')).toMatch(/@import\s+"\.\/data-table\.css";/);
   });
 
+  it('keeps the [hidden] attribute effective on the frame and pagination despite their display rules', () => {
+    expect(DATA_TABLE_STYLES).toMatch(/\.jini-ui-data-table-frame\[hidden\],\s*\.jini-ui-data-table-pagination\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  });
+
   it('takes every colour from tokens, with light and dark following the theme', () => {
     const withoutComments = DATA_TABLE_STYLES.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(withoutComments).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(/);
