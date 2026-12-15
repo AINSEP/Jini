@@ -1,3 +1,7 @@
+## 0.7.21
+
+- Point agent entries to the 0.7.21 distribution, which adds the react, expo-rn, design-taste, database, operations and ai-engineering guide plugins and Calendar 0.1.2.
+
 ## 0.7.20
 
 - Point agent entries to the 0.7.20 distribution and refresh the provider entries.
