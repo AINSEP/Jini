@@ -19,6 +19,17 @@ function publicDescriptor(descriptor: ToolCatalogDescriptor, { checkedExample = 
   return { ...Object.fromEntries(fields), id: descriptor.id, ...effect, ...(inputExample === undefined ? {} : { inputExample }) };
 }
 
+/** An admitted caller sees why a command is unavailable, so it can act on the reason.
+ * A blank reason gives it nothing to act on. That command stays indistinguishable from an absent one. */
+function withAuthoredReason(descriptor: ToolDescriptor): ToolDescriptor | null {
+  const reason = descriptor.unavailableReason;
+  return reason === undefined || reason.trim() !== '' ? descriptor : null;
+}
+
+function isCallable(descriptor: ToolDescriptor | null): boolean {
+  return descriptor !== null && descriptor.unavailableReason === undefined;
+}
+
 export function createCommandScope<Ctx>({ snapshot, host, context, signal, legacy }: {
   snapshot: PreparedSnapshot; host: CommandSurfaceHost<Ctx>; context: Ctx; signal: AbortSignal | undefined; legacy: boolean;
 }) {
@@ -29,8 +40,7 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
   }
   async function allowed(id: string): Promise<Entry | undefined> {
     const entry = snapshot.byId.get(id);
-    if (!entry || entry.original.unavailableReason !== undefined) return undefined;
-    if (!admit) return entry;
+    if (!entry || !admit) return entry;
     const check = permissions.get(id) ?? orFallback({
       work: () => admit(admission(entry)), fallback: false, step: 'Check command admission',
     });
@@ -41,12 +51,13 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
     const entry = await allowed(id);
     if (!entry) return null;
     const descriptor = publicDescriptor(entry.availability.descriptor, { checkedExample: true });
-    if (!legacy || !host.catalog) return descriptor;
+    if (!legacy || !host.catalog) return withAuthoredReason(descriptor);
     const bound = await host.catalog.describe({ id });
-    if (bound?.id !== id || bound.unavailableReason !== undefined) return null;
+    if (bound?.id !== id) return null;
     // Ranking adapters do not author the command contract. In particular, absence of a checked
     // example must not expose a conflicting or unvalidated catalog example.
-    return { ...publicDescriptor(bound), ...descriptor, ...(bound.readOnly === false ? { readOnly: false } : {}) };
+    // The registration's own refusal wins. Otherwise the caller-scoped catalog row may refuse it.
+    return withAuthoredReason({ ...publicDescriptor(bound), ...descriptor, ...(bound.readOnly === false ? { readOnly: false } : {}) });
   }
   async function search({ query }: { query: string }, { limit = 10 } = {}): Promise<Hits> {
     // Rank before projecting so denied high-ranked rows cannot consume the visible limit.
@@ -57,7 +68,8 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
       if (!entry || 'reason' in entry.availability || !indexed) return undefined;
       // In the legacy binding describe also gates execution. A stale ranked hit cannot
       // restore a revoked descriptor. Structural hosts use their catalog for ranking only.
-      if (legacy && !await describe({ id })) return undefined;
+      // Search lists only commands the caller can run. An unavailable command stays describable.
+      if (legacy && !isCallable(await describe({ id }))) return undefined;
       const { description = id, readOnly } = entry.availability.descriptor;
       return { id, description, score, source, inputSignature: indexed.inputSignature,
         ...(readOnly === undefined ? {} : { readOnly }) };

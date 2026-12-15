@@ -31,8 +31,11 @@ async function commandForCall<Ctx>({ call, scope }: {
   if (!entry || !descriptor || (call.requireReadOnly && !isReadOnlyTool({ descriptor }))) {
     throw new ToolInputError({ message: UNAVAILABLE_COMMAND });
   }
+  // Admission already passed, so the specific reason is this caller's to see. It never dispatches.
   const { availability } = entry;
   if ('reason' in availability) throw new ToolInputError({ message: availability.reason });
+  // A legacy catalog row can disable a command whose registration is valid.
+  if (descriptor.unavailableReason !== undefined) throw new ToolInputError({ message: descriptor.unavailableReason });
   return { entry, descriptor, command: availability.command };
 }
 
