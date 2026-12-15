@@ -1,6 +1,7 @@
 import { parseNpmPackJson } from '../../../../../scripts/lib/npm-pack-json.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -59,7 +60,9 @@ it('packs exactly its own sealed artifact and provenance without sibling code or
   // The shared distribution's tsc-emitted host subpaths (dist/xai/routes.js, dist/model-proxy-*) import core and protocol at
   // runtime, so the package declares exactly those two as host-supplied peers (8cff6fb196, 73ab131069); the sealed payload
   // itself still resolves neither (see artifact.integration.test.ts HOST_SUPPLIED_PEERS).
-  expect(pkg.peerDependencies).toEqual({ '@jini-ai/core': `^${pkg.version}`, '@jini-ai/protocol': `^${pkg.version}` });
+  // Packages version independently, so each peer range follows that peer's own release, not this distribution's.
+  const peerVersion = (name: string): string => (JSON.parse(readFileSync(fileURLToPath(new URL(`../../../../${name}/package.json`, import.meta.url)), 'utf8')) as { version: string }).version;
+  expect(pkg.peerDependencies).toEqual({ '@jini-ai/core': `^${peerVersion('core')}`, '@jini-ai/protocol': `^${peerVersion('protocol')}` });
   for (const hook of ['preinstall', 'install', 'postinstall', 'prepare']) expect(pkg.scripts[hook]).toBeUndefined();
   expect(pkg.scripts.build).toContain(`node --import tsx scripts/build.ts ${id} .`);
   expect(pkg.scripts.prepack).toBe('pnpm run build');
