@@ -1,3 +1,7 @@
+## 0.7.22
+
+- Fix the charts data-table fallback staying visible beside a mounted chart: `.jini-ui-data-table-frame` and the pagination bar now honour the `hidden` attribute.
+
 ## 0.7.21
 
 - Document that hosts must load `plugin-layers.css` first and declare its `@layer` order before any other `@layer`, so a host `overrides` layer is not sorted below `jini-plugin`. No API changes.
