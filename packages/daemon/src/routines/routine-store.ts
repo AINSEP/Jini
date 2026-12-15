@@ -27,7 +27,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { pageFromArray, type ListPage } from '@jini-ai/core/list-page';
-import type { Routine, RoutineContextSelection, RoutineProjectTarget, RoutineRun, RoutineSchedule, RoutineCreatorKind } from './types.js';
+import type { Routine, RoutineContextSelection, RoutineMissedRun, RoutineProjectTarget, RoutineRun, RoutineSchedule, RoutineCreatorKind } from './types.js';
 
 export interface RoutineCreateInput {
   readonly name: string;
@@ -40,6 +40,8 @@ export interface RoutineCreateInput {
   readonly context?: RoutineContextSelection;
   /** @default true */
   readonly enabled?: boolean;
+  /** @default 'catch-up-one' */
+  readonly missedRun?: RoutineMissedRun;
 }
 
 export interface RoutineUpdateInput {
@@ -52,6 +54,7 @@ export interface RoutineUpdateInput {
   readonly model?: string | null;
   readonly context?: RoutineContextSelection;
   readonly enabled?: boolean;
+  readonly missedRun?: RoutineMissedRun;
 }
 
 /**
@@ -64,7 +67,8 @@ export interface RoutineStore {
   /** Returns `null` when no routine with `id` exists — never throws for a missing id. */
   get(args: { readonly id: string }, optional?: Record<string, never>): Promise<Routine | null>;
   /** Assigns and returns the new routine's `id` — never supplied by the caller, matching `EventLog.append`'s cursor-assignment precedent. */
-  create(requiredArgs: RoutineCreateInput, optionalArgs?: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string; createdByKind?: RoutineCreatorKind }): Promise<Routine>;
+  /** `creatorId`, `createdByKind` and `tenant` are host-trusted provenance: a host sets them itself and never copies them from a caller's request. */
+  create(requiredArgs: RoutineCreateInput, optionalArgs?: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string; createdByKind?: RoutineCreatorKind; tenant?: string | null }): Promise<Routine>;
   /** Applies a partial patch and returns the updated routine, or `null` if `id` does not exist. */
   update(args: { readonly id: string; readonly patch: RoutineUpdateInput }, optional?: { expectedRevision?: number }): Promise<Routine | null>;
   /** Returns whether a routine with `id` existed (and was removed). */
@@ -103,7 +107,7 @@ export function summarizeLastRun({ run }: { readonly run: RoutineRun | null }): 
   };
 }
 
-const DEFINED_RUN_KEYS = ['catchUp', 'slotAt', 'assistantMessageId', 'agentId', 'model', 'approvalState', 'approvalSince'] as const;
+const DEFINED_RUN_KEYS = ['catchUp', 'slotAt', 'assistantMessageId', 'agentId', 'model', 'approvalState', 'approvalSince', 'missedCount', 'lastSlotAt'] as const;
 
 function definedRunFields({ run }: { readonly run: RoutineRun }): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -154,7 +158,7 @@ function cloneRoutine(routine: Routine): Routine {
  */
 function buildRoutine(
   { input, id, createdAt }: { readonly input: RoutineCreateInput; readonly id: string; readonly createdAt: number },
-  { creatorId, createdByKind = 'person' }: { readonly creatorId?: string; readonly createdByKind?: RoutineCreatorKind } = {},
+  { creatorId, createdByKind = 'person', tenant }: { readonly creatorId?: string; readonly createdByKind?: RoutineCreatorKind; readonly tenant?: string | null } = {},
 ): Routine {
   return {
     id,
@@ -164,8 +168,7 @@ function buildRoutine(
     target: input.target,
     skillId: input.skillId ?? null,
     agentId: input.agentId ?? null,
-    ...(input.model !== undefined ? { model: input.model } : {}),
-    ...(creatorId !== undefined ? { creatorId } : {}),
+    ...definedOnly({ model: input.model, creatorId, missedRun: input.missedRun, tenant }),
     createdByKind,
     context: input.context ?? {},
     enabled: input.enabled ?? true,
@@ -180,17 +183,21 @@ function buildRoutine(
 function applyRoutinePatch({ existing, patch, updatedAt }: { readonly existing: Routine; readonly patch: RoutineUpdateInput; readonly updatedAt: number }): Routine {
   return {
     ...existing,
-    ...(patch.name !== undefined ? { name: patch.name } : {}),
-    ...(patch.prompt !== undefined ? { prompt: patch.prompt } : {}),
-    ...(patch.schedule !== undefined ? { schedule: patch.schedule } : {}),
-    ...(patch.target !== undefined ? { target: patch.target } : {}),
-    ...(patch.skillId !== undefined ? { skillId: patch.skillId } : {}),
-    ...(patch.agentId !== undefined ? { agentId: patch.agentId } : {}),
-    ...(patch.model !== undefined ? { model: patch.model } : {}),
-    ...(patch.context !== undefined ? { context: patch.context } : {}),
-    ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+    ...definedOnly(pickPatchFields(patch)),
     updatedAt,
   };
+}
+
+const PATCH_KEYS = ['name', 'prompt', 'schedule', 'target', 'skillId', 'agentId', 'model', 'context', 'enabled', 'missedRun'] as const;
+
+/** Only the editable fields: a patch object that carries more (a creator, an id) changes nothing else. */
+function pickPatchFields(patch: RoutineUpdateInput): RoutineUpdateInput {
+  return Object.fromEntries(PATCH_KEYS.map((key) => [key, patch[key]]));
+}
+
+/** The entries whose value is not `undefined`: an omitted field stays untouched, while `null` still clears. */
+function definedOnly<T extends object>(fields: T): Partial<T> {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>;
 }
 
 /** A routine's runs, newest first; ties break by id so the order is deterministic. */
@@ -264,10 +271,10 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
       return routine ? withLastRun(routine) : null;
     },
 
-    async create(requiredArgs: RoutineCreateInput, optionalArgs: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string; createdByKind?: RoutineCreatorKind } = {}): Promise<Routine> {
+    async create(requiredArgs: RoutineCreateInput, optionalArgs: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string; createdByKind?: RoutineCreatorKind; tenant?: string | null } = {}): Promise<Routine> {
       const createdAt = now();
-      const { creatorId, createdByKind = 'person', ...fields } = optionalArgs;
-      const provenance = { createdByKind, ...(creatorId === undefined ? {} : { creatorId }) };
+      const { creatorId, createdByKind = 'person', tenant, ...fields } = optionalArgs;
+      const provenance = { createdByKind, ...(creatorId === undefined ? {} : { creatorId }), ...(tenant === undefined ? {} : { tenant }) };
       const routine = buildRoutine({ input: { ...requiredArgs, ...fields }, id: `routine-${newId()}`, createdAt }, provenance);
       routines.set(routine.id, routine);
       return withLastRun(routine);

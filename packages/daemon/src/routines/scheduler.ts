@@ -116,11 +116,14 @@ export class RoutineService {
   private readonly newId: () => string;
   private readonly agentPauseGate: RoutineAgentPauseGate | undefined;
   private readonly store: Pick<RoutineStore, 'setEnabled'> | undefined;
+  private warnedOnceWithoutStore = false;
   /**
    * `store` is the routine store's own update path. When given, a `once` routine is disabled
    * through it after its run succeeds, with the revision the run fired at, so an edit made while
    * the run was going wins. Without it a finished once routine stays enabled, but it can never
-   * fire again: its next run is `null` after its instant.
+   * fire again: its next run is `null` after its instant. The first time a once routine is
+   * scheduled without `store`, the service logs `ROUTINES_ONCE_WITHOUT_STORE` once, naming the fix.
+   * `store` stays optional so hosts with no once routines need not pass it.
    */
   constructor(
     { persistence, agentPauseGate, store }: {
@@ -143,15 +146,25 @@ export class RoutineService {
   }
 
   private buildDurable(persistence: RoutineDurablePersistence, opts: ResolvedServiceOptions): DurableScheduler {
-    const { now, monotonicNow, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted } = opts;
+    const { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted } = opts;
     if (!holderId) throw new Error('Durable routines require holderId');
     return new DurableScheduler({ persistence,
-      now, monotonicNow, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted, reporter: this.reporter,
+      now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted, reporter: this.reporter,
       policy: { activeSlotVisibility: policy.activeSlotVisibility ?? 'diagnostic-only',
         catchUpOnAssistantEnable: policy.catchUpOnAssistantEnable ?? false },
       fireSlot: (id, options) => this.start_(id, 'scheduled', options),
       pendingRunIds: () => [...this.active.values()],
+      onRoutineScheduled: (routine) => this.warnIfOnceWithoutStore(routine),
     });
+  }
+
+  /** One warning per service: a once routine without `store` stays enabled after it runs. */
+  private warnIfOnceWithoutStore(routine: Routine): void {
+    if (this.store || this.warnedOnceWithoutStore || routine.schedule.kind !== 'once') return;
+    this.warnedOnceWithoutStore = true;
+    const detail = `Routine ${routine.id} runs once, but RoutineService was created without \`store\`, so the routine stays `
+      + 'enabled after it runs. Fix: pass the routine store, new RoutineService({ persistence, store }).';
+    void orFallback({ work: () => this.report('ROUTINES_ONCE_WITHOUT_STORE', detail), step: 'Log routine setup warning', fallback: undefined });
   }
 
   setRunHandler({ handler }: { readonly handler: RoutineRunHandler }, _optional = {}): void {
@@ -220,6 +233,7 @@ export class RoutineService {
 
   private scheduleRoutine(routine: Routine): void {
     if (!routine.enabled) return;
+    this.warnIfOnceWithoutStore(routine);
     const fireAt = nextRunAtForSchedule({ schedule: routine.schedule }, { now: new Date(this.now()) });
     if (!fireAt) return;
     this.scheduleRoutineAt(routine, fireAt);

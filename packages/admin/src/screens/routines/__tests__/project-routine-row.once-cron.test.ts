@@ -54,3 +54,10 @@ describe("once and cron schedule labels", () => {
     expect(labelOf({ schedule: fromNewerDaemon })).toBe("yearly");
   });
 });
+
+it("labels a skipped run Skipped", () => {
+  const lastRun = { runId: "run", trigger: "scheduled", status: "skipped", startedAt: 5, completedAt: 5, projectId: "",
+    conversationId: "", agentRunId: "", missedCount: 120, slotAt: 1, lastSlotAt: 4 } as const;
+  const projected = projectRoutineRow({ row: { ...row, lastRun }, locale: "en", t });
+  expect([projected.outcomeLabel, projected.conversationId]).toEqual(["Skipped", null]);
+});

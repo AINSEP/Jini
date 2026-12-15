@@ -334,3 +334,15 @@ it('uses host clocks and identifiers while separating optional routine fields', 
   const updated = await store.update({ id: created.id, patch: { name: 'next' } });
   expect([updated?.createdAt, updated?.updatedAt]).toEqual([100, 200]);
 });
+
+it('keeps missedRun and a host-set tenant, edits missedRun, and ignores fields a patch may not change', async () => {
+  const store = createInMemoryRoutineStore({}, { newId: () => 'r' });
+  const draft = { name: 'n', prompt: 'p', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } } as const;
+  const created = await store.create({ ...draft, missedRun: 'skip' }, { creatorId: 'owner', tenant: 'org-7' });
+  expect(created).toMatchObject({ missedRun: 'skip', tenant: 'org-7', creatorId: 'owner' });
+  const patch = { missedRun: 'catch-up-one', model: null, creatorId: 'intruder', tenant: 'org-8' } as const;
+  const updated = await store.update({ id: created.id, patch });
+  expect(updated).toMatchObject({ missedRun: 'catch-up-one', model: null, tenant: 'org-7', creatorId: 'owner' });
+  const plain = await createInMemoryRoutineStore({}).create(draft);
+  expect(['missedRun', 'tenant', 'model', 'creatorId'].filter((key) => key in plain)).toEqual([]);
+});

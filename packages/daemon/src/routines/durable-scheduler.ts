@@ -4,8 +4,12 @@ import { observed, orFallback, orFallbackSync } from '@jini-ai/core/errors/idiom
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { SchedulerPort } from '../scheduler.js';
 import { nextRunAtForSchedule } from './schedule.js';
+import { describeSkippedSlots, missedSlotWindow } from './missed-slots.js';
 import { RoutinePausedError, ScheduledRunPersistenceError } from './routine-errors.js';
 import type { ReconcileReason, Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart, RoutineRunTrigger } from './types.js';
+
+/** `skip` re-seeds a slot missed before an assistant enable; `record-skip` is a `missedRun: 'skip'` routine's skipped run. */
+type SlotDecision = 'seed' | 'future' | 'ordinary' | 'catch-up' | 'skip' | 'record-skip';
 
 export class DurableScheduler {
   private state: 'owner' | 'passive' | 'stopped' = 'stopped';
@@ -26,6 +30,7 @@ export class DurableScheduler {
 
   constructor(private readonly input: {
     persistence: RoutineDurablePersistence; holderId: string; now: () => number; monotonicNow: () => number; timers: SchedulerPort;
+    newId: () => string;
     graceMs: number; maxArmMs: number; leaseTtlMs: number;
     policy: { activeSlotVisibility: 'diagnostic-only'; catchUpOnAssistantEnable: boolean };
     log: (code: string, detail: unknown) => void;
@@ -33,6 +38,8 @@ export class DurableScheduler {
     onInterrupted: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
     fireSlot: (routineId: string, options: { scheduledSlotAt: number; catchUp: boolean; current: () => boolean }) => Promise<unknown>;
     pendingRunIds: () => string[];
+    /** Called for each enabled routine the scheduler is about to place. */
+    onRoutineScheduled: (routine: Routine) => void;
   }) {}
 
   start(_required = {}, { reason = 'start' }: { reason?: ReconcileReason } = {}): void {
@@ -261,11 +268,19 @@ export class DurableScheduler {
     this.cancelTimer(entry?.cancel);
   }
 
-  private classifySlot(routine: Routine, reason: ReconcileReason): 'seed' | 'future' | 'ordinary' | 'catch-up' | 'skip' {
+  private classifySlot(routine: Routine, reason: ReconcileReason): SlotDecision {
     if (routine.nextRunAt === null) return 'seed';
     const lateness = this.input.now() - routine.nextRunAt;
     if (lateness < 0) return 'future';
     if (lateness <= this.input.graceMs) return 'ordinary';
+    return this.classifyMissedSlot(routine, reason);
+  }
+
+  /** A slot past the grace period. */
+  private classifyMissedSlot(routine: Routine, reason: ReconcileReason): SlotDecision {
+    // The routine's own setting comes first. A skip starts no agent work, so it needs no admission;
+    // an assistant hold still applies to the next slot, which runs through the gate as usual.
+    if (routine.missedRun === 'skip') return 'record-skip';
     // A durable assistant hold must survive re-enabling; only the host gate may release it.
     if (routine.createdByKind === 'agent') return 'catch-up';
     if (reason === 'enable' && !this.input.policy.catchUpOnAssistantEnable) return 'skip';
@@ -274,6 +289,7 @@ export class DurableScheduler {
 
   private async applySlotDecision(routine: Routine, reason: ReconcileReason): Promise<void> {
     if (!routine.enabled) { this.unschedule({ routineId: routine.id }); return; }
+    this.input.onRoutineScheduled(routine);
     const decision = this.classifySlot(routine, reason);
     if (decision === 'seed' || decision === 'skip') {
       const { persistence, holderId, now } = this.input;
@@ -285,8 +301,31 @@ export class DurableScheduler {
       return;
     }
     if (decision === 'future') { this.arm(routine.id, routine.nextRunAt!); return; }
+    if (decision === 'record-skip') { this.recordMissedSlots(routine, routine.nextRunAt!); return; }
     this.unschedule({ routineId: routine.id });
     await this.fireSlot(routine.id, routine.nextRunAt!, decision === 'catch-up', 0);
+  }
+
+  /**
+   * One `skipped` run for every slot missed since `firstSlotAt`, then the next future slot. A once
+   * routine has no next slot, so the same write turns it off.
+   */
+  private recordMissedSlots(routine: Routine, firstSlotAt: number): void {
+    const { persistence, holderId, now, newId } = this.input;
+    const time = now();
+    const window = missedSlotWindow({ schedule: routine.schedule, firstSlotAt, now: time });
+    const nextRunAt = nextRunAtForSchedule({ schedule: routine.schedule }, { now: new Date(time) })?.getTime() ?? null;
+    const run: RoutineRun = { id: newId(), routineId: routine.id, trigger: 'scheduled', status: 'skipped',
+      projectId: '', conversationId: '', agentRunId: '', startedAt: time, completedAt: time,
+      summary: describeSkippedSlots(window), error: null, errorCode: null, catchUp: false, holderId,
+      slotAt: window.firstSlotAt, lastSlotAt: window.lastSlotAt, missedCount: window.missedCount,
+      approvalState: 'none', approvalRef: null, approvalSince: null, assistantMessageId: null,
+      agentId: routine.agentId, model: routine.model ?? null };
+    if (!persistence.recordSkipped({ routineId: routine.id, expected: firstSlotAt, nextRunAt, run, holderId, now: time }, {})) {
+      this.rearmFromStore(routine.id); return;
+    }
+    if (nextRunAt === null) this.unschedule({ routineId: routine.id });
+    else this.arm(routine.id, nextRunAt);
   }
 
   /** Capture both generations now; a later owner or routine edit invalidates the callback. */

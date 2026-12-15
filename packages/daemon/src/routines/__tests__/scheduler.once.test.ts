@@ -48,6 +48,12 @@ function fixture({ schedule, nextRunAt, withStore = true }: { schedule: RoutineS
       if (holder !== holderId || expiry <= now || routine.nextRunAt !== expected) return false;
       routine.nextRunAt = next; return true;
     },
+    recordSkipped: vi.fn<RoutineDurablePersistence['recordSkipped']>(({ expected, nextRunAt: next, run, holderId, now }) => {
+      if (holder !== holderId || expiry <= now || !routine.enabled || routine.nextRunAt !== expected) return false;
+      routine.nextRunAt = next;
+      if (next === null) { routine.enabled = false; routine.revision += 1; }
+      runs.push({ ...run }); return true;
+    }),
     listInFlight: ({ excludeHolderId } = {}) => runs.filter((r) => r.status === 'running' && r.holderId !== excludeHolderId),
     markInterrupted: ({ runIds }) => { for (const r of runs) if (runIds.includes(r.id)) r.status = 'interrupted'; },
     acquireLease: ({ holderId, now, ttlMs }) => {
