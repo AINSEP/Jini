@@ -225,7 +225,12 @@ def call_api(api_key: str, content: str, deadline: float | None = None) -> tuple
         req = urllib.request.Request(API_URL, data=body, method="POST", headers={
             "Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=CALL_TIMEOUT) as resp:
+            # A call that starts just before the deadline must not outlive the step's
+            # 52-minute limit (deadline is 48), or the run is killed mid-call.
+            timeout = CALL_TIMEOUT
+            if deadline is not None:
+                timeout = max(30.0, min(CALL_TIMEOUT, deadline + 180 - time.time()))
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8", "replace"))
             text = data["choices"][0]["message"]["content"]
             return text, data.get("usage"), None
