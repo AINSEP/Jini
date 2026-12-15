@@ -17,8 +17,8 @@ export interface ConnectorCardProps {
   readonly installedId?: string | undefined;
   /** Where a `needs_auth` card sends the person, when the host knows it. */
   readonly authUrl?: string | undefined;
-  readonly onConnect?: (listing: ConnectorListing) => void;
-  readonly onDisconnect?: (installedId: string) => void;
+  readonly onConnect?: ((listing: ConnectorListing) => void) | undefined;
+  readonly onDisconnect?: ((installedId: string) => void) | undefined;
 }
 
 function cardActions({
