@@ -1,0 +1,267 @@
+/** Deterministic layered layout for diagram specs: rank by longest path, order each rank by
+ * barycenter sweeps, then place boxes and route orthogonal edges. The same spec always yields the
+ * same positions (no DOM measurement, no randomness, no clock), which is what makes it testable
+ * and what keeps a re-render from jumping.
+ *
+ * The algorithm is the classic Sugiyama pipeline dagre implements; it lives here rather than in a
+ * dependency so the neutral contract stays dependency-free and the artifact has nothing to bundle.
+ */
+import type { DiagramEdge, DiagramRow, DiagramSpec } from '@jini-ai/core/contracts/diagrams';
+
+export interface DiagramPoint { readonly x: number; readonly y: number }
+export interface DiagramLayoutRow { readonly id: string; readonly y: number }
+export interface DiagramLayoutNode {
+  readonly id: string;
+  readonly x: number; readonly y: number;
+  readonly width: number; readonly height: number;
+  /** Vertical center of the title line. */
+  readonly titleY: number;
+  readonly subtitleY?: number | undefined;
+  readonly rows: readonly DiagramLayoutRow[];
+}
+export interface DiagramLayoutEdge {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly points: readonly DiagramPoint[];
+  readonly label?: string | undefined;
+  readonly labelPoint: DiagramPoint;
+  readonly arrow: 'none' | 'end' | 'both';
+  readonly style: 'solid' | 'dashed';
+}
+export interface DiagramLayout {
+  readonly width: number;
+  readonly height: number;
+  readonly nodes: readonly DiagramLayoutNode[];
+  readonly edges: readonly DiagramLayoutEdge[];
+}
+
+const PADDING = 20;
+const GAP_RANK = 90;
+const GAP_NODE = 24;
+const HEADER_HEIGHT = 34;
+const SUBTITLE_HEIGHT = 18;
+const ROW_HEIGHT = 22;
+const FOOTER_HEIGHT = 10;
+const MIN_WIDTH = 150;
+const MAX_WIDTH = 340;
+const CHAR_WIDTH = 7;
+const ROW_CHAR_WIDTH = 6.4;
+const DETOUR = 28;
+
+function clamp({ value, min, max }: { value: number; min: number; max: number }): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function textWidth({ text, perChar = CHAR_WIDTH }: { text: string; perChar?: number }): number {
+  return [...text].length * perChar;
+}
+
+/** Spread-free maximum, so an unbounded number of nodes or rows can never overflow the call stack. */
+function widest({ values }: { values: readonly number[] }): number {
+  return values.reduce((max, value) => Math.max(max, value), 0);
+}
+
+function rowWidth({ row }: { row: DiagramRow }): number {
+  const badge = row.badge === undefined ? 0 : textWidth({ text: row.badge, perChar: ROW_CHAR_WIDTH }) + 16;
+  const detail = row.detail === undefined ? 0 : textWidth({ text: row.detail, perChar: ROW_CHAR_WIDTH }) + 12;
+  return textWidth({ text: row.label, perChar: ROW_CHAR_WIDTH }) + badge + detail;
+}
+
+/** Content-driven box size: wide enough for the longest line, capped so one long label cannot
+ * stretch a rank across the page (the renderer truncates instead of overflowing). */
+function nodeSize({ title, subtitle, rows }: { title: string; subtitle?: string | undefined; rows: readonly DiagramRow[] }): { width: number; height: number } {
+  const contentWidth = widest({ values: [
+    textWidth({ text: title }),
+    subtitle === undefined ? 0 : textWidth({ text: subtitle, perChar: ROW_CHAR_WIDTH }),
+    ...rows.map((row) => rowWidth({ row })),
+  ] });
+  const width = clamp({ value: contentWidth + 28, min: MIN_WIDTH, max: MAX_WIDTH });
+  const header = HEADER_HEIGHT + (subtitle === undefined ? 0 : SUBTITLE_HEIGHT);
+  return { width, height: header + rows.length * ROW_HEIGHT + FOOTER_HEIGHT };
+}
+
+/** Longest-path ranks. Cycles are bounded by the node count, so a cyclic graph still terminates
+ * with a stable (if arbitrary) layering instead of looping. */
+function assignRanks({ ids, edges }: { ids: readonly string[]; edges: readonly DiagramEdge[] }): ReadonlyMap<string, number> {
+  const rank = new Map(ids.map((id) => [id, 0]));
+  for (let pass = 0; pass < ids.length; pass++) {
+    let changed = false;
+    for (const { from, to } of edges) {
+      const next = Math.min((rank.get(from) ?? 0) + 1, ids.length);
+      if (next > (rank.get(to) ?? 0)) { rank.set(to, next); changed = true; }
+    }
+    if (!changed) break;
+  }
+  return rank;
+}
+
+/** Compress used rank values to 0..k so a sparse or cyclic ranking leaves no empty bands. */
+function compressRanks({ ids, rank }: { ids: readonly string[]; rank: ReadonlyMap<string, number> }): ReadonlyMap<string, number> {
+  const used = [...new Set(ids.map((id) => rank.get(id) ?? 0))].sort((a, b) => a - b);
+  const byValue = new Map(used.map((value, index) => [value, index]));
+  return new Map(ids.map((id) => [id, byValue.get(rank.get(id) ?? 0) ?? 0]));
+}
+
+function rankGroups({ ids, rank }: { ids: readonly string[]; rank: ReadonlyMap<string, number> }): string[][] {
+  const groups: string[][] = [];
+  for (const id of ids) {
+    const index = rank.get(id) ?? 0;
+    (groups[index] ??= []).push(id);
+  }
+  return groups.map((group) => group ?? []);
+}
+
+interface Neighbors { readonly previous: ReadonlyMap<string, readonly string[]>; readonly next: ReadonlyMap<string, readonly string[]> }
+
+function neighborsOf({ ids, edges }: { ids: readonly string[]; edges: readonly DiagramEdge[] }): Neighbors {
+  const previous = new Map<string, string[]>(ids.map((id) => [id, []]));
+  const next = new Map<string, string[]>(ids.map((id) => [id, []]));
+  for (const { from, to } of edges) {
+    if (!previous.has(to) || !next.has(from)) continue;
+    previous.get(to)!.push(from); next.get(from)!.push(to);
+  }
+  return { previous, next };
+}
+
+/** One barycenter sweep over every rank: sort by the mean position of adjacent-rank neighbors,
+ * keeping the current position for a node with none. Stable via the index tie-breaker. */
+function sweep({ groups, adjacency }: { groups: string[][]; adjacency: ReadonlyMap<string, readonly string[]> }, _options: Record<string, never> = {}): void {
+  const positions = new Map(groups.flatMap((group) => group.map((id, index) => [id, index] as const)));
+  for (const group of groups) {
+    const scored = group.map((id, index) => {
+      const adjacent = adjacency.get(id) ?? [];
+      const barycenter = adjacent.length === 0 ? index : adjacent.reduce((sum, other) => sum + (positions.get(other) ?? 0), 0) / adjacent.length;
+      return { id, barycenter, index };
+    });
+    scored.sort((a, b) => a.barycenter - b.barycenter || a.index - b.index);
+    group.splice(0, group.length, ...scored.map(({ id }) => id));
+    group.forEach((id, index) => positions.set(id, index));
+  }
+}
+
+function orderRanks({ groups, neighbors }: { groups: string[][]; neighbors: Neighbors }): string[][] {
+  for (let pass = 0; pass < 4; pass++) {
+    for (let index = 0; index < groups.length; index++) sweep({ groups: [groups[index]!], adjacency: neighbors.previous });
+    for (let index = groups.length - 1; index >= 0; index--) sweep({ groups: [groups[index]!], adjacency: neighbors.next });
+  }
+  return groups;
+}
+
+/** Layer thickness is the widest box in the rank; boxes stack with a fixed gap. */
+function placeRanks({ groups, sizes, direction }: {
+  groups: readonly string[][];
+  sizes: ReadonlyMap<string, { width: number; height: number }>;
+  direction: 'right' | 'down';
+}): Map<string, DiagramLayoutNode> {
+  const placed = new Map<string, DiagramLayoutNode>();
+  let flow = PADDING;
+  for (const group of groups) {
+    const thickness = widest({ values: group.map((id) => (direction === 'right' ? sizes.get(id)!.width : sizes.get(id)!.height)) });
+    let cross = PADDING;
+    for (const id of group) {
+      const { width, height } = sizes.get(id)!;
+      const x = direction === 'right' ? flow + (thickness - width) / 2 : cross;
+      const y = direction === 'right' ? cross : flow + (thickness - height) / 2;
+      placed.set(id, layoutNode({ id, x, y, width, height, rows: [] }));
+      cross += (direction === 'right' ? height : width) + GAP_NODE;
+    }
+    flow += thickness + GAP_RANK;
+  }
+  return placed;
+}
+
+function layoutNode({ id, x, y, width, height, rows }: { id: string; x: number; y: number; width: number; height: number; rows: readonly DiagramLayoutRow[] }): DiagramLayoutNode {
+  const titleY = y + HEADER_HEIGHT / 2;
+  return { id, x, y, width, height, titleY, rows };
+}
+
+/** Recompute the row anchors now that the box's final y is known. */
+function withRows({ node, rows, subtitle }: { node: DiagramLayoutNode; rows: readonly DiagramRow[]; subtitle?: string | undefined }): DiagramLayoutNode {
+  const header = HEADER_HEIGHT + (subtitle === undefined ? 0 : SUBTITLE_HEIGHT);
+  const layoutRows = rows.map((row, index) => ({ id: row.id, y: node.y + header + index * ROW_HEIGHT + ROW_HEIGHT / 2 }));
+  return {
+    ...node,
+    ...(subtitle === undefined ? {} : { subtitleY: node.y + HEADER_HEIGHT + SUBTITLE_HEIGHT / 2 }),
+    rows: layoutRows,
+  };
+}
+
+function rowY({ node, rowId }: { node: DiagramLayoutNode; rowId: string | undefined }): number {
+  if (rowId === undefined) return node.y + node.height / 2;
+  return node.rows.find((row) => row.id === rowId)?.y ?? node.y + node.height / 2;
+}
+
+function anchor({ node, side, rowId, direction }: { node: DiagramLayoutNode; side: 'from' | 'to'; rowId: string | undefined; direction: 'right' | 'down' }): DiagramPoint {
+  const y = rowY({ node, rowId });
+  if (direction === 'right') return { x: side === 'from' ? node.x + node.width : node.x, y };
+  return { x: node.x + node.width / 2, y };
+}
+
+/** Orthogonal route with rounded corners drawn later: forward edges split at the midpoint of the
+ * gap; a back edge detours around the outside so it never runs through the boxes between. */
+function routePoints({ start, end, direction, bounds }: {
+  start: DiagramPoint; end: DiagramPoint; direction: 'right' | 'down'; bounds: { width: number; height: number };
+}): DiagramPoint[] {
+  if (direction === 'right') {
+    if (end.x >= start.x) {
+      const mid = (start.x + end.x) / 2;
+      return [start, { x: mid, y: start.y }, { x: mid, y: end.y }, end];
+    }
+    const detour = bounds.height - PADDING / 2;
+    return [start, { x: start.x + DETOUR, y: start.y }, { x: start.x + DETOUR, y: detour }, { x: end.x - DETOUR, y: detour }, { x: end.x - DETOUR, y: end.y }, end];
+  }
+  if (end.y >= start.y) {
+    const mid = (start.y + end.y) / 2;
+    return [start, { x: start.x, y: mid }, { x: end.x, y: mid }, end];
+  }
+  const detour = bounds.width - PADDING / 2;
+  return [start, { x: start.x, y: start.y + DETOUR }, { x: detour, y: start.y + DETOUR }, { x: detour, y: end.y - DETOUR }, { x: end.x, y: end.y - DETOUR }, end];
+}
+
+function midpoint({ points }: { points: readonly DiagramPoint[] }): DiagramPoint {
+  let best = { length: -1, point: points[0]! };
+  for (let index = 1; index < points.length; index++) {
+    const a = points[index - 1]!; const b = points[index]!;
+    const length = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+    if (length > best.length) best = { length, point: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+  }
+  return best.point;
+}
+
+/**
+ * Lay a diagram spec out deterministically.
+ * @complexity O(V + E) rounds × sweeps: O(4 × (V + E)) plus one ranking relaxation bounded by V.
+ * @example layoutDiagram({ spec })
+ */
+export function layoutDiagram({ spec }: { spec: DiagramSpec }, _options: Record<string, never> = {}): DiagramLayout {
+  const direction = spec.direction ?? 'right';
+  const ids = spec.nodes.map(({ id }) => id);
+  const known = new Set(ids);
+  // Edges to unknown nodes are a validator error; layout stays total and simply skips them.
+  const edges = spec.edges.filter(({ from, to }) => known.has(from) && known.has(to));
+  const rank = compressRanks({ ids, rank: assignRanks({ ids, edges }) });
+  const groups = orderRanks({ groups: rankGroups({ ids, rank }), neighbors: neighborsOf({ ids, edges }) });
+  const sizes = new Map(spec.nodes.map((node) => [node.id, nodeSize({ title: node.title, subtitle: node.subtitle, rows: node.rows ?? [] })]));
+  const placed = placeRanks({ groups, sizes, direction });
+  const nodes = spec.nodes.map((node) => withRows({ node: placed.get(node.id)!, rows: node.rows ?? [], subtitle: node.subtitle }));
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const bounds = {
+    width: widest({ values: nodes.map((node) => node.x + node.width) }) + PADDING,
+    height: widest({ values: nodes.map((node) => node.y + node.height) }) + PADDING,
+  };
+  const layoutEdges = edges.map((edge, index): DiagramLayoutEdge => {
+    const points = routePoints({
+      start: anchor({ node: byId.get(edge.from)!, side: 'from', rowId: edge.fromRow, direction }),
+      end: anchor({ node: byId.get(edge.to)!, side: 'to', rowId: edge.toRow, direction }),
+      direction, bounds,
+    });
+    return {
+      id: edge.id ?? `${edge.from}->${edge.to}#${index}`, from: edge.from, to: edge.to, points,
+      labelPoint: midpoint({ points }),
+      arrow: edge.arrow ?? 'end', style: edge.style ?? 'solid',
+      ...(edge.label === undefined ? {} : { label: edge.label }),
+    };
+  });
+  return { ...bounds, nodes, edges: layoutEdges };
+}

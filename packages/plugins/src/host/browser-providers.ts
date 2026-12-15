@@ -1,4 +1,4 @@
-/** Bundled chart declarations only. Trust comes from composition, never the manifest. */
+/** Bundled chart and diagram declarations only. Trust comes from composition, never the manifest. */
 import type { BrowserProviderDeclaration, PluginValidationError } from '@jini-ai/core/contracts/site/host-node';
 export type { BrowserProviderDeclaration } from '@jini-ai/core/contracts/site/host-node';
 import { isNonArrayRecord } from '@jini-ai/core/records';
@@ -21,11 +21,14 @@ export function isPluginRelativePath({ path }: { path: string }, _options: Recor
   return path.length > 0 && !/[\\:\u0000-\u001f]/.test(path) && path.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
-function validChartKinds({ kinds }: { kinds: unknown }, _options: Record<string, never> = {}): boolean {
+function validProviderKinds({ kinds }: { kinds: unknown }, _options: Record<string, never> = {}): boolean {
   return Array.isArray(kinds) && kinds.length > 0
     && !kinds.some((kind) => typeof kind !== 'string' || kind.trim() === '')
     && new Set(kinds).size === kinds.length;
 }
+
+/** Kinds a browser provider may declare; each names its own contract version 1. */
+const BROWSER_PROVIDER_KINDS: ReadonlySet<string> = new Set(['chart', 'diagram']);
 
 function validateBrowserProviderDeclaration(
   { provider, ids }: { provider: Record<string, unknown>; ids: Set<string> },
@@ -35,8 +38,11 @@ function validateBrowserProviderDeclaration(
   if (Object.keys(provider).some((key) => !['id', 'kind', 'contractVersion', 'kinds', 'javascript', 'stylesheet'].includes(key))) errors.push('Unknown browser provider field.');
   if (typeof provider.id !== 'string' || !/^[a-z0-9][a-z0-9.-]*$/.test(provider.id) || ids.has(provider.id)) errors.push('Browser provider id must be unique and non-empty.');
   if (typeof provider.id === 'string') ids.add(provider.id);
-  if (provider.kind !== 'chart' || provider.contractVersion !== 1) errors.push('Only chart contractVersion 1 is supported.');
-  if (!validChartKinds({ kinds: provider.kinds })) errors.push('Chart kinds must be unique non-empty strings.');
+  if (typeof provider.kind !== 'string' || !BROWSER_PROVIDER_KINDS.has(provider.kind) || provider.contractVersion !== 1) {
+    // Chart keeps the established message (its tests and operators know it); a diagram names itself.
+    errors.push(provider.kind === 'diagram' ? 'Only diagram contractVersion 1 is supported.' : 'Only chart contractVersion 1 is supported.');
+  }
+  if (!validProviderKinds({ kinds: provider.kinds })) errors.push(`${provider.kind === 'diagram' ? 'Diagram' : 'Chart'} kinds must be unique non-empty strings.`);
   return errors;
 }
 

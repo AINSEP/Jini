@@ -17,6 +17,7 @@
       "./package.json": "node",
       "./catalog": "node",
       "./charts-recharts/*": "node",
+      "./diagram-dagre/*": "node",
       "./plugins/*": "node",
       "./ai-trace-langfuse": "node",
       "./ai-trace-langfuse/*": "node",
@@ -50,6 +51,7 @@
     "./package.json": "./package.json",
     "./catalog": "./catalog.json",
     "./charts-recharts/*": "./plugins/charts-recharts/*",
+    "./diagram-dagre/*": "./plugins/diagram-dagre/*",
     "./plugins/*": "./plugins/*",
     "./ai-trace-langfuse": "./plugins/ai-trace-langfuse/0.7.23/jini.plugin.json",
     "./ai-trace-langfuse/*": "./plugins/ai-trace-langfuse/*",
@@ -117,6 +119,7 @@
     "plugins/analytics-posthog",
     "plugins/charts-echarts",
     "plugins/charts-recharts",
+    "plugins/diagram-dagre",
     "plugins/formspree",
     "plugins/google-forms",
     "plugins/observability-opentelemetry",
@@ -126,7 +129,7 @@
     "plugins/xai"
   ],
   "scripts": {
-    "build": "pnpm run typecheck && tsc -p tsconfig.lib.json && node --import tsx scripts/build.ts charts-recharts . && node --import tsx scripts/build.ts charts-echarts . && node --import tsx scripts/build.ts ai-trace-langfuse . && node --import tsx scripts/build.ts analytics-posthog . && node --import tsx scripts/build.ts observability-opentelemetry . && node --import tsx scripts/build.ts observability-sentry . && node --import tsx scripts/build.ts observability-sqlite-trace . && node --import tsx scripts/build.ts payments-stripe . && node --import tsx scripts/build.ts formspree . && node --import tsx scripts/build.ts google-forms . && node --import tsx scripts/build.ts xai . && node --import tsx scripts/release-metadata.ts",
+    "build": "pnpm run typecheck && tsc -p tsconfig.lib.json && node --import tsx scripts/build.ts charts-recharts . && node --import tsx scripts/build.ts charts-echarts . && node --import tsx scripts/build.ts diagram-dagre . && node --import tsx scripts/build.ts ai-trace-langfuse . && node --import tsx scripts/build.ts analytics-posthog . && node --import tsx scripts/build.ts observability-opentelemetry . && node --import tsx scripts/build.ts observability-sentry . && node --import tsx scripts/build.ts observability-sqlite-trace . && node --import tsx scripts/build.ts payments-stripe . && node --import tsx scripts/build.ts formspree . && node --import tsx scripts/build.ts google-forms . && node --import tsx scripts/build.ts xai . && node --import tsx scripts/release-metadata.ts",
     "prepack": "pnpm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.charts.json --noEmit",
     "test": "vitest run",

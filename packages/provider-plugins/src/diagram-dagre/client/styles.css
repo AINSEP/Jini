@@ -1,0 +1,89 @@
+/* Scoped diagram theme. Shared surface/ink tokens remain host-owned; no global reset. Colors are
+   set inline by the provider from --jini-diagram-* (falling back to the host's base tokens), so a
+   host that never maps them still gets readable output. */
+.jini-diagram {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  max-height: 100%;
+  min-width: 0;
+  margin: 0;
+  color: var(--jini-diagram-text, var(--jini-text, #171717));
+  font-family: var(--jini-font-body, system-ui, sans-serif);
+  font-size: 0.75rem;
+}
+
+.jini-diagram-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  padding: 0 0 0.25rem;
+  flex: 0 0 auto;
+}
+
+.jini-diagram-fit {
+  font: inherit;
+  font-size: 0.7rem;
+  line-height: 1;
+  padding: 0.3rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--jini-diagram-border, var(--jini-border, #d9d9d9));
+  background: var(--jini-diagram-surface, var(--jini-surface, transparent));
+  color: var(--jini-diagram-muted, var(--jini-muted, inherit));
+  cursor: pointer;
+}
+
+.jini-diagram-fit:hover {
+  border-color: var(--jini-diagram-accent, var(--jini-accent, currentColor));
+  color: var(--jini-diagram-text, var(--jini-text, inherit));
+}
+
+.jini-diagram-fit:focus-visible {
+  outline: 2px solid var(--jini-diagram-accent, var(--jini-accent, currentColor));
+  outline-offset: 2px;
+}
+
+.jini-diagram-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.jini-diagram-svg {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.jini-diagram-svg:active {
+  cursor: grabbing;
+}
+
+.jini-diagram-node-title {
+  font-family: var(--jini-font-body, system-ui, sans-serif);
+}
+
+.jini-diagram-node-row {
+  font-family: var(--jini-font-mono, ui-monospace, monospace);
+}
+
+.jini-diagram-edge-label {
+  font-family: var(--jini-font-body, system-ui, sans-serif);
+  pointer-events: none;
+}
+
+.jini-diagram-edge-line {
+  pointer-events: none;
+}
