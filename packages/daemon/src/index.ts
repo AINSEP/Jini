@@ -126,6 +126,7 @@ export * from './run/diagnostics/diagnostics.js';
 export * from './continuation/index.js';
 export * from './routines/types.js';
 export * from './routines/schedule.js';
+export * from './routines/cron.js';
 export * from './routines/scheduler.js';
 export * from './routines/routine-errors.js';
 export * from './routines/routine-store.js';
