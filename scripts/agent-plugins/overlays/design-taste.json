@@ -1,0 +1,12 @@
+{
+  "extensions": {
+    "jini": {
+      "id": "jini/design-taste",
+      "displayName": "Design Taste",
+      "summary": "Use this opinionated aesthetic layer only when the user explicitly asks for a style or taste direction.",
+      "companions": [
+        "ui-ux-design"
+      ]
+    }
+  }
+}

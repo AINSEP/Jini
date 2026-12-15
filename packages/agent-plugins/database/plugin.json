@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "description": "Design relational schemas, PostgreSQL queries and migrations, and engineer Supabase-backed application data.",
+  "extensions": {
+    "jini": {
+      "displayName": "Database Engineering",
+      "id": "jini/database",
+      "provides": [
+        "database"
+      ],
+      "summary": "Design schemas, SQL, migrations and database-backed application features."
+    }
+  },
+  "keywords": [
+    "database",
+    "postgres",
+    "postgresql",
+    "sql",
+    "migrations",
+    "supabase",
+    "data-modeling"
+  ],
+  "license": "Apache-2.0",
+  "name": "database",
+  "version": "0.1.0"
+}

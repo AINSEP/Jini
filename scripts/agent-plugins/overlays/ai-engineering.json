@@ -1,0 +1,12 @@
+{
+  "extensions": {
+    "jini": {
+      "id": "jini/ai-engineering",
+      "displayName": "AI Engineering",
+      "summary": "Build AI features with retrieval, model runtime controls and evaluations.",
+      "provides": [
+        "ai-engineering"
+      ]
+    }
+  }
+}

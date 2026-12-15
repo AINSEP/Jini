@@ -1,0 +1,12 @@
+{
+  "extensions": {
+    "jini": {
+      "id": "jini/react",
+      "displayName": "React",
+      "summary": "Build, structure, theme and review browser-based React applications.",
+      "provides": [
+        "react"
+      ]
+    }
+  }
+}

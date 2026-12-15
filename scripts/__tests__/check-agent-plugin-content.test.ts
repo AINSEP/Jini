@@ -78,6 +78,28 @@ describe('agent plugin content imports', () => {
       .toEqual(['packages/agent-plugins/fixture-host/skills/a/scripts/run.mjs']);
   });
 
+  it('a listed self-installed script folder may import only what its own package.json declares', () => {
+    const scripts = 'packages/agent-plugins/fixture-host/skills/a/scripts';
+    write({ file: `${scripts}/package.json`, content: '{"dependencies":{"sharp":"^0.35.6","@jini-ai/plugin-fly":"1.0.0"}}' });
+    write({ file: `${scripts}/run.mjs`, content: "import sharp from 'sharp';\nimport x from 'left-pad';\nimport fly from '@jini-ai/plugin-fly';" });
+    write({ file: `${scripts}/nested/inner.mjs`, content: "import sharp from 'sharp';" });
+    write({ file: 'packages/agent-plugins/fixture-other/scripts/package.json', content: '{"dependencies":{"sharp":"^0.35.6"}}' });
+    write({ file: 'packages/agent-plugins/fixture-other/scripts/run.mjs', content: "import sharp from 'sharp';" });
+    expect(checkAgentPluginContent({ repoRoot: root }, { selfInstalledScriptDirs: [scripts] })).toEqual([
+      { rule: 'P2-agent-plugin-content', file: `${scripts}/nested/inner.mjs`, reason: 'imports a module that is neither node:*, @jini-ai/* nor relative: sharp' },
+      { rule: 'P2-agent-plugin-content', file: `${scripts}/run.mjs`, reason: 'imports a module that is neither node:*, @jini-ai/* nor relative: left-pad' },
+      { rule: 'P2-agent-plugin-content', file: `${scripts}/run.mjs`, reason: 'imports another plugin: @jini-ai/plugin-fly' },
+      { rule: 'P2-agent-plugin-content', file: 'packages/agent-plugins/fixture-other/scripts/run.mjs', reason: 'imports a module that is neither node:*, @jini-ai/* nor relative: sharp' },
+    ]);
+  });
+
+  it('a listed folder without a package.json allows no bare import', () => {
+    const scripts = 'packages/agent-plugins/fixture-host/skills/a/scripts';
+    write({ file: `${scripts}/run.mjs`, content: "import sharp from 'sharp';" });
+    expect(checkAgentPluginContent({ repoRoot: root }, { selfInstalledScriptDirs: [scripts] }).map(violation => violation.reason))
+      .toEqual(['imports a module that is neither node:*, @jini-ai/* nor relative: sharp']);
+  });
+
   it('does not read import-like text in strings as a module reference', () => {
     expect(moduleSpecifiers({ file: 'x.mjs', source: "const text = \"import('left-pad')\";\nexport default text;" })).toEqual([]);
   });
