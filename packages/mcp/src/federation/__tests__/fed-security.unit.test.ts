@@ -56,7 +56,7 @@ async function run(options: Harness) {
   };
   const { registrations } = await federateSession({ session, nativeToolIds: new Set(), deps, config: {
     connectionId: "service", label: "Service", allowedToolNames: [tool.name], writeAllowedToolNames: options.writeAllowed ?? [],
-    maxTools: 5, maxResultBytes: 4096, connectTimeoutMs: 100, callTimeoutMs: 100, origin: ROSTER,
+    maxResultBytes: 4096, connectTimeoutMs: 100, callTimeoutMs: 100, origin: ROSTER,
     ...(options.readOnlyRemoteNames ? { readOnlyRemoteNames: options.readOnlyRemoteNames } : {}),
   } });
   const result = registrations[0]!.handler({

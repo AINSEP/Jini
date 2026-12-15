@@ -140,7 +140,7 @@ Success is submitted:true with choice/selections/freeText and note. Nonanswers c
 | `connectMcpHttpSession(required:Omit<McpHttpSessionDependencies,'onAuthenticationChallenge'>, optional:Pick<McpHttpSessionDependencies,'onAuthenticationChallenge'> = {})` | `Promise<McpSessionPort>` |
 | `createFetchMcpHttpExchange({fetch:typeof fetch})` | `McpHttpExchange` |
 
-Constants: CLIENT_PROTOCOL_VERSION = 2025-06-18, MAX_LIST_TOOLS_PAGES = 20, FEDERATED_CONNECTION_DEFAULTS = {connectTimeoutMs:60000,callTimeoutMs:30000,maxResultBytes:65536,maxTools:32}.
+Constants: CLIENT_PROTOCOL_VERSION = 2025-06-18, FEDERATED_CONNECTION_DEFAULTS = {connectTimeoutMs:60000,callTimeoutMs:30000,maxResultBytes:65536}.
 
 McpHttpSessionDependencies requires exchange/spec/requestTimeoutMs/clientInfo/bearerToken. Token supplier `({url},{signal?})` returns string|undefined synchronously or asynchronously; challenge hook receives url/status:401/wwwAuthenticate and returns void|Promise<void>. Session port exposes listTools():Promise<RemoteToolDescriptor[]>, callTool({name,arguments}, {signal?}):Promise<RemoteToolResult>, close({}):Promise<void>.
 
@@ -187,7 +187,7 @@ selectUnadmittedConnections({ allConnections, admittedConnectionIds }: { allConn
 createFederationReloadCoordinator({ coordDeps, initiallyAdmitted }: { coordDeps: FederationReloadCoordinatorDeps; initiallyAdmitted: Iterable<string> }):FederationReloadCoordinator;
 ```
 
-Config requires connectionId/label/allowedToolNames/writeAllowedToolNames/connectTimeoutMs/callTimeoutMs/maxResultBytes/maxTools; optional readOnlyRemoteNames and origin. ResolvedFederatedConnection is `{config,launch}`. Origin is preset or roster with admissionRevision. No policy defaults are applied by constructing that interface.
+Config requires connectionId/label/allowedToolNames/writeAllowedToolNames/connectTimeoutMs/callTimeoutMs/maxResultBytes; optional readOnlyRemoteNames and origin. ResolvedFederatedConnection is `{config,launch}`. Origin is preset or roster with admissionRevision. No policy defaults are applied by constructing that interface.
 
 FederationDeps requires permissionGate/messages/errorCode; optional scope is opaque; optional assertConnectionUsable/onAuthFailed/confirmCall. Permission gate receives context/permission/entityType/entityId and optional second-object scope. Usability gate receives connectionId/call (remoteName/declaredAnnotations/origin). Auth hook receives connectionId/error and must reject. Confirmation receives context/request and returns confirmed:true or confirmed:false/result. FederatedCallConfirmationRequest carries toolId/remoteName/connectionId/connectionLabel/frozen arguments/destructive/declaredAnnotations/origin/description/inputSchema/writeShapedInputs. Returned registrations are core ToolRegistration objects, with current core handler shape `(ctx, options = {})`, not the root McpToolDef handler shape.
 

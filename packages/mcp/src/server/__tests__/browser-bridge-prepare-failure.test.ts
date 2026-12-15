@@ -16,7 +16,7 @@ it('keeps the active browser tool executable when the replacement run view canno
     config: {
       connectionId: 'browser', label: 'Browser', allowedToolNames: [inspect.name],
       readOnlyRemoteNames: new Set([inspect.name]), writeAllowedToolNames: [],
-      connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096, maxTools: 8,
+      connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096,
     },
     deps: { permissionGate: vi.fn(), confirmCall: vi.fn(), messages: defaultFederationMessages, errorCode: 'BROWSER_BRIDGE' },
   });

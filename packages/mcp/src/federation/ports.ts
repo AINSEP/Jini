@@ -147,8 +147,6 @@ export interface FederatedMcpConnectionConfig {
   /** UTF-8 cap on the serialized text payload before wrapping, and separately on the aggregate
    * serialized image array per result. Wrapper text is outside these two budgets. */
   readonly maxResultBytes: number;
-  /** Hard cap on how many tools this connection may contribute, whatever the remote advertises. */
-  readonly maxTools: number;
   /** Stamped by `bootstrap.ts` (presets, via `withPresetOrigin`) or `external-mcp-store.ts`'s
    *  `toResolvedFederatedConnections` (roster rows) — never by anything else. Optional only so a
    *  fixture predating this field still type-checks; `external-mcp-revocation.ts`'s gate treats a

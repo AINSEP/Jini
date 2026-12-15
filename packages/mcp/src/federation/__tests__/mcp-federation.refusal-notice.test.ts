@@ -201,7 +201,7 @@ test("every ToolRefusalReason except the default-deny one carries operator-actio
 test("safeRemoteName accepts exactly the names the admission gate itself accepts — a name this file passed that the gate would reject is a prompt-injection hole", () => {
   const config: FederatedMcpConnectionConfig = {
     connectionId: "vendor", label: "Vendor", allowedToolNames: [], writeAllowedToolNames: [],
-    connectTimeoutMs: 1_000, callTimeoutMs: 1_000, maxResultBytes: 1_024, maxTools: 8,
+    connectTimeoutMs: 1_000, callTimeoutMs: 1_000, maxResultBytes: 1_024,
   };
 
   const candidates = [
@@ -268,7 +268,6 @@ function duplicateNameConfig(): FederatedMcpConnectionConfig {
     connectTimeoutMs: 1_000,
     callTimeoutMs: 1_000,
     maxResultBytes: 1_024,
-    maxTools: 8,
   };
 }
 

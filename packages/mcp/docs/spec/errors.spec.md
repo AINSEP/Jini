@@ -38,7 +38,7 @@ McpProtocolError and McpAuthFailedError do not set a distinct `.name`; use insta
 
 The core ToolInputError class is not re-exported here. The confirmation message prefix and confirmation-card required host errorCode are not fields on a package-specific exception class.
 
-Admission reports return refusal reason strings: not-in-operator-allowlist, missing-or-invalid-input-schema, invalid-remote-tool-name, duplicate-remote-tool-name, connection-tool-cap-reached. Legacy remote-declares-destructive and remote-declares-not-read-only remain in the type/copy tables but are not emitted by current admission. Reports also enumerate allowlisted-but-absent and write-allowed-but-not-allowlisted configuration drift. A caller must surface actionable refused attempts; default-denied tools can be omitted from boot notice enumeration.
+Admission reports return refusal reason strings: not-in-operator-allowlist, missing-or-invalid-input-schema, invalid-remote-tool-name, duplicate-remote-tool-name. Legacy connection-tool-cap-reached, remote-declares-destructive and remote-declares-not-read-only remain in the type/copy tables but are not emitted by current admission. Reports also enumerate allowlisted-but-absent and write-allowed-but-not-allowlisted configuration drift. A caller must surface actionable refused attempts; default-denied tools can be omitted from boot notice enumeration.
 
 Revocation reason vocabulary: removed, turned-off, disconnected, changed, tool-not-allowed, write-not-allowed, unverifiable. Gate throws the Error returned by host errorFactory.create. The current helper cannot produce write-not-allowed because write-list checks were removed. A changed revision requires fresh admission after restart, not an automatic retry of the old registration.
 

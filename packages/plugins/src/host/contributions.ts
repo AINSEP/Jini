@@ -58,18 +58,19 @@ function serializePluginToolSchema(
   return json;
 }
 
-/** Bounded registration and detached snapshots; all runtime surfaces require a manifest claim.
+/** Registration and detached snapshots, bounded only when the caller supplies a contribution
+ * limit; all runtime surfaces require a manifest claim.
  * SDK capability checks remain in buildCapabilityScopedSdk; this owner checks declarations too. */
 export function createPluginContributionCapture(required: { manifest: PluginManifest }, optional: { maxContributions?: number } = {}) {
   const { manifest } = required;
   const routes: PluginRouteContribution[] = [], tools: PluginToolContribution[] = [], widgets: PluginWidgetContribution[] = [];
   const providers: PluginProviderContribution[] = [];
   let sealed = false;
-  const limit = optional.maxContributions ?? 128;
-  if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('invalid contribution limit');
+  const limit = optional.maxContributions;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) throw new RangeError('invalid contribution limit');
   const check = () => {
     if (sealed) throw new Error('plugin contribution capture is sealed');
-    if (routes.length + tools.length + widgets.length + providers.length >= limit) throw new Error('plugin contribution limit reached');
+    if (limit !== undefined && routes.length + tools.length + widgets.length + providers.length >= limit) throw new Error('plugin contribution limit reached');
     // Worker proxy currently transports only beforeSave; accepting these there would lose them.
     if (manifest.tier === 'tier-2') throw new Error('worker contributions are not supported yet');
   };

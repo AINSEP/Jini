@@ -4,7 +4,7 @@ import { IDENTITY_STDIO_LAUNCH_RESOLVER, type McpStdioLaunchResolver } from '../
 import { clientInfo, messages } from './fixtures.js';
 
 const config = { connectionId: 'example', label: 'Example', allowedToolNames: [], writeAllowedToolNames: [],
-  connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 100, maxTools: 2 };
+  connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 100 };
 const connection = { config, launch: { command: 'example', args: [], env: {} } };
 
 /** A resolver that falls back with a warning, as `stdioLaunchResolverFromEnv` does for an incomplete toolchain. */

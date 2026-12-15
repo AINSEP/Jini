@@ -29,6 +29,7 @@
 
 ## Unreleased
 
+- Remove the tool declaration count, description length and input schema size limits from the Agent Plugin tools file parser. The name pattern and the at-least-one-declaration rule still apply.
 - Keep installed guidance tools' descriptions short regardless of the number of skills. Search still finds tools by skill name, and guidance responses still list the available skills.
 
 - The package installs `semver`, `@cfworker/json-schema`, and `yauzl` itself. The ZIP adapter still accepts the host-provided reader implementation.

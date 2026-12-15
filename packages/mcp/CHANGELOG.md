@@ -1,3 +1,7 @@
+## Unreleased
+
+- Remove the federated connection tool-count cap (`maxTools`) and the 600-character description clip: every allowlisted tool is admitted and remote descriptions are published whole (control characters are still stripped). `tools/list` pagination no longer has a page-count limit; a repeated `nextCursor` is refused instead.
+
 ## 0.7.22
 
 - Fix the 0.7.20 regression that replaced a command's `unavailableReason` with the generic "This command is unavailable for this caller." text: admitted callers again get the specific reason from `describe_tool` and the delegated-tool refusals; callers that `admit` rejects still get the generic refusal.

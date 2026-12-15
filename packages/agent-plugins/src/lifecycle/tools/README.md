@@ -67,13 +67,13 @@ Rules (a file breaking any of them is refused whole):
 
 - `name`: lower snake case, at most 64 characters, unique in the file. The assistant sees it as
   `p_<plugin id with - as _>__<name>`; two plugins whose ids collide are both refused.
-- `description`: non-empty, at most 8000 characters.
+- `description`: non-empty.
 - `effect`: `read`, `write` or `destructive`. `destructive` always requires confirmation, whatever
   the host's approval metadata says; `read` never marks a tool read-only (the host still decides).
 - `module`: a `.mjs` path inside the plugin; a path that escapes the package root is refused.
-- `inputSchema`: JSON Schema 2020-12 describing an object, at most 64 KiB. Input that fails it is
+- `inputSchema`: JSON Schema 2020-12 describing an object. Input that fails it is
   refused before the module runs; the error names locations, never values.
-- 1 to 128 tools per file. Unknown keys are ignored.
+- 1 or more tools per file. Unknown keys are ignored.
 
 ## The module
 

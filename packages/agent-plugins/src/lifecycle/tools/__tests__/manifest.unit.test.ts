@@ -41,11 +41,11 @@ describe('file shape', () => {
   });
 
   test('refuses tools that is not an array', () => {
-    expect(parse(JSON.stringify({ schemaVersion: 1, tools: { a: TOOL } }))).toEqual({ ok: false, reason: 'tools must list 1 to 128 declarations' });
+    expect(parse(JSON.stringify({ schemaVersion: 1, tools: { a: TOOL } }))).toEqual({ ok: false, reason: 'tools must list at least one declaration' });
   });
 
   test('refuses an empty tool list', () => {
-    expect(parseTools([])).toEqual({ ok: false, reason: 'tools must list 1 to 128 declarations' });
+    expect(parseTools([])).toEqual({ ok: false, reason: 'tools must list at least one declaration' });
   });
 
   test('accepts exactly 128 declarations', () => {
@@ -54,9 +54,20 @@ describe('file shape', () => {
     expect(parsed.ok && parsed.descriptors.length).toBe(128);
   });
 
-  test('refuses 129 declarations', () => {
+  test('accepts 129 declarations', () => {
     const tools = Array.from({ length: 129 }, (_, index) => ({ ...TOOL, name: `tool_${index}` }));
-    expect(parseTools(tools)).toEqual({ ok: false, reason: 'tools must list 1 to 128 declarations' });
+    const parsed = parseTools(tools);
+    expect(parsed.ok && parsed.descriptors.length).toBe(129);
+  });
+
+  test('accepts 300 declarations, including a 100 KiB schema', () => {
+    const bigSchema = { type: 'object', description: 'x'.repeat(100 * 1024) };
+    const tools = Array.from({ length: 300 }, (_, index) => ({ ...TOOL, name: `tool_${index}`, inputSchema: index === 0 ? bigSchema : SCHEMA }));
+    const parsed = parseTools(tools);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.descriptors).toHaveLength(300);
+    expect(parsed.descriptors[0]?.inputSchema).toEqual(bigSchema);
   });
 
   test('refuses a declaration that is not an object', () => {
@@ -80,7 +91,7 @@ describe('name', () => {
 });
 
 describe('description', () => {
-  const reason = "tool 'list_rows' needs a description of at most 8000 characters";
+  const reason = "tool 'list_rows' needs a non-empty description";
 
   test('refuses a missing description', () => {
     expect(withTool({ description: undefined })).toEqual({ ok: false, reason });
@@ -90,8 +101,8 @@ describe('description', () => {
     expect(withTool({ description: '   ' })).toEqual({ ok: false, reason });
   });
 
-  test('refuses a description over 8000 characters', () => {
-    expect(withTool({ description: 'd'.repeat(8001) })).toEqual({ ok: false, reason });
+  test('accepts a description over 8000 characters', () => {
+    expect(withTool({ description: 'd'.repeat(8001) }).ok).toBe(true);
   });
 
   test('accepts a description of exactly 8000 characters', () => {
@@ -140,20 +151,18 @@ describe('input schema', () => {
     expect(withTool({ inputSchema: { type: 'string' } })).toEqual({ ok: false, reason });
   });
 
-  test('refuses a schema larger than 64 KiB', () => {
-    expect(withTool({ inputSchema: { type: 'object', description: 'x'.repeat(65536) } })).toEqual({ ok: false, reason: 'inputSchema is larger than 64 KiB' });
+  test('accepts a schema larger than 64 KiB', () => {
+    expect(withTool({ inputSchema: { type: 'object', description: 'x'.repeat(65536) } }).ok).toBe(true);
   });
 
-  test('ignores an oversized schema example without refusing the tool declaration', () => {
+  test('keeps an oversized schema example instead of discarding it', () => {
     const inputSchema = { ...SCHEMA, examples: [{ q: 'x'.repeat(65536) }] };
-    expect(withTool({ inputSchema })).toEqual({ ok: true, descriptors: [TOOL],
-      diagnostics: ['list_rows: input example ignored — schema examples exceed the 64 KiB limit'],
-    });
+    expect(withTool({ inputSchema })).toEqual({ ok: true, descriptors: [{ ...TOOL, inputSchema }] });
   });
 
-  test('measures the schema in UTF-8 bytes, not characters', () => {
-    // 22,000 three-byte characters are 66,000 bytes: over the bound although far under it in length.
-    expect(withTool({ inputSchema: { type: 'object', description: '€'.repeat(22000) } })).toEqual({ ok: false, reason: 'inputSchema is larger than 64 KiB' });
+  test('accepts a schema measured in UTF-8 bytes, not characters', () => {
+    // 22,000 three-byte characters are 66,000 bytes: formerly over the bound, now accepted.
+    expect(withTool({ inputSchema: { type: 'object', description: '€'.repeat(22000) } }).ok).toBe(true);
   });
 });
 

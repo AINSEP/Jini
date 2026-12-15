@@ -7,7 +7,7 @@ import { bindBrowserBridgeTools } from '../browser-bridge-tools.js';
 const config: FederatedMcpConnectionConfig = {
   connectionId: 'browser', label: 'Browser', allowedToolNames: ['inspect', 'open'],
   readOnlyRemoteNames: new Set(['inspect']), writeAllowedToolNames: ['open'],
-  connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096, maxTools: 8,
+  connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096,
 };
 const inputSchema = { type: 'object', properties: { tab: { type: 'string' } } };
 const run = { id: 'run-1' };

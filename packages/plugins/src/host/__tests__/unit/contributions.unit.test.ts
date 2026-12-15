@@ -38,3 +38,9 @@ it('rejects route escape, malformed access, unsupported schemas and excessive re
   limited.tools.add({ name: 'hello', description: 'hello', inputSchema: { type: 'object' }, handler: async () => null });
   expect(() => limited.widgets.add({ name: 'hello', render: () => 'hello' })).toThrow(/limit/);
 });
+it('has no default contribution cap: a 300-tool catalog is captured in full', () => {
+  const names = Array.from({ length: 300 }, (_, index) => `tool_${index}`);
+  const capture = createPluginContributionCapture({ manifest: { ...manifest, contributes: { ...manifest.contributes, tools: names } } });
+  for (const name of names) capture.tools.add({ name, description: 'test', inputSchema: { type: 'object' }, handler: async () => null });
+  expect(capture.seal({ sdk: {} as never }).tools).toHaveLength(300);
+});
