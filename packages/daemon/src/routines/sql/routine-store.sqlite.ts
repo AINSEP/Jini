@@ -26,6 +26,26 @@ function assertRevision(row: DurableRoutine, expectedRevision: number | undefine
 }
 
 const pick = <T>(patched: T | undefined, current: T): T => (patched === undefined ? current : patched);
+const orNull = <T>(value: T | undefined): T | null => value ?? null;
+
+/** The jini_routine_runs INSERT parameters, in column order; absent optional fields store NULL. */
+function runInsertParams(scope: string, run: RoutineRun) {
+  return [scope, run.id, run.routineId, run.trigger, run.status, Number(run.catchUp ?? false), orNull(run.slotAt),
+    run.holderId, run.projectId, run.conversationId, run.agentRunId, orNull(run.assistantMessageId),
+    orNull(run.agentId), orNull(run.model), run.startedAt, run.completedAt, run.summary, run.error, run.errorCode,
+    run.approvalState ?? 'none', orNull(run.approvalRef), orNull(run.approvalSince), orNull(run.missedCount), orNull(run.lastSlotAt)] as const;
+}
+
+/** The jini_routines INSERT parameters for a new routine, in column order. */
+function routineInsertParams({ scope, id, input, creatorId, createdByKind, tenant, time }: {
+  scope: string; id: string; input: RoutineCreateInput; creatorId: string; createdByKind: string; tenant: string | null; time: number;
+}) {
+  const enabled = input.enabled ?? true;
+  const next = enabled ? orNull(nextRunAtForSchedule({ schedule: input.schedule }, { now: new Date(time) })?.getTime()) : null;
+  return [scope, id, input.name, input.prompt, JSON.stringify(input.schedule), JSON.stringify(input.target), orNull(input.skillId),
+    orNull(input.agentId), orNull(input.model), JSON.stringify(input.context ?? {}), creatorId, createdByKind, Number(enabled), next,
+    input.missedRun ?? 'catch-up-one', tenant, time, time] as const;
+}
 
 function updatedNextRunAt(row: DurableRoutine, patch: RoutineUpdateInput, now: () => number): number | null {
   if (patch.schedule === undefined && patch.enabled === undefined) return row.nextRunAt;
@@ -98,10 +118,7 @@ function prepareRunStatements({ db, scope, historyLimit }: { db: SqliteDb; scope
   const prune = db.prepare(`DELETE FROM jini_routine_runs WHERE scope=? AND routine_id=? AND status NOT IN ('queued','running')
     AND id NOT IN (SELECT id FROM jini_routine_runs WHERE scope=? AND routine_id=? ORDER BY started_at DESC,id DESC LIMIT ?)`);
   const insertRun = (run: RoutineRun) => {
-    insert.run(scope, run.id, run.routineId, run.trigger, run.status, Number(run.catchUp ?? false), run.slotAt ?? null,
-      run.holderId, run.projectId, run.conversationId, run.agentRunId, run.assistantMessageId ?? null,
-      run.agentId ?? null, run.model ?? null, run.startedAt, run.completedAt, run.summary, run.error, run.errorCode,
-      run.approvalState ?? 'none', run.approvalRef ?? null, run.approvalSince ?? null, run.missedCount ?? null, run.lastSlotAt ?? null);
+    insert.run(...runInsertParams(scope, run));
     prune.run(scope, run.routineId, scope, run.routineId, historyLimit);
   };
   return { lease, advance, active, duplicate, prune, insertRun };
@@ -173,16 +190,10 @@ function createRoutineMutationMethods({ db, scope, list, now, newId, update }: {
       if (!creatorId) throw new ClientFacingError({ apiError: { code: 'UNAUTHORIZED', message: 'A trusted creator is required' } });
       return db.transaction(() => {
         if (list().length >= 200) throw new ClientFacingError({ apiError: { code: 'BAD_REQUEST', message: 'Routine limit reached', details: { reason: 'ROUTINES_LIMIT' } } });
-        const input = { ...required, ...options };
         const id = `routine-${newId()}`;
-        const time = now();
-        const enabled = input.enabled ?? true;
-        const next = enabled ? nextRunAtForSchedule({ schedule: input.schedule }, { now: new Date(time) })?.getTime() ?? null : null;
         db.prepare(`INSERT INTO jini_routines (scope,id,name,prompt,schedule,target,skill_id,agent_id,model,context,creator_id,created_by_kind,
           enabled,next_run_at,missed_run,tenant,revision,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,NULL)`).run(
-          scope, id, input.name, input.prompt, JSON.stringify(input.schedule), JSON.stringify(input.target), input.skillId ?? null,
-          input.agentId ?? null, input.model ?? null, JSON.stringify(input.context ?? {}), creatorId, createdByKind, Number(enabled), next,
-          input.missedRun ?? 'catch-up-one', tenant, time, time);
+          ...routineInsertParams({ scope, id, input: { ...required, ...options }, creatorId, createdByKind, tenant, time: now() }));
         return list().find((r) => r.id === id)!;
       }).immediate();
     },
