@@ -566,6 +566,16 @@ describe('createRoutineCreateRoute.parse', () => {
     if (!result.ok) expect(result.error.message).toMatch(/hourly\.minute/);
   });
 
+  it('accepts either missedRun setting and refuses any other value', () => {
+    for (const missedRun of ['catch-up-one', 'skip'] as const) {
+      expect(spec.parse({ body: validCreateBody({ missedRun }), query: {}, params: {} })).toMatchObject({ ok: true, value: { missedRun } });
+    }
+    expect(spec.parse({ body: validCreateBody({ missedRun: 'later' }), query: {}, params: {} })).toMatchObject({ ok: false,
+      error: { code: 'BAD_REQUEST', message: "missedRun must be 'catch-up-one' or 'skip' when provided" } });
+    const omitted = spec.parse({ body: validCreateBody(), query: {}, params: {} });
+    expect(omitted.ok && 'missedRun' in omitted.value).toBe(false);
+  });
+
   it('rejects a body with name genuinely omitted while every other valid field remains', () => {
     const body = Object.fromEntries(Object.entries(validCreateBody()).filter(([key]) => key !== 'name'));
     const result = spec.parse({ body, query: {}, params: {} });

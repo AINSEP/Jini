@@ -67,7 +67,13 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
   session manager built on `@jini-ai/platform`'s generic ring-buffer engine, plus session-token
   gating. The optional native `loadRealSpawnPty` adapter lives at `@jini-ai/server/adapters/node-pty`.
 - **Routines** — `RoutineService`, `createInMemoryRoutineStore` (`routines/`) — a DST-safe
-  wall-clock scheduler plus CRUD + run-history store port.
+  wall-clock scheduler plus CRUD + run-history store port. A wall time inside a spring-forward gap
+  fires at the transition instant, and a repeated fall-back wall time fires once. Pass `store` (the
+  routine store) to `RoutineService` if any routine is a `once` routine: the service turns a once
+  routine off through it after its run. Without it the routine stays enabled with no next run, and
+  the service logs `ROUTINES_ONCE_WITHOUT_STORE` once. A routine's `missedRun` setting is
+  `catch-up-one` (the default: one late run for all missed slots) or `skip` (no run, one `skipped`
+  run record with the missed count).
 - **Run-orchestration helpers** (`run/`) — `runResultFromStatus`, `deriveRunErrorCode`,
   `decideSafeRunRetry`, `classifyProcessExitFailure`, `resumableFromProcessExit`, and the
   `SAFE_RUN_RETRY_STRATEGY`/backoff constants — product-neutral retry/failure classification.
