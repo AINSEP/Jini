@@ -14,6 +14,8 @@ import type { RoutineProjectTarget, RoutineSchedule, Weekday } from './types.js'
 // The helpers live in ./timezone.js (a leaf cron.ts can import); re-exported here unchanged.
 export { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback } from './timezone.js';
 import { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback } from './timezone.js';
+import { nextCronRunAt, parseCron } from './cron.js';
+import { RoutineScheduleError } from './routine-errors.js';
 
 type LocalDate = Pick<ReturnType<typeof partsInTimezone>, 'year' | 'month' | 'day'>;
 
@@ -153,6 +155,13 @@ export function nextRunAtForSchedule({ schedule }: { readonly schedule: RoutineS
   if (schedule.kind === 'weekly') {
     return nextWallTimeMatching({ timezone: schedule.timezone, time: schedule.time, predicate: (w) => w === schedule.weekday, now: now });
   }
+  if (schedule.kind === 'once') {
+    // A once routine has exactly one slot; at or after it there is no next run.
+    return schedule.at > now.getTime() ? new Date(schedule.at) : null;
+  }
+  if (schedule.kind === 'cron') {
+    return nextCronRunAt({ rule: parseCron(schedule.expression), timezone: schedule.timezone, now });
+  }
   return null;
 }
 
@@ -199,7 +208,41 @@ function validateWallClockSchedule(schedule: WallClockSchedule): void {
   }
 }
 
-export function validateSchedule({ schedule }: { readonly schedule: RoutineSchedule }): void {
+/** The last instant a JavaScript `Date` can hold (+275760-09-13T00:00:00.000Z). */
+const MAX_DATE_MS = 8_640_000_000_000_000;
+
+function validateTimezone(timezone: string): void {
+  if (!isValidTimezone({ tz: timezone })) {
+    throw new Error(`Invalid timezone: ${timezone}`);
+  }
+}
+
+function validateOnceSchedule(schedule: Extract<RoutineSchedule, { kind: 'once' }>, now: Date | undefined): void {
+  const { at } = schedule;
+  if (typeof at !== 'number' || !Number.isSafeInteger(at) || at <= 0 || at > MAX_DATE_MS) {
+    throw new Error(`once.at must be a positive integer of epoch milliseconds no later than ${MAX_DATE_MS}; got ${String(at)}`);
+  }
+  validateTimezone(schedule.timezone);
+  if (now !== undefined && at <= now.getTime()) {
+    throw new RoutineScheduleError({ code: 'ROUTINE_SCHEDULE_IN_PAST',
+      detail: `once.at ${new Date(at).toISOString()} is not in the future (now ${now.toISOString()}); pick a later time` });
+  }
+}
+
+function validateCronSchedule(schedule: Extract<RoutineSchedule, { kind: 'cron' }>, now: Date | undefined): void {
+  const rule = parseCron(schedule.expression);
+  validateTimezone(schedule.timezone);
+  if (nextCronRunAt({ rule, timezone: schedule.timezone, now: now ?? new Date() }) === null) {
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_NEVER_FIRES', detail: `"${rule.expression}" never matches a real date` });
+  }
+}
+
+/**
+ * Throws a specific error for a schedule that cannot be saved. Pass `now` when a person is creating
+ * or editing the schedule: a `once` time at or before it is refused with `ROUTINE_SCHEDULE_IN_PAST`.
+ * Leave it out when checking a stored row, which may legitimately hold a once time already passed.
+ */
+export function validateSchedule({ schedule }: { readonly schedule: RoutineSchedule }, { now }: { readonly now?: Date } = {}): void {
   if (!schedule || typeof schedule !== 'object') {
     throw new Error('schedule is required');
   }
@@ -209,6 +252,14 @@ export function validateSchedule({ schedule }: { readonly schedule: RoutineSched
   }
   if (schedule.kind === 'daily' || schedule.kind === 'weekdays' || schedule.kind === 'weekly') {
     validateWallClockSchedule(schedule);
+    return;
+  }
+  if (schedule.kind === 'once') {
+    validateOnceSchedule(schedule, now);
+    return;
+  }
+  if (schedule.kind === 'cron') {
+    validateCronSchedule(schedule, now);
     return;
   }
   throw new Error(`Unsupported schedule kind: ${(schedule as { kind: string }).kind}`);
