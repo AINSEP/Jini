@@ -137,9 +137,10 @@ function parseOptionalNullableString(body: Record<string, unknown>, field: strin
   return ok({ value });
 }
 
+/** Validates a schedule a person is creating or editing, so `now` is passed: a `once` time already past is refused. */
 function parseSchedule(value: unknown): Result<RoutineSchedule> {
   try {
-    validateSchedule({ schedule: value as RoutineSchedule });
+    validateSchedule({ schedule: value as RoutineSchedule }, { now: new Date() });
   } catch (error) {
     return err({ error: validationError({ message: errorMessageOf({ error }) }) });
   }

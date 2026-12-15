@@ -1,5 +1,5 @@
 /**
- * @file The two routine errors callers branch on. A leaf module (imports nothing) so both the legacy
+ * @file The routine errors callers branch on. A leaf module (imports nothing) so both the legacy
  * scheduler and the durable slot strategy can throw and recognize them without importing each other.
  */
 
@@ -36,5 +36,27 @@ export class RoutinePausedError extends Error {
   constructor(_required: Record<string, never>, _optional = {}) {
     super('Agent-created routine is paused');
     this.name = 'RoutinePausedError';
+  }
+}
+
+/** The machine codes a rejected once or cron schedule carries; each is also the first word of the message. */
+export type RoutineScheduleErrorCode =
+  | 'ROUTINE_CRON_INVALID'
+  | 'ROUTINE_CRON_UNSUPPORTED'
+  | 'ROUTINE_CRON_NEVER_FIRES'
+  | 'ROUTINE_SCHEDULE_IN_PAST';
+
+/**
+ * A once or cron schedule that cannot be saved. The message starts with the code
+ * (`ROUTINE_CRON_INVALID: cron field "minute" has "61", outside 0-59, in "61 * * * *"`), so the
+ * HTTP layer's plain message passthrough still tells a user exactly what to fix and what to quote
+ * in a bug report.
+ */
+export class RoutineScheduleError extends Error {
+  readonly code: RoutineScheduleErrorCode;
+  constructor({ code, detail }: { readonly code: RoutineScheduleErrorCode; readonly detail: string }, _optional = {}) {
+    super(`${code}: ${detail}`);
+    this.code = code;
+    this.name = 'RoutineScheduleError';
   }
 }

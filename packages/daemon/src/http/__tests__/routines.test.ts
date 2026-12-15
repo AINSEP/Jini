@@ -1,4 +1,8 @@
+import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
+import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
+import { runMigrations } from '@jini-ai/db/migrate';
+import { createSqliteRoutineStore, migrateJiniRoutines } from '../../routines/sql/routine-store.sqlite.js';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { RoutineActiveError } from '../../routines/routine-errors.js';
@@ -871,5 +875,58 @@ describe('createRoutineUpdateRoute.parse', () => {
   it('rejects a non-boolean enabled when present', () => {
     const result = spec.parse({ body: { enabled: 'no' }, query: {}, params: { id: 'routine-1' } });
     expect(result.ok).toBe(false);
+  });
+});
+
+describe('once and cron schedules over HTTP', () => {
+  const inPastMessage = 'ROUTINE_SCHEDULE_IN_PAST: once.at 2026-12-14T09:00:00.000Z is not in the future (now 2026-12-14T09:05:12.000Z); pick a later time';
+  const pastOnce = { kind: 'once', at: Date.parse('2026-12-14T09:00:00.000Z'), timezone: 'Europe/London' };
+
+  it('refuses a once time already past on create and on update, with the ROUTINE_SCHEDULE_IN_PAST text', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T09:05:12.000Z'));
+    try {
+      const refused = { ok: false, error: { code: 'BAD_REQUEST', message: inPastMessage, details: { reason: 'INVALID_SCHEDULE' } } };
+      const create = createRoutineCreateRoute({ path: '/admin/routines', copy: {} });
+      expect(create.parse({ body: validCreateBody({ schedule: pastOnce }), query: {}, params: {} })).toMatchObject(refused);
+      const update = createRoutineUpdateRoute({ path: '/admin/routines/:id', copy: {} });
+      expect(update.parse({ body: { schedule: pastOnce }, query: {}, params: { id: 'routine-1' } })).toMatchObject(refused);
+      expect(routineUpdateRoute.parse({ body: { schedule: pastOnce }, query: {}, params: { id: 'routine-1' } }))
+        .toMatchObject({ ok: false, error: { code: 'BAD_REQUEST', message: inPastMessage } });
+      // One minute later than now is accepted.
+      const future = { ...pastOnce, at: Date.parse('2026-12-14T09:06:12.000Z') };
+      expect(create.parse({ body: validCreateBody({ schedule: future }), query: {}, params: {} })).toMatchObject({ ok: true, value: { schedule: future } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('creates a cron routine and reads it back with its schedule and next run', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // Monday 14 December 2026, 07:00 in New York.
+    vi.setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
+    const db = new Database(':memory:');
+    const kernel = sqliteKernel<unknown>({ source: db });
+    try {
+      await migrateJiniRoutines({ kernel, runMigrations });
+      const { store } = createSqliteRoutineStore({ db, scope: 'workspace' }, { now: Date.now });
+      const deps = { store, scheduler: makeScheduler() };
+      const schedule = { kind: 'cron', expression: '30 9 * * MON-FRI', timezone: 'America/New_York' };
+      const create = createRoutineCreateRoute({ path: '/admin/routines', copy: {} });
+      const parsed = create.parse({ body: validCreateBody({ schedule }), query: {}, params: {} });
+      if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
+      const created = await create.handle({ input: parsed.value, deps: { ...deps, resolveCreator: async () => 'owner' } });
+      if (!created.ok) throw new Error(JSON.stringify(created.error));
+      // 09:30 EST is 14:30Z, computed by the store from the cron expression.
+      const nextRunAt = Date.parse('2026-12-14T14:30:00.000Z');
+      expect(created.value.routine).toMatchObject({ schedule, nextRunAt });
+      expect(deps.scheduler.rescheduleOne).toHaveBeenCalledExactlyOnceWith({ routineId: created.value.routine.id });
+      expect(await routineGetRoute.handle({ input: created.value.routine.id, deps }))
+        .toMatchObject({ ok: true, value: { routine: { id: created.value.routine.id, schedule, nextRunAt } } });
+    } finally {
+      vi.useRealTimers();
+      await kernel.close();
+      if (db.open) db.close();
+    }
   });
 });
