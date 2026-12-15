@@ -53,6 +53,9 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ inputs.mode == 'fix' && inputs.branch || inputs.base }}
+          # The model runs with bash allowed. Keep the write token out of .git/config so it
+          # can only reach the remote through the commit step below.
+          persist-credentials: false
 
       - name: Prepare the branch
         env:
@@ -81,6 +84,7 @@ jobs:
           path: .savant-task-tool
           sparse-checkout: scripts/savant-task
           token: ${{ github.token }}
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -140,6 +144,7 @@ jobs:
       - name: Commit and push
         id: commit
         env:
+          GH_TOKEN: ${{ github.token }}
           TITLE: ${{ inputs.title }}
           BRANCH: ${{ inputs.branch }}
         run: |
@@ -152,7 +157,8 @@ jobs:
           git config user.email "savant-bot@users.noreply.github.com"
           { printf 'savant: %s\n\n' "$TITLE"; cat savant-task-out/summary.md; } > "$RUNNER_TEMP/msg.txt"
           git commit -q -F "$RUNNER_TEMP/msg.txt"
-          git push origin "HEAD:refs/heads/$BRANCH"
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" push origin "HEAD:refs/heads/$BRANCH"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload task output
