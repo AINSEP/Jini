@@ -87,9 +87,11 @@ export function createToolResultPages(_required: Record<string, never>, {
       const scope = callerScope(ctx);
       return scope === undefined ? undefined : store.read(scope, id);
     }),
-    project({ result, ctx }: { result: CallToolResult; ctx?: McpToolContext }) {
+    /** `oversize: 'inline'` keeps a result the store cannot hold whole readable: catalog reads are
+     * answered in full rather than refused for size. Ordinary tool calls keep the explicit refusal. */
+    project({ result, ctx, oversize = 'refuse' }: { result: CallToolResult; ctx?: McpToolContext; oversize?: 'refuse' | 'inline' }) {
       const scope = callerScope(ctx);
-      return scope === undefined ? result : projectToolResult(result, (texts, chars) => store.save(scope, texts, chars), delegated);
+      return scope === undefined ? result : projectToolResult(result, (texts, chars) => store.save(scope, texts, chars), delegated, oversize);
     },
     clear(_required: Record<string, never>) { store.clear(); },
   };
@@ -115,7 +117,8 @@ function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => s
   };
 }
 
-function projectToolResult(result: CallToolResult, save: (texts: string[], chars: number) => string[], delegated: boolean): CallToolResult {
+function projectToolResult(result: CallToolResult, save: (texts: string[], chars: number) => string[], delegated: boolean,
+  oversize: 'refuse' | 'inline'): CallToolResult {
   // The selected descriptor is the one bounded exception to paging: the engine needs it to repair
   // this call even when its client only forwards MCP text, without a second discovery round trip.
   if (result.isError === true && readCommandInputRecovery({ value: result.structuredContent })) return result;
@@ -129,7 +132,7 @@ function projectToolResult(result: CallToolResult, save: (texts: string[], chars
   if (totalChars <= INLINE_CHARS) return result;
   const retained = texts.filter(text => text.length > SMALL_BLOCK_CHARS);
   const retainedChars = countChars(retained);
-  if (!fitsSavedScope(retained, retainedChars, totalChars)) return { isError: true, content: [{ type: 'text',
+  if (!fitsSavedScope(retained, retainedChars, totalChars)) return oversize === 'inline' ? result : { isError: true, content: [{ type: 'text',
     text: `Tool result exceeds the saved-result limit. ${READ_INSTEAD} Never use Bash to read CLI spill files.` }] };
   const ids = save(retained, retainedChars).values();
   // Copy the envelope so private normalization notes survive until rendering, not into the page text.

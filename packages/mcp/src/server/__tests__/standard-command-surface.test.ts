@@ -551,6 +551,35 @@ it('keeps saved pages readable only through the bound stdio surface', async () =
   expect(await surface.call(read, member)).toMatchObject({ isError: true });
 });
 
+it('returns a catalog schema larger than 300 KiB whole through saved-result pages instead of one oversized text', async () => {
+  const properties = Object.fromEntries(Array.from({ length: 1500 }, (_, index) =>
+    [`field_${index}`, { type: 'string', description: `Guidance for field ${index}. `.repeat(12) }] as const));
+  const inputSchema = { type: 'object', properties, additionalProperties: false };
+  expect(JSON.stringify(inputSchema).length).toBeGreaterThan(300 * 1024);
+  const commands = [{ id: open.id, description: open.description, readOnly: true, input: inputSchema }];
+  const surface = mcp.createCommandSurface<Context>({ commands, dispatch: vi.fn(),
+    resultScope: context => context.principal });
+  const whole = textOf(await mcp.createCommandSurface<Context>({ commands, dispatch: vi.fn() })
+    .call({ name: mcp.META_TOOLS.describe, input: { id: open.id } }, member));
+  expect(whole.length).toBeGreaterThan(300 * 1024);
+  const pointer = textOf(await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } }, member));
+  const resultId = pointer.match(/"resultId":"([^"]+)"/u)?.[1];
+  expect(resultId).toEqual(expect.any(String));
+  expect(pointer).not.toContain('field_1499');
+  let recovered = '';
+  let nextOffset: number | null = 0;
+  while (nextOffset !== null) {
+    const page = textOf(await surface.call({ name: mcp.META_TOOLS.executeReadonly,
+      input: { toolId: 'read_tool_result', input: { resultId, offset: nextOffset, limit: 8000 } } }, member));
+    const newline = page.indexOf('\n');
+    const cursor = JSON.parse(page.slice(0, newline)) as { nextOffset: number | null };
+    recovered += page.slice(newline + 1);
+    nextOffset = cursor.nextOffset;
+  }
+  expect(recovered).toBe(whole);
+  expect((JSON.parse(recovered) as { inputSchema: unknown }).inputSchema).toEqual(inputSchema);
+});
+
 it('recovers from non-object output from the host normalizer without dispatching', async () => {
   const dispatch = vi.fn();
   const surface = mcp.createCommandSurface({ commands: [open], dispatch, normalizeInput: () => ({ input: null, notes: [] }) });
