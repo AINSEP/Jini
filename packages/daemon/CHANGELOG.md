@@ -1,7 +1,3 @@
-## Unreleased
-
-- Tool families keep every visible member and selector entry. The 64-entry cap in `visibleToolFamily` is gone, so a vendor with hundreds of tools in one family no longer loses the ones past 64.
-
 ## 0.7.23
 
 - Routines can run `once` at a set time or on a `cron` schedule. Cron expressions use the daemon's own time-zone-aware parser, with no new dependency.

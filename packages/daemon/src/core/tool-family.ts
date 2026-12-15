@@ -29,7 +29,7 @@ export interface ToolFamily {
   readonly selector?: FamilySelector;
 }
 
-/** Bounds that keep a host's answer from growing the reply without limit. A selector key or value longer than this is not an entry. */
+/** Longest selector key or value accepted. A longer string is not an entry. This bounds the length of one string, never the number of members or entries. */
 const MAX_SELECTOR_KEY_LENGTH = 64;
 
 function isShortString(value: unknown): value is string {
