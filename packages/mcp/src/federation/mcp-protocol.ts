@@ -41,10 +41,13 @@ export interface JsonRpcResponse {
 
 /** Every failure raised by an MCP client adapter, whatever the transport. Distinct from a plain
  *  `Error` so `bootstrap.ts`'s fail-open handler can tell "the protocol went wrong" from "the code
- *  went wrong" when it logs. */
+ *  went wrong" when it logs. `code`, when set, names the failure for callers and bug reports; the
+ *  message repeats it because the operator only ever sees the message. */
 export class McpProtocolError extends Error {
-  constructor({ message }: { message: string }, options: ErrorOptions = {}) {
+  readonly code: string | undefined;
+  constructor({ message, code }: { message: string; code?: string | undefined }, options: ErrorOptions = {}) {
     super(message, options);
+    this.code = code;
   }
 }
 
@@ -155,7 +158,9 @@ export function parseToolsListPage({ result }: { result: unknown }): { readonly 
  *
  * There is no page-count limit: a real provider may page a large catalog for many pages. A cursor
  * the server has already handed out is the loop signal instead — following it again can only
- * revisit a page, so the loop stops rather than pinning the daemon's boot at 100% CPU.
+ * revisit a page, so the loop stops there. A server that hands out a FRESH cursor forever is not
+ * caught here; the caller bounds the whole drain in time (`list-tools-deadline.ts`, which applies
+ * the connection's `connectTimeoutMs`).
  *
  * @param requestPage - Issues one `tools/list` request and returns its raw result.
  * @throws {McpProtocolError} When the remote repeats a `tools/list` nextCursor.
@@ -173,7 +178,7 @@ export async function drainToolsList({ requestPage }: { requestPage: (required: 
     if (nextCursor === undefined) return collected;
     if (seenCursors.has(nextCursor)) {
       throw new McpProtocolError(
-        { message: "mcp-federation: the remote server repeated a tools/list nextCursor it had already returned — refusing to follow the loop" },
+        { message: "mcp-federation: the remote server repeated a tools/list nextCursor it had already returned — refusing to follow the loop (MCP_TOOLS_LIST_CURSOR_REPEATED)", code: "MCP_TOOLS_LIST_CURSOR_REPEATED" },
       );
     }
     seenCursors.add(nextCursor);

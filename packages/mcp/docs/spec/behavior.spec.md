@@ -58,7 +58,7 @@ Proxy calls supply no independent host authorization, retry, response schema che
 |---|---|
 | Suggested connection defaults | Connect 60000 ms; call 30000 ms; text/image field limit 65536; caller explicitly applies constants |
 | Protocol negotiation | Client revision 2025-06-18; initialize, then notifications/initialized; no sampling/resources/prompts/roots capabilities |
-| tools/list pagination | At most 20 pages; continued nextCursor rejects |
+| tools/list pagination | No page-count limit; a repeated nextCursor rejects (`MCP_TOOLS_LIST_CURSOR_REPEATED`); admission and the probe bound the whole drain by connectTimeoutMs (`MCP_TOOLS_LIST_TIMEOUT`) |
 | Adapter message/response cap | 4 MiB measured as decoded string length; HTTP fetch exchange buffers text before the check |
 | Child stderr tail | 600 characters; configured secret values of length >=4 redacted, including across chunks |
 
