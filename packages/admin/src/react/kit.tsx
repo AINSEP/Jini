@@ -422,7 +422,19 @@ export interface AdminKitChat {
   createDaemonAttachmentUploader(required: { baseUrl: string; fetch: typeof globalThis.fetch }, optional?: KitDaemonAttachmentUploaderOptions): KitUploadAttachments;
 }
 
+/** A host can bind its path tree with its own hook, keeping the view library outside this package. */
+export interface AdminFileTreeProps {
+  readonly paths: readonly string[];
+  readonly label: string;
+  readonly selectedPath: string | null;
+  readonly locale: string | string[];
+  onOpen(required: { path: string }): void;
+  rowAttributes(required: { rows: readonly { path: string; kind: 'file' | 'folder' }[] }): readonly Readonly<Record<`data-${string}`, string | undefined>>[];
+}
+
 export interface AdminKit {
+  /** Optional for existing hosts which supply only useAgentPluginFileTree. */
+  readonly fileTree?: { readonly FileTree: ComponentType<AdminFileTreeProps> };
   readonly components: AdminKitComponents;
   readonly hooks: AdminKitHooks;
   readonly query: AdminQueryKit;

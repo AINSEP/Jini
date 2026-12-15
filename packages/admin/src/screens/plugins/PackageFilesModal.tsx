@@ -1,4 +1,4 @@
-import { CodeWithLines, CodeWrapToggle, PreviewModalShell, RemixIcon, useAgentPluginFileTree, useCodeWrap } from "../../react/kit.js";
+import { CodeWithLines, CodeWrapToggle, PreviewModalShell, RemixIcon, useAdminKit, useAgentPluginFileTree, useCodeWrap } from "../../react/kit.js";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { useId, type ReactNode } from "react";
 
@@ -21,8 +21,7 @@ import { type Translate } from '@jini-ai/core/text';
  * `AGENT_PLUGIN_FILES` / `PLUGIN_FILES` (see `hooks/use-agent-plugin-details-modal.hooks.ts` and
  * `hooks/use-plugin-package-files.hooks.ts`).
  *
- * Class names keep the `jini-agent-plugin-source-*` prefix (renamed from `agent-plugin-source-*`), so
- * `styles.css` needed no change.
+ * Hosts supply the shared tree through their kit. Older kits keep their original markup and class names.
  */
 
 export interface PackageFilesModalProps {
@@ -97,46 +96,56 @@ function PackageTreeIcon({ folder, expanded, name }: { folder: boolean; expanded
   </>;
 }
 
-/**
- * The file list as a WAI-ARIA tree, one flat row per visible node (`aria-level` carries the
- * nesting), so the selected row's highlight spans the pane's full width the way VS Code's does.
- * Expansion, focus and keys are Jini's `useAgentPluginFileTree`; a row's full path is its tooltip, since long
- * names truncate rather than wrap. File rows keep the `…-select` agent handles the flat list had.
- */
-function PackageFileTree({
-  files,
-  selectedPath,
-  onSelectFile,
-  fileHandleByPath,
-  handlePrefix,
-  label,
-  hooks = { useAgentPluginFileTree },
-}: {
+interface PackageTreeProps {
   files: readonly PackageFileView[];
   selectedPath: string | null;
   onSelectFile: (relativePath: string) => void;
   fileHandleByPath: ReadonlyMap<string, string | undefined>;
   handlePrefix: string;
   label: string;
-  hooks?: { useAgentPluginFileTree: typeof useAgentPluginFileTree };
+}
+
+/** Compute the same handles for both renderers, including colliding folder slugs. */
+function treeHandles({ folders, handlePrefix, fileHandleByPath }: Pick<PackageTreeProps, "handlePrefix" | "fileHandleByPath"> & {
+  folders: readonly string[];
 }) {
+  const handles = buildAgentListHandles({ prefix: `${handlePrefix}-folder`, ids: folders });
+  const folderHandleByPath = new Map(folders.map((path, index) => [path, handles[index]]));
+  return ({ path, folder }: { path: string; folder: boolean }) => folder
+    ? agentHandle({ handle: `${folderHandleByPath.get(path)}-toggle` }, { role: "button", label: `Expand or collapse the "${path}" folder` })
+    : agentHandle({ handle: `${fileHandleByPath.get(path)}-select` }, { role: "button", label: `Select the "${path}" file` });
+}
+
+function PackageFileTree({ useAdminKitHook = useAdminKit, ...props }: PackageTreeProps & { useAdminKitHook?: typeof useAdminKit }) {
+  const Tree = useAdminKitHook().fileTree?.FileTree;
+  if (!Tree) return <LegacyPackageFileTree {...props} />;
+  return <Tree label={props.label} locale={PACKAGE_FILE_TREE_LOCALE} selectedPath={props.selectedPath}
+    paths={props.files.map(file => file.relativePath)} onOpen={({ path }) => props.onSelectFile(path)}
+    rowAttributes={({ rows }) => {
+      const folders = rows.filter(row => row.kind === "folder").map(row => row.path);
+      const attributes = treeHandles({ folders, handlePrefix: props.handlePrefix, fileHandleByPath: props.fileHandleByPath });
+      return rows.map(row => attributes({ path: row.path, folder: row.kind === "folder" }));
+    }} />;
+}
+
+/** Compatibility for hosts predating the shared tree. Keep hook order independent of the bound renderer. */
+function LegacyPackageFileTree({
+  files, selectedPath, onSelectFile, fileHandleByPath, handlePrefix, label, hooks = { useAgentPluginFileTree },
+}: PackageTreeProps & { hooks?: { useAgentPluginFileTree: typeof useAgentPluginFileTree } }) {
   const tree = hooks.useAgentPluginFileTree(
     { files: files.map((file) => ({ relativePath: file.relativePath, sizeBytes: 0, content: file.content, omitted: null })), selectedPath, onOpen: ({ path }) => onSelectFile(path) },
     { locale: PACKAGE_FILE_TREE_LOCALE },
   );
   // Jini's rows carry `expanded` only on folders, so it doubles as the folder test.
   const folderPaths = tree.rows.filter((row) => row.expanded !== undefined).map((row) => row.path);
-  const folderHandles = buildAgentListHandles({ prefix: `${handlePrefix}-folder`, ids: folderPaths });
-  const folderHandleByPath = new Map(folderPaths.map((path, index) => [path, folderHandles[index]]));
+  const attributes = treeHandles({ folders: folderPaths, handlePrefix, fileHandleByPath });
 
   return (
     <div role="tree" aria-label={label} className="jini-agent-plugin-source-tree" onKeyDown={tree.onKeyDown}>
       {tree.rows.map((row) => {
         const folder = row.expanded !== undefined;
         const expanded = row.expanded === true;
-        const handle = folder
-          ? agentHandle({ handle: `${folderHandleByPath.get(row.path)}-toggle` }, { role: "button", label: `Expand or collapse the "${row.path}" folder` })
-          : agentHandle({ handle: `${fileHandleByPath.get(row.path)}-select` }, { role: "button", label: `Select the "${row.path}" file` });
+        const handle = attributes({ path: row.path, folder });
         return (
           <div
             key={row.key}

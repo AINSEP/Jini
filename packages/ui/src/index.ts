@@ -50,6 +50,7 @@ export * from './features/progress-card/index.js';
 export * from './features/browser-chrome/index.js';
 export * from './features/asset-grid/index.js';
 export * from './features/asset-tree-browser/index.js';
+export * from './features/file-tree/index.js';
 export * from './features/viewer-shell/index.js';
 export * from './features/version-manager/index.js';
 export * from './features/html-viewer/index.js';
