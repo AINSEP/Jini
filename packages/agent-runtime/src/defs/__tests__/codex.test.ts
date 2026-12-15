@@ -34,15 +34,10 @@ describe('codexAgentDef shape', () => {
     expect(codexAgentDef.externalMcpInjection).toBe('codex-toml');
     expect(codexAgentDef.listModels).toEqual({ args: ['debug', 'models'], parse: parseCodexDebugModels, timeoutMs: 5000 });
     expect(codexAgentDef.authProbe).toEqual({ args: ['login', 'status'], timeoutMs: 5000 });
-    expect(codexAgentDef.reasoningOptions?.map((r) => r.id)).toEqual([
-      'default',
-      'none',
-      'minimal',
-      'low',
-      'medium',
-      'high',
-      'xhigh',
-    ]);
+    expect(codexAgentDef.reasoningOptions?.map((r) => r.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(codexAgentDef.reasoningOptions?.map((r) => r.label)).toEqual(['Low', 'Medium', 'High', 'XHigh']);
+    // `codex debug models` (0.177.3) reports `default_reasoning_level: "medium"` for current models.
+    expect(codexAgentDef.defaultReasoning).toBe('medium');
   });
 });
 
@@ -221,6 +216,8 @@ describe('codexAgentDef.buildArgs', () => {
       'sandbox_workspace_write.network_access=true',
       '-C',
       '/proj',
+      '-c',
+      'model_reasoning_effort="medium"',
     ]);
   });
 
@@ -306,12 +303,17 @@ describe('codexAgentDef.buildArgs', () => {
     expect(args).toContain('model_reasoning_effort="high"');
   });
 
-  it('omits the reasoning-effort override for the "default" sentinel and when falsy', () => {
+  // A launch that skipped selection resolution still names Codex's own default level, so the
+  // user's config.toml cannot run a level the picker never showed.
+  it.each(['default', '', 'max', 'ultra', 'minimal', 'none', 'nonsense'])('passes Codex\'s default medium effort for the legacy, unknown or empty level %j', (reasoning) => {
     setPlatform('darwin');
-    expect(codexAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: 'default' } }).join(' ')).not.toContain(
-      'model_reasoning_effort',
-    );
-    expect(codexAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning: '' } }).join(' ')).not.toContain('model_reasoning_effort');
+    const args = codexAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { reasoning } });
+    expect(args.filter((arg) => arg.startsWith('model_reasoning_effort='))).toEqual(['model_reasoning_effort="medium"']);
+  });
+
+  it('passes the default medium effort when no reasoning option is given at all', () => {
+    setPlatform('darwin');
+    expect(codexAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {} })).toContain('model_reasoning_effort="medium"');
   });
 
   it('adds --disable plugins when the host explicitly disables plugins', () => {
@@ -402,6 +404,17 @@ const LIVE_CATALOG_SHAPE = JSON.stringify({
 });
 
 describe('parseCodexDebugModels — per-model reasoning levels', () => {
+  it("carries each model's catalog default_reasoning_level as the row's defaultReasoning", () => {
+    const models = parseCodexDebugModels({ stdout: JSON.stringify({ models: [
+      { slug: 'gpt-6.3-astra', default_reasoning_level: 'medium' },
+      { slug: 'gpt-6.2-sol', default_reasoning_level: ' low ' },
+      { slug: 'gpt-x' },
+    ] }) });
+    expect(models?.find((m) => m.id === 'gpt-6.3-astra')?.defaultReasoning).toBe('medium');
+    expect(models?.find((m) => m.id === 'gpt-6.2-sol')?.defaultReasoning).toBe('low');
+    expect(models?.find((m) => m.id === 'gpt-x')).not.toHaveProperty('defaultReasoning');
+  });
+
   it("carries each model's own supported_reasoning_levels on its option row", () => {
     const models = parseCodexDebugModels({ stdout: LIVE_CATALOG_SHAPE });
     const astra = models?.find((m) => m.id === 'gpt-6-astra');
@@ -445,11 +458,16 @@ describe('parseCodexDebugModels — per-model reasoning levels', () => {
 });
 
 describe('unionModelReasoningOptions', () => {
-  it('unions every listed model\'s levels, so `max` and `ultra` become reachable', () => {
+  it('unions every listed model\'s picker levels, without `max` or `ultra` and with no Default entry', () => {
     const models = parseCodexDebugModels({ stdout: LIVE_CATALOG_SHAPE })!;
-    expect(unionModelReasoningOptions({ models: models })?.map((r) => r.id)).toEqual([
-      'default', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra',
-    ]);
+    expect(unionModelReasoningOptions({ models: models })?.map((r) => r.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+  });
+
+  it('keeps only the picker levels the models offer, in first-seen catalog order', () => {
+    expect(unionModelReasoningOptions({ models: [
+      { id: 'a', label: 'a', reasoning: [{ id: 'high', label: 'High' }, { id: 'minimal', label: 'Minimal' }] },
+      { id: 'b', label: 'b', reasoning: [{ id: 'low', label: 'Low' }] },
+    ] })?.map((r) => r.id)).toEqual(['high', 'low']);
   });
 
   it('never surfaces a hidden model\'s private levels', () => {
@@ -469,9 +487,7 @@ describe('unionModelReasoningOptions', () => {
 describe('codexAgentDef.deriveReasoningOptions', () => {
   it('is declared, and turns the live catalog into the effort list the picker renders', () => {
     const models = parseCodexDebugModels({ stdout: LIVE_CATALOG_SHAPE })!;
-    expect(codexAgentDef.deriveReasoningOptions?.({ models: models })?.map((r) => r.id)).toEqual([
-      'default', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra',
-    ]);
+    expect(codexAgentDef.deriveReasoningOptions?.({ models: models })?.map((r) => r.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
   });
 });
 
@@ -486,6 +502,7 @@ describe('codexAgentDef.buildArgs — permission and sandbox matrix', () => {
     '-c', 'features.apps=false', '-c', 'features.skill_mcp_dependency_install=false',
     '-c', 'approval_policy="never"',
   ];
+  const DEFAULT_EFFORT = ['-c', 'model_reasoning_effort="medium"'];
 
   beforeEach(() => {
     Object.defineProperty(process, 'platform', { value: 'darwin' });
@@ -503,49 +520,49 @@ describe('codexAgentDef.buildArgs — permission and sandbox matrix', () => {
 
   it('locks a fresh turn to read-only with every shell/patch/agent feature off when native tool access is off', () => {
     expect(codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: { nativeToolAccess: false } })).toEqual([
-      'exec', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', ...LOCKED_FEATURES,
+      'exec', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', ...LOCKED_FEATURES, ...DEFAULT_EFFORT,
     ]);
   });
 
   it('applies the same lock on a resume turn, with the thread id last', () => {
     expect(codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: { nativeToolAccess: false }, runtimeContext: { resumeSessionId: 't1' } })).toEqual([
-      'exec', 'resume', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', ...LOCKED_FEATURES, 't1',
+      'exec', 'resume', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', ...LOCKED_FEATURES, ...DEFAULT_EFFORT, 't1',
     ]);
   });
 
   it('grants danger-full-access and never-approve for a trusted cli-parity bypass fresh turn', () => {
     expect(codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: { cliParity: true, permissionMode: 'bypass' } })).toEqual([
-      'exec', '--json', '--skip-git-repo-check', '--sandbox', 'danger-full-access', '-c', 'approval_policy="never"',
+      'exec', '--json', '--skip-git-repo-check', '--sandbox', 'danger-full-access', '-c', 'approval_policy="never"', ...DEFAULT_EFFORT,
     ]);
   });
 
   it('grants danger-full-access via -c on a trusted cli-parity bypass resume turn', () => {
     expect(codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: { cliParity: true, permissionMode: 'bypass' }, runtimeContext: { resumeSessionId: 't1' } })).toEqual([
-      'exec', 'resume', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="danger-full-access"', '-c', 'approval_policy="never"', 't1',
+      'exec', 'resume', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="danger-full-access"', '-c', 'approval_policy="never"', ...DEFAULT_EFFORT, 't1',
     ]);
   });
 
   it('keeps the read-only lock (no bypass approval) for cli parity when native tool access is off', () => {
     expect(codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: { cliParity: true, permissionMode: 'bypass', nativeToolAccess: false } })).toEqual([
-      'exec', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', ...LOCKED_FEATURES,
+      'exec', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', ...LOCKED_FEATURES, ...DEFAULT_EFFORT,
     ]);
   });
 
   it('keeps workspace-write and approvals for cli parity in restricted mode', () => {
     expect(codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: { cliParity: true, permissionMode: 'restricted' } })).toEqual([
-      'exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true',
+      'exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true', ...DEFAULT_EFFORT,
     ]);
   });
 
   it('uses a read-only sandbox on resume when only file writes are denied', () => {
     expect(codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: { nativeCapabilities: { fileWrite: false } }, runtimeContext: { resumeSessionId: 't1' } })).toEqual([
-      'exec', 'resume', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', '-c', 'features.apply_patch_freeform=false', 't1',
+      'exec', 'resume', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', '-c', 'features.apply_patch_freeform=false', ...DEFAULT_EFFORT, 't1',
     ]);
   });
 
   it('honors the CODEX_SANDBOX_MODE operator override on a fresh turn', () => {
     process.env.CODEX_SANDBOX_MODE = 'danger-full-access';
-    expect(codexAgentDef.buildArgs({ prompt: '', imagePaths: [] })).toEqual(['exec', '--json', '--skip-git-repo-check', '--sandbox', 'danger-full-access']);
+    expect(codexAgentDef.buildArgs({ prompt: '', imagePaths: [] })).toEqual(['exec', '--json', '--skip-git-repo-check', '--sandbox', 'danger-full-access', ...DEFAULT_EFFORT]);
   });
 });
 
@@ -565,7 +582,7 @@ describe('codexAgentDef.discoverModels', () => {
 
 
 it('forwards an explicit effort byte-exact rather than silently clamping it by model name', () => {
-  for (const [model, reasoning] of [['gpt-5.5', 'minimal'], ['gpt-5.1', 'xhigh'], ['gpt-5.1-codex-mini', 'low']] as const) {
+  for (const [model, reasoning] of [['gpt-5.5', 'high'], ['gpt-5.1', 'xhigh'], ['gpt-5.1-codex-mini', 'low'], ['gpt-6.2-sol', 'medium']] as const) {
     const args = codexAgentDef.buildArgs({ prompt: 'hello', imagePaths: [] }, { options: { model, reasoning } });
     expect(args).toContain(`model_reasoning_effort="${reasoning}"`);
   }

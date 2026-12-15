@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Add the live-chat contracts, a `defaultReasoning` field on agent and model contracts, and the shared dashboard table stylesheet (`DATA_TABLE_STYLES`) with number-formatting helpers in `@jini-ai/core/text`.
+
 ## 0.7.18
 
 - Updates error ID handling and the cookie consent contract used by bundled providers.

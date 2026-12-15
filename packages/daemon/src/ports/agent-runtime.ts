@@ -219,7 +219,9 @@ export interface AgentRuntimePort {
   };
   readonly models: {
     resolveForLaunch(required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional?: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined }):
-      Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution }>;
+      /** `effort` is the level to launch at: the caller's offered level, or the model's default level
+       *  when the caller sent none or a legacy one. Absent when the runtime has no effort choice. */
+      Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string }>;
     identityKind(required: { id: string }): ModelIdentityKind;
   };
   readonly sessions: {

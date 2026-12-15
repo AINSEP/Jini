@@ -169,7 +169,8 @@ describe('useReasoningControl — flat reasoning options (flag-based)', () => {
     expect(activeGroupFor({ agent, config })).toBeNull();
     expect(splitReasoningModelId({ modelId: selectedAgentModel({ config, agent }), levelIds: (agent.reasoningInModelId?.levels ?? []).map(({ id }) => id) }).level).toBeNull();
     expect(result.current.hasReasoning).toBe(true);
-    expect(result.current.reasoningOptions).toEqual(agent.reasoningOptions);
+    // The fixture's legacy "Default" entry is dropped; the real levels keep their order.
+    expect(result.current.reasoningOptions).toEqual([{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }]);
     expect(result.current.reasoningValue).toBe('high');
     expect(result.current.reasoningDisabled).toBe(false);
     expect(result.current.allowCustomModel).toBe(true);
@@ -177,6 +178,21 @@ describe('useReasoningControl — flat reasoning options (flag-based)', () => {
     expect(result.current.selectValue).toBe('claude-sonnet-4-6');
     expect(result.current.resolveNextModelId('claude-opus-4-6')).toBe('claude-opus-4-6');
     expect(result.current.resolveReasoningModelId('high')).toBeNull();
+  });
+
+  it.each(['default', 'max', undefined])('shows the model default level for the saved effort %j', (saved) => {
+    const agent = claudeAgent({
+      defaultReasoning: 'medium',
+      models: [{ id: 'claude-sonnet-4-6', label: 'Sonnet', defaultReasoning: 'high' }, { id: 'claude-opus-4-6', label: 'Opus' }],
+      reasoningOptions: [{ id: 'default', label: 'Default' }, { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' },
+        { id: 'high', label: 'High' }, { id: 'xhigh', label: 'XHigh' }, { id: 'max', label: 'Max' }],
+    });
+    const reasoning = saved === undefined ? {} : { reasoningByAgentId: { claude: saved } };
+    const sonnet = renderHook(() => useReasoningControl({ agent, config: { agentId: 'claude', ...reasoning, modelByAgentId: { claude: 'claude-sonnet-4-6' } } }));
+    expect(sonnet.result.current.reasoningOptions.map(({ id }) => id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(sonnet.result.current.reasoningValue).toBe('high');
+    const opus = renderHook(() => useReasoningControl({ agent, config: { agentId: 'claude', ...reasoning, modelByAgentId: { claude: 'claude-opus-4-6' } } }));
+    expect(opus.result.current.reasoningValue).toBe('medium');
   });
 
   it('supports the options object with default custom mode', () => {

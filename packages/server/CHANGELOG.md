@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.20
+
+- Forward `defaultReasoning` in the built-in agent and model projections.
 
 - Server installs `@jini-ai/chat` for legacy SQLite import. Hosts opt into the legacy path and supply the database driver as before.
 

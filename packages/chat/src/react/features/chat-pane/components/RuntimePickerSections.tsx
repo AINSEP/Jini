@@ -4,7 +4,7 @@ import { AgentIcon, RemixIcon, SearchableModelSelect } from '@jini-ai/ui';
 import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
 import { InfoTip } from '@jini-ai/ui/admin-widgets';
 import { assessNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
-import { concreteModelOptions, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
+import { concreteModelOptions, defaultReasoningFor, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
 import { friendlyModelLabel, pickerModelValue, pickerCatalogNote, shortModelLabel } from '../model-options.js';
 import { RuntimeDropUp } from './RuntimeDropUp.js';
 import { defaultChatPaneSelection, resolveChatPaneSelection } from '../rules.js';
@@ -225,7 +225,9 @@ export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLab
   // Raw catalog ids (an offline fallback list's rows) read as friendly names in the bar and its list.
   const models = concreteModelOptions(selectedAgent).map((row) => ({ ...row, label: friendlyModelLabel({ label: row.label }) }));
   const selectedModelId = pickerModelValue(selectedAgent, value.model);
-  const efforts = modelReasoningOptions({ agent: selectedAgent, model: models.find(option => option.id === selectedModelId) });
+  const selectedModel = models.find(option => option.id === selectedModelId);
+  const efforts = modelReasoningOptions({ agent: selectedAgent, model: selectedModel });
+  const defaultEffort = defaultReasoningFor({ agent: selectedAgent, model: selectedModel });
   const modelName = friendlyModelLabel({ label: modelLabel });
   return (
     <>
@@ -241,7 +243,7 @@ export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLab
           }) : { agentId: value.agentId, model })}
         />
       ) : null}
-      <RuntimeEffortMenu base={base} value={value.reasoning} options={efforts} t={t}
+      <RuntimeEffortMenu base={base} value={value.reasoning} options={efforts} defaultValue={defaultEffort} t={t}
         onSelect={(reasoning) => onChange({
           agentId: value.agentId,
           ...(value.model ? { model: value.model } : {}),
@@ -259,23 +261,43 @@ interface RuntimeEffortMenuProps {
   onSelect: ((id: string) => void) | undefined;
   t: (key: string) => string;
   useDefaultLabel?: boolean;
+  /** The level the CLI runs at when none is named; an unset or stale value shows it. */
+  defaultValue?: string | undefined;
+}
+
+type EffortMenuSelection = { valueLabel: string; menuValue: string | undefined };
+
+/** API choices can change with the model, so an unset or stale value keeps the provider default. */
+function apiEffortSelection({ value, options, defaultLabel }: {
+  value: string | undefined; options: RuntimeEffortMenuProps['options']; defaultLabel: string;
+}): EffortMenuSelection {
+  const selected = options.find((option) => option.id === value);
+  return { valueLabel: selected?.label ?? defaultLabel, menuValue: selected?.id };
+}
+
+/** An unset or stale CLI reasoning shows the level the run will actually get, never a "Default"
+ *  that hides it; with no known default it shows the first option, as the old native select did. */
+function cliEffortSelection({ value, options, defaultValue, firstLabel }: {
+  value: string | undefined; options: RuntimeEffortMenuProps['options']; defaultValue: string | undefined; firstLabel: string;
+}): EffortMenuSelection {
+  const selected = options.find((option) => option.id === value) ?? options.find((option) => option.id === defaultValue);
+  if (!selected) return { valueLabel: firstLabel, menuValue: value ?? '' };
+  return { valueLabel: selected.label, menuValue: selected.id };
 }
 
 function RuntimeEffortMenu({
-  base, value, options, onSelect, t, useDefaultLabel,
+  base, value, options, onSelect, t, useDefaultLabel, defaultValue,
 }: RuntimeEffortMenuProps): ReactNode {
   const firstChoice = options[0];
   if (!firstChoice || !onSelect) return null;
-
-  const selected = options.find((option) => option.id === value);
-  // An unset reasoning shows the first option, as the old native select did.
-  // API choices can change with the model, so an unset or stale value keeps the provider default.
-  const valueLabel = selected?.label ?? (useDefaultLabel ? t('Default') : firstChoice.label);
+  const { valueLabel, menuValue } = useDefaultLabel
+    ? apiEffortSelection({ value, options, defaultLabel: t('Default') })
+    : cliEffortSelection({ value, options, defaultValue, firstLabel: firstChoice.label });
   return (
     <RuntimeDropUp
       agentHandle={base ? `${base}-reasoning` : false}
       label={t('Reasoning')} valueLabel={valueLabel}
-      value={useDefaultLabel ? selected?.id : (value ?? '')} options={options} width={180}
+      value={menuValue} options={options} width={180}
       className="jini-runtime-dropup-trigger--effort" onSelect={onSelect}
     />
   );

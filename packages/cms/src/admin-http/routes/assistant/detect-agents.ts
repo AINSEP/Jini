@@ -45,7 +45,7 @@ function projectModelReasoning({ model }: { model: RuntimeModelOption }, _option
  *  `projectModelReasoning` rather than defaulted — see that function's doc for why. */
 function projectModels({ agent }: { agent: ExecutionDetectedAgent }, _optional: Record<string, never> = {}): Pick<AssistantExecutionTabAgentDto, "models"> {
   return agent.models?.length
-    ? { models: agent.models.map((model) => ({ id: model.id, label: model.label, ...projectModelReasoning({ model }) })) }
+    ? { models: agent.models.map((model) => ({ id: model.id, label: model.label, ...projectModelReasoning({ model }), ...(model.defaultReasoning ? { defaultReasoning: model.defaultReasoning } : {}) })) }
     : {};
 }
 
@@ -109,6 +109,7 @@ export function toExecutionTabAgent({ agent }: { agent: ExecutionDetectedAgent }
     ...projectModels({ agent }),
     ...(agent.modelsSource ? { modelsSource: agent.modelsSource } : {}),
     ...projectReasoningOptions({ agent }),
+    ...(agent.defaultReasoning ? { defaultReasoning: agent.defaultReasoning } : {}),
     ...projectReasoningInModelId({ agent }),
     ...(agent.authStatus ? { authStatus: agent.authStatus } : {}),
     // Auth guidance is operator-facing text from the adapter ("run `x login`"),

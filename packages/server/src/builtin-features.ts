@@ -198,7 +198,7 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
     available: agent.available,
     ...(agent.version !== undefined ? { version: agent.version } : {}),
     ...(agent.authStatus !== undefined ? { authStatus: agent.authStatus } : {}),
-    models: agent.models.map(({ id, label, identityKind, resolvedId, reasoning }) => ({ id, label, ...(identityKind ? { identityKind } : {}), ...(resolvedId ? { resolvedId } : {}), ...(reasoning ? { reasoning } : {}) })),
+    models: agent.models.map(({ id, label, identityKind, resolvedId, reasoning, defaultReasoning }) => ({ id, label, ...(identityKind ? { identityKind } : {}), ...(resolvedId ? { resolvedId } : {}), ...(reasoning ? { reasoning } : {}), ...(defaultReasoning ? { defaultReasoning } : {}) })),
     ...(agent.reasoningInModelId ? { reasoningInModelId: agent.reasoningInModelId } : {}),
     ...(agent.modelCatalog ? { modelCatalog: agent.modelCatalog } : {}),
     ...(agent.defaultModelResolution ? { defaultModelResolution: agent.defaultModelResolution } : {}),
@@ -206,6 +206,7 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
     ...(agent.reasoningOptions !== undefined
       ? { reasoningOptions: agent.reasoningOptions.map(({ id, label }) => ({ id, label })) }
       : {}),
+    ...(agent.defaultReasoning ? { defaultReasoning: agent.defaultReasoning } : {}),
     modelsSource: agent.modelsSource,
     ...(agent.supportsCustomModel !== undefined ? { supportsCustomModel: agent.supportsCustomModel } : {}),
     ...projectAgentDiagnostic({ agent }),

@@ -105,6 +105,21 @@ describe('grokBuildAgentDef.buildArgs', () => {
     expect(args).toEqual(['--prompt-file', '/tmp/p.txt', '--model', 'grok-4.3']);
   });
 
+  // A reasoning model always gets an explicit level: a legacy, unknown or missing pick names the
+  // default the picker preselects (xAI's documented `reasoning_effort` default, "high").
+  it.each([{ reasoning: 'max' }, { reasoning: 'default' }, { reasoning: '' }, { reasoning: 'nonsense' }, {}])(
+    'passes the default --effort high to a reasoning model for %j',
+    (extra) => {
+      const args = grokBuildAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { model: 'grok-4.20-reasoning', ...extra }, runtimeContext: { promptFilePath: '/tmp/p.txt' } });
+      expect(args).toEqual(['--prompt-file', '/tmp/p.txt', '--model', 'grok-4.20-reasoning', '--effort', 'high']);
+    },
+  );
+
+  it.each(['low', 'medium', 'high', 'xhigh'])('passes the picker level %s through to --effort on a reasoning model', (reasoning) => {
+    const args = grokBuildAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { model: 'grok-4.20-reasoning', reasoning }, runtimeContext: { promptFilePath: '/tmp/p.txt' } });
+    expect(args.slice(-2)).toEqual(['--effort', reasoning]);
+  });
+
   it('defaults extra args and options params when omitted', () => {
     const args = grokBuildAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { runtimeContext: {
       promptFilePath: '/tmp/p.txt',
@@ -124,5 +139,8 @@ describe('grokBuildAgentDef shape', () => {
     expect(grokBuildAgentDef.fallbackModels).toContainEqual(DEFAULT_MODEL_OPTION);
     expect(grokBuildAgentDef.promptViaFile).toBe(true);
     expect(grokBuildAgentDef.streamFormat).toBe('plain');
+    expect(grokBuildAgentDef.reasoningOptions?.map((r) => r.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(grokBuildAgentDef.reasoningOptions?.map((r) => r.label)).toEqual(['Low', 'Medium', 'High', 'XHigh']);
+    expect(grokBuildAgentDef.defaultReasoning).toBe('high');
   });
 });

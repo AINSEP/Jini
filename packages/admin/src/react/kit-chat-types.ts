@@ -74,7 +74,7 @@ export interface A2uiSurfaceCardProps extends ExtEventRenderProps {
   onAgentAction?: (runId: string | undefined, message: unknown) => void | Promise<KitA2uiActionDeliveryOutcome>;
 }
 export interface ChatPaneAgentOption {
-  id: string; label: string; identityKind?: 'concrete' | 'alias' | 'routing-mode'; resolvedId?: string; reasoning?: readonly ChatPaneAgentOption[];
+  id: string; label: string; identityKind?: 'concrete' | 'alias' | 'routing-mode'; resolvedId?: string; reasoning?: readonly ChatPaneAgentOption[]; defaultReasoning?: string;
 }
 /** One runtime in the chat pane's agent inventory (structurally the daemon's agent summary). */
 export interface ChatPaneAgent {
@@ -88,7 +88,7 @@ export interface ChatPaneAgent {
   defaultModelResolution?:
     | { status: 'resolved'; id: string; selectionId?: string; source: string; resolvedAt: string; launchFingerprint: string }
     | { status: 'unresolved'; selectionId?: string; reason: string };
-  reasoningOptions?: readonly ChatPaneAgentOption[]; reasoningInModelId?: { levels: readonly ChatPaneAgentOption[] };
+  reasoningOptions?: readonly ChatPaneAgentOption[]; defaultReasoning?: string; reasoningInModelId?: { levels: readonly ChatPaneAgentOption[] };
   supportsCustomModel?: boolean; supportsConcreteModelSelection?: boolean; diagnostic?: string; supportsTools?: boolean;
   supportsNativeToolAccess?: boolean; fullCliAccessOnly?: boolean; fullCliAccessNote?: string;
 }

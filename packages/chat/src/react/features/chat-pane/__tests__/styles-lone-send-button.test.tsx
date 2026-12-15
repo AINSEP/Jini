@@ -38,8 +38,36 @@ describe('lone composer send button', () => {
     // Empty composer, so this is the disabled state; jsdom keeps var() unresolved, which is the point.
     // jsdom drops var() backgrounds, so the fills are checked on the stylesheet text.
     expect(send.color).toBe('var(--jini-chat-faint)');
-    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send:disabled \{[^}]*background: var\(--jini-chat-subtle\);/);
-    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send \{[^}]*color: var\(--jini-chat-panel\);[^}]*background: var\(--jini-chat-text-strong\);/);
+    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send:disabled \{[^}]*background: transparent;/);
+    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send \{[^}]*color: var\(--jini-chat-panel\);[^}]*background: var\(--jini-chat-accent\);/);
+  });
+
+  // Owner, 2026-12-14: the solid 32px squares were blocky and took more room than they needed.
+  it('draws Send as a 28px round accent button and Stop as a quieter outlined ring', () => {
+    const { result } = renderHook(() => useComposer({ initialDraft: 'Next step' }));
+    render(
+      <div className="jini-chat-pane">
+        <style>{CHAT_PANE_STYLES}</style>
+        <Composer composer={result.current} running onSend={() => {}} onCancel={() => {}} />
+      </div>,
+    );
+    const send = screen.getByRole('button', { name: 'Send' });
+    const stop = screen.getByRole('button', { name: 'Stop run' });
+
+    expect(send).toHaveClass('jini-composer-send', 'jini-composer-send--send');
+    expect(stop).toHaveClass('jini-composer-send', 'jini-composer-send--stop');
+    expect(send.querySelector('.ri-arrow-up-line')).not.toBeNull();
+    for (const button of [send, stop]) {
+      const style = getComputedStyle(button);
+      expect(style.width).toBe('28px');
+      expect(style.height).toBe('28px');
+      expect(style.borderRadius).toBe('999px');
+      expect(style.flexShrink).toBe('0');
+    }
+    expect(getComputedStyle(stop).color).toBe('var(--jini-chat-text-strong)');
+    // jsdom drops var() backgrounds and shadows, so the fills are checked on the stylesheet text.
+    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send--stop \{[^}]*background: var\(--jini-chat-subtle\);[^}]*box-shadow: inset 0 0 0 1px var\(--jini-chat-border-strong\);/);
+    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send:focus-visible \{ outline: 2px solid var\(--jini-chat-accent\); outline-offset: 2px; \}/);
   });
 
   // Owner, 2026-10-18: the model/effort cluster moved from beside the "+" to beside send.

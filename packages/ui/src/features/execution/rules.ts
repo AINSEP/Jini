@@ -430,15 +430,51 @@ export function nextConfigForAgentModel(
   };
 }
 
+/**
+ * The effort levels a picker offers, in display order: low through xhigh (owner rule 2026-12-14).
+ * Mirrors `@jini-ai/agent-runtime/model-selection`'s `PICKER_REASONING_LEVEL_IDS`, repeated here
+ * so the UI hides a legacy "Default" or "Max" even when an older host still reports one.
+ */
+export const PICKER_REASONING_LEVEL_IDS: readonly string[] = ['low', 'medium', 'high', 'xhigh'];
+
+/** Saved efforts from before the picker dropped them; each reads as "no level named". Mirrors
+ *  `@jini-ai/agent-runtime/model-selection`'s `LEGACY_REASONING_IDS`. */
+const LEGACY_REASONING_IDS: readonly string[] = ['default', 'none', 'minimal', 'off', 'max', 'ultra', 'persistent'];
+
+/** Keeps the picker levels of `options`, in their given order. Pure; O(n). */
+export function pickerReasoningOptions(
+  { options }: { options: readonly AgentModelOption[] | undefined },
+  _optional: Record<string, never> = {},
+): AgentModelOption[] {
+  return (options ?? []).filter((option) => PICKER_REASONING_LEVEL_IDS.includes(option.id));
+}
+
+/**
+ * The level a run gets when no effort is named, among `options`: the model's own default, then the
+ * agent's, then `medium`, then the first offered level. This is the level the reasoning control
+ * preselects and the one a saved legacy value (`default`, `max`) is shown as. Pure; O(n).
+ */
+export function defaultReasoningLevel({ agent, model, options }: {
+  agent: Pick<ExecutionCardAgent, 'defaultReasoning'>;
+  model: Pick<AgentModelOption, 'defaultReasoning'> | undefined;
+  options: readonly AgentModelOption[];
+}, _optional: Record<string, never> = {}): string {
+  const offered = (id: string | undefined): id is string => !!id && options.some((option) => option.id === id);
+  return [model?.defaultReasoning, agent.defaultReasoning, 'medium'].find(offered) ?? options[0]?.id ?? '';
+}
+
 /** The reasoning-effort id an agent will actually run: the operator's
- *  explicit per-agent pick when they made one, else the first entry of
- *  whatever `reasoningOptions` the host reported, else nothing. Mirrors
- *  `selectedAgentModel` exactly — a reasoning choice is a model-catalog
- *  pick from a second, independent list. */
+ *  explicit per-agent pick when they made one, else the level the CLI runs
+ *  the selected model at with no effort named (see `defaultReasoningLevel`),
+ *  else nothing. Mirrors `selectedAgentModel` — a reasoning choice is a
+ *  model-catalog pick from a second, independent list. */
 export function selectedAgentReasoning({ config, agent }: { config: LocalCliConfig; agent: ExecutionCardAgent }, _optional: Record<string, never> = {}): string {
   const chosen = config.reasoningByAgentId?.[agent.id]?.trim();
-  if (chosen) return chosen;
-  return agent.reasoningOptions?.[0]?.id ?? '';
+  // A saved "Default" or "Max" hydrates as the level the run really gets, like no pick at all.
+  if (chosen && !LEGACY_REASONING_IDS.includes(chosen)) return chosen;
+  const modelId = selectedAgentModel({ config, agent });
+  const model = agent.models?.find((row) => row.id === modelId);
+  return defaultReasoningLevel({ agent, model, options: pickerReasoningOptions({ options: agent.reasoningOptions }) });
 }
 
 /** Recording a per-agent reasoning-effort pick. Keyed by agent id for the

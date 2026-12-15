@@ -1,3 +1,7 @@
+## 0.7.20
+
+- Forward `defaultReasoning` in agent and model projections.
+
 ## 0.7.19
 
 - Return actionable slug errors and limit duplicate embed warnings.

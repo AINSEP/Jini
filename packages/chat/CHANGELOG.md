@@ -1,3 +1,10 @@
+## 0.7.20
+
+- Add the "Always on" setting (`ChatAlwaysOnPort`).
+- Keep the composer bottom bar on one row at narrow widths, with a round Send and Stop button.
+- Drop "Default" and "Max" from the reasoning picker for local CLI agents and preselect the agent's own default level.
+- Style chat markdown tables with the shared dashboard table stylesheet.
+
 ## 0.7.16
 
 - Shared approval card with target preconditions and retry; approval-card claim consumption extracted.

@@ -572,16 +572,16 @@ describe('detectAgents — codex effort options come from the live catalog', () 
     return results.find((a) => a.id === 'codex')!;
   }
 
-  it('publishes `max` and `ultra`, and drops the levels no catalog model supports', async () => {
+  it('publishes the picker levels the catalog offers, without `max`, `ultra` or a Default entry', async () => {
     const codex = await detectCodex(LIVE_CATALOG);
 
     expect(codex.available).toBe(true);
     expect(codex.modelsSource).toBe('live');
     // The exact rendered list, not "contains max": asserting containment alone would also pass on a
-    // list that still carried `none`/`minimal`, which no model in the catalog accepts.
-    expect(codex.reasoningOptions?.map((r) => r.id)).toEqual([
-      'default', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra',
-    ]);
+    // list that still carried `none`/`minimal`, which no model in the catalog accepts. The same now
+    // holds for `default`, `max` and `ultra`, which the picker no longer offers.
+    expect(codex.reasoningOptions?.map((r) => r.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(codex.defaultReasoning).toBe('medium');
     // And the hidden entry contributed neither a model nor a level.
     expect(codex.models.map((m) => m.id)).toEqual(['gpt-6-astra']);
   });
@@ -590,9 +590,7 @@ describe('detectAgents — codex effort options come from the live catalog', () 
     const codex = await detectCodex('not json at all');
 
     expect(codex.modelsSource).toBe('fallback');
-    expect(codex.reasoningOptions?.map((r) => r.id)).toEqual([
-      'default', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh',
-    ]);
+    expect(codex.reasoningOptions?.map((r) => r.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
   });
 
   it('strips the derive closure from the published shape', async () => {
