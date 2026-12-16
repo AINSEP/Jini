@@ -1,3 +1,4 @@
+import { createAiTraceRecorder } from '@jini-ai/core/contracts/ai-trace';
 import { describe, expect, it } from 'vitest';
 import { createSqliteAiTraceSink } from '../ai-trace-sink.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
@@ -7,6 +8,11 @@ import { createSqliteTraceStore } from '../store.js';
 import { describeGuardIncident } from '../memory-events.js';
 import type { ResourceSampleRecord } from '../contract.js';
 import { openTestTraceDatabase } from './trace-database.js';
+
+function sequenceIds() {
+  let next = 0;
+  return ({ bytes }: { bytes: number }) => (++next).toString(16).padStart(bytes * 2, '0');
+}
 
 const tags = { app: 'test', scenario: 'memory', commit: 'one' };
 
@@ -104,6 +110,47 @@ describe('memory observability rows', () => {
     await store.close({});
   });
 
+  it('records each open turn and shares a timer reading across concurrent traces without overwriting either', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    let tick = () => {};
+    let ts = 1;
+    const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' }, {
+      resourceSampling: { role: 'daemon', now: () => ts, readMemory: () => ({ rss: 500 }),
+        schedule: ({ work }) => { tick = work; return () => {}; } },
+    });
+    const sink = createSqliteAiTraceSink({ store });
+    const a = createAiTraceRecorder({ sink, runId: 'a', agentId: 'agent' });
+    const b = createAiTraceRecorder({ sink, runId: 'b', agentId: 'agent' });
+    a.start({});
+    b.start({});
+    ts++;
+    a.observe({ type: 'text_delta', delta: 'a' });
+    b.observe({ type: 'text_delta', delta: 'b' });
+    ts++;
+    a.observe({ type: 'text_delta', delta: 'more' });
+    ts++;
+    tick();
+    ts++;
+    a.observe({ type: 'usage', usage: { input_tokens: 3 } });
+    ts++;
+    tick();
+    ts++;
+    a.finish({ outcome: 'succeeded' });
+    ts++;
+    tick();
+    await store.flush({});
+    expect(await db.query({ sql: 'SELECT ts, run_id, turn_id FROM resource_samples ORDER BY ts, run_id' })).toEqual([
+      { ts: 1, run_id: 'a', turn_id: null }, { ts: 1, run_id: 'b', turn_id: null },
+      { ts: 2, run_id: 'a', turn_id: 'a:turn:0' }, { ts: 2, run_id: 'b', turn_id: 'b:turn:0' },
+      { ts: 4, run_id: 'a', turn_id: 'a:turn:0' }, { ts: 4, run_id: 'b', turn_id: 'b:turn:0' },
+      { ts: 5, run_id: 'a', turn_id: 'a:turn:0' },
+      { ts: 6, run_id: 'a', turn_id: null }, { ts: 6, run_id: 'b', turn_id: 'b:turn:0' },
+      { ts: 7, run_id: 'a', turn_id: null }, { ts: 8, run_id: 'b', turn_id: 'b:turn:0' },
+    ]);
+    await store.close({});
+  });
+
   it('lands host-measured turn payload sizes on the recorded turn and ignores an unknown turn', async () => {
     using database = openTestTraceDatabase();
     const { db } = database;
@@ -123,7 +170,7 @@ describe('memory observability rows', () => {
     using database = openTestTraceDatabase();
     const { db } = database;
     const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' });
-    const port = createSqliteTraceObservabilityPort({ store }, { now: () => 500, mintId: ({ bytes }) => 'ab'.repeat(bytes) });
+    const port = createSqliteTraceObservabilityPort({ store }, { now: () => 500, mintId: sequenceIds() });
     port.recordBudget({ budget: 'event_log', originalBytes: 1_000, keptBytes: 400 });
     port.recordBudget({ budget: 'line_reassembly', originalBytes: 8, keptBytes: 8, attributes: { server: 'mcp' } });
     await store.flush({});
@@ -188,7 +235,7 @@ describe('memory view', () => {
     using database = openTestTraceDatabase();
     const { db } = database;
     const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' });
-    const port = createSqliteTraceObservabilityPort({ store }, { now: () => 120, mintId: ({ bytes }) => 'ef'.repeat(bytes) });
+    const port = createSqliteTraceObservabilityPort({ store }, { now: () => 120, mintId: sequenceIds() });
     store.recordAiTrace({ event: { kind: 'run_started', traceId: 'trace-1', runId: 'run-1', at: 100, agentId: 'agent',
       provider: 'p', model: 'm', sessionId: null, input: null, tags: [] } });
     store.recordAiTrace({ event: { kind: 'model_turn', traceId: 'trace-1', turnId: 'turn-1', index: 0, startedAt: 100, endedAt: 110,
@@ -210,7 +257,15 @@ describe('memory view', () => {
     agent.end({ status: 'succeeded' });
     await store.flush({});
 
-    const view = await readTraceMemory({ db, by: { runId: 'run-1' } });
+    // Inspect actual query results at the driver boundary, including intermediate lookups.
+    const fetched = new Set<string>();
+    const view = await readTraceMemory({ db: { async query(input) {
+      const rows = await db.query(input);
+      for (const row of rows) for (const key of Object.keys(row)) fetched.add(key);
+      return rows;
+    } }, by: { runId: 'run-1' } });
+    for (const key of ['input_text', 'output_text', 'reasoning_text', 'stack']) expect(fetched.has(key)).toBe(false);
+    expect(view.run).toMatchObject([{ run_id: 'run-1', model: 'm' }]);
     expect(view.traces).toContain('trace-1');
     expect(view.samples).toMatchObject([{ ts: 101, rss: 1_500_000_000, run_id: 'run-1' }]);
     expect(view.turns).toMatchObject([{ turn_id: 'turn-1', raw_frames: 4, raw_bytes: 700, events_json_bytes: 2_048 }]);

@@ -107,7 +107,7 @@ export interface AiTraceToolCall {
   readonly startedAt: number;
   /** `null` when the run ended before the tool reported a result. */
   readonly endedAt: number | null;
-  /** Images the result carried alongside its text, and the bytes their encoded payloads hold.
+  /** Images the result carried alongside its text, and the encoded inline bytes or saved image bytes.
    * Absent when the result carried none (or the stream did not report media). */
   readonly imageCount?: number;
   readonly imageBytes?: number;
@@ -152,6 +152,8 @@ export interface AiTraceSink {
   /** Requested content policy. Absent means metadata; fan-out preserves each sink's policy. */
   readonly capture?: AiContentCapture;
   record(event: AiTraceEvent): void;
+  /** Fired once when the recorder opens a turn, before its completed model_turn event. */
+  turnStarted?(input: { readonly traceId: string; readonly turnId: string }): void;
   /** Host-measured sizes for an already-recorded turn. Optional: only a sink with a place for
    * them stores them, and a host calls it only when it measured something. */
   recordPayload?(input: AiTracePayloadSizes): void;

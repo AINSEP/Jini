@@ -16,6 +16,7 @@ export interface SqliteTraceStore {
   readonly capture: AiContentCapture;
   readonly tags: SqliteTraceTags;
   recordAiTrace(required: { readonly event: AiTraceEvent }): void;
+  turnStarted(required: { readonly traceId: string; readonly turnId: string }): void;
   recordSpan(required: SpanStart): void;
   finishSpan(required: SpanEnd): void;
   recordError(required: TraceErrorRecord): void;
@@ -119,9 +120,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
         queue.write({ create: () => fillRunModel({ event, settings }) });
       }
       if (event.kind === 'run_started') sampler?.runStarted({ traceId: event.traceId, runId: event.runId });
-      else if (event.kind === 'model_turn') sampler?.turnEnded({ turnId: event.turnId });
-      else if (event.kind === 'run_finished') sampler?.runEnded();
+      else if (event.kind === 'model_turn') sampler?.turnEnded({ traceId: event.traceId, turnId: event.turnId });
+      else if (event.kind === 'run_finished') sampler?.runEnded({ traceId: event.traceId });
     },
+    turnStarted: input => sampler?.turnStarted(input),
     recordSpan: input => queue.write({ create: () => spanStartStatement({ input, settings }) }),
     finishSpan: input => queue.write({ create: () => spanEndStatement({ input, settings }) }),
     recordError: input => queue.write({ create: () => errorStatement({ input, settings }) }),

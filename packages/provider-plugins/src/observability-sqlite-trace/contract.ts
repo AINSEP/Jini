@@ -71,7 +71,7 @@ export interface TraceErrorRecord {
   readonly message: string;
   readonly stack?: string | undefined;
   /** Bounded JSON evidence that does not fit an attribute value (guard samples, holder sizes). */
-  readonly details?: string | undefined;
+  readonly details?: string | Pick<GuardIncidentRecord, 'holders' | 'samples'> | undefined;
   readonly attributes?: OperationAttributes | undefined;
   readonly occurredAt: number;
   readonly exactSecrets?: readonly string[] | undefined;

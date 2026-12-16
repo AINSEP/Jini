@@ -40,6 +40,21 @@ describe('fan-out preserves destination capture policies', () => {
     expect(limited.events).toEqual([{ ...events[0], input: { chars: 6, bytes: 9 } }]);
   });
 
+  it('keeps turn starts in event order across lazy loading and isolates failing listeners', async () => {
+    const received: string[] = [];
+    const onSinkError = vi.fn();
+    const sink = createLazyAiTraceSink({ load: async () => createFanOutAiTraceSink({ sinks: [
+      { record() {}, turnStarted() { throw new Error('meter failed'); } },
+      { record: event => received.push(event.kind), turnStarted: input => received.push(input.turnId) },
+    ] }, { onSinkError }) });
+    sink.record(events[0]);
+    sink.turnStarted?.({ traceId: 'r', turnId: 't' });
+    sink.record(events[1]);
+    await sink.ready;
+    expect(received).toEqual(['run_started', 't', 'model_turn']);
+    expect(onSinkError).toHaveBeenCalledExactlyOnceWith(new Error('meter failed'));
+  });
+
   it('forwards host-measured payload sizes to every sink that accepts them', () => {
     const received: unknown[] = [];
     const sink = createFanOutAiTraceSink({ sinks: [createRecordingAiTraceSink(), { record() {}, recordPayload: input => received.push(input) }] });

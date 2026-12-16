@@ -63,6 +63,22 @@ describe('resource sampler', () => {
     expect(timers.delays()).toEqual([60_000]);
   });
 
+  it('keeps active cadence until the last trace finishes and ignores unrelated boundaries', () => {
+    const { sampler, timers, samples } = samplerFixture();
+    sampler.runStarted({ traceId: 'a', runId: 'one' });
+    sampler.runStarted({ traceId: 'b', runId: 'two' });
+    sampler.turnStarted({ traceId: 'a', turnId: 'current' });
+    sampler.runEnded({ traceId: 'b' });
+    sampler.runEnded({ traceId: 'missing' });
+    sampler.turnEnded({ traceId: 'b', turnId: 'late' });
+    expect(samples).toHaveLength(4);
+    expect(timers.delays()).toEqual([10_000]);
+    timers.fire();
+    expect(samples.at(-1)).toMatchObject({ traceId: 'a', runId: 'one', turnId: 'current' });
+    sampler.runEnded({ traceId: 'a' });
+    expect(timers.delays()).toEqual([60_000]);
+  });
+
   it('stamps sqlite and event-log readings when the host can read them', () => {
     const { sampler, samples } = samplerFixture({
       readSqliteMemory: () => 5_000, readEventLogRetainedBytes: () => 90_000,
@@ -95,6 +111,8 @@ describe('resource sampler', () => {
     expect(samples).toHaveLength(1);
     expect(samples[0]).not.toHaveProperty('sqliteMemoryUsed');
     expect(onFailure).toHaveBeenCalledTimes(1);
+
+    expect(timers.delays()).toEqual([60_000]);
 
     const meterFailure = vi.fn();
     const failing = samplerFixture({

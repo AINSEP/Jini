@@ -43,8 +43,10 @@ const SCHEMA_V2: readonly string[] = [
     ts INTEGER NOT NULL, role TEXT NOT NULL, pid INTEGER NOT NULL,
     rss INTEGER, heap_used INTEGER, external INTEGER, array_buffers INTEGER,
     sqlite_memory_used INTEGER, event_log_retained_bytes INTEGER,
-    trace_id TEXT, run_id TEXT, turn_id TEXT,
-    PRIMARY KEY (app, scenario, "commit", ts, role, pid))`,
+    trace_id TEXT, run_id TEXT, turn_id TEXT)`,
+  // A process reading can belong to several traces. Normalize NULL for idle and between-turn upserts.
+  `CREATE UNIQUE INDEX IF NOT EXISTS resource_samples_by_context ON resource_samples
+    (app, scenario, "commit", ts, role, pid, ifnull(trace_id, ''), ifnull(run_id, ''), ifnull(turn_id, ''))`,
   `CREATE INDEX IF NOT EXISTS resource_samples_by_trace ON resource_samples (app, scenario, "commit", trace_id, ts)`,
   `ALTER TABLE tool_calls ADD COLUMN input_bytes INTEGER`,
   `ALTER TABLE tool_calls ADD COLUMN output_bytes INTEGER`,

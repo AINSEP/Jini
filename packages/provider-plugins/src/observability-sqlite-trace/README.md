@@ -228,11 +228,13 @@ A memory incident is read back from the same file as a failing run.
 
   `readMemory` defaults to `process.memoryUsage()` where a Node process exists; a renderer
   injects its own. `schedule` is a timer port for tests. Enable it on one provider per
-  process, or samples double.
+  process, or samples double. When runs overlap, each active trace gets a row from
+  the same timer reading. A completed turn clears only its own trace's turn ID.
 
 - **Payload sizes** — `tool_calls.input_bytes`/`output_bytes` come from the captured text's
   UTF-8 size (kept even in `metadata` capture), and `image_count`/`image_bytes` summarize
-  image media on the result. `turns.raw_frames`, `raw_bytes` and `events_json_bytes` are
+  image media on the result. Inline images contribute their encoded size and offloaded
+  images contribute the saved file's `byteLength`. `turns.raw_frames`, `raw_bytes` and `events_json_bytes` are
   host-measured: call `sink.recordPayload({ traceId, turnId, rawFrames, rawBytes, eventsJsonBytes })`
   after a checkpoint. Unknown columns stay null.
 

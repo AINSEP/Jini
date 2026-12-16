@@ -46,6 +46,19 @@ it('summarizes the images a tool result carried, ignoring non-image media', () =
   expect(sink.events.find(event => event.kind === 'tool_call')).toMatchObject({ imageCount: 2, imageBytes: 10 });
 });
 
+it('counts saved image bytes once alongside inline data and ignores invalid sizes', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' });
+  recorder.observe({ type: 'tool_result', toolUseId: 'shot', content: 'ok', media: [
+    { type: 'image', mimeType: 'image/png', url: '/media/shot', byteLength: 2048 },
+    { type: 'image', data: 'abcd', byteLength: 3 },
+    { type: 'image', byteLength: -1 },
+    { type: 'image', byteLength: Infinity },
+    { type: 'file', byteLength: 500 },
+  ] });
+  expect(sink.events.find(event => event.kind === 'tool_call')).toMatchObject({ imageCount: 4, imageBytes: 2052 });
+});
+
 it('rejects error prose and oversized labels as error codes while retaining a safe model label', () => {
   const sink = createRecordingAiTraceSink();
   const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { now: () => 0 });
@@ -67,6 +80,8 @@ it('contains a synchronous sink failure even when no error reporter is configure
 it('attributes delayed tools and merged usage to their HTTP request and starts follow-up timing at its own boundary', () => {
   const sink = createRecordingAiTraceSink();
   let now = 0;
+  const starts: [string, number][] = [];
+  sink.turnStarted = ({ turnId }) => { starts.push([turnId, now]); };
   const recorder = createAiTraceRecorder({ sink, runId: 'http', agentId: 'provider' }, { capture: 'full', now: () => now });
   recorder.start({});
   now = 10;
@@ -90,6 +105,7 @@ it('attributes delayed tools and merged usage to their HTTP request and starts f
 
   const turns = sink.events.filter(event => event.kind === 'model_turn');
   expect(turns).toHaveLength(2);
+  expect(starts).toEqual([['http:turn:0', 10], ['http:turn:1', 30]]);
   expect(turns.find(turn => turn.turnId === 'http:turn:0')).toMatchObject({
     model: 'first-model', startedAt: 10, endedAt: 30, toolCallCount: 1,
     reasoning: { chars: 14, text: 'checking facts' }, usage: { inputTokens: 9, outputTokens: 4 }, stopReason: 'tool_use',

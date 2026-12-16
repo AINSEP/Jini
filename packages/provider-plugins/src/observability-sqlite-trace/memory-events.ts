@@ -4,7 +4,7 @@
  * the message names the actual numbers so "why did it restart" is answerable from the row alone.
  */
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
-import type { GuardHolders, ResourceSampleRecord } from './contract.js';
+import type { GuardIncidentRecord, GuardHolders, ResourceSampleRecord } from './contract.js';
 
 /** Samples kept in one incident row: enough to see the climb, bounded so one row cannot grow the file. */
 export const MAX_GUARD_SAMPLES = 12;
@@ -85,6 +85,6 @@ export function guardAttributes({ holders, samples }: {
 /** The samples and holders as bounded JSON for the `errors.details` column. */
 export function guardDetails({ holders, samples }: {
   readonly holders: GuardHolders; readonly samples: readonly ResourceSampleRecord[];
-}): string {
-  return JSON.stringify({ holders, samples: samples.slice(-MAX_GUARD_SAMPLES) });
+}): Pick<GuardIncidentRecord, 'holders' | 'samples'> {
+  return { holders, samples: samples.slice(-MAX_GUARD_SAMPLES) };
 }
