@@ -78,7 +78,7 @@ function doorTools(options: DoorOptions) {
       { runId: string, cursor: position, waitMs: { ...position, maximum: 60000 } }, ['runId'],
       input => readWithApprovals(args => chat ? chat.read(args) : forward(target!, {
         kind: 'call', id: randomUUID(), tool: 'chat.read', input: args,
-      }) as Promise<DoorOperations['chat.read']['output']>, input, sources));
+      }) as Promise<DoorOperations['chat.read']['output']>, input, sources.length ? [approvals] : []));
     register('chat.stop', 'Request cancellation of a run.', { runId: string }, ['runId'], chat && (input => chat.stop(input)));
   }
   return { tools, observeUnknownCall: (({ durationMs }) => audit({ tool: 'unknown', ok: false, durationMs })) satisfies NonNullable<McpToolDef['observeCall']> };

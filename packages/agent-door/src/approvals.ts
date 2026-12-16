@@ -23,22 +23,28 @@ function valid(card: PendingApproval, answer: ApprovalAnswer) {
 
 /** Bind a rendered card's lifetime to its existing answer callback. No token store is enumerated. */
 export function createApprovalRegistry(source: string): ApprovalRegistry {
-  const cards = new Map<string, { card: PendingApproval; respond: Respond }>();
+  const cards = new Map<string, { card: PendingApproval; respond: Respond; claimed: boolean }>();
   const listeners = new Set<() => void>();
   function changed() { for (const listener of listeners) listener(); }
   function dispose(id: string) { if (cards.delete(id)) changed(); }
   async function claim(input: ApprovalAnswer, isolated: boolean) {
     const entry = cards.get(input.id);
-    if (!entry || !valid(entry.card, input) ||
+    if (!entry || entry.claimed || !valid(entry.card, input) ||
         (!isolated && (entry.card.humanOnly || entry.card.agentMayConfirm === false))) return { accepted: false };
-    dispose(input.id);
-    return { accepted: await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) }) };
+    entry.claimed = true;
+    try {
+      const accepted = await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) });
+      if (accepted) dispose(input.id);
+      return { accepted };
+    } finally {
+      entry.claimed = false;
+    }
   }
   const registry: ApprovalRegistry & ProtectedSource = {
     source,
     register(input, respond) {
       const id = crypto.randomUUID();
-      cards.set(id, { card: { ...input, id }, respond });
+      cards.set(id, { card: { ...input, id }, respond, claimed: false });
       changed();
       return () => dispose(id);
     },
@@ -90,10 +96,14 @@ export function approvalRouter(sources: readonly ApprovalSource[], isolated: boo
     const result: Card[] = [];
     lists.forEach((cards, index) => {
       const source = inputs[index]!;
+      // Quarantine every occurrence, including the first, and retire any prior route.
+      const unique = new Map<string, PendingApproval | null>();
       for (const input of cards) {
+        if (!expired(input)) unique.set(input.id, unique.has(input.id) ? null : input);
+      }
+      for (const input of unique.values()) {
+        if (!input) continue;
         const key = JSON.stringify([index, input.id]);
-        if (expired(input)) continue;
-        if (live.has(key)) throw new Error('Ambiguous approval');
         live.add(key);
         let route = routes.get(key);
         const label = 'source' in input && typeof input.source === 'string' ? input.source : source.source;
@@ -123,10 +133,16 @@ export function approvalRouter(sources: readonly ApprovalSource[], isolated: boo
     route.claimed = true;
     const claim = allowHuman && route.source[isolatedClaim];
     const answer = claim || route.source.answer.bind(route.source);
-    const receipt = await answer({
-      id: route.local, decision: input.decision, ...(input.picks && { picks: [...input.picks] }),
-    });
-    return { accepted: receipt.accepted === true };
+    try {
+      const receipt = await answer({
+        id: route.local, decision: input.decision, ...(input.picks && { picks: [...input.picks] }),
+      });
+      route.claimed = receipt.accepted === true;
+      return { accepted: route.claimed };
+    } catch (error) {
+      route.claimed = false;
+      throw error;
+    }
   }
   return {
     source: 'merged', list, answer,

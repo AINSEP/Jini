@@ -21,7 +21,11 @@ export async function readWithApprovals(
       const waitMs = waiting ? 0 : Math.max(0, Math.min(250, deadline - Date.now()));
       const reading = read({ ...input, waitMs });
       const result = waitMs ? await Promise.race([reading, changed]) : await reading;
-      if (!result) continue;
+      if (!result) {
+        // A notification won. This read may still fail during renderer teardown.
+        void reading.catch(() => {});
+        continue;
+      }
       if (result.done || result.pending) return result;
       if (waiting || await pending()) return { ...result, pending: true };
       if (result.events.length || Date.now() >= deadline || result.status === 'disconnected') return result;

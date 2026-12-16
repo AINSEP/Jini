@@ -56,3 +56,32 @@ it('blocks human-only claims on the registry and rejects forged profile argument
   }
   expect(respond).not.toHaveBeenCalled();
 });
+
+it('releases a failed claim through both registry and router until accepted', async () => {
+  const registry = createApprovalRegistry('dialog');
+  const respond = vi.fn(async () => true).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(false);
+  registry.register({ choices: ['yes'] }, respond);
+  const merged = mergeApprovalSources([registry]);
+  const [card] = await merged.list();
+  const input = { id: card!.id, decision: 'yes' };
+  await expect(merged.answer(input)).rejects.toThrow('offline');
+  expect(await merged.list()).toEqual([card]);
+  expect(await merged.answer(input)).toEqual({ accepted: false });
+  expect(await merged.answer(input)).toEqual({ accepted: true });
+  expect(await merged.answer(input)).toEqual({ accepted: false });
+  expect(respond).toHaveBeenCalledTimes(3);
+});
+
+it('retires ambiguous IDs while keeping unrelated cards routable', async () => {
+  const cards = ['bad', 'good'].map(id => ({ id, choices: ['yes'] }));
+  const answer = vi.fn(async () => ({ accepted: true }));
+  const merged = mergeApprovalSources([{ source: 'dialog', list: async () => cards, answer }]);
+  const [bad, good] = await merged.list();
+  cards.push(cards[0]!, cards[0]!);
+  expect(await merged.list()).toEqual([good]);
+  expect(await merged.answer({ id: bad!.id, decision: 'yes' })).toEqual({ accepted: false });
+  expect(await merged.answer({ id: good!.id, decision: 'yes' })).toEqual({ accepted: true });
+  expect(answer).toHaveBeenCalledExactlyOnceWith({ id: 'good', decision: 'yes' });
+  cards.splice(2);
+  expect((await merged.list())[0]!.id).not.toBe(bad!.id);
+});
