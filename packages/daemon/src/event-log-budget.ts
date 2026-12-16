@@ -16,9 +16,10 @@
  * When an ended run is over budget, old entries are slimmed in place rather than dropped, in this
  * order, oldest entry first:
  *
- * 1. **Media.** A `tool_result`'s `media` (screenshots) is removed and its `content` gains a line that
- *    says how many images and bytes were removed and why. Images are most of the bytes and the least
- *    of the meaning a replay needs.
+ * 1. **Media.** A `tool_result`'s inline `media` (screenshots) is removed and its `content` gains a line
+ *    that says how many images and bytes were removed and why. Images are most of the bytes and the least
+ *    of the meaning a replay needs. A reference to an image the lifecycle saved to the host's store is
+ *    kept: it is a few bytes, and it is the only way back to that picture.
  * 2. **Long diagnostic and tool text.** Over {@link SLIM_TEXT_MAX_CHARS}, a `tool_result`'s `content`,
  *    a `tool_use`'s long input strings, a `raw` line and a `stdout`/`stderr` chunk are cut, ending in
  *    a marker naming the kept and original size.
@@ -95,15 +96,24 @@ function cutInputStrings(value: unknown): unknown {
   return record ? Object.fromEntries(Object.entries(record).map(([key, item]) => [key, cutInputStrings(item)])) : value;
 }
 
-/** Tier 1: the entry without its media, or `undefined` when it carries none. */
+/** An image saved to the host's store: a few bytes of URL, so removing it would save nothing and lose the picture. */
+function isStoredImageReference(block: unknown): boolean {
+  const record = asPayload(block);
+  return record?.type === 'image' && typeof record.url === 'string' && record.data === undefined;
+}
+
+/** Tier 1: the entry without its inline media, or `undefined` when it carries none. Stored-image references stay. */
 export function slimEntryMedia(entry: EventLogEntry, { budgetBytes }: { budgetBytes: number }): EventLogEntry | undefined {
   const data = asPayload(entry.data);
   if (entry.event !== 'agent' || data?.type !== 'tool_result' || !Array.isArray(data.media) || data.media.length === 0) return undefined;
-  const { media, ...rest } = data;
+  const { media: all, ...rest } = data;
+  const kept = all.filter(isStoredImageReference);
+  const media = all.filter((block) => !isStoredImageReference(block));
+  if (media.length === 0) return undefined;
   const bytes = estimatePayloadBytes(media);
   const content = typeof rest.content === 'string' ? rest.content : '';
   const note = `[jini: ${media.length} ${media.length === 1 ? 'image' : 'images'} (${bytes} bytes) removed from this ended run's log to keep it within its ${budgetBytes}-byte budget. A copy the host saved while the run streamed still has them.]`;
-  return { ...entry, data: { ...rest, content: content ? `${content}\n${note}` : note } };
+  return { ...entry, data: { ...rest, content: content ? `${content}\n${note}` : note, ...(kept.length > 0 ? { media: kept } : {}) } };
 }
 
 const SLIM_TEXT_WHY = "cut in this ended run's log to stay within its byte budget";

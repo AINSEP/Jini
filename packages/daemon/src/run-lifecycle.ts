@@ -32,7 +32,8 @@ import {
   createRunStartAppender,
   createRunStartMethod,
 } from './run-lifecycle-registration.js';
-import { createRunEmitMethod, createRunEventWriter, createRunStreamMethod } from './run-lifecycle-events.js';
+import { createRunEmitMethod, createRunEventWriter, createRunStreamMethod, type RunEmitDataPreparer } from './run-lifecycle-events.js';
+import { offloadToolResultMedia, type ToolResultMediaStoreOptions } from './tool-result-media-offload.js';
 import {
   createEvictedRunEventDropper,
   createInactivityTimeoutHandler,
@@ -196,12 +197,34 @@ export interface CreateRunLifecycleInput {
    * instance.
    */
   readonly slowRunThresholdMs?: number | null;
+  /**
+   * Saves each large inline image in an emitted `tool_result`'s `media` to this object store and
+   * logs a `{type:'image', mimeType, url}` reference in its place, so screenshots never sit in the
+   * event log, the SSE stream or a host's saved events as base64. Off when absent. A failed save
+   * keeps the image inline and is reported through `onInternalError` (`source: 'tool-result-media'`).
+   * See `tool-result-media-offload.ts`; mount `runRoutes` with the same options to serve the references.
+   */
+  readonly toolResultMedia?: ToolResultMediaStoreOptions;
 }
 
 export interface RunLifecycleInternalErrorContext {
-  readonly source: 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop';
+  readonly source: 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media';
   readonly runId: string;
   readonly error: unknown;
+}
+
+/** The emit-time media offload, when the host configured a store; nothing otherwise. */
+function mediaPreparer({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepareData?: RunEmitDataPreparer } {
+  const options = input.toolResultMedia;
+  if (options === undefined) return {};
+  return {
+    // The offload returns `data` itself or a copy with only image blocks in `media` swapped for
+    // references, so the payload keeps the type the driver emitted.
+    prepareData: async ({ runId, event, data }) => (await offloadToolResultMedia({
+      runId, event, data, options,
+      onError: (error) => reportInternalError({ source: 'tool-result-media', runId, error }),
+    })) as typeof data,
+  };
 }
 
 /**
@@ -211,11 +234,12 @@ export interface RunLifecycleInternalErrorContext {
  * @param input.terminalRetentionMs - See {@link CreateRunLifecycleInput.terminalRetentionMs}.
  * @param input.maxTerminalRuns - See {@link CreateRunLifecycleInput.maxTerminalRuns}.
  * @param input.dropEventsOnEviction - See {@link CreateRunLifecycleInput.dropEventsOnEviction}.
+ * @param input.toolResultMedia - See {@link CreateRunLifecycleInput.toolResultMedia}.
  * @returns A `RunLifecycle` backed by an in-memory run registry plus the injected `EventLog`.
  * @complexity Per-call complexities documented on each method; the registry itself is a `Map` keyed by `runId` (O(1) lookup). Memory is bounded: non-terminal runs are O(n) in concurrently-live runs, and terminal runs are capped at `maxTerminalRuns` (each additionally bounded in retention time by `terminalRetentionMs`) rather than growing for the life of the process.
  * @overallScore 100/100
  */
-export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation"> = {}): RunLifecycle {
+export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia"> = {}): RunLifecycle {
   const input: CreateRunLifecycleInput = { ...requiredArgs, ...optionalArgs };
   const { eventLog, terminalRetentionMs, maxTerminalRuns, slowRunThresholdMs, runs, idempotencyIndex, terminalRunOrder } = createRunRegistry(input);
   const requireRun = createRunLookup({ runs });
@@ -238,7 +262,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
     list: createRunListMethod({ runs }),
     cancel: createRunCancelMethod({ requireRun }),
     onCancelRequested: createRunOnCancelRequestedMethod({ requireRun }),
-    emit: createRunEmitMethod({ requireRun, appendEvent }),
+    emit: createRunEmitMethod({ requireRun, appendEvent, ...mediaPreparer({ input, reportInternalError }) }),
     finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }),
     resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }),
     suspendSlowRunNotice: createRunSuspendSlowRunNoticeMethod({ runs }),

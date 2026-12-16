@@ -96,14 +96,31 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   };
 }
 
-export function createRunEmitMethod({ requireRun, appendEvent }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter> }): RunLifecycle["emit"] {
-  return async function emit({ runId, input }: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent> {
-    const record = requireRun(runId);
-    await record.startPromise;
-    if (record.finishPromise || isTerminalRunState({ state: record.status.state })) {
-      throw new Error(
-        `RunLifecycle: cannot emit "${input.event}" on terminal run "${runId}" — drivers must stop emitting once finish() has been called`,
-      );
+/**
+ * Rewrites an event's data before it is logged — the tool-result media offload
+ * (`tool-result-media-offload.ts`). Absent, `emit` appends exactly what the driver passed.
+ */
+export type RunEmitDataPreparer = (required: { readonly runId: string; readonly event: string; readonly data: DriverEmittableInput['data'] }) => Promise<DriverEmittableInput['data']>;
+
+function assertEmittable({ runId, record, event }: { readonly runId: string; readonly record: RunRecord; readonly event: string }): void {
+  if (record.finishPromise || isTerminalRunState({ state: record.status.state })) {
+    throw new Error(
+      `RunLifecycle: cannot emit "${event}" on terminal run "${runId}" — drivers must stop emitting once finish() has been called`,
+    );
+  }
+}
+
+export function createRunEmitMethod({ requireRun, appendEvent, prepareData }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter>; prepareData?: RunEmitDataPreparer }): RunLifecycle["emit"] {
+  // With a preparer, an emit may wait on a store write. A run's emits then go through one queue, so a
+  // slow save cannot let a later event (from the stdout parser or the tool bridge) be logged first.
+  const tails = new WeakMap<RunRecord, Promise<unknown>>();
+  async function emitNow({ runId, record, input }: { readonly runId: string; readonly record: RunRecord; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent> {
+    assertEmittable({ runId, record, event: input.event });
+    let data = input.data;
+    if (prepareData !== undefined) {
+      data = await prepareData({ runId, event: input.event, data });
+      // finish() may have started during the write; an event after 'end' would break the log's last-entry rule.
+      assertEmittable({ runId, record, event: input.event });
     }
     record.watchdog?.noteActivity({});
     // The crash watchdog above counts ANY output (the process is alive). The slow-run notice asks
@@ -112,7 +129,16 @@ export function createRunEmitMethod({ requireRun, appendEvent }: { requireRun: R
     // tool call) is not rendered, and letting it reset this window meant the notice could never
     // fire during exactly the long, silent tool calls it exists for.
     if (input.event === 'agent') record.slowRunWatchdog?.noteActivity({});
-    return appendEvent({ runId, record, event: input.event, data: input.data });
+    return appendEvent({ runId, record, event: input.event, data });
+  }
+  return async function emit({ runId, input }: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent> {
+    const record = requireRun(runId);
+    await record.startPromise;
+    if (prepareData === undefined) return emitNow({ runId, record, input });
+    const run = () => emitNow({ runId, record, input });
+    const next = (tails.get(record) ?? Promise.resolve()).then(run, run);
+    tails.set(record, next);
+    return next;
   };
 }
 
