@@ -247,8 +247,10 @@ export class S3BlobStorage implements BlobStorage<Buffer> {
     const url = `${trimCharsEnd({ text: base, chars: '/' })}${pathSegment}${query}`;
     // Set body only when there is one: a conditional spread widens to `{ body?: Buffer }`, which
     // `exactOptionalPropertyTypes` rejects against RequestInit under TS 5.9 + @types/node 24.
+    // undici's BodyInit has no ArrayBufferView member, so pass the bytes as a fresh ArrayBuffer
+    // (`new Uint8Array(buffer)` copies into one, which is also safe for a pooled Buffer slice).
     const init: RequestInit = { method: args.method, headers };
-    if (args.body) init.body = args.body;
+    if (args.body) init.body = new Uint8Array(args.body).buffer;
     return this.fetchFn(url, init);
   }
 }
