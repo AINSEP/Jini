@@ -8,9 +8,13 @@
  * line to the raw fallback as 65,536-character chunks, mostly mid-base64 screenshot data that the
  * matching `tool_result` already holds. Another 17 MB was `tool_use` input, up to 6 MB for one
  * Playwright call with inline code. Three rules, each leaving a marker with the original size:
- * 1. A chunk run (one or more raw lines of exactly {@link RAW_CHUNK_CHARS} characters, plus the one
- *    raw line directly after them, its tail) is dropped and replaced by one short raw marker line.
- *    Only a raw line directly after a chunk counts as a tail; a short raw line anywhere else is kept.
+ * 1. A chunk run (raw lines of exactly {@link RAW_CHUNK_CHARS} UTF-16 units, plus the next raw line,
+ *    its tail; other events may sit between them) is reassembled and parsed as JSONL. It is dropped,
+ *    leaving one short raw marker that names each frame's item id, tool and the run's bytes, only
+ *    when every frame's content is stored elsewhere: an `item.completed` whose `tool_result` (or an
+ *    `item.started` whose `tool_use`) the message holds under the same id. An `mcp_tool_call` frame
+ *    with no such copy has the parser's events rebuilt from it first. Anything else (a run that does
+ *    not parse, is still growing, or holds the only copy of other content) is kept untouched.
  * 2. Any other raw line over {@link PERSISTED_RAW_LINE_CHARS} keeps its head plus a marker suffix.
  *    Persisted raw lines are diagnostics: `durable-projection.ts` looks for a short resume error.
  * 3. A `tool_use` (or `bridgeCall`) input whose JSON exceeds {@link PERSISTED_TOOL_INPUT_CHARS} has
@@ -19,11 +23,12 @@
  *
  * The projection must be stable for checkpoint deltas (`checkpoint-delta.ts` compares the saved
  * prefix by reference first): an unchanged input event maps to the same output object on every
- * call, and a chunk run's marker depends only on the run itself, so appending events changes no
- * earlier output except a run that is still growing. It is idempotent: projecting persisted
+ * call, and a chunk run's marker depends only on the run and on which ids the message holds, so
+ * appending events changes no earlier output except a run that is still growing, or one whose
+ * structured copy arrives later (its rebuilt events then give way to the real ones). It is idempotent: projecting persisted
  * events returns them unchanged.
  */
-import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
+import type { AgentEvent, ToolResultMediaBlock } from '@jini-ai/core/contracts/site/chat-core';
 import { sha256Hex } from './sha256.js';
 
 /** The chunk size of the runtime's over-long line fallback: a line of exactly this length was cut. */
@@ -190,22 +195,236 @@ export function persistedEvent(event: AgentEvent): AgentEvent {
   return result;
 }
 
+const isRaw = (event: AgentEvent | undefined): event is Extract<AgentEvent, { kind: 'raw' }> =>
+  event?.kind === 'raw' && typeof event.line === 'string';
+/** A chunk is a raw line of exactly {@link RAW_CHUNK_CHARS} UTF-16 units, as JS `.length` counts them
+ * (the runtime cut there). SQLite's `length()` counts code points, so it can never be the test. */
 const isChunk = (event: AgentEvent | undefined): event is Extract<AgentEvent, { kind: 'raw' }> =>
-  event?.kind === 'raw' && typeof event.line === 'string' && event.line.length === RAW_CHUNK_CHARS;
+  isRaw(event) && event.line.length === RAW_CHUNK_CHARS;
 
-/** One marker per dropped run, memoized on the run's first chunk and its extent so it is reference-stable. */
+type JsonRecord = Record<string, unknown>;
+const record = (value: unknown): JsonRecord | undefined =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? value as JsonRecord : undefined;
+
+/** One JSONL frame of a reassembled run, reduced to what decides whether its chunks may go. */
+interface RunFrame {
+  readonly type: string;
+  readonly id?: string;
+  readonly itemType?: string;
+  /** The name Codex's parser gives an `mcp_tool_call`: `mcp__<server>__<tool>`. */
+  readonly toolName?: string;
+}
+
+/** A chunk run: where its raw parts sit, and its frames when the parts reassemble to JSONL. */
+interface ChunkRun {
+  /** Index of the last event the run spans (a chunk, or the tail raw line). */
+  readonly end: number;
+  /** Indexes of the run's raw parts; the non-raw events between them are not part of it. */
+  readonly parts: readonly number[];
+  /** Frames of the reassembled text, or undefined when it does not parse as JSONL. */
+  readonly frames?: readonly RunFrame[];
+  readonly bytes: number;
+}
+
+function runFrame(line: string): RunFrame | undefined {
+  let parsed: unknown;
+  try { parsed = JSON.parse(line); } catch { return undefined; }
+  const frame = record(parsed);
+  if (!frame || typeof frame.type !== 'string') return undefined;
+  const item = record(frame.item);
+  if (!item) return { type: frame.type };
+  const id = typeof item.id === 'string' ? item.id : undefined;
+  const itemType = typeof item.type === 'string' ? item.type : undefined;
+  const tool = typeof item.tool === 'string' && item.tool.trim() ? item.tool.trim() : 'call';
+  const toolName = itemType === 'mcp_tool_call' ? `mcp__${typeof item.server === 'string' ? item.server : 'external'}__${tool}` : undefined;
+  return { type: frame.type, ...(id === undefined ? {} : { id }), ...(itemType === undefined ? {} : { itemType }), ...(toolName ? { toolName } : {}) };
+}
+
+/** Every line of `text` parsed as a frame, or undefined if any line does not parse. A run can hold
+ * more than one JSONL line: the runtime chunked its input, not its lines. */
+function framesOf(text: string): RunFrame[] | undefined {
+  const frames: RunFrame[] = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const frame = runFrame(line);
+    if (!frame) return undefined;
+    frames.push(frame);
+  }
+  return frames.length > 0 ? frames : undefined;
+}
+
+/** Parsed runs, memoized on the first chunk and the run's extent, so a checkpoint that re-projects
+ * the same streamed events does not re-join and re-parse megabytes each time. */
+const runCache = new WeakMap<AgentEvent, Map<string, ChunkRun>>();
+
+/**
+ * The chunk run starting at `start`: consecutive chunks, then the one raw line after the last
+ * chunk (its tail). Non-raw events between parts do not end the run: the runtime interleaves
+ * other events with a long line's chunks. When the run with its tail does not parse, the run
+ * without it is tried, for a line that was an exact multiple of the chunk size and has no tail.
+ * @complexity O(run characters) on first sight, O(run events) from the memo.
+ */
+function chunkRun(events: readonly AgentEvent[], start: number): ChunkRun {
+  const chunks: number[] = [start];
+  let tail: number | undefined;
+  for (let at = start + 1; at < events.length; at++) {
+    const event = events[at];
+    if (!isRaw(event)) continue;
+    if (isChunk(event)) { chunks.push(at); continue; }
+    tail = at;
+    break;
+  }
+  const first = events[start]!;
+  const key = `${chunks.length}:${tail === undefined ? '' : tail - start}:${chunks.at(-1)! - start}`;
+  let byExtent = runCache.get(first);
+  const known = byExtent?.get(key);
+  if (known) return known;
+  const text = (indexes: readonly number[]) => indexes.map(index => (events[index] as { line: string }).line).join('');
+  const withTail = tail === undefined ? undefined : [...chunks, tail];
+  let run: ChunkRun | undefined;
+  for (const parts of withTail ? [withTail, chunks] : [chunks]) {
+    const joined = text(parts);
+    const frames = framesOf(joined);
+    if (frames) { run = { end: parts.at(-1)!, parts, bytes: utf8Bytes(joined), frames }; break; }
+  }
+  // Unparseable: the whole run, tail included, is kept as it came, so no part of it is cut.
+  const all = withTail ?? chunks;
+  run ??= { end: all.at(-1)!, parts: all, bytes: 0 };
+  if (!byExtent) { byExtent = new Map(); runCache.set(first, byExtent); }
+  byExtent.set(key, run!);
+  return run!;
+}
+
+/** The tool events a message already holds, by id: the structured copies a chunk run may duplicate. */
+interface StructuredCopies { readonly uses: Set<string>; readonly results: Set<string> }
+function structuredCopies(events: readonly AgentEvent[]): StructuredCopies {
+  const uses = new Set<string>(), results = new Set<string>();
+  for (const event of events) {
+    if (event.kind === 'tool_use') uses.add(event.id);
+    else if (event.kind === 'tool_result') results.add(event.toolUseId);
+  }
+  return { uses, results };
+}
+
+/** What happens to one frame: its copy is already stored, or the parser's event is rebuilt from it. */
+type FrameFate = 'stored' | 'rebuilt';
+
+/** Whether a frame's content is held elsewhere, and if not, whether it can be rebuilt from it.
+ * Undefined means neither: the run is the only copy and must be kept. */
+function frameFate(frame: RunFrame, copies: StructuredCopies): FrameFate | undefined {
+  if (frame.id === undefined) return undefined;
+  if (frame.type === 'item.completed' && copies.results.has(frame.id)) return 'stored';
+  if ((frame.type === 'item.started' || frame.type === 'item.updated') && copies.uses.has(frame.id)) return 'stored';
+  if (frame.itemType === 'mcp_tool_call' && (frame.type === 'item.completed' || frame.type === 'item.started')) return 'rebuilt';
+  return undefined;
+}
+
+function frameText(frame: RunFrame, fate: FrameFate): string {
+  const what = frame.type === 'item.completed' ? 'tool_result' : 'tool_use';
+  const tool = frame.toolName ?? frame.itemType ?? 'item';
+  return `${frame.type} ${tool} ${frame.id}: ${what} ${fate === 'stored' ? 'already stored' : 'rebuilt from this frame'}`;
+}
+
+/** The marker that replaces a dropped run, memoized so it is reference-stable across checkpoints. */
 const runMarkers = new WeakMap<AgentEvent, Map<string, AgentEvent>>();
-function chunkRunMarker({ first, events, characters }: { first: AgentEvent; events: number; characters: number }): AgentEvent {
+function chunkRunMarker({ first, run, fates }: { first: AgentEvent; run: ChunkRun; fates: readonly FrameFate[] }): AgentEvent {
   let byExtent = runMarkers.get(first);
   if (!byExtent) { byExtent = new Map(); runMarkers.set(first, byExtent); }
-  const key = `${events}:${characters}`;
+  const key = `${run.parts.length}:${run.bytes}:${fates.join(',')}`;
   let marker = byExtent.get(key);
   if (!marker) {
-    marker = { kind: 'raw', line: `${RAW_CHUNKS_DROPPED_MARKER} ${events} events, ${characters} characters of an over-long`
-      + ' provider line were dropped; any image they carried is kept in its tool result]' };
+    const frames = run.frames!.map((frame, index) => frameText(frame, fates[index]!)).join('; ');
+    marker = { kind: 'raw', line: `${RAW_CHUNKS_DROPPED_MARKER} ${run.parts.length} raw events, ${run.bytes} bytes of over-long provider output; ${frames}]` };
     byExtent.set(key, marker);
   }
   return marker;
+}
+
+/** Text of an MCP result's text blocks, and its image blocks as tool-result media. */
+function mcpResultParts(result: unknown): { text: string; media: ToolResultMediaBlock[] } {
+  const blocks = Array.isArray(record(result)?.content) ? record(result)!.content as unknown[] : [];
+  const texts: string[] = [], media: ToolResultMediaBlock[] = [];
+  for (const block of blocks.map(record)) {
+    if (block?.type === 'text' && typeof block.text === 'string') texts.push(block.text);
+    if (block?.type === 'image' && typeof block.data === 'string') {
+      media.push({ type: 'image', mimeType: typeof block.mimeType === 'string' ? block.mimeType : 'image/png', data: block.data });
+    }
+  }
+  return { text: texts.join('\n'), media };
+}
+
+/**
+ * The events Codex's parser (`@jini-ai/agent-runtime`, `defs/codex/event-stream.ts`) emits for an
+ * `mcp_tool_call` frame, for a run that is their only copy: the parser only sees whole lines, so a
+ * chunked frame never reached it. Images go to `media`, not the content string, so a renderer shows
+ * them and the content stays small. A failed call's content is its error text, unsanitized here
+ * (the parser's sanitizer is not reachable from chat). Each event goes through the normal caps.
+ */
+function rebuiltEvents(line: string, copies: StructuredCopies): AgentEvent[] {
+  const item = record(record(JSON.parse(line))?.item)!;
+  const frame = runFrame(line)!;
+  const id = frame.id!;
+  const out: AgentEvent[] = [];
+  if (!copies.uses.has(id)) {
+    out.push(persistedEvent({ kind: 'tool_use', id, name: frame.toolName!, input: item.arguments ?? {} }));
+    copies.uses.add(id);
+  }
+  if (frame.type === 'item.completed' && !copies.results.has(id)) {
+    const isError = item.status !== 'completed';
+    const { text, media } = mcpResultParts(item.result);
+    const error = record(item.error);
+    const failure = (typeof error?.message === 'string' && error.message) || text || 'MCP tool call failed';
+    const content = isError ? failure : text || (media.length > 0 ? '' : JSON.stringify(item.result ?? ''));
+    out.push({ kind: 'tool_result', toolUseId: id, content, isError, ...(media.length > 0 ? { media } : {}) });
+    copies.results.add(id);
+  }
+  return out;
+}
+
+/** Rebuilt events, memoized on the first chunk with the marker key so repeat projections share them. */
+const rebuiltCache = new WeakMap<AgentEvent, Map<string, AgentEvent[]>>();
+
+/**
+ * The persisted form of the chunk run at `start`: the marker plus any rebuilt events, then the
+ * non-raw events between its parts; or the run's events untouched when it cannot be dropped
+ * safely (still growing, not JSONL, or a frame whose content is stored nowhere else).
+ */
+function persistedRun(events: readonly AgentEvent[], start: number, copies: StructuredCopies): { end: number; out: AgentEvent[] } {
+  const run = chunkRun(events, start);
+  const between = (): AgentEvent[] => {
+    const parts = new Set(run.parts);
+    const out: AgentEvent[] = [];
+    for (let at = start; at <= run.end; at++) if (!parts.has(at)) out.push(persistedEvent(events[at]!));
+    return out;
+  };
+  const fates = run.frames?.map(frame => frameFate(frame, copies));
+  if (!run.frames || !fates || fates.some(fate => fate === undefined)) {
+    const out: AgentEvent[] = [];
+    for (let at = start; at <= run.end; at++) out.push(isRaw(events[at]) ? events[at]! : persistedEvent(events[at]!));
+    return { end: run.end, out };
+  }
+  const first = events[start]!;
+  const marker = chunkRunMarker({ first, run, fates: fates as FrameFate[] });
+  let rebuilt: AgentEvent[] = [];
+  if (fates.includes('rebuilt')) {
+    const key = (marker as { line: string }).line;
+    let byKey = rebuiltCache.get(first);
+    const known = byKey?.get(key);
+    if (known) {
+      rebuilt = known;
+      for (const event of known) {
+        if (event.kind === 'tool_use') copies.uses.add(event.id);
+        if (event.kind === 'tool_result') copies.results.add(event.toolUseId);
+      }
+    } else {
+      const joined = run.parts.map(index => (events[index] as { line: string }).line).join('');
+      const lines = joined.split('\n').filter(line => line.trim());
+      lines.forEach((line, index) => { if (fates[index] === 'rebuilt') rebuilt.push(...rebuiltEvents(line, copies)); });
+      if (!byKey) { byKey = new Map(); rebuiltCache.set(first, byKey); }
+      byKey.set(key, rebuilt);
+    }
+  }
+  return { end: run.end, out: [marker, ...rebuilt, ...between()] };
 }
 
 /**
@@ -214,20 +433,16 @@ function chunkRunMarker({ first, events, characters }: { first: AgentEvent; even
  */
 export function persistedEvents(events: readonly AgentEvent[]): readonly AgentEvent[] {
   let out: AgentEvent[] | null = null;
+  let copies: StructuredCopies | undefined;
   for (let index = 0; index < events.length; index++) {
     const event = events[index]!;
     if (isChunk(event)) {
-      let end = index;
-      while (isChunk(events[end + 1])) end++;
-      // The tail is the one raw line directly after the last exact-size chunk, if any. A line that
-      // was an exact multiple of the chunk size has no tail, so its next raw line is lost too; that
-      // is one diagnostic line in 65,536 and is accepted.
-      if (events[end + 1]?.kind === 'raw') end++;
-      let characters = 0;
-      for (let at = index; at <= end; at++) characters += (events[at] as { line: string }).line.length;
-      out ??= events.slice(0, index);
-      out.push(chunkRunMarker({ first: event, events: end - index + 1, characters }));
-      index = end;
+      copies ??= structuredCopies(events);
+      const run = persistedRun(events, index, copies);
+      const unchanged = run.out.length === run.end - index + 1 && run.out.every((next, at) => next === events[index + at]);
+      if (!unchanged) out ??= events.slice(0, index);
+      out?.push(...run.out);
+      index = run.end;
       continue;
     }
     const next = persistedEvent(event);

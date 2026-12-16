@@ -12,26 +12,91 @@ const chunk = (fill = 'a') => raw(fill.repeat(RAW_CHUNK_CHARS));
 const text = (value: string): AgentEvent => ({ kind: 'text', text: value });
 const lines = (events: readonly AgentEvent[]) => events.map(event => (event.kind === 'raw' ? event.line : event.kind));
 
+/** A JSONL line as the runtime's over-long fallback delivers it: exact-size chunks plus a tail. */
+const chunked = (line: string): AgentEvent[] =>
+  Array.from({ length: Math.ceil(line.length / RAW_CHUNK_CHARS) }, (_, index) => raw(line.slice(index * RAW_CHUNK_CHARS, (index + 1) * RAW_CHUNK_CHARS)));
+const png = 'iVBORw0KGgo'.repeat(9_000);
+const mcpFrame = (type: string, id: string, extra: Record<string, unknown> = {}) => JSON.stringify({ type, item: { id, type: 'mcp_tool_call',
+  server: 'playwright', tool: 'browser_take_screenshot', arguments: { fullPage: true }, status: 'completed',
+  result: { content: [{ type: 'text', text: 'shot taken' }, { type: 'image', mimeType: 'image/png', data: png }] }, ...extra } });
+const use = (id: string): AgentEvent => ({ kind: 'tool_use', id, name: 'mcp__playwright__browser_take_screenshot', input: { fullPage: true } });
+const result = (toolUseId: string): AgentEvent => ({ kind: 'tool_result', toolUseId, content: 'shot taken', isError: false });
+const markerOf = (events: readonly AgentEvent[]) => lines(events).find(line => typeof line === 'string' && line.startsWith(RAW_CHUNKS_DROPPED_MARKER));
+
 describe('persistedEvents: chunk runs', () => {
-  it('drops a run of exact-size chunks plus its tail, leaving one marker with the sizes', () => {
-    const out = persistedEvents([text('a'), chunk(), chunk('b'), raw('tail"}}'), text('b')]);
-    expect(out).toHaveLength(3);
-    const marker = out[1] as Extract<AgentEvent, { kind: 'raw' }>;
-    expect(marker.line.startsWith(RAW_CHUNKS_DROPPED_MARKER)).toBe(true);
-    expect(marker.line).toContain(`3 events, ${2 * RAW_CHUNK_CHARS + 7} characters`);
-    expect(out[2]).toEqual(text('b'));
+  it('drops a completed frame whose tool_result is stored, naming the item, tool and bytes', () => {
+    const frame = mcpFrame('item.completed', 'call_1');
+    const parts = chunked(frame);
+    expect(parts.length).toBeGreaterThan(1);
+    const out = persistedEvents([text('a'), use('call_1'), ...parts, result('call_1'), text('b')]);
+    expect(lines(out)).toEqual(['text', 'tool_use', expect.any(String), 'tool_result', 'text']);
+    expect(markerOf(out)).toBe(`${RAW_CHUNKS_DROPPED_MARKER} ${parts.length} raw events, ${frame.length} bytes of over-long provider output; `
+      + 'item.completed mcp__playwright__browser_take_screenshot call_1: tool_result already stored]');
+    expect(persistedEvents(out)).toBe(out);
   });
 
-  it('never takes a short raw line for a tail unless it directly follows a chunk', () => {
-    const before = raw('{"type":"turn.started"}');
-    const after = raw('{"type":"item.updated"}');
-    const out = persistedEvents([before, chunk(), raw('tail'), after]);
-    expect(lines(out)).toEqual([before.kind === 'raw' && before.line, expect.stringContaining(RAW_CHUNKS_DROPPED_MARKER), after.kind === 'raw' && after.line]);
-    // A non-raw event ends a run with no tail, and the raw line after it is kept.
-    const result: AgentEvent = { kind: 'tool_result', toolUseId: 't', content: 'ok', isError: false };
-    const kept = persistedEvents([chunk(), result, after]);
-    expect(kept.slice(1)).toEqual([result, after]);
-    expect((kept[0] as { line: string }).line).toContain(`1 events, ${RAW_CHUNK_CHARS} characters`);
+  it('drops a started frame whose tool_use is stored', () => {
+    const out = persistedEvents([use('call_2'), ...chunked(mcpFrame('item.started', 'call_2'))]);
+    expect(markerOf(out)).toContain('item.started mcp__playwright__browser_take_screenshot call_2: tool_use already stored]');
+    expect(out).toHaveLength(2);
+  });
+
+  it('rebuilds the tool events from a run that is their only copy, images in media', () => {
+    const out = persistedEvents([text('a'), ...chunked(mcpFrame('item.completed', 'call_3')), text('b')]);
+    expect(markerOf(out)).toContain('item.completed mcp__playwright__browser_take_screenshot call_3: tool_result rebuilt from this frame]');
+    expect(out.slice(2, 4)).toEqual([
+      { kind: 'tool_use', id: 'call_3', name: 'mcp__playwright__browser_take_screenshot', input: { fullPage: true } },
+      { kind: 'tool_result', toolUseId: 'call_3', content: 'shot taken', isError: false, media: [{ type: 'image', mimeType: 'image/png', data: png }] },
+    ]);
+    expect(persistedEvents(out)).toBe(out);
+    const failed = persistedEvents(chunked(mcpFrame('item.completed', 'call_4', { status: 'failed', error: { message: 'denied' } })));
+    expect(failed.find(event => event.kind === 'tool_result')).toMatchObject({ toolUseId: 'call_4', content: 'denied', isError: true });
+  });
+
+  it('keeps a run untouched when it does not parse, is still growing, or holds the only copy of other content', () => {
+    const garbage = [chunk(), chunk('b'), raw('tail"}}'), text('b')];
+    expect(persistedEvents(garbage)).toBe(garbage);
+    const growing = chunked(mcpFrame('item.completed', 'call_5')).slice(0, -1);
+    expect(persistedEvents(growing)).toBe(growing);
+    const message = chunked(JSON.stringify({ type: 'item.completed', item: { id: 'msg_1', type: 'agent_message', text: 'm'.repeat(70_000) } }));
+    expect(persistedEvents(message)).toBe(message);
+  });
+
+  it('counts chunk size in UTF-16 units, so a non-BMP character split across chunks still reassembles', () => {
+    const small = { result: { content: [{ type: 'text', text: 'shot taken' }] } };
+    const padded = (fill: number) => mcpFrame('item.completed', 'call_6', { ...small, note: `${'n'.repeat(fill)}\u{1F600}${'m'.repeat(100)}` });
+    const base = padded(0).indexOf('\u{1F600}');
+    // Put the surrogate pair across the first chunk boundary.
+    const frame = padded(RAW_CHUNK_CHARS - 1 - base);
+    expect(frame.indexOf('\u{1F600}')).toBe(RAW_CHUNK_CHARS - 1);
+    const parts = chunked(frame);
+    expect((parts[0] as { line: string }).line.length).toBe(RAW_CHUNK_CHARS);
+    const out = persistedEvents([...parts, result('call_6')]);
+    expect(markerOf(out)).toContain(`${Buffer.byteLength(frame)} bytes`);
+    expect(markerOf(out)).toContain('call_6: tool_result already stored]');
+  });
+
+  it('continues a run past non-raw events between its chunks, keeping those events', () => {
+    const [first, ...rest] = chunked(mcpFrame('item.completed', 'call_7'));
+    const between = text('meanwhile');
+    const out = persistedEvents([first!, between, ...rest, result('call_7')]);
+    expect(lines(out)).toEqual([expect.stringContaining('call_7: tool_result already stored'), 'text', 'tool_result']);
+  });
+
+  it('matches every JSONL line of a run that holds more than one', () => {
+    const out = persistedEvents([use('call_8'), ...chunked(`${mcpFrame('item.started', 'call_8')}\n${mcpFrame('item.completed', 'call_8')}`), result('call_8')]);
+    expect(markerOf(out)).toContain('item.started mcp__playwright__browser_take_screenshot call_8: tool_use already stored; '
+      + 'item.completed mcp__playwright__browser_take_screenshot call_8: tool_result already stored]');
+    expect(lines(out).filter(line => line === 'raw' || (typeof line === 'string' && line.startsWith(RAW_CHUNKS_DROPPED_MARKER)))).toHaveLength(1);
+  });
+
+  it('takes a line of an exact multiple of the chunk size as a run with no tail, keeping the next raw line', () => {
+    const short = mcpFrame('item.completed', 'call_9');
+    const frame = mcpFrame('item.completed', 'call_9', { pad: 'p'.repeat(2 * RAW_CHUNK_CHARS - short.length - 9) });
+    expect(frame.length).toBe(2 * RAW_CHUNK_CHARS);
+    const next = raw('{"type":"turn.completed"}');
+    const out = persistedEvents([...chunked(frame), next, result('call_9')]);
+    expect(lines(out)).toEqual([expect.stringContaining('2 raw events'), '{"type":"turn.completed"}', 'tool_result']);
   });
 
   it('keeps a raw line one character shorter or longer than a chunk as an ordinary (cut) line', () => {
@@ -98,8 +163,8 @@ describe('persistedEvents: stability for checkpoint deltas', () => {
   it('returns the same array when nothing changes, and the same objects on every call', () => {
     const plain = [text('a'), raw('short'), { kind: 'tool_use', id: 't', name: 'n', input: { a: 1 } } as AgentEvent];
     expect(persistedEvents(plain)).toBe(plain);
-    const first = chunk(), big = raw('z'.repeat(9_000));
-    const events = [text('a'), first, raw('tail'), big];
+    const big = raw('z'.repeat(9_000));
+    const events = [text('a'), ...chunked(mcpFrame('item.completed', 'call_s')), result('call_s'), big];
     const once = persistedEvents(events);
     const again = persistedEvents([...events, text('more')]);
     expect(again.slice(0, once.length).every((event, index) => event === once[index])).toBe(true);

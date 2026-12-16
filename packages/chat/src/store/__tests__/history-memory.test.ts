@@ -63,7 +63,7 @@ function chunked(line: string): AgentEvent[] {
  * 65,536 chars plus a ~44 K tail (~46 MB). A short whole frame follows some runs directly, so the
  * strict tail rule is exercised. 349 tool_uses (two 6 MB inputs) and 349 tool_results (82 images).
  */
-function heavyTurn(scale: number): AgentEvent[] {
+function heavyTurn(scale: number, { onlyCopy = false }: { onlyCopy?: boolean } = {}): AgentEvent[] {
   const n = (count: number) => Math.round(count * scale);
   const uses = n(349), imageCount = n(82), runs = n(108), whole = n(467);
   const images = Array.from({ length: imageCount }, () => randomBytes(97_000).toString('base64'));
@@ -75,8 +75,10 @@ function heavyTurn(scale: number): AgentEvent[] {
       input: { code: (bigInputs.has(i) ? 'x'.repeat(6_000_000) : 'y'.repeat(15_000)) } });
     for (; run < (i + 1) * runs / uses; run++) {
       const copies = [0, 1, 2].map(k => ({ type: 'image', mimeType: 'image/png', data: images[(run + k) % imageCount] }));
-      const frame = JSON.stringify({ type: 'item.completed', item: { id: `item_${run}`, type: 'mcp_tool_call',
-        server: 'playwright', tool: 'browser_take_screenshot', result: { content: copies }, pad: 'p'.repeat(49_000) } });
+      // On the real chat every chunked frame's item id is a stored tool_result's toolUseId (71 of
+      // 71 runs); `onlyCopy` gives the frame an id nothing else holds, so it is the only copy.
+      const frame = JSON.stringify({ type: 'item.completed', item: { id: onlyCopy ? `item_${run}` : `t${i}`, type: 'mcp_tool_call',
+        server: 'playwright', tool: 'browser_take_screenshot', status: 'completed', result: { content: copies }, pad: 'p'.repeat(49_000) } });
       events.push(...chunked(frame));
     }
     for (; frames < (i + 1) * whole / uses; frames++) {
@@ -105,7 +107,7 @@ let opened: ReturnType<typeof openDb> | undefined;
 afterEach(() => { opened?.close(); opened = undefined; });
 
 /** Insert the 46-message chat exactly as pre-fix writers stored it (whole events, raw frames and all). */
-async function seedLegacyChat({ running = false }: { running?: boolean } = {}) {
+async function seedLegacyChat({ running = false, onlyCopy = false }: { running?: boolean; onlyCopy?: boolean } = {}) {
   opened = openDb();
   const store = createChatHistoryStore({ kernel: opened.kernel, scope, isDaemonRunId }, { now: () => 1 });
   await store.create({ id: 'c' });
@@ -115,7 +117,7 @@ async function seedLegacyChat({ running = false }: { running?: boolean } = {}) {
     const role = position % 2 === 0 ? 'user' : 'assistant';
     const id = (role === 'user' ? 'u' : 'a') + position;
     const heavy = HEAVY.find(entry => entry.id === id);
-    const events = heavy ? heavyTurn(heavy.scale) : role === 'assistant' ? [{ kind: 'text', text: `answer ${position}` }] : null;
+    const events = heavy ? heavyTurn(heavy.scale, { onlyCopy }) : role === 'assistant' ? [{ kind: 'text', text: `answer ${position}` }] : null;
     const status = role === 'user' ? null : running && id === 'a1' ? 'running' : 'succeeded';
     insert.run(id, role, `${role} ${position}`, events ? JSON.stringify(events) : null, role === 'user' ? null : `daemon-${id}`,
       status, position, position);
@@ -230,6 +232,23 @@ describe('heavy chat memory (46 messages, ~182 MB legacy events_json)', () => {
     await drain(await store.messagesJson!({ conversationId: 'c' }), () => { peak = Math.max(peak, live() - base); });
     report('compact-history', { compactJsonMiB: mib(json), storedMiB: mib(storedBytes()), livePeakMiB: mib(peak) });
     expect(peak).toBeLessThan(largestRow() * 1.25);
+  }, 300_000);
+
+  it('only-copy: compaction keeps a chunk run\'s tool output when the run is its only copy', async () => {
+    const store = await seedLegacyChat({ onlyCopy: true });
+    const before = storedBytes();
+    const result = await compactChatEvents({ kernel: opened!.kernel }, { batchSize: 8 });
+    expect(result.rewritten).toBe(2);
+    let response = '';
+    for await (const chunk of await store.messagesJson!({ conversationId: 'c' })) response += chunk;
+    const { messages } = JSON.parse(response) as { messages: Array<{ id: string; events?: AgentEvent[] }> };
+    const events = messages.find(message => message.id === 'a1')!.events!;
+    const rebuilt = events.filter((event): event is Extract<AgentEvent, { kind: 'tool_result' }> => event.kind === 'tool_result' && event.toolUseId.startsWith('item_'));
+    report('only-copy', { storedBeforeMiB: mib(before), storedAfterMiB: mib(storedBytes()), rebuiltResults: rebuilt.length });
+    // Every chunked frame's result survives, with its three screenshots as media.
+    expect(rebuilt).toHaveLength(108);
+    expect(rebuilt.every(event => event.media?.length === 3 && !event.isError)).toBe(true);
+    expect(events.some(event => event.kind === 'raw' && event.line.length === 65_536)).toBe(false);
   }, 300_000);
 
   it('list: the chat list counts mid-run user messages over the legacy rows', async () => {
