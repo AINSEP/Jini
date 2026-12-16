@@ -291,6 +291,8 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
             mountBuiltinRoutes({ app, context: services.context, routes: runRoutes({ deps: {
                 lifecycle: services.context.kernel.lifecycle,
                 ...(onStarted === undefined ? {} : { onStarted }),
+                // The lifecycle logs references to this store's objects; the route serves them back.
+                ...(services.context.kernel.toolResultMedia === undefined ? {} : { toolResultMedia: services.context.kernel.toolResultMedia }),
                 // A mid-run message reaches whichever live run the kernel's own executor is driving;
                 // a run some other driver owns reads as not-running, never as delivered.
                 deliverUserMessage: (input) => services.context.kernel.agentExecutor.sendUserMessage(input),
