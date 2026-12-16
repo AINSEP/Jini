@@ -7,6 +7,7 @@ import { createCaptureFrame, loadCaptureFrame, type CaptureViewport } from './fr
 import { captureGeometry, type BrowserCaptureGeometry } from './geometry.js';
 
 export type { BrowserCaptureGeometry } from './geometry.js';
+export { createBrowserLint, contrastRatio, type BrowserLintEnvironment, type BrowserLintLimits, type BrowserLintScreen } from './contrast.js';
 
 interface CaptureOptions {
   readonly signal?: AbortSignal;

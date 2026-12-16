@@ -5,6 +5,7 @@ import { arrangeBoard, saveBoardLayout } from './commands/board.js';
 import { diffCheckpoint } from './commands/checkpoint.js';
 import { assertRevision, exportArtifact } from './commands/export.js';
 import { id, invalid, revision, type Input } from './commands/input.js';
+import { lintBoard } from './commands/lint.js';
 import { captureMarkup } from './commands/markup.js';
 import {
   applyComponentBind, applyComponentDetach, applyComponentUpdate, applyToken, createComponent, link,
@@ -79,6 +80,7 @@ export const commands: Record<DesignCommandId, Command> = {
     const screen = screenById({ board, screenId: id(input, 'screenId') });
     return { revision: board.revision, elements: elementsFor({ screen, html: dependencies.html }).map(element => ({ handle: element.handle, textEditable: element.text !== undefined })) };
   },
+  'design.screen.lint': ({ dependencies, board, input, context }) => lintBoard({ dependencies, board, input, signal: context.signal }),
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
   'design.component.create': mutation(createComponent),

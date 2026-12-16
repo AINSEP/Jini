@@ -10,7 +10,8 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
-| `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
+| `/adapters/browser-capture` | Offline PNG, the incoming `page.screenshot` port and WCAG contrast measurement | html2canvas-pro |
+| `/adapters/axe` | Run an injected axe-core audit over the offline screen frame | None; pass axe-core in |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
@@ -78,6 +79,9 @@ relative to the upper-left document origin, with `scale` converting them to rast
 To enable the existing agentic page tool, pass
 `{ captureScreenshot: createBrowserCaptureScreenshot({ document, resolveDocument }) }`
 when composing its page port. The adapter rejects stale or cancelled captures and blocks network resources.
+`createBrowserLint` measures WCAG text contrast for one handle in the same offline frame, and
+`createAxeAudit` from `/adapters/axe` runs an injected axe-core instance over it. Inject both as
+`lint` on `createDesignCanvas` to extend the headless `design.screen.lint` checks.
 
 ## Browser regressions
 

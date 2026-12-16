@@ -4,20 +4,38 @@ import { invalid } from './commands/input.js';
 
 const rawTags: ReadonlySet<string> = new Set(['script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext', 'template', 'noscript']);
 
-function existingStyle({ html, start, end }: { html: string; start: number; end: number }): CanvasElement['style'] {
+interface OpeningAttribute {
+  readonly name: string;
+  readonly value: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+// Tokenize the exact opening tag the host parser located, keeping quotes together so a
+// style-looking string inside another attribute is not a match.
+function openingAttributes({ html, start, end }: { html: string; start: number; end: number }): OpeningAttribute[] {
   const opening = html.slice(start, end);
   const attributeStart = /^<[^\s/>]+/u.exec(opening)?.[0].length;
-  if (!attributeStart) return undefined;
-  // The host parser has already located one opening tag. Tokenize only that exact span,
-  // keeping quotes together so a style-looking string inside another attribute is not a match.
-  const attributes = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gu;
-  attributes.lastIndex = attributeStart;
-  for (let match = attributes.exec(opening); match; match = attributes.exec(opening)) {
-    if (match[1]?.toLowerCase() !== 'style') continue;
-    const value = match[2] ?? match[3] ?? match[4] ?? '';
-    return { start: start + match.index, end: start + attributes.lastIndex, value };
+  if (!attributeStart) return [];
+  const attributes: OpeningAttribute[] = [];
+  const pattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gu;
+  pattern.lastIndex = attributeStart;
+  for (let match = pattern.exec(opening); match; match = pattern.exec(opening)) {
+    attributes.push({ name: match[1]!.toLowerCase(), value: match[2] ?? match[3] ?? match[4] ?? '', start: start + match.index, end: start + pattern.lastIndex });
   }
-  return undefined;
+  return attributes;
+}
+
+function attributeMap(attributes: readonly OpeningAttribute[]): CanvasElement['attributes'] | undefined {
+  if (attributes.length === 0) return undefined;
+  const result: Record<string, string> = {};
+  for (const row of attributes) result[row.name] ??= row.value;
+  return result;
+}
+
+function existingStyle(attributes: readonly OpeningAttribute[]): CanvasElement['style'] {
+  const style = attributes.find(row => row.name === 'style');
+  return style && { start: style.start, end: style.end, value: style.value };
 }
 
 function textRange({ html, region }: { html: string; region: ScannedRegion }): CanvasElement['text'] {
@@ -27,11 +45,15 @@ function textRange({ html, region }: { html: string; region: ScannedRegion }): C
 }
 
 function range({ region, html }: { region: ScannedRegion; html: string }): CanvasElement {
-  const { start, innerStart: openEnd, handle } = region;
-  if (start < 0 || openEnd <= start || rawTags.has(region.tag)) return { handle, start: -1, openEnd: -1 };
+  const { start, innerStart: openEnd, innerEnd, handle, tag } = region;
+  const located = start >= 0 && openEnd > start;
+  const attributes = located ? openingAttributes({ html, start, end: openEnd }) : [];
+  const mapped = attributeMap(attributes);
+  const inspect = { tag, ...(mapped ? { attributes: mapped } : {}), ...(innerEnd >= 0 ? { innerEnd } : {}) };
+  if (!located || rawTags.has(tag)) return { handle, start: -1, openEnd: -1, ...inspect };
   const text = textRange({ html, region });
-  const style = existingStyle({ html, start, end: openEnd });
-  return { handle, start, openEnd, ...(text ? { text } : {}), ...(style ? { style } : {}) };
+  const style = existingStyle(attributes);
+  return { handle, start, openEnd, ...inspect, ...(text ? { text } : {}), ...(style ? { style } : {}) };
 }
 
 /** Binds the host's source parser (for example Vibecoding's Node entry) without importing it. */

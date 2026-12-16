@@ -21,6 +21,22 @@ function declarations(source: string): string[] {
   return result;
 }
 
+export interface StyleDeclaration {
+  readonly property: string;
+  readonly value: string;
+}
+
+/** Read-only declaration split that keeps quoted, parenthesized and commented delimiters intact. */
+export function styleDeclarations(source: string): StyleDeclaration[] {
+  return declarations(source).flatMap(declaration => {
+    const match = property.exec(declaration);
+    if (!match) return [];
+    const end = declaration.endsWith(';') ? 1 : 0;
+    const body = declaration.slice(match[0].length, declaration.length - end);
+    return [{ property: match[2]!.toLowerCase(), value: body.replace(/!\s*important\s*$/iu, '').trim() }];
+  });
+}
+
 function replaced({ declaration, updates, seen }: {
   declaration: string; updates: ReadonlyMap<string, string>; seen: Set<string>;
 }): string {

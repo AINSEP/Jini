@@ -40,6 +40,11 @@ const layout: ReadonlyMap<string, RegExp> = new Map([
   ['justify-content', /^(start|center|end|space-between|space-around|space-evenly|flex-start|flex-end)$/u],
 ]);
 
+/** Whether patchElement accepts this style key, so a lint fix can name it. */
+export function patchableStyleProperty(key: string): boolean {
+  return layout.has(key);
+}
+
 export function escapeText(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
