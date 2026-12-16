@@ -47,13 +47,21 @@ function channel(source: string): number {
     : Number.NaN;
 }
 
+// Alpha is a fraction, not a 0-255 channel: keep it unrounded so 0.25 does not become 0.
+function alphaChannel(source: string): number {
+  const value = source.trim();
+  const parsed = Number.parseFloat(value);
+  if (!Number.isFinite(parsed)) return Number.NaN;
+  return Math.min(1, Math.max(0, value.endsWith('%') ? parsed / 100 : parsed));
+}
+
 function rgbColor(body: string): Rgba | undefined {
   const parts = body.split(/[,/\s]+/u).filter(Boolean);
   if (parts.length !== 3 && parts.length !== 4) return undefined;
-  const values = parts.map(channel);
-  if (values.some(value => !Number.isFinite(value))) return undefined;
-  const alpha = values[3] ?? 1;
-  return { r: values[0]!, g: values[1]!, b: values[2]!, a: Math.min(1, Math.max(0, alpha)) };
+  const values = parts.slice(0, 3).map(channel);
+  const alpha = parts[3] === undefined ? 1 : alphaChannel(parts[3]);
+  if (!Number.isFinite(alpha) || values.some(value => !Number.isFinite(value))) return undefined;
+  return { r: values[0]!, g: values[1]!, b: values[2]!, a: alpha };
 }
 
 function hexColor(hex: string): Rgba | undefined {
@@ -103,11 +111,13 @@ export function contrastRatio(foreground: string, background: string): number | 
 }
 
 function backgroundOf(node: Element, view: Window): Rgba {
+  const layers: Rgba[] = [];
   for (let current: Element | null = node; current; current = current.parentElement) {
     const color = parseColor(view.getComputedStyle(current).backgroundColor);
-    if (color && color.a > 0) return flatten(color, OPAQUE_WHITE);
+    if (color && color.a > 0) layers.push(color);
   }
-  return OPAQUE_WHITE;
+  // Composite outermost first so a translucent ancestor keeps the colours behind it.
+  return layers.reverse().reduce((backdrop, layer) => flatten(layer, backdrop), OPAQUE_WHITE);
 }
 
 function largeText(style: CSSStyleDeclaration): boolean {

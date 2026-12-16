@@ -64,14 +64,15 @@ function impact(value: string | null | undefined): Impact | undefined {
 
 function handleOf(node: AxeNodeResult | undefined): string | undefined {
   const source = [...(node?.target ?? []), node?.html ?? ''].join(' ');
-  return /\[data-agent-element\s*=\s*["']?([^"'\]]+)["']?\]/u.exec(source)?.[1]?.trim();
+  // Targets are selectors (`[data-agent-element="hero"]`); snippets may stop at the opening `>`.
+  const match = /data-agent-element\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]>]+))/u.exec(source);
+  return match?.slice(1).find(value => value !== undefined)?.trim();
 }
 
-function violation(result: AxeViolationResult): CanvasA11yViolation {
-  const first = result.nodes?.[0];
-  const handle = handleOf(first);
+function violation(result: AxeViolationResult, node: AxeNodeResult | undefined): CanvasA11yViolation {
+  const handle = handleOf(node);
   const mapped = impact(result.impact);
-  const message = [result.help?.trim() || `The axe rule "${result.id}" reported a problem.`, first?.failureSummary].filter(Boolean).join(' ');
+  const message = [result.help?.trim() || `The axe rule "${result.id}" reported a problem.`, node?.failureSummary].filter(Boolean).join(' ');
   return {
     id: result.id,
     message,
@@ -79,6 +80,14 @@ function violation(result: AxeViolationResult): CanvasA11yViolation {
     ...(handle ? { handle } : {}),
     ...(result.helpUrl ? { helpUrl: result.helpUrl } : {}),
   };
+}
+
+/** One finding per violating node, so a rule that fails several elements names each of them. */
+function violations(results: AxeResults): CanvasA11yViolation[] {
+  return results.violations.flatMap(result => {
+    const nodes = result.nodes ?? [];
+    return nodes.length === 0 ? [violation(result, undefined)] : nodes.map(node => violation(result, node));
+  });
 }
 
 /** Run an injected axe-core over the same offline, script-free frame capture uses. */
@@ -94,7 +103,7 @@ export function createAxeAudit(environment: AxeLintEnvironment, options: AxeLint
         const doc = await loadCaptureFrame({ body: environment.document.body, frame, deadline });
         deadline.check();
         const results = await deadline.wait(environment.axe.run(doc.documentElement, environment.options ?? {}));
-        return results.violations.map(violation);
+        return violations(results);
       } finally {
         frame.remove();
       }

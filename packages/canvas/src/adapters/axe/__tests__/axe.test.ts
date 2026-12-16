@@ -66,6 +66,25 @@ describe('axe audit adapter', () => {
     expect(document.querySelector('iframe')).toBeNull();
   });
 
+  it('reports every violating node, not just the first', async () => {
+    frameHarness();
+    const run = vi.fn(async () => results([
+      {
+        id: 'image-alt', impact: 'critical', help: 'Images must have alternate text',
+        nodes: [
+          { target: ['[data-agent-element="hero"]'], failureSummary: 'Add alt.' },
+          { html: '<img data-agent-element="logo">', failureSummary: 'Add alt.' },
+          { target: ['#decoration'] },
+        ],
+      },
+    ]) as AxeResults);
+    await expect(createAxeAudit({ document, resolveScreen, axe: { run } })({ screenId: 'start' })).resolves.toEqual([
+      { id: 'image-alt', impact: 'critical', message: 'Images must have alternate text Add alt.', handle: 'hero' },
+      { id: 'image-alt', impact: 'critical', message: 'Images must have alternate text Add alt.', handle: 'logo' },
+      { id: 'image-alt', impact: 'critical', message: 'Images must have alternate text' },
+    ]);
+  });
+
   it('returns no findings for a clean screen and defaults options', async () => {
     frameHarness();
     const run = vi.fn(async () => results([]));

@@ -65,6 +65,12 @@ export interface CanvasToken {
   readonly value: string;
 }
 
+export interface CanvasInlineDeclaration {
+  readonly property: string;
+  readonly value: string;
+  readonly important: boolean;
+}
+
 export interface CanvasSnapshot {
   readonly id: string;
   readonly revision: number;

@@ -39,15 +39,23 @@ describe('contrast math', () => {
     expect(contrastRatio('#0008', '#fff')).toBeLessThan(21);
   });
 
+  it('keeps fractional alpha instead of rounding it to opaque or transparent', () => {
+    expect(contrastRatio('rgba(0, 0, 0, 0.25)', '#ffffff')).toBeCloseTo(1.83, 1);
+    expect(contrastRatio('rgb(0 0 0 / 25%)', '#fff')).toBeCloseTo(1.83, 1);
+  });
+
   it('refuses colours it cannot interpret instead of guessing', () => {
     expect(contrastRatio('var(--brand)', '#fff')).toBeUndefined();
     expect(contrastRatio('#fff', 'rgb(1, 2)')).toBeUndefined();
     expect(contrastRatio('#12345', '#fff')).toBeUndefined();
     expect(contrastRatio('rgb(a, b, c)', '#fff')).toBeUndefined();
+    expect(contrastRatio('rgba(0, 0, 0, x)', '#fff')).toBeUndefined();
   });
 
   it('clamps out-of-range channels and keeps percentages finite', () => {
     expect(contrastRatio('rgb(300, -5, 0)', 'rgb(100%, 100%, 100%)')).toBeDefined();
+    expect(contrastRatio('rgba(0, 0, 0, 2)', '#fff')).toBeCloseTo(21, 5);
+    expect(contrastRatio('rgba(0, 0, 0, -1)', '#fff')).toBeCloseTo(1, 5);
   });
 });
 
@@ -71,6 +79,15 @@ describe('browser lint', () => {
     const lint = createBrowserLint({ document, resolveScreen });
     await expect(lint.contrast!({ screenId: 'start', handle: 'light' })).resolves.toMatchObject({ ratio: 21 });
     await expect(lint.contrast!({ screenId: 'start', handle: 'plain' })).resolves.toMatchObject({ ratio: 1 });
+  });
+
+  it('composites a translucent ancestor over the colours behind it', async () => {
+    frameHarness(doc => {
+      doc.body.style.backgroundColor = '#000000';
+      doc.body.innerHTML = '<div style="background-color:rgba(255,255,255,0.5)"><div data-agent-element="card" style="color:#000000">Text</div></div>';
+    });
+    const result = await createBrowserLint({ document, resolveScreen }).contrast!({ screenId: 'start', handle: 'card' });
+    expect(result?.ratio).toBeCloseTo(5.28, 1);
   });
 
   it('treats a transparent screen background as white', async () => {

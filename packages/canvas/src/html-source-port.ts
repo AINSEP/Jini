@@ -45,7 +45,7 @@ function textRange({ html, region }: { html: string; region: ScannedRegion }): C
 }
 
 function range({ region, html }: { region: ScannedRegion; html: string }): CanvasElement {
-  const { start, innerStart: openEnd, innerEnd, handle, tag } = region;
+  const { start, innerStart: openEnd, innerEnd, handle, tag, problem } = region;
   const located = start >= 0 && openEnd > start;
   const attributes = located ? openingAttributes({ html, start, end: openEnd }) : [];
   const mapped = attributeMap(attributes);
@@ -53,7 +53,9 @@ function range({ region, html }: { region: ScannedRegion; html: string }): Canva
   if (!located || rawTags.has(tag)) return { handle, start: -1, openEnd: -1, ...inspect };
   const text = textRange({ html, region });
   const style = existingStyle(attributes);
-  return { handle, start, openEnd, ...inspect, ...(text ? { text } : {}), ...(style ? { style } : {}) };
+  // A problem region has no trustworthy boundary: its closing tag is missing or was recovered.
+  const inner = !problem && innerEnd >= openEnd ? { start: openEnd, end: innerEnd } : undefined;
+  return { handle, start, openEnd, ...inspect, ...(text ? { text } : {}), ...(style ? { style } : {}), ...(inner ? { inner } : {}) };
 }
 
 /** Binds the host's source parser (for example Vibecoding's Node entry) without importing it. */

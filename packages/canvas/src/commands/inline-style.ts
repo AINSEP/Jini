@@ -1,3 +1,5 @@
+import type { CanvasInlineDeclaration } from '../contracts.js';
+
 // Semicolons in quoted strings, functions, custom-property blocks or comments are not delimiters.
 const tokens = /\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|&quot;(?:(?!&quot;)[\s\S])*&quot;|&(?:#\w+|\w+);|\\[\s\S]|[()[\]{};]/giu;
 const property = /^((?:\s|\/\*[\s\S]*?\*\/)*([\w-]+)\s*:\s*)/u;
@@ -21,20 +23,20 @@ function declarations(source: string): string[] {
   return result;
 }
 
-export interface StyleDeclaration {
-  readonly property: string;
-  readonly value: string;
-}
-
-/** Read-only declaration split that keeps quoted, parenthesized and commented delimiters intact. */
-export function styleDeclarations(source: string): StyleDeclaration[] {
-  return declarations(source).flatMap(declaration => {
+/** Split an inline style into ordered declarations. Comments and quoted delimiters stay attached to their declaration. */
+export function parseInlineStyle(source: string): readonly CanvasInlineDeclaration[] {
+  const result: CanvasInlineDeclaration[] = [];
+  for (const declaration of declarations(source)) {
     const match = property.exec(declaration);
-    if (!match) return [];
-    const end = declaration.endsWith(';') ? 1 : 0;
-    const body = declaration.slice(match[0].length, declaration.length - end);
-    return [{ property: match[2]!.toLowerCase(), value: body.replace(/!\s*important\s*$/iu, '').trim() }];
-  });
+    if (!match) continue;
+    const end = declaration.endsWith(';') ? ';' : '';
+    const body = declaration.slice(match[0].length, declaration.length - end.length);
+    const priority = suffix.exec(body)?.[0] ?? '';
+    const value = body.slice(0, body.length - priority.length).trim();
+    if (!value) continue;
+    result.push({ property: match[2]!.toLowerCase(), value, important: /!\s*important/iu.test(priority) });
+  }
+  return result;
 }
 
 function replaced({ declaration, updates, seen }: {

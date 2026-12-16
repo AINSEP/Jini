@@ -18,6 +18,7 @@ const startHtml = [
   '<div data-agent-element="bad handle">x</div>',
   '<div data-agent-element="var" style="padding:var(--space)">x</div>',
   '<div data-agent-element="loose" style="padding:3px">x</div>',
+  '<div data-agent-element="junk" style=";; padding: ; color:9px">x</div>',
   '<button data-agent-element="labelled" aria-label="Close"></button>',
   '<button data-agent-element="by-id" aria-labelledby="rule"></button>',
   '<button data-agent-element="titled" title="Help"></button>',
@@ -61,8 +62,8 @@ function seedBoard(): CanvasSnapshot {
   };
 }
 
-function lintFixture({ lint, html }: { lint?: CanvasLintPort; html?: CanvasHtmlPort } = {}) {
-  const seed = seedBoard();
+function lintFixture({ lint, html, board }: { lint?: CanvasLintPort; html?: CanvasHtmlPort; board?: CanvasSnapshot } = {}) {
+  const seed = board ?? seedBoard();
   const store = createMemoryCanvasStore({ boards: [seed] });
   const principal = { id: 'owner', kind: 'user', roles: [] } as const;
   const dependencies: DesignCanvasDependencies = {
@@ -72,16 +73,18 @@ function lintFixture({ lint, html }: { lint?: CanvasLintPort; html?: CanvasHtmlP
     ...(lint === undefined ? {} : { lint }),
   };
   const canvas = createDesignCanvas(dependencies);
-  const call = async (input: Record<string, unknown>, options: { signal?: AbortSignal; target?: typeof canvas } = {}): Promise<CanvasLintReport> => {
-    const registration = (options.target ?? canvas).registrations.find(({ descriptor }) => descriptor.id === 'design.screen.lint');
-    if (!registration) throw new Error('Missing lint command');
+  const invoke = async (commandId: string, input: Record<string, unknown>, options: { signal?: AbortSignal; target?: typeof canvas } = {}): Promise<unknown> => {
+    const registration = (options.target ?? canvas).registrations.find(({ descriptor }) => descriptor.id === commandId);
+    if (!registration) throw new Error(`Missing ${commandId} command`);
     return registration.handler({
       principal, run: { id: 'turn' }, executionId: 'execution',
       signal: options.signal ?? new AbortController().signal,
       input: { boardId: 'demo', ...input },
-    }) as Promise<CanvasLintReport>;
+    });
   };
-  return { seed, store, principal, dependencies, canvas, call };
+  const call = async (input: Record<string, unknown>, options: { signal?: AbortSignal; target?: typeof canvas } = {}): Promise<CanvasLintReport> =>
+    invoke('design.screen.lint', input, options) as Promise<CanvasLintReport>;
+  return { seed, store, principal, dependencies, canvas, invoke, call };
 }
 
 describe('design.screen.lint', () => {
@@ -107,6 +110,20 @@ describe('design.screen.lint', () => {
     expect(drift.find(finding => finding.details?.property === 'padding')?.fix).toEqual({ style: { padding: 'var(--space)' } });
     expect(drift.find(finding => finding.details?.property === 'color')?.fix).toBeUndefined();
     expect(report.findings.some(finding => finding.handle === 'labelled' || finding.handle === 'entity')).toBe(false);
+  });
+
+  it('suggests a token fix that patchElement accepts unchanged', async () => {
+    const board: CanvasSnapshot = {
+      ...seedBoard(), hotspots: [],
+      screens: [{ id: 'start', html: '<h1 data-agent-element="title" style="padding:8px">Welcome</h1>', viewportWidth: 800, width: 800, height: 600, x: 0, y: 0 }],
+    };
+    const { invoke, call } = lintFixture({ board });
+    const report = await call({ screenId: 'start' });
+    const fix = report.findings.find(finding => finding.rule === 'token-drift' && finding.details?.property === 'padding')?.fix;
+    expect(fix).toEqual({ style: { padding: 'var(--space)' } });
+    await expect(invoke('design.screen.patchElement', {
+      screenId: 'start', handle: 'title', style: fix?.style, expectedRevision: 0,
+    })).resolves.toBeDefined();
   });
 
   it('scopes screens and hotspots when a screen is selected', async () => {

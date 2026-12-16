@@ -1,14 +1,14 @@
 import { ToolInputError } from '@jini-ai/core';
 import type {
-  CanvasLintFinding, CanvasLintFix, CanvasLintReport, CanvasScreen, CanvasSnapshot, CanvasToken,
+  CanvasInlineDeclaration, CanvasLintFinding, CanvasLintFix, CanvasLintReport, CanvasScreen, CanvasSnapshot, CanvasToken,
 } from '../contracts.js';
 import type {
   CanvasA11yViolation, CanvasElement, CanvasLintPort, CanvasSignal, DesignCanvasDependencies,
 } from '../ports.js';
 import { assertPinned } from './export.js';
-import { styleDeclarations, type StyleDeclaration } from './inline-style.js';
+import { parseInlineStyle } from './inline-style.js';
 import { id, invalid, type Input } from './input.js';
-import { patchableStyleProperty, screenById } from './screen.js';
+import { patchableStyle, screenById } from './screen.js';
 
 export interface LintInvocation {
   readonly dependencies: DesignCanvasDependencies;
@@ -152,7 +152,7 @@ function tokenFindings({ board, screen, element }: {
   const source = element.style?.value;
   if (source === undefined) return [];
   const tokens = board.tokens.map(token => ({ token, value: normalize(token.value) }));
-  return styleDeclarations(source).flatMap(declaration => {
+  return parseInlineStyle(source).flatMap(declaration => {
     if (declaration.value.includes('var(')) return [];
     const match = tokens.find(row => row.value === normalize(declaration.value));
     return match ? [driftFinding({ screen, element, declaration, token: match.token })] : [];
@@ -164,10 +164,11 @@ function normalize(value: string): string {
 }
 
 function driftFinding({ screen, element, declaration, token }: {
-  screen: CanvasScreen; element: CanvasElement; declaration: StyleDeclaration; token: CanvasToken;
+  screen: CanvasScreen; element: CanvasElement; declaration: CanvasInlineDeclaration; token: CanvasToken;
 }): CanvasLintFinding {
-  const fix: CanvasLintFix | undefined = patchableStyleProperty(declaration.property)
-    ? { style: { [declaration.property]: `var(${token.name})` } } : undefined;
+  const reference = `var(${token.name})`;
+  const fix: CanvasLintFix | undefined = patchableStyle({ property: declaration.property, value: reference })
+    ? { style: { [declaration.property]: reference } } : undefined;
   return {
     rule: 'token-drift', severity: 'warning', screenId: screen.id, handle: element.handle,
     message: `Inline ${declaration.property} is "${declaration.value}", which equals board token ${token.name}. Use var(${token.name}) so a token change reaches this screen. Details: canvas.lint.token-drift`,
