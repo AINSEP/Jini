@@ -190,14 +190,16 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   if (ctx.startingModel) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.startingModel! } } }));
   const input = createChildInput({ ctx, enqueueEmit, parserFeed: chunk => streamHandler!.feed({ chunk }) });
   const streamHandler = createChildStreamHandler({ ctx: withCodexTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
-  const unsubscribeCancel = registerChildLifecycle({ ctx, signals, enqueueEmit });
+  const stderr = createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' });
+  const unsubscribeCancel = registerChildLifecycle({ ctx, signals, stderr });
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     input.markClosed();
+    stderr.flush();
     return finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
       stdoutDiagnostics, unsubscribeCancel, output, code, signal });
   };
   if (ctx.warm) {
-    ctx.warm.attach({ stdout: stdout.onData, stderr: createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' }),
+    ctx.warm.attach({ stdout: stdout.onData, stderr,
       finish, fail: message => enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'error', data: { message } } })) });
   } else {
     attachChildStdout({ ctx, onData: stdout.onData });
@@ -247,13 +249,13 @@ function observeUnresolvedToolCalls({ ctx }: { ctx: WireChildLifecycleContext },
   return { toolSubscription, cancelUnresolvedToolCalls };
 }
 
-function registerChildLifecycle({ ctx, signals, enqueueEmit }: {
+function registerChildLifecycle({ ctx, signals, stderr }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals;
-  enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
+  stderr: ReturnType<typeof createRawChannelListener>;
 }, _options = {}) {
-  const { runId, child, lifecycle, journal } = ctx;
+  const { runId, child, lifecycle } = ctx;
   if (!ctx.warm) {
-    child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
+    child.stderr?.on('data', stderr);
     observeChildIo({ child, runId, reportIo: ctx.reportIo }, { waitForSpawn: true });
   }
 
@@ -284,6 +286,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // or future parsers so they cannot interrupt terminal cleanup.
   // `streamHandler` is null for `'plain'` (no
   // parser, hence nothing to flush) — `?.` skips it cleanly.
+  stdout.flushDecoder();
   input.flushControlTail();
   stdout.flushBufferedStdout();
   stdout.flushLine();
