@@ -1,6 +1,7 @@
 import { Excalidraw, MainMenu } from '@excalidraw/excalidraw';
 import { useCallback, useRef, useState, type ComponentProps, type ReactElement } from 'react';
 import type { BoardSceneController, BoardSceneElement, BoardScenePort } from '../../board/ports.js';
+import { boardAppState } from './board-app-state.js';
 import { zoomBoard } from './board-viewport.js';
 import { sceneId } from './board-visual-links.js';
 import { boardElements, boardViewport, fromBoardElements, replaceBoardElements } from './board-scene.js';
@@ -87,7 +88,7 @@ function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, ren
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const items = useRef<ReadonlyMap<string, BoardSceneElement>>(new Map(initialScene.map(row => [row.id, row])));
   const [initialData] = useState(() => ({ elements: boardElements(initialScene, { overlay: overlayCards }),
-    ...(initialAppState ? { appState: initialAppState } : {}), files: filePort?.read({ boardId }) ?? {} }));
+    appState: boardAppState(initialAppState), files: filePort?.read({ boardId }) ?? {} }));
   const previousFiles = useRef(Object.keys(initialData.files).sort().join(','));
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const connect = useCallback((next: ExcalidrawImperativeAPI) => {

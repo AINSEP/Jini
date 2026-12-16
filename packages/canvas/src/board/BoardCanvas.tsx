@@ -13,7 +13,9 @@ function content({ element, props }: { element: BoardSceneElement; props: BoardC
   if (!screen) return null;
   if (documents.renderScreen) return documents.renderScreen({ screen, element, board });
   const marks = documents.marks?.({ screenId: screen.id, board });
-  return <ScreenFrame screen={screen} element={element} body={documents.resolveDocument({ screen, board })} {...(marks ? { marks } : {})} />;
+  return <ScreenFrame screen={screen} element={element} body={documents.resolveDocument({ screen, board })}
+    {...(marks ? { marks } : {})} {...(props.snap ? { snap: props.snap } : {})}
+    {...(props.measurements ? { measurements: props.measurements } : {})} />;
 }
 
 function conflictNotice({ props, handle }: { props: BoardCanvasProps; handle: BoardLayoutHandle }): ReactNode {

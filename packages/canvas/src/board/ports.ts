@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode, Ref } from 'react';
 import type { CanvasBoardItem, CanvasDrawingElement, CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import type { CanvasMeasurementLine, CanvasSnapPort } from '../guides/ports.js';
 import type { BoardStorePort } from '../ports.js';
 
 export type BoardMode = 'editable' | 'read-only' | 'ai-driven';
@@ -100,6 +101,10 @@ export interface BoardCanvasProps {
   readonly store: BoardStorePort;
   readonly scene: BoardScenePort;
   readonly documents: BoardDocumentPort;
+  /** Optional geometry for screen smart guides and measurement labels. */
+  readonly snap?: CanvasSnapPort;
+  /** Explicit measurement lines drawn over every screen frame. */
+  readonly measurements?: readonly CanvasMeasurementLine[];
   readonly onSelection?: (ids: readonly string[]) => void;
   readonly onPlacement?: (placement: BoardPlacement) => void;
   readonly placeImage?: (required: {

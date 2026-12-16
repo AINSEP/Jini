@@ -18,6 +18,8 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.screen.elements': 'List stable data-agent-element handles and whether each supports leaf text edits.',
   'design.screen.patchElement': 'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
   'design.screen.setViewport': 'Set a screen viewport width in CSS pixels without changing board geometry.',
+  'design.screen.setGrid': "Replace a screen's layout grids: column, row or combined tracks with gutters, margins and optional colors.",
+  'design.screen.setGuides': "Replace a screen's ruler guides with stable IDs, axes and screen-pixel positions.",
   'design.component.create': 'Create a board-local linked text definition, optionally attaching it to a screen element.',
   'design.component.update': 'Update a board-local text definition and its attached non-overridden instances.',
   'design.component.bind': 'Attach an existing board-local component to an element with an optional text override.',

@@ -18,6 +18,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/views` | Render or edit a page using host ports and the shared A2UI renderer | React, host-supplied Jini UI renderer |
 | `/adapters/excalidraw` | Use the stock sketch editor and board scene | React, React DOM, Jini UI, Excalidraw |
 | `/adapters/grapesjs` | Use the stock HTML editor and bound source helpers | React, Jini UI, GrapesJS |
+| `/adapters/grida-snap` | Snap and measure points for the vendor-free guides overlay | @grida/cmath |
 
 ## Compose the design tools
 
