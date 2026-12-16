@@ -25,7 +25,7 @@ Use `await host.deleteConversation({ id })` for custom transcript stores. The bu
 
 The builtin run handler forwards `liveChat` from the trusted `resolveRunInput` result. Durable acceptance and recovery supply this identity to the launch callback from committed ownership. A custom dispatcher must forward that value to the executor. Never accept the identity from a request body or prompt.
 
-The Node entry `@jini-ai/daemon/live-chat/node` exports the local inbox and SQLite adapters. The server borrows the kernel database for peer history. AssistantHost stores peer exchanges under `~/.jini/live-chats` per work directory. The standalone MCP CLI packages the same mailbox implementation during its existing generation step.
+The Node entry `@jini-ai/daemon/live-chat/node` exports the local inbox and SQLite adapters. The server borrows the kernel database for peer history. AssistantHost stores peer exchanges under `~/.jini/live-chats` per work directory. The MCP CLI imports the same Node entry through its daemon peer dependency.
 
 Package `typecheck` and `build` compile source and tests together; runtime test execution remains a separate command.
 Packed-consumer fixtures are local to this package. PostgreSQL test declarations come from the development dependency `@types/pg`.

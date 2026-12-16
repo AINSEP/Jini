@@ -15,10 +15,14 @@ function guardedArgs({ argv, mcpPath, marker }: {
   const index = args.indexOf('--settings');
   // A settings file cannot be merged safely here. Leave that launch one-shot.
   if (!args[index + 1]?.trim().startsWith('{')) return;
-  const settings = JSON.parse(args[index + 1]!);
+  let settings;
+  try { settings = JSON.parse(args[index + 1]!); }
+  catch { return; }
   if (settings.disableAllHooks || (settings.crossSessionInbound && settings.crossSessionInbound !== 'accept')) return;
   const guard = { hooks: [{ type: 'command', command: 'test -f ' + marker + ' || exit 2', timeout: 5 }] };
   const hooks = settings.hooks ?? {};
+  if (typeof hooks !== 'object' || Array.isArray(hooks)
+    || (hooks.PreToolUse !== undefined && !Array.isArray(hooks.PreToolUse))) return;
   args[index + 1] = JSON.stringify({ ...settings, crossSessionInbound: 'accept',
     hooks: { ...hooks, PreToolUse: [guard, ...(hooks.PreToolUse ?? [])] } });
   return args;
