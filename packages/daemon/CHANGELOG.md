@@ -1,3 +1,7 @@
+## 0.7.26
+
+- Screenshots in tool results can leave the run's events. Pass `lifecycle.toolResultMedia: { store }` (an `ObjectStore`), and `RunLifecycle.emit` saves each large inline image to the store and logs, streams and returns a small `{type:'image', mimeType, url, byteLength}` reference in its place. The new `GET /api/runs/:runId/media/:mediaId` route serves the saved bytes. Without the option nothing changes. When a run's event log goes over its byte budget it still drops inline images, but keeps these references.
+
 ## 0.7.25
 
 - Structured agent stdout reaches the run log as whole lines, not one `stdout` event per 64 KiB pipe read. ACP and pi-rpc stdout are framed the same way. In every `stdout` and `raw` diagnostic copy, images are summarized and long strings are cut at 16 KiB with a "truncated, kept N of M characters" note. A line over agent-runtime's 8 MiB line limit becomes one notice that names its size, and a UTF-8 character split across two pipe reads is decoded whole.
