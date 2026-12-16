@@ -239,7 +239,7 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
   if (!adapter) {
     if (state.relay) await emitStatus({ scope, runId: input.runId, status: { state: 'asleep', peerTurns: capability.peerTurns,
       address: chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id }).name,
-      reason: 'This agent does not stay up between turns. Peer messages are saved and read on your next message.' } });
+      reason: 'This agent runs one turn at a time and does not receive local peer mail.' } });
     return;
   }
   return launchLive(state, { scope, staged, spawn, chat, adapter, capability });
@@ -249,7 +249,10 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
  * Before an owner turn: hold the chat's peer address (or release it when Always on is off) and
  * prepend any saved peer messages, fenced as untrusted, to the prompt.
  */
-async function preparePrompt(state: RegistryState, { input }: { input: Pick<AgentExecutorRunInput, 'runId' | 'agentId' | 'cwd' | 'prompt' | 'liveChat' | 'warmChat'> }): Promise<string> {
+async function preparePrompt(state: RegistryState, { input, def }: {
+  def: Parameters<typeof resolveLiveChatCapability>[0]['def'];
+  input: Pick<AgentExecutorRunInput, 'runId' | 'agentId' | 'cwd' | 'prompt' | 'liveChat' | 'warmChat'>;
+}): Promise<string> {
   const { relay } = state;
   const chat = liveChatOf(input);
   if (!chat) return input.prompt;
@@ -261,7 +264,7 @@ async function preparePrompt(state: RegistryState, { input }: { input: Pick<Agen
   const identity = chatPeerIdentity({ cwd: input.cwd, chat, agentId: input.agentId });
   const address = identity.name;
   try {
-    if (!isOn(state, chat)) {
+    if (!isOn(state, chat) || !state.adapters[resolveLiveChatCapability({ def }).transport]) {
       await relay.release({ address });
       return input.prompt;
     }
@@ -285,7 +288,7 @@ function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
 
 /**
  * Keeps each chat's agent process up between owner turns, for runtimes with a live transport, and
- * relays the local peer mailbox into every chat's next owner turn. One registry per executor.
+ * relays the local peer mailbox into each eligible chat's next owner turn. One registry per executor.
  */
 export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters = DEFAULT_ADAPTERS, logger, now = Date.now }: {
   adapters?: Partial<Record<LiveChatTransport, LiveChatAdapter>>; logger: { warn(input: { message: string }): void }; now?: () => number;

@@ -304,6 +304,8 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
 async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch> {
   const { input, def, streamFormat } = await prepareRunContext({ scope, requiredArgs, optionalArgs }, {});
 
+  if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
+
   // Computed once, before anything downstream ever looks at "the prompt" or "the allowed
   // dirs" — a no-op (`{prompt: input.prompt, extraAllowedDirs: input.extraAllowedDirs}`,
   // literally unchanged) unless `def.imageDelivery === 'prompt-path'` AND `input.imagePaths`
@@ -581,9 +583,8 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
   const run: AgentExecutor['run'] = (requiredArgs, optionalArgs = {}) => traceAgentLaunch({
     runId: requiredArgs.runId, options, work: async startupTrace => {
       const runScope = startupTrace ? { ...scope, startupTrace } : scope;
-      const prompt = scope.warm ? await scope.warm.preparePrompt({ input: { ...requiredArgs, ...optionalArgs } }) : requiredArgs.prompt;
       try {
-        const admitted = await admitLaunch({ scope: runScope, requiredArgs: { ...requiredArgs, prompt }, optionalArgs });
+        const admitted = await admitLaunch({ scope: runScope, requiredArgs, optionalArgs });
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
         const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
         const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });
