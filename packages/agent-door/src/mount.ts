@@ -1,0 +1,77 @@
+import { randomUUID } from 'node:crypto';
+import { startMcpHttpToolServer, type McpToolDef } from '@jini-ai/mcp';
+import { publishDoor } from '@jini-ai/sidecar';
+import type { DoorChannel, DoorChat, DoorOperations, DoorRequest, DoorTool } from './contracts.js';
+
+export type DoorTarget = Pick<DoorChannel, 'call' | 'close'>;
+export interface DoorOptions {
+  appId: string;
+  dev: boolean;
+  enabled?: boolean;
+  target?: DoorTarget;
+  chat?: DoorChat;
+  audit?: (event: { tool: string; ok: boolean; durationMs: number }) => void;
+}
+
+const string = { type: 'string', minLength: 1 };
+const position = { type: 'integer', minimum: 0 };
+
+async function forward(target: DoorTarget, request: DoorRequest) {
+  const reply = await target.call(request);
+  if (reply.kind !== 'result' || reply.tool !== request.tool || reply.id !== request.id) {
+    throw new Error('Renderer call failed');
+  }
+  return reply.output;
+}
+
+function doorTools(options: DoorOptions) {
+  const { chat, target } = options;
+  const audit = options.audit ?? (event => console.info('[agent-door]', event));
+  const tools: McpToolDef[] = [];
+  function register<K extends DoorTool>(name: K, description: string, properties: Record<string, unknown>,
+    required: string[], local?: (input: DoorOperations[K]['input']) => Promise<DoorOperations[K]['output']>) {
+    tools.push({
+      name, description,
+      inputSchema: { type: 'object', properties, required, additionalProperties: false },
+      observeCall: ({ result, durationMs }) => audit({ tool: name, ok: !result.isError, durationMs }),
+      // MCP validates the schema before entering this handler.
+      handler: ({ args }) => local ? local(args as DoorOperations[K]['input'])
+        : forward(target!, { kind: 'call', id: randomUUID(), tool: name, input: args } as DoorRequest),
+    });
+  }
+  if (chat || target) {
+    register('chat.list', 'List conversations and active runs.', {}, [], chat && (() => chat.list()));
+    register('chat.send', 'Send a prompt and return a logical run ID.',
+      { text: string, conversationId: string, requestId: string }, ['text'], chat && (input => chat.send(input)));
+    register('chat.read', 'Read events after a cursor and cumulative text. Only done establishes settlement.',
+      { runId: string, cursor: position, waitMs: { ...position, maximum: 60000 } }, ['runId'], chat && (input => chat.read(input)));
+    register('chat.stop', 'Request cancellation of a run.', { runId: string }, ['runId'], chat && (input => chat.stop(input)));
+  }
+  return { tools, observeUnknownCall: (({ durationMs }) => audit({ tool: 'unknown', ok: false, durationMs })) satisfies NonNullable<McpToolDef['observeCall']> };
+}
+
+/** An enabled mount owns its chat adapter and renderer channel until close. */
+export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): Promise<void> }> {
+  if (!(options.enabled ?? options.dev)) return { async close() {} };
+  const server = await startMcpHttpToolServer({
+    name: 'jini-agent-door', version: '1', resolveBaseUrl: () => 'http://127.0.0.1', ...doorTools(options),
+  }, { exactLoopbackHost: true });
+  let unpublish: () => Promise<void>;
+  try {
+    unpublish = await publishDoor({ appId: options.appId, url: server.url, token: server.token });
+  } catch (error) {
+    await server.close({});
+    throw error;
+  }
+  async function shutdown() {
+    const draining = server.close({});
+    try {
+      options.target?.close();
+      options.chat?.close();
+    } finally {
+      await Promise.all([unpublish(), draining]);
+    }
+  }
+  let closing: Promise<void> | undefined;
+  return { close: () => closing ??= shutdown() };
+}

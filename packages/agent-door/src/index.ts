@@ -3,3 +3,4 @@ export { createDoorChannel } from './channel.js';
 export { createRunObserver, type RunObserver } from './run-observer.js';
 export { fromChatTransport, type ChatContext } from './chat-transport.js';
 export { fromAssistantHost, type TurnInputDefaults } from './assistant-host.js';
+export { mountAgentDoor, type DoorTarget, type DoorOptions } from './mount.js';
