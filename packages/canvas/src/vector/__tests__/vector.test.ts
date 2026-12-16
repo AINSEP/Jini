@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createDesignCanvas, diffCheckpoint, booleanVector, type CanvasBoardItem, type CanvasPathOpsPort } from '../../index.js';
+import { createPaperPathOps } from '../../adapters/paper/index.js';
 import { designFixture } from '../../__tests__/design-fixture.js';
 
 function vector(id: string, x: number, y: number, extra: Partial<CanvasBoardItem> = {}): CanvasBoardItem {
@@ -54,16 +55,16 @@ describe('vector board items', () => {
 
 describe('vector boolean operations', () => {
   it('replaces the operands with the result and records it in the turn checkpoint', async () => {
-    const combine = vi.fn(async () => ({ d: 'M0,0 h15 v15 h-15 z', fillRule: 'evenodd' as const }));
+    const combine = vi.fn(createPaperPathOps().combine);
     const { call, store, canvas } = await seeded({ pathOps: { combine } });
     await call('design.vector.boolean', { itemIds: ['left', 'right'], operation: 'union', itemId: 'combined', expectedRevision: 1 }, canvas);
     const board = await store.read({ boardId: 'demo' });
     expect(board?.items).toEqual([{
       id: 'combined', kind: 'vector', x: 0, y: 0, width: 15, height: 15,
-      path: { d: 'M0,0 h15 v15 h-15 z', fillRule: 'evenodd' }, fill: '#fff', stroke: '#000',
+      path: { d: 'M0 0H10V5H15V15H5V10H0z', fillRule: 'nonzero' }, fill: '#fff', stroke: '#000',
     }]);
     expect(combine).toHaveBeenCalledWith(
-      { operands: [{ d: 'M0,0 h10 v10 h-10 z', fillRule: 'nonzero' }, { d: 'M0,0 h10 v10 h-10 z', fillRule: 'nonzero' }], operation: 'union' },
+      { operands: [{ d: 'M0 0H10V10H0z', fillRule: 'nonzero' }, { d: 'M5 5H15V15H5z', fillRule: 'nonzero' }], operation: 'union' },
       { signal: expect.anything() },
     );
     const checkpoint = (await store.checkpoints({ boardId: 'demo' })).at(-1);
@@ -75,10 +76,10 @@ describe('vector boolean operations', () => {
   });
 
   it('lets the result reuse an operand identifier and inherit the first operand paint', async () => {
-    const { call, store, canvas } = await seeded({ pathOps: { combine: async () => ({ d: 'M0,0 h5 v5 h-5 z' }) } });
+    const { call, store, canvas } = await seeded({ pathOps: createPaperPathOps() });
     await call('design.vector.boolean', { itemIds: ['left', 'right'], operation: 'intersect', itemId: 'left', expectedRevision: 1 }, canvas);
     const board = await store.read({ boardId: 'demo' });
-    expect(board?.items).toMatchObject([{ id: 'left', path: { d: 'M0,0 h5 v5 h-5 z' }, fill: '#fff', stroke: '#000' }]);
+    expect(board?.items).toMatchObject([{ id: 'left', x: 5, y: 5, width: 5, height: 5, path: { d: 'M5 0V5H0V0z' }, fill: '#fff', stroke: '#000' }]);
   });
 
   it('reports a missing host adapter with a specific error', async () => {
@@ -123,8 +124,55 @@ describe('vector boolean operations', () => {
     const board = { ...seed, items: [vector('left', 0, 0), vector('right', 5, 5, { scale: 2 }), vector('other', 20, 20)] };
     const next = await booleanVector({
       board, input: { itemIds: ['left', 'right'], operation: 'exclude', itemId: 'combined' },
-      pathOps: { combine: async () => ({ d: 'M0,0 h1 v1 z' }) },
+      pathOps: createPaperPathOps(),
     });
     expect(next.items).toMatchObject([{ id: 'combined', kind: 'vector', x: 0, y: 0, width: 25, height: 25 }, { id: 'other' }]);
+  });
+
+  it('measures the curve extrema instead of the control points or item frame', async () => {
+    const { seed } = designFixture();
+    const board = { ...seed, items: [
+      vector('arch', 10, 0, { width: 20, height: 20, path: { d: 'M0 20C0 0 20 0 20 20Z' } }),
+      vector('inside', 15, 10, { scale: 0.1 }),
+    ] };
+    const next = await booleanVector({
+      board, input: { itemIds: ['arch', 'inside'], operation: 'union', itemId: 'result' },
+      pathOps: createPaperPathOps(),
+    });
+    expect(next.items).toMatchObject([{ x: 10, y: 5, width: 20, height: 15, path: { d: 'M0 15C0 -5 20 -5 20 15z' } }]);
+  });
+
+  it('rejects malformed local paths and empty adapter results', async () => {
+    const { seed } = designFixture();
+    const input = { itemIds: ['a', 'b'], operation: 'intersect', itemId: 'result' };
+    const board = { ...seed, items: [vector('a', 0, 0), vector('b', 20, 20)] };
+    const malformed = { ...board, items: [vector('a', 0, 0, { path: { d: 'M0 0L' } }), vector('b', 20, 20)] };
+    await expect(booleanVector({ board: malformed, input, pathOps: createPaperPathOps() }))
+      .rejects.toThrow(/CANVAS_VECTOR_PATH_INVALID/);
+    await expect(booleanVector({ board, input, pathOps: { combine: async () => ({ d: '' }) } }))
+      .rejects.toThrow(/CANVAS_VECTOR_EMPTY_RESULT/);
+  });
+
+  it('preserves the gap between disjoint paths and rejects their empty intersection', async () => {
+    const { seed } = designFixture();
+    const board = { ...seed, items: [vector('a', -12, 7), vector('b', 18, 9)] };
+    const input = { itemIds: ['a', 'b'], operation: 'union', itemId: 'both' };
+    const pathOps = createPaperPathOps();
+    const next = await booleanVector({ board, input, pathOps });
+    expect(next.items).toMatchObject([{
+      x: -12, y: 7, width: 40, height: 12, path: { d: 'M0 0H10V10H0zM30 2H40V12H30z' },
+    }]);
+    await expect(booleanVector({ board, input: { ...input, operation: 'intersect' }, pathOps }))
+      .rejects.toThrow(/CANVAS_VECTOR_EMPTY_RESULT/);
+  });
+
+  it('rebases the remaining strip after subtracting a scaled operand', async () => {
+    const { seed } = designFixture();
+    const board = { ...seed, items: [vector('a', 20, 30), vector('b', 5, 25, { scale: 2 })] };
+    const next = await booleanVector({
+      board, input: { itemIds: ['a', 'b'], operation: 'subtract', itemId: 'strip' },
+      pathOps: createPaperPathOps(),
+    });
+    expect(next.items).toMatchObject([{ x: 25, y: 30, width: 5, height: 10, path: { d: 'M0 0H5V10H0z' } }]);
   });
 });

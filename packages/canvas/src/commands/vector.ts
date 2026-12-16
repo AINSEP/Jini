@@ -1,3 +1,4 @@
+import { SVGPathData } from 'svg-pathdata';
 import type { CanvasBoardItem, CanvasSnapshot, CanvasVectorPath } from '../contracts.js';
 import type { CanvasSignal } from '../ports.js';
 import type { CanvasPathOpsPort } from '../vector/ports.js';
@@ -74,18 +75,28 @@ function requirePathOps(port: CanvasPathOpsPort | undefined): CanvasPathOpsPort 
   return port;
 }
 
-function extent(item: CanvasBoardItem): { left: number; top: number; right: number; bottom: number } {
-  const scale = item.scale ?? 1;
-  return { left: item.x, top: item.y, right: item.x + item.width * scale, bottom: item.y + item.height * scale };
+function geometry(path: CanvasVectorPath): SVGPathData {
+  try {
+    return new SVGPathData(path.d).toAbs();
+  } catch {
+    invalid('The SVG path data could not be read. Details: CANVAS_VECTOR_PATH_INVALID');
+  }
 }
 
-function bounds(items: readonly CanvasBoardItem[]): Pick<CanvasBoardItem, 'x' | 'y' | 'width' | 'height'> {
-  const boxes = items.map(extent);
-  const left = Math.min(...boxes.map(box => box.left));
-  const top = Math.min(...boxes.map(box => box.top));
-  const right = Math.max(...boxes.map(box => box.right));
-  const bottom = Math.max(...boxes.map(box => box.bottom));
-  return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
+function boardPath({ path, x, y, scale = 1 }: CanvasBoardItem & { path: CanvasVectorPath }): CanvasVectorPath {
+  return { ...path, d: geometry(path).scale(scale).translate(x, y).encode() };
+}
+
+function localResult(path: CanvasVectorPath) {
+  const shape = geometry(path);
+  const { minX, minY, maxX, maxY } = shape.getBounds();
+  if (!(maxX > minX && maxY > minY)) {
+    invalid('The vector operation produced an empty path. Details: CANVAS_VECTOR_EMPTY_RESULT');
+  }
+  return {
+    x: minX, y: minY, width: maxX - minX, height: maxY - minY,
+    path: { ...path, d: shape.translate(-minX, -minY).encode() },
+  };
 }
 
 function merged({ source, input }: { source: readonly CanvasBoardItem[]; input: Input }): Pick<CanvasBoardItem, 'fill' | 'stroke'> {
@@ -117,13 +128,12 @@ export async function booleanVector({ board, input, pathOps: port, signal }: Vec
   if (owned(board, resultId) && !itemIds.includes(resultId)) invalid('An item with this identifier is already on the board. Details: CANVAS_VECTOR_ITEM_EXISTS');
   const ops = requirePathOps(port);
   signal?.throwIfAborted();
-  const path = await ops.combine({ operands: source.map(item => item.path), operation }, signal ? { signal } : {});
+  const path = await ops.combine({ operands: source.map(boardPath), operation }, signal ? { signal } : {});
   signal?.throwIfAborted();
   const result: CanvasBoardItem = {
     id: resultId,
     kind: 'vector',
-    ...bounds(source),
-    path,
+    ...localResult(path),
     ...merged({ source, input }),
   };
   return { ...board, items: replaced({ items: board.items, operandIds: new Set(itemIds), result }) };
