@@ -98,3 +98,30 @@ it('runs hosted turns one-shot even for the same conversation', async () => {
   expect(lines('turns').map(Number)).toEqual(children.map(child => child.pid));
   expect(children.map(child => child.exitCode)).toEqual([0, 0]);
 });
+
+it('deletes through a custom store without notifications and closes the matching process and history', async () => {
+  const { required } = fixture();
+  const remove = vi.fn();
+  required.conversations.remove = remove;
+  const peerTurns = { record: vi.fn(), remove: vi.fn() };
+  required.run.executorOptions = { liveChats: { peerTurns } };
+  const closeLiveChats = vi.fn(async () => {});
+  const host = await boot(required, { makeAgentExecutor: () => ({
+    run: async () => {}, claimUserMessages: () => [], sendUserMessage: async () => 'not-running', closeLiveChats,
+  }) });
+  onTestFinished(() => host.close({}));
+  await host.deleteConversation({ id: 'custom' });
+  expect(remove).toHaveBeenCalledWith({ id: 'custom' });
+  expect(closeLiveChats).toHaveBeenCalledWith({ chatId: 'custom', principalId: 'owner' });
+  expect(peerTurns.remove).toHaveBeenCalledWith({ chatId: 'custom', principalId: 'owner', workspaceId: 'audit-workspace' });
+});
+
+it('unsubscribes the removal listener when composition fails after subscription', async () => {
+  const { required, app } = fixture();
+  const unsubscribe = vi.fn();
+  required.conversations.onRemoved = () => unsubscribe;
+  Object.defineProperty(required.tools, 'capabilityToolIds', { get() { throw new Error('invalid tool ids'); } });
+  await expect(boot(required)).rejects.toThrow('invalid tool ids');
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(app.close).toHaveBeenCalledOnce();
+});
