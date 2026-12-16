@@ -22,6 +22,13 @@ it.each([false, true])('updates only moved cards and skips identical projections
   expect(update.elements[0].x).toBe(40);
   expect(update.elements[0].version).toBeGreaterThan(original[0]!.version);
   expect(update.elements[1]).toBe(original[1]);
+
+  replaceBoardElements({ api, scene: [{ ...scene[0]!, x: 50, y: 20 }, scene[1]!], overlay, dragging: true });
+  const snap = updateScene.mock.calls[1]![0];
+  expect(snap.captureUpdate).toBe(CaptureUpdateAction.EVENTUALLY);
+  expect(snap.elements[0]).toMatchObject({ x: 50, y: 20, seed: original[0]!.seed, type: original[0]!.type });
+  expect(snap.elements[0].version).toBeGreaterThan(original[0]!.version);
+  expect(snap.elements[1]).toBe(original[1]);
 });
 
 it('centres zoom in the editor without creating undo entries or accepting non-finite zoom', () => {

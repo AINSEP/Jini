@@ -55,6 +55,12 @@ Keep visual card IDs and prototype hotspots separate. Use the
 [Event schedule](examples/event-schedule.json) or [Resource checkout](examples/resource-checkout.json)
 fixture to bootstrap a board with `store.insertBoard({ board })`.
 
+Pass `snap={gridaSnapPort}` from `@jini-ai/canvas/adapters/grida-snap` to `BoardCanvas`
+to align dragged selections with other objects, ruler guides and visible layout grids.
+Matches within five viewport pixels show guide lines until release. Custom scene drivers
+set `dragging` on selection moves and clear it on release or cancellation. Excalidraw's
+own grid and object snapping remain independent options in `initialAppState`.
+
 A host with a separate store can import `arrangeBoard` and `saveBoardLayout` from the headless
 entry or `/board`. These pure helpers validate and project changes. The host still authorizes
 the caller and atomically checks and increments the revision. The board entry also exports

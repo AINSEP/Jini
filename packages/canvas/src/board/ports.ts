@@ -34,6 +34,8 @@ export interface BoardPlacement {
 export interface BoardSceneChange {
   readonly scene: readonly BoardSceneElement[];
   readonly selectedIds: readonly string[];
+  /** True only while translating the selection. Clear on release or cancellation. */
+  readonly dragging?: boolean;
   readonly viewport: BoardViewport;
 }
 
@@ -42,8 +44,8 @@ export type BoardZoom = 'in' | 'out' | { readonly to: number };
 export interface BoardSceneController {
   zoom?(action: BoardZoom): void;
   refresh?(): void;
-  /** Apply projections without adding entries to the local undo stack. */
-  replaceScene(required: { readonly scene: readonly BoardSceneElement[] }): void;
+  /** Apply projections without an undo entry. A snap belongs to the ongoing drag. */
+  replaceScene(required: { readonly scene: readonly BoardSceneElement[]; readonly dragging?: boolean }): void;
   fit(required: { readonly scene: readonly BoardSceneElement[] }): void;
 }
 
@@ -101,7 +103,7 @@ export interface BoardCanvasProps {
   readonly store: BoardStorePort;
   readonly scene: BoardScenePort;
   readonly documents: BoardDocumentPort;
-  /** Optional geometry for screen smart guides and measurement labels. */
+  /** Opt into drag snapping, smart guides and custom measurement labels. */
   readonly snap?: CanvasSnapPort;
   /** Explicit measurement lines drawn over every screen frame. */
   readonly measurements?: readonly CanvasMeasurementLine[];

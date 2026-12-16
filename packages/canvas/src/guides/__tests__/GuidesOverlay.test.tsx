@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { GuidesOverlay, gridStyle } from '../GuidesOverlay.js';
+import { gridaSnapPort } from '../../adapters/grida-snap/index.js';
+import { snapDrag } from '../../board/snap-drag.js';
+import { GuidesOverlay, SmartGuides, gridStyle } from '../GuidesOverlay.js';
 import type { CanvasSnapPort } from '../ports.js';
 
 const screenWithGuides = {
@@ -13,6 +15,40 @@ const screenWithGuides = {
 };
 
 describe('GuidesOverlay', () => {
+  it('aligns a selection to a scaled ruler guide and row and projects the matches through pan and zoom', () => {
+    const target = {
+      id: 'frame', x: 100, y: 50, width: 400, height: 300, kind: 'screen' as const,
+    };
+    const drawing = { id: 'ink', type: 'ellipse', x: 148, y: 240, version: 2 };
+    const input = {
+      snap: gridaSnapPort, viewport: { x: -10, y: 5, zoom: 2 }, selectedIds: ['card', 'ink'],
+      scene: [
+        target,
+        { id: 'card', kind: 'note' as const, x: 148, y: 212, width: 20, height: 20 },
+        { ...drawing, drawing, kind: 'drawing' as const, width: 10, height: 10 },
+      ],
+      screens: [{
+        ...target, html: '', viewportWidth: 800,
+        guides: [{ id: 'vertical', axis: 'x' as const, position: 100 }],
+        grids: [{ id: 'rows', kind: 'rows' as const, margin: 30, gutter: 20, count: 2, offset: 10 }],
+      }],
+    };
+    const drag = snapDrag(input);
+    expect(drag.scene[0]).toBe(target);
+    expect(drag.scene[1]).toMatchObject({ x: 150, y: 210 });
+    expect(drag.scene[2]).toMatchObject({ x: 150, y: 238, drawing: { ...drawing, x: 150, y: 238 } });
+    const { rerender } = render(<SmartGuides guides={drag.guides} />);
+    expect(screen.getAllByTestId('guide-line').map(line => [line.style.left, line.style.top])).toEqual([
+      ['280px', '0px'], ['0px', '430px'],
+    ]);
+    const miss = snapDrag({ ...input, viewport: { ...input.viewport, zoom: 3 } });
+    expect(miss.scene).toBe(input.scene);
+    rerender(<SmartGuides guides={miss.guides} />);
+    expect(screen.queryByTestId('smart-guides')).toBeNull();
+    expect(snapDrag({ ...input, selectedIds: [] }).scene).toBe(input.scene);
+    expect(snapDrag({ ...input, selectedIds: ['frame', 'card', 'ink'] }).guides).toEqual([]);
+  });
+
   it('paints the column grid with CSS gradients and draws guides and rulers', () => {
     render(<GuidesOverlay screen={screenWithGuides} width={800} height={600} />);
     const grid = screen.getByTestId('guide-grid');

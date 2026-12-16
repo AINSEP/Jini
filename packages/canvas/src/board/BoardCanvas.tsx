@@ -1,4 +1,5 @@
 import { useImperativeHandle, useRef, type ReactElement, type ReactNode } from 'react';
+import { SmartGuides } from '../guides/GuidesOverlay.js';
 import { useBoardRuntime, useBoardSnapshot } from './board-hooks.js';
 import { useCanvasGuards } from './canvas-guards.js';
 import { ScreenFrame } from './ScreenFrame.js';
@@ -44,6 +45,7 @@ function MountedBoard({
   return <div ref={root} className={props.className} style={{ position: 'relative', width: '100%', height: '100%' }}>
     <Surface boardId={board.id} mode={runtime.layoutConflict ? 'read-only' : props.mode} initialScene={runtime.initialScene} onConnect={runtime.onConnect} onChange={runtime.onChange}
       renderItem={element => <div style={{ width: '100%', height: '100%', pointerEvents: props.interactiveCards ? 'auto' : 'none' }}>{content({ element, props: liveProps })}</div>} />
+    <SmartGuides guides={runtime.guides} />
     {runtime.layoutConflict ? conflictNotice({ props, handle: runtime.handle }) : null}
     {props.renderCopy?.({ board, selectedIds: runtime.selectedIds })}
   </div>;

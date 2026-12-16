@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactElement } from 'react';
 import type { CanvasGrid, CanvasGuide, CanvasScreen } from '../contracts.js';
+import { gridTracks } from './grid.js';
 import { guideMeasurements, measurePoints } from './measure.js';
 import type { CanvasMeasurement, CanvasMeasurementLine, CanvasSnapPort } from './ports.js';
 
@@ -31,31 +32,15 @@ function gridColor(grid: CanvasGrid): string {
   return grid.color ?? GRID_COLOR;
 }
 
-function columnLayer(grid: CanvasGrid, width: number): GradientLayer | undefined {
-  const margin = Math.max(0, Math.min(grid.margin, width / 2));
-  const available = width - margin * 2;
-  const gutter = Math.max(0, grid.gutter);
-  const column = (available - gutter * (grid.count - 1)) / grid.count;
-  if (!(available > 0) || !(column > 0)) return undefined;
-  const period = column + gutter;
+function gridLayer(grid: CanvasGrid, span: number, axis: 'x' | 'y'): GradientLayer | undefined {
+  const tracks = gridTracks(grid, span);
+  if (!tracks) return undefined;
+  const { available, size, period, start } = tracks;
+  const direction = axis === 'x' ? 'right' : 'bottom';
   return {
-    image: `repeating-linear-gradient(to right, ${gridColor(grid)} 0 ${column}px, transparent ${column}px ${period}px)`,
-    size: `${available}px 100%`,
-    position: `${margin + (grid.offset ?? 0)}px 0`,
-  };
-}
-
-function rowLayer(grid: CanvasGrid, height: number): GradientLayer | undefined {
-  const margin = Math.max(0, Math.min(grid.margin, height / 2));
-  const available = height - margin * 2;
-  const gutter = Math.max(0, grid.gutter);
-  const row = (available - gutter * (grid.count - 1)) / grid.count;
-  if (!(available > 0) || !(row > 0)) return undefined;
-  const period = row + gutter;
-  return {
-    image: `repeating-linear-gradient(to bottom, ${gridColor(grid)} 0 ${row}px, transparent ${row}px ${period}px)`,
-    size: `100% ${available}px`,
-    position: `0 ${margin + (grid.offset ?? 0)}px`,
+    image: `repeating-linear-gradient(to ${direction}, ${gridColor(grid)} 0 ${size}px, transparent ${size}px ${period}px)`,
+    size: axis === 'x' ? `${available}px 100%` : `100% ${available}px`,
+    position: axis === 'x' ? `${start}px 0` : `0 ${start}px`,
   };
 }
 
@@ -63,8 +48,8 @@ function rowLayer(grid: CanvasGrid, height: number): GradientLayer | undefined {
 export function gridStyle(grid: CanvasGrid, { width, height }: { readonly width: number; readonly height: number }): CSSProperties | undefined {
   if (grid.visible === false) return undefined;
   const layers = [
-    grid.kind === 'rows' ? undefined : columnLayer(grid, width),
-    grid.kind === 'columns' ? undefined : rowLayer(grid, height),
+    grid.kind === 'rows' ? undefined : gridLayer(grid, width, 'x'),
+    grid.kind === 'columns' ? undefined : gridLayer(grid, height, 'y'),
   ].filter((layer): layer is GradientLayer => layer !== undefined);
   if (!layers.length) return undefined;
   return {
@@ -108,13 +93,21 @@ function Ruler({ axis, span, size }: { axis: 'x' | 'y'; span: number; size: numb
   </div>;
 }
 
-function GuideLine({ guide, width, height }: { guide: CanvasGuide; width: number; height: number }): ReactElement {
+function GuideLine({ guide, width, height }: { guide: CanvasGuide; width: number | string; height: number | string }): ReactElement {
   const vertical = guide.axis === 'x';
   const frame: CSSProperties = vertical
     ? { left: guide.position, top: 0, width: 1, height }
     : { top: guide.position, left: 0, height: 1, width };
   return <div aria-hidden="true" data-testid="guide-line" data-guide-axis={guide.axis}
     style={{ position: 'absolute', pointerEvents: 'none', background: guide.color ?? GUIDE_COLOR, ...frame }} />;
+}
+
+/** Drag matches span the board, including the space between screen frames. */
+export function SmartGuides({ guides }: { guides: readonly CanvasGuide[] }): ReactElement | null {
+  if (!guides.length) return null;
+  return <div data-testid="smart-guides" style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 1 }}>
+    {guides.map(guide => <GuideLine key={guide.id} guide={guide} width="100%" height="100%" />)}
+  </div>;
 }
 
 function describe({ line, snap }: { line: CanvasMeasurementLine; snap?: CanvasSnapPort | undefined }): CanvasMeasurement {

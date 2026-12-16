@@ -12,11 +12,15 @@ function vector(point: CanvasPoint): [number, number] {
   return [point.x, point.y];
 }
 
-function hits(axis: CanvasSnapAxis, result: Snap1DLike | null | undefined): readonly CanvasSnapHit[] {
+function hits(axis: CanvasSnapAxis, result: Snap1DLike | null | undefined,
+  agents: readonly CanvasPoint[], anchors: readonly CanvasPoint[]): readonly CanvasSnapHit[] {
   if (!result || !Number.isFinite(result.distance)) return [];
-  return result.hit_agent_indices.map((agent, index) => ({
-    axis, agent, anchor: result.hit_anchor_indices[index]!, delta: result.distance,
-  }));
+  // cmath returns independent index sets. Several points can share one edge,
+  // and equidistant anchors can include the opposite translation.
+  return result.hit_agent_indices.flatMap(agent => {
+    const anchor = result.hit_anchor_indices.find(index => anchors[index]![axis] - agents[agent]![axis] === result.distance);
+    return anchor === undefined ? [] : [{ axis, agent, anchor, delta: result.distance }];
+  });
 }
 
 /** Wraps `@grida/cmath` snapping and its distance/angle primitives as the canvas snap port. */
@@ -29,7 +33,7 @@ export function createGridaSnapPort(): CanvasSnapPort {
       });
       const x = aligned.x && Number.isFinite(aligned.x.distance) ? aligned.x.distance : 0;
       const y = aligned.y && Number.isFinite(aligned.y.distance) ? aligned.y.distance : 0;
-      return { x, y, hits: [...hits('x', aligned.x), ...hits('y', aligned.y)] };
+      return { x, y, hits: [...hits('x', aligned.x, agents, anchors), ...hits('y', aligned.y, agents, anchors)] };
     },
     measure: ({ from, to }) => {
       const dx = to.x - from.x;

@@ -1,11 +1,15 @@
 import { expect, it } from 'vitest';
 import { boardAppState, defaultBoardAppState } from '../board-app-state.js';
 
-it('enables object snapping and the grid unless the host overrides a key', () => {
-  expect(boardAppState()).toEqual({ gridModeEnabled: true, objectsSnapModeEnabled: true });
+it('leaves existing board preferences alone and respects independent host settings', () => {
+  expect(boardAppState()).toEqual({});
+  expect(boardAppState(null)).toEqual({});
+  expect(defaultBoardAppState).toEqual({});
   expect(boardAppState({ gridModeEnabled: false, gridSize: 40 })).toEqual({
-    gridModeEnabled: false, objectsSnapModeEnabled: true, gridSize: 40,
+    gridModeEnabled: false, gridSize: 40,
   });
-  expect(boardAppState(null)).toEqual({ gridModeEnabled: true, objectsSnapModeEnabled: true });
-  expect(defaultBoardAppState).toEqual({ gridModeEnabled: true, objectsSnapModeEnabled: true });
+  expect(boardAppState({ objectsSnapModeEnabled: true })).toEqual({ objectsSnapModeEnabled: true });
+  expect(boardAppState({ gridModeEnabled: true, objectsSnapModeEnabled: false })).toEqual({
+    gridModeEnabled: true, objectsSnapModeEnabled: false,
+  });
 });

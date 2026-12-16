@@ -49,9 +49,9 @@ function registerController({ api, items, onConnect, options }: {
   onConnect({
     zoom: action => zoomBoard({ api, action }),
     refresh: () => api.refresh(),
-    replaceScene: ({ scene }) => {
+    replaceScene: ({ scene, dragging = false }) => {
       items.current = new Map(scene.map(row => [row.id, row]));
-      replaceBoardElements({ api, scene, overlay });
+      replaceBoardElements({ api, scene, overlay, dragging });
     },
     fit: ({ scene }) => api.scrollToContent(boardElements(scene, { overlay }), { fitToContent: true, viewportZoomFactor: 0.8, ...fit }),
   });
@@ -103,7 +103,8 @@ function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, ren
       const next = { cards, view: boardViewport(state) };
       setOverlay(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
     }
-    onChange({ scene, selectedIds: Object.keys(state.selectedElementIds).filter(id => state.selectedElementIds[id]), viewport: boardViewport(state) });
+    onChange({ scene, selectedIds: Object.keys(state.selectedElementIds).filter(id => state.selectedElementIds[id]),
+      dragging: state.selectedElementsAreBeingDragged, viewport: boardViewport(state) });
   };
   return <><Excalidraw
     {...(options.UIOptions ? { UIOptions: options.UIOptions } : {})}
