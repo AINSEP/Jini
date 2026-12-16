@@ -8,9 +8,9 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  *
  * ## Why at emit, and not in each parser
  *
- * Image bytes reach a run's `tool_result` events from four producers: Codex's MCP results
- * (`splitMcpResultImages`), Claude's tool results, the delegated-tool bridge and the executor's
- * injected tools. All four end in `RunLifecycle.emit`, and everything that keeps or forwards an event
+ * Image bytes reach a run's `tool_result` events from four producers: the agent-runtime stream
+ * parsers (each CLI's tool results, split by `splitMcpResultImages` or its own image reader), the
+ * delegated-tool bridge and the executor's injected tools. All four end in `RunLifecycle.emit`, and everything that keeps or forwards an event
  * reads it after that point: the event log, every SSE subscriber, a host that saves each event, the
  * chat client that parses each frame. Offloading here covers every producer with one rule, and it
  * runs before the first copy is made. Doing it inside each parser would need four copies of the same
