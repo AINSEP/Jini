@@ -2,6 +2,7 @@ import type { RunLifecycle } from '../run-lifecycle.js';
 import type { RunByteJournal } from '../continuation/journal.js';
 import { appendSerialTask } from '@jini-ai/core/primitives';
 import { createMessageRelay } from './message-relay.js';
+import { createToolResultDiagnosticProjection } from '../tool-result-diagnostics.js';
 import type { RunMessageRelay } from './message-relay.js';
 import type { ChildProcess } from 'node:child_process';
 import type { JournalEntry, RunAgentPayload } from '@jini-ai/protocol';
@@ -53,14 +54,66 @@ export function createRunEventQueue(_required: Record<string, never>, _options =
   return { enqueueEmit, getTail: () => emitQueue };
 }
 
-/** Journal before forwarding on the same FIFO, preserving untrusted byte provenance. */
+/**
+ * Most bytes of one run's stderr the run log keeps from the start. stderr is free text the CLI writes
+ * for people: warnings, progress, and, when it dies, the reason. Nothing parses it into typed events,
+ * so every byte kept here is the only copy, which is why it is bounded rather than projected away.
+ * 1 MiB holds thousands of warning lines; a CLI run with verbose tracing (e.g. `RUST_LOG=debug`)
+ * can write hundreds of MB, and all of it used to stay in the live log and the saved chat.
+ */
+export const STDERR_LOG_MAX_BYTES = 1024 * 1024;
+
+/** Characters of stderr kept from after the limit, so the dying reason at the end is not lost. */
+export const STDERR_LOG_TAIL_CHARS = 16 * 1024;
+
+/** Head-and-tail bound on one channel: the first `maxBytes` pass, then one notice, then only the last
+ * `tailChars` characters are kept and released by `flush` with the count of bytes left out. */
+function createHeadTailBound({ maxBytes, tailChars }: { maxBytes: number; tailChars: number }, _options = {}) {
+  let kept = 0;
+  let dropped = 0;
+  let tail = '';
+  return {
+    take(text: string): string {
+      const bytes = Buffer.byteLength(text, 'utf8');
+      if (dropped === 0 && kept + bytes <= maxBytes) { kept += bytes; return text; }
+      const first = dropped === 0;
+      dropped += bytes;
+      tail = (tail + text).slice(-tailChars);
+      return first
+        ? `\n[jini] agent stderr passed the ${maxBytes}-byte run log limit; later stderr is left out except its last ${tailChars} characters, kept when the process exits.\n`
+        : '';
+    },
+    flush(): string {
+      if (dropped === 0) return '';
+      const out = `\n[jini] ${dropped} bytes of agent stderr were left out of the run log; the last ${tail.length} characters follow.\n${tail}`;
+      dropped = 0; tail = '';
+      return out;
+    },
+  };
+}
+
+/**
+ * Journal before forwarding on the same FIFO, preserving untrusted byte provenance. The journal
+ * keeps every byte; the run log does not:
+ * - `stdout` (ACP and pi-rpc JSON-RPC streams) goes through the same line framing and media
+ *   projection as structured stdout, so a screenshot in a session update is not stored a second time
+ *   in 64 KiB slices;
+ * - `stderr` keeps its first {@link STDERR_LOG_MAX_BYTES} and its last {@link STDERR_LOG_TAIL_CHARS}.
+ * Call `flush` when the child closes, before the run ends, to release a held line or tail.
+ */
 export function createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel }: {
   runId: string; lifecycle: RunLifecycle; journal: RunByteJournal | undefined;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit']; channel: 'stdout' | 'stderr';
 }, _options = {}) {
-  return (chunk: Buffer | string): void => {
+  const projection = channel === 'stdout' ? createToolResultDiagnosticProjection({}) : undefined;
+  const bound = createHeadTailBound({ maxBytes: STDERR_LOG_MAX_BYTES, tailChars: STDERR_LOG_TAIL_CHARS });
+  const emit = (text: string): void => {
+    if (text) enqueueEmit(() => lifecycle.emit({ runId, input: { event: channel, data: { chunk: text } } }));
+  };
+  const listener = (chunk: Buffer | string): void => {
     const text = chunk.toString('utf8');
     if (journal) enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry({ channel, content: text }) }));
-    enqueueEmit(() => lifecycle.emit({ runId, input: { event: channel, data: { chunk: text } } }));
+    emit(projection ? projection.feed({ chunk: text }) : bound.take(text));
   };
+  return Object.assign(listener, { flush: (): void => emit(projection ? projection.flush({}) : bound.flush()) });
 }

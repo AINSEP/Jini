@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import type { RunLifecycle } from '../../run-lifecycle.js';
+import type { RunByteJournal } from '../../continuation/journal.js';
+import { createRawChannelListener, createRunEventQueue, STDERR_LOG_MAX_BYTES, STDERR_LOG_TAIL_CHARS } from '../event-io.js';
+
+/** A listener wired to a recording lifecycle and journal on a real run event queue. */
+function harness(channel: 'stdout' | 'stderr') {
+  const emitted: string[] = [];
+  const journaled: string[] = [];
+  const lifecycle = { emit: async ({ input }: { input: { data: { chunk: string } } }) => { emitted.push(input.data.chunk); } } as unknown as RunLifecycle;
+  const journal = { record: async ({ entry }: { entry: { content: string } }) => { journaled.push(entry.content); } } as unknown as RunByteJournal;
+  const queue = createRunEventQueue({});
+  const listener = createRawChannelListener({ runId: 'r', lifecycle, journal, enqueueEmit: queue.enqueueEmit, channel });
+  return { listener, emitted, journaled, settled: () => queue.getTail() };
+}
+
+describe('createRawChannelListener — stderr head and tail', () => {
+  it('passes stderr through unchanged up to the limit', async () => {
+    const h = harness('stderr');
+    h.listener('warning: low disk space\n');
+    h.listener.flush();
+    await h.settled();
+    expect(h.emitted).toEqual(['warning: low disk space\n']);
+  });
+
+  it('past the limit: one notice, then the last 16 KiB at close with the count left out; the journal keeps every byte', async () => {
+    const h = harness('stderr');
+    const head = 'h'.repeat(STDERR_LOG_MAX_BYTES);
+    h.listener(head);
+    h.listener('x'.repeat(40_000));
+    h.listener('y'.repeat(40_000));
+    h.listener('the real reason it died\n');
+    await h.settled();
+    expect(h.emitted).toEqual([head, `\n[jini] agent stderr passed the ${STDERR_LOG_MAX_BYTES}-byte run log limit; later stderr is left out except its last ${STDERR_LOG_TAIL_CHARS} characters, kept when the process exits.\n`]);
+    h.listener.flush();
+    await h.settled();
+    const tail = ('y'.repeat(40_000) + 'the real reason it died\n').slice(-STDERR_LOG_TAIL_CHARS);
+    expect(h.emitted[2]).toBe(`\n[jini] 80024 bytes of agent stderr were left out of the run log; the last ${STDERR_LOG_TAIL_CHARS} characters follow.\n${tail}`);
+    expect(h.journaled.join('').length).toBe(STDERR_LOG_MAX_BYTES + 80_024);
+    // A second flush has nothing left to release.
+    h.listener.flush();
+    await h.settled();
+    expect(h.emitted).toHaveLength(3);
+  });
+
+  it('counts bytes, not characters', async () => {
+    const h = harness('stderr');
+    h.listener('é'.repeat(STDERR_LOG_MAX_BYTES / 2));
+    h.listener('é');
+    await h.settled();
+    expect(h.emitted).toHaveLength(2);
+    expect(h.emitted[1]).toContain('passed the');
+  });
+});
+
+describe('createRawChannelListener — stdout lines', () => {
+  it('rejoins a JSON-RPC line split across reads, summarizes its image, and releases the final unterminated line on flush', async () => {
+    const h = harness('stdout');
+    const line = JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { content: [{ type: 'image', mimeType: 'image/png', data: 'P'.repeat(200_000) }] } });
+    for (let at = 0; at < line.length; at += 65_536) h.listener(line.slice(at, at + 65_536));
+    h.listener('\n{"tail":true}');
+    await h.settled();
+    expect(h.emitted).toEqual([`${JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { content: [{ type: 'image', mimeType: 'image/png', data: '[image image/png; 200000 base64 characters]' }] } })}\n`]);
+    h.listener.flush();
+    await h.settled();
+    expect(h.emitted[1]).toBe('{"tail":true}');
+    expect(h.journaled.join('')).toBe(`${line}\n{"tail":true}`);
+  });
+});
