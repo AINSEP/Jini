@@ -20,6 +20,7 @@ import { createChatHistoryStore } from "./chat-history-store.js";
 import { runLockKey } from "../../core/durable-runs/run-lock.js";
 import { runContentFromEvents } from "../../core/run-events/entry.js";
 import { toMessage } from "../sql/store.js";
+import { persistedEvents } from "../../core/persisted-events.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 export const RUN_SLOT_BUSY = "Another answer in this chat is still running. This turn is queued in your browser.";
@@ -156,7 +157,7 @@ function metadataForRun({ run }: { run: DurableRunHead }, _optional = {}) {
     recovery_count: run.recoveryCount, recovery_deadline: run.recoveryDeadline, recovery_elapsed_ms: 0,
     attempt_started_at: run.attemptStartedAt, last_progress_at: run.lastProgressAt,
     cancel_reason: run.cancelReason, session_id: run.sessionId, session_confirmed: run.sessionConfirmed ? 1 : 0,
-    child_pid: null, child_started_at: null, attempt_base_json: JSON.stringify(run.attemptBase) };
+    child_pid: null, child_started_at: null, attempt_base_json: JSON.stringify(persistedEvents(run.attemptBase)) };
 }
 
 export function attemptCanExecute({ run }: { run: DurableRunHead | null }, _optional = {}): boolean {
@@ -226,7 +227,7 @@ function advancedAttempt(
 ) {
   const recoveryCount = current.recoveryCount + 1;
   const recoveryDeadline = current.recoveryDeadline ?? now + RECOVERY_WINDOW_MS;
-  const reset = { session_id: null, session_confirmed: 0, child_pid: null, child_started_at: null, attempt_base_json: JSON.stringify(projection) };
+  const reset = { session_id: null, session_confirmed: 0, child_pid: null, child_started_at: null, attempt_base_json: JSON.stringify(persistedEvents(projection)) };
   return {
     values: { message_id: run.messageId, engine: run.engine, accepted_json: JSON.stringify(run.request),
       recovery_count: recoveryCount, recovery_deadline: recoveryDeadline, recovery_elapsed_ms: 0, attempt_started_at: now,

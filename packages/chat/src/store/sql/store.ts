@@ -21,7 +21,7 @@ import type { ChatDatabase } from './tables.js';
 import { copyScope, atStoreBoundary, chatKernelTables } from './boundary.js';
 import type { MessageRow } from './store-rows.js';
 import {
-  getConversation, historyList, historyRead, listConversations, listMessages, messageById, messageRowsWithValidity,
+  getConversation, historyList, historyRead, listConversations, listMessages, messageById, messageEventsWithValidity, pageMessageRows,
   messagesVersion, pageConversations, pageMessages, type SqlStoreContext,
 } from './store-queries.js';
 import { createConversation, deleteConversation, renameConversation, touchConversation, updateConversation, writeMessage } from './store-writes.js';
@@ -95,19 +95,39 @@ export function validatedEventsJson({ row }: { row: Pick<RawMessageRow, "events_
   catch { return undefined; }
 }
 
+type OrderMessages = (messages: ChatMessage[]) => ChatMessage[];
+const METADATA_PAGE = 200;
+
+/** The metadata half of a history response, read eagerly so ownership and query errors still
+ * surface at the store boundary. It walks `pageMessageRows` without assistant payloads: only rows
+ * that can carry folder receipts (user rows, or a rare assistant row with a mid-run user message)
+ * bring their events_json, which the projection parses for folders and then drops.
+ * @complexity O(n) metadata for n messages; payloads only for receipt-bearing rows. */
+async function messageMetadata({ ctx, conversationId }: { ctx: SqlStoreContext; conversationId: string }, orderMessages: OrderMessages) {
+  const rows: MessageRow[] = [];
+  for (let cursor: string | undefined; ;) {
+    const page = await pageMessageRows({ ctx, conversationId, options: { limit: METADATA_PAGE, ...(cursor ? { cursor } : {}) } }, { includeEvents: 'receipts' });
+    rows.push(...page.rows);
+    if (!page.nextCursor) return orderMessages(rows.map(row => rawMessageMetadata({ row })));
+    cursor = page.nextCursor;
+  }
+}
+
 /** Emit metadata and opaque event JSON separately, so neither an aggregate response string nor
  * all parsed assistant events coexist. The borrowed query still holds O(total stored JSON) strings.
- * @complexity O(total JSON bytes) time/retained raw strings; PG validation peaks at one event tree. */
+ * That was true before paging; now each message's events_json is read only when its turn comes, so
+ * all raw event strings do not coexist either: the retained payload is the one row being yielded. The reads are
+ * not one snapshot; a row deleted between the passes is emitted without events, as a missing row would.
+ * @complexity O(total JSON bytes) time; O(largest row) retained raw strings; PG validation peaks at one event tree. */
 async function* messageJsonChunks(
-  { rows }: { rows: RawMessageRow[] },
-  { orderMessages = messages => messages }: { orderMessages?: (messages: ChatMessage[]) => ChatMessage[] } = {},
+  { ctx, conversationId, messages }: { ctx: SqlStoreContext; conversationId: string; messages: ChatMessage[] },
+  _optional = {},
 ): AsyncIterable<string> {
-  const byId = new Map(rows.map(row => [row.id, row]));
-  const messages = orderMessages(rows.map(row => rawMessageMetadata({ row })));
   yield '{"messages":[';
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index]!;
-    const eventsJson = validatedEventsJson({ row: byId.get(message.id)! });
+    const row = await atStoreBoundary({ operation: () => messageEventsWithValidity({ ctx, conversationId, messageId: message.id }) });
+    const eventsJson = row && validatedEventsJson({ row });
     if (index > 0) yield ',';
     const metadataJson = JSON.stringify(message);
     if (eventsJson === undefined) { yield metadataJson; continue; }
@@ -166,7 +186,11 @@ export function createSqlChatStore<DB extends ChatDatabase>(
     } }),
     message: (required, _optional = {}) => atStoreBoundary({ operation: () => messageById({ ctx, conversationId: required.conversationId, messageId: required.messageId }) }),
     messagesVersion: (required, _optional = {}) => atStoreBoundary({ operation: () => messagesVersion({ ctx, conversationId: required.conversationId }) }),
-    messagesJson: (required, optional = {}) => atStoreBoundary({ operation: async () => messageJsonChunks({ rows: await messageRowsWithValidity({ ctx, conversationId: required.conversationId }) }, optional) }),
+    messagesJson: (required, optional = {}) => atStoreBoundary({ operation: async () => {
+      const { conversationId } = required, { orderMessages = messages => messages } = optional;
+      const messages = await messageMetadata({ ctx, conversationId }, orderMessages);
+      return messageJsonChunks({ ctx, conversationId, messages });
+    } }),
     appendMessage: (required, _optional = {}) => atStoreBoundary({ operation: () => appendRedacted({ ctx, redactionOptions, conversationId: required.conversationId, message: required.message }) }),
     pageConversations: (_required, options = {}) => atStoreBoundary({ operation: () => pageConversations({ ctx, options }) }),
     pageMessages: (input, options = {}) => atStoreBoundary({ operation: () => pageMessages({ ctx, input, options }) }),

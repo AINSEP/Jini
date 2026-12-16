@@ -8,3 +8,4 @@ export * from "./history-tools.js";
 export * from "./chat-principal.js";
 export * from "./chat-maintenance.js";
 export * from "./lazy-run-ledger.js";
+export * from "./compact-events.js";
