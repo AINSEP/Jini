@@ -219,5 +219,5 @@ export async function discoverDoor({ appId }: { appId: string }): Promise<{ url:
   const registryPath = doorRegistryPath({ appId });
   await privatePath(dirname(registryPath), true);
   await privatePath(registryPath, false);
-  return readDoorCapability(await readJsonFile<unknown>({ registryPath }), pid => isProcessAlive({ pid }));
+  return readDoorCapability(await readJsonFile<unknown>({ filePath: registryPath }), pid => isProcessAlive({ pid }));
 }
