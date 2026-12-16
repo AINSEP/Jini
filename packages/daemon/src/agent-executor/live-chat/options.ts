@@ -1,3 +1,4 @@
+import { createMailboxInbox } from './mailbox.js';
 import { createTimeoutScheduler, type SchedulerPort } from '../../scheduler.js';
 import { createLiveChatPool, type LiveChatPool } from './pool.js';
 import type { PeerInboxPort, PeerTurnRecord, PeerTurnStore } from './ports.js';
@@ -17,11 +18,11 @@ export const DEFAULT_PEER_POLL_MS = 2_000;
  */
 export interface LiveChatsOptions {
   /** Keep the host process alive while any live chat holds a process. Returns the release. */
-  hold(): () => void;
+  hold?(): () => void;
   /** Revoke a finished run's scoped credentials. */
   revoke?(input: { runId: string }): void;
   /** Durable record of every peer exchange. */
-  peerTurns: PeerTurnStore;
+  peerTurns?: PeerTurnStore;
   /** Local peer mailbox. Without one, only the runtime's own peer plane (if any) reaches the chat. */
   inbox?: PeerInboxPort;
   pool?: LiveChatPool;
@@ -37,7 +38,7 @@ export interface LiveChatsOptions {
    * shared by every process of the OS account, so it can not keep one principal's chats from another's.
    */
   allow?: boolean;
-  /** Set when this daemon serves more than one principal. With Always on allowed, the executor logs a warning at startup. */
+  /** Set when this daemon serves more than one principal. Forces Always on off. */
   multiPrincipal?: boolean;
   scheduler?: SchedulerPort;
 }
@@ -59,6 +60,7 @@ export interface ResolvedLiveChats {
   readonly hold: () => () => void;
   readonly revoke: ((input: { runId: string }) => void) | undefined;
   readonly record: (record: PeerTurnRecord) => Promise<void>;
+  readonly closeInbox?: () => void;
   readonly inbox: PeerInboxPort | undefined;
   readonly pool: LiveChatPool;
   readonly idleMs: number;
@@ -77,28 +79,61 @@ export function toWarmClaudePeerRecord(record: PeerTurnRecord): WarmClaudePeerRe
     ...(record.reply ? { reply: record.reply } : {}) };
 }
 
-/**
- * Resolve the executor's live-chat option. `liveChats` wins over the deprecated `warmClaude`.
- * @returns undefined when the host enabled neither.
- * @complexity O(1). @overallScore 100
- */
-export function resolveLiveChatsOptions({ liveChats, warmClaude }: { liveChats?: LiveChatsOptions | undefined; warmClaude?: WarmClaudeOptions | undefined }): ResolvedLiveChats | undefined {
-  if (liveChats) {
+function holdProcess() {
+  const timer = setInterval(() => {}, 2 ** 30);
+  return () => clearInterval(timer);
+}
+
+function memoryPeerTurns(): PeerTurnStore {
+  const recent = new Map<string, PeerTurnRecord>();
+  return { record(record) {
+    recent.set(JSON.stringify([record.address, record.plane, record.messageId]), record);
+    if (recent.size > 1024) recent.delete(recent.keys().next().value!);
+  } };
+}
+
+/** Defaults passed to injected factories too. Preserve the legacy option when supplied alone. */
+export function defaultLiveChats(options: LiveChatsOptions = {}) {
+  return { ...options, allow: options.allow !== false && !options.multiPrincipal,
+    hold: options.hold ?? holdProcess, peerTurns: options.peerTurns ?? memoryPeerTurns(),
+    pool: options.pool ?? createLiveChatPool(), scheduler: options.scheduler ?? createTimeoutScheduler({}) };
+}
+
+function lazyMailbox(): PeerInboxPort {
+  let inbox: ReturnType<typeof createMailboxInbox> | undefined;
+  return {
+    hold: input => (inbox ??= createMailboxInbox()).hold(input),
+    release: input => inbox?.release(input),
+    pendingFor: input => inbox?.pendingFor(input) ?? [],
+    ack: input => inbox?.ack(input),
+    send: input => {
+      if (!inbox) throw new Error('Hold a peer address before sending mail.');
+      return inbox.send(input);
+    },
+    close: () => inbox?.close(),
+  };
+}
+
+/** Resolve local defaults without opening SQLite until the first eligible owner turn. */
+export function resolveLiveChatsOptions({ liveChats: options, warmClaude }: { liveChats?: LiveChatsOptions | undefined; warmClaude?: WarmClaudeOptions | undefined }): ResolvedLiveChats {
+  if (options || !warmClaude) {
+    const liveChats = defaultLiveChats(options);
     const store = liveChats.peerTurns;
+    const inbox = liveChats.allow ? liveChats.inbox ?? lazyMailbox() : undefined;
     return {
-      hold: liveChats.hold, revoke: liveChats.revoke, inbox: liveChats.inbox,
+      hold: liveChats.hold, revoke: liveChats.revoke, inbox,
+      ...(!liveChats.inbox && inbox ? { closeInbox: () => inbox.close() } : {}),
       record: async record => { await store.record(record); },
-      pool: liveChats.pool ?? createLiveChatPool(),
+      pool: liveChats.pool,
       idleMs: liveChats.idleMs ?? DEFAULT_LIVE_CHAT_IDLE_MS,
       dormantLeaseMs: liveChats.dormantLeaseMs ?? DEFAULT_DORMANT_LEASE_MS,
       pollMs: liveChats.pollMs ?? DEFAULT_PEER_POLL_MS,
       allow: liveChats.allow !== false,
       multiPrincipal: liveChats.multiPrincipal === true,
       legacy: false,
-      scheduler: liveChats.scheduler ?? createTimeoutScheduler({}),
+      scheduler: liveChats.scheduler,
     };
   }
-  if (!warmClaude) return undefined;
   const { persist } = warmClaude;
   return {
     hold: warmClaude.hold, revoke: warmClaude.revoke, inbox: undefined,

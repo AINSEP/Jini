@@ -111,7 +111,11 @@ describe('resolveLiveChatsOptions', () => {
     expect(custom.allow).toBe(false);
     expect([defaults.legacy, defaults.multiPrincipal]).toEqual([false, false]);
     expect(resolveLiveChatsOptions({ liveChats: { hold: () => () => {}, peerTurns, multiPrincipal: true } })!.multiPrincipal).toBe(true);
-    expect(resolveLiveChatsOptions({})).toBeUndefined();
+    expect(resolveLiveChatsOptions({})).toMatchObject({ allow: true, idleMs: 900_000, dormantLeaseMs: 604_800_000,
+      hold: expect.any(Function), inbox: expect.objectContaining({ hold: expect.any(Function) }) });
+    for (const policy of [{ allow: false }, { allow: true, multiPrincipal: true }]) {
+      expect(resolveLiveChatsOptions({ liveChats: policy })).toMatchObject({ allow: false, inbox: undefined });
+    }
   });
 
   it('keeps the one-hour idle and the legacy record shape for the warmClaude alias, and prefers liveChats', async () => {

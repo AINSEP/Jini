@@ -232,15 +232,26 @@ describe('live chat registry', () => {
     expect(toWarmChatError(unmapped)).toBe(unmapped);
   });
 
-  it('warns once when Always on serves a second principal, and at startup when the host says it serves several', () => {
-    const multiPrincipalWarning = expect.stringContaining('A hosted multi-tenant host must set liveChats.allow to false.');
-    const h = harness();
-    void h.acquire('r1', chatA);
-    void h.acquire('r2', { ...chatB, principalId: 'ben' });
-    void h.acquire('r3', { ...chatB, chatId: 'c', principalId: 'cy' });
-    expect(h.warnings).toEqual([multiPrincipalWarning]);
-    expect(harness({ multiPrincipal: true }).warnings).toEqual([multiPrincipalWarning]);
-    expect(harness({ multiPrincipal: true, allow: false }).warnings).toEqual([]);
+  it('drains and locks before another principal can touch the mailbox', async () => {
+    const { inbox, held } = mailInbox();
+    const h = harness({ inbox });
+    await h.acquire('r1', chatA);
+    const addresses = [...held];
+    expect(addresses).toContain('addr-a');
+    const input = { runId: 'r2', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: { ...chatB, principalId: 'ben' } };
+    expect(await h.registry.preparePrompt({ input })).toBe('hi');
+    expect(h.sessions[0]!.stopped).toBe(true);
+    expect(inbox.release).toHaveBeenCalledWith({ address: 'addr-a' });
+    expect(held).toEqual(addresses);
+    expect(await h.acquire('r3', chatA)).toBeUndefined();
+    expect(h.warnings).toEqual([expect.stringContaining('second principal')]);
+    for (const policy of [{ multiPrincipal: true }, { allow: false }]) {
+      const locked = harness({ ...policy, inbox });
+      expect(await locked.registry.preparePrompt({ input })).toBe('hi');
+      expect(await locked.acquire('r4', chatA)).toBeUndefined();
+      expect(held).toEqual(addresses);
+      expect(locked.warnings).toEqual([]);
+    }
   });
 });
 
