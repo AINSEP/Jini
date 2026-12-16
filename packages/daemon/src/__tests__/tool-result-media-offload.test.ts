@@ -42,8 +42,8 @@ function screenshot(byteLength = 512 * 1024): { bytes: Buffer; base64: string } 
 
 type AgentPayload = Extract<DriverEmittableInput, { event: 'agent' }>['data'];
 
-function toolResult(media: readonly unknown[]): AgentPayload {
-  return { type: 'tool_result', toolUseId: 'call-1', content: 'Screenshot taken', media };
+function toolResult(media: readonly unknown[], toolUseId = 'call-1'): AgentPayload {
+  return { type: 'tool_result', toolUseId, content: 'Screenshot taken', media };
 }
 
 /** Data a well-typed driver could not send, which the offload must still leave alone if it ever arrives. */
@@ -172,17 +172,131 @@ describe('tool-result media offload at RunLifecycle.emit', () => {
     expect((await logged()).entries.map((entry) => (entry.data as { type?: string }).type ?? entry.event)).toEqual(['start', 'tool_result', 'text_delta']);
   });
 
-  it("refuses an event whose write finished after the run ended, so 'end' stays last", async () => {
+  it("logs a tool result whose write is still in flight when finish() is called before 'end'", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const inner = memoryStore();
+    const store = memoryStore({ put: async (required, options) => { await gate; return inner.put(required, options); } });
+    const { lifecycle, live, logged } = await startedRun({ store, putTimeoutMs: 5_000 });
+    const shot = screenshot();
+    const pending = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: shot.base64 }]) } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const finished = lifecycle.finish({ runId: 'run-1', status: 'succeeded', code: 0, signal: null, resumable: false });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // finish() is waiting for the save, so neither the result nor 'end' is logged yet.
+    expect((await logged()).entries.map((entry) => entry.event)).toEqual(['start']);
+    release();
+    const event = await pending;
+    await expect(finished).resolves.toMatchObject({ state: 'succeeded' });
+    const entries = (await logged()).entries;
+    expect(entries.map((entry) => (entry.data as { type?: string }).type ?? entry.event)).toEqual(['start', 'tool_result', 'end']);
+    expect(live.map((streamed) => streamed.kind)).toEqual(['start', 'agent', 'end']);
+    const [block] = (event.payload as { media: { url: string; byteLength: number }[] }).media;
+    expect(block).toMatchObject({ byteLength: shot.bytes.byteLength });
+    expect(inner.objects.size).toBe(1);
+    expect(Buffer.from([...inner.objects.values()][0]!.bytes).equals(shot.bytes)).toBe(true);
+  });
+
+  it("refuses a result still saving once finish() stops waiting, deletes its stored image, and keeps 'end' last", async () => {
+    // The first result's save takes 100 ms; the second's starts after it and takes 150 ms, inside its
+    // own 200 ms put timeout, so it is still saving when finish(), which waits at most 200 ms, stops waiting.
+    // The third reaches its turn only after 'end', so it is refused before it saves anything.
+    const inner = memoryStore();
+    const deleted: string[] = [];
+    let puts = 0;
+    const store = memoryStore({
+      put: async (required, options) => {
+        puts += 1;
+        await new Promise((resolve) => setTimeout(resolve, 100 + inner.objects.size * 50));
+        return inner.put(required, options);
+      },
+      delete: async ({ key }) => { deleted.push(key); await inner.delete({ key }); },
+    });
+    const onInternalError = vi.fn();
+    const { lifecycle, logged } = await startedRun({ store, putTimeoutMs: 200 }, onInternalError);
+    const first = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }]) } });
+    const second = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }], 'call-2') } });
+    const third = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }], 'call-3') } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await lifecycle.finish({ runId: 'run-1', status: 'succeeded', code: 0, signal: null, resumable: false });
+    await expect(first).resolves.toMatchObject({ kind: 'agent' });
+    await expect(second).rejects.toThrow(/cannot emit "agent" on terminal run "run-1"/u);
+    await expect(third).rejects.toThrow(/cannot emit "agent" on terminal run "run-1"/u);
+    expect(puts).toBe(2);
+    const entries = (await logged()).entries;
+    expect(entries.map((entry) => (entry.data as { toolUseId?: string }).toolUseId ?? entry.event)).toEqual(['start', 'call-1', 'end']);
+    // Only the logged result's image is still stored; the refused one's was saved, then deleted.
+    expect(deleted).toHaveLength(1);
+    expect([...inner.objects.keys()]).toHaveLength(1);
+    expect(inner.objects.has(deleted[0]!)).toBe(false);
+    expect(onInternalError).not.toHaveBeenCalled();
+  });
+
+  it('refuses an emit called after finish() started, without saving its image', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const put = vi.fn(async () => { await gate; return { written: true }; });
+    const { lifecycle, logged } = await startedRun({ store: memoryStore({ put }), putTimeoutMs: 5_000 });
+    const pending = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }]) } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const finished = lifecycle.finish({ runId: 'run-1', status: 'succeeded', code: 0, signal: null, resumable: false });
+    const tooLate = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }], 'call-2') } });
+    await expect(tooLate).rejects.toThrow(/cannot emit "agent" on terminal run "run-1"/u);
+    release();
+    await Promise.all([pending, finished]);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect((await logged()).entries.map((entry) => (entry.data as { toolUseId?: string }).toolUseId ?? entry.event)).toEqual(['start', 'call-1', 'end']);
+  });
+
+  it('reports a failed delete of a refused result and still refuses it', async () => {
+    const failure = new Error('store offline');
+    const inner = memoryStore();
+    const store = memoryStore({
+      put: async (required, options) => {
+        await new Promise((resolve) => setTimeout(resolve, 100 + inner.objects.size * 50));
+        return inner.put(required, options);
+      },
+      delete: async () => { throw failure; },
+    });
+    const onInternalError = vi.fn();
+    const { lifecycle } = await startedRun({ store, putTimeoutMs: 200 }, onInternalError);
+    const first = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }]) } });
+    const second = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }], 'call-2') } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await lifecycle.finish({ runId: 'run-1', status: 'succeeded', code: 0, signal: null, resumable: false });
+    await first;
+    await expect(second).rejects.toThrow(/cannot emit "agent" on terminal run "run-1"/u);
+    expect(onInternalError).toHaveBeenCalledWith({ source: 'tool-result-media', runId: 'run-1', error: failure });
+  });
+
+  it('settleEmits waits for a result still saving, and resolves at once when nothing is queued', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const store = memoryStore({ put: async () => { await gate; return { written: true }; } });
-    const { lifecycle, logged } = await startedRun({ store });
-    const late = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }]) } });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await lifecycle.finish({ runId: 'run-1', status: 'succeeded', code: 0, signal: null, resumable: false });
+    const { lifecycle, logged } = await startedRun({ store, putTimeoutMs: 5_000 });
+    await lifecycle.settleEmits!({ runId: 'run-1' });
+    const pending = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }]) } });
+    let settled = false;
+    const settling = lifecycle.settleEmits!({ runId: 'run-1' }).then(() => { settled = true; });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(settled).toBe(false);
     release();
-    await expect(late).rejects.toThrow(/cannot emit "agent" on terminal run "run-1"/u);
-    expect((await logged()).entries.at(-1)?.event).toBe('end');
+    await settling;
+    await pending;
+    expect((await logged()).entries.at(-1)?.event).toBe('agent');
+  });
+
+  it('settleEmits stops waiting after the put timeout while emits are still queued', async () => {
+    // Every save hangs until its 20 ms timeout, so three queued results take about 60 ms to drain.
+    const store = memoryStore({ put: () => new Promise(() => {}) });
+    const { lifecycle, logged } = await startedRun({ store, putTimeoutMs: 20 });
+    const emits = [1, 2, 3].map((n) => lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: screenshot().base64 }], `call-${n}`) } }));
+    let lastSettled = false;
+    void emits[2]!.then(() => { lastSettled = true; });
+    await lifecycle.settleEmits!({ runId: 'run-1' });
+    expect(lastSettled).toBe(false);
+    await Promise.all(emits);
+    expect((await logged()).entries.map((entry) => (entry.data as { toolUseId?: string }).toolUseId ?? entry.event)).toEqual(['start', 'call-1', 'call-2', 'call-3']);
   });
 
   it('uses a host urlFor, such as a public store URL', async () => {

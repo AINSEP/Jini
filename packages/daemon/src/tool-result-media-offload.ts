@@ -167,8 +167,8 @@ async function putWithTimeout({ store, key, bytes, contentType, timeoutMs }: {
   }
 }
 
-/** Outcome of one block: its replacement, or the block itself plus the error that kept it inline. */
-type BlockOutcome = { readonly block: unknown; readonly error?: unknown };
+/** Outcome of one block: its replacement and the key it was saved under, or the block itself plus the error that kept it inline. */
+type BlockOutcome = { readonly block: unknown; readonly key?: string; readonly error?: unknown };
 
 async function offloadBlock({ runId, block, options }: {
   readonly runId: string; readonly block: unknown; readonly options: Required<Omit<ToolResultMediaStoreOptions, 'urlFor'>> & Pick<ToolResultMediaStoreOptions, 'urlFor'>;
@@ -187,24 +187,31 @@ async function offloadBlock({ runId, block, options }: {
   }
   const { data: _data, ...rest } = image;
   const url = (options.urlFor ?? defaultToolResultMediaUrl)({ runId, mediaId });
-  return { block: { ...rest, url, byteLength: bytes.byteLength } };
+  return { block: { ...rest, url, byteLength: bytes.byteLength }, key };
+}
+
+/** What one offload did: the data to log, and the store keys it saved (empty when nothing moved). */
+export interface ToolResultMediaOffload {
+  readonly data: unknown;
+  readonly keys: readonly string[];
 }
 
 /**
  * Returns `data` with each large inline image in a `tool_result`'s `media` saved to the store and
- * replaced by a reference. Every other field, and every block left inline, is kept as it was.
+ * replaced by a reference, plus the keys it saved, so a caller that then refuses the event can delete
+ * them ({@link deleteToolResultMedia}). Every other field, and every block left inline, is kept as it was.
  *
  * @param onError - Told about each block whose save failed; that block stays inline.
  * @returns The same `data` object when nothing was moved, else a shallow copy with a new `media`.
  * @complexity O(total image bytes) for the base64 check and decode, plus one store put per image.
  */
-export async function offloadToolResultMedia({ runId, event, data, options, onError }: {
+export async function offloadToolResultMediaWithKeys({ runId, event, data, options, onError }: {
   readonly runId: string;
   readonly event: string;
   readonly data: unknown;
   readonly options: ToolResultMediaStoreOptions;
   readonly onError: (error: unknown) => void;
-}): Promise<unknown> {
+}): Promise<ToolResultMediaOffload> {
   const resolved = {
     store: options.store,
     ...(options.urlFor ? { urlFor: options.urlFor } : {}),
@@ -212,10 +219,37 @@ export async function offloadToolResultMedia({ runId, event, data, options, onEr
     maxBytes: options.maxBytes ?? DEFAULT_TOOL_RESULT_MEDIA_MAX_BYTES,
     putTimeoutMs: options.putTimeoutMs ?? DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS,
   };
-  if (!hasOffloadableToolResultMedia({ event, data, minBase64Chars: resolved.minBase64Chars })) return data;
+  if (!hasOffloadableToolResultMedia({ event, data, minBase64Chars: resolved.minBase64Chars })) return { data, keys: [] };
   const record = data as { readonly media: readonly unknown[] };
   const outcomes = await Promise.all(record.media.map((block) => offloadBlock({ runId, block, options: resolved })));
   for (const outcome of outcomes) if ('error' in outcome) onError(outcome.error);
-  if (outcomes.every((outcome, index) => outcome.block === record.media[index])) return data;
-  return { ...record, media: outcomes.map((outcome) => outcome.block) };
+  const keys = outcomes.flatMap((outcome) => (outcome.key === undefined ? [] : [outcome.key]));
+  if (keys.length === 0) return { data, keys };
+  return { data: { ...record, media: outcomes.map((outcome) => outcome.block) }, keys };
+}
+
+/**
+ * {@link offloadToolResultMediaWithKeys} without the keys: the data to log.
+ *
+ * @complexity As {@link offloadToolResultMediaWithKeys}.
+ */
+export async function offloadToolResultMedia(required: Parameters<typeof offloadToolResultMediaWithKeys>[0]): Promise<unknown> {
+  return (await offloadToolResultMediaWithKeys(required)).data;
+}
+
+/**
+ * Deletes objects an offload saved for an event that was then refused (the run ended while the
+ * save was in flight), so no stored image is left that no event points to. Best-effort: each failure
+ * goes to `onError` and the rest are still deleted; it never rejects.
+ *
+ * @complexity One store delete per key, in parallel.
+ */
+export async function deleteToolResultMedia({ store, keys, onError }: { readonly store: ObjectStore; readonly keys: readonly string[]; readonly onError: (error: unknown) => void }, _optional: Record<string, never> = {}): Promise<void> {
+  await Promise.all(keys.map(async (key) => {
+    try {
+      await store.delete({ key });
+    } catch (error) {
+      onError(error);
+    }
+  }));
 }
