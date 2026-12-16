@@ -28,6 +28,12 @@ function repeatedInCheckpoint(event: AgentEvent, ids: Set<string>, seen: Set<str
   return false;
 }
 
+function newActivity(kind: string, occurrences: Map<string, number>, counts: ReadonlyMap<string, number>): boolean {
+  const n = (occurrences.get(kind) ?? 0) + 1;
+  occurrences.set(kind, n);
+  return n > (counts.get(kind) ?? 0);
+}
+
 function validateRead(cursor: number, waitMs: number, length: number) {
   if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor > length) throw new RangeError('Invalid run cursor');
   if (!Number.isFinite(waitMs) || waitMs < 0) throw new RangeError('Invalid wait');
@@ -82,12 +88,8 @@ export function createRunObserver(): RunObserver {
       let saved = '';
       for (const event of events) {
         if (repeatedInCheckpoint(event, ids, seen)) continue;
-        if (event.kind === 'text') saved += event.text;
-        else {
-          const n = (occurrences.get(event.kind) ?? 0) + 1;
-          occurrences.set(event.kind, n);
-          if (n > (counts.get(event.kind) ?? 0)) activity(event.kind);
-        }
+        if (event.kind === 'text') { saved += event.text; continue; }
+        if (newActivity(event.kind, occurrences, counts)) activity(event.kind);
       }
       if (content.startsWith(saved)) saved = content;
       if (saved.startsWith(text)) append(saved.slice(text.length));

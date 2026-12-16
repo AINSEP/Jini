@@ -100,3 +100,12 @@ it('replays early updates and restores a disconnected turn from its replacement 
   expect(await session.chat.read({ runId: 'r' })).toMatchObject({ text: 'ab', status: 'running',
     events: [{ text: 'a' }, { status: 'disconnected' }, { status: 'running' }, { text: 'b' }] });
 });
+
+it('counts repeated activities once per occurrence across live events and checkpoints', async () => {
+  const run = createRunObserver();
+  const activity = { kind: 'ext', name: 'mcp-ui', data: {} } as const;
+  run.event(activity);
+  run.projection([activity, activity]);
+  run.projection([activity, activity]);
+  expect((await run.read()).events).toEqual([{ kind: 'activity', type: 'ext' }, { kind: 'activity', type: 'ext' }]);
+});
