@@ -68,8 +68,10 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   const { enqueueEmit, getTail } = createRunEventQueue({});
   if (ctx.model) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.model! } } }));
 
-  child.stdout?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' }));
-  child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
+  const stdoutLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' });
+  const stderrLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' });
+  child.stdout?.on('data', stdoutLog);
+  child.stderr?.on('data', stderrLog);
   observeChildIo({ child, runId, reportIo: ctx.reportIo });
 
   let session: ReturnType<WirePiRpcLifecycleContext['attachPiRpcSession']> | null = null;
@@ -80,6 +82,8 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   } });
 
   child.on('close', (code, signal) => {
+    // Release a held final line or stderr tail onto the queue before the run's end is written.
+    stdoutLog.flush(); stderrLog.flush();
     void finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
       getSession: () => session });
   });
