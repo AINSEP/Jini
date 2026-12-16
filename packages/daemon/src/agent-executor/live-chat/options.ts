@@ -25,6 +25,8 @@ export interface LiveChatsOptions {
   peerTurns?: PeerTurnStore;
   /** Override the lazy local mailbox. The caller retains ownership of an injected inbox. */
   inbox?: PeerInboxPort;
+  /** Disable the shared mailbox independently of process reuse. */
+  mailbox?: boolean;
   pool?: LiveChatPool;
   /** Idle time before the process sleeps. Default {@link DEFAULT_LIVE_CHAT_IDLE_MS}. */
   idleMs?: number;
@@ -97,7 +99,7 @@ function memoryPeerTurns(): PeerTurnStore {
 export function defaultLiveChats(options: LiveChatsOptions = {}) {
   const { inbox, ...rest } = options;
   const allow = options.allow !== false && !options.multiPrincipal;
-  return { ...rest, allow, ...(allow ? { inbox: inbox ?? lazyMailbox() } : {}),
+  return { ...rest, allow, ...(allow && options.mailbox !== false ? { inbox: inbox ?? lazyMailbox() } : {}),
     idleMs: options.idleMs ?? DEFAULT_LIVE_CHAT_IDLE_MS,
     dormantLeaseMs: options.dormantLeaseMs ?? DEFAULT_DORMANT_LEASE_MS,
     pollMs: options.pollMs ?? DEFAULT_PEER_POLL_MS,

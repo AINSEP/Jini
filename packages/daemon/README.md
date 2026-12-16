@@ -467,3 +467,5 @@ adapters must preserve unique immutable grant IDs and revoked tombstones, and at
 reads/revocation by both principal and conversation. A changed revision requires a new user
 selection and grant. Host UI/routes, authenticated Library readers, storage adapters and review
 card rendering remain host wiring.
+
+In kernel security mode `host`, process reuse stays on by default while the shared mailbox stays off. Only set `security: { mode: "host", singlePrincipal: true }` when the app serves one principal and trusts other processes on the OS account.

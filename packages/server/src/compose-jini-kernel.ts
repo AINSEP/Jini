@@ -1,3 +1,4 @@
+import { lockMailbox } from './live-chat-policy.js';
 /**
  * @module compose-jini-kernel
  *
@@ -74,7 +75,7 @@ export type KernelBoundIds = 'jini.eventLog' | 'jini.runLifecycle' | 'jini.agent
 /** How this composition's `/api` surface is guarded. */
 export type JiniKernelSecurity =
   /** The caller's app already owns authentication/origin policy. Nothing is installed. */
-  | { readonly mode: 'host' }
+  | { readonly mode: 'host'; /** Enable OS-account peer mail only for a single principal. */ readonly singlePrincipal?: boolean }
   /** This composition installs the loopback-daemon bearer gate and origin guard. */
   | {
       readonly mode: 'jini-local';
@@ -393,16 +394,13 @@ function mountAppPhases(
 export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promise<JiniKernel> {
   const { security, env, catalog, activation } = prepareComposition({ config });
 
-  // A strict sidecar distrusts other processes of the OS account, including local peers.
-  const lockMailbox = security.mode === 'sidecar-strict' || (security.mode === 'jini-local'
-    && !['127.0.0.1', '::1', 'localhost'].includes(security.host));
   const base = await createJiniKernelBase({
     storage: config.storage,
     ...(config.adapter.errors ? { errors: config.adapter.errors } : {}),
     ...(config.lifecycle ? { lifecycle: config.lifecycle } : {}),
     osPorts: config.osPorts,
     agentExecutor: { ...config.agentExecutor, hostEnv: config.agentExecutor?.hostEnv ?? env,
-      ...(lockMailbox ? { liveChats: { ...config.agentExecutor?.liveChats, allow: false } } : {}) },
+      ...lockMailbox({ security, liveChats: config.agentExecutor?.liveChats }) },
   });
 
   const composed: ComposedFeature[] = [];

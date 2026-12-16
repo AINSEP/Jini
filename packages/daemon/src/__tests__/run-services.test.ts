@@ -48,6 +48,9 @@ it('passes resolved defaults to injected factories and removes the inbox under a
   const runtime = { runtime: runtimeFixture(), hostEnv: {}, agentRuntime: agentRuntimeFixture() };
   services.bindAgentExecutor(runtime);
   services.bindAgentExecutor(runtime, { liveChats: { allow: true, multiPrincipal: true } });
+  services.bindAgentExecutor(runtime, { liveChats: { mailbox: false } });
+  expect(options[2]).toMatchObject({ allow: true, mailbox: false });
+  expect(options[2]).not.toHaveProperty('inbox');
   expect(options[0]).toMatchObject({ allow: true, idleMs: 900_000, dormantLeaseMs: 604_800_000,
     hold: expect.any(Function), inbox: { hold: expect.any(Function) }, peerTurns: { record: expect.any(Function) } });
   expect(options[1]).toMatchObject({ allow: false });
