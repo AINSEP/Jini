@@ -57,6 +57,54 @@ describe('layoutDiagram', () => {
     expect(downB.x).toBe(downA.x);
   });
 
+  it('uncrosses reversed connections using positions in the neighboring rank', () => {
+    const nodes = ['a', 'b', 'c', 'd'].map((id) => ({ id, title: id }));
+    const edges = [{ from: 'a', to: 'd' }, { from: 'b', to: 'c' }];
+    const layout = layoutDiagram({ spec: { nodes, edges } });
+    const [first, second] = [layout.edges[0]!, layout.edges[1]!];
+    expect(first.points[0]!.y).toBeLessThan(second.points[0]!.y);
+    expect(first.points.at(-1)!.y).toBeLessThan(second.points.at(-1)!.y);
+  });
+
+  it('places both downward arrow tips on the facing box boundaries', () => {
+    const layout = layoutDiagram({ spec: {
+      direction: 'down', nodes: er.nodes, edges: [{ from: 'orders', to: 'customers', arrow: 'both' }],
+    } });
+    const [target, source] = [layout.nodes[0]!, layout.nodes[1]!];
+    const { points } = layout.edges[0]!;
+    expect(points[0]).toEqual({ x: source.x + source.width / 2, y: source.y + source.height });
+    expect(points.at(-1)).toEqual({ x: target.x + target.width / 2, y: target.y });
+    expect(points[1]!.y).toBeGreaterThan(source.y + source.height);
+    expect(points.at(-2)!.y).toBeLessThan(target.y);
+  });
+
+  it('connects downward row anchors through the gutters outside both boxes', () => {
+    const layout = layoutDiagram({ spec: { ...er, direction: 'down' } });
+    const [target, source] = [layout.nodes[0]!, layout.nodes[1]!];
+    const { points } = layout.edges[0]!;
+    expect(points[0]).toEqual({ x: source.x + source.width, y: source.rows[1]!.y });
+    expect(points[1]!.x).toBeGreaterThan(source.x + source.width);
+    expect(points.at(-1)).toEqual({ x: target.x, y: target.rows[0]!.y });
+    expect(points.at(-2)!.x).toBeLessThan(target.x);
+  });
+
+  it.each(['right', 'down'] as const)('keeps cycle and self-loop detours inside the %s viewport', (direction) => {
+    const nodes = ['a', 'b'].map((id) => ({ id, title: id }));
+    const edges = [{ from: 'a', to: 'b' }, { from: 'b', to: 'a' }, { from: 'a', to: 'a' }];
+    const layout = layoutDiagram({ spec: { direction, nodes, edges } });
+    expect(layout.edges).toHaveLength(3);
+    const last = layout.nodes[1]!;
+    for (const { points } of layout.edges) {
+      expect(points.some(({ x, y }) => direction === 'right' ? y > last.y + last.height : x > last.x + last.width)).toBe(true);
+      for (const { x, y } of points) {
+        expect(x).toBeGreaterThan(0);
+        expect(y).toBeGreaterThan(0);
+        expect(x).toBeLessThan(layout.width);
+        expect(y).toBeLessThan(layout.height);
+      }
+    }
+  });
+
   it('routes an edge between the facing sides of its boxes', () => {
     const layout = layoutDiagram({ spec: er });
     const edge = layout.edges[0]!;

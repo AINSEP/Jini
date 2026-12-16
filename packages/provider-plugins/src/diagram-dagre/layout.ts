@@ -123,11 +123,11 @@ function rankGroups({ ids, rank }: { ids: readonly string[]; rank: ReadonlyMap<s
 
 interface Neighbors { readonly previous: ReadonlyMap<string, readonly string[]>; readonly next: ReadonlyMap<string, readonly string[]> }
 
-function neighborsOf({ ids, edges }: { ids: readonly string[]; edges: readonly DiagramEdge[] }): Neighbors {
+function neighborsOf({ ids, edges, rank }: { ids: readonly string[]; edges: readonly DiagramEdge[]; rank: ReadonlyMap<string, number> }): Neighbors {
   const previous = new Map<string, string[]>(ids.map((id) => [id, []]));
   const next = new Map<string, string[]>(ids.map((id) => [id, []]));
   for (const { from, to } of edges) {
-    if (!previous.has(to) || !next.has(from)) continue;
+    if (rank.get(to)! !== rank.get(from)! + 1) continue;
     previous.get(to)!.push(from); next.get(from)!.push(to);
   }
   return { previous, next };
@@ -150,21 +150,24 @@ function sweep({ groups, adjacency }: { groups: string[][]; adjacency: ReadonlyM
 }
 
 function orderRanks({ groups, neighbors }: { groups: string[][]; neighbors: Neighbors }): string[][] {
+  // Both traversals share the rank arrays so each sweep sees the preceding sweep's order.
+  const backward = [...groups].reverse();
   for (let pass = 0; pass < 4; pass++) {
-    for (let index = 0; index < groups.length; index++) sweep({ groups: [groups[index]!], adjacency: neighbors.previous });
-    for (let index = groups.length - 1; index >= 0; index--) sweep({ groups: [groups[index]!], adjacency: neighbors.next });
+    sweep({ groups, adjacency: neighbors.previous });
+    sweep({ groups: backward, adjacency: neighbors.next });
   }
   return groups;
 }
 
 /** Layer thickness is the widest box in the rank; boxes stack with a fixed gap. */
-function placeRanks({ groups, sizes, direction }: {
+function placeRanks({ groups, sizes, direction, inset }: {
+  inset: number;
   groups: readonly string[][];
   sizes: ReadonlyMap<string, { width: number; height: number }>;
   direction: 'right' | 'down';
 }): Map<string, DiagramLayoutNode> {
   const placed = new Map<string, DiagramLayoutNode>();
-  let flow = PADDING;
+  let flow = PADDING + inset;
   for (const group of groups) {
     const thickness = widest({ values: group.map((id) => (direction === 'right' ? sizes.get(id)!.width : sizes.get(id)!.height)) });
     let cross = PADDING;
@@ -201,31 +204,43 @@ function rowY({ node, rowId }: { node: DiagramLayoutNode; rowId: string | undefi
   return node.rows.find((row) => row.id === rowId)?.y ?? node.y + node.height / 2;
 }
 
-function anchor({ node, side, rowId, direction }: { node: DiagramLayoutNode; side: 'from' | 'to'; rowId: string | undefined; direction: 'right' | 'down' }): DiagramPoint {
+/** A downward row connection turns in the gutter beside the box, preserving the row's y. */
+function verticalPort({ node, rowId, outgoing }: {
+  node: DiagramLayoutNode; rowId: string | undefined; outgoing: boolean;
+}): DiagramPoint[] {
+  if (rowId === undefined) {
+    return [{ x: node.x + node.width / 2, y: outgoing ? node.y + node.height : node.y }];
+  }
   const y = rowY({ node, rowId });
-  if (direction === 'right') return { x: side === 'from' ? node.x + node.width : node.x, y };
-  return { x: node.x + node.width / 2, y };
+  const x = outgoing ? node.x + node.width : node.x;
+  return [{ x, y }, { x: x + (outgoing ? 1 : -1) * GAP_NODE / 2, y }];
 }
 
-/** Orthogonal route with rounded corners drawn later: forward edges split at the midpoint of the
- * gap; a back edge detours around the outside so it never runs through the boxes between. */
-function routePoints({ start, end, direction, bounds }: {
-  start: DiagramPoint; end: DiagramPoint; direction: 'right' | 'down'; bounds: { width: number; height: number };
+function routePoints({ from, to, edge, direction, bounds }: {
+  from: DiagramLayoutNode; to: DiagramLayoutNode; edge: DiagramEdge;
+  direction: 'right' | 'down'; bounds: { width: number; height: number };
 }): DiagramPoint[] {
   if (direction === 'right') {
+    const start = { x: from.x + from.width, y: rowY({ node: from, rowId: edge.fromRow }) };
+    const end = { x: to.x, y: rowY({ node: to, rowId: edge.toRow }) };
     if (end.x >= start.x) {
       const mid = (start.x + end.x) / 2;
       return [start, { x: mid, y: start.y }, { x: mid, y: end.y }, end];
     }
-    const detour = bounds.height - PADDING / 2;
+    const detour = bounds.height + DETOUR;
     return [start, { x: start.x + DETOUR, y: start.y }, { x: start.x + DETOUR, y: detour }, { x: end.x - DETOUR, y: detour }, { x: end.x - DETOUR, y: end.y }, end];
   }
-  if (end.y >= start.y) {
-    const mid = (start.y + end.y) / 2;
-    return [start, { x: start.x, y: mid }, { x: end.x, y: mid }, end];
+  const start = verticalPort({ node: from, rowId: edge.fromRow, outgoing: true });
+  const end = verticalPort({ node: to, rowId: edge.toRow, outgoing: false }).reverse();
+  const startX = start.at(-1)!.x;
+  const endX = end[0]!.x;
+  const bottom = from.y + from.height;
+  if (to.y >= bottom) {
+    const mid = (bottom + to.y) / 2;
+    return [...start, { x: startX, y: mid }, { x: endX, y: mid }, ...end];
   }
-  const detour = bounds.width - PADDING / 2;
-  return [start, { x: start.x, y: start.y + DETOUR }, { x: detour, y: start.y + DETOUR }, { x: detour, y: end.y - DETOUR }, { x: end.x, y: end.y - DETOUR }, end];
+  const detour = bounds.width + DETOUR;
+  return [...start, { x: startX, y: bottom + DETOUR }, { x: detour, y: bottom + DETOUR }, { x: detour, y: to.y - DETOUR }, { x: endX, y: to.y - DETOUR }, ...end];
 }
 
 function midpoint({ points }: { points: readonly DiagramPoint[] }): DiagramPoint {
@@ -250,21 +265,19 @@ export function layoutDiagram({ spec }: { spec: DiagramSpec }, _options: Record<
   // Edges to unknown nodes are a validator error; layout stays total and simply skips them.
   const edges = spec.edges.filter(({ from, to }) => known.has(from) && known.has(to));
   const rank = compressRanks({ ids, rank: assignRanks({ ids, edges }) });
-  const groups = orderRanks({ groups: rankGroups({ ids, rank }), neighbors: neighborsOf({ ids, edges }) });
+  const groups = orderRanks({ groups: rankGroups({ ids, rank }), neighbors: neighborsOf({ ids, edges, rank }) });
   const sizes = new Map(spec.nodes.map((node) => [node.id, nodeSize({ title: node.title, subtitle: node.subtitle, rows: node.rows ?? [] })]));
-  const placed = placeRanks({ groups, sizes, direction });
+  // Leave room before the first rank for a returning edge, including a self-loop.
+  const inset = edges.some(({ to }) => rank.get(to) === 0) ? DETOUR : 0;
+  const placed = placeRanks({ groups, sizes, direction, inset });
   const nodes = spec.nodes.map((node) => withRows({ node: placed.get(node.id)!, rows: node.rows ?? [], subtitle: node.subtitle }));
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const bounds = {
-    width: widest({ values: nodes.map((node) => node.x + node.width) }) + PADDING,
-    height: widest({ values: nodes.map((node) => node.y + node.height) }) + PADDING,
+    width: widest({ values: nodes.map((node) => node.x + node.width) }),
+    height: widest({ values: nodes.map((node) => node.y + node.height) }),
   };
   const layoutEdges = edges.map((edge, index): DiagramLayoutEdge => {
-    const points = routePoints({
-      start: anchor({ node: byId.get(edge.from)!, side: 'from', rowId: edge.fromRow, direction }),
-      end: anchor({ node: byId.get(edge.to)!, side: 'to', rowId: edge.toRow, direction }),
-      direction, bounds,
-    });
+    const points = routePoints({ from: byId.get(edge.from)!, to: byId.get(edge.to)!, edge, direction, bounds });
     return {
       id: edge.id ?? `${edge.from}->${edge.to}#${index}`, from: edge.from, to: edge.to, points,
       labelPoint: midpoint({ points }),
@@ -272,5 +285,13 @@ export function layoutDiagram({ spec }: { spec: DiagramSpec }, _options: Record<
       ...(edge.label === undefined ? {} : { label: edge.label }),
     };
   });
-  return { ...bounds, nodes, edges: layoutEdges };
+  // Keep the routing bounds fixed until every edge has chosen its detour.
+  let { width, height } = bounds;
+  for (const { points } of layoutEdges) {
+    for (const point of points) {
+      width = Math.max(width, point.x);
+      height = Math.max(height, point.y);
+    }
+  }
+  return { width: width + PADDING, height: height + PADDING, nodes, edges: layoutEdges };
 }

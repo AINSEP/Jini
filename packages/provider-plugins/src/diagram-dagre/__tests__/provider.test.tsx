@@ -1,4 +1,5 @@
 import './dom-setup.js';
+import * as React from 'react';
 import { describe, expect, it } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import type { DiagramSpec } from '@jini-ai/core/contracts/diagrams';
@@ -26,7 +27,11 @@ describe('layered diagram artifact through the neutral UI host', () => {
     expect(entry.provider).toBe(DAGRE_PROVIDER_ID);
     const { container } = render(<entry.Component nodes={er.nodes} edges={er.edges} direction="right" />);
     await waitFor(() => expect(container.querySelector('svg.jini-diagram-svg')).not.toBeNull());
-    expect(container.querySelectorAll('[data-diagram-node-id]')).toHaveLength(2);
+    const svg = container.querySelector('svg.jini-diagram-svg')!;
+    const nodes = svg.querySelectorAll('[data-diagram-node-id]');
+    expect(nodes).toHaveLength(2);
+    expect(Array.from(nodes, (node) => node.getAttribute('data-diagram-node-id')).sort()).toEqual(['customers', 'orders']);
+    expect(container.querySelector('.jini-diagram-list')!.parentElement!.hidden).toBe(true);
     expect(container.querySelector('[data-diagram-edge-id="belongs"]')).not.toBeNull();
     expect(container.querySelector('.jini-diagram-fit')).not.toBeNull();
   });
