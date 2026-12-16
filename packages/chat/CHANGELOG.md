@@ -1,3 +1,19 @@
+## 0.7.26
+
+- Run checkpoints no longer parse the saved `events_json` row: the receipt delta splices only the changed tail and always reports the stored events, and the full path lists saved tool entries in SQL (SQLite `json_each`, PostgreSQL 16+ `json_array_elements`), parsing only tool bodies the new events lack. History compaction is on by default: `createChatMaintenanceForKernel({ kernel }, { historyCompaction })` (default `true`) adds `compactFinishedRuns`, which `startChatExpirySweep` runs once per process and which never touches queued or running rows. `ChatSettingsDialog` takes an optional `historyCompaction` port for a "Compact chat history" switch, and `HISTORY_COMPACTION_INFO` explains the setting: turning it off makes the app's memory and database grow substantially on long, screenshot-heavy chats.
+- A tool result's image can now be a reference to a stored file instead of inline base64: `ToolResultMediaBlock` gains `{type:'image', mimeType, url, byteLength?}`. The chat tool card loads it from its `url`, lazily, and only for http(s) or same-site paths. Inline images render as before.
+
+## 0.7.25
+
+- `events_json` writers store a persisted projection of a turn's events instead of every raw line. Split 65,536-character raw chunks are reassembled and dropped when the message already holds their tool call or result (Codex `mcp_tool_call` frames are rebuilt into tool_use/tool_result, images into `media`); other raw lines are cut to 4 KiB. Measured on a 46-message screenshot chat, stored events_json fell from 148.9 MiB to 44.5 MiB.
+- Tool inputs over 64 KiB have long strings cut with a marker that keeps the original size. An input still over 64 KiB becomes a stand-in object keyed by `__jini_truncated__`: `{ __jini_truncated__: 1, toolId?, inputSha256, originalChars, originalBytes, keptChars, preview, reason }`. Code that reads stored tool inputs should check for that key. The durable re-execution guard (`isCutToolInput`) fails closed on a cut input: any call of the same tool counts as possibly already run.
+- New exports from `@jini-ai/chat/store/runtime`: `compactChatEvents` and `compactAttemptBases` rewrite rows stored before this change. They run in bounded batches, rewrite each row in one transaction under a full-value compare-and-set, skip active runs, and are idempotent.
+- `messagesJson` pages message metadata through the `pageMessages` keyset and reads one message's events at a time, so loading history holds the largest row rather than the whole chat. The chat list no longer copies every assistant row to count mid-run messages.
+
+## 0.7.24
+
+- The runtime picker shows a CLI's version as one short token (from `@jini-ai/core`'s `shortAgentVersion`), and the status cell can shrink, so a long version line such as Hermes' no longer runs over the agent name. The cell's title holds the raw line.
+
 ## 0.7.20
 
 - Add the "Always on" setting (`ChatAlwaysOnPort`).

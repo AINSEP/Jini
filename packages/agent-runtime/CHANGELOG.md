@@ -1,3 +1,16 @@
+## 0.7.26
+
+- Claude Code tool results now carry their images in `media` (`{type:'image', mimeType, data}`) instead of JSON-stringified into `content`, the same shape Codex results use. The text of the result stays in `content`.
+
+## 0.7.25
+
+- New subpath `@jini-ai/agent-runtime/stream-line-limit` exports `MAX_STREAM_LINE_CHARS`, the stream parsers' existing 8 MiB line cap, so a host can frame stdout to the same limit (the daemon's tests pin its own copy to it).
+- Codex `item.updated` frames for MCP and shell calls are parsed instead of kept as raw lines. Codex MCP result images move to the `tool_result` event's `media` field, result text and arguments over 64 KiB are cut with a marker naming kept and total bytes, and a delegated result marker in a Codex result is passed on.
+
+## 0.7.24
+
+- The CLI inventory cache tracks each agent's own discovery state. A probe gets a progress port, `publish({ snapshot, pendingKeys })` serves settled agents mid-scan, and `isPending({ key })` reads one agent's state. `NativeAgentRuntime` exposes `detectAgentsStream`, which yields agents in completion order. A probe that never publishes keeps the scan-wide behaviour.
+
 ## 0.7.20
 
 - Offer Low, Medium, High and XHigh in the reasoning picker for local CLI agents and always pass an explicit level; legacy saved values map to the preselected level.

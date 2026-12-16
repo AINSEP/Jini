@@ -73,8 +73,9 @@ describe('delegated tool-result correlation hints', () => {
   it('preserves CLI identity and all original content until daemon validation', () => {
     const content = [delegatedResultMarker({ toolUseId: 'B' }), image, { type: 'text', text: 'caption' }];
     const events = run([{ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'C', content, is_error: true }] } }]);
-    expect(events).toEqual([{ type: 'tool_result', toolUseId: 'C', content: stringifyToolResult({ content }), isError: true, delegatedToolUseId: 'B', delegatedResultContent: [image, { type: 'text', text: 'caption' }] }]);
-    expect(events[0]!.content).toContain('ORIGINAL_PIXELS');
+    // The pixels move to `media` (shown as a picture, saved once by the daemon); the correlation keeps the untouched blocks.
+    expect(events).toEqual([{ type: 'tool_result', toolUseId: 'C', content: stringifyToolResult({ content: [content[0], { type: 'text', text: 'caption' }] }), media: [image], isError: true, delegatedToolUseId: 'B', delegatedResultContent: [image, { type: 'text', text: 'caption' }] }]);
+    expect(events[0]!.content).not.toContain('ORIGINAL_PIXELS');
   });
   it('recognizes metadata across arbitrary chunk boundaries', () => {
     const events: Record<string, unknown>[] = [];
@@ -83,12 +84,23 @@ describe('delegated tool-result correlation hints', () => {
     for (const chunk of line) handler.feed({ chunk });
     handler.flush();
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ toolUseId: 'C', delegatedToolUseId: 'B', delegatedResultContent: [image] });
-    expect(events[0]!.content).toContain('ORIGINAL_PIXELS');
+    expect(events[0]).toMatchObject({ toolUseId: 'C', delegatedToolUseId: 'B', delegatedResultContent: [image], media: [image] });
+    expect(events[0]!.content).not.toContain('ORIGINAL_PIXELS');
   });
   it.each([{ content: [image] }, { content: [{ type: 'text', text: '{"jiniDelegatedResult":{"version":2,"toolUseId":"B"}}' }, image] }])('keeps legacy content without inventing correlation: %j', ({ content }) => {
     const events = run([{ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'C', content }] } }]);
-    expect(events).toEqual([{ type: 'tool_result', toolUseId: 'C', content: stringifyToolResult({ content }), isError: false }]);
+    expect(events).toEqual([{ type: 'tool_result', toolUseId: 'C', content: stringifyToolResult({ content: content.filter(block => block !== image) }), media: [image], isError: false }]);
+  });
+  it("moves Anthropic's base64 image source to media, keeping the bytes and type exactly", () => {
+    const pixels = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const content = [{ type: 'text', text: 'Screenshot taken' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: pixels } }];
+    const events = run([{ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'S', content }] } }]);
+    expect(events).toEqual([{ type: 'tool_result', toolUseId: 'S', content: 'Screenshot taken', media: [{ type: 'image', mimeType: 'image/jpeg', data: pixels }], isError: false }]);
+  });
+  it('leaves an image block it cannot show (a url source, no type) in the text', () => {
+    const content = [{ type: 'image', source: { type: 'url', url: 'https://example.test/a.png' } }, { type: 'image', data: 'xyz' }];
+    const events = run([{ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'U', content }] } }]);
+    expect(events).toEqual([{ type: 'tool_result', toolUseId: 'U', content: stringifyToolResult({ content }), isError: false }]);
   });
 });
 

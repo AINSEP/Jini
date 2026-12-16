@@ -39,6 +39,7 @@ import {
   type RunLifecycle,
   type RunRetrySideEffectState,
   type ToolExecutor,
+  type ToolResultMediaStoreOptions,
 } from '@jini-ai/daemon';
 import { openSqliteEventLog } from '@jini-ai/daemon/store/event-log/sqlite';
 import type { Clock } from '@jini-ai/core/primitives';
@@ -77,6 +78,8 @@ export interface JiniKernelBase {
   /** The single registry every active feature's tools land in, and the only one `toolExecutor` reads. */
   readonly registry: ToolRegistry;
   readonly toolExecutor: ToolExecutor;
+  /** The store `options.lifecycle.toolResultMedia` saves screenshots to, so the runs feature serves the same objects. */
+  readonly toolResultMedia?: ToolResultMediaStoreOptions;
   /** `null` under memory storage. Owned here; features borrow and must never close it. */
   readonly sqlite: KernelSqliteAccess | null;
   /** Closes every handle this base opened, in the same order the standalone daemon always has. */
@@ -379,6 +382,7 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
       eventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
       registry: services.registry,
       toolExecutor: services.toolExecutor,
+      ...(options.lifecycle?.toolResultMedia === undefined ? {} : { toolResultMedia: options.lifecycle.toolResultMedia }),
       close: kernelCloser({ agentRuntime, storage, tracking }),
     };
   } catch (error) {

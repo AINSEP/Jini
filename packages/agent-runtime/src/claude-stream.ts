@@ -28,6 +28,7 @@
 
 import type { RoleMarkerWarningEvent } from './role-marker-guard.js';
 import type { McpServerStatus } from './claude-stream-frames.js';
+import type { ToolResultImage } from './json-event-stream-shared.js';
 
 /**
  * Every event `createClaudeStreamHandler` can emit, discriminated on `type`. Exported (via
@@ -54,7 +55,7 @@ export type ClaudeStreamEvent =
   | { type: 'thinking_start' }
   | { type: 'tool_use'; id: unknown; name: unknown; input: unknown }
   | { type: 'tool_input_delta'; id: string; name: string; delta: string }
-  | { type: 'tool_result'; toolUseId: unknown; content: string; isError: boolean; delegatedToolUseId?: string; delegatedResultContent?: readonly unknown[] }
+  | { type: 'tool_result'; toolUseId: unknown; content: string; isError: boolean; media?: readonly ToolResultImage[]; delegatedToolUseId?: string; delegatedResultContent?: readonly unknown[] }
   | { type: 'turn_end'; stopReason: string }
   /** The turn's terminal reason, mirroring the direct-provider loops' `end` event. Emitted only when
    *  the CLI reports a specific ending (today: its own turn ceiling, as `max_tool_turns`). */

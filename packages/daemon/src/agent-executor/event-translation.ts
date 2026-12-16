@@ -138,6 +138,9 @@ export function translateToolResultEvent({ rawEvent }: { readonly rawEvent: Reco
       content: asString({ value: rawEvent.content }),
       ...(delegatedToolUseId !== undefined ? { delegatedToolUseId } : {}),
       ...(isError !== undefined ? { isError } : {}),
+      // Parsers move a result's images here (see agent-runtime's `splitMcpResultImages`); dropping
+      // the field would lose the screenshot, since it is no longer inside `content`.
+      ...(Array.isArray(rawEvent.media) && rawEvent.media.length > 0 ? { media: rawEvent.media } : {}),
     },
   };
 }

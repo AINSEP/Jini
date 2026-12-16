@@ -732,6 +732,16 @@ describe('handlePromptResult', () => {
     expect(effects.finishCleanPrompt).toHaveBeenCalledOnce();
   });
 
+  it.each([0, 12])('preserves a cap with no visible output and %i completion tokens', (outputTokens) => {
+    const state = createAcpSessionState();
+    const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' });
+    const usage = { outputTokens };
+    handlePromptResult({ state, effects, result: { stopReason: 'max_turn_requests', usage } });
+    expect(effects.fail).not.toHaveBeenCalled();
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'end', reason: 'max_tool_turns' } });
+    expect(effects.finishCleanPrompt).toHaveBeenCalledExactlyOnceWith(usage);
+  });
+
   it('does not report a turn-limit verdict for a normal ACP ending', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects();

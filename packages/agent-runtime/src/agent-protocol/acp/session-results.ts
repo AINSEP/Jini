@@ -274,6 +274,14 @@ export function handlePromptResult({
   effects: AcpSessionEffects;
   result: UnknownRecord;
 }, _optional: Record<string, never> = {}): void {
+  // A capped turn can legitimately end before any visible output. Preserve the
+  // explicit stop reason before inferring model failures from missing output.
+  const turnLimit = cliTurnLimitVerdict({ stopReason: asOptionalString(result.stopReason) });
+  if (turnLimit) {
+    effects.send({ event: 'agent', payload: { type: 'end', reason: turnLimit } });
+    effects.finishCleanPrompt(result.usage);
+    return;
+  }
   const usage = formatUsage({ usage: result.usage });
   if (!state.emittedVisibleTextChunk && !state.emittedConcreteToolEvent && effects.modelUnavailableErrorCode) {
     const outputTokens = usage?.output_tokens;
@@ -299,11 +307,6 @@ export function handlePromptResult({
     }
     return;
   }
-  // ACP names why the agent stopped on the prompt result. `max_turn_requests` is the agent's own
-  // turn ceiling, so it is reported with the same terminal event the direct-provider loop emits;
-  // a host then offers "Continue" instead of reading the capped turn as a finished answer.
-  const turnLimit = cliTurnLimitVerdict({ stopReason: asOptionalString(result.stopReason) });
-  if (turnLimit) effects.send({ event: 'agent', payload: { type: 'end', reason: turnLimit } });
   effects.finishCleanPrompt(result.usage);
 }
 
