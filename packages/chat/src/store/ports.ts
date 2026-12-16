@@ -109,8 +109,9 @@ export interface ChatStore {
   touch(required: { readonly id: string }, optional?: { readonly expiresAt?: number }): Promise<void>;
   /** Cascades messages; unknown/other-owned IDs are no-ops. */
   delete(required: { readonly id: string }, optional?: Record<string, never>): Promise<void>;
-  /** Compatibility read in stored order; unauthorized returns []. `false` omits event columns;
-   * `user` keeps input receipts/folders without reading prior assistant payloads. */
+  /** Compatibility read in stored order; unauthorized returns []. `false` omits event columns and
+   * returns each message's `version` change marker; `user` keeps input receipts/folders without
+   * reading prior assistant payloads. */
   messages(required: ChatMessagePageInput, optional?: { readonly includeEvents?: boolean | "user" }): Promise<ChatMessage[]>;
   /** Optional indexed compatibility read; unknown and other-owned rows both return null. */
   message?(required: ChatMessagePageInput & { readonly messageId: string }, optional?: Record<string, never>): Promise<ChatMessage | null>;

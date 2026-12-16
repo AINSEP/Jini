@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { RAW_CHUNK_CHARS, RAW_CHUNKS_DROPPED_MARKER } from '../../../core/persisted-events.js';
 import { compactAttemptBases, compactChatEvents } from '../compact-events.js';
+import { createSqlChatStore } from '../../sql/store.js';
 import { runtimeFixture, type RuntimeFixture } from './runtime-fixture.js';
 
 let fixture: RuntimeFixture | undefined;
@@ -42,6 +43,17 @@ test('rewrites settled rows, leaves active, short and unparseable rows alone, an
   expect(stored('d')).toBe(broken);
   expect(result).toEqual({ scanned: 4, rewritten: 2, skipped: 2, charsBefore: 2 * heavy.length, charsAfter: 2 * stored('a')!.length });
   expect(await compactChatEvents({ kernel: fixture!.kernel })).toEqual({ scanned: 2, rewritten: 0, skipped: 2, charsBefore: 0, charsAfter: 0 });
+});
+
+test('a rewritten row advances its metadata change marker, so a cached metadata read sees the compaction', async () => {
+  seed([{ id: 'a', events: heavy, status: 'succeeded' }]);
+  const store = createSqlChatStore({ clock: { nowMs: () => 1 }, kernel: fixture!.kernel, scope: { scopeId: 's', ownerKind: 'user', ownerId: 'o' } });
+  const version = async () => (await store.messages({ conversationId: 'c' }, { includeEvents: false }))[0]!.version;
+  expect(await version()).toBe('0');
+  await compactChatEvents({ kernel: fixture!.kernel }, { now: () => 500 });
+  expect(await version()).toBe('500');
+  await compactChatEvents({ kernel: fixture!.kernel }, { now: () => 900 });
+  expect(await version()).toBe('500');
 });
 
 test('compacts finished attempts\' base copies and leaves an active run\'s base alone', async () => {

@@ -68,6 +68,20 @@ describe('checkpoint memory bound (cause 3)', () => {
     expect(recoveryCount()).toBe(0);
   });
 
+  it('moves the message change marker on each checkpoint, even within one clock tick, and holds it on an identical one', async () => {
+    await setup();
+    const ledger = createChatRunLedger({ kernel: f.kernel, isDaemonRunId }, { now: () => 50 });
+    const marker = () => f.rows<{ updated_at: number }>('SELECT updated_at FROM ai_chat_messages WHERE id = ?', 'a1')[0]!.updated_at;
+    expect(marker()).toBe(50);
+    expect(await ledger.checkpoint(progress())).toBe(true);
+    expect(marker()).toBe(51);
+    expect(await ledger.checkpoint(progress({ content: 'saved even more', events: [{ kind: 'text', text: 'saved even more' }] }))).toBe(true);
+    expect(marker()).toBe(52);
+    // An identical checkpoint is accepted without rewriting the row, so its marker stands.
+    expect(await ledger.checkpoint(progress({ content: 'saved even more', events: [{ kind: 'text', text: 'saved even more' }] }))).toBe(true);
+    expect(marker()).toBe(52);
+  });
+
   it('does not rewrite the row for an identical checkpoint, and still accepts it', async () => {
     const ledger = await setup();
     expect(await ledger.checkpoint(progress())).toBe(true);
@@ -143,6 +157,7 @@ describe('settle', () => {
     expect(row()).toMatchObject({ content: 'saved and done', run_status: 'succeeded', ended_at: 500 });
     expect(events()).toEqual([{ kind: 'text', text: 'saved and done' }, toolUse('t1')]);
     expect(f.rows<{ updated_at: number }>('SELECT updated_at FROM ai_chats')[0]!.updated_at).toBe(500);
+    expect(f.rows<{ updated_at: number }>('SELECT updated_at FROM ai_chat_messages WHERE id = ?', 'a1')[0]!.updated_at).toBe(500);
     expect(await ledger.settle({ ...settlement, content: 'again', events: [] })).toBe(false);
   });
 

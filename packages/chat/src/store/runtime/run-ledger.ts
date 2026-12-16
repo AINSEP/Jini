@@ -5,6 +5,7 @@ import { dedupeToolUsesById } from "../../core/tool-events.js";
 import { isTerminalRunStatus, type ChatRunStatus } from "../../core/messages.js";
 import { sql, type ExpressionBuilder } from "kysely";
 import { messageReadVersion } from "../sql/read-version.js";
+import { nextUpdatedAt } from "../sql/store-rows.js";
 import { spliceEventsJson } from "./events-json.js";
 import { persistedEvents } from "../../core/persisted-events.js";
 import { checkpointDelta, checkpointState, hasNewToolProgress, toolKey } from "./checkpoint-delta.js";
@@ -151,7 +152,8 @@ async function writeDelta({ ctx, progress, optional }: { ctx: Ctx; progress: Run
   if (!delta) return false;
   const result = await ctx.kernel.run((db) => db.updateTable("ai_chat_messages")
     .set({ content: progress.content, events_json: spliceEventsJson(delta),
-      run_status: sql`case when run_status = 'queued' then 'running' else run_status end` })
+      run_status: sql`case when run_status = 'queued' then 'running' else run_status end`,
+      updated_at: nextUpdatedAt({ dialect: ctx.kernel.dialect, at: ctx.now() }) })
     .where(activeRunPredicate({ run: progress }))
     .where(sql<boolean>`${ctx.version} = ${previous.version}`)
     .where(sql<boolean>`length(events_json) = ${expected}`)
@@ -204,7 +206,8 @@ async function writeFullCheckpoint({ ctx, progress, optional }: { ctx: Ctx; prog
     return true;
   }
   const result = await ctx.kernel.run((db) => db.updateTable("ai_chat_messages")
-    .set({ content: progress.content, events_json: plan.eventsJson, run_status: plan.runStatus })
+    .set({ content: progress.content, events_json: plan.eventsJson, run_status: plan.runStatus,
+      updated_at: nextUpdatedAt({ dialect: ctx.kernel.dialect, at: ctx.now() }) })
     .where(activeRunPredicate({ run: progress }))
     .returning([sql<number>`length(events_json)`.as("length"), sql<number>`length(content)`.as("contentLength"), ctx.returnedVersion.as("version")]).executeTakeFirst());
   if (!result) return false;
@@ -275,6 +278,7 @@ async function writeTerminal(
         events_json: JSON.stringify(persistedEvents(projection.events)),
         run_status: settlement.status,
         ended_at: settlement.endedAt,
+        updated_at: nextUpdatedAt({ dialect: kernel.dialect, at: settlement.endedAt }),
       })
       .where(activeRunPredicate({ run: settlement }))
       .executeTakeFirst()
@@ -354,7 +358,8 @@ async function cancelStuckRun({ ctx, row, required }: { ctx: Ctx; row: StuckRow;
     const endedAt = required.now ?? ctx.now();
     const events: AgentEvent[] = [...savedRunEvents({ json: current.events_json }), { kind: "status", label: "Stopped. Saved work is above." }];
     const result = await kernel.run((db) => db.updateTable("ai_chat_messages")
-      .set({ run_status: "canceled", ended_at: endedAt, events_json: JSON.stringify(persistedEvents(events)) })
+      .set({ run_status: "canceled", ended_at: endedAt, events_json: JSON.stringify(persistedEvents(events)),
+        updated_at: nextUpdatedAt({ dialect: kernel.dialect, at: endedAt }) })
       .where(matches).executeTakeFirst());
     if (Number(result.numUpdatedRows) === 0) return false;
     await touchChat({ kernel, conversationId: row.conversation_id, at: endedAt });

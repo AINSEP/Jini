@@ -30,6 +30,9 @@ import type { SqliteClient } from '@jini-ai/core/contracts/storage';
  *   are ordinary under concurrent writers, and a tie there corrupts replay order permanently.
  *   `UNIQUE (conversation_id, position)` turns a position-assignment bug into a loud constraint
  *   violation instead of a silently scrambled transcript.
+ * - **`updated_at`** is the per-message change marker a metadata read returns as
+ *   `ChatMessage.version`. Every store write bumps it (strictly, so two writes in one clock tick
+ *   still differ); a host that adds the column later gets the default for rows not yet rewritten.
  * - **`expires_at NULL`** means "never expires". The retention sweep filters on
  *   `expires_at IS NOT NULL`, so authenticated history is out of its reach by construction, not
  *   by a predicate that could drift.
@@ -73,6 +76,7 @@ CREATE TABLE IF NOT EXISTS ai_chat_messages (
   created_at      INTEGER NOT NULL,
   started_at      INTEGER,
   ended_at        INTEGER,
+  updated_at      INTEGER NOT NULL DEFAULT 0,
   UNIQUE (conversation_id, position)
 );
 

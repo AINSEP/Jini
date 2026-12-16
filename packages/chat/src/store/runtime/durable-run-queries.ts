@@ -3,6 +3,7 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { ChatMessage } from "../../core/index.js";
 import type { RunIdPolicy, DurableRunHead } from "../../core/durable-runs/ports.js";
 import { messageReadVersion } from "../sql/read-version.js";
+import { nextUpdatedAt } from "../sql/store-rows.js";
 import { toMessage, validatedEventsJson } from "../sql/store.js";
 import { createChatHistoryStore } from "./chat-history-store.js";
 import { appendedEventsJson } from "./events-json.js";
@@ -128,11 +129,12 @@ export async function writeAttemptMetadata({ kernel, values, updates }: {
 }
 
 /** CAS of the attempt id and projection; false when the row no longer holds the old attempt id as active. */
-export async function casAdvanceProjection({ kernel, run, nextRunId, content, projection }: {
-  kernel: RunKernel; run: DurableRunHead; nextRunId: string; content: string; projection: readonly AgentEvent[];
+export async function casAdvanceProjection({ kernel, run, nextRunId, content, projection, now }: {
+  kernel: RunKernel; run: DurableRunHead; nextRunId: string; content: string; projection: readonly AgentEvent[]; now: number;
 }): Promise<boolean> {
   const result = await kernel.run((db) => db.updateTable("ai_chat_messages")
-    .set({ run_id: nextRunId, run_status: "queued", content, events_json: JSON.stringify(persistedEvents(projection)) })
+    .set({ run_id: nextRunId, run_status: "queued", content, events_json: JSON.stringify(persistedEvents(projection)),
+      updated_at: nextUpdatedAt({ dialect: kernel.dialect, at: now }) })
     .where("id", "=", run.messageId).where("run_id", "=", run.runId)
     .where("run_status", "in", ["queued", "running"]).executeTakeFirst());
   return Number(result.numUpdatedRows) !== 0;
@@ -153,7 +155,9 @@ export async function deleteSession({ kernel, run, sessionId }: { kernel: RunKer
 }
 
 export async function writeToolEvent({ kernel, run, event }: { kernel: RunKernel; run: DurableRunHead; event: AgentEvent }): Promise<void> {
-  await kernel.run((db) => db.updateTable("ai_chat_messages").set({ events_json: appendedEventsJson({ event: persistedEvent(event) }) })
+  await kernel.run((db) => db.updateTable("ai_chat_messages")
+    .set({ events_json: appendedEventsJson({ event: persistedEvent(event) }),
+      updated_at: nextUpdatedAt({ dialect: kernel.dialect, at: Date.now() }) })
     .where("id", "=", run.messageId).where("run_id", "=", run.runId).where("run_status", "in", ["queued", "running"]).execute());
   await resetRecoveryProgress({ kernel, messageId: run.messageId, now: () => Date.now() });
 }

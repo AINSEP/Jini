@@ -28,6 +28,8 @@ export type AiChatMessagesTable = {
   created_at: number;
   started_at: number | null;
   ended_at: number | null;
+  /** Last write to this row; the per-message change marker metadata reads expose. */
+  updated_at: Generated<number>;
 };
 
 export type ChatDatabase = {

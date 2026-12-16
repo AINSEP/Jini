@@ -47,6 +47,13 @@ export interface ChatMessage {
   id: string;
   role: ChatRole;
   content: string;
+  /**
+   * Opaque per-message change marker from a metadata read (`messages({ includeEvents: false })`):
+   * it changes on every stored write to this row, including an events rewrite (compaction) that
+   * leaves the other columns alone. A client cache compares it per message id. Absent on reads
+   * that return the whole message, where the message itself is the latest value.
+   */
+  version?: string;
   agentId?: string;
   agentName?: string;
   events?: AgentEvent[];

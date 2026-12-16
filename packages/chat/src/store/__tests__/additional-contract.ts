@@ -32,6 +32,20 @@ export function chatAdditionalContract({ name, makeFixture }: { name: string; ma
   expect(f.readRows()).toBe(3); // owner + position + directly written row, no transcript scan
   expect((await s.get({ id: 'c' }))?.messageCount).toBe(2);
  });
+ it('metadata reads carry a per-message version that only that message moves, even in one clock tick',async()=>{
+  const s=f.make(ALICE,{nowMs:()=>42});await s.create({id:'c'});
+  await s.appendMessage({conversationId:'c',message:{id:'a',role:'assistant',content:'first',createdAt:10}});
+  await s.appendMessage({conversationId:'c',message:{id:'b',role:'user',content:'second',createdAt:11}});
+  const versions=async()=>Object.fromEntries((await s.messages({conversationId:'c'},{includeEvents:false})).map(m=>[m.id,m.version]));
+  expect(await versions()).toEqual({a:'10',b:'11'});
+  await s.appendMessage({conversationId:'c',message:{id:'a',role:'assistant',content:'rewritten'}});
+  expect(await versions()).toEqual({a:'42',b:'11'});
+  // A frozen clock must not let a second write reuse the first write's marker.
+  await s.appendMessage({conversationId:'c',message:{id:'a',role:'assistant',content:'rewritten again'}});
+  expect(await versions()).toEqual({a:'43',b:'11'});
+  // A full read returns the message itself, so it carries no separate marker.
+  expect((await s.messages({conversationId:'c'})).every(m=>m.version===undefined)).toBe(true);
+ });
  it('malformed optional JSON leaves readable text and no damaged optional values',async()=>{
   const s=f.make(ALICE);await s.create({id:'c'});await s.appendMessage({ conversationId: 'c', message: {id:'m',role:'user',content:'readable'} });
   await f.kernel.run((db)=>db.updateTable('ai_chat_messages').set({events_json:'broken',attachments_json:'{'}).execute());
