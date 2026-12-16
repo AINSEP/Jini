@@ -1,0 +1,38 @@
+import { execFile, execFileSync } from 'node:child_process';
+import { PhoneError } from './port.js';
+
+const install = {
+  adb: 'Install Android SDK Platform-Tools.',
+  xcrun: 'Install Xcode and select its developer directory.',
+  idb: 'Install fb-idb and idb-companion.',
+  maestro: 'Install Maestro CLI from https://docs.maestro.dev/getting-started/installing-maestro.',
+};
+
+export type Binary = keyof typeof install;
+export interface CommandOptions {
+  binaries?: Partial<Record<Binary, string>>;
+  timeoutMs?: number;
+}
+
+export type Run = (binary: Binary, ...args: string[]) => Promise<Buffer>;
+
+export function commands({ binaries = {}, timeoutMs = 20_000 }: CommandOptions) {
+  const options = { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, killSignal: 'SIGKILL' as const };
+  const run: Run = (binary, ...args) => new Promise((resolve, reject) => {
+    execFile(binaries[binary] ?? binary, args, { ...options, encoding: 'buffer' }, (error, stdout) => {
+      if (!error) return resolve(stdout);
+      // Child process errors include arguments (possibly private text or URLs).
+      if (error.code === 'ENOENT') return reject(new PhoneError('missing_binary', binary + ' is missing. ' + install[binary]));
+      if (error.killed) return reject(new PhoneError('timeout', binary + ' timed out.'));
+      reject(new PhoneError('command_failed', binary + ' failed. Check device readiness and permissions.'));
+    });
+  });
+  function shutdownSync(id: string) {
+    try {
+      execFileSync(binaries.xcrun ?? 'xcrun', ['simctl', 'shutdown', id], { ...options, stdio: 'ignore' });
+    } catch {
+      console.warn('[agent-door] Could not shut down the simulator during process exit.');
+    }
+  }
+  return { run, shutdownSync };
+}

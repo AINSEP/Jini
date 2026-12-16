@@ -1,0 +1,50 @@
+import type { Run } from './exec.js';
+import { iosUi } from './ios-ui.js';
+import { iphoneReason, PhoneError, type PhoneDevice, type PhoneAction } from './port.js';
+
+interface Simulator { name: string; udid: string; state: string; isAvailable: boolean }
+interface Hardware { name: string; identifier: string; simulator: boolean; platform: string; available: boolean }
+
+export async function iosDevices(run: Run): Promise<PhoneDevice[]> {
+  const data = await run('xcrun', 'simctl', 'list', 'devices', '--json');
+  const { devices }: { devices: Record<string, Simulator[]> } = JSON.parse(data.toString());
+  const result: PhoneDevice[] = [];
+  for (const [runtime, sims] of Object.entries(devices)) {
+    if (!runtime.includes('iOS')) continue;
+    for (const sim of sims) {
+      if (sim.isAvailable) result.push({ id: sim.udid, name: sim.name, platform: 'ios',
+        kind: 'simulator', state: sim.state, supported: true });
+    }
+  }
+  const hardware: Hardware[] = JSON.parse((await run('xcrun', 'xcdevice', 'list', '--timeout', '2')).toString());
+  for (const item of hardware) {
+    if (!item.simulator && item.platform.endsWith('iphoneos')) {
+      result.push({ id: item.identifier, name: item.name, platform: 'ios', kind: 'device',
+        state: item.available ? 'connected' : 'unavailable', supported: false, reason: iphoneReason });
+    }
+  }
+  return result;
+}
+
+export async function simulator(run: Run, id: string, action: PhoneAction) {
+  const sim = (...args: string[]) => run('xcrun', 'simctl', ...args);
+  switch (action.kind) {
+    case 'open_url':
+      if (/^exps?:/i.test(action.url)) {
+        const apps = await sim('listapps', id);
+        if (!apps.toString().includes('"host.exp.Exponent"')) {
+          throw new PhoneError('expo_missing', 'Expo Go is missing on ' + id + '. Run npx expo start then press i to install it.');
+        }
+      }
+      await sim('openurl', id, action.url);
+      return;
+    case 'screenshot': return sim('io', id, 'screenshot', '--type=png', '-');
+    case 'logs': {
+      const seconds = action.sinceMs === undefined ? 60 : Math.ceil((Date.now() - action.sinceMs) / 1000);
+      if (seconds <= 0) return [];
+      const output = await sim('spawn', id, 'log', 'show', '--last', Math.min(seconds, 3600) + 's', '--style', 'compact');
+      return output.toString().trimEnd().split(/\r?\n/).filter(Boolean).slice(-action.lines);
+    }
+    default: return iosUi(run, id, action);
+  }
+}
