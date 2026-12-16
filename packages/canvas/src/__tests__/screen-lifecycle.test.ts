@@ -110,7 +110,69 @@ describe('screen lifecycle commands', () => {
     const copy = await call('design.screen.duplicate', { screenId: 'start', expectedRevision: 1 });
     expect(copy).toMatchObject({ revision: 2, screenId: 'start-copy' });
     const board = await store.read({ boardId: 'demo' });
-    expect(board?.screens.find(row => row.id === 'start-copy')).toMatchObject({ scale: 1.25 });
+    expect(board?.screens.find(row => row.id === 'start-copy')).toMatchObject({ scale: 1.25, x: 1700 });
+  });
+
+  it('spaces variations using scaled source and sibling bounds', async () => {
+    const { call, store } = designFixture();
+    await call('design.board.arrange', { items: [
+      { id: 'start', x: 0, y: 0, scale: 2 },
+      { id: 'detail', x: 1650, y: 0, scale: 1.5 },
+    ], expectedRevision: 0 });
+    await call('design.screen.explore', { screenId: 'start', count: 2, expectedRevision: 1 });
+    const board = await store.read({ boardId: 'demo' });
+    expect(board?.screens.slice(2).map(row => row.x)).toEqual([2900, 4550]);
+  });
+
+  it('checks the scaled override against the available gap and respects explicit coordinates', async () => {
+    const { call, store } = designFixture();
+    await call('design.board.arrange', { items: [{ id: 'detail', x: 1800, y: 0 }], expectedRevision: 0 });
+    const input = { screenId: 'start', width: 500, scale: 2 };
+    await call('design.screen.duplicate', { ...input, expectedRevision: 1 });
+    await call('design.screen.duplicate', { ...input, x: 10, y: -20, expectedRevision: 2 });
+    const board = await store.read({ boardId: 'demo' });
+    expect(board?.screens.slice(2)).toMatchObject([{ x: 2650, y: 0 }, { x: 10, y: -20 }]);
+    await call('design.screen.duplicate', { ...input, scale: 1, expectedRevision: 3 });
+    expect((await store.read({ boardId: 'demo' }))?.screens[4]?.x).toBe(1060);
+  });
+
+  it('reserves item and drawing IDs for creation, duplication and exploration', async () => {
+    const { call, store, seed, dependencies } = designFixture();
+    await store.commit({
+      boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0,
+      next: {
+        ...seed, revision: 1,
+        items: [{ id: 'hero', kind: 'note', x: 0, y: 0, width: 20, height: 20 }],
+        drawing: ['hero-2', 'start-copy', 'start-v1'].map(id => ({ id, type: 'line', x: 0, y: 0, version: 1 })),
+      },
+    });
+    expect(await call('design.screen.create', {
+      title: 'Hero', html: '<p>Hero</p>', x: 0, y: 900, expectedRevision: 1,
+    })).toMatchObject({ screenId: 'hero-3' });
+    expect(await call('design.screen.duplicate', { screenId: 'start', expectedRevision: 2 }))
+      .toMatchObject({ screenId: 'start-copy-2' });
+    expect(await call('design.screen.explore', { screenId: 'start', count: 1, expectedRevision: 3 }))
+      .toMatchObject({ screenIds: ['start-v1-2'] });
+  });
+
+  it('keeps component links on copies and variations with independent overrides', async () => {
+    const { call, store } = designFixture();
+    await call('design.component.create', {
+      componentId: 'heading', screenId: 'start', handle: 'title', text: 'Shared', expectedRevision: 0,
+    });
+    await call('design.screen.duplicate', { screenId: 'start', expectedRevision: 1 });
+    await call('design.screen.patchElement', { screenId: 'start-copy', handle: 'title', text: 'Custom', expectedRevision: 2 });
+    await call('design.screen.explore', { screenId: 'start-copy', count: 1, expectedRevision: 3 });
+    await call('design.component.update', { componentId: 'heading', text: 'Updated', expectedRevision: 4 });
+    const board = await store.read({ boardId: 'demo' });
+    expect(board?.instances).toEqual([
+      { screenId: 'start', componentId: 'heading', handle: 'title' },
+      { screenId: 'start-copy', componentId: 'heading', handle: 'title', override: 'Custom' },
+      { screenId: 'start-copy-v1', componentId: 'heading', handle: 'title', override: 'Custom' },
+    ]);
+    expect(board?.screens[0]?.html).toContain('>Updated</h1>');
+    expect(board?.screens[2]?.html).toContain('>Custom</h1>');
+    expect(board?.screens[3]?.html).toContain('>Custom</h1>');
   });
 
   it('explores a screen into up to six side-by-side variations in one checkpoint', async () => {

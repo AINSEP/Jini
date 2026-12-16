@@ -64,20 +64,22 @@ function placement({ id: screenId, input, fallback }: {
   });
 }
 
-function freeX({ board, start, width }: { board: CanvasSnapshot; start: number; width: number }): number {
-  let x = start;
-  while (board.screens.some(row => x < row.x + row.width + SCREEN_GAP && row.x < x + width + SCREEN_GAP)) {
-    x += width + SCREEN_GAP;
-  }
-  return x;
+function boardIds(board: CanvasSnapshot): ReadonlySet<string> {
+  return new Set([...board.screens, ...board.items, ...board.drawing].map(row => row.id));
 }
 
-function sourcePlacement({ board, source }: { board: CanvasSnapshot; source: CanvasScreen }): BoardArrangement {
-  return {
-    id: source.id, x: freeX({ board, start: source.x + source.width + SCREEN_GAP, width: source.width }),
-    y: source.y, width: source.width, height: source.height,
-    ...(source.scale === undefined ? {} : { scale: source.scale }),
-  };
+function scaledWidth(screen: CanvasScreen): number {
+  return screen.width * (screen.scale ?? 1);
+}
+
+function freeX(board: CanvasSnapshot, source: CanvasScreen, copy: CanvasScreen): number {
+  let x = source.x + scaledWidth(source) + SCREEN_GAP;
+  const width = scaledWidth(copy);
+  for (const row of [...board.screens].sort((a, b) => a.x - b.x)) {
+    if (x + width + SCREEN_GAP <= row.x) break;
+    x = Math.max(x, row.x + scaledWidth(row) + SCREEN_GAP);
+  }
+  return x;
 }
 
 interface ScreenCopy {
@@ -104,26 +106,27 @@ function copyScreen({ board, source, input, html, base, title, copyLinks }: {
   board: CanvasSnapshot; source: CanvasScreen; input: Input; html: CanvasHtmlPort;
   base: string; title?: string | undefined; copyLinks: boolean;
 }): ScreenCopy {
-  const taken = new Set(board.screens.map(row => row.id));
-  const screenId = uniqueId({ taken, base });
-  const frame = placement({ id: screenId, input, fallback: sourcePlacement({ board, source }) });
-  const screen: CanvasScreen = {
-    ...source, id: screenId, x: frame.x, y: frame.y,
-    width: frame.width ?? source.width, height: frame.height ?? source.height,
-    ...(frame.scale === undefined ? (source.scale === undefined ? {} : { scale: source.scale }) : { scale: frame.scale }),
+  const screenId = uniqueId({ taken: boardIds(board), base });
+  const frame = placement({ id: screenId, input, fallback: source });
+  const copy: CanvasScreen = {
+    ...source, ...frame,
     ...(title === undefined ? {} : { title }),
   };
+  const screen = input.x === undefined
+    ? { ...copy, ...boardArrangement({ ...frame, x: freeX(board, source, copy) }) }
+    : copy;
   elementsFor({ screen, html });
   const hotspots = copyLinks
     ? copyHotspots({ board, source, screenId, retarget: flag(input, 'retargetHotspots') })
     : board.hotspots;
-  return { board: { ...board, screens: [...board.screens, screen], hotspots }, screenId };
+  const bindings = board.instances.filter(row => row.screenId === source.id).map(row => ({ ...row, screenId }));
+  const instances = [...board.instances, ...bindings];
+  return { board: { ...board, screens: [...board.screens, screen], hotspots, instances }, screenId };
 }
 
 export function createScreen({ board, input, html }: Mutation): ScreenEdit {
   const title = input.title === undefined ? undefined : string(input, 'title');
-  const taken = new Set(board.screens.map(row => row.id));
-  const screenId = uniqueId({ taken, base: idBase(title ?? 'screen') });
+  const screenId = uniqueId({ taken: boardIds(board), base: idBase(title ?? 'screen') });
   const viewport = viewportWidth(input);
   const frame = placement({ id: screenId, input });
   const screen: CanvasScreen = {
