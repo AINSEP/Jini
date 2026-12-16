@@ -232,6 +232,17 @@ describe('heavy chat memory (46 messages, ~182 MB legacy events_json)', () => {
     expect(peak).toBeLessThan(largestRow() * 1.25);
   }, 300_000);
 
+  it('list: the chat list counts mid-run user messages over the legacy rows', async () => {
+    const store = await seedLegacyChat();
+    let conversations: Awaited<ReturnType<typeof store.list>> = [];
+    const started = performance.now();
+    for (let round = 0; round < 5; round++) conversations = await store.list();
+    const ms = (performance.now() - started) / 5;
+    const rss = await rssPeak(async () => { conversations = await store.list(); });
+    report('list', { msPerList: Math.round(ms * 10) / 10, rssPeakMiB: mib(rss) });
+    expect(conversations.map(conversation => conversation.messageCount)).toEqual([46]);
+  }, 300_000);
+
   it('writes: storing the chat through the public append path', async () => {
     opened = openDb();
     const store = createChatHistoryStore({ kernel: opened.kernel, scope, isDaemonRunId }, { now: () => 1 });

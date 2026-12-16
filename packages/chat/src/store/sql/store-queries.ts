@@ -37,7 +37,11 @@ type HistoryReadOptions = NonNullable<Parameters<ChatHistoryReader['read']>[1]>;
 // cannot match, and invalid JSON stays readable (it counts what it holds, never throws). Plain
 // length/replace run on SQLite and PostgreSQL 14+, unlike `IS JSON` (PostgreSQL 16+).
 const MID_RUN_NEEDLE = `"name":"${MID_RUN_USER_MESSAGE_EVENT_NAME}"`;
-const MID_RUN_COUNT = sql<number>`((length(coalesce(m.events_json, '')) - length(replace(coalesce(m.events_json, ''), ${sql.lit(MID_RUN_NEEDLE)}, ''))) / ${sql.lit(MID_RUN_NEEDLE.length)})`;
+// replace() builds a full copy of every assistant row on every list call; most rows hold no mid-run
+// message, so a LIKE scan (no copy; `_` is a wildcard, so it only ever over-matches) gates it.
+const MID_RUN_COUNT = sql<number>`case when m.events_json like ${sql.lit('%' + MID_RUN_NEEDLE + '%')}
+  then ((length(m.events_json) - length(replace(m.events_json, ${sql.lit(MID_RUN_NEEDLE)}, ''))) / ${sql.lit(MID_RUN_NEEDLE.length)})
+  else 0 end`;
 
 /** This scope's conversations, projected as {@link ConversationRow}s with their message count. */
 function ownedConversations({ ctx, db }: { ctx: SqlStoreContext; db: Kysely<ChatDatabase> }) {

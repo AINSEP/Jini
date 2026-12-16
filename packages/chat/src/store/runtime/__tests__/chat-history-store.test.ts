@@ -149,6 +149,20 @@ describe('history read allocation boundaries', () => {
     expect(await responseText(await other.messagesJson!({ conversationId: 'c' }))).toBe('{"messages":[]}');
   });
 
+  it('counts each mid-run user message in the list, ignoring the same text inside a string', async () => {
+    f = runtimeFixture();
+    const store = createSqlChatStore({ clock: testClock, kernel: f.kernel, scope });
+    await store.create({ id: 'c' });
+    const midRun = (id: string) => ({ kind: 'ext', name: 'user_message', data: { id, text: id } }) as const;
+    await store.appendMessage({ conversationId: 'c', message: user('q', 1) });
+    await store.appendMessage({ conversationId: 'c', message: { ...answer('a', 2), events: [midRun('one'), { kind: 'text', text: 'x' }, midRun('two')] } });
+    // The needle inside a JSON string is escaped (\"name\":...), so it is not a mid-run message.
+    await store.appendMessage({ conversationId: 'c', message: { ...answer('b', 3), events: [{ kind: 'text', text: '"name":"user_message"' }] } });
+    await store.appendMessage({ conversationId: 'c', message: answer('n', 4) });
+    f.sql('UPDATE ai_chat_messages SET events_json = NULL WHERE id = ?', 'n');
+    expect((await store.list()).map(conversation => conversation.messageCount)).toEqual([4 + 2]);
+  });
+
   it('pages metadata past one page, keeps assistant folder receipts and reads each payload in turn', async () => {
     f = runtimeFixture();
     const store = createSqlChatStore({ clock: testClock, kernel: f.kernel, scope });
