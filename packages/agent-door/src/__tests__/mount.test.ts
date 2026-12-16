@@ -8,6 +8,7 @@ import { startMcpHttpToolServer } from '@jini-ai/mcp';
 import { publishDoor, discoverDoor, doorRegistryPath } from '@jini-ai/sidecar';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Card, createApprovalRegistry, createDoorChannel, fromChatTransport, mountAgentDoor } from '../index.js';
+import { readWithApprovals } from '../read.js';
 import { observeChatPanes, serveDoorChat } from '../browser.js';
 
 const bin = createRequire(import.meta.url).resolve('@jini-ai/mcp/bin');
@@ -192,4 +193,37 @@ it('silences default production audit while preserving host audit events', async
   }
   expect(info).not.toHaveBeenCalled();
   expect(audit).toHaveBeenCalledExactlyOnceWith({ tool: 'approvals.list', ok: true, durationMs: expect.any(Number) });
+});
+
+it('bounds renderer calls and withdraws a timed-out send before the renderer connects', async () => {
+  const target = createDoorChannel();
+  const start = vi.fn(startMcpHttpToolServer);
+  const door = await mountAgentDoor({ ...ports, appId, dev: true, target, startMcpHttpToolServer: start });
+  try {
+    const send = start.mock.calls[0]![0].tools.find(tool => tool.name === 'chat.send')!;
+    vi.useFakeTimers();
+    const result = send.handler({ args: { text: 'expired' }, ctx: { baseUrl: '', fetchImpl: fetch } });
+    const failed = expect(result).rejects.toThrow('Renderer call timed out');
+    await vi.advanceTimersByTimeAsync(10000);
+    await failed;
+    const next = target.binding({ kind: 'next' });
+    target.close();
+    expect(await next).toEqual({ kind: 'closed' });
+  } finally { vi.useRealTimers(); await door.close(); }
+});
+
+it('keeps a card wake-up when the outstanding read later rejects', async () => {
+  const registry = createApprovalRegistry('surface');
+  const snapshot = { cursor: 3, events: [], text: '', status: 'running' as const, done: false, pending: false };
+  let fail!: (error: Error) => void;
+  const read = vi.fn(async () => snapshot).mockImplementationOnce(() => new Promise((_, reject) => {
+    fail = reject;
+    registry.register({ runId: 'r', choices: ['yes'] }, () => true);
+  }));
+  const input = { runId: 'r', cursor: 3, waitMs: 5000 };
+  expect(await readWithApprovals(read, input, [registry])).toEqual({ ...snapshot, pending: true });
+  fail(new Error('disconnected'));
+  expect(read).toHaveBeenLastCalledWith({ ...input, waitMs: 0 });
+  await expect(readWithApprovals(async () => { throw new Error('active read failed'); }, input, [registry]))
+    .rejects.toThrow('active read failed');
 });

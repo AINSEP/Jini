@@ -24,7 +24,21 @@ const string = { type: 'string', minLength: 1 };
 const position = { type: 'integer', minimum: 0 };
 
 async function forward(target: DoorTarget, request: DoorRequest) {
-  const reply = await target.call(request);
+  // Long polls are split into 250 ms reads. Leave headroom for the shim's 75 s deadline.
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('Renderer call timed out'));
+      controller.abort();
+    }, 10000);
+  });
+  let reply;
+  try {
+    reply = await Promise.race([target.call(request, controller.signal), timeout]);
+  } finally {
+    clearTimeout(timer!);
+  }
   if (reply.kind !== 'result' || reply.tool !== request.tool || reply.id !== request.id) {
     throw new Error('Renderer call failed');
   }

@@ -7,14 +7,27 @@ export function createDoorChannel(): DoorChannel {
   let next: ((value: DoorRequest | { kind: 'closed' }) => void) | undefined;
   let closed = false;
   return {
-    async call(request) {
+    async call(request, signal) {
+      signal?.throwIfAborted();
       if (closed) throw new Error('Door channel closed');
       if (pending.has(request.id)) throw new Error('Duplicate call id');
-      return new Promise<DoorReply>(resolve => {
+      // Withdraw queued work on timeout so reconnecting cannot execute stale actions.
+      // Already delivered calls still need their reply acknowledged by the binding.
+      function withdraw() {
+        const index = queue.indexOf(request);
+        if (index < 0) return;
+        queue.splice(index, 1);
+        pending.delete(request.id);
+        rejectCall(signal?.reason);
+      }
+      let rejectCall: (reason: unknown) => void;
+      return new Promise<DoorReply>((resolve, reject) => {
+        rejectCall = reject;
+        signal?.addEventListener('abort', withdraw, { once: true });
         pending.set(request.id, { request, resolve });
         if (next) { next(request); next = undefined; }
         else queue.push(request);
-      });
+      }).finally(() => signal?.removeEventListener('abort', withdraw));
     },
     async binding(message) {
       if (closed) return { kind: 'closed' };

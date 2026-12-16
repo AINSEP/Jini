@@ -67,6 +67,6 @@ export type DoorBinding = (message: { kind: 'next' } | DoorReply) =>
   Promise<DoorRequest | { kind: 'ack' } | { kind: 'closed' }>;
 export interface DoorChannel {
   binding: DoorBinding;
-  call(request: DoorRequest): Promise<DoorReply>;
+  call(request: DoorRequest, signal?: AbortSignal): Promise<DoorReply>;
   close(): void;
 }
