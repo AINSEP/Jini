@@ -142,8 +142,9 @@ export async function messagesVersion({ ctx, conversationId }: { ctx: SqlStoreCo
   return row?.version ?? null;
 }
 
-/** One owned message's events column with SQLite's `json_valid` verdict, or undefined if the row is
- * gone. History streams events through this one row at a time, so at most one message's JSON is
+/** One owned message's events column with SQLite's `json_valid` verdict on its events column, or
+ * undefined if the row is gone. (It replaced the reader of owned message rows in position order,
+ * each with SQLite's `json_valid` verdict on its events column, which held the whole chat.) History streams events through this one row at a time, so at most one message's JSON is
  * held: one indexed lookup per message is the price of a bound that does not grow with the chat. */
 export async function messageEventsWithValidity({ ctx, conversationId, messageId }: { ctx: SqlStoreContext; conversationId: string; messageId: string }) {
   const valid = ctx.kernel.dialect === 'sqlite' ? sql<number | null>`json_valid(m.events_json)` : sql<number | null>`null`;
