@@ -74,8 +74,8 @@ describe('checkpoint memory bound (cause 3)', () => {
     const parse = vi.spyOn(JSON, 'parse');
     // Equal text, a new tool result: the tool-heavy phase where the progress check needs the saved tool keys.
     expect(await ledger.checkpoint(progress({ content: 'saved', events: [{ kind: 'text', text: 'saved' }, toolUse('t1'), toolResult('t1')] }))).toBe(true);
-    // Before cause 3's fix: 2 (the merge, and again for hasNewToolProgress). Before #119: 1. Now
-    // SQL returns the saved tool keys, and the replay already holds t1, so no body is read at all.
+    // Before the fix: 2 (readEvents for the merge, and again for hasNewToolProgress). After: 1.
+    // #119: 0. SQL returns the saved tool keys, and the replay already holds t1, so no body is read.
     expect(parse).not.toHaveBeenCalled();
     expect(recoveryCount()).toBe(0);
     expect(events()).toEqual([{ kind: 'text', text: 'saved' }, toolUse('t1'), toolResult('t1')]);
@@ -376,8 +376,8 @@ describe('watch-owned checkpoint deltas', () => {
     const afterTool = progress({ content: 'saved more text!', events: [{ kind: 'text', text: 'saved more text!' }] });
     const parse = vi.spyOn(JSON, 'parse');
     await save(ledger, afterTool);
-    // The length mismatch must read and merge the durable barrier: that one element, never the row.
-    expect(parse).toHaveBeenCalledTimes(1);
+    expect(parse).toHaveBeenCalledTimes(1); // length mismatch must read/merge the durable barrier
+    // #119: and it reads that one element, never the row.
     expect(JSON.parse(parse.mock.calls[0]![0])).toMatchObject({ kind: 'tool_result', toolUseId: 'concurrent' });
     // #119: the receipt now holds the stored events, barrier included, so the next save stays a delta.
     expect(JSON.stringify(receipt()?.events)).toBe(row().events_json);
