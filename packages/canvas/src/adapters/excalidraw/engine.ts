@@ -7,13 +7,14 @@
  * component (Excalidraw), so its fake unavoidably needs JSX too.
  * Runtime bindings and styles are now selected through the Excalidraw adapter entry.
  */
-import { Excalidraw, MainMenu, exportToBlob } from '@excalidraw/excalidraw';
+import { Excalidraw, MainMenu, exportToBlob, exportToSvg } from '@excalidraw/excalidraw';
 import type { SketchEditorDependencies, SketchEditorEnginePort } from '../../sketch-editor/ports.js';
 
 export const realSketchEditorEngine: SketchEditorEnginePort = {
   Excalidraw,
   MainMenu: MainMenu as unknown as SketchEditorEnginePort['MainMenu'],
   exportToBlob: (opts) => exportToBlob(opts as never),
+  exportToSvg: (opts) => exportToSvg(opts as never),
 };
 
 export const defaultSketchEditorDependencies: SketchEditorDependencies = {

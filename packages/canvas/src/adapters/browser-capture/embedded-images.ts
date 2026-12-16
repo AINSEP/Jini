@@ -23,6 +23,14 @@ function remoteImageStyle(value: string): boolean {
   return [...urls].some((match) => !embeddedImage(match[1] ?? match[2] ?? match[3] ?? ''));
 }
 
+/** Strip network fetches from authored CSS so captured markup stays offline once it leaves the sandboxed frame. */
+export function keepEmbeddedCss(css: string): string {
+  const withoutImports = css.replace(/@import[^;]*(?:;|$)/giu, '');
+  return withoutImports.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\)/giu,
+    (match, double: string | undefined, single: string | undefined, bare: string | undefined) =>
+      embeddedImage(double ?? single ?? bare ?? '') ? match : 'none');
+}
+
 function keepEmbeddedStyles(window: Window, element: ElementCSSInlineStyle & Element): void {
   const computed = window.getComputedStyle(element);
   for (const property of IMAGE_STYLES) {

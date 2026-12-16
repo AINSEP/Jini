@@ -52,7 +52,7 @@ export interface CanvasRenderPort {
     readonly board: CanvasSnapshot;
     readonly principal: Principal;
     readonly screenId?: string;
-    readonly format: 'png' | 'pdf';
+    readonly format: 'png' | 'pdf' | 'svg';
     readonly fullPage: boolean;
   }, optional?: { readonly signal?: CanvasSignal }): Promise<{
     readonly bytes: Uint8Array;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CapturePageScreenshot } from '@jini-ai/core/contracts/site/agentic-dom';
-import { createBrowserCapture, createBrowserCaptureScreenshot } from '../index.js';
+import { createBrowserCapture, createBrowserCaptureScreenshot, createBrowserCaptureSvg } from '../index.js';
 
 const { rasterize } = vi.hoisted(() => ({ rasterize: vi.fn() }));
 vi.mock('html2canvas-pro', () => ({ default: rasterize }));
@@ -139,6 +139,66 @@ describe('browser capture', () => {
     await vi.advanceTimersByTimeAsync(100);
     await result;
     expect(rasterize).not.toHaveBeenCalled();
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+});
+
+describe('browser capture SVG', () => {
+  const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+
+  it('serializes the full document region through a foreignObject and keeps only embedded resources', async () => {
+    frameHarness((doc) => {
+      Object.defineProperty(doc.documentElement, 'scrollHeight', { value: 300 });
+      doc.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/remote.css"><style>p{background-image:url(/remote.png)}.keep{background-image:url(data:image/png;base64,AA==)}</style>');
+      doc.body.innerHTML = '<img src="/asset.png"><img src="data:image/png;base64,AA=="><p style="background-image:url(/inline.png)">Content</p>';
+    });
+    const result = await createBrowserCaptureSvg({ document })({ source: source(), fullPage: true });
+    expect(result).toMatchObject({ mime: 'image/svg+xml', width: 200, height: 300, geometry: { x: 0, y: 0, width: 200, height: 300, scale: 1, truncated: false } });
+    const markup = decode(result.bytes);
+    expect(markup.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    expect(markup).toContain('<svg');
+    expect(markup).toContain('foreignObject');
+    expect(markup).toContain('viewBox="0 0 200 300"');
+    expect(markup).toContain('data:image/png;base64,AA==');
+    expect(markup).not.toContain('/asset.png');
+    expect(markup).not.toContain('/remote.png');
+    expect(markup).not.toContain('/remote.css');
+    expect(markup).not.toContain('/inline.png');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('offsets a published handle region to the SVG origin', async () => {
+    frameHarness((doc) => {
+      const node = doc.createElement('p');
+      node.setAttribute('data-agent-element', 'visible');
+      node.getBoundingClientRect = () => ({ left: 10, top: 80, right: 40, bottom: 150 }) as DOMRect;
+      doc.body.append(node);
+    });
+    const result = await createBrowserCaptureSvg({ document })({ source: source(), handle: 'visible' });
+    const markup = decode(result.bytes);
+    expect(markup).toContain('width="30"');
+    expect(markup).toContain('height="20"');
+    expect(markup).toContain('left:-10px;top:-80px');
+  });
+
+  it('rejects a raster scale because SVG capture is resolution independent', async () => {
+    await expect(createBrowserCaptureSvg({ document })({ source: source(), scale: 2 })).rejects.toThrow('resolution independent');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('rejects an SVG above the byte cap and cleans up the frame', async () => {
+    frameHarness();
+    await expect(createBrowserCaptureSvg({ document }, { maxBytes: 1 })({ source: source() })).rejects.toThrow('byte budget');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('does not return SVG for a revision that became stale while serializing', async () => {
+    frameHarness();
+    const pinned = source();
+    let calls = 0;
+    pinned.assertCurrent.mockImplementation(async () => ++calls === 1);
+    await expect(createBrowserCaptureSvg({ document })({ source: pinned })).rejects.toThrow('changed');
+    expect(pinned.assertCurrent).toHaveBeenCalledTimes(2);
     expect(document.querySelector('iframe')).toBeNull();
   });
 });

@@ -47,6 +47,7 @@ export const designCommandSchemas = {
   'design.board.saveLayout': write({ items, drawing: { type: 'array', maxItems: 2_000, items: { type: 'object' } } }, ['items', 'drawing']),
   'design.export.png': write({ screenId: identifier }, []),
   'design.export.pdf': write({ screenId: identifier }, []),
+  'design.export.svg': write({ screenId: identifier }, []),
   'design.markup.capture': write({ screenId: identifier }, ['screenId']),
 } as const;
 
