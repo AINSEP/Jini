@@ -57,3 +57,23 @@ test('compacts finished attempts\' base copies and leaves an active run\'s base 
   expect(result).toEqual({ scanned: 2, rewritten: 1, skipped: 1, charsBefore: heavy.length, charsAfter: base('done').length });
   expect(await compactAttemptBases({ kernel: fixture!.kernel })).toEqual({ scanned: 1, rewritten: 0, skipped: 1, charsBefore: 0, charsAfter: 0 });
 });
+
+test('does not overwrite a same-length rewrite that lands between its read and its write', async () => {
+  seed([{ id: 'a', events: heavy, status: 'succeeded' }]);
+  // Same length, different content: the old length-only check would have accepted this row.
+  const concurrent = heavy.replace('"hi"', '"yo"');
+  let raced = false;
+  const real = fixture!.kernel;
+  const kernel = { ...real, run: async (operation: Parameters<typeof real.run>[0]) => {
+    const value = await real.run(operation);
+    if (!raced && (value as { events_json?: unknown } | undefined)?.events_json === heavy) {
+      raced = true;
+      fixture!.sql(`UPDATE ai_chat_messages SET events_json = ? WHERE id = 'a'`, concurrent);
+    }
+    return value;
+  } } as typeof real;
+  const result = await compactChatEvents({ kernel });
+  expect(raced).toBe(true);
+  expect(stored('a')).toBe(concurrent);
+  expect(result).toMatchObject({ scanned: 1, rewritten: 0, skipped: 1 });
+});
