@@ -126,10 +126,8 @@ export function useChatPaneRuntimeInventory({
       // Without a host deadline there is no cheap staleness signal; Rescan stays the manual path.
       if (!pending && refreshAt !== undefined) settled.current = { refreshAt };
       retry.answered({ pending });
-      // Pending retries go past any host cache: a cached snapshot is what is stuck.
-      const retrying = pending && retry.schedule(() => void loadAgents({ fresh: true }), {
-        pending: true, nextRefreshAt: refreshAt ?? Date.now(), capCacheDelay: true,
-      });
+      const retrying = pending && scheduleCatalogRetry(retry, refreshAt,
+        () => void loadAgents({ fresh: true }));
       const stalled = pending && !retrying;
       retry.setStalled(stalled);
       setCatalogStalled(stalled);
@@ -159,7 +157,22 @@ export function useChatPaneRuntimeInventory({
     } });
   }, [access, inventory, retry]);
 
-  const reloadIfUnansweredOrStalled = useInventoryReload(retry, loadAgents);
+  /** A fresh attempt now, with the backoff restarted — only while nothing has answered yet. */
+  const reloadIfUnanswered = useCallback((): void => {
+    if (retry.hasAnswer()) return;
+    retry.restart();
+    void loadAgents({});
+  }, [loadAgents, retry]);
+
+  /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh. */
+  const reloadIfUnansweredOrStalled = useCallback((): void => {
+    if (retry.isStalled()) {
+      // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
+      void loadAgents({ fresh: true });
+      return;
+    }
+    reloadIfUnanswered();
+  }, [loadAgents, reloadIfUnanswered, retry]);
 
   const { daemonOnline, health, refreshStatus } = useInventoryHealth({ access, retry, settled, loadAgents });
 
@@ -180,23 +193,11 @@ export function useChatPaneRuntimeInventory({
   };
 }
 
-function useInventoryReload(retry: InventoryRetry, loadAgents: (input: InventoryLoad) => Promise<void>) {
-  /** A fresh attempt now, with the backoff restarted — only while nothing has answered yet. */
-  const reloadIfUnanswered = useCallback((): void => {
-    if (retry.hasAnswer()) return;
-    retry.restart();
-    void loadAgents({});
-  }, [loadAgents, retry]);
-
-  /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh. */
-  return useCallback((): void => {
-    if (retry.isStalled()) {
-      // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
-      void loadAgents({ fresh: true });
-      return;
-    }
-    reloadIfUnanswered();
-  }, [loadAgents, reloadIfUnanswered, retry]);
+// A successful but pending answer needs a fresh read even if the host cache lasts longer.
+function scheduleCatalogRetry(retry: InventoryRetry, refreshAt: number | undefined, reload: () => void): boolean {
+  return retry.schedule(reload, {
+    pending: true, nextRefreshAt: refreshAt ?? Date.now(), capCacheDelay: true,
+  });
 }
 
 /** Health and inventory have independent lifetimes. A slow inventory read must not block health checks. */
