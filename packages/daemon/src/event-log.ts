@@ -192,7 +192,23 @@ function createEventLogRetention(state: ReturnType<typeof createInMemoryLogState
   return { removeRun, noteRunPhase, enforceRunCap };
 }
 
-const SLIM_PASSES = [slimEntryMedia, slimEntryText] as const;
+/** Pass 0 removes media, pass 1 cuts long text; `undefined` when the entry has nothing to slim. */
+function slimEntry(pass: 0 | 1, entry: EventLogEntry, budgetBytes: number): EventLogEntry | undefined {
+  return pass === 0 ? slimEntryMedia(entry, { budgetBytes }) : slimEntryText(entry);
+}
+
+/** Puts `slimmed` in place of `entries[index]` and moves the byte counts by the difference. */
+function replaceSlimmedEntry({ runLog, index, slimmed, onBytes }: {
+  runLog: RunLog; index: number; slimmed: EventLogEntry; onBytes: (delta: number) => void;
+}): void {
+  const entry = runLog.entries[index]!;
+  const delta = estimatePayloadBytes(slimmed.data) - estimatePayloadBytes(entry.data);
+  runLog.entries[index] = slimmed;
+  runLog.bytes += delta;
+  onBytes(delta);
+  // A dedupe hit must return what the log now holds, and must not keep the old payload alive.
+  for (const [key, held] of runLog.dedupeIndex) if (held === entry) runLog.dedupeIndex.set(key, slimmed);
+}
 
 /**
  * Runs one slimming pass over `runLog`, oldest unscanned entry first, until the run is down to
@@ -205,18 +221,12 @@ function slimRunPass({ runLog, pass, targetBytes, budgetBytes, onBytes }: {
 }): void {
   const { entries } = runLog;
   if (entries.length === 0) return;
-  const firstId = Number(entries[0]!.id);
-  for (let index = Math.max(0, runLog.slimmedThrough[pass] + 1 - firstId); index < entries.length && runLog.bytes > targetBytes; index += 1) {
+  const start = Math.max(0, runLog.slimmedThrough[pass] + 1 - Number(entries[0]!.id));
+  for (let index = start; index < entries.length && runLog.bytes > targetBytes; index += 1) {
     const entry = entries[index]!;
     runLog.slimmedThrough[pass] = Number(entry.id);
-    const slimmed = pass === 0 ? SLIM_PASSES[0](entry, { budgetBytes }) : SLIM_PASSES[1](entry);
-    if (!slimmed) continue;
-    const delta = estimatePayloadBytes(slimmed.data) - estimatePayloadBytes(entry.data);
-    entries[index] = slimmed;
-    runLog.bytes += delta;
-    onBytes(delta);
-    // A dedupe hit must return what the log now holds, and must not keep the old payload alive.
-    for (const [key, held] of runLog.dedupeIndex) if (held === entry) runLog.dedupeIndex.set(key, slimmed);
+    const slimmed = slimEntry(pass, entry, budgetBytes);
+    if (slimmed) replaceSlimmedEntry({ runLog, index, slimmed, onBytes });
   }
 }
 

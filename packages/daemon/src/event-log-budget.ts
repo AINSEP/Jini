@@ -106,23 +106,27 @@ export function slimEntryMedia(entry: EventLogEntry, { budgetBytes }: { budgetBy
   return { ...entry, data: { ...rest, content: content ? `${content}\n${note}` : note } };
 }
 
+const SLIM_TEXT_WHY = "cut in this ended run's log to stay within its byte budget";
+
+/** The entry with its string `field` cut, or `undefined` when that field is not a long string. */
+function cutLongField(entry: EventLogEntry, data: Record<string, unknown>, field: 'chunk' | 'content' | 'line'): EventLogEntry | undefined {
+  const value = data[field];
+  if (typeof value !== 'string' || value.length <= SLIM_TEXT_MAX_CHARS) return undefined;
+  return { ...entry, data: { ...data, [field]: cutText(value, SLIM_TEXT_WHY) } };
+}
+
+/** Tier 2 for an `agent` entry: a tool result's or raw line's long text, or a tool input's long strings. */
+function slimAgentText(entry: EventLogEntry, data: Record<string, unknown>): EventLogEntry | undefined {
+  if (data.type === 'tool_result') return cutLongField(entry, data, 'content');
+  if (data.type === 'raw') return cutLongField(entry, data, 'line');
+  if (data.type !== 'tool_use' || estimatePayloadBytes(data.input) <= SLIM_TEXT_MAX_CHARS) return undefined;
+  return { ...entry, data: { ...data, input: cutInputStrings(data.input) } };
+}
+
 /** Tier 2: the entry with its long diagnostic or tool text cut, or `undefined` when nothing is long. */
 export function slimEntryText(entry: EventLogEntry): EventLogEntry | undefined {
   const data = asPayload(entry.data);
   if (!data) return undefined;
-  const why = "cut in this ended run's log to stay within its byte budget";
-  if ((entry.event === 'stdout' || entry.event === 'stderr') && typeof data.chunk === 'string' && data.chunk.length > SLIM_TEXT_MAX_CHARS) {
-    return { ...entry, data: { ...data, chunk: cutText(data.chunk, why) } };
-  }
-  if (entry.event !== 'agent') return undefined;
-  if (data.type === 'tool_result' && typeof data.content === 'string' && data.content.length > SLIM_TEXT_MAX_CHARS) {
-    return { ...entry, data: { ...data, content: cutText(data.content, why) } };
-  }
-  if (data.type === 'raw' && typeof data.line === 'string' && data.line.length > SLIM_TEXT_MAX_CHARS) {
-    return { ...entry, data: { ...data, line: cutText(data.line, why) } };
-  }
-  if (data.type === 'tool_use' && estimatePayloadBytes(data.input) > SLIM_TEXT_MAX_CHARS) {
-    return { ...entry, data: { ...data, input: cutInputStrings(data.input) } };
-  }
-  return undefined;
+  if (entry.event === 'stdout' || entry.event === 'stderr') return cutLongField(entry, data, 'chunk');
+  return entry.event === 'agent' ? slimAgentText(entry, data) : undefined;
 }
