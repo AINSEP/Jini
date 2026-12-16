@@ -544,11 +544,13 @@ const SAFE_IMAGE_URL = /^(?:https?:\/\/|\/(?!\/))/iu;
 
 /**
  * Where the `<img>` loads from: inline bytes as a data URI, or a reference the daemon saved to the
- * host's media store (`ToolResultImageReference`). A reference whose `url` is not a safe target
- * has no bytes to fall back to, so it renders nothing rather than an image from anywhere.
+ * host's media store (`ToolResultImageReference`). Inline bytes win when a block carries both
+ * (the types forbid it, but events arrive from the wire): they need no request and cannot be
+ * refused. A reference whose `url` is not a safe target has no bytes to fall back to, so it renders
+ * nothing rather than an image from anywhere.
  */
 function toolImageSource({ block }: { block: ToolResultImage }): string | undefined {
-  if (block.url === undefined) return `data:${block.mimeType};base64,${block.data}`;
+  if (block.data !== undefined) return `data:${block.mimeType};base64,${block.data}`;
   return SAFE_IMAGE_URL.test(block.url) ? block.url : undefined;
 }
 
@@ -566,7 +568,7 @@ function ToolResultImageFigure({ block }: { block: ToolResultImage }) {
       src={source}
       alt={block.title ?? ''}
       // A saved image loads only when its card scrolls into view; inline bytes are already here.
-      loading={block.url === undefined ? undefined : 'lazy'}
+      loading={block.data === undefined ? 'lazy' : undefined}
       style={{ maxWidth: '100%', height: 'auto', display: 'block' }}
     />
   );

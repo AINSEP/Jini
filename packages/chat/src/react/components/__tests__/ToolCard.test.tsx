@@ -5,6 +5,7 @@ import { ToolCard } from '../ToolCard.js';
 import { registerToolRenderer, clearToolRenderers } from '../../tool-renderer-registry.js';
 import { formatToolOutputForDisplay } from '../../../core/tool-output.js';
 import { I18nContext } from '../../hooks/context.js';
+import type { ToolResultMediaBlock } from '../../../core/index.js';
 
 vi.mock('../../../core/tool-output.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../core/tool-output.js')>();
@@ -332,6 +333,20 @@ describe('ToolCard', () => {
     const img = screen.getByRole('img', { name: 'shot' });
     expect(img).toHaveAttribute('src', '/api/runs/r1/media/m1');
     expect(img).toHaveAttribute('loading', 'lazy');
+  });
+
+  it('prefers inline bytes over a url when a block from the wire carries both', () => {
+    const both = { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=', url: '/api/runs/r1/media/m1', title: 'both' } as unknown as ToolResultMediaBlock;
+    render(
+      <ToolCard
+        use={{ kind: 'tool_use', id: 't2b', name: 'CustomTool', input: {} }}
+        result={{ kind: 'tool_result', toolUseId: 't2b', content: 'ok', isError: false, media: [both] }}
+        runSucceeded
+      />,
+    );
+    const img = screen.getByRole('img', { name: 'both' });
+    expect(img).toHaveAttribute('src', 'data:image/png;base64,iVBORw0KGgo=');
+    expect(img).not.toHaveAttribute('loading');
   });
 
   it('renders nothing for a reference whose url is not http(s) or a same-site path', () => {
