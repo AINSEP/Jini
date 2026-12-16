@@ -191,7 +191,8 @@ describe('delegated result image retention', () => {
     const results = (await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'agent' && event.payload.type === 'tool_result').map(event => event.payload);
     expect(results).toEqual([{
       type: 'tool_result', toolUseId: 'C', delegatedToolUseId: 'B', isError: false,
-      content: `${marker.text}\n${JSON.stringify(echoedImage)}`,
+      content: marker.text,
+      media: [{ type: 'image', ...changed }],
     }]);
   });
 
