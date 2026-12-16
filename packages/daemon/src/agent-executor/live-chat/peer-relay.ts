@@ -35,7 +35,7 @@ async function accept({ live, inbox, logger, now }: RelayPorts, { address, entry
   if (entry.seen.has(message.id)) return;
   const { workspaceId, principalId, chatId } = entry.chat;
   await live.record({ id: randomUUID(), chat: { workspaceId, principalId, chatId }, address: entry.address, plane: 'mailbox', mode: 'record-only',
-    messageId: message.id, sender: message.sender, text: message.text, status: 'received',
+    messageId: message.id, hops: message.hops, automatic: message.automatic, sender: message.sender, text: message.text, status: 'received',
     ...(entry.ownerRunId ? { ownerRunId: entry.ownerRunId } : {}), at: now() });
   entry.seen.add(message.id);
   if (entry.seen.size > SEEN_LIMIT) entry.seen.delete(entry.seen.values().next().value!);

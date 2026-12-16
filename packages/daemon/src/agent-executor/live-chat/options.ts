@@ -22,7 +22,7 @@ export interface LiveChatsOptions {
   /** Revoke a finished run's scoped credentials. */
   revoke?(input: { runId: string }): void;
   /** Durable record of every peer exchange. */
-  peerTurns?: PeerTurnStore;
+  peerTurns?: PeerTurnStore | undefined;
   /** Override the lazy local mailbox. The caller retains ownership of an injected inbox. */
   inbox?: PeerInboxPort;
   /** Disable the shared mailbox independently of process reuse. */

@@ -492,7 +492,7 @@ export function liveChatBinding(options: NonNullable<Parameters<typeof createAge
   const onRevoke = liveChats ? liveChats.revoke : warmClaude?.revoke;
   const hooks = revoke ? { revoke(input: { runId: string }) { revoke(input); onRevoke?.(input); } } : {};
   if (warmClaude && !liveChats) return { warmClaude: { ...warmClaude, ...hooks } };
-  return { liveChats: defaultLiveChats({ ...(peerTurns ? { peerTurns } : {}), ...liveChats, ...hooks }) };
+  return { liveChats: defaultLiveChats({ ...liveChats, peerTurns: liveChats?.peerTurns ?? peerTurns, ...hooks }) };
 }
 
 /** Assembly holds injected host services and bounded run/session state. */
