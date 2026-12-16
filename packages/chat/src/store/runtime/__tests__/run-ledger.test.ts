@@ -380,7 +380,7 @@ describe('watch-owned checkpoint deltas', () => {
     expect(parse).toHaveBeenCalledTimes(1);
     expect(JSON.parse(parse.mock.calls[0]![0])).toMatchObject({ kind: 'tool_result', toolUseId: 'concurrent' });
     // #119: the receipt now holds the stored events, barrier included, so the next save stays a delta.
-    expect(JSON.stringify(state?.events)).toBe(row().events_json);
+    expect(JSON.stringify(receipt()?.events)).toBe(row().events_json);
     parse.mockRestore();
     const final = progress({ content: 'saved more text!!', events: [{ kind: 'text', text: 'saved more text!!' }, toolUse('next')] });
     const { queries } = captureQueries();
@@ -405,7 +405,7 @@ describe('watch-owned checkpoint deltas', () => {
     await save(ledger, progress({ events: [{ kind: 'text', text: 'saved more' }, toolUse('a'), toolResult('a')] }));
     expect(events()).toEqual([{ kind: 'text', text: 'saved more' }, toolUse('a'), toolResult('a'), toolUse('b')]);
     // The full path's receipt holds the stored events, the rewritten barrier included.
-    expect(state?.events).toEqual(events());
+    expect(receipt()?.events).toEqual(events());
   });
 });
 
