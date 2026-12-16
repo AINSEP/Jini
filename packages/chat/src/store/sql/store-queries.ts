@@ -15,7 +15,7 @@ import { sqliteReadVersion } from './read-version.js';
 import {
   CONVERSATION_UPDATED_AT, MESSAGE_POSITION, assertHistoryListInputs, assertHistoryReadBounds, messageEventsColumn,
   ordinalId, toConversation, toHistoryMessage,
-  type ConversationRow, type MessageRow,
+  type ConversationRow, type MessageEventsMode, type MessageRow,
 } from './store-rows.js';
 
 /** Everything one store instance needs, injected once by `createSqlChatStore`. */
@@ -27,7 +27,7 @@ export interface SqlStoreContext {
   readonly toMessage: (row: MessageRow) => ChatMessage;
 }
 
-type MessageReadOptions = { includeEvents?: boolean | "user" };
+type MessageReadOptions = { includeEvents?: MessageEventsMode };
 type HistoryListOptions = NonNullable<Parameters<ChatHistoryReader['list']>[1]>;
 type HistoryReadOptions = NonNullable<Parameters<ChatHistoryReader['read']>[1]>;
 
@@ -37,7 +37,11 @@ type HistoryReadOptions = NonNullable<Parameters<ChatHistoryReader['read']>[1]>;
 // cannot match, and invalid JSON stays readable (it counts what it holds, never throws). Plain
 // length/replace run on SQLite and PostgreSQL 14+, unlike `IS JSON` (PostgreSQL 16+).
 const MID_RUN_NEEDLE = `"name":"${MID_RUN_USER_MESSAGE_EVENT_NAME}"`;
-const MID_RUN_COUNT = sql<number>`((length(coalesce(m.events_json, '')) - length(replace(coalesce(m.events_json, ''), ${sql.lit(MID_RUN_NEEDLE)}, ''))) / ${sql.lit(MID_RUN_NEEDLE.length)})`;
+// replace() builds a full copy of every assistant row on every list call; most rows hold no mid-run
+// message, so a LIKE scan (no copy; `_` is a wildcard, so it only ever over-matches) gates it.
+const MID_RUN_COUNT = sql<number>`case when m.events_json like ${sql.lit('%' + MID_RUN_NEEDLE + '%')}
+  then ((length(m.events_json) - length(replace(m.events_json, ${sql.lit(MID_RUN_NEEDLE)}, ''))) / ${sql.lit(MID_RUN_NEEDLE.length)})
+  else 0 end`;
 
 /** This scope's conversations, projected as {@link ConversationRow}s with their message count. */
 function ownedConversations({ ctx, db }: { ctx: SqlStoreContext; db: Kysely<ChatDatabase> }) {
@@ -138,10 +142,13 @@ export async function messagesVersion({ ctx, conversationId }: { ctx: SqlStoreCo
   return row?.version ?? null;
 }
 
-/** Owned message rows in position order, each with SQLite's `json_valid` verdict on its events column. */
-export async function messageRowsWithValidity({ ctx, conversationId }: { ctx: SqlStoreContext; conversationId: string }) {
+/** One owned message's events column with SQLite's `json_valid` verdict, or undefined if the row is
+ * gone. History streams events through this one row at a time, so at most one message's JSON is
+ * held: one indexed lookup per message is the price of a bound that does not grow with the chat. */
+export async function messageEventsWithValidity({ ctx, conversationId, messageId }: { ctx: SqlStoreContext; conversationId: string; messageId: string }) {
   const valid = ctx.kernel.dialect === 'sqlite' ? sql<number | null>`json_valid(m.events_json)` : sql<number | null>`null`;
-  return ctx.kernel.run(db => ownedMessages({ ctx, db, conversationId }).select(valid.as('events_json_valid')).orderBy(MESSAGE_POSITION).execute());
+  return ctx.kernel.run(db => ownedMessages({ ctx, db, conversationId }).select(valid.as('events_json_valid'))
+    .where('m.id', '=', messageId).executeTakeFirst());
 }
 
 /** Search + continuation filters for the history list, before ordering and the page limit. */
@@ -228,15 +235,20 @@ export async function pageConversations({ ctx, options }: { ctx: SqlStoreContext
   } : {}) };
 }
 
-/** One cursor page of an owned conversation's messages, position ascending then ID ascending. */
-export async function pageMessages({ ctx, input, options }: { ctx: SqlStoreContext; input: ChatMessagePageInput; options: ChatPageOptions }) {
+/** One keyset page of owned message rows, position ascending then ID ascending, unprojected.
+ * `includeEvents` picks which rows carry events_json, so a metadata pass pages without payloads.
+ * @complexity O(limit) rows; at most limit+1 rows fetched. */
+export async function pageMessageRows(
+  { ctx, conversationId, options }: { ctx: SqlStoreContext; conversationId: string; options: ChatPageOptions },
+  { includeEvents = true }: MessageReadOptions = {},
+) {
   const { scope } = ctx;
   const limit = pageLimit({ options: options });
-  const anchor = decodeCursor({ cursor: options?.cursor, kind: 'messages', scope: scope, conversation: input.conversationId });
+  const anchor = decodeCursor({ cursor: options?.cursor, kind: 'messages', scope: scope, conversation: conversationId });
   const id = ordinalId({ dialect: ctx.kernel.dialect, column: 'm.id' });
   // One join, at most limit+1 rows, including the ownership check; no parent pre-read.
   const rows = await ctx.kernel.run(db => {
-    let query = ownedMessages({ ctx, db, conversationId: input.conversationId }).select(MESSAGE_POSITION);
+    let query = ownedMessages({ ctx, db, conversationId }, { includeEvents }).select(MESSAGE_POSITION);
     if (anchor) query = query.where(eb => eb.or([
       eb(MESSAGE_POSITION, '>', anchor[0]),
       eb.and([eb(MESSAGE_POSITION, '=', anchor[0]), eb(id, '>', anchor[1])]),
@@ -244,7 +256,13 @@ export async function pageMessages({ ctx, input, options }: { ctx: SqlStoreConte
     return query.orderBy(MESSAGE_POSITION, 'asc').orderBy(id, 'asc').limit(limit + 1).execute();
   });
   const page = rows.slice(0, limit), last = page.at(-1);
-  return { items: page.map(ctx.toMessage), ...(rows.length > limit && last ? {
-    nextCursor: encodeCursor({ kind: 'messages', scope: scope, conversation: input.conversationId, anchor: [Number(last.position), last.id] }),
+  return { rows: page, ...(rows.length > limit && last ? {
+    nextCursor: encodeCursor({ kind: 'messages', scope: scope, conversation: conversationId, anchor: [Number(last.position), last.id] }),
   } : {}) };
+}
+
+/** One cursor page of an owned conversation's messages, position ascending then ID ascending. */
+export async function pageMessages({ ctx, input, options }: { ctx: SqlStoreContext; input: ChatMessagePageInput; options: ChatPageOptions }) {
+  const { rows, ...cursor } = await pageMessageRows({ ctx, conversationId: input.conversationId, options });
+  return { items: rows.map(ctx.toMessage), ...cursor };
 }

@@ -1,5 +1,6 @@
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { recoveredRunEvents } from "../../core/index.js";
+import { RAW_CHUNKS_DROPPED_MARKER, TRUNCATED_MARKER, persistedEvent, persistedEvents } from "../../core/persisted-events.js";
 import { classifyAgentServiceFailure, startupFailureMessage } from "@jini-ai/agent-runtime";
 import { continuationRequest, lastIndexWhere, savedWork } from "../../core/durable-runs/continuation.js";
 import { isAwaitingAnswer } from "../../core/run-activity.js";
@@ -16,6 +17,10 @@ type FailureClass = "retryable" | "permanent" | "auth-failure" | "inactivity-wat
 
 /** One complete stdout line's contribution to executor diagnostics. */
 function diagnosticLine({ line }: { line: string }, _optional = {}): string[] {
+  // A dropped chunk run's marker holds no provider text.
+  if (line.startsWith(RAW_CHUNKS_DROPPED_MARKER)) return [];
+  const cut = line.indexOf(TRUNCATED_MARKER);
+  if (cut >= 0) return cutLineDiagnostics({ head: line.slice(0, cut) });
   try {
     const result = JSON.parse(line) as { type?: unknown; subtype?: unknown; is_error?: unknown } | null;
     // Successful CLI summaries contain usage metadata and answer prose, not failure evidence.
@@ -26,6 +31,18 @@ function diagnosticLine({ line }: { line: string }, _optional = {}): string[] {
     // Non-JSON stdout can still contain the executor's failure reason.
   }
   return [line];
+}
+
+/**
+ * A line cut for storage keeps its head, which is still text evidence (`context_length_exceeded …`).
+ * A JSON frame's head no longer parses, so the two frames that are not evidence are recognised from
+ * their head instead: a successful CLI result and a subagent's task notification.
+ */
+function cutLineDiagnostics({ head }: { head: string }, _optional = {}): string[] {
+  if (!head.trimStart().startsWith("{")) return [head];
+  const successfulResult = /"type"\s*:\s*"result"/.test(head) && /"is_error"\s*:\s*false/.test(head);
+  const notification = /"type"\s*:\s*"system"/.test(head) && /"subtype"\s*:\s*"task_notification"/.test(head);
+  return successfulResult || notification ? [] : [head];
 }
 
 /** A saved raw event may hold several JSONL lines; filter each before failure classification.
@@ -46,7 +63,27 @@ function attemptDiagnostics({ run }: { run: DurableRun }, _optional = {}): strin
   const marker = run.attemptBase.length
     ? lastIndexWhere({ events, match: (event) => event.kind === "status" && event.code === "run_recovering" })
     : -1;
-  return events.slice(marker >= 0 ? marker + 1 : run.attemptBase.length).flatMap((event) => diagnosticLines({ event })).join("\n");
+  const start = marker >= 0 ? marker + 1 : attemptOffset({ events, base: run.attemptBase });
+  if (start === undefined) return "";
+  return events.slice(start).flatMap((event) => diagnosticLines({ event })).join("\n");
+}
+
+/**
+ * Where this attempt's events start when no recovery marker says so: after the base. A legacy
+ * row may hold the base and the message in different forms (one stored before the projection,
+ * the other after), so the base's length is only trusted where the message's event at that
+ * offset matches the base's last event; the projected base's length is tried too. Text is
+ * matched by kind alone, as checkpoints merge adjacent text. With no match, no diagnostics are
+ * read: an earlier attempt's failure must never decide this one's fate.
+ */
+function attemptOffset({ events, base }: { events: readonly AgentEvent[]; base: readonly AgentEvent[] }, _optional = {}): number | undefined {
+  if (base.length === 0) return 0;
+  for (const candidate of [base, persistedEvents(base)]) {
+    const at = candidate.length, saved = events[at - 1], last = candidate[at - 1]!;
+    if (!saved || saved.kind !== last.kind) continue;
+    if (last.kind === "text" || JSON.stringify(persistedEvent(saved)) === JSON.stringify(persistedEvent(last))) return at;
+  }
+  return undefined;
 }
 
 /** Quota/billing and bad requests need human repair. A 429 for rate throttling and a 5xx

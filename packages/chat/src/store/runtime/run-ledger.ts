@@ -6,6 +6,7 @@ import { isTerminalRunStatus, type ChatRunStatus } from "../../core/messages.js"
 import { sql, type ExpressionBuilder } from "kysely";
 import { messageReadVersion } from "../sql/read-version.js";
 import { spliceEventsJson } from "./events-json.js";
+import { persistedEvents } from "../../core/persisted-events.js";
 import { checkpointDelta, checkpointState, hasNewToolProgress, toolKey } from "./checkpoint-delta.js";
 
 import type { ChatDatabase, ChatKernel } from "./kernel.js";
@@ -84,7 +85,8 @@ interface SavedProgress { readonly content: string; readonly events_json: string
  */
 function planCheckpoint({ current, progress }: { current: SavedProgress; progress: RunProgress }, _optional = {}) {
   const saved = savedRunEvents({ json: current.events_json });
-  const events = keepToolCheckpoints(saved, progress.events);
+  // Saved legacy rows can still hold oversized tool inputs; the merge stores their persisted form.
+  const events = persistedEvents(keepToolCheckpoints(saved, progress.events));
   const eventsJson = JSON.stringify(events);
   // A checkpoint is the run producing output, so an accepted (`queued`) row is now `running`;
   // nothing else moves it there, and a streaming answer must not read as still waiting.
@@ -211,7 +213,10 @@ async function writeFullCheckpoint({ ctx, progress, optional }: { ctx: Ctx; prog
   return true;
 }
 
-async function checkpointRun({ ctx, progress, optional }: { ctx: Ctx; progress: RunProgress; optional: CheckpointOptions }): Promise<boolean> {
+async function checkpointRun({ ctx, progress: streamed, optional }: { ctx: Ctx; progress: RunProgress; optional: CheckpointOptions }): Promise<boolean> {
+  // Both write paths and the receipt use the persisted projection. It is reference-stable per
+  // event, so the next checkpoint's delta still matches this one's receipt.
+  const progress = { ...streamed, events: persistedEvents(streamed.events) };
   let persisted = false;
   let receipt: CheckpointState | undefined;
   // Publish the watch receipt only after COMMIT. A rollback must not advance its CAS base.
@@ -245,10 +250,13 @@ function settledProjection(
   { saved, settlement }: { saved: { content: string; events_json: string | null }; settlement: Settlement }, _optional = {},
 ): { content: string; events: AgentEvent[] } {
   const content = settlement.content.length >= saved.content.length ? settlement.content : saved.content;
-  const persistedEvents = savedRunEvents({ json: saved.events_json });
+  const savedEvents = savedRunEvents({ json: saved.events_json });
+  // The saved row is already in persisted form; project the settlement too before merging, or the
+  // JSON dedupe sees every cut raw line (and every cut tool input) as new and stores it twice.
+  const incoming = persistedEvents(settlement.events);
   const events = content === settlement.content
-    ? keepToolCheckpoints(persistedEvents, settlement.events)
-    : retainSavedEvents(persistedEvents, settlement.events);
+    ? keepToolCheckpoints(savedEvents, incoming)
+    : retainSavedEvents(savedEvents, incoming);
   if (content !== settlement.content) {
     if (!events.some((event) => event.kind === "text")) events.unshift({ kind: "text", text: saved.content });
   }
@@ -264,7 +272,7 @@ async function writeTerminal(
       .updateTable("ai_chat_messages")
       .set({
         content: projection.content,
-        events_json: JSON.stringify(projection.events),
+        events_json: JSON.stringify(persistedEvents(projection.events)),
         run_status: settlement.status,
         ended_at: settlement.endedAt,
       })
@@ -344,9 +352,9 @@ async function cancelStuckRun({ ctx, row, required }: { ctx: Ctx; row: StuckRow;
       .where(matches).executeTakeFirst());
     if (!current) return false;
     const endedAt = required.now ?? ctx.now();
-    const events = [...savedRunEvents({ json: current.events_json }), { kind: "status", label: "Stopped. Saved work is above." }];
+    const events: AgentEvent[] = [...savedRunEvents({ json: current.events_json }), { kind: "status", label: "Stopped. Saved work is above." }];
     const result = await kernel.run((db) => db.updateTable("ai_chat_messages")
-      .set({ run_status: "canceled", ended_at: endedAt, events_json: JSON.stringify(events) })
+      .set({ run_status: "canceled", ended_at: endedAt, events_json: JSON.stringify(persistedEvents(events)) })
       .where(matches).executeTakeFirst());
     if (Number(result.numUpdatedRows) === 0) return false;
     await touchChat({ kernel, conversationId: row.conversation_id, at: endedAt });

@@ -5,8 +5,13 @@ import type { ChatDatabase } from '../kernel.js';
 import { createChatHistoryStore } from '../chat-history-store.js';
 import { createSqlChatStore } from '../../sql/store.js';
 import { createRunGuardedChatStore } from '../run-guarded-chat-store.js';
-import { runtimeFixture, type RuntimeFixture } from './runtime-fixture.js';
-import type { Kysely } from 'kysely';
+import { RUN_DDL, runtimeFixture, type RuntimeFixture } from './runtime-fixture.js';
+import { sql, type Kysely } from 'kysely';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
+
+const { PGlite } = createRequire(new URL('../../../../../db/package.json', import.meta.url))('@electric-sql/pglite');
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
 const testClock = { nowMs: () => Date.now() };
@@ -144,14 +149,52 @@ describe('history read allocation boundaries', () => {
     expect(await responseText(await other.messagesJson!({ conversationId: 'c' }))).toBe('{"messages":[]}');
   });
 
-  it('validates PostgreSQL 14 raw JSON one row at a time and omits malformed events', async () => {
+  it('counts each mid-run user message in the list, ignoring the same text inside a string', async () => {
     f = runtimeFixture();
-    // The query uses portable SQL here; this exercises the PG14 validation policy without a server.
-    const store = createSqlChatStore({ clock: testClock, kernel: { ...f.kernel, dialect: 'postgres' }, scope });
+    const store = createSqlChatStore({ clock: testClock, kernel: f.kernel, scope });
+    await store.create({ id: 'c' });
+    const midRun = (id: string) => ({ kind: 'ext', name: 'user_message', data: { id, text: id } }) as const;
+    await store.appendMessage({ conversationId: 'c', message: user('q', 1) });
+    await store.appendMessage({ conversationId: 'c', message: { ...answer('a', 2), events: [midRun('one'), { kind: 'text', text: 'x' }, midRun('two')] } });
+    // The needle inside a JSON string is escaped (\"name\":...), so it is not a mid-run message.
+    await store.appendMessage({ conversationId: 'c', message: { ...answer('b', 3), events: [{ kind: 'text', text: '"name":"user_message"' }] } });
+    await store.appendMessage({ conversationId: 'c', message: answer('n', 4) });
+    f.sql('UPDATE ai_chat_messages SET events_json = NULL WHERE id = ?', 'n');
+    expect((await store.list()).map(conversation => conversation.messageCount)).toEqual([4 + 2]);
+  });
+
+  it('pages metadata past one page, keeps assistant folder receipts and reads each payload in turn', async () => {
+    f = runtimeFixture();
+    const store = createSqlChatStore({ clock: testClock, kernel: f.kernel, scope });
+    await store.create({ id: 'c' });
+    // 203 rows cross the 200-row metadata page; the receipt row is past the boundary.
+    for (let index = 0; index < 202; index++) {
+      await store.appendMessage({ conversationId: 'c', message: { ...answer(`m${index}`, index), events: [{ kind: 'text', text: `body ${index}` }] } });
+    }
+    const receipt = [{ kind: 'ext', name: 'user_message', data: { id: 'mid', text: 'also', folders: ['/mid/run'] } }] as const;
+    await store.appendMessage({ conversationId: 'c', message: { ...answer('late', 300), events: [...receipt] } });
+    const expected = await store.messages({ conversationId: 'c' });
+    expect(expected.at(-1)?.folders).toEqual(['/mid/run']);
+    const chunks = await store.messagesJson!({ conversationId: 'c' });
+    // Payloads are read as the stream reaches them: a row deleted after the metadata pass is
+    // emitted without events instead of from a copy taken up front.
+    f.sql('DELETE FROM ai_chat_messages WHERE id = ?', 'm1');
+    const actual = JSON.parse(await responseText(chunks)) as { messages: ChatMessage[] };
+    const { events: _dropped, ...withoutEvents } = expected[1]!;
+    expect(actual).toEqual({ messages: [expected[0], withoutEvents, ...expected.slice(2)] });
+  });
+
+  it('validates PostgreSQL 14 raw JSON one row at a time and omits malformed events', async () => {
+    // A real PostgreSQL (PGlite): the history pager's keyset tie-break is PG-only SQL
+    // (`COLLATE "C"`), so the former SQLite kernel relabelled as postgres can no longer run it.
+    const kernel = openPgliteKernel<ChatDatabase>({ PGlite });
+    const ddl = readFileSync(new URL('../../__tests__/pg-schema.sql', import.meta.url), 'utf8') + RUN_DDL;
+    for (const statement of ddl.split(';').map(text => text.trim()).filter(Boolean)) await kernel.execute(sql.raw(statement));
+    const store = createSqlChatStore({ clock: testClock, kernel, scope });
     await store.create({ id: 'c' });
     await store.appendMessage({ conversationId: 'c', message: { ...answer('a', 1), events: [{ kind: 'text', text: 'saved' }] } });
     await store.appendMessage({ conversationId: 'c', message: answer('b', 2) });
-    f.sql('UPDATE ai_chat_messages SET events_json = ? WHERE id = ?', '{broken', 'b');
+    await kernel.execute(sql`UPDATE ai_chat_messages SET events_json = ${'{broken'} WHERE id = ${'b'}`);
     const expected = await store.messages({ conversationId: 'c' });
     const parse = vi.spyOn(JSON, 'parse');
     const chunks = await store.messagesJson!({ conversationId: 'c' });
@@ -159,6 +202,7 @@ describe('history read allocation boundaries', () => {
     const actual = await responseText(chunks);
     expect(parse.mock.calls.some(([value]) => value === '[{"kind":"text","text":"saved"}]')).toBe(true);
     expect(JSON.parse(actual)).toEqual({ messages: expected });
+    await kernel.close();
   });
 
   it('uses a single-row lookup for guarded daemon browser saves', async () => {
