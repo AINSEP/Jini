@@ -51,6 +51,7 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
   register('read', 'Read labels, roles and bounds in display hierarchy order.', {}, [], () => ({ kind: 'read' }));
   register('logs', 'Recent logs, optionally since a Unix timestamp in milliseconds.',
     { lines: { type: 'integer', minimum: 1, maximum: 2000, default: 200 }, sinceMs: coordinate }, [],
-    ({ lines = 200, ...rest }: { lines?: number; sinceMs?: number }) => ({ kind: 'logs', lines, ...rest }));
+    ({ lines = 200, sinceMs }: { lines?: number; sinceMs?: number }) =>
+      ({ kind: 'logs', lines, ...(sinceMs === undefined ? {} : { sinceMs }) }));
   return tools;
 }

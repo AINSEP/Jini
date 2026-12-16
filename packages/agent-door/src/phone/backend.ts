@@ -5,6 +5,7 @@ import { iosDevices, simulator } from './simctl.js';
 
 export function createPhoneBackend(options: CommandOptions = {}, runner = commands(options)): PhoneBackend {
   const { run } = runner;
+  let starting: string | undefined;
   return {
     async list() {
       const devices: PhoneDevice[] = [];
@@ -20,6 +21,7 @@ export function createPhoneBackend(options: CommandOptions = {}, runner = comman
     },
     async boot({ id }) {
       await run('xcrun', 'simctl', 'boot', id);
+      starting = id;
     },
     async shutdown({ id }) {
       await run('xcrun', 'simctl', 'shutdown', id);
@@ -27,6 +29,11 @@ export function createPhoneBackend(options: CommandOptions = {}, runner = comman
     shutdownSync: device => runner.shutdownSync(device.id),
     async execute(device, action) {
       if (device.platform === 'android') return android(run, device.id, action);
+      // Ownership is established before waiting, so a readiness timeout still gets cleanup.
+      if (starting === device.id) {
+        await run('xcrun', 'simctl', 'bootstatus', device.id);
+        starting = undefined;
+      }
       return simulator(run, device.id, action);
     },
   };

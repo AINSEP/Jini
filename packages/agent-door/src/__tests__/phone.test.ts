@@ -47,17 +47,19 @@ it('prefers connected targets to a cold simulator and never shuts them down', as
 
 it('serializes racing requests, reuses a single boot and waits for idle after completion', async () => {
   vi.useFakeTimers();
-  const hold = Promise.withResolvers<Buffer>();
-  const started = Promise.withResolvers<void>();
+  let resume!: (data: Buffer) => void;
+  let signal!: () => void;
+  const hold = new Promise<Buffer>(resolve => { resume = resolve; });
+  const started = new Promise<void>(resolve => { signal = resolve; });
   const { session, run } = setup(false, async (_, ...args) => {
-    if (args.includes('screenshot')) { started.resolve(); return hold.promise; }
+    if (args.includes('screenshot')) { signal(); return hold; }
     return Buffer.alloc(0);
   });
   const work = Promise.all([session.run(screenshot), session.run(screenshot, second)]);
-  await started.promise;
+  await started;
   await vi.advanceTimersByTimeAsync(500);
   expect(run.mock.calls.filter(c => c.includes('screenshot'))).toHaveLength(1);
-  hold.resolve(png);
+  resume(png);
   await work;
   await vi.advanceTimersByTimeAsync(99);
   expect(run.mock.calls.filter(c => c.includes('shutdown'))).toEqual([]);
@@ -65,6 +67,7 @@ it('serializes racing requests, reuses a single boot and waits for idle after co
   await session.close();
   expect(run.mock.calls.filter(c => c[1] === 'simctl' && c[2] !== 'list')).toEqual([
     ['xcrun', 'simctl', 'boot', first],
+    ['xcrun', 'simctl', 'bootstatus', first],
     ...Array(2).fill(['xcrun', 'simctl', 'io', first, 'screenshot', '--type=png', '-']),
     ['xcrun', 'simctl', 'shutdown', first],
   ]);
@@ -170,4 +173,52 @@ it('mounts all eight tools, delivers typed content and releases the simulator on
     expect(await call('phone.logs')).toEqual([]);
   } finally { await Promise.all([door.close(), door.close()]); }
   expect(run.mock.calls.filter(c => c.includes('shutdown'))).toEqual([['xcrun', 'simctl', 'shutdown', first]]);
+});
+
+it('waits for boot readiness, finds Expo Go and prefers idb for label taps and swipes', async () => {
+  const { session, run } = setup(false, async (_, ...args) => {
+    if (args.includes('listapps')) return Buffer.from('{ "host.exp.Exponent" = { }; }');
+    if (args.includes('describe-all')) return Buffer.from(JSON.stringify([
+      { AXLabel: 'Go', role: 'AXButton', frame: { x: 20, y: 30, width: 80, height: 40 } },
+    ]));
+    return Buffer.alloc(0);
+  });
+  try {
+    await session.run({ kind: 'open_url', url: 'exp://localhost:8081' });
+    await session.run({ kind: 'tap', target: 'Go' });
+    await session.run({ kind: 'swipe', from: { x: 2, y: 3 }, to: { x: 5, y: 6 }, durationMs: 400 });
+    expect(run.mock.calls.slice(-6)).toEqual([
+      ['xcrun', 'simctl', 'bootstatus', first],
+      ['xcrun', 'simctl', 'listapps', first],
+      ['xcrun', 'simctl', 'openurl', first, 'exp://localhost:8081'],
+      ['idb', 'ui', 'describe-all', '--json', '--udid', first],
+      ['idb', 'ui', 'tap', '60', '50', '--udid', first],
+      ['idb', 'ui', 'swipe', '2', '3', '5', '6', '--duration', '0.4', '--udid', first],
+    ]);
+  } finally { await session.close(); }
+});
+
+it('bounds Android logs by count and timestamp and opens installed Expo Go', async () => {
+  const { session, run } = setup(true, async (_, ...args) => {
+    if (args.includes('packages')) return Buffer.from('package:host.exp.exponent\n');
+    return Buffer.from('1699999999.123 old\n1700000000.000 new\n');
+  });
+  await session.run({ kind: 'open_url', url: 'exps://example.org' });
+  expect(run).toHaveBeenCalledWith('adb', '-s', 'emulator-5554', 'shell', 'am', 'start', '-a',
+    'android.intent.action.VIEW', '-d', "'exps://example.org'");
+  expect(await session.run({ kind: 'logs', lines: 200, sinceMs: 1700000000000 })).toEqual(['1700000000.000 new']);
+  expect(run).toHaveBeenLastCalledWith('adb', '-s', 'emulator-5554', 'logcat', '-d', '-t', '200', '-v', 'epoch');
+});
+
+it('installs synchronous exit cleanup only for a successful boot and removes it on close', async () => {
+  const before = process.listeners('exit');
+  const { session, shutdownSync } = setup();
+  await session.run(screenshot);
+  const hooks = process.listeners('exit').filter(fn => !before.includes(fn));
+  try {
+    expect(hooks).toHaveLength(1);
+    hooks[0]!(0);
+    expect(shutdownSync).toHaveBeenCalledWith(expect.objectContaining({ id: first }));
+  } finally { await session.close(); }
+  expect(process.listeners('exit')).toEqual(before);
 });
