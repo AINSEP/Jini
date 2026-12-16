@@ -78,7 +78,6 @@ const EXACT_PUBLIC_IMPORTS = new Set([
   '@jini-ai/core/primitives',
   // Public daemon concepts and its optional HTTP integration; nested paths remain private.
   '@jini-ai/daemon/http',
-  '@jini-ai/daemon/live-chat/node',
   '@jini-ai/daemon/read-only-tools',
   '@jini-ai/daemon/scheduler',
   '@jini-ai/daemon/tool-audit',
