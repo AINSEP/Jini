@@ -144,15 +144,15 @@ Use a test device and treat screenshots, typed text, view labels and device logs
 - Install Xcode and an iOS simulator runtime. For gestures and hierarchy install
   `fb-idb` with `idb-companion`, or Maestro CLI. The driver prefers idb.
   Physical iPhones are listed as unsupported because WebDriverAgent requires signing.
-- For Android, install SDK Platform-Tools. Start an emulator or authorize USB or wireless
+- For Android, install SDK Platform-Tools. Install Android Emulator and create an AVD for cold boots, or authorize USB or wireless
   debugging on the phone. Android keyboard input is limited by the device's key map.
 - For Expo links install Expo Go first. Run `npx expo start` and press **i** or **a**
   for the simulator or emulator. On physical Android install Expo Go from Google Play.
 
 `phone.list` returns device IDs, platform, kind, state and support details. Other calls take
 an optional `deviceId`. Without one the door prefers a running target. A second request
-to boot a cold target reuses the simulator already started by this mount. Commands queue
-per device. Only a door-started simulator is shut down on idle, close or process exit.
+to boot a cold target reuses the simulator or emulator already started by this mount. Commands queue
+per device. Only a door-started simulator or emulator is shut down on idle, close or process exit.
 
 | Tool | Other arguments and result |
 | --- | --- |
@@ -165,8 +165,8 @@ per device. Only a door-started simulator is shut down on idle, close or process
 | `phone.logs` | `lines` defaults to 200, maximum 2000. Optional `sinceMs` is Unix epoch milliseconds. iOS searches one minute by default and at most an hour. |
 
 Use coordinates from the hierarchy in device units. Set `phone.idleMs` (default 600000),
-`phone.timeoutMs` (per command, default 20000), or override PATH lookup with
-`phone.binaries` keyed by `adb`, `xcrun`, `idb` or `maestro`. Supply a custom
+`phone.timeoutMs` (per command, default 20000, emulator startup 60000), or override PATH lookup with
+`phone.binaries` keyed by `adb`, `emulator`, `xcrun`, `idb` or `maestro`. Supply a custom
 `phone.backend` implementing `PhoneBackend` from `@jini-ai/agent-door/phone`
 to replace the drivers. A backend must claim only boots it initiated.
 

@@ -222,3 +222,22 @@ it('installs synchronous exit cleanup only for a successful boot and removes it 
   } finally { await session.close(); }
   expect(process.listeners('exit')).toEqual(before);
 });
+
+it('discovers a cold Android AVD, routes to its adb serial and stops only the launched process', async () => {
+  const run = vi.fn<Run>(async (binary, ...args) => {
+    if (binary === 'xcrun') throw new PhoneError('missing_binary', 'xcrun');
+    if (binary === 'emulator') return Buffer.from('Pixel_8_API_35\n');
+    if (args.includes('screencap')) return png;
+    return Buffer.from('List of devices attached\n');
+  });
+  const stop = vi.fn();
+  const launch = vi.fn(async () => ({ serial: 'emulator-5554', stop, exited: Promise.resolve() }));
+  const session = createPhoneSession(createPhoneBackend({}, { run, shutdownSync: vi.fn() }, launch));
+  try {
+    expect(await session.run(screenshot)).toEqual(png);
+    expect(await session.run(screenshot)).toEqual(png);
+    expect(launch.mock.calls).toEqual([[{}, run, 'Pixel_8_API_35']]);
+    expect(run).toHaveBeenLastCalledWith('adb', '-s', 'emulator-5554', 'exec-out', 'screencap', '-p');
+  } finally { await session.close(); }
+  expect(stop).toHaveBeenCalledTimes(1);
+});

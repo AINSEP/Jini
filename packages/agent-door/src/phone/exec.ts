@@ -2,6 +2,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { PhoneError } from './port.js';
 
 const install = {
+  emulator: 'Install Android Emulator in SDK Manager.',
   adb: 'Install Android SDK Platform-Tools.',
   xcrun: 'Install Xcode and select its developer directory.',
   idb: 'Install fb-idb and idb-companion.',
@@ -17,6 +18,9 @@ export interface CommandOptions {
 export type Run = (binary: Binary, ...args: string[]) => Promise<Buffer>;
 
 export function commands({ binaries = {}, timeoutMs = 20_000 }: CommandOptions) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
+    throw new PhoneError('invalid_input', 'timeoutMs must be a positive timer duration.');
+  }
   const options = { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, killSignal: 'SIGKILL' as const };
   const run: Run = (binary, ...args) => new Promise((resolve, reject) => {
     execFile(binaries[binary] ?? binary, args, { ...options, encoding: 'buffer' }, (error, stdout) => {
