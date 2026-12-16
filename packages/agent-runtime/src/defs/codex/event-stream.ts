@@ -369,7 +369,10 @@ const CODEX_FRAME_HANDLERS: ReadonlyMap<unknown, FrameHandler> = new Map<unknown
   ['thread.started', handleCodexThreadStarted],
   ['turn.started', handleCodexTurnStarted],
   ['item.started', codexItemFrame(handleCodexItemStarted)],
-  ['item.updated', codexItemFrame((item, onEvent, state) => emitCodexTodoList({ item, onEvent, state }))],
+  // An update is a still-running item: the same tool_use claim as `item.started` (deduped), never a
+  // result. Falling through to `raw` would keep the whole frame, arguments included, as an
+  // unrecognized line once per progress update.
+  ['item.updated', codexItemFrame(handleCodexItemStarted)],
   ['item.completed', codexItemFrame(handleCodexItemCompleted)],
   ['turn.completed', handleCodexTurnCompleted],
 ]);

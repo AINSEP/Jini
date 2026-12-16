@@ -37,7 +37,7 @@ describe('projectDiagnosticFrame — F1 image recognition', () => {
   it('non-JSON lines pass through byte-identical; a line over the limit is replaced by the notice', () => {
     expect(projectDiagnosticFrame({ line: 'plain text {' })).toBe('plain text {');
     expect(projectDiagnosticFrame({ line: '12345' }, { maxFrameChars: 5 })).toBe('12345');
-    expect(projectDiagnosticFrame({ line: '123456' }, { maxFrameChars: 5 })).toBe('[diagnostic frame exceeded image projection limit]');
+    expect(projectDiagnosticFrame({ line: '123456' }, { maxFrameChars: 5 })).toBe('[jini] agent output line of 6 characters exceeded the 5-character diagnostic line limit; its text is not kept in the run log');
   });
 });
 
@@ -57,12 +57,12 @@ describe('createToolResultDiagnosticProjection — F1 framing', () => {
     expect(p.feed({ chunk: 'abcd\n' })).toBe('abcd\n');
     expect(p.feed({ chunk: 'abc' })).toBe('');
     expect(p.feed({ chunk: 'de' })).toBe('');
-    expect(p.feed({ chunk: 'fg\nok\n' })).toBe('[diagnostic frame exceeded image projection limit]\nok\n');
+    expect(p.feed({ chunk: 'fg\nok\n' })).toBe('[jini] agent output line of 7 characters exceeded the 4-character diagnostic line limit; its text is not kept in the run log\nok\n');
   });
   it('flush while dropping reports the notice once', () => {
     const p = createToolResultDiagnosticProjection({}, { maxFrameChars: 2 });
     p.feed({ chunk: 'abc' });
-    expect(p.flush({})).toBe('[diagnostic frame exceeded image projection limit]');
+    expect(p.flush({})).toBe('[jini] agent output line of 3 characters exceeded the 2-character diagnostic line limit; its text is not kept in the run log');
     expect(p.flush({})).toBe('');
   });
   it('an empty line is still a completed (empty) frame', () => {
@@ -81,5 +81,53 @@ describe('projectDiagnosticFrame — F1 re-score kills', () => {
   });
   it('maxFrameChars=1 is a valid limit', () => {
     expect(createToolResultDiagnosticProjection({}, { maxFrameChars: 1 }).feed({ chunk: 'a\n' })).toBe('a\n');
+  });
+});
+
+// The notice now names the dropped size (the three assertions above changed from a fixed string
+// for that reason). Every structured run passes its stdout and raw lines through this projection,
+// so these pin what it keeps and what it bounds.
+describe('projectDiagnosticFrame — bounded strings', () => {
+  const long = (char: string, length: number) => char.repeat(length);
+  it('summarizes a pure-base64 string of 1024+ characters under any key, and leaves a shorter one', () => {
+    expect(JSON.parse(project({ blob: long('A', 1024), short: long('A', 1023) }))).toEqual({ blob: '[base64 data; 1024 characters]', short: long('A', 1023) });
+  });
+  it('summarizes a data URL whatever its length', () => {
+    expect(JSON.parse(project({ src: 'data:image/png;base64,AAAA' }))).toEqual({ src: '[data URL image/png; 26 characters]' });
+  });
+  it('keeps the first 16 KiB of long prose and says how much was cut', () => {
+    const text = long('word ', 4000);
+    expect(JSON.parse(project({ text }))).toEqual({ text: `${text.slice(0, 16384)}… [jini: truncated, kept 16384 of 20000 characters]` });
+    expect(JSON.parse(project({ text: text.slice(0, 16384) }))).toEqual({ text: text.slice(0, 16384) });
+  });
+  it('bounds a long non-JSON line and a long non-JSON `content` string the same way', () => {
+    const line = `x ${long('y', 20000)}`;
+    expect(projectDiagnosticFrame({ line })).toBe(`${line.slice(0, 16384)}… [jini: truncated, kept 16384 of 20002 characters]`);
+    expect(JSON.parse(project({ content: line })).content).toBe(`${line.slice(0, 16384)}… [jini: truncated, kept 16384 of 20002 characters]`);
+  });
+  it('a Codex MCP screenshot result keeps its structure, status and caption; only the pixels go', () => {
+    const frame = { type: 'item.completed', item: { id: 'c1', type: 'mcp_tool_call', status: 'completed', error: null, result: { content: [{ type: 'image', data: long('Q', 400_000), mimeType: 'image/jpeg' }, { type: 'text', text: 'caption' }], structured_content: null } } };
+    expect(JSON.parse(project(frame))).toEqual({ ...frame, item: { ...frame.item, result: { ...frame.item.result, content: [{ type: 'image', data: '[image image/jpeg; 400000 base64 characters]', mimeType: 'image/jpeg' }, { type: 'text', text: 'caption' }] } } });
+  });
+});
+
+describe('createToolResultDiagnosticProjection — pipe-sized chunks', () => {
+  it('a 400 KB frame arriving as seven 64 KiB reads yields one projected line, not seven slices', () => {
+    const frame = JSON.stringify({ type: 'item.completed', item: { id: 'c1', type: 'mcp_tool_call', status: 'completed', result: { content: [{ type: 'image', data: 'B'.repeat(400_000), mimeType: 'image/png' }] } } }) + '\n';
+    const p = createToolResultDiagnosticProjection({});
+    const out: string[] = [];
+    for (let at = 0; at < frame.length; at += 65_536) out.push(p.feed({ chunk: frame.slice(at, at + 65_536) }));
+    expect(out.length).toBe(7);
+    expect(out.slice(0, 6)).toEqual(['', '', '', '', '', '']);
+    expect(out[6]).toBe(JSON.stringify({ type: 'item.completed', item: { id: 'c1', type: 'mcp_tool_call', status: 'completed', result: { content: [{ type: 'image', data: '[image image/png; 400000 base64 characters]', mimeType: 'image/png' }] } } }) + '\n');
+  });
+  it('defaults to a 32 MiB line limit', () => {
+    const p = createToolResultDiagnosticProjection({});
+    // Spaces keep this prose, not base64, so the bounded-text path (not the base64 summary) shows.
+    const piece = 'z '.repeat(4 * 1024 * 1024);
+    for (let i = 0; i < 4; i += 1) expect(p.feed({ chunk: piece })).toBe('');
+    expect(p.feed({ chunk: '\n' })).toBe(`${'z '.repeat(8192)}… [jini: truncated, kept 16384 of 33554432 characters]\n`);
+    for (let i = 0; i < 4; i += 1) p.feed({ chunk: piece });
+    expect(p.feed({ chunk: 'z\n' })).toBe('[jini] agent output line of 33554433 characters exceeded the 33554432-character diagnostic line limit; its text is not kept in the run log\n');
   });
 });

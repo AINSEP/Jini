@@ -125,10 +125,15 @@ function containParserErrors({ parser, ctx, enqueueEmit }: {
   };
 }
 
-/** Verify against an already-saved call in this run; unverified metadata preserves all output. */
+/**
+ * A `raw` line is a frame no parser recognized, kept only so a parser gap stays diagnosable. It never
+ * feeds the model or a typed event, so it is always projected: images summarized, base64 and long
+ * strings bounded. A tool_result echo is shortened only when verified against an already-saved
+ * delegated call in this run; unverified metadata preserves all output.
+ */
 function projectEcho({ ctx, payload, rawEvent }: { ctx: WireChildLifecycleContext; payload: RunAgentPayload; rawEvent: Record<string, unknown> }, _options = {}): RunAgentPayload {
-  if (!ctx.delegatedResultCorrelation) return payload;
   if (payload.type === 'raw') return { ...payload, line: projectDiagnosticFrame({ line: payload.line }) };
+  if (!ctx.delegatedResultCorrelation) return payload;
   if (payload.type !== 'tool_result' || !payload.delegatedToolUseId || !Array.isArray(rawEvent.delegatedResultContent)) return payload;
   const matches = ctx.delegatedResultCorrelation.matches({ runId: ctx.runId, toolUseId: payload.delegatedToolUseId, content: rawEvent.delegatedResultContent, isError: payload.isError === true });
   return matches ? { ...payload, content: `Result shown by delegated call ${payload.delegatedToolUseId}.` } : payload;

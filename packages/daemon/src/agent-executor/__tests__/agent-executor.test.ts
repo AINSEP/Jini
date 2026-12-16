@@ -133,15 +133,19 @@ describe('delegated result image retention', () => {
     expect(JSON.stringify(event?.payload)).not.toContain('Result shown by delegated');
   });
 
-  it('preserves legacy raw diagnostics when the host has not negotiated v1', async () => {
+  // Was "preserves legacy raw diagnostics": without v1 the stdout copy used to keep the pixels
+  // verbatim, a second copy of every screenshot. The tool_result still carries them; the
+  // diagnostic copy now summarizes them whether or not the host negotiated v1.
+  it('summarizes images in stdout diagnostics even when the host has not negotiated v1', async () => {
     const { lifecycle, executor, child } = createHarness({ def: def() });
     const { run } = await lifecycle.start({ contextRef: 'legacy' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    const frame = echoFrame([image]);
-    child.stdout.emit('data', frame);
+    child.stdout.emit('data', echoFrame([image]));
     child.emit('close', 0, null);
     await lifecycle.waitForTerminal({ runId: run.id });
-    expect((await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'stdout').map(event => event.payload)).toEqual([{ chunk: frame }]);
+    const events = await collectEvents(lifecycle, run.id);
+    expect(events.filter(event => event.kind === 'stdout').map(event => event.payload)).toEqual([{ chunk: echoFrame([{ ...image, data: `[image image/png; ${pixels.length} base64 characters]` }]) }]);
+    expect(JSON.stringify(events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result'))).toContain(pixels);
   });
 
   it.each([
@@ -521,8 +525,8 @@ describe('AgentExecutor — successful run end-to-end', () => {
     expect(spawnCalls[0]?.options.stdio).toEqual(['pipe', 'pipe', 'pipe']);
 
     // status (thread.started) — a line deliberately split mid-object across
-    // two 'data' events to prove the parser's own buffering (and this
-    // driver's chunk-by-chunk forwarding) survives a split-chunk delivery.
+    // two 'data' events to prove the parser's own buffering, and the stdout
+    // diagnostics' line framing, survive a split-chunk delivery.
     child.stdout.emit('data', Buffer.from('{"type":"thread.started",'));
     child.stdout.emit('data', '"thread_id":"sess-abc"}\n');
     // status (turn.started -> "thinking")
@@ -553,7 +557,9 @@ describe('AgentExecutor — successful run end-to-end', () => {
 
     const stdoutChunks = events.filter((e) => e.kind === 'stdout').map((e) => (e.payload as { chunk: string }).chunk);
     expect(stdoutChunks.join('')).toContain('"thread_id":"sess-abc"');
-    expect(stdoutChunks.some((chunk) => chunk === '{"type":"thread.started",')).toBe(true);
+    // One whole line, not the two pieces the pipe delivered (pieces used to be saved separately).
+    expect(stdoutChunks[0]).toBe('{"type":"thread.started","thread_id":"sess-abc"}\n');
+    expect(stdoutChunks.some((chunk) => chunk === '{"type":"thread.started",')).toBe(false);
 
     const stderrEvents = events.filter((e) => e.kind === 'stderr');
     expect(stderrEvents).toHaveLength(1);

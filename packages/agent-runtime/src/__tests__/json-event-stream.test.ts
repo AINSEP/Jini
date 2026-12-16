@@ -386,6 +386,21 @@ describe('createJsonEventStreamHandler (codex)', () => {
     expect(notTodo).toEqual([{ type: 'raw', line: JSON.stringify({ type: 'item.updated', item: { id: 'x', type: 'reasoning' } }) }]);
   });
 
+  it('parses item.updated progress for an MCP or shell call as the running call, never as raw', () => {
+    // A running call's updates repeat its arguments; as raw lines they were stored whole, once per update.
+    const call = { id: 'm1', type: 'mcp_tool_call', server: 'playwright', tool: 'browser_take_screenshot', arguments: { fullPage: true }, status: 'in_progress' };
+    const shell = { id: 'c1', type: 'command_execution', command: 'ls', aggregated_output: 'a', status: 'in_progress' };
+    const events = feed('codex', [
+      { type: 'item.updated', item: call },
+      { type: 'item.updated', item: call },
+      { type: 'item.updated', item: shell },
+      { type: 'item.completed', item: { ...call, status: 'completed', result: { content: [{ type: 'text', text: 'ok' }] } } },
+    ]);
+    expect(events.filter(event => event.type === 'raw')).toEqual([]);
+    expect(events.filter(event => event.type === 'tool_use').map(event => (event as { id: string }).id)).toEqual(['m1', 'c1']);
+    expect(events.filter(event => event.type === 'tool_result').map(event => (event as { toolUseId: string }).toolUseId)).toEqual(['m1']);
+  });
+
   it('emits a TodoWrite tool_use for an item.completed todo_list', () => {
     const events = feed('codex', [
       {

@@ -41,15 +41,28 @@ function bufferedStdoutTruncationNotice(droppedBytes: number, maxBytes: number):
   return `\n[jini] agent stdout truncated: ${droppedBytes} byte(s) dropped after the ${maxBytes}-byte buffer limit was reached.\n`;
 }
 
-/** Keeps exact-byte auditing separate from retained diagnostics on the run's existing FIFO.
- * Projection retains at most one bounded frame; ordinary stdout keeps its legacy byte journal. */
+/**
+ * Keeps exact-byte auditing separate from retained diagnostics on the run's existing FIFO.
+ *
+ * A structured CLI's stdout reaches the run log as whole, projected lines: never one `stdout` event
+ * per OS read. The pipe delivers at most 64 KiB per read, so a 400 KB screenshot frame used to arrive
+ * as seven `stdout` events, none of them parseable on its own, each holding a slice of the base64,
+ * and hosts that save every event kept all seven next to the parsed tool_result (one real chat
+ * stored 43.9 MB of such slices for a single message). The framer rejoins the line, the projection
+ * summarizes its images and bounds its long strings, and one event carries the lines a read completed.
+ * JSON lines are kept, not dropped, because hosts read them: chat derives heartbeat statuses and
+ * retry/failure evidence from these lines.
+ *
+ * The exact-byte journal is unchanged: blob-backed audit only with delegated-result correlation,
+ * the legacy inline byte journal otherwise. Plain-format stdout never passes through here.
+ */
 export function createStdoutDiagnostics({ ctx, enqueueEmit }: {
   ctx: WireChildLifecycleContext;
   enqueueEmit: (task: () => Promise<unknown>) => void;
 }, _options = {}) {
   const { runId, lifecycle, journal, stdoutJournalBlobs } = ctx;
-  const projection = ctx.delegatedResultCorrelation && ctx.streamFormat === 'claude-stream-json'
-    ? createToolResultDiagnosticProjection({}) : undefined;
+  const blobAudit = Boolean(ctx.delegatedResultCorrelation && ctx.streamFormat === 'claude-stream-json');
+  const projection = ctx.streamFormat === 'plain' ? undefined : createToolResultDiagnosticProjection({});
 
   function emit({ text }: { text: string }): void {
     if (text) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'stdout', data: { chunk: text } } }));
@@ -58,7 +71,7 @@ export function createStdoutDiagnostics({ ctx, enqueueEmit }: {
   return {
     record({ chunk, text }: { chunk: Buffer | string; text: string }): void {
       if (!journal) return;
-      if (projection && stdoutJournalBlobs) {
+      if (blobAudit && stdoutJournalBlobs) {
         enqueueEmit(() => stdoutJournalBlobs.record({ runId, chunk }));
       } else {
         enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry({ channel: 'stdout', content: text }) }));
