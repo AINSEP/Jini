@@ -233,6 +233,7 @@
     "@jini-ai/admin": "workspace:^"
   },
   "peerDependencies": {
+    "@jini-ai/daemon": "workspace:^",
     "zod": "^3.25.1 || ^4.0.0",
     "kysely": "^0.29.6",
     "react": "^18.3.0 || ^19.0.0"
