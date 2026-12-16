@@ -146,3 +146,49 @@ test('a code that is not 64 lowercase hex characters is refused before any looku
   assert.deepEqual(f.stored(), before);
   await login({ deps: f.auth, input: { workspaceId: 'a', username: 'renamed-owner', password: 'old' } }, {});
 });
+
+const STORE_MISSING = 'Ask the host operator to check the recovery-code store. Details: owner-recovery-store-missing';
+
+test('a missing recovery-code store issues no kit and names the missing store', async () => {
+  const f = await fixture();
+  const deps = { ...f.deps, codes: undefined as unknown as RecoveryCodeStore };
+  await assert.rejects(issueRecoveryCodes({ deps, input: { ...f.scope, password: 'old' } }, {}),
+    { message: `Owner recovery storage is unavailable, so no recovery codes were issued. ${STORE_MISSING}` });
+  assert.deepEqual(f.stored(), {});
+});
+
+test('a missing recovery-code store refuses the owner password reset before hashing or saving a new password', async () => {
+  const f = await fixture();
+  let hashes = 0;
+  const hasher = { ...f.auth.hasher, hash: async (input: Parameters<typeof f.auth.hasher.hash>[0]) => { hashes++; return f.auth.hasher.hash(input); } };
+  const deps = { ...f.deps, auth: { ...f.auth, hasher }, codes: undefined as unknown as RecoveryCodeStore };
+  await assert.rejects(resetOwnerPassword({ deps, input: { ...f.scope, password: 'new' } }, {}),
+    { message: `Owner recovery storage is unavailable, so the owner password was not reset. ${STORE_MISSING}` });
+  assert.equal(hashes, 0);
+  assert.equal((await f.auth.repos.users.findByPrincipalId(f.scope))?.passwordHash, 'hashed:old');
+  assert.deepEqual(f.stored(), {});
+});
+
+test('a missing recovery-code store refuses owner recovery before redeeming a valid code', async () => {
+  const f = await fixture();
+  const kit = await issueRecoveryCodes({ deps: f.deps, input: { ...f.scope, password: 'old' } }, {});
+  const before = f.stored();
+  const deps = { ...f.deps, codes: undefined as unknown as RecoveryCodeStore };
+  await assert.rejects(recoverOwner({ deps, input: { ...f.scope, code: kit.codes[0]!, password: 'new' } }, {}),
+    { message: `Owner recovery storage is unavailable, so the owner account was not recovered. ${STORE_MISSING}` });
+  assert.deepEqual(f.stored(), before);
+  assert.equal((await f.auth.repos.users.findByPrincipalId(f.scope))?.passwordHash, 'hashed:old');
+});
+
+test('a recovery-code store missing a needed method is refused like an absent one', async () => {
+  const f = await fixture();
+  const partial = (codes: Partial<RecoveryCodeStore>) => ({ ...f.deps, codes: codes as RecoveryCodeStore });
+  await assert.rejects(issueRecoveryCodes({ deps: partial({ contains: f.deps.codes.contains, clear: f.deps.codes.clear }), input: { ...f.scope, password: 'old' } }, {}),
+    { message: `Owner recovery storage is unavailable, so no recovery codes were issued. ${STORE_MISSING}` });
+  let hashes = 0;
+  const hasher = { ...f.auth.hasher, hash: async (input: Parameters<typeof f.auth.hasher.hash>[0]) => { hashes++; return f.auth.hasher.hash(input); } };
+  await assert.rejects(resetOwnerPassword({ deps: { ...f.deps, auth: { ...f.auth, hasher }, codes: partial({ replace: f.deps.codes.replace }) }, input: { ...f.scope, password: 'new' } }, {}),
+    { message: `Owner recovery storage is unavailable, so the owner password was not reset. ${STORE_MISSING}` });
+  assert.equal(hashes, 0);
+  assert.deepEqual(f.stored(), {});
+});
