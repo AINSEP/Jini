@@ -95,7 +95,7 @@ describe('RecurringSchedulePicker', () => {
     const value: ScheduleValue = { kind: 'weekly', weekday: 1, time: '09:00', timezone: 'UTC' };
     render(<RecurringSchedulePicker value={value} onChange={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: /Monday at/ }));
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Hourly', 'Daily', 'Weekdays', 'Weekly']);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Hourly', 'Daily', 'Weekdays', 'Weekly', 'Once', 'Cron']);
     expect(screen.getByRole('button', { name: 'Mon' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'Sun' }));
     expect(screen.getByRole('button', { name: 'Sun' })).toHaveAttribute('aria-pressed', 'true');
@@ -224,5 +224,98 @@ describe('RecurringSchedulePicker 4-pattern hook override test suite', () => {
     render(<RecurringSchedulePicker value={value} onChange={vi.fn()} useTHook={useQuotingT} />);
     await userEvent.click(screen.getAllByRole('button')[0]!);
     expect(screen.getByRole('button', { name: '«Done»' })).toBeInTheDocument();
+  });
+});
+
+describe('RecurringSchedulePicker all six kinds', () => {
+  const openPicker = async (value: ScheduleValue = { kind: 'daily', time: '09:00', timezone: 'UTC' }) => {
+    const onChange = vi.fn();
+    render(<RecurringSchedulePicker value={value} onChange={onChange} timezones={['UTC', 'Asia/Tokyo']} />);
+    await userEvent.click(screen.getAllByRole('button')[0]!);
+    return onChange;
+  };
+
+  it('renders six kind tabs', async () => {
+    await openPicker();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Hourly', 'Daily', 'Weekdays', 'Weekly', 'Once', 'Cron']);
+  });
+
+  it('edits and emits an hourly schedule', async () => {
+    const onChange = await openPicker();
+    await userEvent.click(screen.getByRole('tab', { name: 'Hourly' }));
+    const minute = screen.getByLabelText('Minute of every hour');
+    await userEvent.clear(minute);
+    await userEvent.type(minute, '42');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenCalledWith({ kind: 'hourly', minute: 42 });
+  });
+
+  it('edits and emits a daily schedule', async () => {
+    const onChange = await openPicker();
+    const time = screen.getByLabelText('Time');
+    await userEvent.clear(time);
+    await userEvent.type(time, '13:00');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenCalledWith({ kind: 'daily', time: '13:00', timezone: 'UTC' });
+  });
+
+  it('edits and emits a weekdays schedule', async () => {
+    const onChange = await openPicker();
+    await userEvent.click(screen.getByRole('tab', { name: 'Weekdays' }));
+    const time = screen.getByLabelText('Time');
+    await userEvent.clear(time);
+    await userEvent.type(time, '08:15');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenCalledWith({ kind: 'weekdays', time: '08:15', timezone: 'UTC' });
+  });
+
+  it('edits and emits a weekly schedule', async () => {
+    const onChange = await openPicker();
+    await userEvent.click(screen.getByRole('tab', { name: 'Weekly' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Wed' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenCalledWith({ kind: 'weekly', weekday: 3, time: '09:00', timezone: 'UTC' });
+  });
+
+  it('edits and emits a once schedule in the picker timezone', async () => {
+    const onChange = await openPicker();
+    await userEvent.click(screen.getByRole('tab', { name: 'Once' }));
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-08-01' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenCalledWith({ kind: 'once', at: Date.parse('2026-08-01T09:00:00Z'), timezone: 'UTC' });
+  });
+
+  it('edits and emits a cron schedule', async () => {
+    const onChange = await openPicker();
+    await userEvent.click(screen.getByRole('tab', { name: 'Cron' }));
+    await userEvent.type(screen.getByLabelText('Cron expression'), '30 9 * * MON-FRI');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenCalledWith({ kind: 'cron', expression: '30 9 * * MON-FRI', timezone: 'UTC' });
+  });
+
+  it('round-trips a once value unchanged', async () => {
+    const value: ScheduleValue = { kind: 'once', at: Date.parse('2026-01-15T14:30:45.123Z'), timezone: 'Europe/Paris' };
+    const onChange = await openPicker(value);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenCalledWith(value);
+  });
+
+  it('round-trips a cron value unchanged', async () => {
+    const value: ScheduleValue = { kind: 'cron', expression: '30 9 * * MON-FRI', timezone: 'Europe/Paris' };
+    const onChange = await openPicker(value);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenCalledWith(value);
+  });
+
+  it('shows an invalid cron error, emits nothing, and keeps the popover open', async () => {
+    const onChange = await openPicker({ kind: 'cron', expression: '0 9 * * *', timezone: 'UTC' });
+    const input = screen.getByLabelText('Cron expression');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'every morning');
+    expect(screen.getByRole('alert').textContent).toContain('CRON_INVALID');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('tablist')).toBeInTheDocument();
   });
 });

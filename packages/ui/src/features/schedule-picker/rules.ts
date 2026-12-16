@@ -6,6 +6,7 @@
  * React layer wraps the return value).
  */
 import { DEFAULT_WEEKDAYS } from './constants.js';
+import { cronExpressionError } from './cron.js';
 import type { ScheduleEditorState, ScheduleKind, ScheduleSummaryParts, ScheduleValue, Weekday, WeekdayOption } from './types.js';
 
 /** Clamp a candidate "minute of the hour" to a valid integer 0-59. Non-finite
@@ -33,6 +34,21 @@ function weekdayLongName(weekday: Weekday, weekdays: WeekdayOption[]): string {
 }
 
 /**
+ * Plain-English date-and-time label for a `once` instant, shown on the
+ * trigger pill: `'Jan 5, 9:00 AM'` in the schedule's own timezone. Falls back
+ * to the ISO instant when the timezone is one Intl does not know.
+ */
+export function onceScheduleLabel({ at, timezone }: { at: number; timezone: string }, _optional: Record<string, never> = {}): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    }).format(new Date(at));
+  } catch {
+    return new Date(at).toISOString();
+  }
+}
+
+/**
  * Decompose a {@link ScheduleValue} into display-ready, still-untranslated
  * parts — single source of truth shared by {@link describeScheduleSummary}
  * (a plain string) and the React layer's structured pill-segment renderer,
@@ -44,6 +60,12 @@ export function decomposeSchedule(
 ): ScheduleSummaryParts {
   if (schedule.kind === 'hourly') {
     return { kind: 'hourly', minute: String(schedule.minute).padStart(2, '0') };
+  }
+  if (schedule.kind === 'once') {
+    return { kind: 'timed', freq: 'Once', time: onceScheduleLabel({ at: schedule.at, timezone: schedule.timezone }), tz: schedule.timezone };
+  }
+  if (schedule.kind === 'cron') {
+    return { kind: 'timed', freq: 'Cron', time: schedule.expression, tz: schedule.timezone };
   }
   let freq: string;
   if (schedule.kind === 'daily') freq = 'Daily';
@@ -91,15 +113,30 @@ export function scheduleEditorStateFromValue(
   if (value.kind === 'weekly') {
     return { ...base, kind: 'weekly', weekday: value.weekday, time: value.time, timezone: value.timezone };
   }
+  if (value.kind === 'once') {
+    return { ...base, kind: 'once', onceAt: value.at, timezone: value.timezone };
+  }
+  if (value.kind === 'cron') {
+    return { ...base, kind: 'cron', cronExpression: value.expression, timezone: value.timezone };
+  }
   return { ...base, kind: value.kind, time: value.time, timezone: value.timezone };
 }
 
 /** Project an editor state down to the tagged-union `ScheduleValue` its
- *  active `kind` actually needs. */
-export function buildScheduleValue(state: ScheduleEditorState): ScheduleValue {
+ *  active `kind` actually needs, or `null` when that kind's input is not
+ *  usable yet (a `once` with no date-time, a `cron` whose expression does
+ *  not parse) so a caller never emits an invalid schedule. */
+export function buildScheduleValue(state: ScheduleEditorState): ScheduleValue | null {
   if (state.kind === 'hourly') return { kind: 'hourly', minute: state.minute };
   if (state.kind === 'weekly') {
     return { kind: 'weekly', weekday: state.weekday, time: state.time, timezone: state.timezone };
+  }
+  if (state.kind === 'once') {
+    return state.onceAt == null ? null : { kind: 'once', at: state.onceAt, timezone: state.timezone };
+  }
+  if (state.kind === 'cron') {
+    const expression = state.cronExpression ?? '';
+    return cronExpressionError(expression) === null ? { kind: 'cron', expression, timezone: state.timezone } : null;
   }
   return { kind: state.kind, time: state.time, timezone: state.timezone };
 }

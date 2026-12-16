@@ -7,6 +7,7 @@ import {
   defaultScheduleEditorState,
   describeScheduleSummary,
   formatTime12h,
+  onceScheduleLabel,
   scheduleEditorStateFromValue,
   showsTimeFields,
   showsWeekdayGrid,
@@ -190,5 +191,70 @@ describe('showsWeekdayGrid / showsTimeFields', () => {
     expect(showsTimeFields({ kind: 'daily' })).toBe(true);
     expect(showsTimeFields({ kind: 'weekdays' })).toBe(true);
     expect(showsTimeFields({ kind: 'weekly' })).toBe(true);
+  });
+});
+
+describe('once and cron schedule values', () => {
+  const base: ScheduleEditorState = defaultScheduleEditorState({ timezone: 'UTC' });
+  const onceValue: ScheduleValue = { kind: 'once', at: Date.parse('2026-01-15T14:30:00Z'), timezone: 'America/New_York' };
+  const cronValue: ScheduleValue = { kind: 'cron', expression: '30 9 * * MON-FRI', timezone: 'Europe/Berlin' };
+
+  it('decomposes a once schedule with a date-time label in its timezone', () => {
+    expect(decomposeSchedule({ schedule: onceValue })).toEqual({
+      kind: 'timed',
+      freq: 'Once',
+      time: 'Jan 15, 9:30 AM',
+      tz: 'America/New_York',
+    });
+  });
+
+  it('falls back to the ISO instant for a once schedule with an unknown timezone', () => {
+    expect(decomposeSchedule({ schedule: { kind: 'once', at: onceValue.at, timezone: 'Mars/Base' } as ScheduleValue }).kind).toBe('timed');
+    expect(onceScheduleLabel({ at: onceValue.at, timezone: 'Mars/Base' })).toBe(new Date(onceValue.at).toISOString());
+  });
+
+  it('decomposes a cron schedule with the expression as its detail', () => {
+    expect(decomposeSchedule({ schedule: cronValue })).toEqual({
+      kind: 'timed',
+      freq: 'Cron',
+      time: '30 9 * * MON-FRI',
+      tz: 'Europe/Berlin',
+    });
+  });
+
+  it('summarises once and cron values', () => {
+    expect(describeScheduleSummary({ schedule: onceValue })).toBe('Once at Jan 15, 9:30 AM · America/New_York');
+    expect(describeScheduleSummary({ schedule: cronValue })).toBe('Cron at 30 9 * * MON-FRI · Europe/Berlin');
+  });
+
+  it('merges once and cron values onto the base state', () => {
+    expect(scheduleEditorStateFromValue({ value: onceValue, base })).toEqual({ ...base, kind: 'once', onceAt: onceValue.at, timezone: 'America/New_York' });
+    expect(scheduleEditorStateFromValue({ value: cronValue, base })).toEqual({ ...base, kind: 'cron', cronExpression: '30 9 * * MON-FRI', timezone: 'Europe/Berlin' });
+  });
+
+  it('round-trips once and cron values unchanged', () => {
+    for (const value of [onceValue, cronValue]) {
+      expect(buildScheduleValue(scheduleEditorStateFromValue({ value, base }))).toEqual(value);
+    }
+  });
+
+  it('projects once and cron states when their input is usable', () => {
+    expect(buildScheduleValue({ ...base, kind: 'once', onceAt: onceValue.at, timezone: 'UTC' })).toEqual({ kind: 'once', at: onceValue.at, timezone: 'UTC' });
+    expect(buildScheduleValue({ ...base, kind: 'cron', cronExpression: '*/15 * * * *', timezone: 'UTC' })).toEqual({ kind: 'cron', expression: '*/15 * * * *', timezone: 'UTC' });
+  });
+
+  it('projects no value while the once date-time is empty or the cron expression is invalid', () => {
+    expect(buildScheduleValue({ ...base, kind: 'once', onceAt: null })).toBeNull();
+    expect(buildScheduleValue({ ...base, kind: 'once' })).toBeNull();
+    expect(buildScheduleValue({ ...base, kind: 'cron', cronExpression: '' })).toBeNull();
+    expect(buildScheduleValue({ ...base, kind: 'cron' })).toBeNull();
+    expect(buildScheduleValue({ ...base, kind: 'cron', cronExpression: '61 * * * *' })).toBeNull();
+  });
+
+  it('shows the time row for once and cron', () => {
+    expect(showsTimeFields({ kind: 'once' })).toBe(true);
+    expect(showsTimeFields({ kind: 'cron' })).toBe(true);
+    expect(showsWeekdayGrid({ kind: 'once' })).toBe(false);
+    expect(showsWeekdayGrid({ kind: 'cron' })).toBe(false);
   });
 });
