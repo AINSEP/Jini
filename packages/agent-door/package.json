@@ -69,7 +69,9 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "@jini-ai/protocol": "workspace:^"
+    "@jini-ai/mcp": "workspace:^",
+    "@jini-ai/protocol": "workspace:^",
+    "@jini-ai/sidecar": "workspace:^"
   },
   "peerDependencies": {
     "electron": "*",

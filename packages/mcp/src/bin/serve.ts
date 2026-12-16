@@ -350,7 +350,15 @@ async function runMcpExecutable(): Promise<void> {
 const isMainModule = process.argv[1] !== undefined && existsSync(process.argv[1])
   && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
 if (isMainModule) {
-  if (process.argv[2] === 'mailbox') {
+  if (process.argv[2] === 'door') {
+    try {
+      const { runDoor } = await import('./door.js');
+      await runDoor(process.argv.slice(3));
+    } catch {
+      process.stderr.write('Cannot discover a running door. Usage: jini-mcp door --app <id>\n');
+      process.exitCode = 1;
+    }
+  } else if (process.argv[2] === 'mailbox') {
     try {
       const { runMailbox } = await import('./mailbox.js');
       await runMailbox({ client: process.argv[3] ?? 'cli' });
