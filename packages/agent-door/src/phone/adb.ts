@@ -24,7 +24,7 @@ export async function android(run: Run, id: string, action: PhoneAction) {
     case 'open_url':
       if (/^exps?:/i.test(action.url)) {
         const apps = await adb('shell', 'pm', 'list', 'packages', 'host.exp.exponent');
-        if (!/^package:host\.exp\.exponent\s*$/mi.test(apps.toString())) {
+        if (!/^package:host\.exp\.exponent\s*$/m.test(apps.toString())) {
           throw new PhoneError('expo_missing', 'Expo Go is missing on ' + id +
             '. Install it from Google Play or run npx expo start then press a for an emulator.');
         }

@@ -138,7 +138,11 @@ Production ignores both authorizations even if explicitly enabled.
 Pass `phone: {}` to the Node mount above. The existing door gate applies. Phone tools also
 require `dev: true` and a non-production environment. Omit `phone` to expose no device tools.
 No renderer bridge, application instrumentation or additional npm package is required.
-These tools can interact with any foreground app, including Expo Go and development builds.
+The main use case is opening a Metro project in Expo Go and driving its UI.
+`@jini-ai/agent-door/phone` works at the device level with any foreground app,
+including development builds. Before opening an `exp://` or `exps://` link,
+`phone.open_url` checks for Expo Go on the selected device. If it is missing,
+the tool returns `expo_missing` with the device ID and installation steps.
 Use a test device and treat screenshots, typed text, view labels and device logs as sensitive.
 
 - Install Maestro CLI for taps, typing, swipes and hierarchy reads on both platforms.
@@ -170,9 +174,12 @@ Use coordinates from the hierarchy in device units. Set `phone.idleMs` (default 
 `phone.backend` implementing `PhoneBackend` from `@jini-ai/agent-door/phone`
 to replace the drivers. A backend must claim only boots it initiated.
 
-### Device smoke
+### Release checklist
 
-From `packages/agent-door` in a development checkout with dependencies installed,
+Run `scripts/phone-smoke.mjs` only at release time. Keep real-device checks out of
+routine CI and development loops. Tests use simulated command responses.
+
+Check both an iOS simulator and an Android target. From `packages/agent-door` with dependencies installed,
 run `node --import tsx scripts/phone-smoke.mjs` to list targets. Then run, for example,
 
 ```sh

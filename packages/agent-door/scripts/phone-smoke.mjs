@@ -1,3 +1,4 @@
+// Release only. Keep real-device checks out of routine CI and development loops.
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createPhoneBackend, createPhoneSession } from '../src/phone.ts';

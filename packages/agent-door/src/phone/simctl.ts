@@ -31,8 +31,12 @@ export async function simulator(run: Run, id: string, action: PhoneAction) {
   switch (action.kind) {
     case 'open_url':
       if (/^exps?:/i.test(action.url)) {
-        const apps = await sim('listapps', id);
-        if (!apps.toString().includes('"host.exp.Exponent"')) {
+        const container = await sim('get_app_container', id, 'host.exp.Exponent').catch(error => {
+          // simctl exits nonzero when the bundle has no container.
+          if (error instanceof PhoneError && error.code === 'command_failed') return undefined;
+          throw error;
+        });
+        if (!container?.toString().trim()) {
           throw new PhoneError('expo_missing', 'Expo Go is missing on ' + id + '. Run npx expo start then press i to install it.');
         }
       }

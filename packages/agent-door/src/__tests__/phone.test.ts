@@ -94,12 +94,32 @@ it('quotes URL arguments for the Android remote shell', async () => {
   ]);
 });
 
-it.each([first, 'emulator-5554'])('requires Expo Go before launching on %s', async id => {
-  const { session, run } = setup(true);
+it.each([
+  [first, 'i', 'exp'], [first, 'i', 'exps'],
+  ['emulator-5554', 'a', 'exp'], ['emulator-5554', 'a', 'exps'],
+])('requires Expo Go on %s and recommends pressing %s for %s links', async (id, key, scheme) => {
+  const { session, run } = setup(true, async (_, ...args) => {
+    if (args.includes('get_app_container')) throw new PhoneError('command_failed', 'No container');
+    if (args.includes('packages')) return Buffer.from('package:host.exp.exponent.beta\n');
+    return Buffer.alloc(0);
+  });
   try {
-    await expect(session.run({ kind: 'open_url', url: 'exps://example.org' }, id))
-      .rejects.toMatchObject({ code: 'expo_missing', message: expect.stringContaining('npx expo start') });
+    await expect(session.run({ kind: 'open_url', url: scheme + '://example.org' }, id))
+      .rejects.toMatchObject({ code: 'expo_missing', message: expect.stringMatching(
+        new RegExp('Expo Go is missing on ' + id + '.*npx expo start then press ' + key),
+      ) });
     expect(run.mock.calls.some(c => c.includes('openurl') || c.includes('start'))).toBe(false);
+  } finally { await session.close(); }
+});
+
+it('preserves a timeout checking the simulator container', async () => {
+  const { session, run } = setup(false, async (_, ...args) => {
+    if (args.includes('get_app_container')) throw new PhoneError('timeout', 'xcrun timed out.');
+    return Buffer.alloc(0);
+  });
+  try {
+    await expect(session.run({ kind: 'open_url', url: 'exp://localhost:8081' })).rejects.toMatchObject({ code: 'timeout' });
+    expect(run.mock.calls.some(c => c.includes('openurl'))).toBe(false);
   } finally { await session.close(); }
 });
 
@@ -192,14 +212,14 @@ it('mounts all eight tools, delivers typed content and releases the simulator on
 
 it('waits for boot readiness, then opens installed Expo Go', async () => {
   const { session, run } = setup(false, async (_, ...args) => {
-    if (args.includes('listapps')) return Buffer.from('{ "host.exp.Exponent" = { }; }');
+    if (args.includes('get_app_container')) return Buffer.from('/Applications/Exponent.app\n');
     return Buffer.alloc(0);
   });
   try {
     await session.run({ kind: 'open_url', url: 'exp://localhost:8081' });
     expect(run.mock.calls.slice(-3)).toEqual([
       ['xcrun', 'simctl', 'bootstatus', first],
-      ['xcrun', 'simctl', 'listapps', first],
+      ['xcrun', 'simctl', 'get_app_container', first, 'host.exp.Exponent'],
       ['xcrun', 'simctl', 'openurl', first, 'exp://localhost:8081'],
     ]);
   } finally { await session.close(); }
@@ -211,8 +231,10 @@ it('bounds Android logs by count and timestamp and opens installed Expo Go', asy
     return Buffer.from('1699999999.123 old\n1700000000.000 new\n');
   });
   await session.run({ kind: 'open_url', url: 'exps://example.org' });
-  expect(run).toHaveBeenCalledWith('adb', '-s', 'emulator-5554', 'shell', 'am', 'start', '-a',
-    'android.intent.action.VIEW', '-d', "'exps://example.org'");
+  expect(run.mock.calls.slice(-2)).toEqual([
+    ['adb', '-s', 'emulator-5554', 'shell', 'pm', 'list', 'packages', 'host.exp.exponent'],
+    ['adb', '-s', 'emulator-5554', 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', "'exps://example.org'"],
+  ]);
   expect(await session.run({ kind: 'logs', lines: 200, sinceMs: 1700000000000 })).toEqual(['1700000000.000 new']);
   expect(run).toHaveBeenLastCalledWith('adb', '-s', 'emulator-5554', 'logcat', '-d', '-t', '200', '-v', 'epoch');
 });
