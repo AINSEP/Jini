@@ -1,0 +1,1 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node index="0" text="" class="android.widget.FrameLayout" content-desc="" bounds="[0,0][1080,2200]"><node index="0" text="" class="android.widget.Button" content-desc="Save &amp; close" clickable="true" enabled="true" bounds="[12,20][112,80]" /></node></hierarchy>UI hierchary dumped to: /dev/tty

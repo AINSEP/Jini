@@ -1,0 +1,173 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { McpToolDef } from '@jini-ai/mcp';
+import { mountAgentDoor, type DoorOptions } from '../mount.js';
+import { createPhoneBackend, createPhoneSession, PhoneError, iphoneReason } from '../phone.js';
+import { commands, type Run } from '../phone/exec.js';
+
+const fixture = (name: string) => readFileSync(new URL('./fixtures/' + name, import.meta.url));
+const first = 'B9DC4E01-0845-4CC3-8C9C-1CC72A9186AA';
+const second = '631CA45A-13E2-4B92-B157-B8F757A888C3';
+const png = Buffer.from('89504e470d0a1a0a', 'hex');
+const screenshot = { kind: 'screenshot' } as const;
+
+function setup(android = false, override?: Run) {
+  const run = vi.fn<Run>(async (binary, ...args) => {
+    const command = [binary, ...args].join(' ');
+    if (command === 'xcrun simctl list devices --json') return fixture('simctl.json');
+    if (command === 'xcrun xcdevice list --timeout 2') return Buffer.from(JSON.stringify([
+      { platform: 'com.apple.platform.iphoneos', identifier: 'physical', name: 'iPhone', available: true, simulator: false },
+    ]));
+    if (command === 'adb devices -l') return android ? fixture('adb.txt') : Buffer.alloc(0);
+    if (override) return override(binary, ...args);
+    if (command.includes('uiautomator')) return fixture('uiautomator.xml');
+    if (command.includes('screenshot') || command.includes('screencap')) return png;
+    return Buffer.alloc(0);
+  });
+  const shutdownSync = vi.fn();
+  const backend = createPhoneBackend({}, { run, shutdownSync });
+  const session = createPhoneSession(backend, 100);
+  return { backend, run, session, shutdownSync };
+}
+
+afterEach(() => vi.useRealTimers());
+
+it('prefers connected targets to a cold simulator and never shuts them down', async () => {
+  vi.useFakeTimers();
+  const { session, run } = setup(true);
+  expect((await session.list()).slice(-2)).toMatchObject([
+    { id: 'emulator-5554', kind: 'emulator' }, { name: 'Pixel 7', kind: 'device' },
+  ]);
+  await session.run(screenshot);
+  await vi.advanceTimersByTimeAsync(600_000);
+  await session.close();
+  expect(run).toHaveBeenCalledWith('adb', '-s', 'emulator-5554', 'exec-out', 'screencap', '-p');
+  expect(run.mock.calls.filter(c => ['boot', 'shutdown'].includes(c[2]!))).toEqual([]);
+});
+
+it('serializes racing requests, reuses a single boot and waits for idle after completion', async () => {
+  vi.useFakeTimers();
+  const hold = Promise.withResolvers<Buffer>();
+  const started = Promise.withResolvers<void>();
+  const { session, run } = setup(false, async (_, ...args) => {
+    if (args.includes('screenshot')) { started.resolve(); return hold.promise; }
+    return Buffer.alloc(0);
+  });
+  const work = Promise.all([session.run(screenshot), session.run(screenshot, second)]);
+  await started.promise;
+  await vi.advanceTimersByTimeAsync(500);
+  expect(run.mock.calls.filter(c => c.includes('screenshot'))).toHaveLength(1);
+  hold.resolve(png);
+  await work;
+  await vi.advanceTimersByTimeAsync(99);
+  expect(run.mock.calls.filter(c => c.includes('shutdown'))).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  await session.close();
+  expect(run.mock.calls.filter(c => c[1] === 'simctl' && c[2] !== 'list')).toEqual([
+    ['xcrun', 'simctl', 'boot', first],
+    ...Array(2).fill(['xcrun', 'simctl', 'io', first, 'screenshot', '--type=png', '-']),
+    ['xcrun', 'simctl', 'shutdown', first],
+  ]);
+});
+
+it('reports the physical iPhone limitation before issuing commands', async () => {
+  const { session, run } = setup();
+  expect(await session.list()).toContainEqual(expect.objectContaining({ id: 'physical', supported: false, reason: iphoneReason }));
+  await expect(session.run(screenshot, 'physical')).rejects.toMatchObject({ code: 'unsupported', message: iphoneReason });
+  expect(run.mock.calls.some(c => c.includes('physical'))).toBe(false);
+});
+
+it.each(['file:///test', 'javascript:alert(1)', 'intent://x', 'custom://x', 'http:bad', 'exp://'])(
+  'rejects %s before selection', async url => {
+    const { session, run } = setup();
+    await expect(session.run({ kind: 'open_url', url })).rejects.toMatchObject({ code: 'invalid_input' });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+it('quotes the remote shell, preserves literal %s and taps the decoded label center', async () => {
+  const { session, run } = setup(true);
+  await session.run({ kind: 'type', text: "a b';&|$(id) %s" });
+  await session.run({ kind: 'tap', target: 'Save & close' });
+  await session.run({ kind: 'open_url', url: 'https://example.org/?x=1&y=2' });
+  expect(run.mock.calls.filter(c => c.includes('shell')).map(c => c.slice(4))).toEqual([
+    ['input', 'text', "'a%sb'\\'';&|$(id)%s%'"], ['input', 'text', "'s'"],
+    ['input', 'tap', '62', '50'],
+    ['am', 'start', '-a', 'android.intent.action.VIEW', '-d', "'https://example.org/?x=1&y=2'"],
+  ]);
+});
+
+it.each([first, 'emulator-5554'])('requires Expo Go before launching on %s', async id => {
+  const { session, run } = setup(true);
+  try {
+    await expect(session.run({ kind: 'open_url', url: 'exps://example.org' }, id))
+      .rejects.toMatchObject({ code: 'expo_missing', message: expect.stringContaining('npx expo start') });
+    expect(run.mock.calls.some(c => c.includes('openurl') || c.includes('start'))).toBe(false);
+  } finally { await session.close(); }
+});
+
+it('falls back to Maestro hierarchy and generates a single literal gesture in a private temporary flow', async () => {
+  let file = '';
+  const { session, run } = setup(false, async (bin, ...args) => {
+    if (bin === 'idb') throw new PhoneError('missing_binary', 'idb');
+    if (args.includes('hierarchy')) return fixture('maestro.json');
+    if (args.includes('test')) {
+      file = args.at(-1)!;
+      expect(readFileSync(file, 'utf8')).toContain('[{"inputText":"${DOOR_VALUE}"}]');
+    }
+    return Buffer.alloc(0);
+  });
+  try {
+    expect(await session.run({ kind: 'read' })).toContainEqual({
+      label: 'Next', role: 'Button', bounds: { x: 30, y: 100, width: 90, height: 60 },
+    });
+    await session.run({ kind: 'type', text: 'hello\n- launchApp' });
+    expect(run).toHaveBeenCalledWith('maestro', '--udid', first, 'test', '-e', 'DOOR_VALUE=hello\n- launchApp', file);
+    expect(() => readFileSync(file)).toThrow(/ENOENT/);
+  } finally { await session.close(); }
+});
+
+it('returns actionable missing executable and timeout errors from real subprocesses', async () => {
+  await expect(commands({ binaries: { adb: '/no-such-sdk/adb' } }).run('adb', 'devices'))
+    .rejects.toMatchObject({ code: 'missing_binary', message: 'adb is missing. Install Android SDK Platform-Tools.' });
+  await expect(commands({ binaries: { adb: process.execPath }, timeoutMs: 50 }).run('adb', '-e', 'setTimeout(()=>{},10000)'))
+    .rejects.toMatchObject({ code: 'timeout' });
+});
+
+function host() {
+  const { backend, run } = setup();
+  const tools: McpToolDef[] = [];
+  const options: DoorOptions = {
+    dev: true, appId: 'test', env: {}, phone: { backend },
+    async publishDoor() { return async () => {}; },
+    async startMcpHttpToolServer(input) {
+      tools.push(...input.tools);
+      return { url: 'http://localhost', token: 'test', async close() {} };
+    },
+  };
+  const call = (name: string, args = {}) => tools.find(t => t.name === name)!.handler({ args, ctx: {} as never });
+  return { options, tools, call, run };
+}
+
+it('keeps phone tools absent with the gate off, without phone options and in production', async () => {
+  const { options, tools, run } = host();
+  await (await mountAgentDoor({ ...options, enabled: false })).close();
+  expect(tools).toEqual([]);
+  const { phone: _phone, ...without } = options;
+  await (await mountAgentDoor(without)).close();
+  await (await mountAgentDoor({ ...options, dev: false, enabled: true, env: { JINI_AGENT_DOOR: '1' } })).close();
+  expect(tools.map(t => t.name)).toEqual(Array(2).fill(['approvals.list', 'approvals.answer']).flat());
+  expect(run).not.toHaveBeenCalled();
+});
+
+it('mounts all eight tools, delivers typed content and releases the simulator once on unmount', async () => {
+  const { options, tools, call, run } = host();
+  const door = await mountAgentDoor(options);
+  expect(tools.filter(t => t.name.startsWith('phone.')).map(t => t.name)).toEqual(
+    ['list', 'open_url', 'screenshot', 'tap', 'type', 'swipe', 'read', 'logs'].map(n => 'phone.' + n));
+  try {
+    expect(await call('phone.screenshot')).toEqual({ content: [{ type: 'image', mimeType: 'image/png', data: png.toString('base64') }] });
+    expect(await call('phone.tap', { x: 1, text: 'x' })).toMatchObject({ isError: true, structuredContent: { code: 'invalid_input' } });
+    expect(await call('phone.logs')).toEqual([]);
+  } finally { await Promise.all([door.close(), door.close()]); }
+  expect(run.mock.calls.filter(c => c.includes('shutdown'))).toEqual([['xcrun', 'simctl', 'shutdown', first]]);
+});
