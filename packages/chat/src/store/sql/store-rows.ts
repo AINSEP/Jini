@@ -10,6 +10,7 @@ import type { OnConflictBuilder } from 'kysely';
 import type { ChatMessage } from '../../core/messages.js';
 import type { ChatConversation, ChatTitleSource } from '../ports.js';
 import { ChatStoreError } from '../errors.js';
+import { persistedEvents } from '../../core/persisted-events.js';
 import type { ChatDatabase } from './tables.js';
 
 export const MESSAGE_POSITION = 'm.position';
@@ -91,7 +92,7 @@ export function encodeMessageRow(
     content: m.content,
     agent_id: m.agentId ?? null,
     agent_name: m.agentName ?? null,
-    events_json: encodeJsonColumn(m.events),
+    events_json: encodeJsonColumn(m.events && persistedEvents(m.events)),
     attachments_json: encodeJsonColumn(m.attachments),
     run_id: m.runId ?? null,
     run_status: m.runStatus ?? null,
