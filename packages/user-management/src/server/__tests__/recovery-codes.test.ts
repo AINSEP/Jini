@@ -187,7 +187,7 @@ test('a recovery-code store missing a needed method is refused like an absent on
     { message: `Owner recovery storage is unavailable, so no recovery codes were issued. ${STORE_MISSING}` });
   let hashes = 0;
   const hasher = { ...f.auth.hasher, hash: async (input: Parameters<typeof f.auth.hasher.hash>[0]) => { hashes++; return f.auth.hasher.hash(input); } };
-  await assert.rejects(resetOwnerPassword({ deps: { ...f.deps, auth: { ...f.auth, hasher }, codes: partial({ replace: f.deps.codes.replace }) }, input: { ...f.scope, password: 'new' } }, {}),
+  await assert.rejects(resetOwnerPassword({ deps: { ...partial({ replace: f.deps.codes.replace }), auth: { ...f.auth, hasher } }, input: { ...f.scope, password: 'new' } }, {}),
     { message: `Owner recovery storage is unavailable, so the owner password was not reset. ${STORE_MISSING}` });
   assert.equal(hashes, 0);
   assert.deepEqual(f.stored(), {});
