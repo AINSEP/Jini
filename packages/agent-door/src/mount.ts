@@ -1,3 +1,5 @@
+import { createPhoneBackend, createPhoneSession, type PhoneOptions } from './phone.js';
+import { phoneTools } from './phone/tools.js';
 import { readWithApprovals } from './read.js';
 import { randomUUID } from 'node:crypto';
 import type { startMcpHttpToolServer, McpToolDef } from '@jini-ai/mcp';
@@ -18,6 +20,7 @@ export interface DoorOptions {
   /** Supply the process environment at the host entry. Omission disables the door. */
   env?: Readonly<Record<string, string | undefined>>;
   chat?: DoorChat;
+  phone?: PhoneOptions;
   audit?: (event: { tool: string; ok: boolean; durationMs: number }) => void;
 }
 
@@ -46,7 +49,7 @@ async function forward(target: DoorTarget, request: DoorRequest) {
   return reply.output;
 }
 
-function doorTools(options: DoorOptions) {
+function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSession>) {
   const { chat, target } = options;
   const audit = options.audit ?? (event => {
     if (options.env?.NODE_ENV !== 'production') console.info('[agent-door]', event);
@@ -63,6 +66,8 @@ function doorTools(options: DoorOptions) {
         : forward(target!, { kind: 'call', id: randomUUID(), tool: name, input: args } as DoorRequest),
     });
   }
+  if (phone) tools.push(...phoneTools(phone, ({ name, result, durationMs }) =>
+    audit({ tool: name, ok: !result.isError, durationMs })));
   const isolated = options.dev === true &&
     (options.testProfile === true || options.env?.JINI_AGENT_DOOR_TEST_PROFILE === '1');
   const sources = [...(options.approvals ?? [])];
@@ -104,14 +109,16 @@ export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): P
   const { env } = options;
   const optedIn = env && (env.JINI_AGENT_DOOR === '1' || (options.dev && env.NODE_ENV !== 'production'));
   if (!(options.enabled ?? options.dev) || !optedIn) return { async close() {} };
+  const config = options.dev && env.NODE_ENV !== 'production' ? options.phone : undefined;
+  const phone = config && createPhoneSession(config.backend ?? createPhoneBackend(config), config.idleMs);
   const server = await options.startMcpHttpToolServer({
-    name: 'jini-agent-door', version: '1', resolveBaseUrl: () => 'http://127.0.0.1', ...doorTools(options),
+    name: 'jini-agent-door', version: '1', resolveBaseUrl: () => 'http://127.0.0.1', ...doorTools(options, phone),
   }, { exactLoopbackHost: true });
   let unpublish: () => Promise<void>;
   try {
     unpublish = await options.publishDoor({ appId: options.appId, url: server.url, token: server.token });
   } catch (error) {
-    await server.close({});
+    await Promise.all([server.close({}), phone?.close()]);
     throw error;
   }
   async function shutdown() {
@@ -120,7 +127,7 @@ export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): P
       options.target?.close();
       options.chat?.close();
     } finally {
-      await Promise.all([unpublish(), draining]);
+      await Promise.all([unpublish(), draining, phone?.close()]);
     }
   }
   let closing: Promise<void> | undefined;

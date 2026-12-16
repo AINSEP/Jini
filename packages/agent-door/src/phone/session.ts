@@ -69,6 +69,10 @@ export function createPhoneSession(backend: PhoneBackend, idleMs = 600_000) {
     list: () => backend.list(),
     async run(action: PhoneAction, id?: string) {
       if (closing) throw new PhoneError('unavailable', 'Phone session closed.');
+      if (action.kind === 'open_url' && (!/^(?:exps?|https?):\/\/[^/\s]/i.test(action.url) ||
+        !URL.canParse(action.url) || !new URL(action.url).hostname)) {
+        throw new PhoneError('invalid_input', 'Use an exp://, exps://, http:// or https:// URL.');
+      }
       const { result } = await exclusive(async () => {
         const device = await select(id);
         if (owned === device) clearTimeout(timer);
