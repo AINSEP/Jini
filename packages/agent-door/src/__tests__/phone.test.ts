@@ -218,7 +218,7 @@ it('installs synchronous exit cleanup only for a successful boot and removes it 
   try {
     expect(hooks).toHaveLength(1);
     hooks[0]!(0);
-    expect(shutdownSync).toHaveBeenCalledWith(expect.objectContaining({ id: first }));
+    expect(shutdownSync.mock.calls).toEqual([[first]]);
   } finally { await session.close(); }
   expect(process.listeners('exit')).toEqual(before);
 });
