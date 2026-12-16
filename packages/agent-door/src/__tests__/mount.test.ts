@@ -1,5 +1,5 @@
 import { spawn, execFile } from 'node:child_process';
-import { stat, chmod } from 'node:fs/promises';
+import { stat, chmod, rename, symlink, unlink } from 'node:fs/promises';
 import { request } from 'node:http';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
@@ -226,4 +226,20 @@ it('keeps a card wake-up when the outstanding read later rejects', async () => {
   expect(read).toHaveBeenLastCalledWith({ ...input, waitMs: 0 });
   await expect(readWithApprovals(async () => { throw new Error('active read failed'); }, input, [registry]))
     .rejects.toThrow('active read failed');
+});
+
+it('rejects a symlink to an otherwise valid private launch record', async () => {
+  if (!process.getuid) return;
+  const door = await mountAgentDoor({ ...ports, appId, dev: true });
+  const original = registry + '.original';
+  try {
+    await rename(registry, original);
+    try {
+      await symlink(original, registry);
+      try {
+        await expect(promisify(execFile)(process.execPath, [bin, 'door', '--app', appId], { timeout: 4000 }))
+          .rejects.toMatchObject({ code: 1, stdout: '', stderr: 'Cannot discover a running door. Usage: jini-mcp door --app <id>\n' });
+      } finally { await unlink(registry); }
+    } finally { await rename(original, registry); }
+  } finally { await door.close(); }
 });

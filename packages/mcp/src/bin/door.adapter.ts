@@ -1,5 +1,6 @@
 import { checkDoorPermissions, doorRegistryFile, readDoorCapability } from '@jini-ai/core/contracts/runtime';
-import { lstat, readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -12,8 +13,17 @@ export async function runDoor(args: string[], send: typeof fetch = fetch): Promi
   const directory = join(homedir(), '.jini', 'doors');
   const path = join(directory, doorRegistryFile({ appId: args[1] }));
   checkDoorPermissions(await lstat(directory), true, process.getuid?.());
-  checkDoorPermissions(await lstat(path), false, process.getuid?.());
-  const { url, token } = readDoorCapability(JSON.parse(await readFile(path, 'utf8')), pid => process.kill(pid, 0));
+  // Platforms without O_NOFOLLOW still need a separate symlink check.
+  if (!constants.O_NOFOLLOW) checkDoorPermissions(await lstat(path), false, process.getuid?.());
+  const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  let record: string;
+  try {
+    checkDoorPermissions(await file.stat(), false, process.getuid?.());
+    record = await file.readFile('utf8');
+  } finally {
+    await file.close();
+  }
+  const { url, token } = readDoorCapability(JSON.parse(record), pid => process.kill(pid, 0));
   const stdio = new StdioServerTransport();
   // EOF can follow the last frame immediately. Let in-flight replies drain.
   stdio.onmessage = async message => {
