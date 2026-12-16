@@ -20,7 +20,12 @@ export async function launchEmulator(options: CommandOptions, run: Run, name: st
   for (const pipe of [child.stdin, child.stdout, child.stderr]) {
     if (pipe && 'unref' in pipe && typeof pipe.unref === 'function') pipe.unref();
   }
-  const stop = () => { child.kill('SIGKILL'); };
+  const kill = () => { child.kill('SIGKILL'); };
+  const stop = () => {
+    if (!child.kill('SIGTERM')) return;
+    const fallback = setTimeout(kill, 5_000);
+    child.once('close', () => clearTimeout(fallback));
+  };
   const exited = new Promise<void>(resolve => child.once('close', () => resolve()));
   const failed = new Promise<never>((_, reject) => {
     child.once('error', error => reject('code' in error && error.code === 'ENOENT'
@@ -28,7 +33,7 @@ export async function launchEmulator(options: CommandOptions, run: Run, name: st
       : new PhoneError('command_failed', 'Could not launch Android Emulator.')));
     child.once('exit', () => reject(new PhoneError('command_failed', 'Android Emulator stopped before startup.')));
   });
-  const timer = setTimeout(stop, timeout);
+  const timer = setTimeout(kill, timeout);
   const deadline = Date.now() + timeout;
   process.once('exit', stop);
   try {
@@ -42,7 +47,7 @@ export async function launchEmulator(options: CommandOptions, run: Run, name: st
     }
     return { serial, stop, exited };
   } catch (error) {
-    stop();
+    kill();
     if (Date.now() >= deadline) throw new PhoneError('timeout', 'Android Emulator startup timed out.');
     throw error;
   } finally {

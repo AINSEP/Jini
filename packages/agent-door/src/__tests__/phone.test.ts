@@ -241,3 +241,46 @@ it('discovers a cold Android AVD, routes to its adb serial and stops only the la
   } finally { await session.close(); }
   expect(stop).toHaveBeenCalledTimes(1);
 });
+
+it('leaves an already booted iOS simulator running on idle and close', async () => {
+  vi.useFakeTimers();
+  const run = vi.fn<Run>(async (binary, ...args) => {
+    if (binary === 'adb') throw new PhoneError('missing_binary', 'adb');
+    if (args[0] === 'xcdevice') return Buffer.from('[]');
+    if (args[1] === 'list') return Buffer.from(fixture('simctl.json').toString().replace('Shutdown', 'Booted'));
+    return png;
+  });
+  const shutdownSync = vi.fn();
+  const session = createPhoneSession(createPhoneBackend({}, { run, shutdownSync }));
+  await session.run(screenshot);
+  await vi.advanceTimersByTimeAsync(600_000);
+  await session.close();
+  expect(run.mock.calls.filter(args => args[1] === 'simctl')).toEqual([
+    ['xcrun', 'simctl', 'list', 'devices', '--json'],
+    ['xcrun', 'simctl', 'io', first, 'screenshot', '--type=png', '-'],
+  ]);
+  expect(shutdownSync).not.toHaveBeenCalled();
+});
+
+it('does not adopt a simulator if another process wins the boot race', async () => {
+  const { session, run } = setup(false, async (_, ...args) => {
+    if (args.includes('boot')) throw new PhoneError('command_failed', 'Already booted');
+    return Buffer.alloc(0);
+  });
+  await expect(session.run(screenshot)).rejects.toThrow('Already booted');
+  await session.close();
+  expect(run.mock.calls.filter(args => args.includes('shutdown'))).toEqual([]);
+});
+
+it('reports a missing device tool through the mounted MCP error envelope', async () => {
+  const { options, call } = host();
+  const door = await mountAgentDoor({ ...options, phone: { binaries: {
+    adb: '/no-such-sdk/adb', xcrun: '/no-such-sdk/xcrun',
+  } } });
+  try {
+    expect(await call('phone.list')).toMatchObject({
+      isError: true, structuredContent: { code: 'missing_binary' },
+      content: [{ type: 'text', text: expect.stringMatching(/xcrun.*Install Xcode.*adb.*Install Android SDK/) }],
+    });
+  } finally { await door.close(); }
+});

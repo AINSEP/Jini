@@ -17,6 +17,9 @@ function choose(devices: PhoneDevice[], id?: string) {
 
 /** Serialize selection and ownership changes, leaving unrelated device commands concurrent. */
 export function createPhoneSession(backend: PhoneBackend, idleMs = 600_000) {
+  if (!Number.isSafeInteger(idleMs) || idleMs < 1 || idleMs > 2_147_483_647) {
+    throw new PhoneError('invalid_input', 'idleMs must be a positive timer duration.');
+  }
   let owned: PhoneDevice | undefined;
   let timer: NodeJS.Timeout | undefined;
   let barrier = Promise.resolve();
