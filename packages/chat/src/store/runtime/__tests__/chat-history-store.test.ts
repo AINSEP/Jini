@@ -185,8 +185,9 @@ describe('history read allocation boundaries', () => {
   });
 
   it('validates PostgreSQL 14 raw JSON one row at a time and omits malformed events', async () => {
-    // A real PostgreSQL (PGlite): the history pager's keyset tie-break is PG-only SQL
-    // (`COLLATE "C"`), so the former SQLite kernel relabelled as postgres can no longer run it.
+    // A real PostgreSQL (PGlite). Formerly the query uses portable SQL here; this exercises the PG14
+    // validation policy without a server. No longer: the history pager's keyset tie-break is
+    // PG-only SQL (`COLLATE "C"`), so a SQLite kernel relabelled as postgres cannot run it.
     const kernel = openPgliteKernel<ChatDatabase>({ PGlite });
     const ddl = readFileSync(new URL('../../__tests__/pg-schema.sql', import.meta.url), 'utf8') + RUN_DDL;
     for (const statement of ddl.split(';').map(text => text.trim()).filter(Boolean)) await kernel.execute(sql.raw(statement));

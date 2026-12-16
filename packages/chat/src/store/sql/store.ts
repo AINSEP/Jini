@@ -113,11 +113,12 @@ async function messageMetadata({ ctx, conversationId }: { ctx: SqlStoreContext; 
   }
 }
 
-/** Emit metadata and opaque event JSON separately, reading each message's events_json only when
- * its turn comes, so neither an aggregate response string, nor all parsed assistant events, nor all
- * raw event strings coexist: the retained payload is the one row being yielded. The reads are not
- * one snapshot; a row deleted between the passes is emitted without events, as a missing row would.
- * @complexity O(total JSON bytes) time; O(largest row) retained; PG validation peaks at one event tree. */
+/** Emit metadata and opaque event JSON separately, so neither an aggregate response string nor
+ * all parsed assistant events coexist. The borrowed query still holds O(total stored JSON) strings.
+ * That was true before paging; now each message's events_json is read only when its turn comes, so
+ * all raw event strings do not coexist either: the retained payload is the one row being yielded. The reads are
+ * not one snapshot; a row deleted between the passes is emitted without events, as a missing row would.
+ * @complexity O(total JSON bytes) time; O(largest row) retained raw strings; PG validation peaks at one event tree. */
 async function* messageJsonChunks(
   { ctx, conversationId, messages }: { ctx: SqlStoreContext; conversationId: string; messages: ChatMessage[] },
   _optional = {},

@@ -21,16 +21,21 @@ function diagnosticLine({ line }: { line: string }, _optional = {}): string[] {
   if (line.startsWith(RAW_CHUNKS_DROPPED_MARKER)) return [];
   const cut = line.indexOf(TRUNCATED_MARKER);
   if (cut >= 0) return cutLineDiagnostics({ head: line.slice(0, cut) });
+  return isQuietFrame({ line }) ? [] : [line];
+}
+
+/** Whether a whole stdout line is a JSON frame that is not failure evidence. */
+function isQuietFrame({ line }: { line: string }, _optional = {}): boolean {
   try {
     const result = JSON.parse(line) as { type?: unknown; subtype?: unknown; is_error?: unknown } | null;
     // Successful CLI summaries contain usage metadata and answer prose, not failure evidence.
-    if (result?.type === "result" && result.is_error === false) return [];
+    if (result?.type === "result" && result.is_error === false) return true;
     // A subagent report can discuss billing/auth in completed work; it is not executor evidence.
-    if (result?.type === "system" && result.subtype === "task_notification") return [];
+    return result?.type === "system" && result.subtype === "task_notification";
   } catch {
     // Non-JSON stdout can still contain the executor's failure reason.
+    return false;
   }
-  return [line];
 }
 
 /**

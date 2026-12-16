@@ -41,6 +41,27 @@ function parsedEvents(json: string): AgentEvent[] | undefined {
   } catch { return undefined; }
 }
 
+type Tally = { -readonly [K in keyof CompactChatEventsResult]: CompactChatEventsResult[K] };
+const emptyTally = (): Tally => ({ scanned: 0, rewritten: 0, skipped: 0, charsBefore: 0, charsAfter: 0 });
+
+/** One candidate row of a metadata page: its key, its message's run status and its stored length. */
+interface Candidate { readonly id: string; readonly runStatus: string | null; readonly length: unknown }
+type RowOutcome = { length: number } | 'skipped' | undefined;
+
+/** Compact one metadata page's rows one at a time, counting each outcome into `tally`. */
+async function compactPage(
+  { tally, page }: { tally: Tally; page: readonly Candidate[] },
+  compact: (id: string) => Promise<RowOutcome>,
+): Promise<void> {
+  for (const row of page) {
+    tally.scanned++;
+    if ((ACTIVE as readonly (string | null)[]).includes(row.runStatus)) { tally.skipped++; continue; }
+    const outcome = await compact(row.id);
+    if (outcome === 'skipped') tally.skipped++;
+    else if (outcome) { tally.rewritten++; tally.charsBefore += Number(row.length); tally.charsAfter += outcome.length; }
+  }
+}
+
 /**
  * Rewrite every stored message's events into the persisted form, in bounded batches.
  * Privileged: it spans every owner, so call it from host composition, never a request handler.
@@ -54,7 +75,7 @@ export async function compactChatEvents<DB extends ChatDatabase>(
   const kernel = chatKernelTables({ kernel: hostKernel });
   const batchSize = Math.max(1, optional.batchSize ?? 200);
   let cursor = '';
-  let scanned = 0, rewritten = 0, skipped = 0, charsBefore = 0, charsAfter = 0;
+  const tally = emptyTally();
   for (;;) {
     // A row no longer than the raw-line limit holds no chunk, no long raw line and no input over
     // the 64 KiB limit, so it is never fetched.
@@ -65,15 +86,10 @@ export async function compactChatEvents<DB extends ChatDatabase>(
       .orderBy('id').limit(batchSize).execute());
     if (page.length === 0) break;
     cursor = page.at(-1)!.id;
-    for (const row of page) {
-      scanned++;
-      if ((ACTIVE as readonly (string | null)[]).includes(row.run_status)) { skipped++; continue; }
-      const outcome = await compactRow({ kernel, id: row.id });
-      if (outcome === 'skipped') skipped++;
-      else if (outcome) { rewritten++; charsBefore += Number(row.length); charsAfter += outcome.length; }
-    }
+    await compactPage({ tally, page: page.map(row => ({ id: row.id, runStatus: row.run_status, length: row.length })) },
+      id => compactRow({ kernel, id }));
   }
-  return { scanned, rewritten, skipped, charsBefore, charsAfter };
+  return tally;
 }
 
 /** The persisted form of one stored events array: undefined when already compact, `skipped` when
@@ -122,7 +138,7 @@ export async function compactAttemptBases<DB extends RuntimeTables>(
   const kernel = chatKernelTables<DB, RuntimeTables>({ kernel: hostKernel }, {});
   const batchSize = Math.max(1, optional.batchSize ?? 200);
   let cursor = '';
-  let scanned = 0, rewritten = 0, skipped = 0, charsBefore = 0, charsAfter = 0;
+  const tally = emptyTally();
   for (;;) {
     const page = await kernel.run(db => db.selectFrom('assistant_run_attempts as a')
       .leftJoin('ai_chat_messages as m', 'm.id', 'a.message_id')
@@ -132,15 +148,10 @@ export async function compactAttemptBases<DB extends RuntimeTables>(
       .orderBy('a.message_id').limit(batchSize).execute());
     if (page.length === 0) break;
     cursor = page.at(-1)!.message_id;
-    for (const row of page) {
-      scanned++;
-      if ((ACTIVE as readonly (string | null)[]).includes(row.run_status)) { skipped++; continue; }
-      const outcome = await compactAttemptBase({ kernel, messageId: row.message_id });
-      if (outcome === 'skipped') skipped++;
-      else if (outcome) { rewritten++; charsBefore += Number(row.length); charsAfter += outcome.length; }
-    }
+    await compactPage({ tally, page: page.map(row => ({ id: row.message_id, runStatus: row.run_status, length: row.length })) },
+      messageId => compactAttemptBase({ kernel, messageId }));
   }
-  return { scanned, rewritten, skipped, charsBefore, charsAfter };
+  return tally;
 }
 
 /** As {@link compactRow}: one transaction, and the write requires the exact value read. */

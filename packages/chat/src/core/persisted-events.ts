@@ -180,20 +180,31 @@ const projected = new WeakMap<AgentEvent, AgentEvent>();
 export function persistedEvent(event: AgentEvent): AgentEvent {
   const known = projected.get(event);
   if (known) return known;
-  let result: AgentEvent = event;
-  if (event.kind === 'raw' && typeof event.line === 'string') {
-    const line = cutString(event.line, PERSISTED_RAW_LINE_CHARS);
-    if (line !== event.line) result = { ...event, line };
-  } else if (event.kind === 'tool_use') {
-    const input = persistedToolInput(event.input);
-    const bridgeInput = event.bridgeCall ? persistedToolInput(event.bridgeCall.input) : undefined;
-    if (input !== event.input || (event.bridgeCall && bridgeInput !== event.bridgeCall.input)) {
-      result = { ...event, input, ...(event.bridgeCall ? { bridgeCall: { ...event.bridgeCall, input: bridgeInput } } : {}) };
-    }
-  }
+  const result = projectedForm(event);
   projected.set(event, result);
   if (result !== event) projected.set(result, result);
   return result;
+}
+
+/** {@link persistedEvent} without the memo: a raw line's cut, or a tool_use's input caps. */
+function projectedForm(event: AgentEvent): AgentEvent {
+  if (event.kind === 'raw' && typeof event.line === 'string') return projectedRaw(event);
+  if (event.kind === 'tool_use') return projectedToolUse(event);
+  return event;
+}
+
+function projectedRaw(event: Extract<AgentEvent, { kind: 'raw' }>): AgentEvent {
+  const line = cutString(event.line, PERSISTED_RAW_LINE_CHARS);
+  return line === event.line ? event : { ...event, line };
+}
+
+/** A tool_use with its input, and a bridged call's input, in persisted form; itself when neither changes. */
+function projectedToolUse(event: Extract<AgentEvent, { kind: 'tool_use' }>): AgentEvent {
+  const input = persistedToolInput(event.input);
+  const bridge = event.bridgeCall;
+  const bridgeInput = bridge ? persistedToolInput(bridge.input) : undefined;
+  if (input === event.input && (!bridge || bridgeInput === bridge.input)) return event;
+  return { ...event, input, ...(bridge ? { bridgeCall: { ...bridge, input: bridgeInput } } : {}) };
 }
 
 const isRaw = (event: AgentEvent | undefined): event is Extract<AgentEvent, { kind: 'raw' }> =>
@@ -273,6 +284,47 @@ function framesOf(text: string): RunFrame[] | undefined {
  * the same streamed events does not re-join and re-parse megabytes each time. */
 const runCache = new WeakMap<AgentEvent, Map<string, ChunkRun>>();
 
+/** Get the value memoized under `first` and `key`, or make and store it. */
+function memoized<V>(cache: WeakMap<AgentEvent, Map<string, V>>, { first, key }: { first: AgentEvent; key: string }, make: () => V): V {
+  let byKey = cache.get(first);
+  if (!byKey) { byKey = new Map(); cache.set(first, byKey); }
+  const known = byKey.get(key);
+  if (known !== undefined) return known;
+  const value = make();
+  byKey.set(key, value);
+  return value;
+}
+
+/** The raw lines at `indexes`, joined: a run's parts reassembled. */
+const runText = (events: readonly AgentEvent[], indexes: readonly number[]): string =>
+  indexes.map(index => (events[index] as { line: string }).line).join('');
+
+/** Where a run's parts sit: consecutive chunks, skipping non-raw events, then the first raw line
+ * that is not a chunk (the tail), if there is one yet. */
+function runExtent(events: readonly AgentEvent[], start: number): { chunks: number[]; tail?: number } {
+  const chunks: number[] = [start];
+  for (let at = start + 1; at < events.length; at++) {
+    const event = events[at];
+    if (!isRaw(event)) continue;
+    if (!isChunk(event)) return { chunks, tail: at };
+    chunks.push(at);
+  }
+  return { chunks };
+}
+
+/** The run's parts parsed: with its tail first, then without it; or the whole run unparsed. */
+function parsedRun(events: readonly AgentEvent[], { chunks, tail }: { chunks: number[]; tail?: number }): ChunkRun {
+  const withTail = tail === undefined ? undefined : [...chunks, tail];
+  for (const parts of withTail ? [withTail, chunks] : [chunks]) {
+    const joined = runText(events, parts);
+    const frames = framesOf(joined);
+    if (frames) return { end: parts.at(-1)!, parts, bytes: utf8Bytes(joined), frames };
+  }
+  // Unparseable: the whole run, tail included, is kept as it came, so no part of it is cut.
+  const all = withTail ?? chunks;
+  return { end: all.at(-1)!, parts: all, bytes: 0 };
+}
+
 /**
  * The chunk run starting at `start`: consecutive chunks, then the one raw line after the last
  * chunk (its tail). Non-raw events between parts do not end the run: the runtime interleaves
@@ -281,34 +333,10 @@ const runCache = new WeakMap<AgentEvent, Map<string, ChunkRun>>();
  * @complexity O(run characters) on first sight, O(run events) from the memo.
  */
 function chunkRun(events: readonly AgentEvent[], start: number): ChunkRun {
-  const chunks: number[] = [start];
-  let tail: number | undefined;
-  for (let at = start + 1; at < events.length; at++) {
-    const event = events[at];
-    if (!isRaw(event)) continue;
-    if (isChunk(event)) { chunks.push(at); continue; }
-    tail = at;
-    break;
-  }
-  const first = events[start]!;
+  const extent = runExtent(events, start);
+  const { chunks, tail } = extent;
   const key = `${chunks.length}:${tail === undefined ? '' : tail - start}:${chunks.at(-1)! - start}`;
-  let byExtent = runCache.get(first);
-  const known = byExtent?.get(key);
-  if (known) return known;
-  const text = (indexes: readonly number[]) => indexes.map(index => (events[index] as { line: string }).line).join('');
-  const withTail = tail === undefined ? undefined : [...chunks, tail];
-  let run: ChunkRun | undefined;
-  for (const parts of withTail ? [withTail, chunks] : [chunks]) {
-    const joined = text(parts);
-    const frames = framesOf(joined);
-    if (frames) { run = { end: parts.at(-1)!, parts, bytes: utf8Bytes(joined), frames }; break; }
-  }
-  // Unparseable: the whole run, tail included, is kept as it came, so no part of it is cut.
-  const all = withTail ?? chunks;
-  run ??= { end: all.at(-1)!, parts: all, bytes: 0 };
-  if (!byExtent) { byExtent = new Map(); runCache.set(first, byExtent); }
-  byExtent.set(key, run!);
-  return run!;
+  return memoized(runCache, { first: events[start]!, key }, () => parsedRun(events, extent));
 }
 
 /**
@@ -339,14 +367,23 @@ type FrameFate = 'stored' | 'rebuilt';
  * Undefined means neither: the run is the only copy and must be kept. */
 function frameFate(frame: RunFrame, copies: StructuredCopies): FrameFate | undefined {
   if (frame.id === undefined) return undefined;
+  if (hasStoredCopy(frame, { copies, id: frame.id })) return 'stored';
+  return isRebuildable(frame) ? 'rebuilt' : undefined;
+}
+
+/** A completed frame's copy is its tool_use and tool_result; a started or updated frame's, its tool_use. */
+function hasStoredCopy(frame: RunFrame, { copies, id }: { copies: StructuredCopies; id: string }): boolean {
   // The same id and the same tool name: an id alone can belong to another call (see StructuredCopies).
   // A tool_result carries no name, so its tool_use in the same attempt must carry the frame's.
-  const sameCall = frame.toolName !== undefined && copies.uses.get(frame.id) === frame.toolName;
-  if (frame.type === 'item.completed' && sameCall && copies.results.has(frame.id)) return 'stored';
-  if ((frame.type === 'item.started' || frame.type === 'item.updated') && sameCall) return 'stored';
-  if (frame.itemType === 'mcp_tool_call' && (frame.type === 'item.completed' || frame.type === 'item.started')) return 'rebuilt';
-  return undefined;
+  const sameCall = frame.toolName !== undefined && copies.uses.get(id) === frame.toolName;
+  if (!sameCall) return false;
+  if (frame.type === 'item.completed') return copies.results.has(id);
+  return frame.type === 'item.started' || frame.type === 'item.updated';
 }
+
+/** An MCP call's started or completed frame: the frames {@link rebuiltEvents} can rebuild. */
+const isRebuildable = (frame: RunFrame): boolean =>
+  frame.itemType === 'mcp_tool_call' && (frame.type === 'item.completed' || frame.type === 'item.started');
 
 function frameText(frame: RunFrame, fate: FrameFate): string {
   const what = frame.type === 'item.completed' ? 'tool_result' : 'tool_use';
@@ -369,15 +406,29 @@ function chunkRunMarker({ first, run, fates }: { first: AgentEvent; run: ChunkRu
   return marker;
 }
 
+/** An MCP result's content blocks; entries that are not objects come back undefined. */
+function mcpBlocks(result: unknown): (JsonRecord | undefined)[] {
+  const content = record(result)?.content;
+  return Array.isArray(content) ? content.map(record) : [];
+}
+
+function mcpImage(block: JsonRecord): ToolResultMediaBlock | undefined {
+  if (block.type !== 'image' || typeof block.data !== 'string') return undefined;
+  return { type: 'image', mimeType: typeof block.mimeType === 'string' ? block.mimeType : 'image/png', data: block.data };
+}
+
+const mcpText = (block: JsonRecord): string | undefined =>
+  block.type === 'text' && typeof block.text === 'string' ? block.text : undefined;
+
 /** Text of an MCP result's text blocks, and its image blocks as tool-result media. */
 function mcpResultParts(result: unknown): { text: string; media: ToolResultMediaBlock[] } {
-  const blocks = Array.isArray(record(result)?.content) ? record(result)!.content as unknown[] : [];
   const texts: string[] = [], media: ToolResultMediaBlock[] = [];
-  for (const block of blocks.map(record)) {
-    if (block?.type === 'text' && typeof block.text === 'string') texts.push(block.text);
-    if (block?.type === 'image' && typeof block.data === 'string') {
-      media.push({ type: 'image', mimeType: typeof block.mimeType === 'string' ? block.mimeType : 'image/png', data: block.data });
-    }
+  for (const block of mcpBlocks(result)) {
+    if (!block) continue;
+    const text = mcpText(block);
+    if (text !== undefined) texts.push(text);
+    const image = mcpImage(block);
+    if (image) media.push(image);
   }
   return { text: texts.join('\n'), media };
 }
@@ -400,19 +451,67 @@ function rebuiltEvents(line: string, copies: StructuredCopies): AgentEvent[] {
     copies.uses.set(id, frame.toolName!);
   }
   if (frame.type === 'item.completed') {
-    const isError = item.status !== 'completed';
-    const { text, media } = mcpResultParts(item.result);
-    const error = record(item.error);
-    const failure = (typeof error?.message === 'string' && error.message) || text || 'MCP tool call failed';
-    const content = isError ? sanitizeUntrustedText({ text: failure }) : text || (media.length > 0 ? '' : JSON.stringify(item.result ?? ''));
-    out.push(persistedEvent({ kind: 'tool_result', toolUseId: id, content, isError, ...(media.length > 0 ? { media } : {}) }));
+    out.push(rebuiltResult(item, id));
     copies.results.add(id);
   }
   return out;
 }
 
+/** The tool_result for a completed MCP item, as the parser emits it. */
+function rebuiltResult(item: JsonRecord, id: string): AgentEvent {
+  const isError = item.status !== 'completed';
+  const { text, media } = mcpResultParts(item.result);
+  const content = isError ? mcpFailureText(item, text) : text || (media.length > 0 ? '' : JSON.stringify(item.result ?? ''));
+  return persistedEvent({ kind: 'tool_result', toolUseId: id, content, isError, ...(media.length > 0 ? { media } : {}) });
+}
+
+/** A failed call's content: its error message, else its text, sanitized as the parser sanitizes it. */
+function mcpFailureText(item: JsonRecord, text: string): string {
+  const error = record(item.error);
+  const failure = (typeof error?.message === 'string' && error.message) || text || 'MCP tool call failed';
+  return sanitizeUntrustedText({ text: failure });
+}
+
 /** Rebuilt events, memoized on the first chunk with the marker key so repeat projections share them. */
 const rebuiltCache = new WeakMap<AgentEvent, Map<string, AgentEvent[]>>();
+
+/** The run's frame fates when every frame is stored or rebuildable, else undefined (keep the run). */
+function runFates(run: ChunkRun, copies: StructuredCopies): FrameFate[] | undefined {
+  const fates = run.frames?.map(frame => frameFate(frame, copies));
+  return fates && !fates.some(fate => fate === undefined) ? fates as FrameFate[] : undefined;
+}
+
+/** The run's events untouched, for a run that cannot be dropped; non-raw events between its parts
+ * still get their persisted form. */
+function keptRun(events: readonly AgentEvent[], { start, end }: { start: number; end: number }): AgentEvent[] {
+  const out: AgentEvent[] = [];
+  for (let at = start; at <= end; at++) out.push(isRaw(events[at]) ? events[at]! : persistedEvent(events[at]!));
+  return out;
+}
+
+/** The non-raw events between a dropped run's parts, in persisted form. */
+function eventsBetween(events: readonly AgentEvent[], { start, run }: { start: number; run: ChunkRun }): AgentEvent[] {
+  const parts = new Set(run.parts);
+  const out: AgentEvent[] = [];
+  for (let at = start; at <= run.end; at++) if (!parts.has(at)) out.push(persistedEvent(events[at]!));
+  return out;
+}
+
+/** Each rebuildable frame's events, built in frame order so a later frame sees an earlier one's copies. */
+function rebuildRun(events: readonly AgentEvent[], { run, fates, copies }: { run: ChunkRun; fates: readonly FrameFate[]; copies: StructuredCopies }): AgentEvent[] {
+  const lines = runText(events, run.parts).split('\n').filter(line => line.trim());
+  const rebuilt: AgentEvent[] = [];
+  lines.forEach((line, index) => { if (fates[index] === 'rebuilt') rebuilt.push(...rebuiltEvents(line, copies)); });
+  return rebuilt;
+}
+
+/** Record rebuilt events in the attempt's copies. Building them already did; a memo hit did not. */
+function recordCopies(rebuilt: readonly AgentEvent[], copies: StructuredCopies): void {
+  for (const event of rebuilt) {
+    if (event.kind === 'tool_use') copies.uses.set(event.id, event.name);
+    if (event.kind === 'tool_result') copies.results.add(event.toolUseId);
+  }
+}
 
 /**
  * The persisted form of the chunk run at `start`: the marker plus any rebuilt events, then the
@@ -421,40 +520,39 @@ const rebuiltCache = new WeakMap<AgentEvent, Map<string, AgentEvent[]>>();
  */
 function persistedRun(events: readonly AgentEvent[], start: number, copies: StructuredCopies): { end: number; out: AgentEvent[] } {
   const run = chunkRun(events, start);
-  const between = (): AgentEvent[] => {
-    const parts = new Set(run.parts);
-    const out: AgentEvent[] = [];
-    for (let at = start; at <= run.end; at++) if (!parts.has(at)) out.push(persistedEvent(events[at]!));
-    return out;
-  };
-  const fates = run.frames?.map(frame => frameFate(frame, copies));
-  if (!run.frames || !fates || fates.some(fate => fate === undefined)) {
-    const out: AgentEvent[] = [];
-    for (let at = start; at <= run.end; at++) out.push(isRaw(events[at]) ? events[at]! : persistedEvent(events[at]!));
-    return { end: run.end, out };
-  }
+  const fates = runFates(run, copies);
+  if (!fates) return { end: run.end, out: keptRun(events, { start, end: run.end }) };
   const first = events[start]!;
-  const marker = chunkRunMarker({ first, run, fates: fates as FrameFate[] });
+  const marker = chunkRunMarker({ first, run, fates });
   let rebuilt: AgentEvent[] = [];
   if (fates.includes('rebuilt')) {
-    const key = (marker as { line: string }).line;
-    let byKey = rebuiltCache.get(first);
-    const known = byKey?.get(key);
-    if (known) {
-      rebuilt = known;
-      for (const event of known) {
-        if (event.kind === 'tool_use') copies.uses.set(event.id, event.name);
-        if (event.kind === 'tool_result') copies.results.add(event.toolUseId);
-      }
-    } else {
-      const joined = run.parts.map(index => (events[index] as { line: string }).line).join('');
-      const lines = joined.split('\n').filter(line => line.trim());
-      lines.forEach((line, index) => { if (fates[index] === 'rebuilt') rebuilt.push(...rebuiltEvents(line, copies)); });
-      if (!byKey) { byKey = new Map(); rebuiltCache.set(first, byKey); }
-      byKey.set(key, rebuilt);
-    }
+    rebuilt = memoized(rebuiltCache, { first, key: (marker as { line: string }).line }, () => rebuildRun(events, { run, fates, copies }));
+    recordCopies(rebuilt, copies);
   }
-  return { end: run.end, out: [marker, ...rebuilt, ...between()] };
+  return { end: run.end, out: [marker, ...rebuilt, ...eventsBetween(events, { start, run })] };
+}
+
+/** Projection state: the output once something changed, and the attempt segment being read. */
+interface Projection { out: AgentEvent[] | null; segments?: StructuredCopies[]; segment: number }
+
+/** Project the chunk run at `index` into `state`; returns the run's last index. */
+function projectRun(state: Projection, events: readonly AgentEvent[], index: number): number {
+  state.segments ??= structuredCopies(events);
+  const run = persistedRun(events, index, state.segments[state.segment]!);
+  for (let at = index; at <= run.end; at++) if (isAttemptStart(events[at]!)) state.segment++;
+  const unchanged = run.out.length === run.end - index + 1 && run.out.every((next, at) => next === events[index + at]);
+  if (!unchanged) state.out ??= events.slice(0, index);
+  state.out?.push(...run.out);
+  return run.end;
+}
+
+/** Project the single event at `index` into `state`. */
+function projectEvent(state: Projection, events: readonly AgentEvent[], index: number): void {
+  const event = events[index]!;
+  if (isAttemptStart(event)) state.segment++;
+  const next = persistedEvent(event);
+  if (next !== event) state.out ??= events.slice(0, index);
+  state.out?.push(next);
 }
 
 /**
@@ -462,25 +560,10 @@ function persistedRun(events: readonly AgentEvent[], start: number, copies: Stru
  * @complexity O(n) per call plus O(event bytes) once per new event object; reference-stable.
  */
 export function persistedEvents(events: readonly AgentEvent[]): readonly AgentEvent[] {
-  let out: AgentEvent[] | null = null;
-  let segments: StructuredCopies[] | undefined;
-  let segment = 0;
+  const state: Projection = { out: null, segment: 0 };
   for (let index = 0; index < events.length; index++) {
-    const event = events[index]!;
-    if (isChunk(event)) {
-      segments ??= structuredCopies(events);
-      const run = persistedRun(events, index, segments[segment]!);
-      for (let at = index; at <= run.end; at++) if (isAttemptStart(events[at]!)) segment++;
-      const unchanged = run.out.length === run.end - index + 1 && run.out.every((next, at) => next === events[index + at]);
-      if (!unchanged) out ??= events.slice(0, index);
-      out?.push(...run.out);
-      index = run.end;
-      continue;
-    }
-    if (isAttemptStart(event)) segment++;
-    const next = persistedEvent(event);
-    if (next !== event) out ??= events.slice(0, index);
-    out?.push(next);
+    if (isChunk(events[index])) index = projectRun(state, events, index);
+    else projectEvent(state, events, index);
   }
-  return out ?? events;
+  return state.out ?? events;
 }
