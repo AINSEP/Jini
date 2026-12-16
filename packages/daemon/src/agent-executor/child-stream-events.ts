@@ -128,8 +128,8 @@ function containParserErrors({ parser, ctx, enqueueEmit }: {
 /**
  * A `raw` line is a frame no parser recognized, kept only so a parser gap stays diagnosable. It never
  * feeds the model or a typed event, so it is always projected: images summarized, base64 and long
- * strings bounded. A tool_result echo is shortened only when verified against an already-saved
- * delegated call in this run; unverified metadata preserves all output.
+ * strings bounded. A tool_result echo is shortened only when the delegated-result correlation can
+ * vouch for it. Verify against an already-saved call in this run; unverified metadata preserves all output.
  */
 function projectEcho({ ctx, payload, rawEvent }: { ctx: WireChildLifecycleContext; payload: RunAgentPayload; rawEvent: Record<string, unknown> }, _options = {}): RunAgentPayload {
   if (payload.type === 'raw') return { ...payload, line: projectDiagnosticFrame({ line: payload.line }) };

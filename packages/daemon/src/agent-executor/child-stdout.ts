@@ -43,6 +43,7 @@ function bufferedStdoutTruncationNotice(droppedBytes: number, maxBytes: number):
 
 /**
  * Keeps exact-byte auditing separate from retained diagnostics on the run's existing FIFO.
+ * Projection retains at most one bounded frame; ordinary stdout keeps its legacy byte journal.
  *
  * A structured CLI's stdout reaches the run log as whole, projected lines: never one `stdout` event
  * per OS read. The pipe delivers at most 64 KiB per read, so a 400 KB screenshot frame used to arrive

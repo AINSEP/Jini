@@ -550,8 +550,10 @@ describe('AgentExecutor — successful run end-to-end', () => {
     expect(spawnCalls[0]?.options.stdio).toEqual(['pipe', 'pipe', 'pipe']);
 
     // status (thread.started) — a line deliberately split mid-object across
-    // two 'data' events to prove the parser's own buffering, and the stdout
-    // diagnostics' line framing, survive a split-chunk delivery.
+    // two 'data' events to prove the parser's own buffering (and this
+    // driver's chunk-by-chunk forwarding) survives a split-chunk delivery.
+    // The run log no longer gets the two pieces: the stdout diagnostics'
+    // line framing rejoins them, which the assertions below check too.
     child.stdout.emit('data', Buffer.from('{"type":"thread.started",'));
     child.stdout.emit('data', '"thread_id":"sess-abc"}\n');
     // status (turn.started -> "thinking")
