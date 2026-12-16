@@ -15,7 +15,7 @@
  */
 import { createSqlitePeerTurnStore } from '@jini-ai/daemon/live-chat/node';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
-import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
+import { observeNativeSqlite, type NativeSqliteObservability, type SqliteClient, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { join } from 'node:path';
 import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntimeState, type NativeAgentRuntime } from '@jini-ai/agent-runtime';
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
@@ -376,10 +376,12 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
     agentRuntime = createKernelAgentRuntime({ options });
     const reporter = options.errors?.reporter;
     const policy = options.agentExecutor?.liveChats;
+    // The mailbox only needs the base, non-generic prepare contract.
+    const mailboxDb: SqliteClient | undefined = sqlite?.connection;
     const services = createDaemonRunServices({ lifecycle }, {
       ...(reporter ? { toolFailureReporter: reporter } : {}),
-      ...(sqlite && !policy?.peerTurns && !policy?.multiPrincipal && policy?.allow !== false
-        ? { peerTurns: createSqlitePeerTurnStore({ db: sqlite.connection }) } : {}),
+      ...(mailboxDb && !policy?.peerTurns && !policy?.multiPrincipal && policy?.allow !== false
+        ? { peerTurns: createSqlitePeerTurnStore({ db: mailboxDb }) } : {}),
     });
     const executor = bindKernelExecutor({ options, agentRuntime, services, journal });
     const tracking = new AbortController();
