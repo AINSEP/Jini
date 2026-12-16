@@ -41,6 +41,7 @@ describe("themeDuplicateRoute", () => {
   it("keeps structure-only and refuses an unknown mode with the accepted names", () => {
     expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: "Copy", mode: "structure-only" }))).toEqual({ ok: true, value: { sourceThemeId: "src", newName: "Copy", newId: undefined, mode: "structure-only" } });
     expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: "Copy", mode: "styles-only" }))).toEqual({ ok: false, error: { code: "BAD_REQUEST", message: "mode must be 'full' or 'structure-only'" } });
+    expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: "Copy", mode: null }))).toEqual({ ok: false, error: { code: "BAD_REQUEST", message: "mode must be 'full' or 'structure-only'" } });
   });
 
   it("authorizes theme.edit on theme, duplicates, refreshes previews, then answers the copy and the catalogue", async () => {

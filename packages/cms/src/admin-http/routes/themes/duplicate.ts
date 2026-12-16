@@ -63,13 +63,13 @@ export interface ThemeDuplicateRouteDeps {
  * Keep the HTTP body's coercion rules separate from the duplication service's validation: a missing
  * or non-object body reads as no fields, `newName` is stringified (the service refuses `""`), and
  * only a non-empty string `newId` is passed on (anything else means "derive it from the name").
- * `mode` is the one closed set: absent reads as `"full"`, and anything else is refused here with
- * the accepted names rather than reaching the host as an unknown string.
+ * `mode` is the one closed set: absent reads as `"full"`, and anything else (including an explicit
+ * `null`) is refused here with the accepted names rather than reaching the host as an unknown string.
  * @complexity O(1).
  */
 function duplicateInput({ body, sourceThemeId }: { body: unknown; sourceThemeId: unknown }, _optional: Record<string, never> = {}): Result<ThemeDuplicateInput> {
   const record = (body ?? {}) as Record<string, unknown>;
-  const mode = record.mode ?? "full";
+  const mode = record.mode === undefined ? "full" : record.mode;
   if (mode !== "full" && mode !== "structure-only") {
     return err({ error: { code: "BAD_REQUEST", message: "mode must be 'full' or 'structure-only'" } });
   }
