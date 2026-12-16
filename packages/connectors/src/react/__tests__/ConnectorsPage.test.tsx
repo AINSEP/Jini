@@ -124,6 +124,48 @@ describe('ConnectorsPage', () => {
     await waitFor(() => expect(installer.disconnect).toHaveBeenCalledWith('docs-server'));
   });
 
+  it('keeps a same-title connection at a different URL off the card', async () => {
+    const installer = fakeInstaller({
+      list: async () => [
+        { id: 'other', title: 'Docs', transport: 'remote', url: 'https://other.example/sse', auth: 'none', status: 'connected' },
+      ],
+    });
+    page({ installer });
+    const card = await cardFor(listing());
+    expect(within(card).queryByRole('button', { name: copy.disconnectAction })).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: copy.connectAction }));
+    expect(installer.connect).toHaveBeenCalledWith({ listing: listing() });
+  });
+
+  it('matches a local connection by its stable id even with a different label', async () => {
+    const local = listing({ transport: 'local' });
+    const catalog = fakeCatalog({ list: async () => ({ listings: [local], nextCursor: null, dropped: 0, stale: false }) });
+    const installer = fakeInstaller({
+      list: async () => [
+        { id: 'com-acme-docs-f3dd392a59cbc6a4', title: 'Renamed', transport: 'local', url: null, auth: 'none', status: 'connected' },
+      ],
+    });
+    page({ catalog, installer });
+    fireEvent.click(await screen.findByRole('button', { name: copy.disconnectAction }));
+    expect(installer.disconnect).toHaveBeenCalledWith('com-acme-docs-f3dd392a59cbc6a4');
+  });
+
+  it('retains the sign-in URL when the refreshed list contains the pending server', async () => {
+    const installer = fakeInstaller({
+      list: vi.fn<ReturnType<typeof fakeInstaller>['list']>().mockResolvedValueOnce([]).mockResolvedValue([
+        { id: 'docs-server', title: 'Docs', transport: 'remote', url: 'https://mcp.example/sse', auth: 'oauth', status: 'needs_auth' },
+      ]),
+      connect: async () => ({ status: 'needs_auth', serverId: 'docs-server', authUrl: 'https://auth.example/start' }),
+    });
+    page({ installer });
+    const card = await cardFor(listing());
+    await act(async () => {
+      fireEvent.click(within(card).getByRole('button', { name: copy.connectAction }));
+    });
+    expect(installer.list).toHaveBeenCalledTimes(2);
+    expect(within(card).getByRole('link', { name: copy.needsAuthStatus }).getAttribute('href')).toBe('https://auth.example/start');
+  });
+
   it('shows the connecting state while an install is in flight', async () => {
     let release!: (value: { status: 'connected'; serverId: string }) => void;
     const pending = new Promise<{ status: 'connected'; serverId: string }>((resolve) => {

@@ -108,6 +108,18 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     serverId: string;
     listing: ConnectorListing;
   }): Promise<ConnectResult> {
+    const launch = listing.transport === 'local' ? deps.localLaunch?.({ listing }) : undefined;
+    const sameTarget = listing.transport === 'remote'
+      ? existing.transport === 'streamable_http' && listing.remoteUrl !== undefined &&
+        URL.canParse(listing.remoteUrl) && existing.url === new URL(listing.remoteUrl).href
+      : existing.transport === 'stdio' && launch !== undefined &&
+        existing.command === launch.command && existing.args === JSON.stringify(launch.args ?? []);
+    if (!sameTarget) {
+      throw new ConnectorError({
+        code: 'CONNECTOR_ID_CONFLICT',
+        message: `connector '${listing.id}' conflicts with a different target stored as '${serverId}'`,
+      });
+    }
     if (resolveExternalMcpAuthMode(existing) === 'oauth') {
       if (resolveExternalMcpOAuthStatus(existing) === 'connected') return { status: 'connected', serverId };
       return beginOAuth({ serverId });
@@ -152,7 +164,10 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     async connect(request: { listing: ConnectorListing } | { url: string }): Promise<ConnectResult> {
       const listing = 'listing' in request ? request.listing : connectorListingFromUrl({ url: request.url });
       if (listing.transport === 'local' && deps.allowLocal !== true) throw localNotAllowed({ listing });
-      const serverId = connectorServerId({ listingId: listing.id });
+      const serverId = connectorServerId({
+        listingId: listing.id,
+        ...(listing.source === 'url' && listing.remoteUrl !== undefined ? { endpoint: listing.remoteUrl } : {}),
+      });
       const existing = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId });
       if (existing !== null) return resume({ existing, serverId, listing });
       return save({ listing, serverId });

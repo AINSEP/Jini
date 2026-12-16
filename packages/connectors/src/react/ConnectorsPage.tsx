@@ -8,6 +8,7 @@
  */
 
 import { useId, useState, type FormEvent } from 'react';
+import { connectorServerId } from '../core/server-id.js';
 import { ConnectorError } from '../core/errors.js';
 import type {
   ConnectorCatalogPort,
@@ -53,8 +54,25 @@ function isPending({ listing, pendingId }: { listing: ConnectorListing; pendingI
   return pendingId === listing.id || (listing.remoteUrl !== undefined && pendingId === listing.remoteUrl);
 }
 
-function matchesInstalled({ listing, item }: { listing: ConnectorListing; item: InstalledConnector }): boolean {
-  return (listing.remoteUrl !== undefined && item.url === listing.remoteUrl) || item.title === listing.title;
+function findInstalled({
+  listing,
+  installed,
+  serverId,
+}: {
+  listing: ConnectorListing;
+  installed: readonly InstalledConnector[];
+  serverId: string | undefined;
+}): InstalledConnector | undefined {
+  const expectedId = serverId ?? connectorServerId({ listingId: listing.id });
+  const url = listing.remoteUrl;
+  const endpoint = url !== undefined && URL.canParse(url) ? new URL(url).href : undefined;
+  const matches = installed.filter((item) => {
+    if (item.transport !== listing.transport) return false;
+    if (listing.transport === 'local') return item.id === listing.id || item.id === expectedId;
+    return endpoint !== undefined && (item.url === url || item.url === endpoint);
+  });
+  return matches.find((item) => item.id === expectedId) ?? matches.find((item) => item.id === listing.id)
+    ?? (matches.length === 1 ? matches[0] : undefined);
 }
 
 function matchesLastConnect({ listing, lastConnect }: { listing: ConnectorListing; lastConnect: LastConnect | undefined }): boolean {
@@ -63,7 +81,7 @@ function matchesLastConnect({ listing, lastConnect }: { listing: ConnectorListin
 
 /**
  * Which row (if any) an installed connector or the last connect belongs to.
- * A stored connection is matched by remote URL first, then by title; the last
+ * A stored connection is matched by endpoint or local connection id; the last
  * result by the id or URL the call was made with.
  *
  * @complexity O(installed) per card.
@@ -80,18 +98,19 @@ function resolveCard({
   lastConnect: LastConnect | undefined;
 }): CardResolution {
   if (isPending({ listing, pendingId })) return { state: 'connecting' };
-  const match = installed.find((item) => matchesInstalled({ listing, item }));
-  if (match !== undefined) {
-    return { state: match.status === 'needs_auth' ? 'needs_auth' : 'connected', installedId: match.id };
-  }
-  if (!matchesLastConnect({ listing, lastConnect }) || lastConnect === undefined) return { state: 'idle' };
-  if (lastConnect.result.status === 'needs_auth') {
-    return {
-      state: 'needs_auth',
-      ...(lastConnect.result.authUrl === undefined ? {} : { authUrl: lastConnect.result.authUrl }),
-    };
-  }
-  return { state: 'connected' };
+  const result = matchesLastConnect({ listing, lastConnect }) ? lastConnect?.result : undefined;
+  const match = findInstalled({ listing, installed, serverId: result?.serverId });
+  if (match?.status === 'connected') return { state: 'connected', installedId: match.id };
+  if (match === undefined && result === undefined) return { state: 'idle' };
+  if (match === undefined && result?.status === 'connected') return { state: 'connected' };
+  const authUrl = result?.status === 'needs_auth' && (match === undefined || match.id === result.serverId)
+    ? result.authUrl
+    : undefined;
+  return {
+    state: 'needs_auth',
+    ...(match === undefined ? {} : { installedId: match.id }),
+    ...(authUrl === undefined ? {} : { authUrl }),
+  };
 }
 
 function ConnectorsHeader({ copy }: { copy: ConnectorsCopy }) {

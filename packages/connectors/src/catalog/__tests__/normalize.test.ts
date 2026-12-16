@@ -72,17 +72,19 @@ describe('normalizeEntry', () => {
 });
 
 describe('publisher trust', () => {
-  it('treats a reverse-DNS namespace as verified', () => {
+  it('requires explicit trust even for reverse-DNS namespaces', () => {
     expect(isReverseDnsNamespace({ namespace: 'com.acme' })).toBe(true);
-    expect(isVerifiedPublisher({ publisher: 'com.acme' })).toBe(true);
+    expect(isVerifiedPublisher({ publisher: 'com.acme' })).toBe(false);
+    expect(isVerifiedPublisher({ publisher: 'com.acme', verifiedNamespaces: ['com.acme'] })).toBe(true);
+    expect(isVerifiedPublisher({ publisher: 'com.acme.fake', verifiedNamespaces: ['com.acme'] })).toBe(false);
   });
 
-  it('never verifies io.github namespaces', () => {
+  it('does not automatically verify io.github namespaces', () => {
     expect(isVerifiedPublisher({ publisher: 'io.github.owner' })).toBe(false);
     expect(isVerifiedPublisher({ publisher: 'io.github' })).toBe(false);
   });
 
-  it('never verifies a single-label or host-untrusted namespace', () => {
+  it('defaults to unverified and respects host exclusions', () => {
     expect(isVerifiedPublisher({ publisher: 'acme' })).toBe(false);
     expect(isVerifiedPublisher({ publisher: 'com.acme', untrustedNamespaces: ['com.acme'] })).toBe(false);
   });

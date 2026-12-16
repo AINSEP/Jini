@@ -26,7 +26,7 @@ export interface ConnectorListing {
   readonly auth: 'oauth' | 'headers' | 'none';
   /** Header names the remote requires, in declaration order, without their values. */
   readonly requiredHeaders: readonly string[];
-  /** Whether the publisher is a verified (reverse-DNS, non-community) namespace. */
+  /** Whether the host has verified this publisher. */
   readonly verifiedPublisher: boolean;
   readonly source: 'registry' | 'curated' | 'url';
 }

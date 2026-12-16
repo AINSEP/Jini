@@ -66,53 +66,40 @@ function remoteAuth({ remote, requiredHeaders }: { remote: RegistryRemote; requi
   return requiredHeaders.length > 0 ? 'headers' : 'none';
 }
 
-/**
- * A namespace is treated as reverse-DNS when it has at least two dot-separated
- * labels. That is a heuristic, not proof: the registry publishes no ownership
- * list, so `acme.tools` reads as verified while `acme` does not. `io.github.*`
- * is explicitly excluded, and a host may add namespaces it does not trust.
- *
- * @complexity O(labels) in the namespace length.
- */
+/** Checks syntax only. Namespace shape provides no evidence of ownership. */
 export function isReverseDnsNamespace({ namespace }: { namespace: string }): boolean {
   const labels = namespace.split('.');
   return labels.length >= 2 && labels.every((label) => /^[a-z0-9][a-z0-9-]*$/i.test(label));
 }
 
-/**
- * @param publisher - The namespace before the first `/`.
- * @param untrustedNamespaces - Host-supplied namespaces to distrust even when
- *   they look reverse-DNS.
- * @complexity O(n) in the namespace list length.
- */
+export interface PublisherTrust {
+  /** Exact publisher namespaces independently verified by the host. */
+  readonly verifiedNamespaces?: readonly string[];
+  /** Explicit exclusions take precedence over host verification. */
+  readonly untrustedNamespaces?: readonly string[];
+}
+
 export function isVerifiedPublisher({
   publisher,
+  verifiedNamespaces = [],
   untrustedNamespaces = [],
-}: {
-  publisher: string;
-  untrustedNamespaces?: readonly string[];
-}): boolean {
-  if (untrustedNamespaces.includes(publisher)) return false;
-  if (publisher === 'io.github' || publisher.startsWith('io.github.')) return false;
-  return isReverseDnsNamespace({ namespace: publisher });
+}: PublisherTrust & { publisher: string }): boolean {
+  return verifiedNamespaces.includes(publisher) && !untrustedNamespaces.includes(publisher);
 }
 
 /**
  * Normalizes one validated registry entry.
  *
  * @param entry - A `RegistryServerEntrySchema` result.
- * @param untrustedNamespaces - Passed through to {@link isVerifiedPublisher}.
+ * @param trust - Host verification policy.
  * @returns A listing: the first remote decides transport, URL and auth; an
  *   entry with no remote is a local (package) listing.
  * @complexity O(headers) in the entry size.
  */
 export function normalizeEntry({
   entry,
-  untrustedNamespaces = [],
-}: {
-  entry: RegistryServerEntry;
-  untrustedNamespaces?: readonly string[];
-}): ConnectorListing {
+  ...trust
+}: PublisherTrust & { entry: RegistryServerEntry }): ConnectorListing {
   const slash = entry.name.indexOf('/');
   const publisher = slash === -1 ? entry.name : entry.name.slice(0, slash);
   const title = slash === -1 ? entry.name : entry.name.slice(slash + 1);
@@ -129,7 +116,7 @@ export function normalizeEntry({
     ...(remote === undefined ? {} : { remoteUrl: remote.url }),
     auth: remote === undefined ? 'none' : remoteAuth({ remote, requiredHeaders }),
     requiredHeaders,
-    verifiedPublisher: isVerifiedPublisher({ publisher, untrustedNamespaces }),
+    verifiedPublisher: isVerifiedPublisher({ publisher, ...trust }),
     source: 'registry',
   };
 }

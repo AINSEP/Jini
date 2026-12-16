@@ -17,11 +17,12 @@ describe('ConnectorError', () => {
     expect(error.cause).toBe(cause);
   });
 
-  it('publishes exactly the four documented codes', () => {
+  it('publishes exactly the five documented codes', () => {
     expect(CONNECTOR_ERROR_CODES).toEqual([
       'CONNECTOR_REGISTRY_UNAVAILABLE',
       'CONNECTOR_INVALID_URL',
       'CONNECTOR_LOCAL_NOT_ALLOWED',
+      'CONNECTOR_ID_CONFLICT',
       'CONNECTOR_NOT_FOUND',
     ]);
   });

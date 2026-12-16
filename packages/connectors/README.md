@@ -42,10 +42,9 @@ TTL cache whose `set` receives the absolute expiry, keeping the cache clock-free
 ## Trust rules
 
 - The publisher is the namespace before the first `/`.
-- `verifiedPublisher` is true for reverse-DNS namespaces, false for `io.github.*`
-  and for any namespace in the injected `untrustedNamespaces` list. The
-  reverse-DNS test is a heuristic (at least two dot-separated labels), because the
-  registry publishes no ownership list.
+- Registry publishers are unverified by default. Supply exact, independently
+  verified publisher names in `verifiedNamespaces`. Entries in
+  `untrustedNamespaces` always take precedence, including on cached pages.
 - `filterListings` defaults to remote-only, verified publishers, newest version per
   name, deduplicated. `includeCommunity` keeps unverified publishers (still marked
   `verifiedPublisher: false`); `allowLocal` lets local package entries through.
@@ -64,7 +63,7 @@ the host sets `allowLocal` and supplies a launch command.
 
 One typed class, `ConnectorError`, with a stable code:
 `CONNECTOR_REGISTRY_UNAVAILABLE`, `CONNECTOR_INVALID_URL`,
-`CONNECTOR_LOCAL_NOT_ALLOWED`, `CONNECTOR_NOT_FOUND`. Every message names the
+`CONNECTOR_LOCAL_NOT_ALLOWED`, `CONNECTOR_ID_CONFLICT`, `CONNECTOR_NOT_FOUND`. Every message names the
 listing id or URL it is about.
 
 ## Agent skill

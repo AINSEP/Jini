@@ -141,6 +141,8 @@ function defaultOAuth() {
   };
 }
 
+const DOCS_ID = 'com-acme-docs-f3dd392a59cbc6a4';
+
 function listing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
   return {
     id: 'com.acme/docs',
@@ -205,11 +207,40 @@ async function captureError(run: Promise<unknown>): Promise<ConnectorError> {
 }
 
 describe('createMcpFederationInstaller connect', () => {
+  it('refuses to resume OAuth for a changed endpoint and leaves the stored row intact', async () => {
+    const { installer, oauth } = setup();
+    await installer.connect({ listing: listing({ auth: 'oauth' }) });
+    const before = await installer.list();
+    const error = await captureError(installer.connect({
+      listing: listing({ auth: 'oauth', remoteUrl: 'https://other.example/sse' }),
+    }));
+    expect(error.code).toBe('CONNECTOR_ID_CONFLICT');
+    expect(oauth?.beginConnect).toHaveBeenCalledTimes(1);
+    expect(await installer.list()).toEqual(before);
+  });
+
+  it('separates pasted URLs differing only by port or query', async () => {
+    const { installer } = setup();
+    const urls = ['https://mcp.example/sse', 'https://mcp.example:8443/sse', 'https://mcp.example/sse?tenant=b'];
+    for (const url of urls) await installer.connect({ url });
+    expect((await installer.list()).map((item) => item.url).sort()).toEqual(urls.sort());
+  });
+
+  it('checks the saved transport and local launch before resuming', async () => {
+    let args = ['docs'];
+    const { installer } = setup({ allowLocal: true, localLaunch: () => ({ command: 'npx', args }) });
+    const first = await installer.connect({ listing: localListing() });
+    expect(await installer.connect({ listing: localListing() })).toEqual(first);
+    args = ['other'];
+    expect((await captureError(installer.connect({ listing: localListing() }))).code).toBe('CONNECTOR_ID_CONFLICT');
+    expect((await captureError(installer.connect({ listing: listing() }))).code).toBe('CONNECTOR_ID_CONFLICT');
+  });
+
   it('saves a remote listing into the hosted store', async () => {
     const { installer, repo } = setup({ allowedToolNames: ['search', 'read'] });
     const result = await installer.connect({ listing: listing() });
-    expect(result).toEqual({ status: 'connected', serverId: 'com-acme-docs' });
-    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    expect(result).toEqual({ status: 'connected', serverId: DOCS_ID });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     expect(row?.url).toBe('https://mcp.example/sse');
     expect(row?.transport).toBe('streamable_http');
     expect(row?.authMode).toBe('none');
@@ -220,10 +251,10 @@ describe('createMcpFederationInstaller connect', () => {
   it('resumes an already-saved non-oauth row instead of writing again', async () => {
     const { installer, repo } = setup();
     await installer.connect({ listing: listing() });
-    const before = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    const before = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     const result = await installer.connect({ listing: listing({ title: 'Renamed' }) });
-    const after = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
-    expect(result).toEqual({ status: 'connected', serverId: 'com-acme-docs' });
+    const after = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
+    expect(result).toEqual({ status: 'connected', serverId: DOCS_ID });
     expect(after?.version).toBe(before?.version);
     expect(after?.label).toBe('Docs');
   });
@@ -233,11 +264,11 @@ describe('createMcpFederationInstaller connect', () => {
     const result = await installer.connect({ listing: listing({ auth: 'oauth' }) });
     expect(result).toEqual({
       status: 'needs_auth',
-      serverId: 'com-acme-docs',
-      authUrl: 'https://auth.example/start?server=com-acme-docs',
+      serverId: DOCS_ID,
+      authUrl: `https://auth.example/start?server=${DOCS_ID}`,
     });
-    expect(oauth?.beginConnect).toHaveBeenCalledWith({ serverId: 'com-acme-docs', delivery: 'hosted' });
-    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    expect(oauth?.beginConnect).toHaveBeenCalledWith({ serverId: DOCS_ID, delivery: 'hosted' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     expect(row?.authMode).toBe('oauth');
   });
 
@@ -245,23 +276,23 @@ describe('createMcpFederationInstaller connect', () => {
     const { installer } = setup({ oauth: null });
     expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toEqual({
       status: 'needs_auth',
-      serverId: 'com-acme-docs',
+      serverId: DOCS_ID,
     });
   });
 
   it('reports a connected OAuth row as connected without starting a new sign-in', async () => {
     const { installer, repo, oauth } = setup();
     await installer.connect({ listing: listing({ auth: 'oauth' }) });
-    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     await repo.upsert({ ...row!, oauthStatus: 'connected' });
-    expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toEqual({ status: 'connected', serverId: 'com-acme-docs' });
+    expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toEqual({ status: 'connected', serverId: DOCS_ID });
     expect(oauth?.beginConnect).toHaveBeenCalledTimes(1);
   });
 
   it('restarts sign-in for an OAuth row that is not connected', async () => {
     const { installer, repo, oauth } = setup();
     await installer.connect({ listing: listing({ auth: 'oauth' }) });
-    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     await repo.upsert({ ...row!, oauthStatus: 'needs_reauth' });
     await installer.connect({ listing: listing({ auth: 'oauth' }) });
     expect(oauth?.beginConnect).toHaveBeenCalledTimes(2);
@@ -279,7 +310,7 @@ describe('createMcpFederationInstaller connect', () => {
     const { installer } = setup({ oauth: { beginConnect, disconnect: async () => undefined } });
     expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toEqual({
       status: 'needs_auth',
-      serverId: 'com-acme-docs',
+      serverId: DOCS_ID,
       authUrl: 'https://auth.example/device?code=ABCD',
     });
   });
@@ -296,7 +327,7 @@ describe('createMcpFederationInstaller connect', () => {
     const { installer } = setup({ oauth: { beginConnect, disconnect: async () => undefined } });
     expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toEqual({
       status: 'needs_auth',
-      serverId: 'com-acme-docs',
+      serverId: DOCS_ID,
       authUrl: 'https://auth.example/device',
     });
   });
@@ -304,18 +335,18 @@ describe('createMcpFederationInstaller connect', () => {
   it('needs auth for a header listing until the host can supply a token, writing nothing', async () => {
     const { installer, repo } = setup();
     const result = await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['X-Api-Key'] }) });
-    expect(result).toEqual({ status: 'needs_auth', serverId: 'com-acme-docs' });
-    expect(await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' })).toBeNull();
+    expect(result).toEqual({ status: 'needs_auth', serverId: DOCS_ID });
+    expect(await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID })).toBeNull();
   });
 
   it('reports needs_auth for an existing header row with no stored token', async () => {
     const { installer, repo } = setup();
     await installer.connect({ listing: listing() });
-    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     await repo.upsert({ ...row!, authMode: 'static_env', sealedOAuth: null });
     expect(await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['X-Api-Key'] }) })).toEqual({
       status: 'needs_auth',
-      serverId: 'com-acme-docs',
+      serverId: DOCS_ID,
     });
   });
 
@@ -324,9 +355,9 @@ describe('createMcpFederationInstaller connect', () => {
     const { installer, repo } = setup({ headerToken });
     expect(await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['X-Api-Key'] }) })).toEqual({
       status: 'connected',
-      serverId: 'com-acme-docs',
+      serverId: DOCS_ID,
     });
-    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     expect(row?.sealedOAuth).not.toBeNull();
   });
 
@@ -348,9 +379,9 @@ describe('createMcpFederationInstaller connect', () => {
     const { installer, repo } = setup({ allowLocal: true, localLaunch: () => ({ command: 'npx', args: ['acme-docs'] }) });
     expect(await installer.connect({ listing: localListing() })).toEqual({
       status: 'connected',
-      serverId: 'com-acme-docs',
+      serverId: DOCS_ID,
     });
-    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'com-acme-docs' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     expect(row?.transport).toBe('stdio');
     expect(row?.command).toBe('npx');
     expect(row?.args).toBe(JSON.stringify(['acme-docs']));
@@ -359,8 +390,8 @@ describe('createMcpFederationInstaller connect', () => {
   it('accepts a URL request and slugs the URL listing into a server id', async () => {
     const { installer, repo } = setup();
     const result = await installer.connect({ url: 'https://mcp.example/v1/sse' });
-    expect(result).toEqual({ status: 'connected', serverId: 'url-mcp-example-v1-sse' });
-    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'url-mcp-example-v1-sse' });
+    expect(result).toEqual({ status: 'connected', serverId: 'url-mcp-example-v1-sse-a90552b0d730488d' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: 'url-mcp-example-v1-sse-a90552b0d730488d' });
     expect(row?.url).toBe('https://mcp.example/v1/sse');
   });
 
@@ -379,23 +410,23 @@ describe('createMcpFederationInstaller list and disconnect', () => {
     await installer.connect({ listing: listing({ id: 'com.acme/oauth', name: 'com.acme/oauth', auth: 'oauth' }) });
     const rows = await installer.list();
     expect(rows).toEqual([
-      expect.objectContaining({ id: 'com-acme-docs', title: 'Docs', transport: 'remote', status: 'connected' }),
-      expect.objectContaining({ id: 'com-acme-oauth', auth: 'oauth', status: 'needs_auth' }),
+      expect.objectContaining({ id: DOCS_ID, title: 'Docs', transport: 'remote', status: 'connected' }),
+      expect.objectContaining({ id: 'com-acme-oauth-5f71565b21eabcca', auth: 'oauth', status: 'needs_auth' }),
     ]);
   });
 
   it('disconnects a stored connector', async () => {
     const { installer } = setup();
     await installer.connect({ listing: listing() });
-    await installer.disconnect('com-acme-docs');
+    await installer.disconnect(DOCS_ID);
     expect(await installer.list()).toEqual([]);
   });
 
   it('runs the sign-in disconnect for an OAuth row first', async () => {
     const { installer, oauth } = setup();
     await installer.connect({ listing: listing({ auth: 'oauth' }) });
-    await installer.disconnect('com-acme-docs');
-    expect(oauth?.disconnect).toHaveBeenCalledWith({ serverId: 'com-acme-docs' });
+    await installer.disconnect(DOCS_ID);
+    expect(oauth?.disconnect).toHaveBeenCalledWith({ serverId: DOCS_ID });
   });
 
   it('throws a typed not-found for an unknown id', async () => {
@@ -409,7 +440,7 @@ describe('createMcpFederationInstaller list and disconnect', () => {
     const { installer, repo } = setup();
     await installer.connect({ listing: listing() });
     vi.spyOn(repo, 'deleteByServerId').mockResolvedValueOnce(false);
-    const error = await captureError(installer.disconnect('com-acme-docs'));
+    const error = await captureError(installer.disconnect(DOCS_ID));
     expect(error.code).toBe('CONNECTOR_NOT_FOUND');
   });
 });

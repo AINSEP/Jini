@@ -53,7 +53,7 @@ const VALID_BODY = {
   metadata: { nextCursor: 'next-page', count: 1 },
 };
 
-function client(fetch: ReturnType<typeof fakeFetch>['fetch'], cache?: ListingCache, extra: { untrustedNamespaces?: readonly string[] } = {}) {
+function client(fetch: ReturnType<typeof fakeFetch>['fetch'], cache?: ListingCache, extra: { verifiedNamespaces?: readonly string[]; untrustedNamespaces?: readonly string[] } = {}) {
   return createRegistryClient({ fetch, baseUrl: BASE_URL, clock: CLOCK, ...(cache === undefined ? {} : { cache }), ...extra });
 }
 
@@ -96,9 +96,20 @@ describe('createRegistryClient pages', () => {
     expect((await client(fake.fetch).list()).nextCursor).toBeNull();
   });
 
+  it('rechecks verification on cached listings under the current host policy', async () => {
+    const fake = fakeFetch({ kind: 'ok', body: VALID_BODY });
+    const { cache } = memoryCache();
+    const page = await client(fake.fetch, cache, { verifiedNamespaces: ['com.acme'] }).list();
+    expect(page.listings[0]?.verifiedPublisher).toBe(true);
+    fake.setMode({ kind: 'status', status: 503 });
+    const stale = await client(fake.fetch, cache).list();
+    expect(stale.stale).toBe(true);
+    expect(stale.listings[0]?.verifiedPublisher).toBe(false);
+  });
+
   it('applies the host untrusted namespaces', async () => {
     const fake = fakeFetch({ kind: 'ok', body: VALID_BODY });
-    const page = await client(fake.fetch, undefined, { untrustedNamespaces: ['com.acme'] }).list();
+    const page = await client(fake.fetch, undefined, { verifiedNamespaces: ['com.acme'], untrustedNamespaces: ['com.acme'] }).list();
     expect(page.listings[0]?.verifiedPublisher).toBe(false);
   });
 

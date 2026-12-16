@@ -10,8 +10,8 @@
 
 import { ConnectorError } from '../core/errors.js';
 import type { Clock, ConnectorListing, ListingCache, RegistryFetch } from '../ports/index.js';
-import { normalizeEntry, RegistryResponseSchema, RegistryServerRowSchema } from './normalize.js';
-import type { RegistryResponse } from './normalize.js';
+import { isVerifiedPublisher, normalizeEntry, RegistryResponseSchema, RegistryServerRowSchema } from './normalize.js';
+import type { PublisherTrust, RegistryResponse } from './normalize.js';
 
 const DEFAULT_BASE_URL = 'https://registry.modelcontextprotocol.io';
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -35,13 +35,11 @@ export interface RegistryClient {
   list(input?: RegistryListInput): Promise<RegistryPage>;
 }
 
-export interface RegistryClientDeps {
+export interface RegistryClientDeps extends PublisherTrust {
   readonly fetch: RegistryFetch;
   readonly baseUrl?: string;
   readonly cache?: ListingCache;
   readonly clock?: Clock;
-  /** Namespaces the host distrusts even when they look reverse-DNS. */
-  readonly untrustedNamespaces?: readonly string[];
 }
 
 function requestUrl({ baseUrl, input }: { baseUrl: string; input: RegistryListInput }): string {
@@ -59,10 +57,10 @@ function cacheKey({ baseUrl, input }: { baseUrl: string; input: RegistryListInpu
 
 function toPage({
   response,
-  untrustedNamespaces,
+  trust,
 }: {
   response: RegistryResponse;
-  untrustedNamespaces: readonly string[];
+  trust: PublisherTrust;
 }): RegistryPage {
   const listings: ConnectorListing[] = [];
   let dropped = 0;
@@ -72,7 +70,7 @@ function toPage({
       dropped += 1;
       continue;
     }
-    listings.push(normalizeEntry({ entry: parsed.data.server, untrustedNamespaces }));
+    listings.push(normalizeEntry({ entry: parsed.data.server, ...trust }));
   }
   return { listings, nextCursor: response.metadata?.nextCursor ?? null, dropped, stale: false };
 }
@@ -115,14 +113,17 @@ function failureReason({ error }: { error: unknown }): string {
 export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
   const baseUrl = deps.baseUrl ?? DEFAULT_BASE_URL;
   const clock: Clock = deps.clock ?? { nowMs: () => Date.now() };
-  const untrustedNamespaces = deps.untrustedNamespaces ?? [];
+  const trust = {
+    verifiedNamespaces: deps.verifiedNamespaces ?? [],
+    untrustedNamespaces: deps.untrustedNamespaces ?? [],
+  };
 
   async function fetchPage(input: RegistryListInput): Promise<RegistryPage> {
     const response = await deps.fetch({ url: requestUrl({ baseUrl, input }) });
     if (!response.ok) throw new Error(`the registry responded with HTTP ${response.status}`);
     const parsed = RegistryResponseSchema.safeParse(await response.json());
     if (!parsed.success) throw new Error('the registry response did not match its documented shape');
-    return toPage({ response: parsed.data, untrustedNamespaces });
+    return toPage({ response: parsed.data, trust });
   }
 
   async function attemptFetch(input: RegistryListInput): Promise<{ ok: true; page: RegistryPage } | { ok: false; error: unknown }> {
@@ -136,7 +137,16 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
   async function serveStale({ key, error }: { key: string; error: unknown }): Promise<RegistryPage> {
     const raw = await deps.cache?.get({ key, nowMs: clock.nowMs() });
     const page = raw === undefined ? undefined : parseCachedPage({ raw });
-    if (page !== undefined) return page;
+    if (page !== undefined) {
+      // A cache can outlive a policy change or be shared between hosts.
+      return {
+        ...page,
+        listings: page.listings.map((listing) => ({
+          ...listing,
+          verifiedPublisher: isVerifiedPublisher({ publisher: listing.publisher, ...trust }),
+        })),
+      };
+    }
     throw new ConnectorError({
       code: 'CONNECTOR_REGISTRY_UNAVAILABLE',
       message: `connector registry at ${baseUrl} is unavailable: ${failureReason({ error })}`,
