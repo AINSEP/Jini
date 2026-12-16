@@ -352,7 +352,7 @@ const isMainModule = process.argv[1] !== undefined && existsSync(process.argv[1]
 if (isMainModule) {
   if (process.argv[2] === 'door') {
     try {
-      const { runDoor } = await import('./door.js');
+      const { runDoor } = await import('./door.adapter.js');
       await runDoor(process.argv.slice(3));
     } catch {
       process.stderr.write('Cannot discover a running door. Usage: jini-mcp door --app <id>\n');

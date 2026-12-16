@@ -12,6 +12,7 @@
  * own `json-file.ts`.
  */
 
+import { checkDoorPermissions, doorRegistryFile, readDoorCapability } from "@jini-ai/core/contracts/runtime";
 import { randomUUID } from "node:crypto";
 import { link, rename, mkdir, open, lstat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -183,16 +184,11 @@ interface DoorRecord extends LocalDaemonRegistryRecord {
 }
 
 export function doorRegistryPath({ appId }: { appId: string }): string {
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(appId)) throw new Error("Invalid door app ID");
-  return join(homedir(), ".jini", "doors", appId + ".json");
+  return join(homedir(), ".jini", "doors", doorRegistryFile({ appId }));
 }
 
 async function privatePath(path: string, directory: boolean): Promise<void> {
-  const info = await lstat(path);
-  if (!(directory ? info.isDirectory() : info.isFile()) ||
-      (process.getuid && (info.uid !== process.getuid() || (info.mode & 0o777) !== (directory ? 0o700 : 0o600)))) {
-    throw new Error("Unsafe door registry permissions");
-  }
+  checkDoorPermissions(await lstat(path), directory, process.getuid?.());
 }
 
 /** Never inherit the permissions of a replaced pointer, even for the temporary file. */
@@ -223,11 +219,5 @@ export async function discoverDoor({ appId }: { appId: string }): Promise<{ url:
   const registryPath = doorRegistryPath({ appId });
   await privatePath(dirname(registryPath), true);
   await privatePath(registryPath, false);
-  const record = await readLiveDaemonRegistryRecord({ registryPath });
-  if (!record || record.host !== "127.0.0.1" || record.port > 65535 ||
-      record.url !== `http://127.0.0.1:${record.port}/mcp` || !("token" in record) ||
-      typeof record.token !== "string" || !/^[a-f0-9]{64}$/.test(record.token)) {
-    throw new Error("No live agent door");
-  }
-  return { url: record.url, token: record.token };
+  return readDoorCapability(await readJsonFile<unknown>({ registryPath }), pid => isProcessAlive({ pid }));
 }

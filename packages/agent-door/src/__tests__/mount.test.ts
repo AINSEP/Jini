@@ -2,12 +2,14 @@ import { spawn } from 'node:child_process';
 import { stat, chmod } from 'node:fs/promises';
 import { request } from 'node:http';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
-import { discoverDoor, doorRegistryPath } from '@jini-ai/sidecar';
+import { createRequire } from 'node:module';
+import { startMcpHttpToolServer } from '@jini-ai/mcp';
+import { publishDoor, discoverDoor, doorRegistryPath } from '@jini-ai/sidecar';
 import { expect, it, vi } from 'vitest';
 import { createDoorChannel, fromChatTransport, mountAgentDoor } from '../index.js';
 import { serveDoorChat } from '../browser.js';
 
+const ports = { startMcpHttpToolServer, publishDoor };
 const appId = crypto.randomUUID();
 const registry = doorRegistryPath({ appId });
 const rpc = (name: string, args = {}) => ({
@@ -23,12 +25,12 @@ async function post(name: string, args = {}, extra = {}) {
 }
 
 it('defaults off in production, rotates the private credential and protects a replacement launch', async () => {
-  const disabled = await mountAgentDoor({ appId, dev: false });
+  const disabled = await mountAgentDoor({ ...ports, appId, dev: false });
   await expect(stat(registry)).rejects.toMatchObject({ code: 'ENOENT' });
   await disabled.close();
-  const first = await mountAgentDoor({ appId, dev: true });
+  const first = await mountAgentDoor({ ...ports, appId, dev: true });
   const old = await discoverDoor({ appId });
-  const next = await mountAgentDoor({ appId, dev: true });
+  const next = await mountAgentDoor({ ...ports, appId, dev: true });
   try {
     await first.close();
     const current = await discoverDoor({ appId });
@@ -61,8 +63,8 @@ it('runs the same logical turn over HTTP and the stdio executable through a rend
   const target = createDoorChannel();
   const serving = serveDoorChat(target.binding, chat);
   const audit = vi.fn();
-  const door = await mountAgentDoor({ appId, dev: true, target, audit });
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.resolve('@jini-ai/mcp/bin')), 'door', '--app', appId]);
+  const door = await mountAgentDoor({ ...ports, appId, dev: true, target, audit });
+  const child = spawn(process.execPath, [createRequire(import.meta.url).resolve('@jini-ai/mcp/bin'), 'door', '--app', appId]);
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   async function call(message: object) {
     child.stdin.write(JSON.stringify(message) + '\n');

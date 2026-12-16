@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { startMcpHttpToolServer, type McpToolDef } from '@jini-ai/mcp';
-import { publishDoor } from '@jini-ai/sidecar';
+import type { startMcpHttpToolServer, McpToolDef } from '@jini-ai/mcp';
+import type { publishDoor } from '@jini-ai/sidecar';
 import type { DoorChannel, DoorChat, DoorOperations, DoorRequest, DoorTool } from './contracts.js';
 
 export type DoorTarget = Pick<DoorChannel, 'call' | 'close'>;
 export interface DoorOptions {
+  startMcpHttpToolServer: typeof startMcpHttpToolServer;
+  publishDoor: typeof publishDoor;
   appId: string;
   dev: boolean;
   enabled?: boolean;
@@ -53,12 +55,12 @@ function doorTools(options: DoorOptions) {
 /** An enabled mount owns its chat adapter and renderer channel until close. */
 export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): Promise<void> }> {
   if (!(options.enabled ?? options.dev)) return { async close() {} };
-  const server = await startMcpHttpToolServer({
+  const server = await options.startMcpHttpToolServer({
     name: 'jini-agent-door', version: '1', resolveBaseUrl: () => 'http://127.0.0.1', ...doorTools(options),
   }, { exactLoopbackHost: true });
   let unpublish: () => Promise<void>;
   try {
-    unpublish = await publishDoor({ appId: options.appId, url: server.url, token: server.token });
+    unpublish = await options.publishDoor({ appId: options.appId, url: server.url, token: server.token });
   } catch (error) {
     await server.close({});
     throw error;
