@@ -20,6 +20,7 @@ const mcpFrame = (type: string, id: string, extra: Record<string, unknown> = {})
   server: 'playwright', tool: 'browser_take_screenshot', arguments: { fullPage: true }, status: 'completed',
   result: { content: [{ type: 'text', text: 'shot taken' }, { type: 'image', mimeType: 'image/png', data: png }] }, ...extra } });
 const use = (id: string): AgentEvent => ({ kind: 'tool_use', id, name: 'mcp__playwright__browser_take_screenshot', input: { fullPage: true } });
+const useNamed = (id: string, name: string): AgentEvent => ({ kind: 'tool_use', id, name, input: {} });
 const result = (toolUseId: string): AgentEvent => ({ kind: 'tool_result', toolUseId, content: 'shot taken', isError: false });
 const markerOf = (events: readonly AgentEvent[]) => lines(events).find(line => typeof line === 'string' && line.startsWith(RAW_CHUNKS_DROPPED_MARKER));
 
@@ -71,7 +72,7 @@ describe('persistedEvents: chunk runs', () => {
     expect(frame.indexOf('\u{1F600}')).toBe(RAW_CHUNK_CHARS - 1);
     const parts = chunked(frame);
     expect((parts[0] as { line: string }).line.length).toBe(RAW_CHUNK_CHARS);
-    const out = persistedEvents([...parts, result('call_6')]);
+    const out = persistedEvents([use('call_6'), ...parts, result('call_6')]);
     expect(markerOf(out)).toContain(`${Buffer.byteLength(frame)} bytes`);
     expect(markerOf(out)).toContain('call_6: tool_result already stored]');
   });
@@ -79,8 +80,8 @@ describe('persistedEvents: chunk runs', () => {
   it('continues a run past non-raw events between its chunks, keeping those events', () => {
     const [first, ...rest] = chunked(mcpFrame('item.completed', 'call_7'));
     const between = text('meanwhile');
-    const out = persistedEvents([first!, between, ...rest, result('call_7')]);
-    expect(lines(out)).toEqual([expect.stringContaining('call_7: tool_result already stored'), 'text', 'tool_result']);
+    const out = persistedEvents([use('call_7'), first!, between, ...rest, result('call_7')]);
+    expect(lines(out)).toEqual(['tool_use', expect.stringContaining('call_7: tool_result already stored'), 'text', 'tool_result']);
   });
 
   it('matches every JSONL line of a run that holds more than one', () => {
@@ -95,8 +96,37 @@ describe('persistedEvents: chunk runs', () => {
     const frame = mcpFrame('item.completed', 'call_9', { pad: 'p'.repeat(2 * RAW_CHUNK_CHARS - short.length - 9) });
     expect(frame.length).toBe(2 * RAW_CHUNK_CHARS);
     const next = raw('{"type":"turn.completed"}');
-    const out = persistedEvents([...chunked(frame), next, result('call_9')]);
-    expect(lines(out)).toEqual([expect.stringContaining('2 raw events'), '{"type":"turn.completed"}', 'tool_result']);
+    const out = persistedEvents([use('call_9'), ...chunked(frame), next, result('call_9')]);
+    expect(lines(out)).toEqual(['tool_use', expect.stringContaining('2 raw events'), '{"type":"turn.completed"}', 'tool_result']);
+  });
+
+  it('never counts another attempt\'s call with the same item id as a stored copy', () => {
+    // Codex item ids are per-process counters: attempt 2's item_5 is a new call, here a files.write
+    // whose only copy is its chunked item.started frame.
+    const started = JSON.stringify({ type: 'item.started', item: { id: 'item_5', type: 'mcp_tool_call', server: 'jini', tool: 'files.write',
+      arguments: { path: 'a.html', content: 'w'.repeat(70_000) } } });
+    const attempt1 = [use('item_5'), result('item_5'), { kind: 'status', code: 'run_recovering', label: 'Continuing…' } as AgentEvent];
+    const out = persistedEvents([...attempt1, ...chunked(started)]);
+    expect(markerOf(out)).toContain('item.started mcp__jini__files.write item_5: tool_use rebuilt from this frame]');
+    const rebuilt = out.filter(event => event.kind === 'tool_use').at(-1) as Extract<AgentEvent, { kind: 'tool_use' }>;
+    expect(rebuilt).toMatchObject({ id: 'item_5', name: 'mcp__jini__files.write' });
+    expect(JSON.stringify(rebuilt.input)).toContain('a.html');
+    // The same id with another tool's name in the same attempt is no copy either.
+    const other = persistedEvents([useNamed('item_5', 'mcp__jini__files.read'), ...chunked(started)]);
+    expect(markerOf(other)).toContain('tool_use rebuilt from this frame]');
+    // A non-MCP frame with an id match in another attempt only cannot be rebuilt, so it is kept whole.
+    const command = JSON.stringify({ type: 'item.started', item: { id: 'item_5', type: 'command_execution', command: 'c'.repeat(70_000) } });
+    const kept = persistedEvents([useNamed('item_5', 'Bash'), attempt1[2]!, ...chunked(command)]);
+    expect(markerOf(kept)).toBeUndefined();
+    expect(lines(kept).filter(line => typeof line === 'string' && line.length === RAW_CHUNK_CHARS)).toHaveLength(1);
+    // In its own attempt, the same Bash call's stored tool_use is a copy.
+    expect(markerOf(persistedEvents([useNamed('item_5', 'Bash'), ...chunked(command)]))).toContain('item.started Bash item_5: tool_use already stored]');
+  });
+
+  it('sanitizes a rebuilt failure\'s text as the Codex parser does', () => {
+    const failed = persistedEvents(chunked(mcpFrame('item.completed', 'call_10', { status: 'failed', error: { message: '\u001b[31mdenied\u001b[0m' } })));
+    const result = failed.find(event => event.kind === 'tool_result') as Extract<AgentEvent, { kind: 'tool_result' }>;
+    expect(result).toMatchObject({ isError: true, content: 'denied' });
   });
 
   it('keeps a raw line one character shorter or longer than a chunk as an ordinary (cut) line', () => {

@@ -78,7 +78,7 @@ function heavyTurn(scale: number, { onlyCopy = false }: { onlyCopy?: boolean } =
       // On the real chat every chunked frame's item id is a stored tool_result's toolUseId (71 of
       // 71 runs); `onlyCopy` gives the frame an id nothing else holds, so it is the only copy.
       const frame = JSON.stringify({ type: 'item.completed', item: { id: onlyCopy ? `item_${run}` : `t${i}`, type: 'mcp_tool_call',
-        server: 'playwright', tool: 'browser_take_screenshot', status: 'completed', result: { content: copies }, pad: 'p'.repeat(49_000) } });
+        server: 'playwright', tool: 'browser_run_code_unsafe', status: 'completed', result: { content: copies }, pad: 'p'.repeat(49_000) } });
       events.push(...chunked(frame));
     }
     for (; frames < (i + 1) * whole / uses; frames++) {

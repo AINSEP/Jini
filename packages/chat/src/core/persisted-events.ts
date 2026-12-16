@@ -29,6 +29,7 @@
  * events returns them unchanged.
  */
 import type { AgentEvent, ToolResultMediaBlock } from '@jini-ai/core/contracts/site/chat-core';
+import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { sha256Hex } from './sha256.js';
 
 /** The chunk size of the runtime's over-long line fallback: a line of exactly this length was cut. */
@@ -211,7 +212,8 @@ interface RunFrame {
   readonly type: string;
   readonly id?: string;
   readonly itemType?: string;
-  /** The name Codex's parser gives an `mcp_tool_call`: `mcp__<server>__<tool>`. */
+  /** The tool_use name Codex's parser gives this item (`mcp__<server>__<tool>` for an MCP call),
+   * or undefined for an item type it emits no tool_use for. */
   readonly toolName?: string;
 }
 
@@ -235,9 +237,23 @@ function runFrame(line: string): RunFrame | undefined {
   if (!item) return { type: frame.type };
   const id = typeof item.id === 'string' ? item.id : undefined;
   const itemType = typeof item.type === 'string' ? item.type : undefined;
-  const tool = typeof item.tool === 'string' && item.tool.trim() ? item.tool.trim() : 'call';
-  const toolName = itemType === 'mcp_tool_call' ? `mcp__${typeof item.server === 'string' ? item.server : 'external'}__${tool}` : undefined;
+  const toolName = parserToolName(item, itemType);
   return { type: frame.type, ...(id === undefined ? {} : { id }), ...(itemType === undefined ? {} : { itemType }), ...(toolName ? { toolName } : {}) };
+}
+
+/** The name `defs/codex/event-stream.ts` gives the tool_use for an item; a stored copy must match it. */
+function parserToolName(item: JsonRecord, itemType: string | undefined): string | undefined {
+  switch (itemType) {
+    case 'mcp_tool_call': {
+      const tool = typeof item.tool === 'string' && item.tool.trim() ? item.tool.trim() : 'call';
+      return `mcp__${typeof item.server === 'string' ? item.server : 'external'}__${tool}`;
+    }
+    case 'command_execution': return 'Bash';
+    case 'file_change': return 'apply_patch';
+    case 'todo_list': return 'TodoWrite';
+    case 'collab_tool_call': return typeof item.tool === 'string' ? item.tool : 'collab_tool_call';
+    default: return undefined;
+  }
 }
 
 /** Every line of `text` parsed as a frame, or undefined if any line does not parse. A run can hold
@@ -295,15 +311,25 @@ function chunkRun(events: readonly AgentEvent[], start: number): ChunkRun {
   return run!;
 }
 
-/** The tool events a message already holds, by id: the structured copies a chunk run may duplicate. */
-interface StructuredCopies { readonly uses: Set<string>; readonly results: Set<string> }
-function structuredCopies(events: readonly AgentEvent[]): StructuredCopies {
-  const uses = new Set<string>(), results = new Set<string>();
+/**
+ * The tool events one attempt of a message holds: tool_use names by id, and tool_result ids. These
+ * are the structured copies a chunk run may duplicate. Copies are per attempt because Codex item ids
+ * are per-process counters (`item_5`), and a durable continuation runs a new process into the same
+ * message: attempt 1's `item_5` says nothing about attempt 2's.
+ */
+interface StructuredCopies { readonly uses: Map<string, string>; readonly results: Set<string> }
+const isAttemptStart = (event: AgentEvent): boolean => event.kind === 'status' && event.code === 'run_recovering';
+
+/** One {@link StructuredCopies} per attempt segment; `run_recovering` status events separate them. */
+function structuredCopies(events: readonly AgentEvent[]): StructuredCopies[] {
+  const segments: StructuredCopies[] = [{ uses: new Map(), results: new Set() }];
   for (const event of events) {
-    if (event.kind === 'tool_use') uses.add(event.id);
-    else if (event.kind === 'tool_result') results.add(event.toolUseId);
+    if (isAttemptStart(event)) segments.push({ uses: new Map(), results: new Set() });
+    const segment = segments.at(-1)!;
+    if (event.kind === 'tool_use') segment.uses.set(event.id, event.name);
+    else if (event.kind === 'tool_result') segment.results.add(event.toolUseId);
   }
-  return { uses, results };
+  return segments;
 }
 
 /** What happens to one frame: its copy is already stored, or the parser's event is rebuilt from it. */
@@ -313,8 +339,11 @@ type FrameFate = 'stored' | 'rebuilt';
  * Undefined means neither: the run is the only copy and must be kept. */
 function frameFate(frame: RunFrame, copies: StructuredCopies): FrameFate | undefined {
   if (frame.id === undefined) return undefined;
-  if (frame.type === 'item.completed' && copies.results.has(frame.id)) return 'stored';
-  if ((frame.type === 'item.started' || frame.type === 'item.updated') && copies.uses.has(frame.id)) return 'stored';
+  // The same id and the same tool name: an id alone can belong to another call (see StructuredCopies).
+  // A tool_result carries no name, so its tool_use in the same attempt must carry the frame's.
+  const sameCall = frame.toolName !== undefined && copies.uses.get(frame.id) === frame.toolName;
+  if (frame.type === 'item.completed' && sameCall && copies.results.has(frame.id)) return 'stored';
+  if ((frame.type === 'item.started' || frame.type === 'item.updated') && sameCall) return 'stored';
   if (frame.itemType === 'mcp_tool_call' && (frame.type === 'item.completed' || frame.type === 'item.started')) return 'rebuilt';
   return undefined;
 }
@@ -357,25 +386,26 @@ function mcpResultParts(result: unknown): { text: string; media: ToolResultMedia
  * The events Codex's parser (`@jini-ai/agent-runtime`, `defs/codex/event-stream.ts`) emits for an
  * `mcp_tool_call` frame, for a run that is their only copy: the parser only sees whole lines, so a
  * chunked frame never reached it. Images go to `media`, not the content string, so a renderer shows
- * them and the content stays small. A failed call's content is its error text, unsanitized here
- * (the parser's sanitizer is not reachable from chat). Each event goes through the normal caps.
+ * them and the content stays small. A failed call's content is its error text, sanitized as the
+ * parser sanitizes it (provider text can carry terminal escapes and secret-like strings). Each event
+ * goes through the normal caps.
  */
 function rebuiltEvents(line: string, copies: StructuredCopies): AgentEvent[] {
   const item = record(record(JSON.parse(line))?.item)!;
   const frame = runFrame(line)!;
   const id = frame.id!;
   const out: AgentEvent[] = [];
-  if (!copies.uses.has(id)) {
+  if (copies.uses.get(id) !== frame.toolName) {
     out.push(persistedEvent({ kind: 'tool_use', id, name: frame.toolName!, input: item.arguments ?? {} }));
-    copies.uses.add(id);
+    copies.uses.set(id, frame.toolName!);
   }
-  if (frame.type === 'item.completed' && !copies.results.has(id)) {
+  if (frame.type === 'item.completed') {
     const isError = item.status !== 'completed';
     const { text, media } = mcpResultParts(item.result);
     const error = record(item.error);
     const failure = (typeof error?.message === 'string' && error.message) || text || 'MCP tool call failed';
-    const content = isError ? failure : text || (media.length > 0 ? '' : JSON.stringify(item.result ?? ''));
-    out.push({ kind: 'tool_result', toolUseId: id, content, isError, ...(media.length > 0 ? { media } : {}) });
+    const content = isError ? sanitizeUntrustedText({ text: failure }) : text || (media.length > 0 ? '' : JSON.stringify(item.result ?? ''));
+    out.push(persistedEvent({ kind: 'tool_result', toolUseId: id, content, isError, ...(media.length > 0 ? { media } : {}) }));
     copies.results.add(id);
   }
   return out;
@@ -413,7 +443,7 @@ function persistedRun(events: readonly AgentEvent[], start: number, copies: Stru
     if (known) {
       rebuilt = known;
       for (const event of known) {
-        if (event.kind === 'tool_use') copies.uses.add(event.id);
+        if (event.kind === 'tool_use') copies.uses.set(event.id, event.name);
         if (event.kind === 'tool_result') copies.results.add(event.toolUseId);
       }
     } else {
@@ -433,18 +463,21 @@ function persistedRun(events: readonly AgentEvent[], start: number, copies: Stru
  */
 export function persistedEvents(events: readonly AgentEvent[]): readonly AgentEvent[] {
   let out: AgentEvent[] | null = null;
-  let copies: StructuredCopies | undefined;
+  let segments: StructuredCopies[] | undefined;
+  let segment = 0;
   for (let index = 0; index < events.length; index++) {
     const event = events[index]!;
     if (isChunk(event)) {
-      copies ??= structuredCopies(events);
-      const run = persistedRun(events, index, copies);
+      segments ??= structuredCopies(events);
+      const run = persistedRun(events, index, segments[segment]!);
+      for (let at = index; at <= run.end; at++) if (isAttemptStart(events[at]!)) segment++;
       const unchanged = run.out.length === run.end - index + 1 && run.out.every((next, at) => next === events[index + at]);
       if (!unchanged) out ??= events.slice(0, index);
       out?.push(...run.out);
       index = run.end;
       continue;
     }
+    if (isAttemptStart(event)) segment++;
     const next = persistedEvent(event);
     if (next !== event) out ??= events.slice(0, index);
     out?.push(next);

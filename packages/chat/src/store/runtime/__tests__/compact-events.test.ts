@@ -7,11 +7,12 @@ let fixture: RuntimeFixture | undefined;
 afterEach(() => { fixture?.close(); fixture = undefined; });
 
 // An over-long Codex frame as the runtime delivers it (one exact-size chunk plus its tail), whose
-// tool_result the message also holds: the only kind of chunk run the projection drops.
+// tool_use and tool_result the message also holds: a stored copy, so the projection drops the run.
 const frame = JSON.stringify({ type: 'item.completed', item: { id: 'call_1', type: 'mcp_tool_call', server: 's', tool: 't', pad: 'c'.repeat(RAW_CHUNK_CHARS) } });
 const chunkRun = [{ kind: 'raw', line: frame.slice(0, RAW_CHUNK_CHARS) }, { kind: 'raw', line: frame.slice(RAW_CHUNK_CHARS) }];
 const toolResult = { kind: 'tool_result', toolUseId: 'call_1', content: 'ok', isError: false };
-const heavy = JSON.stringify([{ kind: 'text', text: 'hi' }, ...chunkRun, toolResult, { kind: 'raw', line: 'kept' }]);
+const toolUse = { kind: 'tool_use', id: 'call_1', name: 'mcp__s__t', input: {} };
+const heavy = JSON.stringify([{ kind: 'text', text: 'hi' }, toolUse, ...chunkRun, toolResult, { kind: 'raw', line: 'kept' }]);
 
 function seed(rows: Array<{ id: string; events: string | null; status?: string | null }>) {
   fixture = runtimeFixture();
@@ -33,9 +34,9 @@ test('rewrites settled rows, leaves active, short and unparseable rows alone, an
   ]);
   const result = await compactChatEvents({ kernel: fixture!.kernel }, { batchSize: 2 });
   const after = JSON.parse(stored('a')!) as Array<{ kind: string; line?: string }>;
-  expect(after.map(event => event.kind)).toEqual(['text', 'raw', 'tool_result', 'raw']);
-  expect(after[1]!.line!.startsWith(RAW_CHUNKS_DROPPED_MARKER)).toBe(true);
-  expect(after[3]).toEqual({ kind: 'raw', line: 'kept' });
+  expect(after.map(event => event.kind)).toEqual(['text', 'tool_use', 'raw', 'tool_result', 'raw']);
+  expect(after[2]!.line!.startsWith(RAW_CHUNKS_DROPPED_MARKER)).toBe(true);
+  expect(after[4]).toEqual({ kind: 'raw', line: 'kept' });
   expect(stored('e')).toBe(stored('a'));
   expect(stored('b')).toBe(heavy);
   expect(stored('d')).toBe(broken);
@@ -51,8 +52,8 @@ test('compacts finished attempts\' base copies and leaves an active run\'s base 
   const base = (id: string) => fixture!.rows<{ attempt_base_json: string }>('SELECT attempt_base_json FROM assistant_run_attempts WHERE message_id = ?', id)[0]!.attempt_base_json;
   const result = await compactAttemptBases({ kernel: fixture!.kernel }, { batchSize: 1 });
   const after = JSON.parse(base('done')) as Array<{ kind: string; line?: string }>;
-  expect(after.map(event => event.kind)).toEqual(['text', 'raw', 'tool_result', 'raw']);
-  expect(after[1]!.line!.startsWith(RAW_CHUNKS_DROPPED_MARKER)).toBe(true);
+  expect(after.map(event => event.kind)).toEqual(['text', 'tool_use', 'raw', 'tool_result', 'raw']);
+  expect(after[2]!.line!.startsWith(RAW_CHUNKS_DROPPED_MARKER)).toBe(true);
   expect(base('live')).toBe(heavy);
   expect(result).toEqual({ scanned: 2, rewritten: 1, skipped: 1, charsBefore: heavy.length, charsAfter: base('done').length });
   expect(await compactAttemptBases({ kernel: fixture!.kernel })).toEqual({ scanned: 1, rewritten: 0, skipped: 1, charsBefore: 0, charsAfter: 0 });
