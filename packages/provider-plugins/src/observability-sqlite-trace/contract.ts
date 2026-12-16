@@ -64,13 +64,71 @@ export interface TraceErrorRecord {
   readonly operation: string;
   readonly label?: string | undefined;
   readonly level?: string | undefined;
+  /** Stable machine code for the failure (`rss_guard_restart`), when the reporter has one. */
+  readonly code?: string | undefined;
   readonly traceId?: string | undefined;
   readonly spanId?: string | undefined;
   readonly message: string;
   readonly stack?: string | undefined;
+  /** Bounded JSON evidence that does not fit an attribute value (guard samples, holder sizes). */
+  readonly details?: string | undefined;
   readonly attributes?: OperationAttributes | undefined;
   readonly occurredAt: number;
   readonly exactSecrets?: readonly string[] | undefined;
+}
+
+/** The process a resource sample came from. One process can host several roles in tests. */
+export type TraceProcessRole = 'site-server' | 'daemon' | 'renderer' | 'main' | 'cli-child';
+
+/** What `process.memoryUsage()` reports, or the same fields from a host's own meter. */
+export interface ProcessMemoryReading {
+  readonly rss: number;
+  readonly heapUsed?: number | undefined;
+  readonly external?: number | undefined;
+  readonly arrayBuffers?: number | undefined;
+}
+
+/** One periodic memory reading, tied to the run and turn that were active when it was taken. */
+export interface ResourceSampleRecord extends ProcessMemoryReading {
+  readonly ts: number;
+  readonly role: TraceProcessRole;
+  readonly pid: number;
+  /** SQLite's own allocation for the trace or app database, when the host can read it. */
+  readonly sqliteMemoryUsed?: number | undefined;
+  /** Payload bytes the event log holds at this moment, when the host can read them. */
+  readonly eventLogRetainedBytes?: number | undefined;
+  readonly traceId?: string | null | undefined;
+  readonly runId?: string | null | undefined;
+  readonly turnId?: string | null | undefined;
+}
+
+/** One cap that cut or dropped data. `budget` is a fixed dotted label (`event_log`, `line_reassembly`). */
+export interface BudgetRecord {
+  readonly budget: string;
+  readonly originalBytes: number;
+  readonly keptBytes: number;
+  readonly attributes?: OperationAttributes | undefined;
+}
+
+/** The biggest memory holders a guard knows about when it restarts: ids and sizes, never message text. */
+export interface GuardHolders {
+  readonly openChatId?: string | null | undefined;
+  readonly largestMessageBytes?: number | null | undefined;
+  readonly eventLogBytes?: number | null | undefined;
+}
+
+/** What the host records before an RSS guard restarts the process. */
+export interface GuardIncidentRecord {
+  readonly code: string;
+  /** Specific one-line text; omitted means a line is built from the samples and holders. */
+  readonly message?: string | undefined;
+  /** The most recent samples, oldest first; the store keeps a bounded tail. */
+  readonly samples: readonly ResourceSampleRecord[];
+  readonly holders: GuardHolders;
+  readonly errorId?: string | undefined;
+  readonly traceId?: string | null | undefined;
+  readonly spanId?: string | null | undefined;
+  readonly attributes?: OperationAttributes | undefined;
 }
 
 /** Re-exported so a host reads the event vocabulary from the entry it builds the sink against. */

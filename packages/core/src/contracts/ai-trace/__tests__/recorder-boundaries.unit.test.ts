@@ -15,8 +15,8 @@ it('attaches a late prompt only to the first model turn and ignores later prompt
   recorder.finish({ outcome: 'succeeded' });
   const turns = sink.events.filter(event => event.kind === 'model_turn');
   expect(turns.map(turn => ({ input: turn.input, output: turn.output }))).toEqual([
-    { input: { chars: 11, text: 'late prompt' }, output: { chars: 12, text: 'first answer' } },
-    { input: null, output: { chars: 13, text: 'second answer' } },
+    { input: { chars: 11, bytes: 11, text: 'late prompt' }, output: { chars: 12, bytes: 12, text: 'first answer' } },
+    { input: null, output: { chars: 13, bytes: 13, text: 'second answer' } },
   ]);
 });
 
@@ -31,6 +31,19 @@ it('reports orphan non-text tool results without inventing content or an input',
   });
   expect(sink.events.at(-1)).toHaveProperty('totals', { turns: 1, toolCalls: 1, toolErrors: 1,
     inputTokens: null, outputTokens: null, costUsd: null });
+});
+
+it('summarizes the images a tool result carried, ignoring non-image media', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { now: () => 0 });
+  recorder.observe({ type: 'tool_use', name: 'shot', id: 'call', input: {} });
+  recorder.observe({ type: 'tool_result', toolUseId: 'call', content: 'ok', media: [
+    { type: 'image', mimeType: 'image/png', data: 'abcd' },
+    { type: 'file', mimeType: 'application/pdf', data: 'xyz' },
+    { type: 'image', mimeType: 'image/jpeg', data: 'abcdef' },
+    'not a block',
+  ] });
+  expect(sink.events.find(event => event.kind === 'tool_call')).toMatchObject({ imageCount: 2, imageBytes: 10 });
 });
 
 it('rejects error prose and oversized labels as error codes while retaining a safe model label', () => {

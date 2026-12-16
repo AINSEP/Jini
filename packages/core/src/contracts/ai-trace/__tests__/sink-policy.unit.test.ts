@@ -33,6 +33,20 @@ describe('fan-out preserves destination capture policies', () => {
     expect(events[1]).toHaveProperty('error', 'sensitive model error');
   });
 
+  it('keeps payload byte sizes when the text itself is stripped', () => {
+    const limited = createRecordingAiTraceSink();
+    const sink = createFanOutAiTraceSink({ sinks: [limited] });
+    sink.record({ ...events[0], input: { chars: 6, bytes: 9, text: 'secret' } });
+    expect(limited.events).toEqual([{ ...events[0], input: { chars: 6, bytes: 9 } }]);
+  });
+
+  it('forwards host-measured payload sizes to every sink that accepts them', () => {
+    const received: unknown[] = [];
+    const sink = createFanOutAiTraceSink({ sinks: [createRecordingAiTraceSink(), { record() {}, recordPayload: input => received.push(input) }] });
+    sink.recordPayload?.({ traceId: 'r', turnId: 't', rawFrames: 1, rawBytes: 20, eventsJsonBytes: 300 });
+    expect(received).toEqual([{ traceId: 'r', turnId: 't', rawFrames: 1, rawBytes: 20, eventsJsonBytes: 300 }]);
+  });
+
   it('defaults to metadata, preserving null errors and absent text as null', async () => {
     const limited = createRecordingAiTraceSink();
     const sink = createFanOutAiTraceSink({ sinks: [limited] });

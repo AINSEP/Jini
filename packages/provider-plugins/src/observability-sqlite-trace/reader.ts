@@ -28,6 +28,18 @@ export interface TraceTimeline {
   readonly notice?: string;
 }
 
+/** One run's memory evidence: the RSS/heap samples, tool payload sizes, budget cuts and guard rows. */
+export interface TraceMemoryView {
+  readonly traces: readonly string[];
+  readonly run: readonly SqliteTraceRow[];
+  readonly turns: readonly SqliteTraceRow[];
+  readonly samples: readonly SqliteTraceRow[];
+  readonly toolCalls: readonly SqliteTraceRow[];
+  readonly budgets: readonly SqliteTraceRow[];
+  readonly errors: readonly SqliteTraceRow[];
+  readonly notice?: string;
+}
+
 const SAME_TAGS = 'app = ? AND scenario = ? AND "commit" = ?';
 
 function scopeFilter({ app, scenario, commit }: TagFilter) {
@@ -170,6 +182,31 @@ async function readChain({ db, match, matches }: { db: TraceQuery; match: Sqlite
   }
   events.sort(compareEvents);
   return { traces, run: summarizeRuns({ runs: run, events }), events };
+}
+
+/** Reads the memory evidence of one run alongside its timeline: samples, payload sizes, budget cuts
+ * and guard incidents, all scoped to the same resumed trace chain. */
+export async function readTraceMemory({ db, by }: { readonly db: TraceQuery; readonly by: TraceTimelineSelector }, filter: TagFilter = {}): Promise<TraceMemoryView> {
+  const timeline = await readTraceTimeline({ db, by }, filter);
+  const empty = { traces: timeline.traces, run: timeline.run, turns: [], samples: [], toolCalls: [], budgets: [], errors: [] };
+  if (timeline.notice !== undefined || timeline.traces.length === 0) {
+    return { ...empty, errors: timeline.events.filter(event => event.kind === 'error'), notice: timeline.notice ?? 'No matching incident, run, or trace was found.' };
+  }
+  const scope = timeline.run[0] ?? timeline.events[0];
+  if (scope === undefined) return empty;
+  const params = [scope.app, scope.scenario, scope.commit, JSON.stringify(timeline.traces)] as string[];
+  const where = `WHERE ${SAME_TAGS} AND trace_id IN (SELECT value FROM json_each(?))`;
+  // A v1 file predates memory samples; the rest of the view still reads, with a notice instead of a SQL error.
+  const hasSamples = (await db.query({ sql: `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'resource_samples' }`)).length > 0;
+  return {
+    ...empty,
+    turns: await db.query({ sql: `SELECT * FROM turns ${where} ORDER BY started_at IS NULL, started_at, turn_id`, params }),
+    samples: hasSamples ? await db.query({ sql: `SELECT * FROM resource_samples ${where} ORDER BY ts, role, pid`, params }) : [],
+    toolCalls: await db.query({ sql: `SELECT * FROM tool_calls ${where} ORDER BY started_at IS NULL, started_at, tool_call_id`, params }),
+    budgets: await db.query({ sql: `SELECT * FROM spans ${where} AND (kind = 'budget' OR name LIKE 'budget.%') ORDER BY started_at, span_id`, params }),
+    errors: await db.query({ sql: `SELECT * FROM errors ${where} ORDER BY occurred_at, error_id`, params }),
+    ...(hasSamples ? {} : { notice: 'This trace file has no memory samples (schema v1); open it once with a current app to migrate it.' }),
+  };
 }
 
 /** Reads one conversation using only the database's query port. Tags narrow the lookup and scope every resumed segment. */

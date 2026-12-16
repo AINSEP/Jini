@@ -15,7 +15,7 @@
  * HTTP tool-turn produces one turn per call; CLIs that report once per run (Claude Code `result`) produce one turn per run with all its tool calls — the granularity the provider gave,
  * not a guess.
  */
-import { captureText, stringifyForCapture, type CaptureTextOptions } from './capture.js';
+import { captureText, stringifyForCapture, utf8ByteLength, type CaptureTextOptions } from './capture.js';
 import { classifyToolError, readToolInputFailureStage } from './classify.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
@@ -217,14 +217,32 @@ function closeTurn(c: RecorderCtx): void {
   c.lastBoundary = endedAt;
 }
 
-function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown } }): void {
+/** Images a tool result carried, and the bytes their encoded payloads hold. Unknown shapes are
+ * ignored: `media` crosses the wire as `unknown` and a trace must not fail on a malformed block. */
+function mediaSummary({ media }: { media: unknown }): { imageCount: number; imageBytes: number } | undefined {
+  if (!Array.isArray(media)) return undefined;
+  let imageCount = 0;
+  let imageBytes = 0;
+  for (const item of media) {
+    if (item === null || typeof item !== 'object') continue;
+    const block = item as { type?: unknown; mimeType?: unknown; data?: unknown };
+    const isImage = block.type === 'image' || (typeof block.mimeType === 'string' && block.mimeType.startsWith('image/'));
+    if (!isImage) continue;
+    imageCount += 1;
+    if (typeof block.data === 'string') imageBytes += utf8ByteLength({ text: block.data });
+  }
+  return imageCount === 0 ? undefined : { imageCount, imageBytes };
+}
+
+function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown } }): void {
   const content = result.content ?? '';
   const failureStage = result.isError ? readToolInputFailureStage({ stage: result.failureStage, name: tool.name, content }) : undefined;
   let errorClass: AiToolErrorClass | null = null;
   if (result.isError) errorClass = failureStage ? 'input_validation' : classifyToolError({ content });
   c.totals.toolCalls += 1;
   if (result.isError) c.totals.toolErrors += 1;
-  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt });
+  const media = mediaSummary({ media: result.media });
+  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...(media ?? {}) });
 }
 
 function onStatus(c: RecorderCtx, event: AgentEvent): void {
@@ -276,7 +294,7 @@ function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   const tools = c.pending.get(id);
   const tool = tools?.shift() ?? { id: `${ensureTurn(c).id}:tool:${id}`, name: 'unknown', input: null, startedAt: c.now(), turnId: ensureTurn(c).id };
   if (!tools?.length) c.pending.delete(id);
-  emitTool(c, { tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage } });
+  emitTool(c, { tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media } });
 }
 
 // CLI streams (OpenCode step_finish, pi-rpc turn_end, ...) report per-step usage with no request

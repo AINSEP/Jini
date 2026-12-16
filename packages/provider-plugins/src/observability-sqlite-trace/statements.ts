@@ -8,6 +8,7 @@ export const TURN_KEY = [...RUN_KEY, 'turn_id'] as const;
 export const TOOL_KEY = [...RUN_KEY, 'tool_call_id'] as const;
 export const SPAN_KEY = [...TAG_COLUMNS, 'span_id'] as const;
 export const ERROR_KEY = [...TAG_COLUMNS, 'error_id'] as const;
+export const RESOURCE_SAMPLE_KEY = [...TAG_COLUMNS, 'ts', 'role', 'pid'] as const;
 
 /** Quotes one identifier this module itself chose; values never take this path. */
 function quote({ name }: { name: string }): string {

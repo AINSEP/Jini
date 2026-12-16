@@ -10,7 +10,8 @@ import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceSink } from
  * @complexity O(1); captured text is never copied. */
 function eventForCapture({ event, mode }: { event: AiTraceEvent; mode: AiContentCapture }): AiTraceEvent {
   if (mode === 'full') return event;
-  const text = (value: AiCapturedText | null | undefined) => mode === 'off' || !value ? null : { chars: value.chars };
+  const text = (value: AiCapturedText | null | undefined) => mode === 'off' || !value ? null
+    : { chars: value.chars, ...(value.bytes === undefined ? {} : { bytes: value.bytes }) };
   switch (event.kind) {
     case 'run_started': return { ...event, input: text(event.input) };
     case 'model_turn': return { ...event, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error: event.error === null ? null : 'model_error' };
@@ -58,6 +59,11 @@ export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink
     record: (event) => {
       for (const sink of sinks) {
         try { sink.record(eventForCapture({ event, mode: sink.capture ?? 'metadata' })); } catch (error) { reportError({ error, onError: onSinkError }); }
+      }
+    },
+    recordPayload: (input) => {
+      for (const sink of sinks) {
+        try { sink.recordPayload?.(input); } catch (error) { reportError({ error, onError: onSinkError }); }
       }
     },
     flush: async () => {
