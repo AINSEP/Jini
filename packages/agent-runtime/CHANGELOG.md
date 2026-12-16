@@ -1,3 +1,7 @@
+## 0.7.26
+
+- Claude Code tool results now carry their images in `media` (`{type:'image', mimeType, data}`) instead of JSON-stringified into `content`, the same shape Codex results use. The text of the result stays in `content`.
+
 ## 0.7.25
 
 - New subpath `@jini-ai/agent-runtime/stream-line-limit` exports `MAX_STREAM_LINE_CHARS`, the stream parsers' existing 8 MiB line cap, so a host can frame stdout to the same limit (the daemon's tests pin its own copy to it).

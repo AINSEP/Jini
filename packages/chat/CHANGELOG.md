@@ -1,3 +1,8 @@
+## 0.7.26
+
+- Run checkpoints no longer parse the saved `events_json` row: the receipt delta splices only the changed tail and always reports the stored events, and the full path lists saved tool entries in SQL (SQLite `json_each`, PostgreSQL 16+ `json_array_elements`), parsing only tool bodies the new events lack. History compaction is on by default: `createChatMaintenanceForKernel({ kernel }, { historyCompaction })` (default `true`) adds `compactFinishedRuns`, which `startChatExpirySweep` runs once per process and which never touches queued or running rows. `ChatSettingsDialog` takes an optional `historyCompaction` port for a "Compact chat history" switch, and `HISTORY_COMPACTION_INFO` explains the setting: turning it off makes the app's memory and database grow substantially on long, screenshot-heavy chats.
+- A tool result's image can now be a reference to a stored file instead of inline base64: `ToolResultMediaBlock` gains `{type:'image', mimeType, url, byteLength?}`. The chat tool card loads it from its `url`, lazily, and only for http(s) or same-site paths. Inline images render as before.
+
 ## 0.7.25
 
 - `events_json` writers store a persisted projection of a turn's events instead of every raw line. Split 65,536-character raw chunks are reassembled and dropped when the message already holds their tool call or result (Codex `mcp_tool_call` frames are rebuilt into tool_use/tool_result, images into `media`); other raw lines are cut to 4 KiB. Measured on a 46-message screenshot chat, stored events_json fell from 148.9 MiB to 44.5 MiB.
