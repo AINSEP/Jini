@@ -32,6 +32,7 @@ import { ensureChatHistoryTables } from '../sqlite/index.js';
 import type { ChatDatabase } from '../runtime/kernel.js';
 import { createChatHistoryStore } from '../runtime/chat-history-store.js';
 import { createChatRunLedger } from '../runtime/run-ledger.js';
+import { compactChatEvents } from '../runtime/compact-events.js';
 import { RUN_DDL } from '../runtime/__tests__/runtime-fixture.js';
 
 const require = createRequire(new URL('../../../../db/package.json', import.meta.url));
@@ -202,6 +203,25 @@ describe('heavy chat memory (46 messages, ~182 MB legacy events_json)', () => {
     const saved = Number(opened!.db.prepare("SELECT length(events_json) AS n FROM ai_chat_messages WHERE id = 'a1'").get().n);
     report('ledger', { checkpointJsonMiB: mib(checkpointJson), checkpointRssPeakMiB: mib(checkpointRss),
       settleJsonMiB: mib(settleJson), settleRssPeakMiB: mib(settleRss), settledEventsMiB: mib(saved) });
+  }, 300_000);
+
+  it('compact: one-time rewrite of the legacy rows, then a history load over them', async () => {
+    const store = await seedLegacyChat();
+    const before = storedBytes();
+    let result: Awaited<ReturnType<typeof compactChatEvents>> | undefined;
+    const json = await jsonTraffic(async () => {
+      const rss = await rssPeak(async () => { result = await compactChatEvents({ kernel: opened!.kernel }, { batchSize: 8 }); });
+      report('compact', { storedBeforeMiB: mib(before), storedAfterMiB: mib(storedBytes()), rssPeakMiB: mib(rss),
+        rewritten: result!.rewritten, scanned: result!.scanned });
+    });
+    expect(result!.rewritten).toBe(2);
+    expect(storedBytes()).toBeLessThan(before / 3);
+    const again = await compactChatEvents({ kernel: opened!.kernel });
+    expect(again).toEqual({ scanned: 2, rewritten: 0, skipped: 0, charsBefore: 0, charsAfter: 0 });
+    const base = live();
+    let peak = 0;
+    await drain(await store.messagesJson!({ conversationId: 'c' }), () => { peak = Math.max(peak, live() - base); });
+    report('compact-history', { compactJsonMiB: mib(json), storedMiB: mib(storedBytes()), livePeakMiB: mib(peak) });
   }, 300_000);
 
   it('writes: storing the chat through the public append path', async () => {
