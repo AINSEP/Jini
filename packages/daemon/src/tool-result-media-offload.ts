@@ -39,6 +39,12 @@ export interface ToolResultMediaStoreOptions {
   /**
    * The URL written into a reference. Defaults to the same-origin path of the run media route. A host
    * whose store has public URLs, or that serves the route under another prefix, supplies its own.
+   *
+   * The default is a relative path, so it loads only when the chat UI is served from the daemon's own
+   * origin. A UI on another origin, or loaded from `file://` (a packaged desktop shell), must pass an
+   * absolute URL here. The client loads it with a plain `<img>`, which cannot send an `Authorization`
+   * header (the same limit as the run's `EventSource` stream), so the URL must be readable by
+   * whatever credential an `<img>` carries: a cookie, a signed URL or a token in the URL.
    */
   readonly urlFor?: (required: { readonly runId: string; readonly mediaId: string }) => string;
   /** Base64 length below which an image stays inline. Defaults to {@link DEFAULT_TOOL_RESULT_MEDIA_MIN_BASE64_CHARS}. */
@@ -99,7 +105,10 @@ export function toolResultMediaType({ mediaId }: { readonly mediaId: string }, _
   return match === null ? undefined : MEDIA_TYPE_BY_EXTENSION[match[1]!];
 }
 
-/** The default reference URL: the run media route's same-origin path. */
+/**
+ * The default reference URL: the run media route's same-origin path. It is relative, so it suits a UI
+ * served by the daemon itself; a cross-origin or `file://` UI needs a host `urlFor` (see its doc).
+ */
 export function defaultToolResultMediaUrl({ runId, mediaId }: { readonly runId: string; readonly mediaId: string }, _optional: Record<string, never> = {}): string {
   return `/api/runs/${encodeURIComponent(runId)}/media/${mediaId}`;
 }
