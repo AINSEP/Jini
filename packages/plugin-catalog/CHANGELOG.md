@@ -1,3 +1,7 @@
+## 0.7.24
+
+- Point agent entries to the 0.7.24 distribution of @jini-ai/agent-plugins and provider entries to @jini-ai/provider-plugins 0.7.24. No plugin content changes.
+
 ## 0.7.23
 
 - Catalog points provider plugins at @jini-ai/provider-plugins 0.7.23.
