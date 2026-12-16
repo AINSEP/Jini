@@ -3,7 +3,7 @@ import type { ChatMessage } from "../messages.js";
 import type { AcceptedRunRequest, DurableRun } from "./ports.js";
 import type { AgentPluginUsage } from "../agent-plugin-chat-state.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
-import { canonicalJson, toolInputIdentity } from "../persisted-events.js";
+import { canonicalJson, isCutToolInput, standInToolId, toolInputIdentity } from "../persisted-events.js";
 
 export const CONTINUATION_DIVIDER = "\n\n---\n\nContinued\n\n";
 export const UNKNOWN_MUTATION_ERROR = "This operation may already be done. Its earlier outcome is unknown; verify the current state before repeating it.";
@@ -15,7 +15,12 @@ export function canonicalToolInput({ value }: { value: unknown }, _optional = {}
 
 function delegatedCall(event: Extract<AgentEvent, { kind: "tool_use" }>): { toolId: string; input: unknown } {
   const input = event.input as { toolId?: unknown; input?: unknown } | null;
-  if (input && typeof input.toolId === "string" && /execute.*delegated_tool/.test(event.name)) return { toolId: input.toolId, input: input.input };
+  if (/execute.*delegated_tool/.test(event.name)) {
+    if (input && typeof input.toolId === "string") return { toolId: input.toolId, input: input.input };
+    // A stand-in replaced the whole wrapper input but kept its toolId; its `input` is unknown.
+    const toolId = standInToolId(input);
+    if (toolId !== undefined) return { toolId, input: event.input };
+  }
   return { toolId: event.name, input: event.input };
 }
 
@@ -28,15 +33,18 @@ export function hasUnknownToolCall(
   { events, toolId, input }: { events: readonly AgentEvent[]; toolId: string; input: unknown }, _optional = {},
 ): boolean {
   const completed = settledResults({ events }, {});
-  // Saved inputs over the persisted limit have their long strings cut (persisted-events.ts), so
-  // compare both sides after the same cuts; a full-input comparison would never match them.
   const identity = toolInputIdentity(input);
   return events.some((event) => {
     if (event.kind !== "tool_use" || completed.has(event.id)) return false;
     // The read-only gateway either reads or refuses before execution; neither can leave a mutation.
     if (/execute_readonly_delegated_tool$/.test(event.name)) return false;
     const call = delegatedCall(event);
-    return call.toolId === toolId && toolInputIdentity(call.input) === identity;
+    if (call.toolId !== toolId) return false;
+    // A saved input cut for storage (persisted-events.ts) no longer says which input ran, so it
+    // matches every call to the same tool: an unknown outcome must never be treated as safe.
+    // Cutting the wrapper's own strings counts too, so check the whole saved input.
+    if (isCutToolInput(event.input)) return true;
+    return toolInputIdentity(call.input) === identity;
   });
 }
 

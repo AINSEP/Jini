@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
 import {
   PERSISTED_INPUT_STRING_CHARS, PERSISTED_RAW_LINE_CHARS, PERSISTED_TOOL_INPUT_CHARS, RAW_CHUNK_CHARS,
-  RAW_CHUNKS_DROPPED_MARKER, TRUNCATED_MARKER, persistedEvent, persistedEvents, persistedToolInput, toolInputIdentity,
+  RAW_CHUNKS_DROPPED_MARKER, TRUNCATED_INPUT_KEY, TRUNCATED_MARKER, canonicalJson, isCutToolInput, persistedEvent, persistedEvents, persistedToolInput, toolInputIdentity,
 } from '../persisted-events.js';
 import { hasUnknownToolCall } from '../durable-runs/continuation.js';
 
@@ -70,12 +71,26 @@ describe('persistedEvents: raw lines and tool inputs', () => {
 
   it('replaces an input still over the limit after string cuts with a sized stand-in', () => {
     const input = { items: Array.from({ length: 20_000 }, (_, index) => `item-${index}`) };
-    const standIn = persistedToolInput(input) as { jiniTruncated: Record<string, unknown>; preview: string };
+    const standIn = persistedToolInput(input) as Record<string, unknown>;
     const canonical = JSON.stringify(input);
-    expect(standIn.jiniTruncated).toEqual({ reason: 'tool input over the persisted limit', originalChars: canonical.length,
-      originalBytes: canonical.length, keptChars: PERSISTED_TOOL_INPUT_CHARS });
-    expect(standIn.preview).toBe(canonical.slice(0, PERSISTED_TOOL_INPUT_CHARS));
+    expect(standIn).toEqual({ [TRUNCATED_INPUT_KEY]: 1, reason: 'tool input over the persisted limit',
+      inputSha256: createHash('sha256').update(canonical).digest('hex'), originalChars: canonical.length,
+      originalBytes: canonical.length, keptChars: PERSISTED_TOOL_INPUT_CHARS, preview: canonical.slice(0, PERSISTED_TOOL_INPUT_CHARS) });
     expect(persistedToolInput(standIn)).toBe(standIn);
+  });
+
+  it('keeps a delegated call\'s toolId and a sha256 of the full non-ASCII input in the stand-in', () => {
+    const input = { toolId: 'files.write', input: { files: Array.from({ length: 30 }, (_, index) => ({ path: `f${index}`, content: '\u00e9\u{1F600}'.repeat(1_300) })) } };
+    const standIn = persistedToolInput(input) as Record<string, unknown>;
+    const canonical = canonicalJson(input);
+    expect(standIn).toMatchObject({ [TRUNCATED_INPUT_KEY]: 1, toolId: 'files.write', originalChars: canonical.length,
+      originalBytes: Buffer.byteLength(canonical), inputSha256: createHash('sha256').update(canonical).digest('hex') });
+  });
+
+  it('does not take a real input with preview or truncation fields for a stand-in', () => {
+    const input = { jiniTruncated: { reason: 'mine' }, preview: 'p', body: 'q'.repeat(PERSISTED_TOOL_INPUT_CHARS) };
+    expect(isCutToolInput(input)).toBe(false);
+    expect(persistedToolInput(input)).not.toBe(input);
   });
 });
 
@@ -93,12 +108,36 @@ describe('persistedEvents: stability for checkpoint deltas', () => {
 });
 
 describe('durable tool guard over persisted inputs', () => {
-  it('still recognizes an unsettled call whose saved input was cut', () => {
+  // A cut saved input no longer proves which input ran, so the guard fails closed: any call to the
+  // same tool is an unknown repeat. Before this, a different short field let a call through even
+  // though the cut tail could have differed (or matched) too.
+  it('treats an unsettled call whose saved strings were cut as matching any call to that tool', () => {
     const input = { selector: '#main', html: '<p>'.repeat(40_000) };
     const saved = persistedEvent({ kind: 'tool_use', id: 't1', name: 'page.patch', input });
     expect(saved).not.toEqual({ kind: 'tool_use', id: 't1', name: 'page.patch', input });
     expect(toolInputIdentity((saved as { input: unknown }).input)).toBe(toolInputIdentity(input));
     expect(hasUnknownToolCall({ events: [saved], toolId: 'page.patch', input: { html: input.html, selector: '#main' } }, {})).toBe(true);
-    expect(hasUnknownToolCall({ events: [saved], toolId: 'page.patch', input: { selector: '#other', html: input.html } }, {})).toBe(false);
+    expect(hasUnknownToolCall({ events: [saved], toolId: 'page.patch', input: { selector: '#other', html: input.html } }, {})).toBe(true);
+    expect(hasUnknownToolCall({ events: [saved], toolId: 'page.delete', input }, {})).toBe(false);
+  });
+
+  // Each string is under the per-string cut, so only the stand-in can bring these under the limit.
+  // A stand-in once compared by its preview let a different repeat run as if it were new.
+  const files = (fill: string) => Array.from({ length: 30 }, (_, index) => ({ path: `src/f${index}.ts`, content: fill.repeat(4_000) }));
+  const rows = (fill: string) => Array.from({ length: 30 }, (_, index) => ({ id: index, body: fill.repeat(4_000) }));
+
+  it('blocks a repeat of a delegated files.write whose saved input became a stand-in', () => {
+    const saved = persistedEvent({ kind: 'tool_use', id: 'w1', name: 'mcp__jini__execute_delegated_tool', input: { toolId: 'files.write', input: { files: files('a') } } });
+    expect(isCutToolInput((saved as { input: unknown }).input)).toBe(true);
+    for (const fill of ['a', 'b']) expect(hasUnknownToolCall({ events: [saved], toolId: 'files.write', input: { files: files(fill) } }, {})).toBe(true);
+    expect(hasUnknownToolCall({ events: [saved], toolId: 'files.delete', input: { files: files('a') } }, {})).toBe(false);
+    expect(hasUnknownToolCall({ events: [saved, { kind: 'tool_result', toolUseId: 'w1', content: 'ok', isError: false }], toolId: 'files.write', input: { files: files('a') } }, {})).toBe(false);
+  });
+
+  it('blocks a repeat of a direct db.insert whose saved input became a stand-in', () => {
+    const saved = persistedEvent({ kind: 'tool_use', id: 'i1', name: 'db.insert', input: { table: 'posts', rows: rows('a') } });
+    expect(isCutToolInput((saved as { input: unknown }).input)).toBe(true);
+    for (const fill of ['a', 'b']) expect(hasUnknownToolCall({ events: [saved], toolId: 'db.insert', input: { table: 'posts', rows: rows(fill) } }, {})).toBe(true);
+    expect(hasUnknownToolCall({ events: [saved], toolId: 'db.update', input: { table: 'posts', rows: rows('a') } }, {})).toBe(false);
   });
 });

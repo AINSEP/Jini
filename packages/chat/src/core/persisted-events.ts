@@ -24,6 +24,7 @@
  * events returns them unchanged.
  */
 import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
+import { sha256Hex } from './sha256.js';
 
 /** The chunk size of the runtime's over-long line fallback: a line of exactly this length was cut. */
 export const RAW_CHUNK_CHARS = 65_536;
@@ -39,15 +40,22 @@ export const RAW_CHUNKS_DROPPED_MARKER = '[jini: raw chunk run not persisted;';
  * purpose: one non-Latin-1 character makes V8 hold the whole events_json as a two-byte string. */
 export const TRUNCATED_MARKER = '...[jini: truncated before persisting;';
 
+/** The key that marks a {@link TruncatedToolInput}. Namespaced so a real tool input with a
+ * `preview` or `truncated` field is never mistaken for a stand-in. */
+export const TRUNCATED_INPUT_KEY = '__jini_truncated__';
+
 /** The stand-in for a tool input still over the limit after its long strings were cut. */
 export interface TruncatedToolInput {
-  readonly jiniTruncated: {
-    readonly reason: 'tool input over the persisted limit';
-    /** Length of the input's canonical JSON (sorted keys), in characters and UTF-8 bytes. */
-    readonly originalChars: number;
-    readonly originalBytes: number;
-    readonly keptChars: number;
-  };
+  readonly [TRUNCATED_INPUT_KEY]: 1;
+  readonly reason: 'tool input over the persisted limit';
+  /** A delegated call's `toolId`, kept so the durable tool guard can still tell which tool ran. */
+  readonly toolId?: string;
+  /** SHA-256 (hex) of the full input's canonical JSON: which input it was, without storing it. */
+  readonly inputSha256: string;
+  /** Length of the input's canonical JSON (sorted keys), in characters and UTF-8 bytes. */
+  readonly originalChars: number;
+  readonly originalBytes: number;
+  readonly keptChars: number;
   /** The first `keptChars` characters of the canonical JSON; not itself valid JSON. */
   readonly preview: string;
 }
@@ -103,7 +111,30 @@ export function toolInputIdentity(input: unknown): string {
 }
 
 function isStandIn(input: unknown): input is TruncatedToolInput {
-  return typeof input === 'object' && input !== null && 'jiniTruncated' in input && 'preview' in input;
+  return typeof input === 'object' && input !== null && (input as Record<string, unknown>)[TRUNCATED_INPUT_KEY] === 1;
+}
+
+function hasCutString(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes(TRUNCATED_MARKER);
+  if (Array.isArray(value)) return value.some(hasCutString);
+  if (value !== null && typeof value === 'object') return Object.values(value).some(hasCutString);
+  return false;
+}
+
+/**
+ * Whether a saved tool input is not the whole input: a stand-in, or any string carrying the cut
+ * marker. Such an input cannot prove a new call differs from it, so the durable tool guard must
+ * treat it as matching every call to the same tool (fail closed). A real input that happens to
+ * contain the marker text is also treated as cut, which only makes the guard stricter.
+ * @complexity O(input size).
+ */
+export function isCutToolInput(input: unknown): boolean {
+  return isStandIn(input) || hasCutString(input);
+}
+
+/** The `toolId` a stand-in kept, for a delegated call whose wrapper input was replaced. */
+export function standInToolId(input: unknown): string | undefined {
+  return isStandIn(input) ? input.toolId : undefined;
 }
 
 /**
@@ -112,9 +143,10 @@ function isStandIn(input: unknown): input is TruncatedToolInput {
  * (a delegated call's `toolId`, a command's flags) and the head of a large code or HTML payload.
  * If that is still over the limit, a {@link TruncatedToolInput} stand-in replaces the input.
  *
- * Deterministic and idempotent. The durable tool guard compares calls by {@link toolInputIdentity},
- * where different inputs with the same string heads and sizes compare equal: the guard may then
- * refuse a call it could have allowed, never the reverse.
+ * Deterministic and idempotent. A cut input no longer identifies its call, so the durable tool
+ * guard (`hasUnknownToolCall`) checks {@link isCutToolInput} and treats such a saved call as
+ * matching any new call to the same tool: an unknown outcome is never assumed safe to repeat.
+ * The stand-in keeps a delegated call's `toolId` for that check, and a SHA-256 of the full input.
  * @complexity O(input size) time and space.
  */
 export function persistedToolInput(input: unknown): unknown {
@@ -124,9 +156,11 @@ export function persistedToolInput(input: unknown): unknown {
   const cut = cutStrings(input);
   if (JSON.stringify(cut).length <= PERSISTED_TOOL_INPUT_CHARS) return cut;
   const canonical = canonicalJson(input);
-  const standIn: TruncatedToolInput = { jiniTruncated: { reason: 'tool input over the persisted limit',
-    originalChars: canonical.length, originalBytes: utf8Bytes(canonical), keptChars: PERSISTED_TOOL_INPUT_CHARS },
-  preview: canonical.slice(0, PERSISTED_TOOL_INPUT_CHARS) };
+  const toolId = (input as { toolId?: unknown }).toolId;
+  const standIn: TruncatedToolInput = { [TRUNCATED_INPUT_KEY]: 1, reason: 'tool input over the persisted limit',
+    ...(typeof toolId === 'string' ? { toolId } : {}), inputSha256: sha256Hex(canonical),
+    originalChars: canonical.length, originalBytes: utf8Bytes(canonical), keptChars: PERSISTED_TOOL_INPUT_CHARS,
+    preview: canonical.slice(0, PERSISTED_TOOL_INPUT_CHARS) };
   return standIn;
 }
 
