@@ -1,3 +1,4 @@
+import { readWithApprovals } from './read.js';
 import { randomUUID } from 'node:crypto';
 import type { startMcpHttpToolServer, McpToolDef } from '@jini-ai/mcp';
 import type { publishDoor } from '@jini-ai/sidecar';
@@ -72,7 +73,10 @@ function doorTools(options: DoorOptions) {
     register('chat.send', 'Send a prompt and return a logical run ID.',
       { text: string, conversationId: string, requestId: string }, ['text'], chat && (input => chat.send(input)));
     register('chat.read', 'Read events after a cursor and cumulative text. Only done establishes settlement.',
-      { runId: string, cursor: position, waitMs: { ...position, maximum: 60000 } }, ['runId'], chat && (input => chat.read(input)));
+      { runId: string, cursor: position, waitMs: { ...position, maximum: 60000 } }, ['runId'],
+      input => readWithApprovals(args => chat ? chat.read(args) : forward(target!, {
+        kind: 'call', id: randomUUID(), tool: 'chat.read', input: args,
+      }) as Promise<DoorOperations['chat.read']['output']>, input, sources));
     register('chat.stop', 'Request cancellation of a run.', { runId: string }, ['runId'], chat && (input => chat.stop(input)));
   }
   return { tools, observeUnknownCall: (({ durationMs }) => audit({ tool: 'unknown', ok: false, durationMs })) satisfies NonNullable<McpToolDef['observeCall']> };

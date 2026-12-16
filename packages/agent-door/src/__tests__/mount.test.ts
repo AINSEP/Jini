@@ -121,3 +121,23 @@ it.each([
     expect(respond).toHaveBeenCalledTimes(allowed ? 2 : 0);
   } finally { await door.close(); await serving; }
 });
+
+it('wakes a silent chat.read on a matching card without manufacturing terminal evidence', async () => {
+  const registry = createApprovalRegistry('surface');
+  const chat = fromChatTransport({
+    startRun: async () => ({ runId: 'waiting' }), stopRun: async () => {},
+    fetchRunStatus: async () => null, reattachRun: async () => {},
+  }, () => ({ conversationId: 'c' }));
+  const door = await mountAgentDoor({ ...ports, appId, dev: true, chat, approvals: [registry], audit: vi.fn() });
+  try {
+    const receipt = await chat.send({ text: 'hello' });
+    const { cursor } = await chat.read(receipt);
+    registry.register({ runId: 'other', choices: ['yes'] }, () => true);
+    const read = vi.spyOn(chat, 'read');
+    const waiting = post('chat.read', { runId: receipt.runId, cursor, waitMs: 10000 });
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    registry.register({ runId: 'waiting', choices: ['yes'] }, () => true);
+    const response = await (await waiting).json();
+    expect(JSON.parse(response.result.content[0].text)).toMatchObject({ cursor, pending: true, done: false });
+  } finally { await door.close(); }
+});

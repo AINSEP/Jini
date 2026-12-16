@@ -1,5 +1,10 @@
 import type { ApprovalAnswer, ApprovalSource, Card, PendingApproval, AnswerReceipt } from './contracts.js';
 
+const isolatedClaim = Symbol('isolated test approval');
+interface ProtectedSource extends ApprovalSource {
+  [isolatedClaim]?(input: ApprovalAnswer): Promise<AnswerReceipt>;
+}
+
 type Presentation = Omit<PendingApproval, 'id'>;
 type Respond = (input: Omit<ApprovalAnswer, 'id'>) => boolean | Promise<boolean>;
 export interface ApprovalRegistry extends ApprovalSource {
@@ -22,7 +27,14 @@ export function createApprovalRegistry(source: string): ApprovalRegistry {
   const listeners = new Set<() => void>();
   function changed() { for (const listener of listeners) listener(); }
   function dispose(id: string) { if (cards.delete(id)) changed(); }
-  return {
+  async function claim(input: ApprovalAnswer, isolated: boolean) {
+    const entry = cards.get(input.id);
+    if (!entry || !valid(entry.card, input) ||
+        (!isolated && (entry.card.humanOnly || entry.card.agentMayConfirm === false))) return { accepted: false };
+    dispose(input.id);
+    return { accepted: await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) }) };
+  }
+  const registry: ApprovalRegistry & ProtectedSource = {
     source,
     register(input, respond) {
       const id = crypto.randomUUID();
@@ -33,15 +45,12 @@ export function createApprovalRegistry(source: string): ApprovalRegistry {
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     async list() {
       for (const [id, { card }] of cards) if (expired(card)) dispose(id);
-      return Array.from(cards.values(), entry => entry.card);
+      return Array.from(cards.values(), entry => structuredClone(entry.card));
     },
-    async answer(input) {
-      const entry = cards.get(input.id);
-      if (!entry || !valid(entry.card, input)) return { accepted: false };
-      dispose(input.id);
-      return { accepted: await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) }) };
-    },
+    answer: input => claim(input, false),
+    [isolatedClaim]: input => claim(input, true),
   };
+  return registry;
 }
 
 /** Explicit wire allowlist. Host records can contain credentials or owner/window bindings. */
@@ -68,7 +77,7 @@ export function mergeApprovalSources(sources: readonly ApprovalSource[],
   return { ...router, answer: input => router.answer(input) };
 }
 
-interface Route { source: ApprovalSource; local: string; card: Card; claimed: boolean }
+interface Route { source: ProtectedSource; local: string; card: Card; claimed: boolean }
 
 /** Each channel has its own namespace. Re-list before claiming to reject changed or retired cards. */
 export function approvalRouter(sources: readonly ApprovalSource[], isolated: boolean) {
@@ -112,7 +121,9 @@ export function approvalRouter(sources: readonly ApprovalSource[], isolated: boo
       return { accepted: false };
     }
     route.claimed = true;
-    const receipt = await route.source.answer({
+    const claim = allowHuman && route.source[isolatedClaim];
+    const answer = claim || route.source.answer.bind(route.source);
+    const receipt = await answer({
       id: route.local, decision: input.decision, ...(input.picks && { picks: [...input.picks] }),
     });
     return { accepted: receipt.accepted === true };
