@@ -15,6 +15,9 @@ import type { EventLogEntry } from '@jini-ai/protocol';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createDelegatedToolBridge } from '../../delegated-tool-bridge.js';
+import { createDelegatedResultCorrelation } from '../../delegated-result-correlation.js';
+import type { DelegatedResultCorrelation } from '../../delegated-result-correlation.js';
+import { delegatedResultMarker } from '@jini-ai/protocol';
 import type { ToolExecutor } from '../../tool-executor-types.js';
 import { createFakeChild, createDef, stopResult } from './r8a-rig.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
@@ -46,7 +49,7 @@ function measure(entries: readonly EventLogEntry[], tags: readonly string[]): Me
 const PIPE_READ_CHARS = 65_536;
 const MB = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
-async function rig(streamFormat: 'json-event-stream' | 'claude-stream-json') {
+async function rig(streamFormat: 'json-event-stream' | 'claude-stream-json', delegatedResultCorrelation?: DelegatedResultCorrelation) {
   const eventLog = createInMemoryEventLog({}, { terminalRetentionMs: null });
   const lifecycle = createRunLifecycle({ eventLog });
   const { run } = await lifecycle.start({ contextRef: 'memory' });
@@ -63,6 +66,7 @@ async function rig(streamFormat: 'json-event-stream' | 'claude-stream-json') {
     bufferedStdoutMaxBytes: 1024, expectsJiniBridge: false, bridgeProbeEntry: undefined,
     probeMcpBridge: vi.fn(), listProcessSnapshots: async () => [],
     collectProcessTreePids: () => [], stopProcesses: async () => stopResult,
+    ...(delegatedResultCorrelation ? { delegatedResultCorrelation } : {}),
   });
   let reads = 0;
   // The OS hands a child's stdout over in pipe-sized reads of at most 64 KiB, whatever the line length.
@@ -170,4 +174,87 @@ it('Claude: a delegated screenshot is not copied again into stdout diagnostics',
   expect(withTags(entries, tags, isStdout)).toBe(0);
   // Still two copies per screenshot: the bridge's tool_result media and the CLI's echo of it.
   expect(m.copies).toBe(2 * CLAUDE_CALLS);
+});
+
+// The fix for the second copy above, measured: the host opts in to result markers
+// (JINI_DELEGATED_RESULT_MARKERS=1 on the MCP server) and shares one correlation with the bridge
+// and the executor. The daemon then verifies each echo and keeps a note in its place.
+const correlation = () => createDelegatedResultCorrelation({ crypto: { digest: ({ token }: { token: string }) => token.length + ':' + token.slice(0, 64) + token.slice(-64) } as never });
+
+it('Claude with result markers and correlation: each delegated screenshot is retained once', async () => {
+  const shared = correlation();
+  const { lifecycle, runId, write, close } = await rig('claude-stream-json', shared);
+  const shots = Array.from({ length: CLAUDE_CALLS }, (_, i) => screenshot(i, CLAUDE_IMAGE_CHARS));
+  let current = 0;
+  const toolExecutor = {
+    execute: async () => ({ status: 'completed', output: { content: [{ type: 'image', data: shots[current]!.data, mimeType: 'image/png' }, { type: 'text', text: 'Captured.' }] } }),
+  } as unknown as ToolExecutor;
+  const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor }, { delegatedResultCorrelation: shared });
+  write({ type: 'system', subtype: 'init', model: 'claude', session_id: 's1' });
+  for (current = 0; current < CLAUDE_CALLS; current += 1) {
+    const cliId = `toolu_${current}`;
+    write({ type: 'assistant', message: { content: [{ type: 'tool_use', id: cliId, name: 'mcp__jini__execute_delegated_tool', input: { toolId: 'page.screenshot' } }] } });
+    await bridge.execute({ runId, toolUseId: `bridge_${current}`, toolId: 'page.screenshot', principal: { kind: 'agent', id: 'a' } as never, input: {} });
+    write({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: cliId, content: [
+      delegatedResultMarker({ toolUseId: `bridge_${current}` }),
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: shots[current]!.data } },
+      { type: 'text', text: 'Captured.' },
+    ] }] } });
+  }
+  write({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
+  const entries = await close();
+  const tags = shots.map(shot => shot.tag);
+  const m = measure(entries, tags);
+  console.log(`[memory] claude + correlation: ${m.entries} entries, ${MB(m.bytes)} retained, ${m.copies} screenshot copies for ${CLAUDE_CALLS} screenshots`);
+  expect(m.copies).toBe(CLAUDE_CALLS);
+});
+
+it('Codex with result markers and correlation: each delegated screenshot is retained once', async () => {
+  const shared = correlation();
+  const { lifecycle, runId, write, close } = await rig('json-event-stream', shared);
+  const shots = Array.from({ length: CODEX_CALLS }, (_, i) => screenshot(i, CODEX_IMAGE_CHARS));
+  let current = 0;
+  const toolExecutor = {
+    execute: async () => ({ status: 'completed', output: { content: [{ type: 'image', data: shots[current]!.data, mimeType: 'image/png' }, { type: 'text', text: 'Captured.' }] } }),
+  } as unknown as ToolExecutor;
+  const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor }, { delegatedResultCorrelation: shared });
+  write({ type: 'thread.started', thread_id: 'thread-1' });
+  for (current = 0; current < CODEX_CALLS; current += 1) {
+    const base = { id: `item_${current}`, type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', arguments: { toolId: 'page.screenshot', input: {} } };
+    write({ type: 'item.started', item: { ...base, status: 'in_progress' } });
+    await bridge.execute({ runId, toolUseId: `bridge_${current}`, toolId: 'page.screenshot', principal: { kind: 'agent', id: 'a' } as never, input: {} });
+    write({ type: 'item.completed', item: { ...base, status: 'completed', error: null, result: { content: [
+      delegatedResultMarker({ toolUseId: `bridge_${current}` }),
+      { type: 'image', data: shots[current]!.data, mimeType: 'image/png' },
+      { type: 'text', text: 'Captured.' },
+    ], structured_content: null } } });
+  }
+  write({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
+  const entries = await close();
+  const tags = shots.map(shot => shot.tag);
+  const m = measure(entries, tags);
+  console.log(`[memory] codex + correlation: ${m.entries} entries, ${MB(m.bytes)} retained, ${m.copies} screenshot copies for ${CODEX_CALLS} screenshots`);
+  expect(m.copies).toBe(CODEX_CALLS);
+});
+
+// A Playwright `browser_snapshot` result is the page's whole accessibility tree as text; on a large
+// page that is hundreds of KB per call, and nothing summarizes text the way images are summarized.
+const SNAPSHOT_CALLS = 82;
+const SNAPSHOT_CHARS = 600_000;
+
+it('Codex: result text past 64 KiB is cut in the run log, with a marker naming the kept and total bytes', async () => {
+  const { write, close } = await rig('json-event-stream');
+  write({ type: 'thread.started', thread_id: 'thread-1' });
+  for (let call = 0; call < SNAPSHOT_CALLS; call += 1) {
+    const base = { id: `snap_${call}`, type: 'mcp_tool_call', server: 'playwright', tool: 'browser_snapshot', arguments: {} };
+    write({ type: 'item.started', item: { ...base, status: 'in_progress' } });
+    write({ type: 'item.completed', item: { ...base, status: 'completed', error: null, result: { content: [{ type: 'text', text: '- link "Home" [ref=e1]\n'.repeat(SNAPSHOT_CHARS / 24) }], structured_content: null } } });
+  }
+  write({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
+  const entries = await close();
+  const m = measure(entries, []);
+  console.log(`[memory] codex snapshots: ${m.entries} entries, ${MB(m.bytes)} retained`, JSON.stringify(Object.fromEntries(Object.entries(m.byKind).map(([k, v]) => [k, MB(v)]))));
+  const results = entries.filter(isToolResult).map(entry => (entry.data as { content: string }).content);
+  expect(results).toHaveLength(SNAPSHOT_CALLS);
+  for (const content of results) expect(content).toMatch(/\[jini: tool text truncated in the run log, kept 65536 of \d+ bytes; the agent received all of it\]$/);
 });

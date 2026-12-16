@@ -1,7 +1,8 @@
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { StartupStage, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromItems, trimmedNonBlank } from '../../json-event-stream-shared.js';
+import { readDelegatedResult } from '@jini-ai/protocol';
+import { boundToolInput, capToolEventText, dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, pickUsage, safeParseJson, splitMcpResultImages, stringifyContent, todoWriteInputFromItems, trimmedNonBlank } from '../../json-event-stream-shared.js';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
 
 export type CodexStreamState = {
@@ -161,7 +162,8 @@ function emitCodexMcpToolUse(item: JsonObject, onEvent: StreamEventHandler, stat
       type: 'tool_use',
       id: item.id,
       name: codexMcpToolName(item),
-      input: item.arguments ?? {},
+      // Codex sent the full arguments to the tool already; this is the run log's copy.
+      input: boundToolInput({ value: item.arguments ?? {} }),
     });
   }
   return true;
@@ -266,10 +268,17 @@ function completeCodexMcpToolCall(item: CodexItem, onEvent: StreamEventHandler, 
   // truthiness check on `item.error`) matches every other status branch in this file and
   // stays correct even for a hypothetical future status this union does not name yet.
   const isError = item.status !== 'completed';
-  const content = isError
-    ? codexMcpFailureContent({ item })
-    : stringifyContent({ value: item.result });
-  onEvent({ type: 'tool_result', toolUseId: item.id, content, isError });
+  // A screenshot comes back as an MCP image block. Moved to `media`, it is stored once and shown as
+  // an image; left in, it was a base64 string inside `content`. The text that remains is capped:
+  // Codex already gave the model the whole result, so this copy is for people reading the run.
+  const { remainder, media } = isError ? { remainder: undefined, media: [] } : splitMcpResultImages({ value: item.result });
+  const content = capToolEventText({ text: isError ? codexMcpFailureContent({ item }) : stringifyContent({ value: remainder }) });
+  // A Jini delegated call's result reaches Codex with a leading marker (host opt-in, see
+  // `@jini-ai/protocol`'s delegated-result). Passing it on lets the daemon replace this echo with a
+  // note once it has verified the bridge already saved the same result, as it does for Claude.
+  const delegated = isError ? undefined : readDelegatedResult({ content: getRecord({ value: item.result })?.content });
+  onEvent({ type: 'tool_result', toolUseId: item.id, content, isError, ...(media.length > 0 ? { media } : {}),
+    ...(delegated ? { delegatedToolUseId: delegated.marker.toolUseId, delegatedResultContent: delegated.content } : {}) });
   return true;
 }
 

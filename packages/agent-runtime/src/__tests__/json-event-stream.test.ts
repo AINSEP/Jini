@@ -246,6 +246,55 @@ describe('createJsonEventStreamHandler (codex)', () => {
     });
   });
 
+  it('moves a screenshot out of the result text into media, once', () => {
+    const data = 'iVBORw0KGgo'.repeat(30_000);
+    const events = feed('codex', [{ type: 'item.completed', item: {
+      id: 'shot', type: 'mcp_tool_call', server: 'playwright', tool: 'browser_take_screenshot', arguments: {},
+      result: { content: [{ type: 'text', text: 'Took the screenshot' }, { type: 'image', data, mimeType: 'image/png' }], structured_content: null },
+      error: null, status: 'completed' } }]);
+    const toolResult = events.find((e) => e.type === 'tool_result')!;
+    expect(toolResult.media).toEqual([{ type: 'image', mimeType: 'image/png', data }]);
+    expect(JSON.parse(toolResult.content as string)).toEqual({ content: [{ type: 'text', text: 'Took the screenshot' }], structured_content: null });
+  });
+
+  it('caps result text over 64 KiB with a marker naming kept and total bytes', () => {
+    const text = 'a'.repeat(200_000);
+    const events = feed('codex', [{ type: 'item.completed', item: {
+      id: 'big', type: 'mcp_tool_call', server: 'playwright', tool: 'browser_snapshot', arguments: {},
+      result: { content: [{ type: 'text', text }], structured_content: null }, error: null, status: 'completed' } }]);
+    const content = events.find((e) => e.type === 'tool_result')!.content as string;
+    const total = JSON.stringify({ content: [{ type: 'text', text }], structured_content: null }).length;
+    expect(content).toBe(`${JSON.stringify({ content: [{ type: 'text', text }], structured_content: null }).slice(0, 65_536)}\n[jini: tool text truncated in the run log, kept 65536 of ${total} bytes; the agent received all of it]`);
+  });
+
+  it('cuts only the long strings of arguments over 64 KiB, so the tool card still finds toolId', () => {
+    const events = feed('codex', [{ type: 'item.started', item: {
+      id: 'w', type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', status: 'in_progress',
+      arguments: { toolId: 'files.write', input: { path: 'a.txt', text: 'b'.repeat(100_000) } } } }]);
+    expect(events.find((e) => e.type === 'tool_use')!.input).toEqual({ toolId: 'files.write', input: {
+      path: 'a.txt', text: `${'b'.repeat(4096)}… [jini: truncated in the run log, kept 4096 of 100000 characters]` } });
+  });
+
+  it('replaces arguments still over 64 KiB after cutting strings with one notice', () => {
+    const numbers = Array.from({ length: 20_000 }, (_, i) => i);
+    const events = feed('codex', [{ type: 'item.started', item: {
+      id: 'n', type: 'mcp_tool_call', server: 'x', tool: 'y', status: 'in_progress', arguments: { numbers } } }]);
+    const total = JSON.stringify({ numbers }).length;
+    expect(events.find((e) => e.type === 'tool_use')!.input).toEqual({ jiniTruncated: `tool input of ${total} bytes exceeded the 65536-byte run log limit; the agent received all of it` });
+  });
+
+  it('passes a delegated result marker on so the daemon can verify the echo', () => {
+    const marker = { type: 'text', text: JSON.stringify({ jiniDelegatedResult: { version: 1, toolUseId: 'bridge-1' } }) };
+    const image = { type: 'image', data: 'AAAA', mimeType: 'image/png' };
+    const events = feed('codex', [{ type: 'item.completed', item: {
+      id: 'd', type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', arguments: {},
+      result: { content: [marker, image] }, error: null, status: 'completed' } }]);
+    const toolResult = events.find((e) => e.type === 'tool_result')!;
+    expect(toolResult.delegatedToolUseId).toBe('bridge-1');
+    expect(toolResult.delegatedResultContent).toEqual([image]);
+    expect(toolResult.media).toEqual([image]);
+  });
+
   // Source-shaped fixtures, not captured logs: installed Codex 0.161.0's exec schema and mapper
   // preserve result.content/structured_content independently of error and status.
   // https://github.com/openai/codex/blob/rust-v0.161.0/codex-rs/exec/src/exec_events.rs#L243

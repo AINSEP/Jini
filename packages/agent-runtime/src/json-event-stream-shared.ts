@@ -103,6 +103,72 @@ export function stringifyContent({ value }: { value: unknown }, _optional: Recor
   }
 }
 
+/**
+ * Most bytes of a tool call's arguments or result text one parsed event carries. These events are
+ * the run log's copy, kept live and saved by hosts; the CLI already handed the agent the full call
+ * and result over its own channel, so nothing here changes what the model sees. 64 KiB keeps every
+ * ordinary call whole (a long file write, a page of search results) and stops one runaway result
+ * (a whole DOM dump, a base64 blob printed as text) from being stored per call, per refresh.
+ */
+export const TOOL_EVENT_TEXT_MAX_BYTES = 64 * 1024;
+
+/** Longest string one tool input keeps once the whole input is over the byte limit. */
+const TOOL_INPUT_STRING_MAX_CHARS = 4 * 1024;
+
+/** Cuts `text` to at most `maxBytes` of UTF-8 and says how much was kept, so a reader of the run log
+ * can tell a cut copy from the real output. */
+export function capToolEventText({ text, maxBytes = TOOL_EVENT_TEXT_MAX_BYTES }: { text: string; maxBytes?: number }, _optional: Record<string, never> = {}): string {
+  const total = Buffer.byteLength(text, 'utf8');
+  if (total <= maxBytes) return text;
+  // Cutting the encoded bytes can split a character; dropping the partial one keeps valid text.
+  const kept = Buffer.from(text, 'utf8').subarray(0, maxBytes).toString('utf8').replace(/\uFFFD$/, '');
+  return `${kept}\n[jini: tool text truncated in the run log, kept ${Buffer.byteLength(kept, 'utf8')} of ${total} bytes; the agent received all of it]`;
+}
+
+function boundInputStrings(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return value.length <= TOOL_INPUT_STRING_MAX_CHARS ? value
+      : `${value.slice(0, TOOL_INPUT_STRING_MAX_CHARS)}… [jini: truncated in the run log, kept ${TOOL_INPUT_STRING_MAX_CHARS} of ${value.length} characters]`;
+  }
+  if (Array.isArray(value)) return value.map(boundInputStrings);
+  const record = getRecord({ value });
+  return record ? Object.fromEntries(Object.entries(record).map(([key, entry]) => [key, boundInputStrings(entry)])) : value;
+}
+
+/**
+ * Bounds a tool call's input for the run log. Under the limit it is returned as is. Over it, every
+ * long string is cut, so the shape a tool card reads (`toolId`, `path`, `url`) survives; if the input
+ * is still over the limit (a huge array of numbers), it is replaced by one notice naming its size.
+ */
+export function boundToolInput({ value, maxBytes = TOOL_EVENT_TEXT_MAX_BYTES }: { value: unknown; maxBytes?: number }, _optional: Record<string, never> = {}): unknown {
+  const total = Buffer.byteLength(stringifyContent({ value }), 'utf8');
+  if (total <= maxBytes) return value;
+  const bounded = boundInputStrings(value);
+  if (Buffer.byteLength(stringifyContent({ value: bounded }), 'utf8') <= maxBytes) return bounded;
+  return { jiniTruncated: `tool input of ${total} bytes exceeded the ${maxBytes}-byte run log limit; the agent received all of it` };
+}
+
+/** One image a tool returned, in the shape the `tool_result` event's `media` field carries. */
+export type ToolResultImage = { type: 'image'; mimeType: string; data: string };
+
+/**
+ * Splits the image blocks out of an MCP tool result (`{content: [{type: 'image', data, mimeType}]}`),
+ * so the result text holds no base64 and the pixels travel once, as `media`, which chat renders as
+ * an image instead of as a megabyte of text. Anything that is not an MCP envelope is returned as is.
+ */
+export function splitMcpResultImages({ value }: { value: unknown }, _optional: Record<string, never> = {}): { remainder: unknown; media: ToolResultImage[] } {
+  const envelope = getRecord({ value });
+  if (!envelope || !Array.isArray(envelope.content)) return { remainder: value, media: [] };
+  const media: ToolResultImage[] = [];
+  const kept = envelope.content.filter((entry: unknown) => {
+    const block = getRecord({ value: entry });
+    if (!block || block.type !== 'image' || typeof block.data !== 'string' || typeof block.mimeType !== 'string') return true;
+    media.push({ type: 'image', mimeType: block.mimeType, data: block.data });
+    return false;
+  });
+  return media.length === 0 ? { remainder: value, media } : { remainder: { ...envelope, content: kept }, media };
+}
+
 function isNonNullObject(value: unknown): value is object {
   return value !== null && typeof value === 'object';
 }

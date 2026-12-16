@@ -136,7 +136,10 @@ function projectEcho({ ctx, payload, rawEvent }: { ctx: WireChildLifecycleContex
   if (!ctx.delegatedResultCorrelation) return payload;
   if (payload.type !== 'tool_result' || !payload.delegatedToolUseId || !Array.isArray(rawEvent.delegatedResultContent)) return payload;
   const matches = ctx.delegatedResultCorrelation.matches({ runId: ctx.runId, toolUseId: payload.delegatedToolUseId, content: rawEvent.delegatedResultContent, isError: payload.isError === true });
-  return matches ? { ...payload, content: `Result shown by delegated call ${payload.delegatedToolUseId}.` } : payload;
+  if (!matches) return payload;
+  // The bridge's saved result already carries the pixels; keeping the echo's `media` would store them twice.
+  const { media: _echoMedia, ...rest } = payload;
+  return { ...rest, content: `Result shown by delegated call ${payload.delegatedToolUseId}.` };
 }
 
 function rejectUnavailableBridge({ ctx, bridge, enqueueEmit, payload, rawEvent }: {

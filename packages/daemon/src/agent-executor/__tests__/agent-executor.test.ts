@@ -117,6 +117,31 @@ describe('delegated result image retention', () => {
     expect(JSON.parse(JSON.stringify(events))).toEqual(events);
   });
 
+  it('Codex: the verified echo becomes a note and loses its media; an unverified one keeps its image as media', async () => {
+    const store = correlation();
+    const { lifecycle, executor, child } = createHarness({ def: createFakeDef({ streamFormat: 'json-event-stream', eventParser: 'codex' }), delegatedResultCorrelation: store });
+    const { run } = await lifecycle.start({ contextRef: 'codex-echo' });
+    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
+    const registry = createToolRegistry({});
+    registry.register({ descriptor: { id: 'capture' }, policy: { authorize: () => 'allow' }, handler: async () => ({ content: [image] }) });
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) }, { delegatedResultCorrelation: store });
+    await bridge.execute({ runId: run.id, toolUseId: 'B', toolId: 'capture', principal: TEST_PRINCIPAL, input: {} });
+    const completed = (id: string, content: unknown[]) => JSON.stringify({ type: 'item.completed', item: {
+      id, type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', arguments: { toolId: 'capture' },
+      status: 'completed', error: null, result: { content } } }) + '\n';
+    child.stdout.emit('data', completed('C', [delegatedResultMarker({ toolUseId: 'B' }), image]));
+    child.stdout.emit('data', completed('D', [image]));
+    child.emit('close', 0, null);
+    await lifecycle.waitForTerminal({ runId: run.id });
+    const events = await collectEvents(lifecycle, run.id);
+    const results = events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result').map(event => event.payload);
+    expect(results).toEqual([
+      { type: 'tool_result', toolUseId: 'B', content: JSON.stringify({ content: [] }), media: [image] },
+      { type: 'tool_result', toolUseId: 'C', content: 'Result shown by delegated call B.', delegatedToolUseId: 'B', isError: false },
+      { type: 'tool_result', toolUseId: 'D', content: JSON.stringify({ content: [] }), isError: false, media: [image] },
+    ]);
+  });
+
   it.each(['unknown', 'other-run', 'outcome', 'content', 'missing'] as const)('keeps full legacy output for %s correlation', async mismatch => {
     const store = correlation();
     const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: store });
