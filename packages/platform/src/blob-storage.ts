@@ -245,11 +245,10 @@ export class S3BlobStorage implements BlobStorage<Buffer> {
 
     const query = args.extraQuery ? `?${args.extraQuery}` : '';
     const url = `${trimCharsEnd({ text: base, chars: '/' })}${pathSegment}${query}`;
-    const init: RequestInit = {
-      method: args.method,
-      headers,
-      ...(args.body ? { body: args.body } : {}),
-    };
+    // Set body only when there is one: a conditional spread widens to `{ body?: Buffer }`, which
+    // `exactOptionalPropertyTypes` rejects against RequestInit under TS 5.9 + @types/node 24.
+    const init: RequestInit = { method: args.method, headers };
+    if (args.body) init.body = args.body;
     return this.fetchFn(url, init);
   }
 }
