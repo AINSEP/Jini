@@ -49,6 +49,7 @@ function fakeFilesystemAndModels(log: (member: string, required: unknown, option
       validateLaunch(required) { log('filesystem.validateLaunch', required); return required.filesystemRoot; },
       validateReadOnlyExtraDirs(required, optional) { log('filesystem.validateReadOnlyExtraDirs', required, optional); return [...required.dirs]; },
       async assertSupport(required) { log('filesystem.assertSupport', required); return true; },
+      async localFullSupport(required) { log('filesystem.localFullSupport', required); return 'protected'; },
       createSupportProbe() { log('filesystem.createSupportProbe', undefined); return async (required) => { log('filesystem.supportProbe', required); return true; }; },
       runtimePaths(required) { log('filesystem.runtimePaths', required); return [required.launchPath]; },
       settings(required, optional) { log('filesystem.settings', required, optional); return '{}'; },

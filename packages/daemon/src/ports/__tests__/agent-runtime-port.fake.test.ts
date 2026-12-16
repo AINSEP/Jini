@@ -101,6 +101,7 @@ it('records filesystem inputs and returns copies of allowed directories', async 
   expect(extra.dirs).toEqual(['/docs', '/assets']);
   const probe = { agentId: 'fixture', launchPath: '/bin/fixture', env: {} };
   expect(await port.filesystem.assertSupport(probe)).toBe(true);
+  expect(await port.filesystem.localFullSupport(probe)).toBe('protected');
   expect(port.filesystem.runtimePaths({ launchPath: '/bin/fixture' })).toEqual(['/bin/fixture']);
   const settings = { options: { filesystemRoot: '/workspace' } };
   expect(port.filesystem.settings(settings, { platform: 'linux', uid: 123 })).toBe('{}');
@@ -108,6 +109,7 @@ it('records filesystem inputs and returns copies of allowed directories', async 
     { member: 'filesystem.validateLaunch', required: launch, optional: undefined },
     { member: 'filesystem.validateReadOnlyExtraDirs', required: extra, optional: { homeDir: '/user' } },
     { member: 'filesystem.assertSupport', required: probe, optional: undefined },
+    { member: 'filesystem.localFullSupport', required: probe, optional: undefined },
     { member: 'filesystem.runtimePaths', required: { launchPath: '/bin/fixture' }, optional: undefined },
     { member: 'filesystem.settings', required: settings, optional: { platform: 'linux', uid: 123 } },
   ]);

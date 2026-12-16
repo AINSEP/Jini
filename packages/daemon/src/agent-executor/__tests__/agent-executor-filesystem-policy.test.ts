@@ -57,9 +57,10 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
     } finally { rmSync(site, { recursive: true, force: true }); }
   });
 
-  it.each(['missing-root', 'unsupported', 'unknown', 'missing-adapter'] as const)(
-    'refuses explicit local-full before spawn when protection is unavailable (%s)', async scenario => {
+  it.each(['missing-root', 'unsupported', 'unknown', 'missing-adapter', 'staging-error'] as const)(
+    'refuses explicit local-full before spawn with a cause-specific message (%s)', async scenario => {
       const site = mkdtempSync(join(tmpdir(), 'executor-local-full-'));
+      if (scenario === 'staging-error') writeFileSync(join(site, '.agent-runtime'), 'fixture, not a directory');
       const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
       const probe = vi.fn(async () => scenario === 'unknown' ? undefined : scenario !== 'unsupported');
       const agentRuntime = agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel,
@@ -73,15 +74,25 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
           agentRuntime: scenario === 'missing-adapter' ? { ...agentRuntime, strategies: { for: () => ({}) } } : agentRuntime });
         const { run } = await lifecycle.start({ contextRef: 'local-full' });
         const missingRoot = scenario === 'missing-root';
-        await expect(executor.run({ runId: run.id, agentId: 'claude', cwd: site, prompt: 'hello' }, {
+        const failure = await executor.run({ runId: run.id, agentId: 'claude', cwd: site, prompt: 'hello' }, {
           ...(missingRoot ? {} : { filesystemRoot: site }), filesystemAccess: 'local-full',
           nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', cliParity: true,
-        })).rejects.toMatchObject({
-          code: missingRoot ? 'FILESYSTEM_POLICY_INVALID' : 'FILESYSTEM_POLICY_UNSUPPORTED',
-          message: expect.stringContaining(missingRoot ? 'Open a folder' : 'use a supported agent version'),
-        });
+        }).then(() => null, (error: unknown) => error as { code?: string; message?: string });
+        const expected = {
+          'missing-root': { code: 'FILESYSTEM_POLICY_INVALID', text: 'Open a folder' },
+          unsupported: { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'Local access is only protected for the Claude CLI; claude can run folder-limited instead.', detail: 'AGENT_NOT_SUPPORTED' },
+          unknown: { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'the Claude CLI version is unknown', detail: 'VERSION_UNKNOWN' },
+          'missing-adapter': { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'has no filesystem policy', detail: 'NO_FILESYSTEM_SLOT' },
+          'staging-error': { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'staging the private runtime folder failed', detail: 'STAGING_FAILED' },
+        }[scenario];
+        if (failure === null) throw new Error('expected the run to fail');
+        expect(failure).toMatchObject({ code: expected.code });
+        expect(failure.message).toContain(expected.text);
+        if ('detail' in expected) expect(failure.message).toContain(`[FILESYSTEM_POLICY_UNSUPPORTED:${expected.detail}]`);
+        if (scenario === 'staging-error') expect(failure.message).not.toContain(site);
         expect(probe).toHaveBeenCalledTimes(missingRoot ? 0 : 1);
-        expect(existsSync(join(site, '.agent-runtime'))).toBe(false);
+        if (scenario === 'staging-error') expect(statSync(join(site, '.agent-runtime')).isFile()).toBe(true);
+        else expect(existsSync(join(site, '.agent-runtime'))).toBe(false);
         expect(spawnChild).not.toHaveBeenCalled();
         expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
       } finally { rmSync(site, { recursive: true, force: true }); }
