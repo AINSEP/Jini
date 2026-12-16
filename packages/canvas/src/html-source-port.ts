@@ -27,11 +27,13 @@ function textRange({ html, region }: { html: string; region: ScannedRegion }): C
 }
 
 function range({ region, html }: { region: ScannedRegion; html: string }): CanvasElement {
-  const { start, innerStart: openEnd, handle } = region;
+  const { start, innerStart: openEnd, innerEnd, handle, problem } = region;
   if (start < 0 || openEnd <= start || rawTags.has(region.tag)) return { handle, start: -1, openEnd: -1 };
+  // A problem region has no trustworthy boundary: its closing tag is missing or was recovered.
+  const inner = problem === undefined ? { start: openEnd, end: innerEnd } : undefined;
   const text = textRange({ html, region });
   const style = existingStyle({ html, start, end: openEnd });
-  return { handle, start, openEnd, ...(text ? { text } : {}), ...(style ? { style } : {}) };
+  return { handle, start, openEnd, ...(inner ? { inner } : {}), ...(text ? { text } : {}), ...(style ? { style } : {}) };
 }
 
 /** Binds the host's source parser (for example Vibecoding's Node entry) without importing it. */

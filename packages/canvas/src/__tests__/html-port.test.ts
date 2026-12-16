@@ -23,6 +23,14 @@ describe('HTML composition', () => {
     expect(port.elements({ html: '<script data-agent-element="x">hello</script><div data-agent-element="y"><span>child</span></div>' }))
       .toEqual([expect.not.objectContaining({ text: expect.anything() }), expect.not.objectContaining({ text: expect.anything() })]);
   });
+
+  it('exposes the exact inner range only for safe, explicitly closed regions', () => {
+    const port = createCanvasHtmlPort({ scan: scanHtmlRegions });
+    const opening = '<div data-agent-element="x">';
+    const html = `${opening}<span>child</span></div>`;
+    expect(port.elements({ html })[0]).toMatchObject({ inner: { start: opening.length, end: html.length - '</div>'.length } });
+    expect(port.elements({ html: '<div data-agent-element="y">open' })[0]).not.toHaveProperty('inner');
+  });
 });
 
 
