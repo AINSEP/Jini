@@ -224,7 +224,8 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
         uploadAttachments={surface.uploadAttachments} pane={pane} disabled={p.disabled} unavailable={unavailable}
         placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept}
         workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement}
-        catalogStalled={runtimeView.catalogStalled} {...definedProps({ source: { onRetryCatalog: runtimeView.rescanAgents } })} t={t} />
+        catalogStalled={runtimeView.catalogStalled || inventory.runtimeInventoryError !== null}
+        onRetryCatalog={runtimeView.scanningAgents ? undefined : runtimeView.rescanAgents} t={t} />
     </div>
   );
 }
@@ -246,6 +247,7 @@ function ChatPaneControlNotices({ p, pane, runtimeView, unavailable, fileDrop, i
         unavailable={unavailable}
         scanningAgents={runtimeView.scanningAgents}
         connectingAgents={runtimeView.connectingAgents}
+        onRetryCatalog={runtimeView.rescanAgents}
         executionMode={p.executionMode}
         apiModeAvailable={p.apiModeAvailable}
         onExecutionModeChange={p.onExecutionModeChange}
@@ -256,7 +258,7 @@ function ChatPaneControlNotices({ p, pane, runtimeView, unavailable, fileDrop, i
         workingDirectoryError={pane.workingDirectoryError}
         workingDirectoryPending={pane.workingDirectoryPending}
         workingDirectoryInvalid={pane.workingDirectoryInvalid}
-        runtimeInventoryError={inventory.runtimeInventoryError}
+        runtimeInventoryError={pane.sendBlocker === 'model-resolving' ? null : inventory.runtimeInventoryError}
         typedAnswerNotice={pane.typedAnswerNotice}
         t={t}
       />
