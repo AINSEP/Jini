@@ -19,6 +19,20 @@ function identity(event: AgentEvent): string | undefined {
   return wire.eventId ?? (wire.cursor === undefined ? undefined : 'cursor:' + wire.cursor);
 }
 
+function repeatedInCheckpoint(event: AgentEvent, ids: Set<string>, seen: Set<string>): boolean {
+  const id = identity(event);
+  if (id === undefined) return false;
+  if (ids.has(id)) return true;
+  ids.add(id);
+  seen.add(id);
+  return false;
+}
+
+function validateRead(cursor: number, waitMs: number, length: number) {
+  if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor > length) throw new RangeError('Invalid run cursor');
+  if (!Number.isFinite(waitMs) || waitMs < 0) throw new RangeError('Invalid wait');
+}
+
 /** Append-only history for one logical turn. Never send extension data, raw output,
  * tool arguments/results or interrupt metadata across the renderer boundary. */
 export function createRunObserver(): RunObserver {
@@ -67,12 +81,7 @@ export function createRunObserver(): RunObserver {
       const ids = new Set<string>();
       let saved = '';
       for (const event of events) {
-        const id = identity(event);
-        if (id !== undefined) {
-          if (ids.has(id)) continue;
-          ids.add(id);
-          seen.add(id);
-        }
+        if (repeatedInCheckpoint(event, ids, seen)) continue;
         if (event.kind === 'text') saved += event.text;
         else {
           const n = (occurrences.get(event.kind) ?? 0) + 1;
@@ -84,8 +93,7 @@ export function createRunObserver(): RunObserver {
       if (saved.startsWith(text)) append(saved.slice(text.length));
     },
     async read({ cursor = 0, waitMs = 0 } = {}) {
-      if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor > log.length) throw new RangeError('Invalid run cursor');
-      if (!Number.isFinite(waitMs) || waitMs < 0) throw new RangeError('Invalid wait');
+      validateRead(cursor, waitMs, log.length);
       if (!closed && cursor === log.length && waitMs && !terminal(status) && status !== 'interrupted') {
         await new Promise<void>(resolve => {
           const wake = () => { clearTimeout(timer); waiters.delete(wake); resolve(); };

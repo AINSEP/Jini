@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { createSession } from '../session.js';
 import { createRunObserver } from '../run-observer.js';
 import { createDoorChannel } from '../channel.js';
 
@@ -69,4 +70,32 @@ it('correlates concurrent renderer calls out of order and releases readers on te
   channel.close();
   expect(await read).toMatchObject({ id: '1', kind: 'error' });
   expect(await idle).toEqual({ kind: 'closed' });
+});
+
+it('deduplicates within a checkpoint and remembers its cursor for live replay', async () => {
+  const run = createRunObserver();
+  const token = { kind: 'text', text: 'a', cursor: 0 } as const;
+  run.projection([token, token, { ...token, cursor: 1 }]);
+  run.event(token);
+  expect((await run.read()).text).toBe('aa');
+  await expect(run.read({ waitMs: Infinity })).rejects.toThrow('Invalid wait');
+  await expect(run.read({ cursor: 0.5 })).rejects.toThrow('Invalid run cursor');
+});
+
+it('replays early updates and restores a disconnected turn from its replacement source', async () => {
+  const session = createSession(async () => { throw new Error('unexpected dispatch'); });
+  const source = () => ({ signal: new AbortController().signal, async stop() {}, async fetchStatus() { return null; } });
+  const receipts: string[] = [];
+  const begin = () => session.begin(source(), receipt => receipts.push(receipt.conversationId), () => 'fallback');
+  const first = begin();
+  first({ kind: 'event', event: { kind: 'text', text: 'a' } });
+  first({ kind: 'accepted', runId: 'r' });
+  first({ kind: 'state', status: 'disconnected' });
+  const next = begin();
+  next({ kind: 'accepted', runId: 'r' });
+  first({ kind: 'state', status: 'failed' });
+  next({ kind: 'projection', events: [], content: 'ab' });
+  expect(receipts).toEqual(['fallback', 'fallback']);
+  expect(await session.chat.read({ runId: 'r' })).toMatchObject({ text: 'ab', status: 'running',
+    events: [{ text: 'a' }, { status: 'disconnected' }, { status: 'running' }, { text: 'b' }] });
 });
