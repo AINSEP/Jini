@@ -5,3 +5,4 @@ export { fromChatTransport, type ChatContext } from './chat-transport.js';
 export { fromAssistantHost, type TurnInputDefaults } from './assistant-host.js';
 export { mountAgentDoor, type DoorTarget, type DoorOptions } from './mount.js';
 export { createApprovalRegistry, mergeApprovalSources, type ApprovalRegistry, type MergedApprovals } from './approvals.js';
+export * from './card-adapters.js';

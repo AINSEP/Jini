@@ -34,7 +34,7 @@ function doorTools(options: DoorOptions) {
   const { chat, target } = options;
   const audit = options.audit ?? (event => console.info('[agent-door]', event));
   const tools: McpToolDef[] = [];
-  function register<K extends DoorTool>(name: K, description: string, properties: Record<string, unknown>,
+  function register<K extends DoorTool>(name: K, description: string, properties: Record<string, object>,
     required: string[], local?: (input: DoorOperations[K]['input']) => Promise<DoorOperations[K]['output']>) {
     tools.push({
       name, description,

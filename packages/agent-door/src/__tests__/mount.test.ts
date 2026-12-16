@@ -68,7 +68,9 @@ it('runs the same logical turn over HTTP and the stdio executable through a rend
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   async function call(message: object) {
     child.stdin.write(JSON.stringify(message) + '\n');
-    return JSON.parse((await lines.next()).value);
+    const line = await lines.next();
+    if (line.done) throw new Error("Stdio closed before reply");
+    return JSON.parse(line.value);
   }
   try {
     const init = await call({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {
