@@ -1,3 +1,7 @@
+## 0.7.24
+
+- The runtime picker shows a CLI's version as one short token (from `@jini-ai/core`'s `shortAgentVersion`), and the status cell can shrink, so a long version line such as Hermes' no longer runs over the agent name. The cell's title holds the raw line.
+
 ## 0.7.20
 
 - Add the "Always on" setting (`ChatAlwaysOnPort`).

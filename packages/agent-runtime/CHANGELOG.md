@@ -1,3 +1,7 @@
+## 0.7.24
+
+- The CLI inventory cache tracks each agent's own discovery state. A probe gets a progress port, `publish({ snapshot, pendingKeys })` serves settled agents mid-scan, and `isPending({ key })` reads one agent's state. `NativeAgentRuntime` exposes `detectAgentsStream`, which yields agents in completion order. A probe that never publishes keeps the scan-wide behaviour.
+
 ## 0.7.20
 
 - Offer Low, Medium, High and XHigh in the reasoning picker for local CLI agents and always pass an explicit level; legacy saved values map to the preselected level.

@@ -1,3 +1,7 @@
+## 0.7.24
+
+- The detect-agents route accepts an optional `pendingAgentIds` on its snapshot. Each row's `discoveryPending` is then that agent's own state, so chat no longer waits for the slowest CLI. The field name and type are unchanged.
+
 ## 0.7.20
 
 - Forward `defaultReasoning` in agent and model projections.

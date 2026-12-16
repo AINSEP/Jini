@@ -1,3 +1,7 @@
+## 0.7.24
+
+- Add `shortAgentVersion({ raw })` (contracts/agents): the short display form of an agent CLI's `--version` line. It returns the first dotted release (`2026.9.24`, `2.1.0`), else a git build tag (`vgit.64a0dbb`), else the trimmed first line.
+
 ## 0.7.23
 
 - `RoutineRow` gains optional `missedRun` and `tenant`, and `RoutineRunSummary` gains the `skipped` status with optional `missedCount` and `lastSlotAt`. All the additions are optional, so existing consumers keep compiling. (`RoutineSchedule` `once` and `cron` kinds shipped in 0.7.22.)
