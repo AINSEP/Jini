@@ -12,6 +12,7 @@ import {
   type RuntimeAgentDef,
 } from '@jini-ai/core/contracts/agents';
 import { createInMemoryEventLog } from '../../event-log.js';
+import type { AgentRuntimeStrategies } from '../../ports/agent-runtime.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../index.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
@@ -57,32 +58,39 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
     } finally { rmSync(site, { recursive: true, force: true }); }
   });
 
-  it.each(['missing-root', 'unsupported', 'unknown', 'missing-adapter', 'staging-error'] as const)(
+  it.each(['missing-root', 'unsupported-version', 'unsupported-agent', 'unknown', 'missing-adapter', 'null-adapter', 'unusable-adapter', 'staging-error'] as const)(
     'refuses explicit local-full before spawn with a cause-specific message (%s)', async scenario => {
       const site = mkdtempSync(join(tmpdir(), 'executor-local-full-'));
       if (scenario === 'staging-error') writeFileSync(join(site, '.agent-runtime'), 'fixture, not a directory');
       const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-      const probe = vi.fn(async () => scenario === 'unknown' ? undefined : scenario !== 'unsupported');
+      const probe = vi.fn(async () => scenario === 'unknown' ? undefined : scenario !== 'unsupported-version' && scenario !== 'unsupported-agent');
       const agentRuntime = agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel,
         resolveAgentLaunch: () => ({ selectedPath: process.execPath, pathResolvedPath: process.execPath, configuredOverridePath: null,
           launchPath: process.execPath, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
         applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: probe });
       const spawnChild = vi.fn(() => { throw new Error('unexpected spawn'); });
+      const strategies = scenario === 'missing-adapter' ? {} as AgentRuntimeStrategies
+        : scenario === 'null-adapter' ? { filesystem: null } as unknown as AgentRuntimeStrategies
+        : scenario === 'unusable-adapter' ? { filesystem: {} } as unknown as AgentRuntimeStrategies
+        : undefined;
       try {
         const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin', HOME: site },
           runtime: runtimeFixture({ spawn: spawnChild }),
-          agentRuntime: scenario === 'missing-adapter' ? { ...agentRuntime, strategies: { for: () => ({}) } } : agentRuntime });
+          agentRuntime: strategies ? { ...agentRuntime, strategies: { for: () => strategies } } : agentRuntime });
         const { run } = await lifecycle.start({ contextRef: 'local-full' });
         const missingRoot = scenario === 'missing-root';
-        const failure = await executor.run({ runId: run.id, agentId: 'claude', cwd: site, prompt: 'hello' }, {
+        const failure = await executor.run({ runId: run.id, agentId: scenario === 'unsupported-agent' ? 'codex' : 'claude', cwd: site, prompt: 'hello' }, {
           ...(missingRoot ? {} : { filesystemRoot: site }), filesystemAccess: 'local-full',
           nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', cliParity: true,
         }).then(() => null, (error: unknown) => error as { code?: string; message?: string });
         const expected = {
           'missing-root': { code: 'FILESYSTEM_POLICY_INVALID', text: 'Open a folder' },
-          unsupported: { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'Local access is only protected for the Claude CLI; claude can run folder-limited instead.', detail: 'AGENT_NOT_SUPPORTED' },
-          unknown: { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'the Claude CLI version is unknown', detail: 'VERSION_UNKNOWN' },
+          'unsupported-version': { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'the installed Claude CLI is older than the supported version', detail: 'VERSION_UNSUPPORTED' },
+          'unsupported-agent': { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'Local access is only protected for the Claude CLI; codex is not supported.', detail: 'AGENT_NOT_SUPPORTED' },
+          unknown: { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'the CLI version is unknown', detail: 'VERSION_UNKNOWN' },
           'missing-adapter': { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'has no filesystem policy', detail: 'NO_FILESYSTEM_SLOT' },
+          'null-adapter': { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'has no filesystem policy', detail: 'NO_FILESYSTEM_SLOT' },
+          'unusable-adapter': { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'has no filesystem policy', detail: 'NO_FILESYSTEM_SLOT' },
           'staging-error': { code: 'FILESYSTEM_POLICY_UNSUPPORTED', text: 'staging the private runtime folder failed', detail: 'STAGING_FAILED' },
         }[scenario];
         if (failure === null) throw new Error('expected the run to fail');

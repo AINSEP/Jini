@@ -49,11 +49,19 @@ async function stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnE
 }
 
 /** Why a `local-full` launch was refused, as a stable token the error text carries so a report can name it. */
-type LocalFullRefusalDetail = 'AGENT_NOT_SUPPORTED' | 'VERSION_UNKNOWN' | 'NO_FILESYSTEM_SLOT' | 'STAGING_FAILED';
+type LocalFullRefusalDetail = 'AGENT_NOT_SUPPORTED' | 'VERSION_UNSUPPORTED' | 'VERSION_UNKNOWN' | 'NO_FILESYSTEM_SLOT' | 'STAGING_FAILED';
 
-/** The first refusal the evidence can prove, in the order that decides the most specific message. Pure, O(1). */
-function localFullRefusal({ supported, hasFilesystemSlot }: { supported: boolean | void; hasFilesystemSlot: boolean }): LocalFullRefusalDetail | null {
-  if (supported === false) return 'AGENT_NOT_SUPPORTED';
+/** A slot the launch can actually apply: present and carrying the one hook every policy needs. A null or
+ * half-bound slot must never pass as protection. Pure, O(1). */
+function usableFilesystemSlot({ slot }: { slot: AgentRuntimeStrategies['filesystem'] }): boolean {
+  return slot != null && typeof slot.supported === 'function';
+}
+
+/** The first refusal the evidence can prove, in the order that decides the most specific message.
+ * A `false` probe means either "not the Claude CLI" or "this Claude CLI is too old"; the agent id is
+ * what tells those apart here. Pure, O(1). */
+function localFullRefusal({ supported, hasFilesystemSlot, agentId }: { supported: boolean | void; hasFilesystemSlot: boolean; agentId: string }): LocalFullRefusalDetail | null {
+  if (supported === false) return agentId === 'claude' ? 'VERSION_UNSUPPORTED' : 'AGENT_NOT_SUPPORTED';
   if (supported === undefined) return 'VERSION_UNKNOWN';
   return hasFilesystemSlot ? null : 'NO_FILESYSTEM_SLOT';
 }
@@ -61,9 +69,10 @@ function localFullRefusal({ supported, hasFilesystemSlot }: { supported: boolean
 /** A refusal's own sentence plus its detail token. Staging text never names a host path. Pure, O(1). */
 function localFullRefusalMessage({ detail, agentId }: { detail: LocalFullRefusalDetail; agentId: string }): string {
   const text: Record<LocalFullRefusalDetail, string> = {
-    AGENT_NOT_SUPPORTED: `Local access is only protected for the Claude CLI; ${agentId} can run folder-limited instead.`,
-    VERSION_UNKNOWN: `Local access could not be confirmed for ${agentId}: the Claude CLI version is unknown. Update the Claude CLI or run folder-limited.`,
-    NO_FILESYSTEM_SLOT: `Local access is not available for ${agentId}: its agent runtime has no filesystem policy. Run folder-limited instead.`,
+    AGENT_NOT_SUPPORTED: `Local access is only protected for the Claude CLI; ${agentId} is not supported.`,
+    VERSION_UNSUPPORTED: `Local access is not protected for ${agentId}: the installed Claude CLI is older than the supported version. Update the Claude CLI and try again.`,
+    VERSION_UNKNOWN: `Local access could not be confirmed for ${agentId}: the CLI version is unknown. Update the CLI and try again.`,
+    NO_FILESYSTEM_SLOT: `Local access is not available for ${agentId}: its agent runtime has no filesystem policy.`,
     STAGING_FAILED: `Local access could not be prepared for ${agentId}: staging the private runtime folder failed. Check the workspace folder and try again.`,
   };
   return `${text[detail]} [FILESYSTEM_POLICY_UNSUPPORTED:${detail}]`;
@@ -93,7 +102,7 @@ export async function enforceFilesystemRuntime({ scope, input, def, launch, spaw
       const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
       const slot = scope.agentRuntime.strategies.for({ def }).filesystem;
       if (localFull) {
-        const refusal = localFullRefusal({ supported, hasFilesystemSlot: slot !== undefined });
+        const refusal = localFullRefusal({ supported, hasFilesystemSlot: usableFilesystemSlot({ slot }), agentId: def.id });
         if (refusal) return refusal;
       }
       const runtimeTemps = await stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnEnv, fs: fsPromises });
