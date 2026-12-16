@@ -102,18 +102,25 @@ function isStoredImageReference(block: unknown): boolean {
   return record?.type === 'image' && typeof record.url === 'string' && record.data === undefined;
 }
 
+/** A tool result's media split into inline images (removable) and stored references (kept), or `undefined` when it has no inline image. */
+function splitResultMedia(entry: EventLogEntry): { readonly data: Payload; readonly inline: readonly unknown[]; readonly kept: readonly unknown[] } | undefined {
+  const data = asPayload(entry.data);
+  if (entry.event !== 'agent' || data?.type !== 'tool_result' || !Array.isArray(data.media)) return undefined;
+  const inline = data.media.filter((block) => !isStoredImageReference(block));
+  if (inline.length === 0) return undefined;
+  return { data, inline, kept: data.media.filter(isStoredImageReference) };
+}
+
 /** Tier 1: the entry without its inline media, or `undefined` when it carries none. Stored-image references stay. */
 export function slimEntryMedia(entry: EventLogEntry, { budgetBytes }: { budgetBytes: number }): EventLogEntry | undefined {
-  const data = asPayload(entry.data);
-  if (entry.event !== 'agent' || data?.type !== 'tool_result' || !Array.isArray(data.media) || data.media.length === 0) return undefined;
-  const { media: all, ...rest } = data;
-  const kept = all.filter(isStoredImageReference);
-  const media = all.filter((block) => !isStoredImageReference(block));
-  if (media.length === 0) return undefined;
+  const split = splitResultMedia(entry);
+  if (split === undefined) return undefined;
+  const { media: _all, ...rest } = split.data;
+  const media = split.inline;
   const bytes = estimatePayloadBytes(media);
   const content = typeof rest.content === 'string' ? rest.content : '';
   const note = `[jini: ${media.length} ${media.length === 1 ? 'image' : 'images'} (${bytes} bytes) removed from this ended run's log to keep it within its ${budgetBytes}-byte budget. A copy the host saved while the run streamed still has them.]`;
-  return { ...entry, data: { ...rest, content: content ? `${content}\n${note}` : note, ...(kept.length > 0 ? { media: kept } : {}) } };
+  return { ...entry, data: { ...rest, content: content ? `${content}\n${note}` : note, ...(split.kept.length > 0 ? { media: split.kept } : {}) } };
 }
 
 const SLIM_TEXT_WHY = "cut in this ended run's log to stay within its byte budget";
