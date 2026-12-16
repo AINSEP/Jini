@@ -207,6 +207,10 @@ function axis({ mode, start, end, startName, endName }: {
     result[endName] = end;
     result[startName] = 'auto';
   }
+  // Opposing edges can size the box only when this axis has no fixed dimension.
+  if (mode === 'stretch' || mode === 'scale' || (start !== undefined && end !== undefined)) {
+    result[startName === 'left' ? 'width' : 'height'] = 'auto';
+  }
   return result;
 }
 
@@ -234,19 +238,22 @@ function constraintInput(input: Input): ConstraintInput {
   return result;
 }
 
-function translation(horizontal?: HorizontalMode | undefined, vertical?: VerticalMode | undefined): string | undefined {
-  if (horizontal !== 'center' && vertical !== 'center') return undefined;
-  return `${horizontal === 'center' ? '-50%' : '0'} ${vertical === 'center' ? '-50%' : '0'}`;
-}
-
-function existingProperties(element: CanvasElement): ReadonlySet<string> {
-  return new Set(parseInlineStyle(element.style?.value ?? '').map(row => row.property));
+function translation(anchor: ConstraintInput, previous: string | undefined): string | undefined {
+  if (previous === 'none') previous = undefined;
+  if (!previous && anchor.horizontal !== 'center' && anchor.vertical !== 'center') return undefined;
+  const x = anchor.horizontal || anchor.left || anchor.right
+    ? (anchor.horizontal === 'center' ? '-50%' : '0')
+    : translateAxis(previous, 0) ?? '0';
+  const y = anchor.vertical || anchor.top || anchor.bottom
+    ? (anchor.vertical === 'center' ? '-50%' : '0')
+    : translateAxis(previous, 1) ?? '0';
+  return `${x} ${y}`;
 }
 
 function staticStyle(input: Input, element: CanvasElement): Record<string, string> {
   const given = ['horizontal', 'vertical', 'left', 'right', 'top', 'bottom'].filter(key => input[key] !== undefined);
   if (given.length) invalid(`Static positioning ignores ${given.join(', ')}. Use absolute or relative. Details: canvas.constraints.static`);
-  const translate = existingProperties(element).has('translate') ? { translate: '0 0' } : {};
+  const translate = declarations(element).has('translate') ? { translate: '0 0' } : {};
   return { position: 'static', left: 'auto', right: 'auto', top: 'auto', bottom: 'auto', ...translate };
 }
 
@@ -259,9 +266,8 @@ function constraintStyle(input: Input, element: CanvasElement): Record<string, s
     ...axis({ mode: anchor.horizontal, start: anchor.left, end: anchor.right, startName: 'left', endName: 'right' }),
     ...axis({ mode: anchor.vertical, start: anchor.top, end: anchor.bottom, startName: 'top', endName: 'bottom' }),
   };
-  const translate = translation(anchor.horizontal, anchor.vertical);
+  const translate = translation(anchor, declarations(element).get('translate'));
   if (translate !== undefined) result.translate = translate;
-  else if (existingProperties(element).has('translate')) result.translate = '0 0';
   return result;
 }
 

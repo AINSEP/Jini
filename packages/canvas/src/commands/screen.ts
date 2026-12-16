@@ -30,7 +30,7 @@ export function elementByHandle({ screen, html, handle }: {
 // Restrict values as well as keys: custom functions, URL loads and declaration breaks are never edits.
 const lengthSource = String.raw`(?:0|-?\d{1,4}(?:\.\d{1,3})?(?:px|rem|em|%))`;
 const length = new RegExp(`^${lengthSource}$`, 'u');
-const size = new RegExp(`^(?:auto|${lengthSource})$`, 'u');
+const size = new RegExp(`^(?:auto|fit-content|${lengthSource})$`, 'u');
 const insetSource = String.raw`(?:auto|0|-?\d{1,4}(?:\.\d{1,3})?(?:px|rem|em|%))`;
 const insetValue = new RegExp(`^${insetSource}$`, 'u');
 const insets = new RegExp(`^${insetSource}(?:\\s+${insetSource}){0,3}$`, 'u');

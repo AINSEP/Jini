@@ -182,7 +182,7 @@ describe('design.screen.setConstraints', () => {
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'card', horizontal: 'right', right: '8px', bottom: '4px' });
     expect(await saved('card')).toMatchObject({ left: 'auto', right: '8px', top: 'auto', bottom: '4px' });
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'stack', left: '1px', right: '2px' });
-    expect(await saved('stack')).toMatchObject({ left: '1px', right: '2px' });
+    expect(await saved('stack')).toMatchObject({ left: '1px', right: '2px', width: 'auto' });
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'stack', left: '3px' });
     expect(await saved('stack')).toMatchObject({ left: '3px', right: 'auto' });
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'stack', bottom: '5px' });
@@ -198,9 +198,25 @@ describe('design.screen.setConstraints', () => {
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'card', horizontal: 'stretch', vertical: 'stretch', left: '6px', right: '7px', top: '8px', bottom: '9px' });
     expect(await saved('card')).toMatchObject({ left: '6px', right: '7px', top: '8px', bottom: '9px' });
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'stack', horizontal: 'scale', vertical: 'scale' });
-    expect(await saved('stack')).toMatchObject({ left: '0%', right: '0%', top: '0%', bottom: '0%' });
+    expect(await saved('stack')).toMatchObject({ left: '0%', right: '0%', top: '0%', bottom: '0%', width: 'auto', height: 'auto' });
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'page', horizontal: 'scale', vertical: 'scale', left: '5%', right: '10%', top: '2%', bottom: '3%' });
     expect(await saved('page')).toMatchObject({ left: '5%', right: '10%', top: '2%', bottom: '3%' });
+  });
+
+  it('stretches only the edited axis and preserves the other centered dimension', async () => {
+    const { call, store } = fixture();
+    const { write } = writer({ call });
+    const target = { screenId: 'screen', handle: 'card' };
+    const saved = async () => styleOf((await store.read({ boardId: 'board' }))!.screens[0]!.html, 'card');
+    await write('design.screen.setLayout', { ...target, mode: 'none', sizing: 'fixed', width: 120, height: 40 });
+    await write('design.screen.setConstraints', { ...target, horizontal: 'center', vertical: 'center' });
+    await write('design.screen.setConstraints', { ...target, horizontal: 'stretch' });
+    expect(await saved()).toMatchObject({ width: 'auto', height: '40px', top: '50%', translate: '0 -50%' });
+    await write('design.screen.setLayout', { ...target, mode: 'none', sizing: 'fixed', width: 120, height: 40 });
+    await write('design.screen.setConstraints', { ...target, horizontal: 'center' });
+    expect(await saved()).toMatchObject({ translate: '-50% -50%' });
+    await write('design.screen.setConstraints', { ...target, vertical: 'stretch' });
+    expect(await saved()).toMatchObject({ width: '120px', height: 'auto', left: '50%', translate: '-50% 0' });
   });
 
   it('centres with translate and clears it when the mode changes', async () => {
@@ -210,6 +226,8 @@ describe('design.screen.setConstraints', () => {
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'label', horizontal: 'center', vertical: 'center' });
     expect(await saved('label')).toMatchObject({ left: '50%', right: 'auto', top: '50%', bottom: 'auto', translate: '-50% -50%' });
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'label', horizontal: 'left' });
+    expect(await saved('label')).toMatchObject({ left: '0px', top: '50%', translate: '0 -50%' });
+    await write('design.screen.setConstraints', { screenId: 'screen', handle: 'label', vertical: 'top' });
     expect(await saved('label')).toMatchObject({ left: '0px', translate: '0 0' });
     await write('design.screen.setConstraints', { screenId: 'screen', handle: 'card', position: 'static' });
     expect(await saved('card')).toMatchObject({ position: 'static', left: 'auto', right: 'auto', top: 'auto', bottom: 'auto' });
@@ -295,7 +313,8 @@ describe('design.screen.layout', () => {
       '<div data-agent-element="pinned" style="position: absolute; left: 50%; top: 20px; translate: -50%"></div>',
       '<div data-agent-element="scaled" style="position: absolute; inset: 10% 20%"></div>',
       '<div data-agent-element="centered" style="position: absolute; left: 10px; top: 40%; translate: 0 -50%"></div>',
-      '<div data-agent-element="stretched" style="position: absolute; left: 10px; right: 20px"></div>',
+      '<div data-agent-element="wide" style="position: absolute; left: 10px; right: 20px"></div>',
+      '<div data-agent-element="stretched" style="position: absolute; left: 10px; right: 20px; top: 4px; bottom: 8px"></div>',
       '<div data-agent-element="overridden" style="position: absolute; inset: 5px; left: auto"></div>',
       '<div data-agent-element="bottomed" style="position: absolute; bottom: 8px"></div>',
       '<div data-agent-element="plain" style="position: relative"></div>',
@@ -305,6 +324,7 @@ describe('design.screen.layout', () => {
     expect(entry(report, 'pinned')).toMatchObject({ horizontal: 'center', vertical: 'top' });
     expect(entry(report, 'scaled')).toMatchObject({ horizontal: 'scale', vertical: 'scale' });
     expect(entry(report, 'centered')).toMatchObject({ horizontal: 'left', vertical: 'center' });
+    expect(entry(report, 'wide')).toMatchObject({ horizontal: 'stretch', vertical: 'auto' });
     expect(entry(report, 'stretched')).toMatchObject({ horizontal: 'stretch', vertical: 'stretch' });
     expect(entry(report, 'overridden')).toMatchObject({ horizontal: 'right', vertical: 'stretch' });
     expect(entry(report, 'bottomed')).toMatchObject({ horizontal: 'auto', vertical: 'bottom' });
