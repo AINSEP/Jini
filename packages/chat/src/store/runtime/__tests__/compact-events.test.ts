@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 import { RAW_CHUNK_CHARS, RAW_CHUNKS_DROPPED_MARKER } from '../../../core/persisted-events.js';
-import { compactChatEvents } from '../compact-events.js';
+import { compactAttemptBases, compactChatEvents } from '../compact-events.js';
 import { runtimeFixture, type RuntimeFixture } from './runtime-fixture.js';
 
 let fixture: RuntimeFixture | undefined;
@@ -37,4 +37,19 @@ test('rewrites settled rows, leaves active, short and unparseable rows alone, an
   expect(stored('d')).toBe(broken);
   expect(result).toEqual({ scanned: 4, rewritten: 2, skipped: 2, charsBefore: 2 * heavy.length, charsAfter: 2 * stored('a')!.length });
   expect(await compactChatEvents({ kernel: fixture!.kernel })).toEqual({ scanned: 2, rewritten: 0, skipped: 2, charsBefore: 0, charsAfter: 0 });
+});
+
+test('compacts finished attempts\' base copies and leaves an active run\'s base alone', async () => {
+  seed([{ id: 'done', events: '[]', status: 'succeeded' }, { id: 'live', events: '[]', status: 'running' }, { id: 'short', events: '[]', status: 'failed' }]);
+  const attempt = (id: string, base: string) => fixture!.sql(`INSERT INTO assistant_run_attempts (message_id, engine, accepted_json, recovery_count,
+    recovery_elapsed_ms, attempt_started_at, last_progress_at, session_confirmed, attempt_base_json) VALUES (?, 'e', '{}', 0, 0, 1, 1, 0, ?)`, id, base);
+  attempt('done', heavy); attempt('live', heavy); attempt('short', '[]');
+  const base = (id: string) => fixture!.rows<{ attempt_base_json: string }>('SELECT attempt_base_json FROM assistant_run_attempts WHERE message_id = ?', id)[0]!.attempt_base_json;
+  const result = await compactAttemptBases({ kernel: fixture!.kernel }, { batchSize: 1 });
+  const after = JSON.parse(base('done')) as Array<{ kind: string; line?: string }>;
+  expect(after.map(event => event.kind)).toEqual(['text', 'raw', 'raw']);
+  expect(after[1]!.line!.startsWith(RAW_CHUNKS_DROPPED_MARKER)).toBe(true);
+  expect(base('live')).toBe(heavy);
+  expect(result).toEqual({ scanned: 2, rewritten: 1, skipped: 1, charsBefore: heavy.length, charsAfter: base('done').length });
+  expect(await compactAttemptBases({ kernel: fixture!.kernel })).toEqual({ scanned: 1, rewritten: 0, skipped: 1, charsBefore: 0, charsAfter: 0 });
 });

@@ -4,6 +4,7 @@ import { sql, type Kysely } from 'kysely';
 import { PERSISTED_RAW_LINE_CHARS, persistedEvents } from '../../core/persisted-events.js';
 import { chatKernelTables } from '../sql/boundary.js';
 import type { ChatDatabase } from '../sql/tables.js';
+import type { ChatKernel, ChatDatabase as RuntimeTables } from './kernel.js';
 
 /**
  * @file One-time rewrite of stored `events_json` into the persisted form (`core/persisted-events.ts`).
@@ -75,19 +76,77 @@ export async function compactChatEvents<DB extends ChatDatabase>(
   return { scanned, rewritten, skipped, charsBefore, charsAfter };
 }
 
+/** The persisted form of one stored events array: undefined when already compact, `skipped` when
+ * it is not a parseable array (a later read treats it as no events; rewriting would invent data). */
+function compactedJson(json: string | null | undefined): string | undefined | 'skipped' {
+  const events = json ? parsedEvents(json) : undefined;
+  if (!events) return 'skipped';
+  const compacted = persistedEvents(events);
+  return compacted === events ? undefined : JSON.stringify(compacted);
+}
+
 /** Rewrite one row if its projection differs. Undefined: already compact. */
 async function compactRow({ kernel, id, length }: { kernel: StorageKernel<Kysely<ChatDatabase>, ChatDatabase>; id: string; length: number }) {
   const current = await kernel.run(db => db.selectFrom('ai_chat_messages').select('events_json')
     .where('id', '=', id).executeTakeFirst());
-  const events = current?.events_json ? parsedEvents(current.events_json) : undefined;
-  if (!events) return 'skipped' as const;
-  const compacted = persistedEvents(events);
-  if (compacted === events) return undefined;
-  const json = JSON.stringify(compacted);
+  const json = compactedJson(current?.events_json);
+  if (json === undefined || json === 'skipped') return json;
   const result = await kernel.run(db => db.updateTable('ai_chat_messages').set({ events_json: json })
     .where('id', '=', id)
     .where(sql<boolean>`length(events_json) = ${length}`)
     .where(eb => eb.or([eb('run_status', 'is', null), eb('run_status', 'not in', ACTIVE)]))
     .returning(sql<number>`length(events_json)`.as('length')).executeTakeFirst());
+  return result ? { length: Number(result.length) } : 'skipped' as const;
+}
+
+/**
+ * The same one-time rewrite for `assistant_run_attempts.attempt_base_json`: each attempt keeps a
+ * copy of the events its message held when the attempt began, which the `attempt-base` retention
+ * policy clears only days after the run ends. A legacy copy carries the same raw chunk runs as
+ * the message, so it is compacted the same way. Attempts whose message run is queued/running are
+ * skipped (their base is still read by replay and the tool guard). Separate from
+ * {@link compactChatEvents} because only hosts with durable runs have this table.
+ * @param optional.batchSize Attempts read per metadata page (default 200).
+ * @complexity O(attempts) metadata reads plus O(bytes) of one base at a time; idempotent.
+ */
+export async function compactAttemptBases<DB extends RuntimeTables>(
+  { kernel: hostKernel }: { kernel: ChatKernel<DB> },
+  optional: { readonly batchSize?: number } = {},
+): Promise<CompactChatEventsResult> {
+  const kernel = chatKernelTables<DB, RuntimeTables>({ kernel: hostKernel }, {});
+  const batchSize = Math.max(1, optional.batchSize ?? 200);
+  let cursor = '';
+  let scanned = 0, rewritten = 0, skipped = 0, charsBefore = 0, charsAfter = 0;
+  for (;;) {
+    const page = await kernel.run(db => db.selectFrom('assistant_run_attempts as a')
+      .leftJoin('ai_chat_messages as m', 'm.id', 'a.message_id')
+      .select(['a.message_id', 'm.run_status', sql<number>`length(a.attempt_base_json)`.as('length')])
+      .where('a.message_id', '>', cursor)
+      .where(sql<boolean>`length(a.attempt_base_json) > ${PERSISTED_RAW_LINE_CHARS}`)
+      .orderBy('a.message_id').limit(batchSize).execute());
+    if (page.length === 0) break;
+    cursor = page.at(-1)!.message_id;
+    for (const row of page) {
+      scanned++;
+      if ((ACTIVE as readonly (string | null)[]).includes(row.run_status)) { skipped++; continue; }
+      const outcome = await compactAttemptBase({ kernel, messageId: row.message_id, length: Number(row.length) });
+      if (outcome === 'skipped') skipped++;
+      else if (outcome) { rewritten++; charsBefore += Number(row.length); charsAfter += outcome.length; }
+    }
+  }
+  return { scanned, rewritten, skipped, charsBefore, charsAfter };
+}
+
+async function compactAttemptBase({ kernel, messageId, length }: { kernel: ChatKernel<RuntimeTables>; messageId: string; length: number }) {
+  const current = await kernel.run(db => db.selectFrom('assistant_run_attempts').select('attempt_base_json')
+    .where('message_id', '=', messageId).executeTakeFirst());
+  const json = compactedJson(current?.attempt_base_json);
+  if (json === undefined || json === 'skipped') return json;
+  const result = await kernel.run(db => db.updateTable('assistant_run_attempts').set({ attempt_base_json: json })
+    .where('message_id', '=', messageId)
+    .where(sql<boolean>`length(attempt_base_json) = ${length}`)
+    .where(eb => eb.not(eb.exists(eb.selectFrom('ai_chat_messages as m').select(sql.lit(1).as('one'))
+      .whereRef('m.id', '=', 'assistant_run_attempts.message_id').where('m.run_status', 'in', ACTIVE))))
+    .returning(sql<number>`length(attempt_base_json)`.as('length')).executeTakeFirst());
   return result ? { length: Number(result.length) } : 'skipped' as const;
 }
