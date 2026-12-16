@@ -1,3 +1,7 @@
+## 0.7.24
+
+- `createPluginContributionCapture` no longer applies a default limit of 128 contributions, so a plugin with hundreds of tools is captured whole. A limit applies only when the caller passes `maxContributions`.
+
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.
