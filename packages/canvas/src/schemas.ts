@@ -45,6 +45,16 @@ export const designCommandSchemas = {
   'design.token.set': write({ name: identifier, type: { type: 'string', enum: ['color', 'length', 'number'] }, value: text }, ['name', 'type', 'value']),
   'design.board.arrange': write({ items }, ['items']),
   'design.board.saveLayout': write({ items, drawing: { type: 'array', maxItems: 2_000, items: { type: 'object' } } }, ['items', 'drawing']),
+  'design.vector.create': write({
+    itemId: identifier, d: text, fillRule: { type: 'string', enum: ['nonzero', 'evenodd'] },
+    fill: text, stroke: text,
+    x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' },
+  }, ['itemId', 'd', 'x', 'y', 'width', 'height']),
+  'design.vector.boolean': write({
+    itemIds: { type: 'array', minItems: 2, maxItems: 8, items: identifier },
+    operation: { type: 'string', enum: ['union', 'subtract', 'intersect', 'exclude'] },
+    itemId: identifier, fill: text, stroke: text,
+  }, ['itemIds', 'operation', 'itemId']),
   'design.export.png': write({ screenId: identifier }, []),
   'design.export.pdf': write({ screenId: identifier }, []),
   'design.markup.capture': write({ screenId: identifier }, ['screenId']),
@@ -56,6 +66,7 @@ type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } 
   : Field extends { readonly type: 'string' } ? string
   : Field extends { readonly type: 'integer' | 'number' } ? number
   : Field extends typeof items ? readonly BoardArrangement[]
+  : Field extends { readonly type: 'array'; readonly items: { readonly type: 'string' } } ? readonly string[]
   : Field extends { readonly type: 'array' } ? readonly CanvasDrawingElement[]
   : Readonly<Record<string, string>>;
 

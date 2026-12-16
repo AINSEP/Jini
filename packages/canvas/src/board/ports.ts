@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode, Ref } from 'react';
-import type { CanvasBoardItem, CanvasDrawingElement, CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import type { CanvasBoardItem, CanvasDrawingElement, CanvasScreen, CanvasSnapshot, CanvasVectorPath } from '../contracts.js';
 import type { BoardStorePort } from '../ports.js';
 
 export type BoardMode = 'editable' | 'read-only' | 'ai-driven';
@@ -12,6 +12,9 @@ export interface BoardSceneElement {
   readonly height: number;
   readonly text?: string;
   readonly assetRef?: string;
+  readonly path?: CanvasVectorPath;
+  readonly fill?: string;
+  readonly stroke?: string;
   readonly drawing?: CanvasDrawingElement;
 }
 
@@ -72,6 +75,7 @@ export interface BoardDocumentPort {
   /** Resolve the host's assets and render a trusted offline document body or register a custom card. */
   resolveDocument(required: { readonly screen: CanvasScreen; readonly board: CanvasSnapshot }): string;
   renderScreen?(required: { readonly screen: CanvasScreen; readonly element: BoardSceneElement; readonly board: CanvasSnapshot }): ReactNode;
+  /** Render a host-owned image or vector item; vector items carry their SVG path, fill and stroke. */
   renderImage?(required: { readonly element: BoardSceneElement; readonly board: CanvasSnapshot }): ReactNode;
   marks?(required: { readonly screenId: string; readonly board: CanvasSnapshot }): readonly BoardMark[];
 }

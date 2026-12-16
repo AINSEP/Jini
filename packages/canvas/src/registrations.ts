@@ -27,6 +27,8 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.token.set': 'Set a named board-local CSS variable with a color, length or number value.',
   'design.board.arrange': 'Arrange board screens, reference images and marks by ID, through the same revision fence as dragging.',
   'design.board.saveLayout': 'Save human board-item layout and free drawing JSON together. Requires the host to authorize direct editing.',
+  'design.vector.create': 'Create a vector board item from SVG path data with an optional fill and stroke.',
+  'design.vector.boolean': 'Combine vector items with union, subtract, intersect or exclude, replacing the operands with the result.',
   'design.export.png': 'Render a pinned screen or host-composed board to an opaque PNG artifact reference.',
   'design.export.pdf': 'Render a pinned screen or host-composed board to an opaque PDF artifact reference.',
   'design.markup.capture': 'Render a pinned screen to a full-page PNG reference with CSS-pixel geometry, scale and truncation.',

@@ -7,7 +7,7 @@ import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneElement } from './p
 function content({ element, props }: { element: BoardSceneElement; props: BoardCanvasProps }): ReactNode {
   const { board, documents } = props;
   if (element.kind === 'note') return <div style={{ whiteSpace: 'pre-wrap', padding: 8 }}>{element.text}</div>;
-  if (element.kind === 'image') return documents.renderImage?.({ element, board });
+  if (element.kind === 'vector' || element.kind === 'image') return documents.renderImage?.({ element, board });
   if (element.kind !== 'screen') return null;
   const screen = board.screens.find(row => row.id === element.id);
   if (!screen) return null;

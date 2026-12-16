@@ -21,6 +21,7 @@
       "./adapters/grapesjs": "browser",
       "./board": "browser",
       "./adapters/browser-capture": "browser",
+      "./adapters/paper": "node",
       "./sql": "node",
       "./views": "browser",
       "./views/core": "universal"
@@ -46,6 +47,7 @@
       ],
       "react-dom": ["./adapters/excalidraw", "./annotation-canvas"],
       "html2canvas-pro": ["./adapters/browser-capture"],
+      "paper": ["./adapters/paper"],
       "kysely": ["./sql"]
     },
     "optionalPeers": {
@@ -55,6 +57,7 @@
       "react": "opt-in: react canvas editor; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/grapesjs, import @jini-ai/canvas/annotation-canvas, import @jini-ai/canvas/board, import @jini-ai/canvas/html-editor, import @jini-ai/canvas/views, import @jini-ai/canvas/sketch-editor — React Canvas editor could not load react. Install react to enable this entry.",
       "react-dom": "opt-in: annotation overlay portal and sketch engine; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/annotation-canvas — Install react-dom to render the annotation overlay.",
       "html2canvas-pro": "opt-in: browser screenshot rasterizer; import @jini-ai/canvas/adapters/browser-capture — Browser screenshot rasterizer could not load html2canvas-pro. Install html2canvas-pro to enable this entry.",
+      "paper": "opt-in: vector boolean path operations; import @jini-ai/canvas/adapters/paper — Vector path operations could not load paper. Install paper to enable this entry.",
       "kysely": "opt-in: SQL canvas storage; import @jini-ai/canvas/sql — SQL canvas storage could not load kysely. Install kysely to enable this entry."
     },
     "optionalPeerRanges": {
@@ -66,7 +69,8 @@
     "isolation": {
       "entries": {
         "./adapters/excalidraw": "sketch-editor",
-        "./adapters/grapesjs": "html-editor"
+        "./adapters/grapesjs": "html-editor",
+        "./adapters/paper": "vector"
       },
       "forbidden": {
         ".": [
@@ -77,6 +81,7 @@
           "grapesjs",
           "parse5",
           "html2canvas-pro",
+          "paper",
           "@jini-ai/db",
           "kysely"
         ],
@@ -84,25 +89,29 @@
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
-          "html2canvas-pro"
+          "html2canvas-pro",
+          "paper"
         ],
         "./annotation-canvas": [
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
-          "html2canvas-pro"
+          "html2canvas-pro",
+          "paper"
         ],
         "./html-editor": [
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
-          "html2canvas-pro"
+          "html2canvas-pro",
+          "paper"
         ],
         "./board": [
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
-          "html2canvas-pro"
+          "html2canvas-pro",
+          "paper"
         ],
         "./views/core": [
           "react",
@@ -112,6 +121,7 @@
           "grapesjs",
           "parse5",
           "html2canvas-pro",
+          "paper",
           "kysely",
           "@jini-ai/db"
         ],
@@ -120,6 +130,7 @@
           "grapesjs",
           "parse5",
           "html2canvas-pro",
+          "paper",
           "kysely",
           "@jini-ai/db"
         ]
@@ -175,6 +186,11 @@
       "types": "./dist/adapters/browser-capture/index.d.ts",
       "import": "./dist/adapters/browser-capture/index.js",
       "default": "./dist/adapters/browser-capture/index.js"
+    },
+    "./adapters/paper": {
+      "types": "./dist/adapters/paper/index.d.ts",
+      "import": "./dist/adapters/paper/index.js",
+      "default": "./dist/adapters/paper/index.js"
     },
     "./sql": {
       "types": "./dist/sql/index.d.ts",
@@ -236,6 +252,7 @@
     "@vitest/coverage-v8": "^3.2.6",
     "grapesjs": "0.23.4",
     "jsdom": "^26.1.0",
+    "paper": "1.0.0-rc.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@jini-ai/db": "workspace:^",
@@ -254,6 +271,7 @@
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
     "html2canvas-pro": "^1.6.1 || ^2.0.0",
+    "paper": "1.0.0-rc.2",
     "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
@@ -273,6 +291,9 @@
       "optional": true
     },
     "html2canvas-pro": {
+      "optional": true
+    },
+    "paper": {
       "optional": true
     },
     "kysely": {

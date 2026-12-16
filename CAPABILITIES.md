@@ -355,6 +355,7 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/canvas/board` | Project editable screens, layout, free drawing, selection and offline document cards. | `BoardCanvas`, `ScreenFrame`, `BoardStorePort` | browser | host app |
 | `@jini-ai/canvas/sql` | Persist board snapshots and checkpoints on a host-injected database kernel. | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` | node | host app |
 | `@jini-ai/canvas/adapters/browser-capture` | Capture authorized offline pages with bounded CSS-pixel geometry. | `createBrowserCapture`, `createBrowserCaptureScreenshot` | browser | host app |
+| `@jini-ai/canvas/adapters/paper` | Headless vector boolean and stroke-outline geometry for board items. | `createPaperPathOps` | node | host app |
 | `@jini-ai/canvas/sketch-editor` | Sketch scene rendering and save/export, with an injected engine. | `SketchEditor`, `SketchEditorEnginePort` | browser | host app |
 | `@jini-ai/canvas/annotation-canvas` | Mark and annotate host content; inject capture and submission. | `AnnotationCanvas`, `AnnotationCanvasPort` | browser | host app |
 | `@jini-ai/canvas/views/core` | Versioned A2UI pages, validation, ordered edits, merge and discovery wiring. | `compileCanvas`, `editCanvas`, `rebaseCanvas`, `createCanvasCatalog` | universal | host supplies a catalog builder |

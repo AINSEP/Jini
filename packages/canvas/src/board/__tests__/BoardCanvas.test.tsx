@@ -25,6 +25,25 @@ it('routes supported image drops with the live board fence only in editable mode
   expect(placeImage).toHaveBeenCalledTimes(1);
 });
 
+it('renders vector items through the document image port', () => {
+  const { seed } = designFixture();
+  const vector = { id: 'blob', kind: 'vector' as const, x: 4, y: 6, width: 20, height: 10,
+    path: { d: 'M0,0 h20 v10 h-20 z', fillRule: 'evenodd' as const }, fill: '#fff', stroke: '#000' };
+  const board = { ...seed, items: [vector] };
+  const renderImage = vi.fn(() => <span>vector card</span>);
+  const scene: BoardScenePort = {
+    Surface: ({ initialScene, renderItem }) => <div>{initialScene.map(row => <div key={row.id}>{renderItem(row)}</div>)}</div>,
+  };
+  const mounted = render(<BoardCanvas board={board} scene={scene} mode="read-only"
+    documents={{ resolveDocument: () => '', renderImage }}
+    store={{ read: async () => board, subscribe: () => () => undefined, saveLayout: async () => false }} />);
+  expect(mounted.getByText('vector card')).toBeInTheDocument();
+  expect(renderImage).toHaveBeenCalledWith(expect.objectContaining({
+    element: expect.objectContaining({ id: 'blob', kind: 'vector', path: vector.path, fill: '#fff', stroke: '#000' }),
+    board: expect.objectContaining({ id: 'demo' }),
+  }));
+});
+
 it('flushes the last debounced edit on unmount and surfaces a rejected save', async () => {
   const { seed } = designFixture();
   const saveLayout = vi.fn(async () => false);

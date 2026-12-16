@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { CaptureUpdateAction } from '@excalidraw/excalidraw';
 import { designFixture } from '../../../__tests__/design-fixture.js';
+import type { BoardSceneElement } from '../../../board/ports.js';
 import { projectBoard } from '../../../board/scene.js';
-import { boardElements, replaceBoardElements } from '../board-scene.js';
+import { boardElements, fromBoardElements, replaceBoardElements } from '../board-scene.js';
 import { zoomBoard } from '../board-viewport.js';
 import type { ExcalidrawImperativeAPI } from '../types.js';
 
@@ -22,6 +23,15 @@ it.each([false, true])('updates only moved cards and skips identical projections
   expect(update.elements[0].x).toBe(40);
   expect(update.elements[0].version).toBeGreaterThan(original[0]!.version);
   expect(update.elements[1]).toBe(original[1]);
+});
+
+it('keeps a vector card as a host element with its path instead of a free drawing', () => {
+  const vector: BoardSceneElement = { id: 'blob', kind: 'vector', x: 0, y: 0, width: 20, height: 10,
+    path: { d: 'M0,0 h20 v10 h-20 z', fillRule: 'evenodd' }, fill: '#fff', stroke: '#000' };
+  const [element] = boardElements([vector]);
+  expect(element?.type).toBe('embeddable');
+  expect(fromBoardElements({ elements: [element!], known: new Map([['blob', vector]]) }))
+    .toMatchObject([{ id: 'blob', kind: 'vector', path: vector.path }]);
 });
 
 it('centres zoom in the editor without creating undo entries or accepting non-finite zoom', () => {
