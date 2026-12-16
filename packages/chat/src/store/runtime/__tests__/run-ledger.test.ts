@@ -153,6 +153,15 @@ describe('settle', () => {
     expect(events()).toEqual([{ kind: 'text', text: 'saved long answer' }, { kind: 'status', label: 'done' }]);
   });
 
+  it('stores a long raw line once when the settlement repeats it in full', async () => {
+    // The saved row holds the cut copy; the settlement streams the full line. Both must compare
+    // in persisted form, or the merge appends the cut line a second time.
+    const raw = { kind: 'raw', line: 'r'.repeat(9_000) } as const;
+    const ledger = await setup({ content: 'saved long answer', events: [{ kind: 'text', text: 'saved long answer' }, raw] });
+    expect(await ledger.settle({ ...settlement, content: 'short', events: [{ kind: 'text', text: 'short' }, raw] })).toBe(true);
+    expect(events().map(event => event.kind)).toEqual(['text', 'raw']);
+  });
+
   it('restores the saved text when neither side carries a text event', async () => {
     const ledger = await setup({ content: 'saved long answer', events: [] });
     expect(await ledger.settle({ ...settlement, content: 'x', events: [{ kind: 'status', label: 'done' }] })).toBe(true);

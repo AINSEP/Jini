@@ -250,10 +250,13 @@ function settledProjection(
   { saved, settlement }: { saved: { content: string; events_json: string | null }; settlement: Settlement }, _optional = {},
 ): { content: string; events: AgentEvent[] } {
   const content = settlement.content.length >= saved.content.length ? settlement.content : saved.content;
-  const persistedEvents = savedRunEvents({ json: saved.events_json });
+  const savedEvents = savedRunEvents({ json: saved.events_json });
+  // The saved row is already in persisted form; project the settlement too before merging, or the
+  // JSON dedupe sees every cut raw line (and every cut tool input) as new and stores it twice.
+  const incoming = persistedEvents(settlement.events);
   const events = content === settlement.content
-    ? keepToolCheckpoints(persistedEvents, settlement.events)
-    : retainSavedEvents(persistedEvents, settlement.events);
+    ? keepToolCheckpoints(savedEvents, incoming)
+    : retainSavedEvents(savedEvents, incoming);
   if (content !== settlement.content) {
     if (!events.some((event) => event.kind === "text")) events.unshift({ kind: "text", text: saved.content });
   }
