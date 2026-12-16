@@ -9,6 +9,24 @@ running process: a `RunLifecycle` you can `start`/`emit`/`cancel`/`resume`/`stre
 `ToolExecutor` that is the *only* thing allowed to invoke a registered tool's handler, and an
 `AgentExecutor` that spawns and streams a real agent CLI into that lifecycle.
 
+## Always on for local owner chats
+
+Keep one `AssistantHost` for the lifetime of the app. Pass the conversation ID you already use for the transcript.
+
+```ts
+await host.startTurn({ agentId: 'claude', prompt }, { conversationId });
+```
+
+The host combines that ID with the trusted workspace and principal. Eligible Claude processes sleep after 15 idle minutes. A sleeping chat keeps its local mailbox address for seven days after the last owner turn. Incompatible launches use the ordinary one-shot path. Calls without a conversation ID remain one-shot.
+
+**Hosted deployments must set `liveChats: { multiPrincipal: true }` before the first turn.** Put it in `run.executorOptions` for AssistantHost or `agentExecutor` for the local daemon. Processes sharing an OS account can see local peer addresses. Either this flag or `allow: false` disables reuse and the mailbox. An unexpected second principal also drains the executor and locks it for its remaining lifetime.
+
+Use `await host.deleteConversation({ id })` for custom transcript stores. The built-in JSON and SQLite stores also notify the host when you call `remove` directly. Call `await host.close({})` at shutdown.
+
+The builtin run handler forwards `liveChat` from the trusted `resolveRunInput` result. Durable acceptance and recovery supply this identity to the launch callback from committed ownership. A custom dispatcher must forward that value to the executor. Never accept the identity from a request body or prompt.
+
+The Node entry `@jini-ai/daemon/live-chat/node` exports the local inbox and SQLite adapters. The server borrows the kernel database for peer history. AssistantHost stores peer exchanges under `~/.jini/live-chats` per work directory. The standalone MCP CLI packages the same mailbox implementation during its existing generation step.
+
 Package `typecheck` and `build` compile source and tests together; runtime test execution remains a separate command.
 Packed-consumer fixtures are local to this package. PostgreSQL test declarations come from the development dependency `@types/pg`.
 

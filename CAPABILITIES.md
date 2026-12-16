@@ -19,6 +19,8 @@ The index describes the checkout. A manifest version can already be on npm while
 | Public consent lifecycle with injected transport/storage/theme/diagnostics | `@jini-ai/cookie-consent/site/runtime` | `createSiteConsentRuntime` |
 | Human-only secret card | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
 | Approval or confirmation card in chat | `@jini-ai/ui/mcp-ui/surfaces` | `buildConfirmationSurface` |
+| Local owner chat sessions | `@jini-ai/daemon/host` | `createAssistantHost`, `startTurn` with a conversation ID |
+| Local peer mailbox and stored exchanges | `@jini-ai/daemon/live-chat/node` | `createMailboxInbox`, `createSqlitePeerTurnStore`, `createLiveChatSettingsStore` |
 | Human answer lifecycle / exchange store | `@jini-ai/daemon/surface-exchanges` | `askThenReport`, `createSurfaceExchangeStore` |
 | Application confirm dialog | `@jini-ai/ui-kit/react` | `ConfirmDialog` |
 | Plan / approve / execute a mutation | `@jini-ai/core/gated-mutations` | `plan`, `confirm`, `execute` |
