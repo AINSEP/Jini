@@ -27,9 +27,9 @@ export type {
 
 import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
 import { createTimeoutScheduler, type SchedulerPort } from './scheduler.js';
-import { DEFAULT_MAX_EVENT_LOG_BYTES, DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN, estimatePayloadBytes, slimEntryMedia, slimEntryText } from './event-log-budget.js';
+import { estimatePayloadBytes, slimEntryMedia, slimEntryText } from './event-log-budget.js';
 
-export { DEFAULT_MAX_EVENT_LOG_BYTES, DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN } from './event-log-budget.js';
+export { SUGGESTED_MAX_EVENT_LOG_BYTES, SUGGESTED_MAX_EVENT_LOG_BYTES_PER_RUN } from './event-log-budget.js';
 
 /**
  * The protocol event that closes a run (`RunLifecycle.finish()` appends it). Seeing it is how this
@@ -87,16 +87,18 @@ export interface InMemoryEventLogOptions {
   /** Timer port for the compaction above; defaults to unref'd native timers, so it never keeps a process alive. */
   readonly scheduler?: SchedulerPort;
   /**
-   * Live payload budget for one run. Past it, the run's oldest entries are slimmed: images first,
-   * then long tool and diagnostic text, each leaving a marker that says what was removed and why
-   * (policy and order: `event-log-budget.ts`). Conversation text and tool structure are never
-   * removed. `null` disables it. Defaults to {@link DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN} (32 MiB).
+   * Payload budget for one ended run. Once the run has ended and holds more than this, its oldest
+   * entries are slimmed: images first, then long tool and diagnostic text, each leaving a marker that
+   * says what was removed and why (policy and order: `event-log-budget.ts`). A live run is never
+   * slimmed. Off (`null`) unless the host sets it; {@link SUGGESTED_MAX_EVENT_LOG_BYTES_PER_RUN} is a
+   * sane desktop value. Replay returns slimmed entries unmarked, so a host that saves a transcript
+   * from a cursor-less replay must leave this off (see `event-log-budget.ts`).
    */
   readonly maxBytesPerRun?: number | null;
   /**
-   * Live payload budget for the whole log. Past it, entries are slimmed the same way, ended runs
-   * before live ones, oldest first. `null` disables it. Defaults to
-   * {@link DEFAULT_MAX_EVENT_LOG_BYTES} (128 MiB).
+   * Payload budget for the whole log. Past it, ended runs are slimmed the same way, oldest first; live
+   * runs are never slimmed. Off (`null`) unless the host sets it; {@link SUGGESTED_MAX_EVENT_LOG_BYTES}
+   * is a sane desktop value. Same replay caveat as `maxBytesPerRun`.
    */
   readonly maxTotalBytes?: number | null;
 }
@@ -136,8 +138,10 @@ function createInMemoryLogState(options: InMemoryEventLogOptions) {
   const terminalRetentionMs = options.terminalRetentionMs === undefined ? DEFAULT_TERMINAL_EVENT_RETENTION_MS : options.terminalRetentionMs;
   const maxRuns = options.maxRuns === undefined ? DEFAULT_MAX_EVENT_LOG_RUNS : options.maxRuns;
   const scheduler = options.scheduler ?? createTimeoutScheduler({});
-  const maxBytesPerRun = options.maxBytesPerRun === undefined ? DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN : options.maxBytesPerRun;
-  const maxTotalBytes = options.maxTotalBytes === undefined ? DEFAULT_MAX_EVENT_LOG_BYTES : options.maxTotalBytes;
+  // Off by default: replay returns slimmed entries unmarked, and a host that saves its transcript from
+  // a cursor-less replay would save the markers over the real data. Hosts opt in.
+  const maxBytesPerRun = options.maxBytesPerRun ?? null;
+  const maxTotalBytes = options.maxTotalBytes ?? null;
   const runs = new Map<string, RunLog>();
   // Ended runs, oldest `'end'` first (Set insertion order): the only runs `enforceRunCap` may evict.
   const endedRuns = new Set<string>();
@@ -219,19 +223,26 @@ function slimRunPass({ runLog, pass, targetBytes, budgetBytes, onBytes }: {
 function createEventLogBudget(state: ReturnType<typeof createInMemoryLogState>) {
   const { runs, endedRuns, maxBytesPerRun, maxTotalBytes, totals } = state;
   const onBytes = (delta: number): void => { totals.bytes += delta; };
-  /** Slims `runLog` to the per-run budget, media of every entry before any text. */
-  function enforceRunBudget(runLog: RunLog): void {
-    if (maxBytesPerRun === null) return;
+  /**
+   * Slims an ended run to the per-run budget, media of every entry before any text. A live run is
+   * never slimmed: a client reconnecting mid-run, or a finalizer replaying from no cursor, must get
+   * exactly what was streamed. The run is slimmed when its `'end'` is appended.
+   */
+  function enforceRunBudget(runId: string, runLog: RunLog): void {
+    if (maxBytesPerRun === null || !endedRuns.has(runId)) return;
     for (const pass of [0, 1] as const) {
       if (runLog.bytes <= maxBytesPerRun) return;
       slimRunPass({ runLog, pass, targetBytes: maxBytesPerRun, budgetBytes: maxBytesPerRun, onBytes });
     }
   }
-  /** Slims the whole log to its budget: media of every run before text of any, ended runs before live ones. */
+  /**
+   * Slims ended runs, oldest `'end'` first, until the whole log is within its budget: media of every
+   * ended run before text of any. Live runs are never touched, so the log can stay over budget while
+   * live runs alone exceed it.
+   */
   function enforceTotalBudget(): void {
     if (maxTotalBytes === null || totals.bytes <= maxTotalBytes) return;
-    const ordered = [...endedRuns].flatMap(runId => runs.get(runId) ?? [])
-      .concat([...runs].filter(([runId]) => !endedRuns.has(runId)).map(([, runLog]) => runLog));
+    const ordered = [...endedRuns].flatMap(runId => runs.get(runId) ?? []);
     for (const pass of [0, 1] as const) {
       for (const runLog of ordered) {
         if (totals.bytes <= maxTotalBytes) return;
@@ -276,7 +287,9 @@ function createEventLogAppender(state: ReturnType<typeof createInMemoryLogState>
     }
     noteRunPhase(input.runId, runLog, input.event);
     enforceRunCap();
-    enforceRunBudget(runLog);
+    // The run cap may have just evicted this run (it had ended, and was the oldest); `removeRun`
+    // already subtracted its bytes, so slimming the detached log would subtract them twice.
+    if (runs.get(input.runId) === runLog) enforceRunBudget(input.runId, runLog);
     enforceTotalBudget();
     return entry;
   };
@@ -324,8 +337,9 @@ function replayRunLog(runLog: RunLog | undefined, afterCursor: string | null): E
  *
  * Memory is bounded by default: an ended run is compacted to its `'end'` entry after
  * `terminalRetentionMs`, at most `maxRuns` runs are held (ended ones evicted first), and past
- * `maxBytesPerRun` / `maxTotalBytes` old entries are slimmed, images first, each with a marker
- * saying what was removed (see `event-log-budget.ts`).
+ * `maxBytesPerRun` / `maxTotalBytes` (both off unless the host sets them) old entries of
+ * ended runs are slimmed, images first, each with a marker saying what was removed (see
+ * `event-log-budget.ts`). A live run is never slimmed.
  *
  * @param options.maxEntriesPerRun - Retention cap per run, see {@link InMemoryEventLogOptions}.
  * @param options.terminalRetentionMs - Post-`'end'` retention, see {@link InMemoryEventLogOptions}.

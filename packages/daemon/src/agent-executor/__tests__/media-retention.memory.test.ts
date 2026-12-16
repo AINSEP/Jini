@@ -12,7 +12,7 @@ import { wireChildLifecycle } from '../child-lifecycle.js';
 import type { ChildProcess } from 'node:child_process';
 import { expect, it, vi } from 'vitest';
 import type { EventLogEntry } from '@jini-ai/protocol';
-import { createInMemoryEventLog } from '../../event-log.js';
+import { createInMemoryEventLog, SUGGESTED_MAX_EVENT_LOG_BYTES, SUGGESTED_MAX_EVENT_LOG_BYTES_PER_RUN } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createDelegatedToolBridge } from '../../delegated-tool-bridge.js';
 import { createDelegatedResultCorrelation } from '../../delegated-result-correlation.js';
@@ -50,9 +50,8 @@ const PIPE_READ_CHARS = 65_536;
 const MB = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 /**
- * Most fixtures count copies, so they turn the log's byte budget off: with it on, they would measure
- * the budget's slimming instead of what the pipeline stores. The budget fixture at the end uses the
- * default budget.
+ * The log's byte budget is off by default; the copy-counting fixtures say so explicitly, because they
+ * measure what the pipeline stores, not the budget's slimming. The budget fixture at the end opts in.
  */
 const NO_BUDGET = { maxBytesPerRun: null, maxTotalBytes: null } as const;
 
@@ -81,14 +80,17 @@ async function rig(streamFormat: 'json-event-stream' | 'claude-stream-json', del
     const line = `${JSON.stringify(frame)}\n`;
     for (let at = 0; at < line.length; at += PIPE_READ_CHARS) { child.stdout.emit('data', line.slice(at, at + PIPE_READ_CHARS)); reads += 1; }
   };
-  const close = async () => {
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
+  const replayAll = async () => {
     const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
     if (replay.kind !== 'ok') throw new Error(`replay failed: ${replay.kind}`);
     return replay.entries;
   };
-  return { lifecycle, runId: run.id, write, close, reads: () => reads };
+  const close = async () => {
+    child.emit('close', 0, null);
+    await lifecycle.waitForTerminal({ runId: run.id });
+    return replayAll();
+  };
+  return { lifecycle, runId: run.id, write, close, replayAll, reads: () => reads };
 }
 
 /** Entries of one kind whose serialized data contains any of the tags. */
@@ -266,8 +268,8 @@ it('Codex: result text past 64 KiB is cut in the run log, with a marker naming t
   for (const content of results) expect(content).toMatch(/\[jini: tool text truncated in the run log, kept 65536 of \d+ bytes; the agent received all of it\]$/);
 });
 
-it('Claude, default byte budget: the live log stays near 32 MiB, and every tool result keeps its text and a marker', async () => {
-  const { lifecycle, runId, write, close } = await rig('claude-stream-json', undefined, {});
+it('Claude, byte budget opted in: a cursor-less replay mid-run has every image; once the run ends it is slimmed near 32 MiB', async () => {
+  const { lifecycle, runId, write, close, replayAll } = await rig('claude-stream-json', undefined, { maxBytesPerRun: SUGGESTED_MAX_EVENT_LOG_BYTES_PER_RUN, maxTotalBytes: SUGGESTED_MAX_EVENT_LOG_BYTES });
   const shots = Array.from({ length: CLAUDE_CALLS }, (_, i) => screenshot(i, CLAUDE_IMAGE_CHARS));
   let current = 0;
   const toolExecutor = {
@@ -285,13 +287,24 @@ it('Claude, default byte budget: the live log stays near 32 MiB, and every tool 
     ] }] } });
   }
   write({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
+  // A finalizer or a reloaded page replaying from no cursor while the run is live gets all of it.
+  // Emits drain asynchronously; wait until every copy streamed so far is in the log. A slimmed live
+  // run would never get there, and would carry markers.
+  const tags = shots.map(shot => shot.tag);
+  const live = await vi.waitFor(async () => {
+    const now = measure(await replayAll(), tags);
+    expect(now.copies).toBe(2 * CLAUDE_CALLS);
+    return now;
+  }, { timeout: 30_000, interval: 50 });
+  console.log(`[memory] claude, budget opted in, live: ${MB(live.bytes)} retained, ${live.copies} copies`);
+  expect((await replayAll()).filter(entry => JSON.stringify(entry.data).includes("removed from this ended run's log"))).toHaveLength(0);
   const entries = await close();
   const m = measure(entries, shots.map(shot => shot.tag));
-  console.log(`[memory] claude, default budget: ${m.entries} entries, ${MB(m.bytes)} retained, ${m.copies} tagged copies (whole or cut) for ${CLAUDE_CALLS} screenshots`);
+  console.log(`[memory] claude, budget opted in, ended: ${m.entries} entries, ${MB(m.bytes)} retained, ${m.copies} tagged copies (whole or cut) for ${CLAUDE_CALLS} screenshots`);
   expect(m.bytes).toBeLessThan(34_000_000);
   const results = entries.filter(isToolResult).map(entry => entry.data as { toolUseId: string; content: string });
   expect(results).toHaveLength(2 * CLAUDE_CALLS);
   const text = entries.filter(entry => entry.event === 'agent' && (entry.data as { type?: unknown }).type === 'text_delta');
   expect(text.map(entry => (entry.data as { delta: string }).delta).join('')).toContain(`Step ${CLAUDE_CALLS - 1}.`);
-  expect(results.filter(result => result.content.includes('removed from the live run log')).length).toBeGreaterThan(0);
+  expect(results.filter(result => result.content.includes("removed from this ended run's log")).length).toBeGreaterThan(0);
 });

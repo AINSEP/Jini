@@ -1,11 +1,20 @@
 /**
- * The in-memory event log's byte budget: how much payload one run, and the whole log, may hold live,
- * and what gives way first when either is over.
+ * The in-memory event log's opt-in byte budget: how much payload one ended run, and the whole log, may
+ * hold, and what gives way first when either is over.
  *
- * The live log exists so a client that reconnects mid-run (a reload, a second window) can replay what
- * it missed. It is not the record a host saves: a host that keeps transcripts saved each event as it
- * streamed past. So when the log is over budget it slims old entries in place rather than dropping
- * them, in this order, oldest entry first:
+ * **Off by default, and only for ended runs.** Replay returns slimmed entries as they now are, with
+ * nothing in the replay result saying that an entry was slimmed, only the marker text inside it. A host
+ * that builds its saved transcript from a replay with no cursor (a run finalizer that reconnects and
+ * re-reads from the start, or a first browser subscribe) would save those markers and cut text over the
+ * real data. So:
+ * - the budget is off unless the host sets `maxBytesPerRun` / `maxTotalBytes`;
+ * - even when it is on, a live run is never slimmed, so every mid-run reconnect gets exactly what was
+ *   streamed; a run is slimmed only once its `'end'` is appended;
+ * - a host whose finalizer can replay an ended run from no cursor must not enable it until replay
+ *   marks slimmed entries (a flag or cursor the finalizer can use to keep its own earlier copy).
+ *
+ * When an ended run is over budget, old entries are slimmed in place rather than dropped, in this
+ * order, oldest entry first:
  *
  * 1. **Media.** A `tool_result`'s `media` (screenshots) is removed and its `content` gains a line that
  *    says how many images and bytes were removed and why. Images are most of the bytes and the least
@@ -22,20 +31,22 @@
  * Slimming replaces an entry object with a new one; it never mutates an entry a caller already holds.
  */
 import type { EventLogEntry } from '@jini-ai/protocol';
+import { sliceWholeChars } from './tool-result-diagnostics.js';
 
 /**
- * Default live payload budget for one run. After the stdout framing fixes, a run of 82 Playwright
- * screenshots holds about 22 MB, and an ordinary chat run under 1 MB, so 32 MiB keeps every image of
- * nearly every run, while one runaway run (hundreds of full-page screenshots) can no longer hold
- * hundreds of MB. Replaying 32 MiB to a local client takes well under a second.
+ * A sane desktop value for `maxBytesPerRun` when a host opts in (the default is off). After the stdout
+ * framing fixes, a run of 82 Playwright screenshots holds about 22 MB, and an ordinary chat run under
+ * 1 MB, so 32 MiB keeps every image of nearly every run, while one runaway run (hundreds of full-page
+ * screenshots) cannot hold hundreds of MB after it ends.
  */
-export const DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN = 32 * 1024 * 1024;
+export const SUGGESTED_MAX_EVENT_LOG_BYTES_PER_RUN = 32 * 1024 * 1024;
 
 /**
- * Default live payload budget for the whole log (every run it holds). A desktop daemon runs a handful
- * of chats at once; 128 MiB is four runs at their full budget. Ended runs are slimmed before live ones.
+ * A sane desktop value for `maxTotalBytes` when a host opts in (the default is off). A desktop daemon
+ * runs a handful of chats at once; 128 MiB is four runs at their full budget. Only ended runs are
+ * slimmed to meet it.
  */
-export const DEFAULT_MAX_EVENT_LOG_BYTES = 128 * 1024 * 1024;
+export const SUGGESTED_MAX_EVENT_LOG_BYTES = 128 * 1024 * 1024;
 
 /** Characters of a long diagnostic or tool text field kept when it is slimmed. */
 export const SLIM_TEXT_MAX_CHARS = 16 * 1024;
@@ -69,13 +80,15 @@ function asPayload(data: unknown): Payload | undefined {
 
 function cutText(text: string, why: string): string {
   if (text.length <= SLIM_TEXT_MAX_CHARS) return text;
-  return `${text.slice(0, SLIM_TEXT_MAX_CHARS)}\n[jini: ${why}; kept ${SLIM_TEXT_MAX_CHARS} of ${text.length} characters]`;
+  const kept = sliceWholeChars(text, SLIM_TEXT_MAX_CHARS);
+  return `${kept}\n[jini: ${why}; kept ${kept.length} of ${text.length} characters]`;
 }
 
 function cutInputStrings(value: unknown): unknown {
   if (typeof value === 'string') {
-    return value.length <= SLIM_INPUT_STRING_MAX_CHARS ? value
-      : `${value.slice(0, SLIM_INPUT_STRING_MAX_CHARS)}… [jini: cut in the live run log to stay within its byte budget; kept ${SLIM_INPUT_STRING_MAX_CHARS} of ${value.length} characters]`;
+    if (value.length <= SLIM_INPUT_STRING_MAX_CHARS) return value;
+    const kept = sliceWholeChars(value, SLIM_INPUT_STRING_MAX_CHARS);
+    return `${kept}… [jini: cut in this ended run's log to stay within its byte budget; kept ${kept.length} of ${value.length} characters]`;
   }
   if (Array.isArray(value)) return value.map(cutInputStrings);
   const record = asPayload(value);
@@ -89,7 +102,7 @@ export function slimEntryMedia(entry: EventLogEntry, { budgetBytes }: { budgetBy
   const { media, ...rest } = data;
   const bytes = estimatePayloadBytes(media);
   const content = typeof rest.content === 'string' ? rest.content : '';
-  const note = `[jini: ${media.length} ${media.length === 1 ? 'image' : 'images'} (${bytes} bytes) removed from the live run log to keep it within its ${budgetBytes}-byte budget. A copy the host saved while the run streamed still has them.]`;
+  const note = `[jini: ${media.length} ${media.length === 1 ? 'image' : 'images'} (${bytes} bytes) removed from this ended run's log to keep it within its ${budgetBytes}-byte budget. A copy the host saved while the run streamed still has them.]`;
   return { ...entry, data: { ...rest, content: content ? `${content}\n${note}` : note } };
 }
 
@@ -97,7 +110,7 @@ export function slimEntryMedia(entry: EventLogEntry, { budgetBytes }: { budgetBy
 export function slimEntryText(entry: EventLogEntry): EventLogEntry | undefined {
   const data = asPayload(entry.data);
   if (!data) return undefined;
-  const why = 'cut in the live run log to stay within its byte budget';
+  const why = "cut in this ended run's log to stay within its byte budget";
   if ((entry.event === 'stdout' || entry.event === 'stderr') && typeof data.chunk === 'string' && data.chunk.length > SLIM_TEXT_MAX_CHARS) {
     return { ...entry, data: { ...data, chunk: cutText(data.chunk, why) } };
   }
