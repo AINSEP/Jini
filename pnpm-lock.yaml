@@ -412,6 +412,43 @@ importers:
         specifier: ^19.2.0
         version: 19.2.7(react@19.2.7)
 
+  packages/agent-door:
+    dependencies:
+      '@jini-ai/core':
+        specifier: workspace:^
+        version: link:../core
+      '@jini-ai/protocol':
+        specifier: workspace:^
+        version: link:../protocol
+    devDependencies:
+      '@jini-ai/chat':
+        specifier: workspace:^
+        version: link:../chat
+      '@jini-ai/daemon':
+        specifier: workspace:^
+        version: link:../daemon
+      '@testing-library/react':
+        specifier: ^16.3.0
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.2.3(@types/react@19.2.17)
+      '@vitest/coverage-v8':
+        specifier: ^3.2.6
+        version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.0))
+      jsdom:
+        specifier: ^26.1.0
+        version: 26.1.0
+      react:
+        specifier: ^19.2.0
+        version: 19.2.7
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.2.7(react@19.2.7)
+
   packages/agent-plugins:
     dependencies:
       '@cfworker/json-schema':

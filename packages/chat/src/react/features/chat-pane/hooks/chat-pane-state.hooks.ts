@@ -130,7 +130,8 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   };
 }
 
-export function usePaneControllers({ options, guard, useConversationHook }: {
+export function usePaneControllers({ options, guard, useConversationHook, pane }: {
+  pane: NonNullable<UseConversationOptions['pane']>;
   options: UseChatPaneOptions;
   guard: PaneState['guard'];
   useConversationHook: (options: UseConversationOptions) => UseConversationResult;
@@ -144,7 +145,7 @@ export function usePaneControllers({ options, guard, useConversationHook }: {
     workingDirectoryAccess: options.workingDirectoryAccess,
   } }));
   const { requestedSelection, selection, selectedAgent, readiness } = usePaneSelection({ options, internalSelection });
-  const conversation = useConversationHook(paneConversationOptions({ options, guard, selection, readiness }));
+  const conversation = useConversationHook({ ...paneConversationOptions({ options, guard, selection, readiness }), pane });
   useEffect(() => options.subscribeToSurfaces?.(emission => {
     // Browser-requested cards are not agent turns and cannot supply run/answer authority.
     const data = emission.channel === 'mcp-ui' ? emission.payload.resource : emission.payload;

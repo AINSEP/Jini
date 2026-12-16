@@ -1,3 +1,4 @@
+import type { ChatObserver } from '@jini-ai/core/contracts/site/chat-core';
 /**
  * @module JiniChatProvider
  *
@@ -23,7 +24,7 @@ import type { ChatTransport, OnFeedback } from '../../core/index.js';
 import type { AnalyticsAdapter, AttachmentTraySlot, ComposerSlots, FilePreviewSlot, I18nAdapter, ModelAgentPickerSlot, AnnotationAdapter, ProjectContextValue } from '../slots.js';
 import { createBundledChatI18n } from './bundled-chat-i18n.js';
 import type { RendererRegistry } from '../artifact-types.js';
-import { AnalyticsContext, ArtifactRegistryContext, ToolRendererRegistryContext, ExtEventRendererRegistryContext, ChatTransportContext, I18nContext, ProjectContext } from '../hooks/context.js';
+import { ChatObserverContext, AnalyticsContext, ArtifactRegistryContext, ToolRendererRegistryContext, ExtEventRendererRegistryContext, ChatTransportContext, I18nContext, ProjectContext } from '../hooks/context.js';
 
 import type { ToolRendererRegistry } from '../tool-renderer-registry.js';
 import type { ExtEventRendererRegistry } from '../ext-event-renderer-registry.js';
@@ -38,6 +39,7 @@ export interface JiniChatSlots {
 
 export interface JiniChatProviderProps {
   transport: ChatTransport;
+  observer?: ChatObserver;
   project?: ProjectContextValue;
   analytics?: AnalyticsAdapter;
   i18n?: I18nAdapter;
@@ -55,7 +57,7 @@ export interface JiniChatProviderProps {
 const JiniChatSlotsContext = createContext<JiniChatSlots>({});
 const OnFeedbackContext = createContext<OnFeedback | undefined>(undefined);
 
-export function JiniChatProvider({ transport, project, analytics, i18n, locale, artifactRegistry, toolRendererRegistry, extEventRendererRegistry, slots, onFeedback, children }: JiniChatProviderProps) {
+export function JiniChatProvider({ transport, observer, project, analytics, i18n, locale, artifactRegistry, toolRendererRegistry, extEventRendererRegistry, slots, onFeedback, children }: JiniChatProviderProps) {
   let tree = (
     <ChatTransportContext.Provider value={transport}>
       <JiniChatSlotsContext.Provider value={slots ?? {}}>
@@ -63,6 +65,7 @@ export function JiniChatProvider({ transport, project, analytics, i18n, locale, 
       </JiniChatSlotsContext.Provider>
     </ChatTransportContext.Provider>
   );
+  if (observer) tree = <ChatObserverContext.Provider value={observer}>{tree}</ChatObserverContext.Provider>;
   if (toolRendererRegistry) tree = <ToolRendererRegistryContext.Provider value={toolRendererRegistry}>{tree}</ToolRendererRegistryContext.Provider>;
   if (extEventRendererRegistry) tree = <ExtEventRendererRegistryContext.Provider value={extEventRendererRegistry}>{tree}</ExtEventRendererRegistryContext.Provider>;
   if (artifactRegistry) tree = <ArtifactRegistryContext.Provider value={artifactRegistry}>{tree}</ArtifactRegistryContext.Provider>;

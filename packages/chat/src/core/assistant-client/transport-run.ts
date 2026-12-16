@@ -88,6 +88,9 @@ async function startByokRun(
   const runId = mintByokRunId({ transport });
   const controller = new AbortController();
   transport.byokAbortControllers.set(runId, controller);
+  controller.signal.addEventListener("abort", () => {
+    if (!input.signal.aborted) handlers.onTurnState?.("canceled");
+  }, { once: true });
   // Conversation adoption may have yielded while the subscription was torn down.
   if (input.signal?.aborted) controller.abort();
   else input.signal?.addEventListener("abort", () => controller.abort());
@@ -439,6 +442,7 @@ export async function startTransportRun(
   { options = {} }: { options?: AssistantTransportOptions } = {},
 ): Promise<{ runId: string }> {
   const { input, userMessage, conversationId } = await adoptRunIdentity({ input: startInput, options }, {});
+  if (conversationId) handlers.onConversation?.(conversationId);
   const executionConfig = options.getExecutionConfig?.({}, {});
   // Dispatches on MODE alone, not on whether a key is typed in this browser right now
   // (2026-08-05). `executionConfig.byok.apiKey` is write-only server-side — it is empty on
