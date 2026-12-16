@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { createLiveChatSettingsStore, createMailboxInbox, createSqlitePeerTurnStore } from '../live-chat/node.js';
+import { applicationPeerTurns } from '../live-chat/storage.js';
 import { resolveLiveChatsOptions } from '../live-chat/options.js';
 import { createLiveChatRegistry } from '../live-chat/registry.js';
 import { chatPeerIdentity } from '../live-chat/identity.js';
@@ -79,4 +80,30 @@ it('bounds history, preserves reply metadata and removes only the deleted identi
   expect(count()).toBe(3);
   expect(store.pending({ address: 'first' })).toEqual([]);
   expect(store.pending({ address: 'third' })).toMatchObject([{ hops: 2, automatic: true }]);
+});
+
+it('opens the application database lazily and reuses it until shutdown', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'peer-home-'));
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  const close = vi.spyOn(DatabaseSync.prototype, 'close');
+  const store = applicationPeerTurns({ workDir: home });
+  onTestFinished(() => {
+    store.close();
+    close.mockRestore();
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const address = 'chat';
+  expect(store.pending!({ address })).toEqual([]);
+  await store.record({ id: 'test', chat, address, plane: 'mailbox', mode: 'record-only',
+    messageId: 'receipt', sender: 'peer', text: 'hello', status: 'received', at: 1 });
+  expect(store.pending!({ address })).toHaveLength(1);
+  store.delivered!({ address, ids: ['receipt'] });
+  expect(store.pending!({ address })).toEqual([]);
+  await store.remove!(chat);
+  expect(close).not.toHaveBeenCalled();
+  store.close();
+  store.close();
+  expect(close).toHaveBeenCalledOnce();
 });
