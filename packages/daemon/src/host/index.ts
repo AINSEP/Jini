@@ -1,3 +1,4 @@
+import { applicationPeerTurns } from '../agent-executor/live-chat/storage.js';
 import { liveChatBinding } from '../agent-executor/launch.js';
 import type { AgentExecutor, createAgentExecutor } from '../agent-executor/index.js';
 import { randomUUID } from 'node:crypto';
@@ -40,7 +41,7 @@ function bindExecutor(
   const { hostEnv, runtime, agentRuntime, executorOptions } = run;
   return services.bindAgentExecutor({ hostEnv, runtime, agentRuntime }, {
     ...executorOptions,
-    ...liveChatBinding(executorOptions, input => credentials.revoke(input)),
+    ...liveChatBinding(executorOptions, input => credentials.revoke(input), applicationPeerTurns({ workDir: run.workDir })),
     mcpJsonInjection: {
       ...launch,
       daemonUrl, toolApprovalOwner: 'host', componentCatalog, batchToolDescriptors: true,

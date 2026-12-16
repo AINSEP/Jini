@@ -71,4 +71,7 @@ export interface PeerTurnRecord {
 /** Durable store for peer turns. A rejection is logged; the chat keeps running. */
 export interface PeerTurnStore {
   record(record: PeerTurnRecord): void | Promise<void>;
+  /** Restore acknowledged mail after a restart until the owner prompt actually dispatches. */
+  pending?(input: { address: string }): PeerInboxMessage[];
+  delivered?(input: { address: string; ids: string[] }): void;
 }

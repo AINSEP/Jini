@@ -1,3 +1,4 @@
+import type { PeerTurnStore } from './agent-executor/live-chat/ports.js';
 import { liveChatBinding } from './agent-executor/launch.js';
 import type { ToolFailureReporter } from './tool-recovery/observability.js';
 import { createToolRegistry, type ToolRegistry } from '@jini-ai/core';
@@ -24,7 +25,8 @@ export interface DaemonRunServices {
  */
 export function createDaemonRunServices(
   { lifecycle }: { readonly lifecycle: RunLifecycle },
-  { toolExecutorOptions = {}, makeAgentExecutor = createAgentExecutor, routeToolExecutor, toolFailureReporter }: {
+  { toolExecutorOptions = {}, makeAgentExecutor = createAgentExecutor, routeToolExecutor, toolFailureReporter, peerTurns }: {
+    readonly peerTurns?: PeerTurnStore;
     readonly toolExecutorOptions?: ToolExecutorOptions;
     readonly toolFailureReporter?: ToolFailureReporter;
     /** Wrap the local gate with run-scoped routing; remote descriptors never enter this registry. */
@@ -40,6 +42,6 @@ export function createDaemonRunServices(
     registry,
     toolExecutor,
     bindAgentExecutor: (required, optional = {}) => makeAgentExecutor({ ...required, lifecycle },
-      { ...optional, ...liveChatBinding(optional) }),
+      { ...optional, ...liveChatBinding(optional, undefined, peerTurns) }),
   };
 }

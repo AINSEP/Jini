@@ -136,8 +136,14 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
     const existing = held.get(address);
     if (existing?.state === state) return;
     await inbox.hold({ address, state });
-    const entry = existing ?? { address, aliases: aliases.filter(alias => alias !== address), chat, label: chat.label ?? chat.siteName ?? 'this chat',
+    const entry: Held = existing ?? { address, aliases: aliases.filter(alias => alias !== address), chat, label: chat.label ?? chat.siteName ?? 'this chat',
       state, lastOwnerAt: now(), ownerRunId: undefined, queued: [], seen: new Set<string>() };
+    if (!existing && live.peerTurns?.pending) {
+      for (const message of live.peerTurns.pending({ address })) {
+        entry.seen.add(message.id);
+        entry.queued.push(message);
+      }
+    }
     entry.state = state;
     for (const name of [address, ...entry.aliases]) held.set(name, entry);
     await holdAliases({ inbox, logger, held }, { entry });
@@ -209,7 +215,14 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
 
   return { hold, sleep, release, releaseWhere, drain, poll, close, has: (address: string) => held.has(address),
     /** End a run's claim. `delivered`: its prompt reached the agent. Otherwise the messages wait for the next owner turn. */
-    settle: (input: { runId: string; delivered: boolean }) => settleClaim({ held, claims }, input) };
+    settle(input: { runId: string; delivered: boolean }) {
+      const claim = claims.get(input.runId);
+      settleClaim({ held, claims }, input);
+      if (claim && input.delivered) {
+        try { live.peerTurns?.delivered?.({ address: claim.entry.address, ids: claim.messages.map(message => message.id) }); }
+        catch { logger.warn({ message: 'Could not confirm peer delivery. Messages may repeat after restart.' }); }
+      }
+    } };
 }
 
 export type PeerRelay = ReturnType<typeof createPeerRelay>;

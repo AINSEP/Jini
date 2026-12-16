@@ -128,9 +128,9 @@
       "default": "./dist/routines/sql/routine-store.sqlite.js"
     },
     "./live-chat/node": {
-      "types": "./dist/agent-executor/live-chat/mailbox.d.ts",
-      "import": "./dist/agent-executor/live-chat/mailbox.js",
-      "default": "./dist/agent-executor/live-chat/mailbox.js"
+      "types": "./dist/agent-executor/live-chat/node.d.ts",
+      "import": "./dist/agent-executor/live-chat/node.js",
+      "default": "./dist/agent-executor/live-chat/node.js"
     },
     "./host": {
       "types": "./dist/host/index.d.ts",

@@ -59,6 +59,7 @@ export interface WarmClaudeOptions {
 export interface ResolvedLiveChats {
   readonly hold: () => () => void;
   readonly revoke: ((input: { runId: string }) => void) | undefined;
+  readonly peerTurns?: PeerTurnStore;
   readonly record: (record: PeerTurnRecord) => Promise<void>;
   readonly closeInbox?: () => void;
   readonly inbox: PeerInboxPort | undefined;
@@ -123,6 +124,7 @@ export function resolveLiveChatsOptions({ liveChats: options, warmClaude }: { li
     return {
       hold: liveChats.hold, revoke: liveChats.revoke, inbox,
       ...(!liveChats.inbox && inbox ? { closeInbox: () => inbox.close() } : {}),
+      peerTurns: store,
       record: async record => { await store.record(record); },
       pool: liveChats.pool,
       idleMs: liveChats.idleMs ?? DEFAULT_LIVE_CHAT_IDLE_MS,

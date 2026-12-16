@@ -13,6 +13,7 @@
  * simplify, because a readiness probe that stops probing still answers `200`. Ownership by the base,
  * borrowing by features, is what makes the feature set genuinely independent.
  */
+import { createSqlitePeerTurnStore } from '@jini-ai/daemon/live-chat/node';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { join } from 'node:path';
@@ -374,7 +375,12 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
   try {
     agentRuntime = createKernelAgentRuntime({ options });
     const reporter = options.errors?.reporter;
-    const services = createDaemonRunServices({ lifecycle }, reporter ? { toolFailureReporter: reporter } : {});
+    const policy = options.agentExecutor?.liveChats;
+    const services = createDaemonRunServices({ lifecycle }, {
+      ...(reporter ? { toolFailureReporter: reporter } : {}),
+      ...(sqlite && !policy?.peerTurns && !policy?.multiPrincipal && policy?.allow !== false
+        ? { peerTurns: createSqlitePeerTurnStore({ db: sqlite.connection }) } : {}),
+    });
     const executor = bindKernelExecutor({ options, agentRuntime, services, journal });
     const tracking = new AbortController();
     const observability = options.errors?.observability;
