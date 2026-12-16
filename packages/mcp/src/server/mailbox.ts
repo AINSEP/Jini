@@ -3,7 +3,7 @@ export { openMailbox, createMailboxInbox, defaultPeerName, type PeerMail, type M
 
 const MAX_TEXT = 4096;
 const NAME = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,95}$/;
-const route = 'This mailbox reaches any local agent session or chat. A sleeping chat still receives mail and reads it on its owner\'s next turn.';
+const route = 'This mailbox reaches registered CLI sessions and chats with a live adapter. A sleeping chat still receives mail and reads it on its owner\'s next turn.';
 const identifier = { type: 'string', pattern: NAME.source };
 
 export const mailboxTools = [
