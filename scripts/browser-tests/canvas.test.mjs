@@ -46,8 +46,11 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   assert.equal(replayed.type, 'freedraw');
   assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), [drawing]);
 
-  const capture = await browser.eval('window.canvasSmoke.capture()');
+  const { svg, ...capture } = await browser.eval('window.canvasSmoke.capture()');
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
+  assert.deepEqual(svg, {
+    width: 200, height: 600, aboveFoldPixel: [0, 0, 255, 255], belowFoldPixel: [255, 0, 0, 255],
+  });
 });
 
 test('Electron rasterizes the same screen and exports the composed board through native APIs', {

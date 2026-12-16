@@ -1,8 +1,9 @@
 const IMAGE_ATTRS = ['src', 'href', 'xlink:href'] as const;
 const IMAGE_STYLES = ['background-image', 'list-style-image', 'border-image-source', 'mask-image', 'content'] as const;
 
-function embeddedImage(value: string): boolean {
-  return /^data:image\//iu.test(value.trim());
+export function embeddedImage(value: string): boolean {
+  // Non-ASCII spaces are part of a relative URL, so String.trim() is too permissive here.
+  return /^[\t\n\f\r ]*data:image\//iu.test(value);
 }
 
 export function keepEmbeddedImageSources(document: Document): void {
@@ -25,10 +26,15 @@ function remoteImageStyle(value: string): boolean {
 
 /** Strip network fetches from authored CSS so captured markup stays offline once it leaves the sandboxed frame. */
 export function keepEmbeddedCss(css: string): string {
-  const withoutImports = css.replace(/@import[^;]*(?:;|$)/giu, '');
-  return withoutImports.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\)/giu,
-    (match, double: string | undefined, single: string | undefined, bare: string | undefined) =>
-      embeddedImage(double ?? single ?? bare ?? '') ? match : 'none');
+  // Escaped identifiers can hide imports and URL functions. These image functions
+  // also accept bare strings, including strings supplied through custom properties.
+  if (/\\[a-z0-9-]|(?:image-set|image|src)\s*\(/iu.test(css)) return '';
+  const withoutImports = css.replace(/@import[^;]*(?:;|$)/giu, ' ');
+  // Also neutralize malformed or unterminated url() tokens that CSS can recover at EOF.
+  return withoutImports.replace(/url\(([^()]*)\)|url\(/giu, (match, argument: string | undefined) => {
+    const value = (argument ?? '').replace(/^[\t\n\f\r ]*["']?/u, '');
+    return embeddedImage(value) || value.startsWith('#') ? match : 'none';
+  });
 }
 
 function keepEmbeddedStyles(window: Window, element: ElementCSSInlineStyle & Element): void {
