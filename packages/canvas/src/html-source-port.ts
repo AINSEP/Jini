@@ -27,13 +27,11 @@ function textRange({ html, region }: { html: string; region: ScannedRegion }): C
 }
 
 function range({ region, html }: { region: ScannedRegion; html: string }): CanvasElement {
-  const { start, innerStart: openEnd, innerEnd, handle, problem } = region;
+  const { start, innerStart: openEnd, handle } = region;
   if (start < 0 || openEnd <= start || rawTags.has(region.tag)) return { handle, start: -1, openEnd: -1 };
-  // A problem region has no trustworthy boundary: its closing tag is missing or was recovered.
-  const inner = problem === undefined ? { start: openEnd, end: innerEnd } : undefined;
   const text = textRange({ html, region });
   const style = existingStyle({ html, start, end: openEnd });
-  return { handle, start, openEnd, ...(inner ? { inner } : {}), ...(text ? { text } : {}), ...(style ? { style } : {}) };
+  return { handle, start, openEnd, ...(text ? { text } : {}), ...(style ? { style } : {}) };
 }
 
 /** Binds the host's source parser (for example Vibecoding's Node entry) without importing it. */
@@ -44,7 +42,12 @@ export function createCanvasHtmlPort({ scan }: {
     elements: ({ html }) => {
       const { regions, documentProblem } = scan({ html });
       if (documentProblem) invalid('Some published element handles do not have safe source boundaries.');
-      return regions.map(region => range({ region, html }));
+      return regions.map(region => {
+        const element = range({ region, html });
+        // Inspection offsets can exist even when the parser recovered an unsafe closing boundary.
+        if (element.start < 0 || region.problem || region.innerEnd < element.openEnd) return element;
+        return { ...element, inner: { start: element.openEnd, end: region.innerEnd } };
+      });
     },
   };
 }

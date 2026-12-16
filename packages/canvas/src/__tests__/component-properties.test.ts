@@ -49,6 +49,59 @@ describe('component properties', () => {
     expect(detached?.screens[0]?.html).toContain('data-prop="title">Again &amp; again</h2>');
   });
 
+  it('patches only the supplied instance values and keeps the rest on detach', async () => {
+    const { call, store, seed } = htmlFixture();
+    const target = { screenId: 'start', handle: 'title' };
+    await call('design.component.create', {
+      ...target, componentId: 'card', text: 'Card', properties,
+      html: '<b data-prop="title">Title</b><em data-prop="body">Body</em><span data-prop="badge" hidden>Badge</span>',
+      props: { title: 'Keep me', badge: true }, expectedRevision: 0,
+    });
+    await call('design.component.setProps', { ...target, props: { body: 'Edited' }, expectedRevision: 1 });
+    expect((await store.read({ boardId: seed.id }))?.instances[0]?.props).toEqual({ title: 'Keep me', badge: true, body: 'Edited' });
+    await call('design.component.detach', { ...target, expectedRevision: 2 });
+    expect((await store.read({ boardId: seed.id }))?.screens[0]?.html).toBe(
+      '<h1 data-agent-element="title"><b data-prop="title">Keep me</b><em data-prop="body">Edited</em><span data-prop="badge">Badge</span></h1><!-- keep -->',
+    );
+  });
+
+  it('rejects removed or retyped declarations used by a linked instance atomically', async () => {
+    const { call, store, seed } = htmlFixture();
+    const card = { componentId: 'card', text: 'Card' };
+    await call('design.component.create', {
+      ...card, html: definitionHtml, properties, screenId: 'start', handle: 'title', props: { badge: false }, expectedRevision: 0,
+    });
+    const before = await store.read({ boardId: seed.id });
+    await expect(call('design.component.update', {
+      ...card, properties: { ...properties, badge: 'text' }, expectedRevision: 1,
+    })).rejects.toThrow('property-value');
+    await expect(call('design.component.update', {
+      ...card, html: '<b>Plain</b>', properties: {}, expectedRevision: 1,
+    })).rejects.toThrow('unknown-property');
+    expect(await store.read({ boardId: seed.id })).toEqual(before);
+  });
+
+  it.each(['hotspot', 'instance'])('protects a descendant with a %s reference during replacement', async reference => {
+    const { call, store, seed } = htmlFixture();
+    const card = { componentId: 'card', text: 'Card' };
+    const child = { screenId: 'start', handle: 'child', expectedRevision: 1 };
+    await call('design.component.create', {
+      ...card, html: '<span data-agent-element="child">Child</span>', screenId: 'start', handle: 'title', expectedRevision: 0,
+    });
+    if (reference === 'hotspot') {
+      await call('design.flow.link', { ...child, hotspotId: 'open', action: 'navigate', targetId: 'detail' });
+    } else {
+      await call('design.component.create', { ...child, componentId: 'label', text: 'Child' });
+    }
+    const before = await store.read({ boardId: seed.id });
+    await expect(call('design.component.update', { ...card, html: '<b>Gone</b>', expectedRevision: 2 }))
+      .rejects.toThrow('referenced-handle');
+    expect(await store.read({ boardId: seed.id })).toEqual(before);
+    const html = '<b data-agent-element="child">Child</b>';
+    await call('design.component.update', { ...card, html, expectedRevision: 2 });
+    expect((await store.read({ boardId: seed.id }))?.screens[0]?.html).toContain(html);
+  });
+
   it('refuses component HTML that injects an element handle already on the screen', async () => {
     const { call } = htmlFixture();
     await expect(call('design.component.create', {

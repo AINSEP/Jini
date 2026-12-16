@@ -35,7 +35,9 @@ function materialize({ board, html, definition, instance }: ComponentMutation & 
   const fragment = renderComponentHtml({ html: definition.html, properties: definition.properties, props: instance.props });
   assertHandles({ screen, html, fragment, range });
   const replacement = { ...screen, html: screen.html.slice(0, range.start) + fragment + screen.html.slice(range.end) };
-  elementsFor({ screen: replacement, html });
+  const handles = new Set(elementsFor({ screen: replacement, html }).map(row => row.handle));
+  const orphan = [...board.instances, ...board.hotspots].find(row => row.screenId === screen.id && !handles.has(row.handle));
+  if (orphan) invalid(`The component HTML would remove the referenced element "${orphan.handle}". Details: canvas.component.referenced-handle`);
   return replaceScreen({ board, replacement });
 }
 
@@ -99,7 +101,7 @@ export function updateComponent({ board, html, definition }: ComponentMutation):
   validateDefinition({ definition: merged, html });
   const next = { ...board, components: board.components.map(row => row.id === merged.id ? merged : row) };
   return board.instances.filter(row => row.componentId === merged.id).reduce<CanvasSnapshot>(
-    (current, instance) => materialize({ board: current, html, definition: merged, instance }), next,
+    (current, instance) => materialize({ board: current, html, definition: merged, instance: withCheckedProps({ definition: merged, instance }) }), next,
   );
 }
 
@@ -126,7 +128,8 @@ export function setComponentProps({ board, html, target, props }: Omit<Component
   if (!instance) invalid('The element does not have a linked component.');
   const definition = board.components.find(row => row.id === instance.componentId);
   if (!definition) invalid('The linked component definition is missing.');
-  const updated: CanvasInstance = { ...instance, props: instanceProps({ definition, value: props }) };
+  const changes = instanceProps({ definition, value: props });
+  const updated: CanvasInstance = { ...instance, props: { ...instance.props, ...changes } };
   const instances = board.instances.map(row => sameInstance(row, target) ? updated : row);
   return materialize({ board: { ...board, instances }, html, definition, instance: updated });
 }

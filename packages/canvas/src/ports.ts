@@ -37,12 +37,12 @@ export interface CanvasElement {
   readonly handle: string;
   readonly start: number;
   readonly openEnd: number;
-  /** Exact inner-content offsets when the parser located a safe, explicitly closed region. */
-  readonly inner?: CanvasSourceRange;
   /** Absent unless the element has only text content and an explicit closing tag. */
   readonly text?: CanvasSourceRange;
   /** Offsets of the entire style attribute, including the name and quotes. Value is the raw content. */
   readonly style?: CanvasSourceRange & { readonly value: string };
+  /** Exact inner-content offsets when the parser located a safe, explicitly closed region. */
+  readonly inner?: CanvasSourceRange;
 }
 
 export interface CanvasHtmlPort {

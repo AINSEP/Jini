@@ -29,6 +29,7 @@ describe('HTML composition', () => {
     const opening = '<div data-agent-element="x">';
     const html = `${opening}<span>child</span></div>`;
     expect(port.elements({ html })[0]).toMatchObject({ inner: { start: opening.length, end: html.length - '</div>'.length } });
+    expect(port.elements({ html: '<script data-agent-element="raw">code</script>' })[0]).not.toHaveProperty('inner');
     expect(port.elements({ html: '<div data-agent-element="y">open' })[0]).not.toHaveProperty('inner');
   });
 });
