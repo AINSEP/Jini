@@ -8,6 +8,7 @@ import { sql } from 'kysely';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import type { OnConflictBuilder } from 'kysely';
 import type { ChatMessage } from '../../core/messages.js';
+import { MID_RUN_USER_MESSAGE_EVENT_NAME } from '../../core/turn-usage.js';
 import type { ChatConversation, ChatTitleSource } from '../ports.js';
 import { ChatStoreError } from '../errors.js';
 import { persistedEvents } from '../../core/persisted-events.js';
@@ -103,10 +104,21 @@ export function encodeMessageRow(
   };
 }
 
+/** Which rows' events_json a message read selects; the others read as null. */
+export type MessageEventsMode = boolean | 'user' | 'receipts';
+const MID_RUN_RECEIPT_NEEDLE = `"name":"${MID_RUN_USER_MESSAGE_EVENT_NAME}"`;
+
 /** Receipt-bearing user rows retain their public metadata while large assistant histories stay
  * outside recovery/acceptance projections. Both dialects evaluate the same CASE expression. */
-export function messageEventsColumn({ includeEvents }: { includeEvents: boolean | "user" }, _options = {}) {
+export function messageEventsColumn({ includeEvents }: { includeEvents: MessageEventsMode }, _options = {}) {
   if (includeEvents === 'user') return sql<string | null>`case when m.role = 'user' then m.events_json else null end`;
+  // A history metadata pass needs folder receipts, which a user row or (rarely) an assistant row
+  // with a mid-run user message carries. LIKE is a portable, deliberately loose prefilter (`_` is a
+  // wildcard): the JS projection re-checks the exact text. The scan stays inside the database, so a
+  // screenshot-heavy assistant row is never copied into the JS heap just to learn it has no receipt.
+  if (includeEvents === 'receipts') return sql<string | null>`case when m.role = 'user'
+    or (m.events_json like ${'%' + MID_RUN_RECEIPT_NEEDLE + '%'} and m.events_json like '%"folders"%')
+    then m.events_json else null end`;
   return includeEvents ? sql<string | null>`m.events_json` : sql<string | null>`null`;
 }
 

@@ -123,6 +123,10 @@ async function seedLegacyChat({ running = false }: { running?: boolean } = {}) {
   return store;
 }
 
+function largestRow(): number {
+  return Number(opened!.db.prepare('SELECT max(length(events_json)) AS n FROM ai_chat_messages').get().n);
+}
+
 function storedBytes(): number {
   return Number(opened!.db.prepare('SELECT sum(length(events_json)) AS n FROM ai_chat_messages').get().n);
 }
@@ -183,7 +187,10 @@ describe('heavy chat memory (46 messages, ~182 MB legacy events_json)', () => {
     const length = await drain(await store.messagesJson!({ conversationId: 'c' }), () => { peak = Math.max(peak, live() - base); });
     const rss = await rssPeak(async () => { await drain(await store.messagesJson!({ conversationId: 'c' })); });
     report('history', { storedMiB: mib(bytes), responseMiB: mib(length), livePeakMiB: mib(peak), rssPeakMiB: mib(rss) });
-    expect(length).toBeGreaterThan(0);
+    expect(length).toBeGreaterThan(bytes);
+    // Payloads are read one row at a time, so the live peak is bounded by the largest row (it
+    // was the whole chat, 1.8x the largest row here, when every row was read up front).
+    expect(peak).toBeLessThan(largestRow() * 1.25);
   }, 300_000);
 
   it('ledger: full checkpoint fallback, then settlement, of the 86 MB running turn', async () => {
@@ -222,6 +229,7 @@ describe('heavy chat memory (46 messages, ~182 MB legacy events_json)', () => {
     let peak = 0;
     await drain(await store.messagesJson!({ conversationId: 'c' }), () => { peak = Math.max(peak, live() - base); });
     report('compact-history', { compactJsonMiB: mib(json), storedMiB: mib(storedBytes()), livePeakMiB: mib(peak) });
+    expect(peak).toBeLessThan(largestRow() * 1.25);
   }, 300_000);
 
   it('writes: storing the chat through the public append path', async () => {
