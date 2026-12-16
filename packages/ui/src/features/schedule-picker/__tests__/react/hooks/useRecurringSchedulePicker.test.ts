@@ -1,6 +1,6 @@
 import { detectLocalTimezone } from '../../../../../utils/timezone.js';
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRecurringSchedulePicker } from '../../../react/hooks/useRecurringSchedulePicker.js';
 import type { UseRecurringSchedulePickerResult } from '../../../react/hooks/useRecurringSchedulePicker.js';
 import type { ScheduleValue } from '../../../types.js';
@@ -128,6 +128,11 @@ describe('useRecurringSchedulePicker', () => {
 });
 
 describe('useRecurringSchedulePicker once and cron modes', () => {
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T00:00:00Z'));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
   const onceAt = Date.parse('2026-08-01T10:30:00Z');
 
   it('initializes once and cron editor state from the value', () => {
@@ -147,6 +152,17 @@ describe('useRecurringSchedulePicker once and cron modes', () => {
     act(() => result.current.commit());
     expect(onChange).toHaveBeenCalledWith({ kind: 'once', at: onceAt, timezone: 'UTC' });
     expect(result.current.open).toBe(false);
+  });
+
+  it('keeps the editor open if the selected instant passes before commit', () => {
+    const onChange = vi.fn();
+    const value = { kind: 'once' as const, at: onceAt, timezone: 'UTC' };
+    const { result } = renderHook(() => useRecurringSchedulePicker({ value, onChange }));
+    act(() => result.current.toggleOpen());
+    vi.mocked(Date.now).mockReturnValue(onceAt + 1);
+    act(() => result.current.commit());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(result.current.open).toBe(true);
   });
 
   it('commit() emits nothing while the once date-time is empty', () => {

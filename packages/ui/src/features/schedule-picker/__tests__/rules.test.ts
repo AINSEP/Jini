@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_WEEKDAYS } from '../constants.js';
 import {
   buildScheduleValue,
@@ -195,6 +195,11 @@ describe('showsWeekdayGrid / showsTimeFields', () => {
 });
 
 describe('once and cron schedule values', () => {
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T00:00:00Z'));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
   const base: ScheduleEditorState = defaultScheduleEditorState({ timezone: 'UTC' });
   const onceValue: ScheduleValue = { kind: 'once', at: Date.parse('2026-01-15T14:30:00Z'), timezone: 'America/New_York' };
   const cronValue: ScheduleValue = { kind: 'cron', expression: '30 9 * * MON-FRI', timezone: 'Europe/Berlin' };
@@ -236,6 +241,15 @@ describe('once and cron schedule values', () => {
     for (const value of [onceValue, cronValue]) {
       expect(buildScheduleValue(scheduleEditorStateFromValue({ value, base }))).toEqual(value);
     }
+  });
+
+  it('requires a representable instant strictly after the commit time', () => {
+    const state = { ...base, kind: 'once' as const };
+    for (const onceAt of [Date.now() - 1, Date.now(), NaN, Infinity, Date.now() + 1.5, 8_640_000_000_000_001]) {
+      expect(buildScheduleValue({ ...state, onceAt })).toBeNull();
+    }
+    const at = Date.now() + 1;
+    expect(buildScheduleValue({ ...state, onceAt: at })).toEqual({ kind: 'once', at, timezone: state.timezone });
   });
 
   it('projects once and cron states when their input is usable', () => {

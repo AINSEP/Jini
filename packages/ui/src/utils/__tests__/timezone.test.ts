@@ -166,10 +166,10 @@ describe('wallTimeToInstant', () => {
       .toBe('2026-01-15T00:30:00.000Z');
   });
 
-  it('resolves a wall time inside a spring-forward gap to the shifted instant', () => {
-    // 02:30 does not exist in New York on 2026-03-08; the post-gap offset puts it at 03:30 EDT.
+  it('resolves a wall time inside a spring-forward gap to the transition instant', () => {
+    // 02:30 does not exist in New York on 2026-03-08; the first valid time is 03:00 EDT.
     expect(wallTimeToInstant({ timezone: 'America/New_York', year: 2026, month: 3, day: 8, hour: 2, minute: 30 }).toISOString())
-      .toBe('2026-03-08T07:30:00.000Z');
+      .toBe('2026-03-08T07:00:00.000Z');
   });
 
   it('takes the first occurrence of a repeated fall-back wall time', () => {

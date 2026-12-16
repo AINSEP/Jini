@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecurringSchedulePicker } from '../../../react/components/RecurringSchedulePicker.js';
 import { I18nProvider, type useT } from '../../../../i18n/index.js';
 import type { ScheduleValue } from '../../../types.js';
@@ -228,6 +228,11 @@ describe('RecurringSchedulePicker 4-pattern hook override test suite', () => {
 });
 
 describe('RecurringSchedulePicker all six kinds', () => {
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T00:00:00Z'));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
   const openPicker = async (value: ScheduleValue = { kind: 'daily', time: '09:00', timezone: 'UTC' }) => {
     const onChange = vi.fn();
     render(<RecurringSchedulePicker value={value} onChange={onChange} timezones={['UTC', 'Asia/Tokyo']} />);

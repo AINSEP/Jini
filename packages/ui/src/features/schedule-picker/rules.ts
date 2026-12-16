@@ -132,7 +132,9 @@ export function buildScheduleValue(state: ScheduleEditorState): ScheduleValue | 
     return { kind: 'weekly', weekday: state.weekday, time: state.time, timezone: state.timezone };
   }
   if (state.kind === 'once') {
-    return state.onceAt == null ? null : { kind: 'once', at: state.onceAt, timezone: state.timezone };
+    const at = state.onceAt;
+    if (at == null || !Number.isSafeInteger(at) || at <= Date.now() || at > 8_640_000_000_000_000) return null;
+    return { kind: 'once', at, timezone: state.timezone };
   }
   if (state.kind === 'cron') {
     const expression = state.cronExpression ?? '';

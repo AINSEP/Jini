@@ -177,6 +177,29 @@ describe('nextRunsForRule / nextCronRunTimes', () => {
 });
 
 describe('cronPreview', () => {
+  it('previews three leap days even across the skipped century leap year', () => {
+    const preview = cronPreview({ expression: '0 0 29 FEB *', timezone: 'UTC', now: new Date('2096-02-29T00:00Z') });
+    expect(preview.runs.map(at => at.toISOString())).toEqual([
+      '2104-02-29T00:00:00.000Z', '2108-02-29T00:00:00.000Z', '2112-02-29T00:00:00.000Z',
+    ]);
+  });
+
+  it('moves fixed times to the transition but skips missing interval slots', () => {
+    const options = { timezone: 'America/New_York', now: new Date('2026-03-08T06:59Z'), count: 1 };
+    expect(cronPreview({ ...options, expression: '30 2 * * *' }).runs).toEqual([new Date('2026-03-08T07:00Z')]);
+    expect(cronPreview({ ...options, expression: '15,45 2,3 * * *' }).runs).toEqual([new Date('2026-03-08T07:15Z')]);
+  });
+
+  it('includes both occurrences for intervals but only the first for fixed times', () => {
+    const options = { timezone: 'America/New_York', now: new Date('2026-11-01T05:00Z') };
+    expect(cronPreview({ ...options, expression: '0,30 1 * * *' }).runs.map(at => at.toISOString())).toEqual([
+      '2026-11-01T05:30:00.000Z', '2026-11-01T06:00:00.000Z', '2026-11-01T06:30:00.000Z',
+    ]);
+    expect(cronPreview({ ...options, expression: '30 1 * * *', count: 2 }).runs).toEqual([
+      new Date('2026-11-01T05:30Z'), new Date('2026-11-02T06:30Z'),
+    ]);
+  });
+
   it('returns the next runs for a valid expression', () => {
     const preview = cronPreview({ expression: '0 9 * * *', timezone: 'UTC', now: new Date('2026-01-01T08:00:00Z') });
     expect(preview.error).toBeNull();

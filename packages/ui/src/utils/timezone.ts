@@ -1,3 +1,5 @@
+import { fixedWallTime, partsInTimezone as routineParts, tzOffsetMinutes } from '@jini-ai/core/routine-schedule';
+
 // Generic `Intl`-backed timezone helpers: detect the runtime's local IANA
 // timezone, list every timezone the runtime knows about, and derive a short
 // "city" label from a timezone id for compact UI display. Framework-free —
@@ -73,71 +75,27 @@ export interface TimezoneParts {
   second: number;
 }
 
-const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
-
 /**
  * The wall clock in `timezone` at `at` (e.g. 09:30 in `America/New_York` on a
  * winter instant). Throws Intl's own `RangeError` for an unknown timezone.
  */
 export function partsInTimezone({ timezone, at }: { timezone: string; at: Date }): TimezoneParts {
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-  const parts = formatter.formatToParts(at);
-  const read = (type: Intl.DateTimeFormatPartTypes): number =>
-    Number(parts.find((part) => part.type === type)?.value);
-  return {
-    year: read('year'),
-    month: read('month'),
-    day: read('day'),
-    // Some ICU builds still report midnight as hour 24 even under `h23`.
-    hour: read('hour') % 24,
-    minute: read('minute'),
-    second: read('second'),
-  };
+  const { year, month, day, hour, minute, second } = routineParts({ timezone, atUtc: at });
+  return { year, month, day, hour, minute, second };
 }
 
 /** Minutes east of UTC in `timezone` at `at` (negative west of it). */
 export function timezoneOffsetMinutes({ timezone, at }: { timezone: string; at: Date }): number {
-  const parts = partsInTimezone({ timezone, at });
-  const wallClockAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
-  return Math.round((wallClockAsUtc - at.getTime()) / MINUTE_MS);
+  return tzOffsetMinutes(timezone, at);
 }
 
-/**
- * The instant whose wall clock in `timezone` reads the given fields. Across a
- * fall-back fold this returns the first occurrence; a wall time inside a
- * spring-forward gap resolves to the shifted instant (the offset after the
- * gap, so 02:30 becomes 03:30). Throws Intl's `RangeError` for an unknown
- * timezone.
- */
-export function wallTimeToInstant({ timezone, year, month, day, hour, minute }: {
+/** Use the scheduler's first occurrence in a fold and first valid instant after a gap. */
+export function wallTimeToInstant(wall: {
   timezone: string; year: number; month: number; day: number; hour: number; minute: number;
 }): Date {
-  const wallClockAsUtc = Date.UTC(year, month - 1, day, hour, minute);
-  // The offsets a day either side bracket any DST edge that day could sit on.
-  const before = timezoneOffsetMinutes({ timezone, at: new Date(wallClockAsUtc - DAY_MS) });
-  const after = timezoneOffsetMinutes({ timezone, at: new Date(wallClockAsUtc + DAY_MS) });
-  const candidates = [...new Set([wallClockAsUtc - before * MINUTE_MS, wallClockAsUtc - after * MINUTE_MS])];
-  const matching = candidates.filter((at) => wallClockMatches({ timezone, at, year, month, day, hour, minute }));
-  // A fall-back fold has two matching instants: the first occurrence is the one
-  // a person means. A spring-forward gap has none: use the post-gap instant.
-  return new Date(matching.length > 0 ? Math.min(...matching) : Math.max(...candidates));
-}
-
-function wallClockMatches({ timezone, at, year, month, day, hour, minute }: {
-  timezone: string; at: number; year: number; month: number; day: number; hour: number; minute: number;
-}): boolean {
-  const parts = partsInTimezone({ timezone, at: new Date(at) });
-  return parts.year === year && parts.month === month && parts.day === day && parts.hour === hour && parts.minute === minute;
+  const at = fixedWallTime(wall);
+  if (!at) throw new RangeError(`Invalid wall time in ${wall.timezone}`);
+  return at;
 }
 
 /** The `datetime-local` input text (`YYYY-MM-DDTHH:MM`) for `at` in `timezone`. */
