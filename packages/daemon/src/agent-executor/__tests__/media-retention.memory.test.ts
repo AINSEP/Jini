@@ -49,8 +49,15 @@ function measure(entries: readonly EventLogEntry[], tags: readonly string[]): Me
 const PIPE_READ_CHARS = 65_536;
 const MB = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
-async function rig(streamFormat: 'json-event-stream' | 'claude-stream-json', delegatedResultCorrelation?: DelegatedResultCorrelation) {
-  const eventLog = createInMemoryEventLog({}, { terminalRetentionMs: null });
+/**
+ * Most fixtures count copies, so they turn the log's byte budget off: with it on, they would measure
+ * the budget's slimming instead of what the pipeline stores. The budget fixture at the end uses the
+ * default budget.
+ */
+const NO_BUDGET = { maxBytesPerRun: null, maxTotalBytes: null } as const;
+
+async function rig(streamFormat: 'json-event-stream' | 'claude-stream-json', delegatedResultCorrelation?: DelegatedResultCorrelation, budget: { maxBytesPerRun?: number | null; maxTotalBytes?: number | null } = NO_BUDGET) {
+  const eventLog = createInMemoryEventLog({}, { terminalRetentionMs: null, ...budget });
   const lifecycle = createRunLifecycle({ eventLog });
   const { run } = await lifecycle.start({ contextRef: 'memory' });
   const child = createFakeChild(7300);
@@ -257,4 +264,34 @@ it('Codex: result text past 64 KiB is cut in the run log, with a marker naming t
   const results = entries.filter(isToolResult).map(entry => (entry.data as { content: string }).content);
   expect(results).toHaveLength(SNAPSHOT_CALLS);
   for (const content of results) expect(content).toMatch(/\[jini: tool text truncated in the run log, kept 65536 of \d+ bytes; the agent received all of it\]$/);
+});
+
+it('Claude, default byte budget: the live log stays near 32 MiB, and every tool result keeps its text and a marker', async () => {
+  const { lifecycle, runId, write, close } = await rig('claude-stream-json', undefined, {});
+  const shots = Array.from({ length: CLAUDE_CALLS }, (_, i) => screenshot(i, CLAUDE_IMAGE_CHARS));
+  let current = 0;
+  const toolExecutor = {
+    execute: async () => ({ status: 'completed', output: { content: [{ type: 'image', data: shots[current]!.data, mimeType: 'image/png' }, { type: 'text', text: 'Captured.' }] } }),
+  } as unknown as ToolExecutor;
+  const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor });
+  write({ type: 'system', subtype: 'init', model: 'claude', session_id: 's1' });
+  for (current = 0; current < CLAUDE_CALLS; current += 1) {
+    const cliId = `toolu_${current}`;
+    write({ type: 'assistant', message: { content: [{ type: 'text', text: `Step ${current}.` }, { type: 'tool_use', id: cliId, name: 'mcp__jini__execute_delegated_tool', input: { toolId: 'page.screenshot' } }] } });
+    await bridge.execute({ runId, toolUseId: `bridge_${current}`, toolId: 'page.screenshot', principal: { kind: 'agent', id: 'a' } as never, input: {} });
+    write({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: cliId, content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: shots[current]!.data } },
+      { type: 'text', text: 'Captured.' },
+    ] }] } });
+  }
+  write({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
+  const entries = await close();
+  const m = measure(entries, shots.map(shot => shot.tag));
+  console.log(`[memory] claude, default budget: ${m.entries} entries, ${MB(m.bytes)} retained, ${m.copies} tagged copies (whole or cut) for ${CLAUDE_CALLS} screenshots`);
+  expect(m.bytes).toBeLessThan(34_000_000);
+  const results = entries.filter(isToolResult).map(entry => entry.data as { toolUseId: string; content: string });
+  expect(results).toHaveLength(2 * CLAUDE_CALLS);
+  const text = entries.filter(entry => entry.event === 'agent' && (entry.data as { type?: unknown }).type === 'text_delta');
+  expect(text.map(entry => (entry.data as { delta: string }).delta).join('')).toContain(`Step ${CLAUDE_CALLS - 1}.`);
+  expect(results.filter(result => result.content.includes('removed from the live run log')).length).toBeGreaterThan(0);
 });

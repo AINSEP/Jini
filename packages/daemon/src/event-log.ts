@@ -27,6 +27,9 @@ export type {
 
 import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
 import { createTimeoutScheduler, type SchedulerPort } from './scheduler.js';
+import { DEFAULT_MAX_EVENT_LOG_BYTES, DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN, estimatePayloadBytes, slimEntryMedia, slimEntryText } from './event-log-budget.js';
+
+export { DEFAULT_MAX_EVENT_LOG_BYTES, DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN } from './event-log-budget.js';
 
 /**
  * The protocol event that closes a run (`RunLifecycle.finish()` appends it). Seeing it is how this
@@ -83,6 +86,19 @@ export interface InMemoryEventLogOptions {
   readonly maxRuns?: number | null;
   /** Timer port for the compaction above; defaults to unref'd native timers, so it never keeps a process alive. */
   readonly scheduler?: SchedulerPort;
+  /**
+   * Live payload budget for one run. Past it, the run's oldest entries are slimmed: images first,
+   * then long tool and diagnostic text, each leaving a marker that says what was removed and why
+   * (policy and order: `event-log-budget.ts`). Conversation text and tool structure are never
+   * removed. `null` disables it. Defaults to {@link DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN} (32 MiB).
+   */
+  readonly maxBytesPerRun?: number | null;
+  /**
+   * Live payload budget for the whole log. Past it, entries are slimmed the same way, ended runs
+   * before live ones, oldest first. `null` disables it. Defaults to
+   * {@link DEFAULT_MAX_EVENT_LOG_BYTES} (128 MiB).
+   */
+  readonly maxTotalBytes?: number | null;
 }
 
 interface RunLog {
@@ -91,6 +107,10 @@ interface RunLog {
   dedupeIndex: Map<string, EventLogEntry>;
   /** Cancels this run's pending post-`'end'` compaction; `undefined` while none is armed. */
   cancelCompaction: (() => void) | undefined;
+  /** Estimated payload bytes of `entries` (see `estimatePayloadBytes`). */
+  bytes: number;
+  /** Per slimming pass, the id of the newest entry already considered, so no entry is scanned twice. */
+  slimmedThrough: [number, number];
 }
 
 /**
@@ -98,9 +118,12 @@ interface RunLog {
  * Dedupe keys pointing at a compacted entry are forgotten with it (no production caller passes a
  * `dedupeKey` today); keeping them would keep the payloads alive.
  */
-function compactRunLog(runLog: RunLog): void {
+function compactRunLog(runLog: RunLog, onBytes: (delta: number) => void): void {
   runLog.cancelCompaction = undefined;
   runLog.entries.splice(0, runLog.entries.length - 1);
+  const bytes = runLog.entries.reduce((sum, entry) => sum + estimatePayloadBytes(entry.data), 0);
+  onBytes(bytes - runLog.bytes);
+  runLog.bytes = bytes;
   const retained = runLog.entries[0];
   for (const [key, entry] of runLog.dedupeIndex) {
     if (entry !== retained) runLog.dedupeIndex.delete(key);
@@ -113,26 +136,32 @@ function createInMemoryLogState(options: InMemoryEventLogOptions) {
   const terminalRetentionMs = options.terminalRetentionMs === undefined ? DEFAULT_TERMINAL_EVENT_RETENTION_MS : options.terminalRetentionMs;
   const maxRuns = options.maxRuns === undefined ? DEFAULT_MAX_EVENT_LOG_RUNS : options.maxRuns;
   const scheduler = options.scheduler ?? createTimeoutScheduler({});
+  const maxBytesPerRun = options.maxBytesPerRun === undefined ? DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN : options.maxBytesPerRun;
+  const maxTotalBytes = options.maxTotalBytes === undefined ? DEFAULT_MAX_EVENT_LOG_BYTES : options.maxTotalBytes;
   const runs = new Map<string, RunLog>();
   // Ended runs, oldest `'end'` first (Set insertion order): the only runs `enforceRunCap` may evict.
   const endedRuns = new Set<string>();
+  const totals = { bytes: 0 };
 
-  return { maxEntriesPerRun, now, terminalRetentionMs, maxRuns, scheduler, runs, endedRuns };
+  return { maxEntriesPerRun, now, terminalRetentionMs, maxRuns, scheduler, runs, endedRuns, maxBytesPerRun, maxTotalBytes, totals };
 }
 
 function getOrCreateRunLog(runs: Map<string, RunLog>, runId: string): RunLog {
   let runLog = runs.get(runId);
   if (!runLog) {
-    runLog = { entries: [], nextId: 1, dedupeIndex: new Map(), cancelCompaction: undefined };
+    runLog = { entries: [], nextId: 1, dedupeIndex: new Map(), cancelCompaction: undefined, bytes: 0, slimmedThrough: [0, 0] };
     runs.set(runId, runLog);
   }
   return runLog;
 }
 
 function createEventLogRetention(state: ReturnType<typeof createInMemoryLogState>) {
-  const { runs, endedRuns, terminalRetentionMs, maxRuns, scheduler } = state;
+  const { runs, endedRuns, terminalRetentionMs, maxRuns, scheduler, totals } = state;
+  const onBytes = (delta: number): void => { totals.bytes += delta; };
   function removeRun(runId: string): void {
-    runs.get(runId)?.cancelCompaction?.();
+    const runLog = runs.get(runId);
+    runLog?.cancelCompaction?.();
+    if (runLog) totals.bytes -= runLog.bytes;
     runs.delete(runId);
     endedRuns.delete(runId);
   }
@@ -145,7 +174,7 @@ function createEventLogRetention(state: ReturnType<typeof createInMemoryLogState
     if (event !== TERMINAL_EVENT) return;
     endedRuns.add(runId);
     if (terminalRetentionMs === null) return;
-    runLog.cancelCompaction = scheduler.schedule({ delayMs: terminalRetentionMs, callback: () => compactRunLog(runLog) });
+    runLog.cancelCompaction = scheduler.schedule({ delayMs: terminalRetentionMs, callback: () => compactRunLog(runLog, onBytes) });
   }
 
   /** Drops the oldest ended runs until at most `maxRuns` remain, or no ended run is left to drop. */
@@ -159,9 +188,64 @@ function createEventLogRetention(state: ReturnType<typeof createInMemoryLogState
   return { removeRun, noteRunPhase, enforceRunCap };
 }
 
+const SLIM_PASSES = [slimEntryMedia, slimEntryText] as const;
+
+/**
+ * Runs one slimming pass over `runLog`, oldest unscanned entry first, until the run is down to
+ * `targetBytes` or the pass reaches the newest entry. Entry ids are contiguous from the first
+ * retained one, so the resume point is found in O(1).
+ * @complexity O(k) for the k entries scanned; each entry is scanned at most once per pass.
+ */
+function slimRunPass({ runLog, pass, targetBytes, budgetBytes, onBytes }: {
+  runLog: RunLog; pass: 0 | 1; targetBytes: number; budgetBytes: number; onBytes: (delta: number) => void;
+}): void {
+  const { entries } = runLog;
+  if (entries.length === 0) return;
+  const firstId = Number(entries[0]!.id);
+  for (let index = Math.max(0, runLog.slimmedThrough[pass] + 1 - firstId); index < entries.length && runLog.bytes > targetBytes; index += 1) {
+    const entry = entries[index]!;
+    runLog.slimmedThrough[pass] = Number(entry.id);
+    const slimmed = pass === 0 ? SLIM_PASSES[0](entry, { budgetBytes }) : SLIM_PASSES[1](entry);
+    if (!slimmed) continue;
+    const delta = estimatePayloadBytes(slimmed.data) - estimatePayloadBytes(entry.data);
+    entries[index] = slimmed;
+    runLog.bytes += delta;
+    onBytes(delta);
+    // A dedupe hit must return what the log now holds, and must not keep the old payload alive.
+    for (const [key, held] of runLog.dedupeIndex) if (held === entry) runLog.dedupeIndex.set(key, slimmed);
+  }
+}
+
+function createEventLogBudget(state: ReturnType<typeof createInMemoryLogState>) {
+  const { runs, endedRuns, maxBytesPerRun, maxTotalBytes, totals } = state;
+  const onBytes = (delta: number): void => { totals.bytes += delta; };
+  /** Slims `runLog` to the per-run budget, media of every entry before any text. */
+  function enforceRunBudget(runLog: RunLog): void {
+    if (maxBytesPerRun === null) return;
+    for (const pass of [0, 1] as const) {
+      if (runLog.bytes <= maxBytesPerRun) return;
+      slimRunPass({ runLog, pass, targetBytes: maxBytesPerRun, budgetBytes: maxBytesPerRun, onBytes });
+    }
+  }
+  /** Slims the whole log to its budget: media of every run before text of any, ended runs before live ones. */
+  function enforceTotalBudget(): void {
+    if (maxTotalBytes === null || totals.bytes <= maxTotalBytes) return;
+    const ordered = [...endedRuns].flatMap(runId => runs.get(runId) ?? [])
+      .concat([...runs].filter(([runId]) => !endedRuns.has(runId)).map(([, runLog]) => runLog));
+    for (const pass of [0, 1] as const) {
+      for (const runLog of ordered) {
+        if (totals.bytes <= maxTotalBytes) return;
+        slimRunPass({ runLog, pass, targetBytes: runLog.bytes - (totals.bytes - maxTotalBytes), budgetBytes: maxTotalBytes, onBytes });
+      }
+    }
+  }
+  return { enforceRunBudget, enforceTotalBudget };
+}
+
 function createEventLogAppender(state: ReturnType<typeof createInMemoryLogState>, retention: ReturnType<typeof createEventLogRetention>) {
-  const { runs, now, maxEntriesPerRun } = state;
+  const { runs, now, maxEntriesPerRun, totals } = state;
   const { noteRunPhase, enforceRunCap } = retention;
+  const { enforceRunBudget, enforceTotalBudget } = createEventLogBudget(state);
   return async function append<Payload>(input: EventLogAppendInput<Payload>, options: EventLogAppendOptions = {}): Promise<EventLogEntry<Payload>> {
     const runLog = getOrCreateRunLog(runs, input.runId);
     if (options.dedupeKey !== undefined) {
@@ -178,14 +262,22 @@ function createEventLogAppender(state: ReturnType<typeof createInMemoryLogState>
     };
     runLog.nextId += 1;
     runLog.entries.push(entry as EventLogEntry);
+    const bytes = estimatePayloadBytes(entry.data);
+    runLog.bytes += bytes;
+    totals.bytes += bytes;
     if (options.dedupeKey !== undefined) {
       runLog.dedupeIndex.set(options.dedupeKey, entry as EventLogEntry);
     }
     if (maxEntriesPerRun !== undefined && runLog.entries.length > maxEntriesPerRun) {
-      runLog.entries.splice(0, runLog.entries.length - maxEntriesPerRun);
+      const evicted = runLog.entries.splice(0, runLog.entries.length - maxEntriesPerRun)
+        .reduce((sum, old) => sum + estimatePayloadBytes(old.data), 0);
+      runLog.bytes -= evicted;
+      totals.bytes -= evicted;
     }
     noteRunPhase(input.runId, runLog, input.event);
     enforceRunCap();
+    enforceRunBudget(runLog);
+    enforceTotalBudget();
     return entry;
   };
 }
@@ -231,11 +323,15 @@ function replayRunLog(runLog: RunLog | undefined, afterCursor: string | null): E
  * job).
  *
  * Memory is bounded by default: an ended run is compacted to its `'end'` entry after
- * `terminalRetentionMs`, and at most `maxRuns` runs are held (ended ones evicted first).
+ * `terminalRetentionMs`, at most `maxRuns` runs are held (ended ones evicted first), and past
+ * `maxBytesPerRun` / `maxTotalBytes` old entries are slimmed, images first, each with a marker
+ * saying what was removed (see `event-log-budget.ts`).
  *
  * @param options.maxEntriesPerRun - Retention cap per run, see {@link InMemoryEventLogOptions}.
  * @param options.terminalRetentionMs - Post-`'end'` retention, see {@link InMemoryEventLogOptions}.
  * @param options.maxRuns - Run cap, see {@link InMemoryEventLogOptions}.
+ * @param options.maxBytesPerRun - Per-run byte budget, see {@link InMemoryEventLogOptions}.
+ * @param options.maxTotalBytes - Whole-log byte budget, see {@link InMemoryEventLogOptions}.
  * @returns An `EventLog` port implementation.
  * @complexity `append`/`drop` are O(1) amortized (O(k) only on the eviction
  * splice, k = entries over cap, which is normally 1; the run-cap pass is O(1)

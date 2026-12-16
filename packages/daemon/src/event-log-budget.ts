@@ -1,0 +1,115 @@
+/**
+ * The in-memory event log's byte budget: how much payload one run, and the whole log, may hold live,
+ * and what gives way first when either is over.
+ *
+ * The live log exists so a client that reconnects mid-run (a reload, a second window) can replay what
+ * it missed. It is not the record a host saves: a host that keeps transcripts saved each event as it
+ * streamed past. So when the log is over budget it slims old entries in place rather than dropping
+ * them, in this order, oldest entry first:
+ *
+ * 1. **Media.** A `tool_result`'s `media` (screenshots) is removed and its `content` gains a line that
+ *    says how many images and bytes were removed and why. Images are most of the bytes and the least
+ *    of the meaning a replay needs.
+ * 2. **Long diagnostic and tool text.** Over {@link SLIM_TEXT_MAX_CHARS}, a `tool_result`'s `content`,
+ *    a `tool_use`'s long input strings, a `raw` line and a `stdout`/`stderr` chunk are cut, ending in
+ *    a marker naming the kept and original size.
+ *
+ * Never slimmed: assistant text, thinking, status, usage, errors, and every entry's id, kind and tool
+ * ids, so a replay still has the whole conversation and every tool card, in order. If a run is still
+ * over budget after both passes, it is all such text, and it is kept: the budget is a target for the
+ * bulky parts, not a reason to lose the conversation.
+ *
+ * Slimming replaces an entry object with a new one; it never mutates an entry a caller already holds.
+ */
+import type { EventLogEntry } from '@jini-ai/protocol';
+
+/**
+ * Default live payload budget for one run. After the stdout framing fixes, a run of 82 Playwright
+ * screenshots holds about 22 MB, and an ordinary chat run under 1 MB, so 32 MiB keeps every image of
+ * nearly every run, while one runaway run (hundreds of full-page screenshots) can no longer hold
+ * hundreds of MB. Replaying 32 MiB to a local client takes well under a second.
+ */
+export const DEFAULT_MAX_EVENT_LOG_BYTES_PER_RUN = 32 * 1024 * 1024;
+
+/**
+ * Default live payload budget for the whole log (every run it holds). A desktop daemon runs a handful
+ * of chats at once; 128 MiB is four runs at their full budget. Ended runs are slimmed before live ones.
+ */
+export const DEFAULT_MAX_EVENT_LOG_BYTES = 128 * 1024 * 1024;
+
+/** Characters of a long diagnostic or tool text field kept when it is slimmed. */
+export const SLIM_TEXT_MAX_CHARS = 16 * 1024;
+
+/** Longest string a slimmed `tool_use` input keeps, so its shape (`toolId`, `path`, `url`) survives. */
+const SLIM_INPUT_STRING_MAX_CHARS = 1024;
+
+/**
+ * Approximate payload size: string characters, key characters, and 8 per other leaf. It walks the
+ * value once without serializing it, and is what the budget counts; for the base64 and text that make
+ * up nearly all of a large payload it equals the serialized size to within quoting.
+ * @complexity O(n) in the payload's characters and nodes.
+ */
+export function estimatePayloadBytes(value: unknown, depth = 0): number {
+  if (typeof value === 'string') return value.length;
+  if (value === null || typeof value !== 'object' || depth > 64) return 8;
+  let total = 2;
+  if (Array.isArray(value)) {
+    for (const item of value) total += estimatePayloadBytes(item, depth + 1) + 1;
+    return total;
+  }
+  for (const [key, item] of Object.entries(value)) total += key.length + 3 + estimatePayloadBytes(item, depth + 1);
+  return total;
+}
+
+type Payload = Record<string, unknown>;
+
+function asPayload(data: unknown): Payload | undefined {
+  return typeof data === 'object' && data !== null && !Array.isArray(data) ? data as Payload : undefined;
+}
+
+function cutText(text: string, why: string): string {
+  if (text.length <= SLIM_TEXT_MAX_CHARS) return text;
+  return `${text.slice(0, SLIM_TEXT_MAX_CHARS)}\n[jini: ${why}; kept ${SLIM_TEXT_MAX_CHARS} of ${text.length} characters]`;
+}
+
+function cutInputStrings(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return value.length <= SLIM_INPUT_STRING_MAX_CHARS ? value
+      : `${value.slice(0, SLIM_INPUT_STRING_MAX_CHARS)}… [jini: cut in the live run log to stay within its byte budget; kept ${SLIM_INPUT_STRING_MAX_CHARS} of ${value.length} characters]`;
+  }
+  if (Array.isArray(value)) return value.map(cutInputStrings);
+  const record = asPayload(value);
+  return record ? Object.fromEntries(Object.entries(record).map(([key, item]) => [key, cutInputStrings(item)])) : value;
+}
+
+/** Tier 1: the entry without its media, or `undefined` when it carries none. */
+export function slimEntryMedia(entry: EventLogEntry, { budgetBytes }: { budgetBytes: number }): EventLogEntry | undefined {
+  const data = asPayload(entry.data);
+  if (entry.event !== 'agent' || data?.type !== 'tool_result' || !Array.isArray(data.media) || data.media.length === 0) return undefined;
+  const { media, ...rest } = data;
+  const bytes = estimatePayloadBytes(media);
+  const content = typeof rest.content === 'string' ? rest.content : '';
+  const note = `[jini: ${media.length} ${media.length === 1 ? 'image' : 'images'} (${bytes} bytes) removed from the live run log to keep it within its ${budgetBytes}-byte budget. A copy the host saved while the run streamed still has them.]`;
+  return { ...entry, data: { ...rest, content: content ? `${content}\n${note}` : note } };
+}
+
+/** Tier 2: the entry with its long diagnostic or tool text cut, or `undefined` when nothing is long. */
+export function slimEntryText(entry: EventLogEntry): EventLogEntry | undefined {
+  const data = asPayload(entry.data);
+  if (!data) return undefined;
+  const why = 'cut in the live run log to stay within its byte budget';
+  if ((entry.event === 'stdout' || entry.event === 'stderr') && typeof data.chunk === 'string' && data.chunk.length > SLIM_TEXT_MAX_CHARS) {
+    return { ...entry, data: { ...data, chunk: cutText(data.chunk, why) } };
+  }
+  if (entry.event !== 'agent') return undefined;
+  if (data.type === 'tool_result' && typeof data.content === 'string' && data.content.length > SLIM_TEXT_MAX_CHARS) {
+    return { ...entry, data: { ...data, content: cutText(data.content, why) } };
+  }
+  if (data.type === 'raw' && typeof data.line === 'string' && data.line.length > SLIM_TEXT_MAX_CHARS) {
+    return { ...entry, data: { ...data, line: cutText(data.line, why) } };
+  }
+  if (data.type === 'tool_use' && estimatePayloadBytes(data.input) > SLIM_TEXT_MAX_CHARS) {
+    return { ...entry, data: { ...data, input: cutInputStrings(data.input) } };
+  }
+  return undefined;
+}
