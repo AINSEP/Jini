@@ -105,6 +105,17 @@ describe('design.screen.inspect', () => {
     expect(result.computed).toEqual({ box: { x: 4, y: 8, width: 120, height: 32 }, styles: { display: 'inline-block' } });
   });
 
+  it('rejects a measurement if the board changes while the adapter runs', async () => {
+    const computed = vi.fn<CanvasInspectPort['computed']>();
+    const { call } = fixture({ inspect: { computed } });
+    computed.mockImplementation(async () => {
+      await call('design.screen.setViewport', { screenId: 'screen', width: 390, expectedRevision: 3 });
+      return { box: { x: 0, y: 0, width: 120, height: 32 }, styles: {} };
+    });
+    await expect(call('design.screen.inspect', { screenId: 'screen', handle: 'cta' }))
+      .rejects.toThrow('The design board changed.');
+  });
+
   it('refuses an adapter result with an unusable box or styles', async () => {
     const badBox = { computed: async () => ({ box: { x: 0, y: 0, width: Number.NaN, height: 1 }, styles: {} }) } as CanvasInspectPort;
     await expect(fixture({ inspect: badBox }).call('design.screen.inspect', { screenId: 'screen', handle: 'cta' }))
@@ -135,6 +146,14 @@ describe('inline style parsing', () => {
 });
 
 describe('ancestorHandles', () => {
+  it.each(['style', 'script'])('skips successive %s blocks without revisiting an earlier closing tag', tag => {
+    const source = `<main><${tag}></${tag}><section><${tag}>"</section>"</${tag}><button></button></section></main>`;
+    expect(ancestorHandles({
+      html: source, start: source.indexOf('<button'),
+      handles: new Map([[0, 'page'], [source.indexOf('<section>'), 'card']]),
+    })).toEqual(['page', 'card']);
+  });
+
   it('follows explicit nesting, implied closes and raw-text content', () => {
     const nested = '<main data-agent-element="page"><p data-agent-element="copy"><span><div data-agent-element="inner">x</div>';
     const inner = nested.indexOf('<div');

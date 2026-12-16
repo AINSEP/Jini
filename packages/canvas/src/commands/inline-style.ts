@@ -54,6 +54,10 @@ export function parseInlineStyle(source: string): readonly CanvasInlineDeclarati
   return result;
 }
 
+// Lint only needs the property/value pair. Layout and Inspect also share this parser.
+export type StyleDeclaration = Pick<CanvasInlineDeclaration, 'property' | 'value'>;
+export { parseInlineStyle as styleDeclarations };
+
 export function patchInlineStyle({ source, updates }: {
   source: string; updates: ReadonlyMap<string, string>;
 }): string {

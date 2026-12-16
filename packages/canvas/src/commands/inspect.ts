@@ -3,6 +3,7 @@ import type {
   CanvasSnapshot, CanvasToken, CanvasTokenReference,
 } from '../contracts.js';
 import type { CanvasSignal, DesignCanvasDependencies } from '../ports.js';
+import { assertPinned } from './export.js';
 import { parseInlineStyle } from './inline-style.js';
 import { id, invalid, type Input } from './input.js';
 import { elementsFor, screenById } from './screen.js';
@@ -91,7 +92,7 @@ interface OpenTag {
 }
 
 function rawTextEnd({ html, tag, from }: { html: string; tag: string; from: number }): number {
-  const close = new RegExp(`</${tag}\\s*>`, 'iu');
+  const close = new RegExp(`</${tag}\\s*>`, 'giu');
   close.lastIndex = from;
   const end = close.exec(html);
   return end ? end.index + end[0].length : html.length;
@@ -174,7 +175,7 @@ export async function inspectScreen({ dependencies, board, input, signal }: {
   dependencies: DesignCanvasDependencies;
   board: CanvasSnapshot;
   input: Input;
-  signal?: CanvasSignal;
+  signal: CanvasSignal;
 }): Promise<CanvasInspection> {
   const screenId = id(input, 'screenId');
   const handle = id(input, 'handle');
@@ -186,9 +187,12 @@ export async function inspectScreen({ dependencies, board, input, signal }: {
   const handles = new Map<number, string>();
   for (const row of elements) if (row.start >= 0) handles.set(row.start, row.handle);
   const instance = linkedInstance({ board, screenId, handle });
-  const measured = dependencies.inspect === undefined
-    ? undefined
-    : computedInspection(await dependencies.inspect.computed({ screenId, handle }, signal === undefined ? {} : { signal }));
+  let measured: CanvasComputedInspection | undefined;
+  if (dependencies.inspect) {
+    const result = await dependencies.inspect.computed({ screenId, handle }, { signal });
+    await assertPinned({ dependencies, board, signal });
+    measured = computedInspection(result);
+  }
   return {
     revision: board.revision,
     screenId,
