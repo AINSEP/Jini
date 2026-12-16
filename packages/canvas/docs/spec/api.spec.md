@@ -6,8 +6,9 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
+| `/inspect` | `InspectPanel` for box model, inline CSS, token matches and injected colour formats |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
-| `/adapters/browser-capture` | `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
+| `/adapters/browser-capture` | `createBrowserCapture`, `createBrowserCaptureScreenshot` and `createBrowserInspect` for isolated PNG capture and element measurement |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -34,6 +35,7 @@ your own ports. The Canvas root does not load any editor peers.
 | `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
 | `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
 | `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
+| `CanvasInspectPort` | Measure one handled element in an authorized offline document and return its box and computed styles. |
 
 ## Design commands
 
@@ -41,7 +43,7 @@ your own ports. The Canvas root does not load any editor peers.
 |---|---|
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
-| `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
+| `screen.elements/patchElement/setViewport/inspect` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. Inspect reports inline declarations, exact and probable token matches, handled ancestors and a linked instance; a bound inspect port adds the computed box and styles. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |

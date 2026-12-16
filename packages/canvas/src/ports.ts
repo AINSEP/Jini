@@ -1,6 +1,7 @@
 import type { Principal, RunRef, ToolExecutionContext, ToolPolicy } from '@jini-ai/core';
 import type {
-  CanvasCheckpoint, CanvasDrawingElement, CanvasMarkupGeometry, CanvasMime, CanvasSnapshot, CanvasTurnStatus,
+  CanvasCheckpoint, CanvasComputedInspection, CanvasDrawingElement, CanvasMarkupGeometry, CanvasMime, CanvasSnapshot,
+  CanvasTurnStatus,
 } from './contracts.js';
 
 import type { BoardArrangement } from './commands/board.js';
@@ -71,12 +72,21 @@ export interface CanvasOutputPort {
   }, optional?: { readonly signal?: CanvasSignal }): Promise<string>;
 }
 
+/** Optional browser-side measurement for the inspect command. The host owns the document and its authorization. */
+export interface CanvasInspectPort {
+  computed(required: {
+    readonly screenId: string;
+    readonly handle: string;
+  }, optional?: { readonly signal?: CanvasSignal }): CanvasComputedInspection | Promise<CanvasComputedInspection>;
+}
+
 export interface DesignCanvasDependencies {
   readonly store: CanvasStore;
   readonly policy: ToolPolicy;
   readonly html: CanvasHtmlPort;
   readonly render?: CanvasRenderPort;
   readonly output?: CanvasOutputPort;
+  readonly inspect?: CanvasInspectPort;
   readonly now?: () => number;
 }
 

@@ -34,6 +34,7 @@ export const designCommandSchemas = {
   'design.flow.setStart': write({ screenId: identifier }, ['screenId']),
   'design.flow.read': schema({}, []),
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
+  'design.screen.inspect': schema(element, ['screenId', 'handle']),
   'design.screen.patchElement': write({ ...element, text, style: { type: 'object', additionalProperties: { type: 'string' } } }, ['screenId', 'handle']),
   'design.screen.setViewport': write({ screenId: identifier, width: { type: 'integer', description: 'CSS pixels from 240 to 4096, independent of frame size.' } }, ['screenId', 'width']),
   'design.component.create': write({ ...binding, ...component }, ['componentId', 'text']),

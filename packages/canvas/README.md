@@ -9,6 +9,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 |---|---|---|
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
+| `/inspect` | Element inspector for box model, inline CSS, token matches and injected colour formats | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
@@ -75,6 +76,8 @@ For export, resolve only documents authorized at the requested board revision. T
 its existing desktop `RenderService.renderToPdf` and PNG capture, including a composed board.
 Use `createBrowserCapture` for full-page markup and its revision geometry. CSS coordinates are
 relative to the upper-left document origin, with `scale` converting them to raster pixels.
+Bind `createBrowserInspect` as the optional inspect port when `design.screen.inspect` should add
+computed box and styles; it mounts the same offline frame from an authorized screen source.
 To enable the existing agentic page tool, pass
 `{ captureScreenshot: createBrowserCaptureScreenshot({ document, resolveDocument }) }`
 when composing its page port. The adapter rejects stale or cancelled captures and blocks network resources.

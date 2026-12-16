@@ -65,6 +65,52 @@ export interface CanvasToken {
   readonly value: string;
 }
 
+export interface CanvasInlineDeclaration {
+  readonly property: string;
+  readonly value: string;
+  readonly important: boolean;
+}
+
+export interface CanvasTokenReference {
+  readonly property: string;
+  readonly name: string;
+  /** Board token value. Absent when the referenced token is not defined on this board. */
+  readonly value?: string;
+}
+
+export interface CanvasProbableToken {
+  readonly property: string;
+  readonly name: string;
+  readonly type: CanvasToken['type'];
+  readonly value: string;
+}
+
+export interface CanvasInspectBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface CanvasComputedInspection {
+  readonly box: CanvasInspectBox;
+  readonly styles: Readonly<Record<string, string>>;
+}
+
+export interface CanvasInspection {
+  readonly revision: number;
+  readonly screenId: string;
+  readonly handle: string;
+  readonly declarations: readonly CanvasInlineDeclaration[];
+  readonly tokens: readonly CanvasTokenReference[];
+  readonly probableTokens: readonly CanvasProbableToken[];
+  /** Outermost handled ancestor first. Empty when no handled element wraps this handle. */
+  readonly ancestorPath: readonly string[];
+  readonly instance?: CanvasInstance;
+  /** Present only when the host bound an inspect port. */
+  readonly computed?: CanvasComputedInspection;
+}
+
 export interface CanvasSnapshot {
   readonly id: string;
   readonly revision: number;
