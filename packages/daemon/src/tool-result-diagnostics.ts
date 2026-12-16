@@ -84,8 +84,9 @@ function boundString(text: string): string {
   return boundText(text);
 }
 
-/** Summarizes recognized images (including JSON-encoded tool-result content) and bounds every other
- * string. Keys, numbers and short strings (types, statuses, error messages) stay exactly as sent.
+/** Redacts only recognized image fields, including JSON-encoded tool-result content. Every other
+ * string is bounded, not redacted: keys, numbers and short strings (types, statuses, error messages)
+ * stay exactly as sent.
  * @complexity O(n) frame bytes, bounded by the framing limit before parsing. */
 function summarizeImages(_key: string, value: unknown): unknown {
   if (typeof value === 'string') return _key === 'content' ? projectDiagnosticFrame({ line: value }) : boundString(value);
@@ -95,8 +96,9 @@ function summarizeImages(_key: string, value: unknown): unknown {
 }
 
 /**
- * Projects one complete diagnostic line for the run log. JSON keeps its structure, with images
- * summarized and long strings bounded; any other line is bounded the same way as a long string.
+ * Projects one complete diagnostic frame; ordinary non-JSON output remains byte-identical up to the
+ * 16 KiB string bound, and past it is cut with a note the same way as a long string. JSON keeps its
+ * structure, with images summarized and long strings bounded.
  */
 export function projectDiagnosticFrame({ line }: { line: string }, { maxFrameChars = DEFAULT_DIAGNOSTIC_LINE_MAX_CHARS }: { maxFrameChars?: number } = {}): string {
   if (line.length > maxFrameChars) return oversizedLineNotice({ chars: line.length, maxChars: maxFrameChars });
@@ -112,7 +114,8 @@ export function createToolResultDiagnosticProjection(_input: Record<string, neve
   if (!Number.isSafeInteger(maxFrameChars) || maxFrameChars < 1) throw new Error('diagnostic frame limit must be a positive integer');
   let parts: string[] = [];
   let size = 0;
-  // Once size exceeds the cap, retain no fragments, only the count the notice reports.
+  // Once size exceeds the cap, retain no fragments until finish resets the line; only the count
+  // survives, for the notice.
   function append(part: string): void {
     size += part.length;
     if (size > maxFrameChars) { parts = []; return; }
