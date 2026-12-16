@@ -1,10 +1,14 @@
 import { cleanup, render, renderHook, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Composer } from '../../../components/Composer.js';
 import { useComposer } from '../../../hooks/useComposer.js';
 import { CHAT_PANE_STYLES } from '../styles.js';
 
 afterEach(cleanup);
+
+const reference = readFileSync(path.resolve(__dirname, '../../../styles/reference.css'), 'utf8');
 
 // Owner report, 2026-10-29: a picked-folder chip in the footer's leading slot squeezed the model
 // picker under the send button at dock width. Owner, 2026-10-30 and 2026-12-14: the footer stays on
@@ -48,14 +52,16 @@ describe('composer footer with a leading chip', () => {
     expect(getComputedStyle(trailing).marginLeft).toBe('auto');
   });
 
-  it('sizes the trailing group from its truncated width, never growing past its content', () => {
+  it('gives the trailing group a zero minimum so it shrinks instead of overflowing the row', () => {
     const { accessories } = renderFooter();
     const style = getComputedStyle(accessories.parentElement!);
 
     expect(style.flexBasis).toBe('0%');
     expect(style.flexGrow).toBe('1');
     expect(style.maxWidth).toBe('max-content');
-    expect(style.minWidth).not.toBe('0');
+    // Owner report, 2026-12-16: a min-content floor here made the row wider than a 380px dock and
+    // laid Send out past the right edge. The group must be allowed to shrink.
+    expect(style.minWidth).toBe('0');
   });
 
   it('gives the model label a one-character min-content so it truncates instead of overflowing the row', () => {
@@ -124,5 +130,26 @@ describe('composer footer with a leading chip', () => {
     expect(getComputedStyle(sendGroup).gap).toBe('4px');
     expect(getComputedStyle(screen.getByText('6.1 Sol')).height).toBe('28px');
     expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-attach \{[^}]*flex: none;[^}]*width: 28px;[^}]*height: 28px;/);
+  });
+
+  // Owner report, 2026-12-16 (Open-Marketing, 380px dock): the accessories and trailing groups'
+  // min-content floors made the row wider than the dock, laying Send out past the right edge.
+  // Every group between the edges now gives way; only the send group keeps its size.
+  it('lets the footer groups shrink while the send group stays fixed', () => {
+    const { leading, accessories, sendGroup } = renderFooter();
+    const trailing = accessories.parentElement!;
+
+    expect(getComputedStyle(leading).minWidth).toBe('0');
+    expect(getComputedStyle(accessories).minWidth).toBe('0');
+    expect(getComputedStyle(trailing).minWidth).toBe('0');
+    expect(getComputedStyle(sendGroup).flexGrow).toBe('0');
+    expect(getComputedStyle(sendGroup).flexShrink).toBe('0');
+    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send-group \{[^}]*flex: none;[^}]*gap: 4px;/);
+  });
+
+  // reference.css is the opt-in structural copy of these rules; it must not drift back to a floor.
+  it('keeps the reference stylesheet in sync: both footer groups give way', () => {
+    expect(reference).toMatch(/\.jini-composer-footer-accessories \{[^}]*min-width: 0;/);
+    expect(reference).toMatch(/\.jini-composer-footer-trailing \{[^}]*min-width: 0;/);
   });
 });

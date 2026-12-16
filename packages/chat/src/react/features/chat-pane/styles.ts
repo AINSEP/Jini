@@ -772,12 +772,14 @@ export const CHAT_PANE_STYLES = `
 /* Host controls slotted at the start of the footer row, right after the attach/discovery "+"
    trigger above -- see ComposerSlots.footerLeadingAccessory's own doc (slots.ts) for why this
    sits separately from the trailing footer accessories. */
-/* Basis 0, so a line break is decided on the slot's min-content, not its full width: a chip in it
-   truncates before the trailing group wraps. It grows back to its content, never past it. */
+/* Basis 0 with an explicit zero minimum, so the slot gives way instead of forcing the row past the
+   dock: a chip in it truncates rather than pushing Send out. It grows back to its content, never
+   past it. */
 .jini-chat-pane .jini-composer-footer-leading {
   display: inline-flex;
   flex: 1 1 0%;
   align-items: center;
+  min-width: 0;
   max-width: max-content;
 }
 /* NOT 'position: relative' — the discovery popover (below) anchors off '.jini-composer' itself
@@ -994,20 +996,23 @@ export const CHAT_PANE_STYLES = `
    bar needs the room for the model label. */
 .jini-chat-pane .jini-composer-footer-accessories {
   display: flex;
-  /* Preserve the picker's fixed icon/effort controls. A zero minimum let them overflow this
-     wrapper onto Send/Stop; min-content still lets the model label truncate at its own floor. */
-  min-width: min-content;
+  /* An explicit zero minimum lets this wrapper give way rather than force the row wider than the
+     dock. The picker's model label truncates (below) and the effort trigger keeps its own
+     max-content floor, so the fixed controls stay whole while the group shrinks instead of
+     pushing Send past the footer's edge (owner report, 2026-12-16, at a 380px dock). */
+  min-width: 0;
   margin-left: auto;
 }
-/* Picker, plus menu and send: one group at the trailing edge. Basis 0 with an automatic minimum,
-   like the leading slot: it is sized from the group's min-content (model label truncated, below),
-   so the label gives way instead of the row overflowing. It grows back to its content, never past
-   it. */
+/* Picker, plus menu and send: one group at the trailing edge. Basis 0 with an explicit zero
+   minimum, like the leading slot: it is sized from the group's content but can shrink (model label
+   truncated, below), so the label gives way instead of the row overflowing. It grows back to its
+   content, never past it. */
 .jini-chat-pane .jini-composer-footer-trailing {
   display: flex;
   flex: 1 1 0%;
   align-items: center;
   gap: 2px;
+  min-width: 0;
   max-width: max-content;
   margin-left: auto;
 }
@@ -1016,7 +1021,8 @@ export const CHAT_PANE_STYLES = `
    at the start of the row. */
 .jini-chat-pane .jini-composer-send-group {
   display: flex;
-  flex-shrink: 0;
+  /* Never gives way: the action stays inside the footer at any dock width. */
+  flex: none;
   gap: 4px;
   margin-left: auto;
 }
@@ -1298,8 +1304,8 @@ export const CHAT_PANE_STYLES = `
   white-space: nowrap;
 }
 /* In the composer footer: one clamped line that may break anywhere, so its min-content is one
-   character and the trailing group's min-content (\`.jini-composer-footer-trailing\`) counts the label
-   at the trigger's 4.5em floor, not its full text. */
+   character and the model trigger's own 2.5em floor (above) is what the row must fit, not the
+   label's full text. */
 .jini-chat-pane .jini-composer-footer-trailing .jini-runtime-dropup-trigger__label {
   display: -webkit-box;
   -webkit-box-orient: vertical;
