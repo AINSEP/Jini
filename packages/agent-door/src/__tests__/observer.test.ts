@@ -75,7 +75,8 @@ it('correlates concurrent renderer calls out of order and releases readers on te
 it('deduplicates within a checkpoint and remembers its cursor for live replay', async () => {
   const run = createRunObserver();
   const token = { kind: 'text', text: 'a', cursor: 0 } as const;
-  run.projection([token, token, { ...token, cursor: 1 }]);
+  const nextToken = { ...token, cursor: 1 };
+  run.projection([token, token, nextToken]);
   run.event(token);
   expect((await run.read()).text).toBe('aa');
   await expect(run.read({ waitMs: Infinity })).rejects.toThrow('Invalid wait');
