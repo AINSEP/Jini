@@ -28,10 +28,7 @@ it.each([['Send', false], ['Stop run', true]] as const)('%s retains footer sizin
   render(<Harness />);
   const effort = screen.getByRole('button', { name: 'Reasoning: High' });
   const accessories = effort.closest('.jini-composer-footer-accessories')!;
-  // jsdom has no hit testing or flex geometry. The accessories wrapper gives way (min-width: 0)
-  // instead of forcing the row wider than a narrow dock, while the effort control keeps its own
-  // whole-label floor, so the shortfall lands on the model label rather than on Send/Stop.
-  expect(getComputedStyle(accessories).minWidth).toBe('0');
+  expect(getComputedStyle(accessories).minWidth).toBe('min-content');
   expect(getComputedStyle(effort).minWidth).toBe('max-content');
   expect(getComputedStyle(effort).flexShrink).toBe('0');
   expect(getComputedStyle(accessories.closest('.jini-composer-footer')!).flexWrap).toBe('nowrap');

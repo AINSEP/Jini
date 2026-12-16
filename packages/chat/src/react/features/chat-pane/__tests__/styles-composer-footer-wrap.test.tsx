@@ -12,16 +12,15 @@ const reference = readFileSync(path.resolve(__dirname, '../../../styles/referenc
 
 // Owner report, 2026-10-29: a picked-folder chip in the footer's leading slot squeezed the model
 // picker under the send button at dock width. Owner, 2026-10-30 and 2026-12-14: the footer stays on
-// one line, so the model label truncates and the row never wraps. jsdom cannot lay out flex, so the
-// declarations that order the give-way (leading slot first, then the model label, then the effort
-// label) are the observable; real-browser geometry is in
+// one line, so the model label truncates and the row never wraps. jsdom checks computed styles.
+// Chromium checks geometry and coordinate clicks in
 // examples/reference-web/e2e/composer-hit-targets.test.mjs.
 describe('composer footer with a leading chip', () => {
-  function renderFooter() {
+  function renderFooter(styles = CHAT_PANE_STYLES) {
     const { result } = renderHook(() => useComposer());
     render(
       <div className="jini-chat-pane">
-        <style>{CHAT_PANE_STYLES}</style>
+        <style>{styles}</style>
         <Composer
           composer={result.current}
           onSend={() => {}}
@@ -52,16 +51,14 @@ describe('composer footer with a leading chip', () => {
     expect(getComputedStyle(trailing).marginLeft).toBe('auto');
   });
 
-  it('gives the trailing group a zero minimum so it shrinks instead of overflowing the row', () => {
+  it('reserves the intrinsic width of the fixed controls in the trailing group', () => {
     const { accessories } = renderFooter();
     const style = getComputedStyle(accessories.parentElement!);
 
     expect(style.flexBasis).toBe('0%');
     expect(style.flexGrow).toBe('1');
     expect(style.maxWidth).toBe('max-content');
-    // Owner report, 2026-12-16: a min-content floor here made the row wider than a 380px dock and
-    // laid Send out past the right edge. The group must be allowed to shrink.
-    expect(style.minWidth).toBe('0');
+    expect(style.minWidth).toBe('min-content');
   });
 
   it('gives the model label a one-character min-content so it truncates instead of overflowing the row', () => {
@@ -132,24 +129,17 @@ describe('composer footer with a leading chip', () => {
     expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-attach \{[^}]*flex: none;[^}]*width: 28px;[^}]*height: 28px;/);
   });
 
-  // Owner report, 2026-12-16 (Open-Marketing, 380px dock): the accessories and trailing groups'
-  // min-content floors made the row wider than the dock, laying Send out past the right edge.
-  // Every group between the edges now gives way; only the send group keeps its size.
-  it('lets the footer groups shrink while the send group stays fixed', () => {
-    const { leading, accessories, sendGroup } = renderFooter();
-    const trailing = accessories.parentElement!;
-
-    expect(getComputedStyle(leading).minWidth).toBe('0');
-    expect(getComputedStyle(accessories).minWidth).toBe('0');
-    expect(getComputedStyle(trailing).minWidth).toBe('0');
-    expect(getComputedStyle(sendGroup).flexGrow).toBe('0');
-    expect(getComputedStyle(sendGroup).flexShrink).toBe('0');
-    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send-group \{[^}]*flex: none;[^}]*gap: 4px;/);
-  });
-
-  // reference.css is the opt-in structural copy of these rules; it must not drift back to a floor.
-  it('keeps the reference stylesheet in sync: both footer groups give way', () => {
-    expect(reference).toMatch(/\.jini-composer-footer-accessories \{[^}]*min-width: 0;/);
-    expect(reference).toMatch(/\.jini-composer-footer-trailing \{[^}]*min-width: 0;/);
-  });
+  it.each([['pane', CHAT_PANE_STYLES], ['reference', reference]])(
+    '%s styles let the leading chip truncate while preserving the picker and send group',
+    (_, styles) => {
+      const { leading, accessories, sendGroup } = renderFooter(styles);
+      expect(getComputedStyle(leading).minWidth).toBe('0');
+      expect(getComputedStyle(screen.getByText('Additional Assets')).textOverflow).toBe('ellipsis');
+      expect(getComputedStyle(accessories).minWidth).toBe('min-content');
+      expect(getComputedStyle(accessories.parentElement!).minWidth).toBe('min-content');
+      expect(getComputedStyle(sendGroup).flexGrow).toBe('0');
+      expect(getComputedStyle(sendGroup).flexShrink).toBe('0');
+      expect(getComputedStyle(sendGroup).flexBasis).toBe('auto');
+    },
+  );
 });

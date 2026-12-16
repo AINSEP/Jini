@@ -65,21 +65,33 @@
   min-width: 0;
 }
 
-/* Lets a long agent name inside (e.g. an AgentRuntimePicker trigger) shrink and ellipsis instead
-   of forcing the row wider. An explicit zero minimum is what lets this wrapper give way in a narrow
-   dock: the picker label truncates and the fixed controls keep their own floors, so Send is never
-   pushed past the footer's edge. */
-.jini-composer-footer-accessories {
+/* The leading chip can truncate so the picker and actions keep their intrinsic minimum. */
+.jini-composer-footer-leading {
+  display: inline-flex;
   min-width: 0;
 }
 
-/* The picker, plus menu and send share this <div>; flex keeps them on one line beside the
-   footer's leading controls. Zero minimum for the same reason as the accessories wrapper above. */
+.jini-composer-footer-leading > * {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.jini-composer-footer-accessories {
+  min-width: min-content;
+}
+
 .jini-composer-footer-trailing {
   display: flex;
   align-items: center;
-  min-width: 0;
+  min-width: min-content;
   margin-left: auto;
+}
+
+.jini-composer-send-group {
+  display: flex;
+  flex: none;
 }
 
 /* The grouped add menu and slash autocomplete anchor to the composer rather than escaping the

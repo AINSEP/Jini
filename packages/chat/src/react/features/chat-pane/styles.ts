@@ -782,6 +782,13 @@ export const CHAT_PANE_STYLES = `
   min-width: 0;
   max-width: max-content;
 }
+/* Let a host chip shrink with its slot even when its name has no break points. */
+.jini-chat-pane .jini-composer-footer-leading > * {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 /* NOT 'position: relative' — the discovery popover (below) anchors off '.jini-composer' itself
    (the nearest positioned ancestor once this wrapper opts out), not off this small trigger-button
    wrapper. Anchoring to the wrapper put the popover's bottom edge at the wrapper's own top edge —
@@ -996,23 +1003,17 @@ export const CHAT_PANE_STYLES = `
    bar needs the room for the model label. */
 .jini-chat-pane .jini-composer-footer-accessories {
   display: flex;
-  /* An explicit zero minimum lets this wrapper give way rather than force the row wider than the
-     dock. The picker's model label truncates (below) and the effort trigger keeps its own
-     max-content floor, so the fixed controls stay whole while the group shrinks instead of
-     pushing Send past the footer's edge (owner report, 2026-12-16, at a 380px dock). */
-  min-width: 0;
+  /* Keep the icon, model chevron and whole effort label clear of Send. */
+  min-width: min-content;
   margin-left: auto;
 }
-/* Picker, plus menu and send: one group at the trailing edge. Basis 0 with an explicit zero
-   minimum, like the leading slot: it is sized from the group's content but can shrink (model label
-   truncated, below), so the label gives way instead of the row overflowing. It grows back to its
-   content, never past it. */
+/* Reserve the picker minimum plus all actions before sharing spare room with the leading slot. */
 .jini-chat-pane .jini-composer-footer-trailing {
   display: flex;
   flex: 1 1 0%;
   align-items: center;
   gap: 2px;
-  min-width: 0;
+  min-width: min-content;
   max-width: max-content;
   margin-left: auto;
 }
@@ -1021,7 +1022,6 @@ export const CHAT_PANE_STYLES = `
    at the start of the row. */
 .jini-chat-pane .jini-composer-send-group {
   display: flex;
-  /* Never gives way: the action stays inside the footer at any dock width. */
   flex: none;
   gap: 4px;
   margin-left: auto;
@@ -1319,7 +1319,7 @@ export const CHAT_PANE_STYLES = `
 /* In the one-row composer footer the effort label never gives way (owner report, 2026-12-14: at
    320px with a draft it read "Hi…"); all of the shortfall goes to the model label instead, and the
    model trigger's floor above is low enough to absorb it. */
-.jini-chat-pane .jini-composer-footer .jini-runtime-dropup-trigger--effort { flex: none; min-width: max-content; }
+.jini-chat-pane .jini-composer-footer .jini-runtime-picker .jini-runtime-dropup-trigger--effort { flex: none; min-width: max-content; }
 .jini-runtime-dropup {
   display: flex;
   flex-direction: column;
