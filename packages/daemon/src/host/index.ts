@@ -1,3 +1,4 @@
+import { liveChatBinding } from '../agent-executor/launch.js';
 import type { AgentExecutor, createAgentExecutor } from '../agent-executor/index.js';
 import { randomUUID } from 'node:crypto';
 import { createRunScopedCredentials, type RunScopedCredentials } from '../run-credentials.js';
@@ -39,13 +40,7 @@ function bindExecutor(
   const { hostEnv, runtime, agentRuntime, executorOptions } = run;
   return services.bindAgentExecutor({ hostEnv, runtime, agentRuntime }, {
     ...executorOptions,
-    ...(!executorOptions.warmClaude || executorOptions.liveChats ? { liveChats: {
-      ...executorOptions.liveChats,
-      revoke: input => {
-        credentials.revoke(input);
-        executorOptions.liveChats?.revoke?.(input);
-      },
-    } } : {}),
+    ...liveChatBinding(executorOptions, input => credentials.revoke(input)),
     mcpJsonInjection: {
       ...launch,
       daemonUrl, toolApprovalOwner: 'host', componentCatalog, batchToolDescriptors: true,

@@ -1,4 +1,4 @@
-import { conversationRemovalEvents } from '../../conversation-store.js';
+import { conversationRemovalEvents } from '../removal.js';
 import type { Kysely } from 'kysely';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Clock } from '@jini-ai/core/primitives';

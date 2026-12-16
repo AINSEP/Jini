@@ -93,3 +93,4 @@ examples/*/scratch-*.ts
 
 # Generated from the MCP manifest by its build.
 /packages/mcp/src/server/adapters/package-version.ts
+/packages/mcp/src/server/adapters/mailbox-store.ts

@@ -1,4 +1,4 @@
-import { conversationRemovalEvents } from '../conversation-store.js';
+import { conversationRemovalEvents } from './removal.js';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { FileLockOptions, JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';

@@ -53,6 +53,7 @@
     },
     "isolation": {
       "entries": {
+        "./live-chat/node": "http",
         "./host": "http"
       },
       "domains": {

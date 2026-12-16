@@ -1,4 +1,4 @@
-import { defaultLiveChats } from './agent-executor/live-chat/options.js';
+import { liveChatBinding } from './agent-executor/launch.js';
 import type { ToolFailureReporter } from './tool-recovery/observability.js';
 import { createToolRegistry, type ToolRegistry } from '@jini-ai/core';
 import { createAgentExecutor, type AgentExecutor } from './agent-executor/index.js';
@@ -40,6 +40,6 @@ export function createDaemonRunServices(
     registry,
     toolExecutor,
     bindAgentExecutor: (required, optional = {}) => makeAgentExecutor({ ...required, lifecycle },
-      optional.warmClaude && !optional.liveChats ? optional : { ...optional, liveChats: defaultLiveChats(optional.liveChats) }),
+      { ...optional, ...liveChatBinding(optional) }),
   };
 }

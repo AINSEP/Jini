@@ -24,16 +24,3 @@ export interface ConversationStorePort<Message> {
   appendToolGap(required: { entry: ToolGapEntry }, optional?: Pad): Awaitable<void>;
   listToolGaps(required: Pad, optional?: { limit?: number }): Awaitable<readonly ToolGapEntry[]>;
 }
-
-export function conversationRemovalEvents() {
-  const listeners = new Set<(input: { id: string }) => Promise<void>>();
-  return {
-    onRemoved(listener: (input: { id: string }) => Promise<void>) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    async removed(input: { id: string }) {
-      await Promise.all([...listeners].map(listener => listener(input)));
-    },
-  };
-}

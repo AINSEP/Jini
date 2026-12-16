@@ -66,11 +66,11 @@ export async function enforceFilesystemRuntime({ scope, input, def, launch, spaw
   }
   if (filesystemRoot === undefined) {
     // The owner gate needs private scratch even for a host without a folder policy.
-    if (input.liveChat && scope.warm?.enabled(input.liveChat) && def.liveChat?.transport === 'claude-stream-json') {
+    if (input.liveChat && scope.warm?.enabled(input.liveChat) && scope.agentRuntime.strategies.for({ def }).liveChatLaunch) {
       const runtimeTemps: string[] = [];
       scope.filesystemTemps.set(input.runId, runtimeTemps);
       try {
-        await scope.agentRuntime.strategies.for({ def }).filesystem?.prepare({ input, spawnEnv, runtimeTemps });
+        await scope.agentRuntime.strategies.for({ def }).filesystem?.prepare?.({ input, spawnEnv, runtimeTemps });
       } catch {
         return scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED',
           message: 'Could not prepare private storage for this chat.' });

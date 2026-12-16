@@ -50,7 +50,7 @@ function canReuseProcess({ scope, staged }: { scope: ExecutorScope; staged: Stag
   const { prepared: { resources, admitted: { input, def, streamFormat }, lock, mcpBridge }, invocation } = staged;
   return streamFormat === 'claude-stream-json' && def.promptInputFormat === 'stream-json'
     && !invocation.windowsVerbatimArguments && !resources.preparedClaudeConfigDir && !resources.preparedRunHome
-    && !lock.hold && (!mcpBridge || mcpBridge.kind === 'claude-mcp-json') && !scope.options.continuation
+    && !lock.hold && (!mcpBridge || 'mcpJsonPath' in mcpBridge) && !scope.options.continuation
     && !!input.filesystemRuntimeTempBase;
 }
 
