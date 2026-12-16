@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { startMcpHttpToolServer } from '@jini-ai/mcp';
 import { publishDoor, discoverDoor, doorRegistryPath } from '@jini-ai/sidecar';
 import { afterEach, expect, it, vi } from 'vitest';
-import { type Card, createApprovalRegistry, createDoorChannel, fromChatTransport, mountAgentDoor } from '../index.js';
+import { type Card, type DoorReply, createApprovalRegistry, createDoorChannel, fromChatTransport, mountAgentDoor } from '../index.js';
 import { readWithApprovals } from '../read.js';
 import { observeChatPanes, serveDoorChat } from '../browser.js';
 
@@ -156,15 +156,15 @@ afterEach(() => { vi.restoreAllMocks(); });
 it.each([
   // Expected mounts for enabled omitted, false and true respectively.
   [false, 'production', undefined, [false, false, false]],
-  [false, 'production', '1',       [false, false, true]],
+  [false, 'production', '1', [false, false, true]],
   [false, 'development', undefined, [false, false, false]],
-  [false, 'development', '1',     [false, false, true]],
+  [false, 'development', '1', [false, false, true]],
   [true, 'production', undefined, [false, false, false]],
-  [true, 'production', '1',       [true, false, true]],
+  [true, 'production', '1', [true, false, true]],
   [true, 'development', undefined, [true, false, true]],
-  [true, 'development', '1',      [true, false, true]],
+  [true, 'development', '1', [true, false, true]],
   [true, undefined, undefined, [true, false, true]],
-  [true, 'production', 'true',    [false, false, false]],
+  [true, 'production', 'true', [false, false, false]],
 ] as const)('checks host and process opt-in for dev=%s NODE_ENV=%s JINI_AGENT_DOOR=%s',
   async (dev, mode, optIn, expected) => {
     const env = { NODE_ENV: mode, JINI_AGENT_DOOR: optIn };
@@ -247,4 +247,38 @@ it('fails closed when the host omits the process environment', async () => {
   const door = await mountAgentDoor({ appId, startMcpHttpToolServer: start, publishDoor, dev: true, enabled: true });
   await door.close();
   expect(start).not.toHaveBeenCalled();
+});
+
+it('bounds a custom target that ignores cancellation', async () => {
+  const target = { call: () => new Promise<DoorReply>(() => {}), close: vi.fn() };
+  const start = vi.fn(startMcpHttpToolServer);
+  const door = await mountAgentDoor({ ...ports, appId, dev: true, target, startMcpHttpToolServer: start });
+  try {
+    const list = start.mock.calls[0]![0].tools.find(tool => tool.name === 'chat.list')!;
+    vi.useFakeTimers();
+    const result = list.handler({ args: {}, ctx: { baseUrl: '', fetchImpl: fetch } });
+    const failed = expect(result).rejects.toThrow('Renderer call timed out');
+    await vi.advanceTimersByTimeAsync(10000);
+    await failed;
+  } finally { vi.useRealTimers(); await door.close(); }
+  expect(target.close).toHaveBeenCalledTimes(1);
+});
+
+it('ignores ambiguous wake-ups and audits the development read without its arguments', async () => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const chat = fromChatTransport({
+    startRun: async () => ({ runId: 'private-run' }), stopRun: async () => {},
+    fetchRunStatus: async () => null, reattachRun: async () => {},
+  }, () => ({ conversationId: 'c' }));
+  const duplicate = { id: 'duplicate', runId: 'private-run', choices: ['yes'] };
+  const source = { source: 'dialog', list: async () => [duplicate, duplicate], answer: async () => ({ accepted: false }) };
+  const door = await mountAgentDoor({ ...ports, appId, dev: true, chat, approvals: [source] });
+  try {
+    const { runId } = await chat.send({ text: 'hello' });
+    const result = await (await post('chat.read', { runId })).json();
+    expect(JSON.parse(result.result.content[0].text)).toMatchObject({ pending: false, done: false });
+    expect(info).toHaveBeenCalledExactlyOnceWith('[agent-door]', {
+      tool: 'chat.read', ok: true, durationMs: expect.any(Number),
+    });
+  } finally { await door.close(); }
 });
