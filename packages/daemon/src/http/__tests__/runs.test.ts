@@ -682,7 +682,7 @@ describe('GET /api/runs/:runId/events — the client leaves, the source fails', 
 });
 
 describe('runRoutes', () => {
-  it('lists exactly the create/list/status/cancel/message JSON routes plus the SSE stream, nothing else, with the same-origin gate named where the spec asks for it', () => {
+  it('lists exactly the create/list/status/cancel/message JSON routes plus the SSE stream and its media, nothing else, with the same-origin gate named where the spec asks for it', () => {
     expect(describeRoutes({ routes: runRoutes({ deps: makeDeps(), host: fakeDaemonRouteHost() }) })).toEqual([
       { method: 'POST', path: '/api/runs', gates: ['same-origin'] },
       { method: 'GET', path: '/api/runs', gates: [] },
@@ -690,6 +690,7 @@ describe('runRoutes', () => {
       { method: 'POST', path: '/api/runs/:runId/cancel', gates: ['same-origin'] },
       { method: 'POST', path: '/api/runs/:runId/messages', gates: ['same-origin'] },
       { method: 'GET', path: '/api/runs/:runId/events', gates: [] },
+      { method: 'GET', path: '/api/runs/:runId/media/:mediaId', gates: [] },
     ]);
   });
 

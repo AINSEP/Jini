@@ -42,7 +42,7 @@ import {
 import { inspectSqliteDatabase, verifySqliteIntegrity } from '@jini-ai/db/sqlite'; import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
 
-import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes } from './builtin-feature-routes.js';
+import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes, optionalRunRouteDeps } from './builtin-feature-routes.js';
 import { packageVersion } from './route-host.js';
 import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
 
@@ -290,7 +290,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           http: ({ app, services }) => {
             mountBuiltinRoutes({ app, context: services.context, routes: runRoutes({ deps: {
                 lifecycle: services.context.kernel.lifecycle,
-                ...(onStarted === undefined ? {} : { onStarted }),
+                ...optionalRunRouteDeps({ onStarted, kernel: services.context.kernel }),
                 // A mid-run message reaches whichever live run the kernel's own executor is driving;
                 // a run some other driver owns reads as not-running, never as delivered.
                 deliverUserMessage: (input) => services.context.kernel.agentExecutor.sendUserMessage(input),
