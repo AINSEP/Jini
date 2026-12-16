@@ -393,12 +393,16 @@ function mountAppPhases(
 export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promise<JiniKernel> {
   const { security, env, catalog, activation } = prepareComposition({ config });
 
+  // A strict sidecar distrusts other processes of the OS account, including local peers.
+  const lockMailbox = security.mode === 'sidecar-strict' || (security.mode === 'jini-local'
+    && !['127.0.0.1', '::1', 'localhost'].includes(security.host));
   const base = await createJiniKernelBase({
     storage: config.storage,
     ...(config.adapter.errors ? { errors: config.adapter.errors } : {}),
     ...(config.lifecycle ? { lifecycle: config.lifecycle } : {}),
     osPorts: config.osPorts,
-    agentExecutor: { ...config.agentExecutor, hostEnv: config.agentExecutor?.hostEnv ?? env },
+    agentExecutor: { ...config.agentExecutor, hostEnv: config.agentExecutor?.hostEnv ?? env,
+      ...(lockMailbox ? { liveChats: { ...config.agentExecutor?.liveChats, allow: false } } : {}) },
   });
 
   const composed: ComposedFeature[] = [];

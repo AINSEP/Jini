@@ -339,14 +339,17 @@ function instrumentAgentExecutor(
 }
 
 function kernelCloser(
-  { agentRuntime, storage, tracking }: { agentRuntime: NativeAgentRuntime; storage: KernelStorageHandles; tracking: AbortController },
+  { agentRuntime, storage, tracking, agentExecutor }: { agentExecutor: AgentExecutor; agentRuntime: NativeAgentRuntime; storage: KernelStorageHandles; tracking: AbortController },
   _optional: Record<string, never> = {},
 ): JiniKernelBase['close'] {
   const { eventLog, journalEventLog, disposeTracing, sqlite } = storage;
   let closed: Promise<void> | null = null;
   return () => {
     closed ??= (async () => {
-      try { await agentRuntime.dispose({}); } finally {
+      try {
+        try { await agentExecutor.closeLiveChats?.({ shutdown: true }); }
+        finally { await agentRuntime.dispose({}); }
+      } finally {
         // Stop the runtime first so traces can finish with the real outcome.
         tracking.abort();
         disposeTracing();
@@ -383,7 +386,7 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
       registry: services.registry,
       toolExecutor: services.toolExecutor,
       ...(options.lifecycle?.toolResultMedia === undefined ? {} : { toolResultMedia: options.lifecycle.toolResultMedia }),
-      close: kernelCloser({ agentRuntime, storage, tracking }),
+      close: kernelCloser({ agentRuntime, storage, tracking, agentExecutor }),
     };
   } catch (error) {
     await closeFailedAcquisition({ featureConnection: sqlite?.connection, opened: [eventLog, journalEventLog] }, { agentRuntime, disposeTracing });
