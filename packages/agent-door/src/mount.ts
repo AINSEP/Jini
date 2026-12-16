@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { startMcpHttpToolServer, McpToolDef } from '@jini-ai/mcp';
 import type { publishDoor } from '@jini-ai/sidecar';
-import type { DoorChannel, DoorChat, DoorOperations, DoorRequest, DoorTool } from './contracts.js';
+import { mergeApprovalSources } from './approvals.js';
+import type { ApprovalSource, DoorChannel, DoorChat, DoorOperations, DoorRequest, DoorTool } from './contracts.js';
 
 export type DoorTarget = Pick<DoorChannel, 'call' | 'close'>;
 export interface DoorOptions {
@@ -11,6 +12,9 @@ export interface DoorOptions {
   dev: boolean;
   enabled?: boolean;
   target?: DoorTarget;
+  approvals?: readonly ApprovalSource[];
+  testProfile?: boolean;
+  env?: Readonly<Record<string, string | undefined>>;
   chat?: DoorChat;
   audit?: (event: { tool: string; ok: boolean; durationMs: number }) => void;
 }
@@ -41,6 +45,28 @@ function doorTools(options: DoorOptions) {
         : forward(target!, { kind: 'call', id: randomUUID(), tool: name, input: args } as DoorRequest),
     });
   }
+  const isolated = options.dev === true &&
+    (options.testProfile === true || options.env?.JINI_AGENT_DOOR_TEST_PROFILE === '1');
+  const sources = [...(options.approvals ?? [])];
+  if (target) {
+    sources.push({
+      source: 'renderer',
+      async list() {
+        const reply = await forward(target, { kind: 'call', id: randomUUID(), tool: 'approvals.list', input: {} });
+        return reply as DoorOperations['approvals.list']['output'];
+      },
+      async answer(input) {
+        const reply = await forward(target, { kind: 'call', id: randomUUID(), tool: 'approvals.answer', input, isolatedTest: isolated });
+        return reply as DoorOperations['approvals.answer']['output'];
+      },
+    });
+  }
+  const approvals = mergeApprovalSources(sources, { dev: options.dev, testProfile: isolated });
+  register('approvals.list', 'List pending cards and their allowed decisions.', { runId: string }, [],
+    async ({ runId }) => (await approvals.list()).filter(card => runId === undefined || card.runId === runId));
+  register('approvals.answer', 'Answer a listed card once. Picks must be offered checkbox IDs.',
+    { id: string, decision: string, picks: { type: 'array', items: string, uniqueItems: true } },
+    ['id', 'decision'], input => approvals.answer(input));
   if (chat || target) {
     register('chat.list', 'List conversations and active runs.', {}, [], chat && (() => chat.list()));
     register('chat.send', 'Send a prompt and return a logical run ID.',

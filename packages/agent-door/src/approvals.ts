@@ -1,0 +1,127 @@
+import type { ApprovalAnswer, ApprovalSource, Card, PendingApproval, AnswerReceipt } from './contracts.js';
+
+type Presentation = Omit<PendingApproval, 'id'>;
+type Respond = (input: Omit<ApprovalAnswer, 'id'>) => boolean | Promise<boolean>;
+export interface ApprovalRegistry extends ApprovalSource {
+  register(card: Presentation, respond: Respond): () => void;
+}
+
+function expired(card: PendingApproval) {
+  return card.expiresAt !== undefined && !(card.expiresAt > Date.now());
+}
+
+function valid(card: PendingApproval, answer: ApprovalAnswer) {
+  const picks = answer.picks ?? [];
+  return !expired(card) && card.choices.includes(answer.decision) && new Set(picks).size === picks.length &&
+    picks.every(id => card.checkboxIds?.includes(id));
+}
+
+/** Bind a rendered card's lifetime to its existing answer callback. No token store is enumerated. */
+export function createApprovalRegistry(source: string): ApprovalRegistry {
+  const cards = new Map<string, { card: PendingApproval; respond: Respond }>();
+  const listeners = new Set<() => void>();
+  function changed() { for (const listener of listeners) listener(); }
+  function dispose(id: string) { if (cards.delete(id)) changed(); }
+  return {
+    source,
+    register(input, respond) {
+      const id = crypto.randomUUID();
+      cards.set(id, { card: { ...input, id }, respond });
+      changed();
+      return () => dispose(id);
+    },
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    async list() {
+      for (const [id, { card }] of cards) if (expired(card)) dispose(id);
+      return Array.from(cards.values(), entry => entry.card);
+    },
+    async answer(input) {
+      const entry = cards.get(input.id);
+      if (!entry || !valid(entry.card, input)) return { accepted: false };
+      dispose(input.id);
+      return { accepted: await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) }) };
+    },
+  };
+}
+
+/** Explicit wire allowlist. Host records can contain credentials or owner/window bindings. */
+function project(card: PendingApproval, source: string, id: string): Card {
+  return {
+    id, source, choices: [...card.choices],
+    ...(card.title !== undefined && { title: card.title }),
+    ...(card.runId !== undefined && { runId: card.runId }),
+    ...(card.conversationId !== undefined && { conversationId: card.conversationId }),
+    ...(card.expiresAt !== undefined && { expiresAt: card.expiresAt }),
+    ...(card.checkboxIds && { checkboxIds: [...card.checkboxIds] }),
+    humanOnly: card.humanOnly === true || card.agentMayConfirm === false,
+  };
+}
+
+export interface MergedApprovals extends ApprovalSource {
+  list(): Promise<readonly Card[]>;
+}
+
+export function mergeApprovalSources(sources: readonly ApprovalSource[],
+  profile: { dev: boolean; testProfile?: boolean } = { dev: false }): MergedApprovals {
+  const isolated = profile.dev === true && profile.testProfile === true;
+  const router = approvalRouter(sources, isolated);
+  return { ...router, answer: input => router.answer(input) };
+}
+
+interface Route { source: ApprovalSource; local: string; card: Card; claimed: boolean }
+
+/** Each channel has its own namespace. Re-list before claiming to reject changed or retired cards. */
+export function approvalRouter(sources: readonly ApprovalSource[], isolated: boolean) {
+  const inputs = [...new Set(sources)];
+  const routes = new Map<string, Route>();
+  let serial = Promise.resolve();
+  async function refresh() {
+    const lists = await Promise.all(inputs.map(source => source.list()));
+    const live = new Set<string>();
+    const result: Card[] = [];
+    lists.forEach((cards, index) => {
+      const source = inputs[index]!;
+      for (const input of cards) {
+        const key = JSON.stringify([index, input.id]);
+        if (expired(input)) continue;
+        if (live.has(key)) throw new Error('Ambiguous approval');
+        live.add(key);
+        let route = routes.get(key);
+        const label = 'source' in input && typeof input.source === 'string' ? input.source : source.source;
+        const card = project(input, label, route?.card.id ?? '');
+        if (!route || (!route.claimed && JSON.stringify(card) !== JSON.stringify(route.card))) {
+          card.id = crypto.randomUUID();
+          route = { source, local: input.id, card, claimed: false };
+          routes.set(key, route);
+        }
+        if (!route.claimed) result.push(structuredClone(route.card));
+      }
+    });
+    for (const key of routes.keys()) if (!live.has(key)) routes.delete(key);
+    return result;
+  }
+  function list() {
+    const next = serial.then(refresh);
+    serial = next.then(() => {}, () => {});
+    return next;
+  }
+  async function answer(input: ApprovalAnswer, allowHuman = isolated): Promise<AnswerReceipt> {
+    await list();
+    const route = [...routes.values()].find(entry => entry.card.id === input.id);
+    if (!route || route.claimed || (route.card.humanOnly && !allowHuman) || !valid(route.card, input)) {
+      return { accepted: false };
+    }
+    route.claimed = true;
+    const receipt = await route.source.answer({
+      id: route.local, decision: input.decision, ...(input.picks && { picks: [...input.picks] }),
+    });
+    return { accepted: receipt.accepted === true };
+  }
+  return {
+    source: 'merged', list, answer,
+    subscribe(listener: () => void) {
+      const disposers = inputs.map(source => source.subscribe?.(listener));
+      return () => { for (const dispose of disposers) dispose?.(); };
+    },
+  };
+}

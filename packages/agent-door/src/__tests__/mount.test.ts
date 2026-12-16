@@ -6,8 +6,8 @@ import { createRequire } from 'node:module';
 import { startMcpHttpToolServer } from '@jini-ai/mcp';
 import { publishDoor, discoverDoor, doorRegistryPath } from '@jini-ai/sidecar';
 import { expect, it, vi } from 'vitest';
-import { createDoorChannel, fromChatTransport, mountAgentDoor } from '../index.js';
-import { serveDoorChat } from '../browser.js';
+import { type Card, createApprovalRegistry, createDoorChannel, fromChatTransport, mountAgentDoor } from '../index.js';
+import { observeChatPanes, serveDoorChat } from '../browser.js';
 
 const ports = { startMcpHttpToolServer, publishDoor };
 const appId = crypto.randomUUID();
@@ -87,3 +87,35 @@ it('runs the same logical turn over HTTP and the stdio executable through a rend
     expect(JSON.stringify(audit.mock.calls)).not.toContain('private prompt');
   } finally { child.kill(); await door.close(); await serving; }
 }, 15000);
+
+it.each([
+  { dev: false, testProfile: true, env: '1', allowed: false },
+  { dev: true, testProfile: false, env: '0', allowed: false },
+  { dev: true, testProfile: true, env: '0', allowed: true },
+  { dev: true, testProfile: false, env: '1', allowed: true },
+])('enforces the isolated profile across both routes %j', async ({ dev, testProfile, env, allowed }) => {
+  const local = createApprovalRegistry('local');
+  const remote = createApprovalRegistry('remote');
+  const respond = vi.fn(() => true);
+  local.register({ choices: ['yes'], humanOnly: true, runId: 'one' }, respond);
+  remote.register({ choices: ['yes'], agentMayConfirm: false, runId: 'two' }, respond);
+  const target = createDoorChannel();
+  const serving = serveDoorChat(target.binding, observeChatPanes(), [remote]);
+  const door = await mountAgentDoor({ ...ports, appId, enabled: true, dev, testProfile, target,
+    approvals: [local], env: { JINI_AGENT_DOOR_TEST_PROFILE: env }, audit: vi.fn() });
+  async function invoke(name: string, input = {}) {
+    const response = await (await post(name, input)).json();
+    return JSON.parse(response.result.content[0].text);
+  }
+  try {
+    const cards = await invoke('approvals.list');
+    expect(cards.map((card: Card) => card.source)).toEqual(['local', 'remote']);
+    expect(await invoke('approvals.list', { runId: 'two' })).toEqual([cards[1]]);
+    for (const card of cards) {
+      const input = { id: card.id, decision: 'yes' };
+      expect(await invoke('approvals.answer', input)).toEqual({ accepted: allowed });
+      expect(await invoke('approvals.answer', input)).toEqual({ accepted: false });
+    }
+    expect(respond).toHaveBeenCalledTimes(allowed ? 2 : 0);
+  } finally { await door.close(); await serving; }
+});
