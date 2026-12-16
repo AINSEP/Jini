@@ -107,8 +107,10 @@ export async function prepareLaunchMcp({ input, def, resources, deps }: {
     deps: { mechanism: undefined, mcpJsonInjection: injection, cleanupStagedFiles: deps.cleanupStagedFiles,
       failBeforeSpawn: deps.failBeforeSpawn, fileLock: deps.fileLock, writer: deps.writer, ...bound },
   });
-  if (personal && personalServers) {
-    resources.preparedPersonalMcp = await stagePrivatePersonalMcp({ input, mcpBridge, personal, personalServers, deps }, io);
+  // Keep live stdio credentials out of the workspace even with personal servers disabled.
+  const privateBridge = input.liveChat && mcpBridge?.kind === 'claude-mcp-json';
+  if (personal && (personalServers || privateBridge)) {
+    resources.preparedPersonalMcp = await stagePrivatePersonalMcp({ input, mcpBridge, personal, personalServers: personalServers ?? {}, deps }, io);
   }
   return mcpBridge;
 }

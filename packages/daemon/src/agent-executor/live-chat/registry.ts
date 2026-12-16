@@ -165,7 +165,7 @@ function createEntry(state: RegistryState, { scope, chat, adapter, launch }: {
       if (entries.get(key) === entry) entries.delete(key);
       live.pool.release(entry);
       if (crashed) crashes.set(key, [...(crashes.get(key) ?? []), now()]);
-      void relay?.sleep({ address: launch.name }).catch(() => logger.warn({ message: 'The chat’s peer address could not be marked asleep. Peers may see it as awake until it renews.' }));
+      if (!state.disposed) void relay?.sleep({ address: launch.name }).catch(() => logger.warn({ message: 'The chat’s peer address could not be marked asleep. Peers may see it as awake until it renews.' }));
     } });
   entries.set(key, entry);
   return entry;
@@ -293,6 +293,7 @@ export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters = DEF
   const state: RegistryState = { live, adapters, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), disposed: false,
     relay: live.allow && !live.multiPrincipal && live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
   return {
+    enabled: (chat: LiveChatRunInput) => !state.disposed && isOn(state, chat),
     acquire: (input: Admission) => {
       const chat = liveChatOf(input.staged.prepared.admitted.input);
       if (chat) notePrincipal(state, chat);

@@ -64,7 +64,20 @@ export async function enforceFilesystemRuntime({ scope, input, def, launch, spaw
     return scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID',
       message: 'Local access needs a workspace folder to protect your settings. Open a folder and try again.' });
   }
-  if (filesystemRoot === undefined) return;
+  if (filesystemRoot === undefined) {
+    // The owner gate needs private scratch even for a host without a folder policy.
+    if (input.liveChat && scope.warm?.enabled(input.liveChat) && def.liveChat?.transport === 'claude-stream-json') {
+      const runtimeTemps: string[] = [];
+      scope.filesystemTemps.set(input.runId, runtimeTemps);
+      try {
+        await scope.agentRuntime.strategies.for({ def }).filesystem?.prepare({ input, spawnEnv, runtimeTemps });
+      } catch {
+        return scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED',
+          message: 'Could not prepare private storage for this chat.' });
+      }
+    }
+    return;
+  }
   // Any staging error fails closed with a fixed message because host errors can include private paths.
   const prepared = await orFallback({
     step: 'Prepare folder-limited runtime', fallback: false,

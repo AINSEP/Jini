@@ -4,7 +4,7 @@ import type { AssistantHostRequired, Pad } from './ports.js';
 import { forgetRun, type HostRun, type TurnState } from './turn.js';
 
 type Shutdown = AssistantHostRequired<unknown, unknown, unknown>['shutdown'];
-type HostResources<Scope> = { state: TurnState<Scope>; listener: ListenerLease; shutdown: Shutdown; reporter: ErrorReporter };
+type HostResources<Scope> = { closeChats?: () => Promise<void>; state: TurnState<Scope>; listener: ListenerLease; shutdown: Shutdown; reporter: ErrorReporter };
 
 async function beforeDeadline({ signal, work }: { signal: AbortSignal; work: Promise<void> }, _optional: Pad = {}): Promise<void> {
   let removeListener = () => {};
@@ -50,7 +50,7 @@ async function drainRuns<Scope>(
 }
 
 export async function releaseHost<Scope>(
-  { state, listener, shutdown, reporter, starting }: HostResources<Scope> & { starting: readonly Promise<HostRun<Scope>>[] },
+  { state, listener, shutdown, reporter, starting, closeChats }: HostResources<Scope> & { starting: readonly Promise<HostRun<Scope>>[] },
   _optional: Pad = {},
 ): Promise<void> {
   const failures: unknown[] = [];
@@ -59,6 +59,11 @@ export async function releaseHost<Scope>(
     deadline = shutdown.deadline({});
     const { signal } = deadline;
     await beforeDeadline({ signal, work: Promise.all([state.toolViews?.close({}), drainRuns({ state, starting, signal })]).then(() => {}) });
+  } catch (error) {
+    failures.push(error);
+  }
+  try {
+    await closeChats?.();
   } catch (error) {
     failures.push(error);
   }

@@ -39,6 +39,13 @@ function bindExecutor(
   const { hostEnv, runtime, agentRuntime, executorOptions } = run;
   return services.bindAgentExecutor({ hostEnv, runtime, agentRuntime }, {
     ...executorOptions,
+    ...(!executorOptions.warmClaude || executorOptions.liveChats ? { liveChats: {
+      ...executorOptions.liveChats,
+      revoke: input => {
+        credentials.revoke(input);
+        executorOptions.liveChats?.revoke?.(input);
+      },
+    } } : {}),
     mcpJsonInjection: {
       ...launch,
       daemonUrl, toolApprovalOwner: 'host', componentCatalog, batchToolDescriptors: true,
@@ -152,14 +159,25 @@ export async function createAssistantHost<Scope, Signals, Message>(
   try {
     const daemonUrl = validateBridgeUrl(listener);
     executor = bindExecutor({ services, run, launch: mcp.launch, daemonUrl, credentials, helpers, componentCatalog: required.componentCatalog !== undefined });
+    const closeConversation = async ({ id }: { id: string }) => {
+      await executor?.closeLiveChats?.({ chatId: id, principalId: identity.principal.id });
+    };
+    const unsubscribe = required.conversations.onRemoved?.(closeConversation);
     return {
       daemonUrl, scopeOf,
+      async deleteConversation(input) {
+        await required.conversations.remove(input);
+        if (!unsubscribe) await closeConversation(input);
+      },
       lifecycle: { get: lifecycle.get, cancel: lifecycle.cancel, stream: lifecycle.stream, waitForTerminal: lifecycle.waitForTerminal },
       toolIds: (_required, _optional = {}) => services.registry.list({}).map(({ id }) => id),
       capabilities: bindEngineCapabilities({ state, runtime: run.agentRuntime, toolViews,
         ...(required.tools.capabilityToolIds === undefined ? {} : { toolIds: required.tools.capabilityToolIds }) }),
       startTurn: bindStartTurn({ state, required, executor, reporter, newRunId: randomUUID }),
-      close: bindHostClose(resources),
+      close: bindHostClose({ ...resources, closeChats: async () => {
+        unsubscribe?.();
+        await executor?.closeLiveChats?.({ shutdown: true });
+      } }),
     };
   } catch (error) {
     state.accepting = false;

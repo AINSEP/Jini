@@ -11,8 +11,10 @@ function guardedArgs({ argv, mcpPath, marker }: {
     if (index < 1 || args[index - 1] !== '--mcp-config') return;
     args.splice(index - 1, 2);
   }
+  if (!args.includes('--settings')) args.push('--settings', '{}');
   const index = args.indexOf('--settings');
-  if (index < 0) return;
+  // A settings file cannot be merged safely here. Leave that launch one-shot.
+  if (!args[index + 1]?.trim().startsWith('{')) return;
   const settings = JSON.parse(args[index + 1]!);
   if (settings.disableAllHooks || (settings.crossSessionInbound && settings.crossSessionInbound !== 'accept')) return;
   const guard = { hooks: [{ type: 'command', command: 'test -f ' + marker + ' || exit 2', timeout: 5 }] };

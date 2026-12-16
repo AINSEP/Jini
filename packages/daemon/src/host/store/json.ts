@@ -1,3 +1,4 @@
+import { conversationRemovalEvents } from '../conversation-store.js';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { FileLockOptions, JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
@@ -89,7 +90,9 @@ export function createJsonConversationStore<Message extends TranscriptMessage>(
   _optional: Pad = {},
 ): ConversationStorePort<Message> {
   const read = () => readPayload({ read: file.read({}) });
+  const events = conversationRemovalEvents();
   return {
+    onRemoved: events.onRemoved,
     list: (_required, _optional = {}) => readConversations({ value: read() })
       .map(row => summarize({ row })).sort((a, b) => b.updatedAt - a.updatedAt),
     create: (_required, _optional = {}) => mutateFile<Message, ConversationSummary>({ file, change: snapshot => {
@@ -100,9 +103,12 @@ export function createJsonConversationStore<Message extends TranscriptMessage>(
     } }),
     rename: ({ id, title }, _optional = {}) => mutateFile<Message, void>({ file, change: snapshot =>
       updateConversation({ snapshot, id, now, change: ({ row }) => ({ ...row, title }) }) }),
-    remove: ({ id }, _optional = {}) => mutateFile<Message, void>({ file, change: snapshot => {
-      snapshot.conversations = snapshot.conversations.filter(row => row.id !== id);
-    } }),
+    remove: ({ id }, _optional = {}) => {
+      mutateFile<Message, void>({ file, change: snapshot => {
+        snapshot.conversations = snapshot.conversations.filter(row => row.id !== id);
+      } });
+      return events.removed({ id });
+    },
     loadMessages: ({ conversationId }, _optional = {}) => readConversations<Message>({ value: read() })
       .find(row => row.id === conversationId)?.messages ?? [],
     saveMessage: ({ conversationId, message }, _optional = {}) => mutateFile<Message, void>({ file, change: snapshot =>
