@@ -67,3 +67,37 @@ describe('createRawChannelListener — stdout lines', () => {
     expect(h.journaled.join('')).toBe(`${line}\n{"tail":true}`);
   });
 });
+
+describe('createRawChannelListener — UTF-8 split across reads', () => {
+  it('keeps a multi-byte character whose bytes arrive in two reads', async () => {
+    const h = harness('stderr');
+    const bytes = Buffer.from('café €\n', 'utf8');
+    // Split inside the 3-byte euro sign: toString on each half would give two U+FFFD.
+    const cut = bytes.indexOf(0xe2) + 1;
+    h.listener(bytes.subarray(0, cut));
+    h.listener(bytes.subarray(cut));
+    h.listener.flush();
+    await h.settled();
+    expect(h.emitted.join('')).toBe('café €\n');
+    expect(h.journaled.join('')).toBe('café €\n');
+  });
+
+  it('releases a character left incomplete at close as one U+FFFD rather than dropping it', async () => {
+    const h = harness('stderr');
+    h.listener(Buffer.from([0x6f, 0x6b, 0xe2, 0x82]));
+    h.listener.flush();
+    await h.settled();
+    expect(h.emitted.join('')).toBe('ok�');
+  });
+
+  it('keeps the stderr tail from starting inside a surrogate pair', async () => {
+    const h = harness('stderr');
+    h.listener('h'.repeat(STDERR_LOG_MAX_BYTES));
+    // The emoji is 4 UTF-8 bytes and 2 UTF-16 code units; the tail window starts on its second unit,
+    // so the kept tail must start after it instead.
+    h.listener(`\u{1F600}${'t'.repeat(STDERR_LOG_TAIL_CHARS - 1)}`);
+    h.listener.flush();
+    await h.settled();
+    expect(h.emitted[2]).toBe(`\n[jini] ${4 + STDERR_LOG_TAIL_CHARS - 1} bytes of agent stderr were left out of the run log; the last ${STDERR_LOG_TAIL_CHARS - 1} characters follow.\n${'t'.repeat(STDERR_LOG_TAIL_CHARS - 1)}`);
+  });
+});

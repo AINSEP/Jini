@@ -125,10 +125,17 @@ export function capToolEventText({ text, maxBytes = TOOL_EVENT_TEXT_MAX_BYTES }:
   return `${kept}\n[jini: tool text truncated in the run log, kept ${Buffer.byteLength(kept, 'utf8')} of ${total} bytes; the agent received all of it]`;
 }
 
+/** The first `max` UTF-16 code units, one fewer if that would leave half a surrogate pair. */
+function sliceWholeChars(text: string, max: number): string {
+  const last = text.charCodeAt(max - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
+}
+
 function boundInputStrings(value: unknown): unknown {
   if (typeof value === 'string') {
-    return value.length <= TOOL_INPUT_STRING_MAX_CHARS ? value
-      : `${value.slice(0, TOOL_INPUT_STRING_MAX_CHARS)}… [jini: truncated in the run log, kept ${TOOL_INPUT_STRING_MAX_CHARS} of ${value.length} characters]`;
+    if (value.length <= TOOL_INPUT_STRING_MAX_CHARS) return value;
+    const kept = sliceWholeChars(value, TOOL_INPUT_STRING_MAX_CHARS);
+    return `${kept}… [jini: truncated in the run log, kept ${kept.length} of ${value.length} characters]`;
   }
   if (Array.isArray(value)) return value.map(boundInputStrings);
   const record = getRecord({ value });

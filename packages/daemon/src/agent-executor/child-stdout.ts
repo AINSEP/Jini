@@ -1,7 +1,7 @@
 import { createToolResultDiagnosticProjection } from '../tool-result-diagnostics.js';
 import { createSanitizedLineStream } from './sanitized-line-stream.js';
 import { acceptsMidRunUserMessages } from './message-relay.js';
-import { receivedJournalEntry } from './event-io.js';
+import { createUtf8ChunkDecoder, receivedJournalEntry } from './event-io.js';
 import type { createRunEventQueue } from './event-io.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { WireChildLifecycleContext, ChildRunSignals } from './child-lifecycle.js';
@@ -69,10 +69,11 @@ export function createStdoutDiagnostics({ ctx, enqueueEmit }: {
   }
 
   return {
-    record({ chunk, text }: { chunk: Buffer | string; text: string }): void {
+    /** `chunk` is undefined for text the decoder released at close: its bytes were already recorded. */
+    record({ chunk, text }: { chunk: Buffer | string | undefined; text: string }): void {
       if (!journal) return;
       if (blobAudit && stdoutJournalBlobs) {
-        enqueueEmit(() => stdoutJournalBlobs.record({ runId, chunk }));
+        if (chunk !== undefined) enqueueEmit(() => stdoutJournalBlobs.record({ runId, chunk }));
       } else {
         enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry({ channel: 'stdout', content: text }) }));
       }
@@ -121,8 +122,15 @@ export function createChildStdout({ ctx, signals, stdoutDiagnostics, enqueueEmit
     droppedStdoutBytes: 0,
   };
 
+  const decoder = createUtf8ChunkDecoder();
+  const take = (chunk: Buffer | string | undefined, text: string) => onData({ ctx, signals, state, lineStdout, bufferStdoutUntilClose, stdoutDiagnostics, enqueueEmit, scanControlLines, getParser, chunk, text });
   return {
-    onData: (chunk: Buffer | string) => onData({ ctx, signals, state, lineStdout, bufferStdoutUntilClose, stdoutDiagnostics, enqueueEmit, scanControlLines, getParser, chunk }),
+    onData: (chunk: Buffer | string) => take(chunk, decoder.write(chunk)),
+    /** Releases bytes of a character the last read split; call on close, before the other flushes. */
+    flushDecoder: () => {
+      const tail = decoder.end();
+      if (tail) take(undefined, tail);
+    },
     flushBufferedStdout: () => flushBufferedStdout({ ctx, state, sanitizeBufferedStdout, getParser, stdoutDiagnostics, enqueueEmit }),
     flushLine: () => lineStdout?.flush({}),
   };
@@ -150,16 +158,17 @@ function appendBufferedStdout({ state, text, maxBytes }: {
   return;
 }
 
-function onData({ ctx, signals, state, lineStdout, bufferStdoutUntilClose, stdoutDiagnostics, enqueueEmit, scanControlLines, getParser, chunk }: {
+function onData({ ctx, signals, state, lineStdout, bufferStdoutUntilClose, stdoutDiagnostics, enqueueEmit, scanControlLines, getParser, chunk, text }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals;
   state: Parameters<typeof appendBufferedStdout>[0]['state'];
   lineStdout: ReturnType<typeof createSanitizedLineStream> | undefined; bufferStdoutUntilClose: boolean;
   stdoutDiagnostics: ReturnType<typeof createStdoutDiagnostics>;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
-  scanControlLines: (text: string) => void; getParser: () => StreamHandler | null; chunk: Buffer | string;
+  scanControlLines: (text: string) => void; getParser: () => StreamHandler | null; chunk: Buffer | string | undefined;
+  /** `chunk` decoded by the channel's UTF-8 decoder, which may hold back a split character. */
+  text: string;
 }, _options = {}): void {
   const { runId, def, streamFormat, lifecycle } = ctx;
-  const text = chunk.toString('utf8');
   stdoutDiagnostics.record({ chunk, text });
   if (lineStdout) { lineStdout.feed({ chunk: text }); return; }
   if (streamFormat === 'plain' && text.length > 0) signals.userVisibleOutputSeen = true;

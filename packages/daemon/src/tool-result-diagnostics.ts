@@ -1,4 +1,5 @@
 import { isNonArrayRecord } from "@jini-ai/core/records";
+import { MAX_STREAM_LINE_CHARS } from "@jini-ai/agent-runtime/stream-line-limit";
 
 /** Audit writers must store exact chunks in blobs and retain resolvable references separately.
  * This port deliberately cannot masquerade as the inline RunByteJournal contract. */
@@ -24,10 +25,11 @@ function imageSummary(value: Record<string, unknown>): Record<string, unknown> |
  * OS hands it over in pipe-sized pieces (64 KiB on macOS and Linux), so a 400 KB screenshot frame
  * arrives as seven chunks. Framing must rejoin them before projecting: projecting a piece instead
  * of a line cannot parse it, and every piece then lands in the run log with its base64 intact.
- * 32 MiB is far above any frame seen in practice (the largest real one measured was 6.1 MB, a tool
- * input) while still bounding what one hostile line can hold in memory.
+ * It is the parser's own line limit (8 MiB, above the largest real frame measured, a 6.1 MB tool
+ * input): a longer line is rejected by the parser anyway, so buffering it here would only hold up to
+ * that much more memory per channel for a line nothing reads.
  */
-export const DEFAULT_DIAGNOSTIC_LINE_MAX_CHARS = 32 * 1024 * 1024;
+export const DEFAULT_DIAGNOSTIC_LINE_MAX_CHARS = MAX_STREAM_LINE_CHARS;
 
 /**
  * Longest single text value a diagnostic copy keeps. The parser has already turned the frame into
@@ -47,10 +49,31 @@ export function oversizedLineNotice({ chars, maxChars }: { chars: number; maxCha
   return `[jini] agent output line of ${chars} characters exceeded the ${maxChars}-character diagnostic line limit; its text is not kept in the run log`;
 }
 
+/**
+ * The first `max` UTF-16 code units of `text`, one fewer if that would split a surrogate pair: half
+ * a pair is not a character, and serializes as a lone surrogate (U+FFFD once encoded).
+ */
+export function sliceWholeChars(text: string, max: number): string {
+  const end = max > 0 && max < text.length && isHighSurrogate(text.charCodeAt(max - 1)) ? max - 1 : max;
+  return text.slice(0, end);
+}
+
+/** The last `max` UTF-16 code units of `text`, one fewer if that would start inside a surrogate pair. */
+export function sliceWholeTail(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const start = text.length - max;
+  return text.slice(isHighSurrogate(text.charCodeAt(start - 1)) ? start + 1 : start);
+}
+
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff;
+}
+
 /** Shortens one text value, saying how much was cut. */
 function boundText(text: string): string {
   if (text.length <= DIAGNOSTIC_TEXT_MAX_CHARS) return text;
-  return `${text.slice(0, DIAGNOSTIC_TEXT_MAX_CHARS)}… [jini: truncated, kept ${DIAGNOSTIC_TEXT_MAX_CHARS} of ${text.length} characters]`;
+  const kept = sliceWholeChars(text, DIAGNOSTIC_TEXT_MAX_CHARS);
+  return `${kept}… [jini: truncated, kept ${kept.length} of ${text.length} characters]`;
 }
 
 /** Base64 payloads and data URLs become a one-line summary; other long text is shortened. */

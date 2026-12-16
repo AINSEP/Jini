@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createToolResultDiagnosticProjection, projectDiagnosticFrame } from '../tool-result-diagnostics.js';
+import { createToolResultDiagnosticProjection, DEFAULT_DIAGNOSTIC_LINE_MAX_CHARS, projectDiagnosticFrame, sliceWholeChars, sliceWholeTail } from '../tool-result-diagnostics.js';
+import { MAX_STREAM_LINE_CHARS } from '@jini-ai/agent-runtime/stream-line-limit';
 
 // F1 fix wave (Stryker L8 §3/§4 tool-result-diagnostics.ts 63 %: the image guards mirror
 // delegated-result-correlation's). Recognized images are summarized; every malformed shape is
@@ -121,13 +122,33 @@ describe('createToolResultDiagnosticProjection — pipe-sized chunks', () => {
     expect(out.slice(0, 6)).toEqual(['', '', '', '', '', '']);
     expect(out[6]).toBe(JSON.stringify({ type: 'item.completed', item: { id: 'c1', type: 'mcp_tool_call', status: 'completed', result: { content: [{ type: 'image', data: '[image image/png; 400000 base64 characters]', mimeType: 'image/png' }] } } }) + '\n');
   });
-  it('defaults to a 32 MiB line limit', () => {
+  it("defaults to the parser's 8 MiB line limit", () => {
+    // A line the parser rejects (over MAX_STREAM_LINE_CHARS) is not worth buffering here either.
+    expect(DEFAULT_DIAGNOSTIC_LINE_MAX_CHARS).toBe(MAX_STREAM_LINE_CHARS);
+    expect(MAX_STREAM_LINE_CHARS).toBe(8 * 1024 * 1024);
     const p = createToolResultDiagnosticProjection({});
     // Spaces keep this prose, not base64, so the bounded-text path (not the base64 summary) shows.
-    const piece = 'z '.repeat(4 * 1024 * 1024);
+    const piece = 'z '.repeat(1024 * 1024);
     for (let i = 0; i < 4; i += 1) expect(p.feed({ chunk: piece })).toBe('');
-    expect(p.feed({ chunk: '\n' })).toBe(`${'z '.repeat(8192)}… [jini: truncated, kept 16384 of 33554432 characters]\n`);
+    expect(p.feed({ chunk: '\n' })).toBe(`${'z '.repeat(8192)}… [jini: truncated, kept 16384 of 8388608 characters]\n`);
     for (let i = 0; i < 4; i += 1) p.feed({ chunk: piece });
-    expect(p.feed({ chunk: 'z\n' })).toBe('[jini] agent output line of 33554433 characters exceeded the 33554432-character diagnostic line limit; its text is not kept in the run log\n');
+    expect(p.feed({ chunk: 'z\n' })).toBe('[jini] agent output line of 8388609 characters exceeded the 8388608-character diagnostic line limit; its text is not kept in the run log\n');
+  });
+});
+
+describe('diagnostic text bounds keep surrogate pairs whole', () => {
+  it('cuts one code unit short when the 16 KiB limit falls inside an emoji', () => {
+    const text = `${'a'.repeat(16 * 1024 - 1)}\u{1F600}${'b'.repeat(100)}`;
+    expect(projectDiagnosticFrame({ line: JSON.stringify({ type: 'error', message: text }) }))
+      .toBe(JSON.stringify({ type: 'error', message: `${'a'.repeat(16 * 1024 - 1)}… [jini: truncated, kept ${16 * 1024 - 1} of ${text.length} characters]` }));
+  });
+
+  it('sliceWholeChars and sliceWholeTail step around a pair and leave other text exact', () => {
+    expect(sliceWholeChars('ab\u{1F600}c', 3)).toBe('ab');
+    expect(sliceWholeChars('ab\u{1F600}c', 4)).toBe('ab\u{1F600}');
+    expect(sliceWholeChars('abc', 9)).toBe('abc');
+    expect(sliceWholeTail('a\u{1F600}bc', 3)).toBe('bc');
+    expect(sliceWholeTail('a\u{1F600}bc', 4)).toBe('\u{1F600}bc');
+    expect(sliceWholeTail('abc', 9)).toBe('abc');
   });
 });

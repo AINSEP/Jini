@@ -2,9 +2,10 @@ import type { RunLifecycle } from '../run-lifecycle.js';
 import type { RunByteJournal } from '../continuation/journal.js';
 import { appendSerialTask } from '@jini-ai/core/primitives';
 import { createMessageRelay } from './message-relay.js';
-import { createToolResultDiagnosticProjection } from '../tool-result-diagnostics.js';
+import { createToolResultDiagnosticProjection, sliceWholeTail } from '../tool-result-diagnostics.js';
 import type { RunMessageRelay } from './message-relay.js';
 import type { ChildProcess } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import type { JournalEntry, RunAgentPayload } from '@jini-ai/protocol';
 
 // A late emit can race a terminal run. Keep later events/cleanup ordered even after failure;
@@ -78,7 +79,7 @@ function createHeadTailBound({ maxBytes, tailChars }: { maxBytes: number; tailCh
       if (dropped === 0 && kept + bytes <= maxBytes) { kept += bytes; return text; }
       const first = dropped === 0;
       dropped += bytes;
-      tail = (tail + text).slice(-tailChars);
+      tail = sliceWholeTail(tail + text, tailChars);
       return first
         ? `\n[jini] agent stderr passed the ${maxBytes}-byte run log limit; later stderr is left out except its last ${tailChars} characters, kept when the process exits.\n`
         : '';
@@ -101,6 +102,20 @@ function createHeadTailBound({ maxBytes, tailChars }: { maxBytes: number; tailCh
  * - `stderr` keeps its first {@link STDERR_LOG_MAX_BYTES} and its last {@link STDERR_LOG_TAIL_CHARS}.
  * Call `flush` when the child closes, before the run ends, to release a held line or tail.
  */
+/**
+ * Decodes one channel's chunks as UTF-8. A read boundary can fall inside a multi-byte character;
+ * `chunk.toString('utf8')` would turn each half into U+FFFD, while a `StringDecoder` holds the
+ * partial bytes until the next read completes them. String chunks (an encoding set upstream) pass
+ * through. `end` releases bytes still held when the channel closes.
+ */
+export function createUtf8ChunkDecoder() {
+  const decoder = new StringDecoder('utf8');
+  return {
+    write: (chunk: Buffer | string): string => (typeof chunk === 'string' ? chunk : decoder.write(chunk)),
+    end: (): string => decoder.end(),
+  };
+}
+
 export function createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel }: {
   runId: string; lifecycle: RunLifecycle; journal: RunByteJournal | undefined;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit']; channel: 'stdout' | 'stderr';
@@ -110,10 +125,15 @@ export function createRawChannelListener({ runId, lifecycle, journal, enqueueEmi
   const emit = (text: string): void => {
     if (text) enqueueEmit(() => lifecycle.emit({ runId, input: { event: channel, data: { chunk: text } } }));
   };
-  const listener = (chunk: Buffer | string): void => {
-    const text = chunk.toString('utf8');
+  const decoder = createUtf8ChunkDecoder();
+  const take = (text: string): void => {
+    if (!text) return;
     if (journal) enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry({ channel, content: text }) }));
     emit(projection ? projection.feed({ chunk: text }) : bound.take(text));
   };
-  return Object.assign(listener, { flush: (): void => emit(projection ? projection.flush({}) : bound.flush()) });
+  const listener = (chunk: Buffer | string): void => take(decoder.write(chunk));
+  return Object.assign(listener, { flush: (): void => {
+    take(decoder.end());
+    emit(projection ? projection.flush({}) : bound.flush());
+  } });
 }

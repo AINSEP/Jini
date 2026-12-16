@@ -286,6 +286,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // or future parsers so they cannot interrupt terminal cleanup.
   // `streamHandler` is null for `'plain'` (no
   // parser, hence nothing to flush) — `?.` skips it cleanly.
+  stdout.flushDecoder();
   input.flushControlTail();
   stdout.flushBufferedStdout();
   stdout.flushLine();

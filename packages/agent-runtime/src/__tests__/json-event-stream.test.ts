@@ -267,6 +267,15 @@ describe('createJsonEventStreamHandler (codex)', () => {
     expect(content).toBe(`${JSON.stringify({ content: [{ type: 'text', text }], structured_content: null }).slice(0, 65_536)}\n[jini: tool text truncated in the run log, kept 65536 of ${total} bytes; the agent received all of it]`);
   });
 
+  it('cutting a long argument string never leaves half a surrogate pair', () => {
+    const text = `${'b'.repeat(4095)}\u{1F600}${'b'.repeat(100_000)}`;
+    const events = feed('codex', [{ type: 'item.started', item: {
+      id: 'w', type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', status: 'in_progress',
+      arguments: { toolId: 'files.write', input: { path: 'a.txt', text } } } }]);
+    expect(events.find((e) => e.type === 'tool_use')!.input).toEqual({ toolId: 'files.write', input: {
+      path: 'a.txt', text: `${'b'.repeat(4095)}… [jini: truncated in the run log, kept 4095 of ${text.length} characters]` } });
+  });
+
   it('cuts only the long strings of arguments over 64 KiB, so the tool card still finds toolId', () => {
     const events = feed('codex', [{ type: 'item.started', item: {
       id: 'w', type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', status: 'in_progress',
