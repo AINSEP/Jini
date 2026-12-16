@@ -7,6 +7,10 @@ import { createCaptureFrame, loadCaptureFrame, type CaptureViewport } from './fr
 import { captureGeometry, type BrowserCaptureGeometry } from './geometry.js';
 
 export type { BrowserCaptureGeometry } from './geometry.js';
+export {
+  createBrowserLayout,
+  type BrowserLayoutEnvironment, type BrowserLayoutLimits, type BrowserLayoutSource,
+} from './layout.js';
 
 interface CaptureOptions {
   readonly signal?: AbortSignal;

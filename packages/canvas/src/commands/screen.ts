@@ -28,17 +28,49 @@ export function elementByHandle({ screen, html, handle }: {
 }
 
 // Restrict values as well as keys: custom functions, URL loads and declaration breaks are never edits.
-const length = /^(?:0|-?\d{1,4}(?:\.\d{1,3})?(?:px|rem|em|%))$/u;
+const lengthSource = String.raw`(?:0|-?\d{1,4}(?:\.\d{1,3})?(?:px|rem|em|%))`;
+const length = new RegExp(`^${lengthSource}$`, 'u');
+const size = new RegExp(`^(?:auto|${lengthSource})$`, 'u');
+const insetSource = String.raw`(?:auto|0|-?\d{1,4}(?:\.\d{1,3})?(?:px|rem|em|%))`;
+const insetValue = new RegExp(`^${insetSource}$`, 'u');
+const insets = new RegExp(`^${insetSource}(?:\\s+${insetSource}){0,3}$`, 'u');
+const trackSource = String.raw`(?:[1-9]\d?(?:\.\d{1,3})?fr|\d{1,4}(?:\.\d{1,3})?px)`;
+const tracks = new RegExp(
+  `^(?:repeat\\(\\s*[1-9]\\d?\\s*,\\s*(?:minmax\\(\\s*0\\s*,\\s*1fr\\s*\\)|1fr)\\s*\\)|${trackSource}(?:\\s+${trackSource}){0,11})$`,
+  'u',
+);
+const translateSource = String.raw`(?:0|-?\d{1,3}(?:\.\d{1,3})?%|-?\d{1,4}(?:\.\d{1,3})?(?:px|rem|em))`;
+const translate = new RegExp(`^${translateSource}(?:\\s+${translateSource})?$`, 'u');
 const layout: ReadonlyMap<string, RegExp> = new Map([
-  ...['width', 'min-width', 'max-width', 'height', 'min-height', 'max-height', 'gap', 'row-gap', 'column-gap',
+  ...['width', 'min-width', 'max-width', 'height', 'min-height', 'max-height'].map((key): [string, RegExp] => [key, size]),
+  ...['gap', 'row-gap', 'column-gap',
     'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
     'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left'].map((key): [string, RegExp] => [key, length]),
-  ['display', /^(block|inline|inline-block|flex|inline-flex|grid|none)$/u],
+  ...['top', 'right', 'bottom', 'left', 'inset-block-start', 'inset-block-end', 'inset-inline-start', 'inset-inline-end']
+    .map((key): [string, RegExp] => [key, insetValue]),
+  ['inset', insets],
+  ['inset-block', insets],
+  ['inset-inline', insets],
+  ['display', /^(block|inline|inline-block|flex|inline-flex|grid|inline-grid|none)$/u],
+  ['position', /^(static|relative|absolute|fixed|sticky)$/u],
   ['flex-direction', /^(row|row-reverse|column|column-reverse)$/u],
   ['flex-wrap', /^(wrap|nowrap|wrap-reverse)$/u],
+  ['flex', /^(none|auto|initial|1 1 0|1 1 auto|0 1 auto|0 0 auto)$/u],
+  ['flex-grow', /^(0|1|[2-9])$/u],
+  ['flex-shrink', /^(0|1|[2-9])$/u],
+  ['flex-basis', new RegExp(`^(?:auto|content|${lengthSource})$`, 'u')],
   ['align-items', /^(start|center|end|stretch|flex-start|flex-end|baseline)$/u],
+  ['align-self', /^(auto|start|center|end|stretch|flex-start|flex-end|baseline)$/u],
   ['justify-content', /^(start|center|end|space-between|space-around|space-evenly|flex-start|flex-end)$/u],
+  ['grid-template-columns', tracks],
+  ['grid-template-rows', tracks],
+  ['translate', translate],
 ]);
+
+/** True when the value is the CSS length form the layout allowlist accepts. */
+export function isCanvasLength(value: string): boolean {
+  return length.test(value);
+}
 
 export function escapeText(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -46,9 +78,12 @@ export function escapeText(value: string): string {
 
 function styleUpdates(value: unknown): ReadonlyMap<string, string> {
   const styles = Object.entries(record(value));
-  if (styles.length === 0) invalid('Supply at least one supported layout declaration.');
+  if (styles.length === 0) invalid('Supply at least one supported layout declaration. Details: canvas.style.empty');
   return new Map(styles.map(([key, item]) => {
-    if (typeof item !== 'string' || !layout.get(key)?.test(item)) invalid('Unsupported layout property or value.');
+    const rule = layout.get(key);
+    if (rule === undefined) invalid(`The ${key} property is not an allowlisted layout property. Details: canvas.style.property`);
+    if (typeof item !== 'string') invalid(`The ${key} layout value must be a string. Details: canvas.style.type`);
+    if (!rule.test(item)) invalid(`The ${key} layout value is not allowed. Details: canvas.style.value`);
     return [key, item] as const;
   }));
 }
