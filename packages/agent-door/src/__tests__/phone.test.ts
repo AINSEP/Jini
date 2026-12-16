@@ -20,7 +20,6 @@ function setup(android = false, override?: Run) {
     ]));
     if (command === 'adb devices -l') return android ? fixture('adb.txt') : Buffer.alloc(0);
     if (override) return override(binary, ...args);
-    if (command.includes('uiautomator')) return fixture('uiautomator.xml');
     if (command.includes('screenshot') || command.includes('screencap')) return png;
     return Buffer.alloc(0);
   });
@@ -87,14 +86,10 @@ it.each(['file:///test', 'javascript:alert(1)', 'intent://x', 'custom://x', 'htt
     expect(run).not.toHaveBeenCalled();
   });
 
-it('quotes the remote shell, preserves literal %s and taps the decoded label center', async () => {
+it('quotes URL arguments for the Android remote shell', async () => {
   const { session, run } = setup(true);
-  await session.run({ kind: 'type', text: "a b';&|$(id) %s" });
-  await session.run({ kind: 'tap', target: 'Save & close' });
   await session.run({ kind: 'open_url', url: 'https://example.org/?x=1&y=2' });
   expect(run.mock.calls.filter(c => c.includes('shell')).map(c => c.slice(4))).toEqual([
-    ['input', 'text', "'a%sb'\\'';&|$(id)%s%'"], ['input', 'text', "'s'"],
-    ['input', 'tap', '62', '50'],
     ['am', 'start', '-a', 'android.intent.action.VIEW', '-d', "'https://example.org/?x=1&y=2'"],
   ]);
 });
@@ -108,26 +103,46 @@ it.each([first, 'emulator-5554'])('requires Expo Go before launching on %s', asy
   } finally { await session.close(); }
 });
 
-it('falls back to Maestro hierarchy and generates a single literal gesture in a private temporary flow', async () => {
-  let file = '';
-  const { session, run } = setup(false, async (bin, ...args) => {
-    if (bin === 'idb') throw new PhoneError('missing_binary', 'idb');
-    if (args.includes('hierarchy')) return fixture('maestro.json');
-    if (args.includes('test')) {
-      file = args.at(-1)!;
-      expect(readFileSync(file, 'utf8')).toContain('[{"inputText":"${DOOR_VALUE}"}]');
-    }
-    return Buffer.alloc(0);
-  });
-  try {
-    expect(await session.run({ kind: 'read' })).toContainEqual({
-      label: 'Next', role: 'Button', bounds: { x: 30, y: 100, width: 90, height: 60 },
+it.each([[first, 'com.apple.springboard'], ['emulator-5554', 'com.android.settings']])(
+  'uses Maestro for hierarchy, literal text, taps and swipes on %s', async (id, appId) => {
+    const files: string[] = [];
+    const flows: string[] = [];
+    const { session, run } = setup(true, async (bin, ...args) => {
+      if (bin === 'maestro') {
+        if (args.includes('hierarchy')) return fixture('maestro.json');
+        const file = args.at(-1)!;
+        files.push(file);
+        flows.push(readFileSync(file, 'utf8'));
+      }
+      return Buffer.alloc(0);
     });
-    await session.run({ kind: 'type', text: 'hello\n- launchApp' });
-    expect(run).toHaveBeenCalledWith('maestro', '--udid', first, 'test', '-e', 'DOOR_VALUE=hello\n- launchApp', file);
-    expect(() => readFileSync(file)).toThrow(/ENOENT/);
-  } finally { await session.close(); }
-});
+    const text = "a b';&|$(id) %s\n- launchApp";
+    try {
+      expect(await session.run({ kind: 'read' }, id)).toEqual([
+        { label: 'Home', role: '', bounds: { x: 0, y: 0, width: 390, height: 844 } },
+        { label: 'Next', role: 'Button', bounds: { x: 30, y: 100, width: 90, height: 60 } },
+      ]);
+      await session.run({ kind: 'type', text }, id);
+      await session.run({ kind: 'tap', target: 'Next' }, id);
+      await session.run({ kind: 'tap', target: { x: 4, y: 7 } }, id);
+      await session.run({ kind: 'swipe', from: { x: 2, y: 3 }, to: { x: 5, y: 6 }, durationMs: 400 }, id);
+      await expect(session.run({ kind: 'tap', target: 'N.*' }, id)).rejects.toMatchObject({ code: 'label_missing' });
+      expect(run.mock.calls.filter(c => c[0] === 'maestro')).toEqual([
+        ['maestro', '--udid', id, 'hierarchy'],
+        ['maestro', '--udid', id, 'test', '-e', 'DOOR_VALUE=' + text, files[0]],
+        ['maestro', '--udid', id, 'hierarchy'],
+        ...files.slice(1).map(file => ['maestro', '--udid', id, 'test', file]),
+        ['maestro', '--udid', id, 'hierarchy'],
+      ]);
+      expect(flows).toEqual([
+        { inputText: '${DOOR_VALUE}' },
+        { tapOn: { point: '75,130' } },
+        { tapOn: { point: '4,7' } },
+        { swipe: { start: '2,3', end: '5,6', duration: 400 } },
+      ].map(step => 'appId: ' + appId + '\n---\n' + JSON.stringify([step]) + '\n'));
+      for (const file of files) expect(() => readFileSync(file)).toThrow(/ENOENT/);
+    } finally { await session.close(); }
+  });
 
 it('returns actionable missing executable and timeout errors from real subprocesses', async () => {
   await expect(commands({ binaries: { adb: '/no-such-sdk/adb' } }).run('adb', 'devices'))
@@ -175,25 +190,17 @@ it('mounts all eight tools, delivers typed content and releases the simulator on
   expect(run.mock.calls.filter(c => c.includes('shutdown'))).toEqual([['xcrun', 'simctl', 'shutdown', first]]);
 });
 
-it('waits for boot readiness, finds Expo Go and prefers idb for label taps and swipes', async () => {
+it('waits for boot readiness, then opens installed Expo Go', async () => {
   const { session, run } = setup(false, async (_, ...args) => {
     if (args.includes('listapps')) return Buffer.from('{ "host.exp.Exponent" = { }; }');
-    if (args.includes('describe-all')) return Buffer.from(JSON.stringify([
-      { AXLabel: 'Go', role: 'AXButton', frame: { x: 20, y: 30, width: 80, height: 40 } },
-    ]));
     return Buffer.alloc(0);
   });
   try {
     await session.run({ kind: 'open_url', url: 'exp://localhost:8081' });
-    await session.run({ kind: 'tap', target: 'Go' });
-    await session.run({ kind: 'swipe', from: { x: 2, y: 3 }, to: { x: 5, y: 6 }, durationMs: 400 });
-    expect(run.mock.calls.slice(-6)).toEqual([
+    expect(run.mock.calls.slice(-3)).toEqual([
       ['xcrun', 'simctl', 'bootstatus', first],
       ['xcrun', 'simctl', 'listapps', first],
       ['xcrun', 'simctl', 'openurl', first, 'exp://localhost:8081'],
-      ['idb', 'ui', 'describe-all', '--json', '--udid', first],
-      ['idb', 'ui', 'tap', '60', '50', '--udid', first],
-      ['idb', 'ui', 'swipe', '2', '3', '5', '6', '--duration', '0.4', '--udid', first],
     ]);
   } finally { await session.close(); }
 });

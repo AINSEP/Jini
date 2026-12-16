@@ -5,7 +5,6 @@ const install = {
   emulator: 'Install Android Emulator in SDK Manager.',
   adb: 'Install Android SDK Platform-Tools.',
   xcrun: 'Install Xcode and select its developer directory.',
-  idb: 'Install fb-idb and idb-companion.',
   maestro: 'Install Maestro CLI from https://docs.maestro.dev/getting-started/installing-maestro.',
 };
 

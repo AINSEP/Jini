@@ -141,11 +141,11 @@ No renderer bridge, application instrumentation or additional npm package is req
 These tools can interact with any foreground app, including Expo Go and development builds.
 Use a test device and treat screenshots, typed text, view labels and device logs as sensitive.
 
-- Install Xcode and an iOS simulator runtime. For gestures and hierarchy install
-  `fb-idb` with `idb-companion`, or Maestro CLI. The driver prefers idb.
+- Install Maestro CLI for taps, typing, swipes and hierarchy reads on both platforms.
+- For iOS, install Xcode and an iOS simulator runtime.
   Physical iPhones are listed as unsupported because WebDriverAgent requires signing.
 - For Android, install SDK Platform-Tools. Install Android Emulator and create an AVD for cold boots, or authorize USB or wireless
-  debugging on the phone. Android keyboard input is limited by the device's key map.
+  debugging on the phone.
 - For Expo links install Expo Go first. Run `npx expo start` and press **i** or **a**
   for the simulator or emulator. On physical Android install Expo Go from Google Play.
 
@@ -166,7 +166,7 @@ per device. Only a door-started simulator or emulator is shut down on idle, clos
 
 Use coordinates from the hierarchy in device units. Set `phone.idleMs` (default 600000),
 `phone.timeoutMs` (per command, default 20000, emulator startup 60000), or override PATH lookup with
-`phone.binaries` keyed by `adb`, `emulator`, `xcrun`, `idb` or `maestro`. Supply a custom
+`phone.binaries` keyed by `adb`, `emulator`, `xcrun` or `maestro`. Supply a custom
 `phone.backend` implementing `PhoneBackend` from `@jini-ai/agent-door/phone`
 to replace the drivers. A backend must claim only boots it initiated.
 

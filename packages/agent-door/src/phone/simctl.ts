@@ -1,5 +1,5 @@
 import type { Run } from './exec.js';
-import { iosUi } from './ios-ui.js';
+import { maestro } from './maestro.js';
 import { iphoneReason, PhoneError, type PhoneDevice, type PhoneAction } from './port.js';
 
 interface Simulator { name: string; udid: string; state: string; isAvailable: boolean }
@@ -45,6 +45,6 @@ export async function simulator(run: Run, id: string, action: PhoneAction) {
       const output = await sim('spawn', id, 'log', 'show', '--last', Math.min(seconds, 3600) + 's', '--style', 'compact');
       return output.toString().trimEnd().split(/\r?\n/).filter(Boolean).slice(-action.lines);
     }
-    default: return iosUi(run, id, action);
+    default: return maestro(run, id, 'ios', action);
   }
 }
