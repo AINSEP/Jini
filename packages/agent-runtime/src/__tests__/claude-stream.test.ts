@@ -441,6 +441,27 @@ describe('createClaudeStreamHandler', () => {
       expect(events[1]).toMatchObject({ type: 'usage', stopReason: 'timeout' });
     });
 
+    it('maps an error_max_turns result to the max_tool_turns verdict and end event', () => {
+      const events = run([{ type: 'result', subtype: 'error_max_turns' }]);
+      expect(events).toEqual([
+        { type: 'turn_end', stopReason: 'max_tool_turns' },
+        { type: 'usage', usage: null, costUsd: null, durationMs: null, stopReason: 'max_tool_turns' },
+        { type: 'end', reason: 'max_tool_turns' },
+      ]);
+    });
+
+    it('maps a max_turns stop_reason to the max_tool_turns verdict', () => {
+      const events = run([{ type: 'result', stop_reason: 'max_turns' }]);
+      expect(events.filter((event) => event.type === 'end')).toEqual([{ type: 'end', reason: 'max_tool_turns' }]);
+      expect(events[0]).toEqual({ type: 'turn_end', stopReason: 'max_tool_turns' });
+    });
+
+    it('leaves a normal result ending without a turn-limit verdict', () => {
+      const events = run([{ type: 'result', stop_reason: 'end_turn' }]);
+      expect(events.some((event) => event.type === 'end')).toBe(false);
+      expect(events.some((event) => event.stopReason === 'max_tool_turns')).toBe(false);
+    });
+
     it('uses result as the terminal fallback when assistant and partial frames carry no stop reason', () => {
       const events = run([
         {

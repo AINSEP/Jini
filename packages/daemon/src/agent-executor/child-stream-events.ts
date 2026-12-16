@@ -94,6 +94,9 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
     if (translation.kind === 'turn-end') {
       input.handleTurnEnd(translation.stopReason);
     }
+    if (translation.kind === 'run-end' && translation.reason !== undefined) {
+      signals.terminalReason = translation.reason;
+    }
   } });
   return containParserErrors({ parser, ctx, enqueueEmit });
 }

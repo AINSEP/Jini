@@ -723,6 +723,22 @@ describe('handlePromptResult', () => {
     handlePromptResult({ state, effects, result: {} });
     expect(effects.fail).toHaveBeenCalledWith(expect.any(String), { forceModelUnavailable: true });
   });
+
+  it('reports the max_tool_turns verdict when ACP stopped at max_turn_requests', () => {
+    const state = createAcpSessionState();
+    const effects = fakeEffects();
+    handlePromptResult({ state, effects, result: { stopReason: 'max_turn_requests' } });
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'end', reason: 'max_tool_turns' } });
+    expect(effects.finishCleanPrompt).toHaveBeenCalledOnce();
+  });
+
+  it('does not report a turn-limit verdict for a normal ACP ending', () => {
+    const state = createAcpSessionState();
+    const effects = fakeEffects();
+    handlePromptResult({ state, effects, result: { stopReason: 'end_turn' } });
+    expect(effects.send).not.toHaveBeenCalled();
+    expect(effects.finishCleanPrompt).toHaveBeenCalledOnce();
+  });
 });
 
 describe('handleModelSetAck', () => {

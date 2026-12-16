@@ -80,6 +80,9 @@ export interface ChildRunSignals {
   // fields aren't tracked here at all.
   userVisibleOutputSeen: boolean;
   toolCallSeen: boolean;
+  // The parser's terminal reason (e.g. `max_tool_turns`), carried onto `finish()`'s end payload.
+  // Undefined for an ordinary ending.
+  terminalReason?: string | undefined;
 }
 
 export interface ChildBridgeState {
@@ -303,7 +306,10 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(signals.capturedSessionId !== undefined ? { sessionRef: signals.capturedSessionId } : {}) });
+  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, {
+    ...(signals.capturedSessionId !== undefined ? { sessionRef: signals.capturedSessionId } : {}),
+    ...(signals.terminalReason !== undefined ? { reason: signals.terminalReason } : {}),
+  });
 }
 
 async function resolveChildResumable(

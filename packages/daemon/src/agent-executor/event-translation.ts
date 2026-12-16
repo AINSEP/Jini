@@ -171,6 +171,16 @@ export function translateErrorEvent({ rawEvent }: { readonly rawEvent: Record<st
   };
 }
 
+/**
+ * The parser's terminal `end`, the CLI-side mirror of the direct-provider loops' end event. The
+ * reason is kept as opaque terminal vocabulary (undefined when the parser named none) and is
+ * forwarded onto the run's end payload by the lifecycle wiring, never interpreted here.
+ */
+export function translateEndEvent({ rawEvent }: { readonly rawEvent: Record<string, unknown> }): AgentRuntimeEventTranslation {
+  const reason = asOptionalString({ value: rawEvent.reason });
+  return { kind: 'run-end', ...(reason !== undefined ? { reason } : {}) };
+}
+
 export function translateTurnEndEvent({ rawEvent }: { readonly rawEvent: Record<string, unknown> }): AgentRuntimeEventTranslation {
   // Claude-specific per-turn boundary. Not forwarded as an 'agent'
   // event (no RunAgentPayload variant represents it) — run() reacts to
@@ -199,6 +209,7 @@ const EVENT_TYPE_TRANSLATORS: Readonly<Record<string, (rawEvent: Record<string, 
   raw: translateRawEvent,
   error: rawEvent => translateErrorEvent({ rawEvent }),
   turn_end: rawEvent => translateTurnEndEvent({ rawEvent }),
+  end: rawEvent => translateEndEvent({ rawEvent }),
 };
 
 /**
@@ -293,12 +304,14 @@ export function applyAgentTranslationSideEffects({ payload, sessionId, sink }: {
  */
 export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit }: {
   runId: string; lifecycle: RunLifecycle;
-  state: { capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
+  state: { capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; terminalReason?: string | undefined };
   modelReceipt: ReturnType<typeof createModelReceiptTracker>;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}): (required: { payload: unknown }) => void {
   return ({ payload }) => {
     const translation = translateAgentRuntimeEvent({ rawEvent: payload });
+    // Remember the parser's terminal reason; the close handler carries it onto `finish()`.
+    if (translation.kind === 'run-end' && translation.reason !== undefined) state.terminalReason = translation.reason;
     if (translation.kind === 'agent') {
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));

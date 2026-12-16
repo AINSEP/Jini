@@ -93,6 +93,8 @@ export interface FinishRunInput {
   readonly resumable: boolean;
   /** Gap 5 (session resume) — see `RunEndPayload.sessionRef`'s doc in `@jini-ai/protocol`. Threaded straight through to the durable `'end'` entry; this module has no opinion on what it means. */
   readonly sessionRef?: string;
+  /** A specific terminal reason (e.g. `max_tool_turns`) carried onto the durable `'end'` entry for hosts; see `RunEndPayload.reason`'s doc in `@jini-ai/protocol`. Omitted for an ordinary ending. */
+  readonly reason?: string;
 }
 
 export interface ResumeRunResult {
@@ -129,7 +131,7 @@ export interface RunLifecycle {
   /** Appends a driver-observed event and fans it out to live subscribers. Throws if `runId` is unknown or already terminal. */
   emit(args: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent>;
   /** Idempotent terminal transition; a second call while already terminal is a no-op that returns the existing status unchanged. */
-  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef">): Promise<RunStatus>;
+  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason">): Promise<RunStatus>;
   resume(args: { readonly runId: string }): Promise<ResumeRunResult>;
   /**
    * Suspends the slow-run watchdog for `runId` while a daemon-managed operation of legitimately

@@ -92,7 +92,7 @@ export function createRunOnCancelRequestedMethod({ requireRun }: { requireRun: R
 }
 
 export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }: { requireRun: ReturnType<typeof createRunLookup>; eventLog: EventLog; trackTerminalRun: ReturnType<typeof createTerminalRunTracker> }): RunLifecycle["finish"] {
-  return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef"> = {}): Promise<RunStatus> {
+  return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef" | "reason"> = {}): Promise<RunStatus> {
     const finishInput: FinishRunInput = { ...requiredArgs, ...optionalArgs };
     const record = requireRun(finishInput.runId);
     await record.startPromise;
@@ -109,6 +109,7 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }
         status: TERMINAL_OUTCOME_TO_END_STATUS[finishInput.status],
         resumable: finishInput.resumable,
         ...(finishInput.sessionRef !== undefined ? { sessionRef: finishInput.sessionRef } : {}),
+        ...(finishInput.reason !== undefined ? { reason: finishInput.reason } : {}),
       };
       const endEntry = await eventLog.append({ runId: finishInput.runId, event: 'end', data: endPayload });
 

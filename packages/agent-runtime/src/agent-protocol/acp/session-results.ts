@@ -5,6 +5,7 @@ import type { UnknownRecord } from './types.js';
 import { rpcErrorData, rpcErrorRetryable, promotedOpenCodeSessionErrorPayload, formatUsage } from './rpc.js';
 import { findEffortConfigOption, findModelConfigOption, currentModelFromSessionResult } from './models.js';
 import { buildAcpSessionNewParams } from './session-params.js';
+import { cliTurnLimitVerdict } from '../../turn-limit.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
 
 function warnUnsupportedModel({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }): void {
@@ -298,6 +299,11 @@ export function handlePromptResult({
     }
     return;
   }
+  // ACP names why the agent stopped on the prompt result. `max_turn_requests` is the agent's own
+  // turn ceiling, so it is reported with the same terminal event the direct-provider loop emits;
+  // a host then offers "Continue" instead of reading the capped turn as a finished answer.
+  const turnLimit = cliTurnLimitVerdict({ stopReason: asOptionalString(result.stopReason) });
+  if (turnLimit) effects.send({ event: 'agent', payload: { type: 'end', reason: turnLimit } });
   effects.finishCleanPrompt(result.usage);
 }
 

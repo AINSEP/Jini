@@ -86,7 +86,7 @@ export type AgentExecutorCompatibility =
 /**
  * Result of translating one parsed stream event into this engine's
  * vocabulary. `'agent'` is the common case (forward as a `RunAgentPayload`
- * via the `'agent'` run event); `'error'` and `'turn-end'` are the two
+ * via the `'agent'` run event); `'error'`, `'turn-end'` and `'run-end'` are the
  * type values `run()` handles specially rather than passing through (see
  * index.ts module doc); `'ignored'` covers anything the 4 parsers never actually
  * produce plus defensively malformed/non-record input.
@@ -116,6 +116,12 @@ export type AgentRuntimeEventTranslation =
   | { readonly kind: 'agent'; readonly payload: RunAgentPayload; readonly sessionId?: string }
   | { readonly kind: 'error'; readonly payload: RunErrorPayload }
   | { readonly kind: 'turn-end'; readonly stopReason?: string }
+  /**
+   * The parser's own terminal `end` event, mirroring the direct-provider loops' `{type:'end',
+   * reason}`. `reason` is a terminal vocabulary the daemon forwards verbatim onto the run's end
+   * payload (`max_tool_turns` today) rather than interpreting.
+   */
+  | { readonly kind: 'run-end'; readonly reason?: string }
   | { readonly kind: 'ignored' };
 
 /** Machine-readable failure reasons `run()` can reject with — every one is preceded by a `lifecycle.finish({status:'failed'})` call (see index.ts module doc's Invariant section). */

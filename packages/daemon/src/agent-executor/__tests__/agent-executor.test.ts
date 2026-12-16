@@ -1637,6 +1637,17 @@ describe('translateAgentRuntimeEvent', () => {
   it('routes turn_end to the turn-end kind with no stopReason when the raw event carries none', () => {
     expect(translateAgentRuntimeEvent({ rawEvent: { type: 'turn_end' } })).toEqual({ kind: 'turn-end' });
   });
+
+  it('routes the parser terminal end to the run-end kind, carrying the reason through', () => {
+    expect(translateAgentRuntimeEvent({ rawEvent: { type: 'end', reason: 'max_tool_turns' } })).toEqual({
+      kind: 'run-end',
+      reason: 'max_tool_turns',
+    });
+  });
+
+  it('routes a parser end without a reason to the run-end kind with no reason', () => {
+    expect(translateAgentRuntimeEvent({ rawEvent: { type: 'end' } })).toEqual({ kind: 'run-end' });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -4253,6 +4264,55 @@ describe('AgentExecutor — gap 5 session resume (RunEndPayload.sessionRef)', ()
     const events = await collectEvents(lifecycle, run.id);
     const endEvent = events.find((e) => e.kind === 'end');
     expect(endEvent?.payload).toMatchObject({ sessionRef: 'thread-second' });
+  });
+});
+
+describe('AgentExecutor — terminal reason (RunEndPayload.reason)', () => {
+  it('carries a CLI turn-cap verdict onto the terminal end event', async () => {
+    const def = createFakeDef({ streamFormat: 'claude-stream-json', promptInputFormat: 'stream-json' });
+    const { lifecycle, executor, child } = createHarness({ def });
+    const { run } = await lifecycle.start({ contextRef: 'turn-cap' });
+
+    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'keep going', cwd: '/work' });
+    await flushAsync();
+    child.stdout.emit('data', `${JSON.stringify({ type: 'result', subtype: 'error_max_turns' })}\n`);
+    child.emit('close', 0, null);
+    await runPromise;
+    await lifecycle.waitForTerminal({ runId: run.id });
+
+    const events = await collectEvents(lifecycle, run.id);
+    expect(events.find((e) => e.kind === 'end')?.payload).toMatchObject({ reason: 'max_tool_turns' });
+  });
+
+  it('leaves an ordinary CLI ending without a terminal reason', async () => {
+    const def = createFakeDef({ streamFormat: 'claude-stream-json', promptInputFormat: 'stream-json' });
+    const { lifecycle, executor, child } = createHarness({ def });
+    const { run } = await lifecycle.start({ contextRef: 'ordinary' });
+
+    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hello', cwd: '/work' });
+    await flushAsync();
+    child.stdout.emit('data', `${JSON.stringify({ type: 'result', stop_reason: 'end_turn' })}\n`);
+    child.emit('close', 0, null);
+    await runPromise;
+    await lifecycle.waitForTerminal({ runId: run.id });
+
+    const events = await collectEvents(lifecycle, run.id);
+    expect(events.find((e) => e.kind === 'end')?.payload).not.toHaveProperty('reason');
+  });
+
+  it('carries an ACP turn-cap verdict onto the terminal end event', async () => {
+    const { lifecycle, executor, child, attachCalls } = createAcpHarness();
+    const { run } = await lifecycle.start({ contextRef: 'acp-turn-cap' });
+
+    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'do the thing', cwd: '/work' });
+    await flushAsync();
+    attachCalls[0]!.send('agent', { type: 'end', reason: 'max_tool_turns' });
+    child.emit('close', 0, null);
+    await runPromise;
+    await lifecycle.waitForTerminal({ runId: run.id });
+
+    const events = await collectEvents(lifecycle, run.id);
+    expect(events.find((e) => e.kind === 'end')?.payload).toMatchObject({ reason: 'max_tool_turns' });
   });
 });
 
