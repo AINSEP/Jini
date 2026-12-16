@@ -96,10 +96,10 @@ describe('createFrontendControl', () => {
   }
 
   describe('what a host is given', () => {
-    it('exposes only the extension, the registrations, the owner-checked begin and the run/request bind hooks', () => {
+    it('exposes only the extension, the registrations, the owner-checked begin, the run/request bind hooks and the attached-session check', () => {
       const control = createFrontendControl({ capabilities: [PAGE_CLICK], resolveBindToken: () => undefined });
 
-      expect(Object.keys(control).sort()).toEqual(['begin', 'bindOnStarted', 'bindRequest', 'routes', 'toolRegistrations']);
+      expect(Object.keys(control).sort()).toEqual(['begin', 'bindOnStarted', 'bindRequest', 'hasAttachedSession', 'routes', 'toolRegistrations']);
     });
 
     // The registry's invoke() drives a real user's screen with no policy, confirmation, timeout or
@@ -279,6 +279,46 @@ describe('createFrontendControl', () => {
         executionId: 'e', principal: { id: 'p' }, run: { id: 'run-1' },
         input: {}, signal: new AbortController().signal,
       } as never)).rejects.toThrow(/no frontend is bound/);
+      surface.close();
+    });
+  });
+
+  describe('asking whether a run has an attached session', () => {
+    it('answers true only while the surface is attached and bound to that run', async () => {
+      const control = createFrontendControl({ capabilities: [PAGE_CLICK], resolveBindToken: ({ request }) => request.contextRef }, { policy: ALLOW_ALL });
+      const base = await listen(control);
+      expect(control.hasAttachedSession({ runId: 'run-1' })).toBe(false);
+
+      const surface = await attachSurface(base, 'page.click');
+      // Attached but unbound: the run still has no session serving it.
+      expect(control.hasAttachedSession({ runId: 'run-1' })).toBe(false);
+
+      control.bindOnStarted(startContext('run-1', surface.bindToken));
+      expect(control.hasAttachedSession({ runId: 'run-1' })).toBe(true);
+      expect(control.hasAttachedSession({ runId: 'run-2' })).toBe(false);
+
+      surface.close();
+      await vi.waitFor(() => expect(control.hasAttachedSession({ runId: 'run-1' })).toBe(false));
+    });
+
+    it('answers false once an owned session expires', async () => {
+      const timers: Array<() => void> = [];
+      const owner = { workspaceId: 'workspace', principalId: 'human', tabId: 'tab' };
+      const control = createControl({
+        capabilities: [PAGE_CLICK],
+        resolveBindToken: ({ request }) => request.contextRef,
+        resolveBindOwner: () => owner,
+        session: { resolveOwner: async () => owner },
+        setTimer: ({ callback }) => { timers.push(callback); return { cancel: () => undefined }; },
+      });
+      const base = await listen(control);
+      const surface = await attachSurface(base, 'page.click');
+      control.bindOnStarted(startContext('run-1', surface.bindToken));
+      expect(control.hasAttachedSession({ runId: 'run-1' })).toBe(true);
+
+      // The expiry the stream armed is the same detach a client disconnect performs.
+      for (const timer of timers.splice(0)) timer();
+      expect(control.hasAttachedSession({ runId: 'run-1' })).toBe(false);
       surface.close();
     });
   });
