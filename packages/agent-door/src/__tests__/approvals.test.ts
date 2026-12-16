@@ -44,3 +44,15 @@ it('rejects disposed, changed and expired presentations and forwards notificatio
   expect(await merged.answer({ id: card!.id, decision: 'yes' })).toEqual({ accepted: false });
   expect(answer).not.toHaveBeenCalled();
 });
+
+it('blocks human-only claims on the registry and rejects forged profile arguments', async () => {
+  const registry = createApprovalRegistry('human');
+  const respond = vi.fn(() => true);
+  registry.register({ humanOnly: true, choices: ['allow'] }, respond);
+  for (const source of [registry, mergeApprovalSources([registry], { dev: false, testProfile: true })]) {
+    const [card] = await source.list();
+    const forged = { id: card!.id, decision: 'allow', testProfile: true, dev: true };
+    expect(await source.answer(forged)).toEqual({ accepted: false });
+  }
+  expect(respond).not.toHaveBeenCalled();
+});

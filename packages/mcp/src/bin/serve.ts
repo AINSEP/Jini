@@ -20,7 +20,7 @@
  * calling side effect — bundling it into the library barrel would mean `import '@jini-ai/mcp'` could
  * start behaving like a spawned MCP server.
  *
- * **Scope: what this process is spawned to do.** One `jini-mcp` process serves exactly one run for
+ * **Default mode.** One `jini-mcp` process serves exactly one run for
  * its entire lifetime — the spawning daemon injects {@link RUN_ID_ENV_VAR} into the child's own
  * environment before Claude Code (which in turn spawns *this* as its own MCP server child, per its
  * `.mcp.json`) ever starts talking to it. That is what lets `execute_delegated_tool`
@@ -31,7 +31,7 @@
  *
  * **Daemon-URL resolution** follows the spawning host's environment: no baked-in default, just
  * `resolveDaemonUrl` (the CLI transport) wired to a `--daemon-url`-shaped precedence chain — except this
- * process has no argv to parse (an MCP client launches it with a fixed `command`/`args`/`env`, not
+ * default mode has no argv to parse (an MCP client launches it with a fixed `command`/`args`/`env`, not
  * interactive flags), so only the env-var step applies: {@link DAEMON_URL_ENV_VAR}. When unset,
  * `resolveDaemonUrl` throws, and this file's own top-level error boundary turns that into a clean
  * stderr message + non-zero exit rather than an unhandled rejection.

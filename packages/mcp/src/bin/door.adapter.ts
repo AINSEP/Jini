@@ -15,12 +15,11 @@ export async function runDoor(args: string[], send: typeof fetch = fetch): Promi
   checkDoorPermissions(await lstat(path), false, process.getuid?.());
   const { url, token } = readDoorCapability(JSON.parse(await readFile(path, 'utf8')), pid => process.kill(pid, 0));
   const stdio = new StdioServerTransport();
-  const controller = new AbortController();
-  process.stdin.once('end', () => controller.abort());
+  // EOF can follow the last frame immediately. Let in-flight replies drain.
   stdio.onmessage = async message => {
     try {
       const response = await send(url, {
-        method: 'POST', redirect: 'error', signal: controller.signal,
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(75000),
         headers: {
           authorization: 'Bearer ' + token, 'content-type': 'application/json',
           accept: 'application/json, text/event-stream',

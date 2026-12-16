@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { stat, chmod } from 'node:fs/promises';
 import { request } from 'node:http';
 import { createInterface } from 'node:readline';
+import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { startMcpHttpToolServer } from '@jini-ai/mcp';
 import { publishDoor, discoverDoor, doorRegistryPath } from '@jini-ai/sidecar';
@@ -9,6 +10,7 @@ import { expect, it, vi } from 'vitest';
 import { type Card, createApprovalRegistry, createDoorChannel, fromChatTransport, mountAgentDoor } from '../index.js';
 import { observeChatPanes, serveDoorChat } from '../browser.js';
 
+const bin = createRequire(import.meta.url).resolve('@jini-ai/mcp/bin');
 const ports = { startMcpHttpToolServer, publishDoor };
 const appId = crypto.randomUUID();
 const registry = doorRegistryPath({ appId });
@@ -45,6 +47,9 @@ it('defaults off in production, rotates the private credential and protects a re
     if (process.getuid) {
       expect((await stat(registry)).mode & 0o777).toBe(0o600);
       await chmod(registry, 0o644);
+      await expect(promisify(execFile)(process.execPath, [bin, 'door', '--app', appId])).rejects.toMatchObject({
+        code: 1, stdout: '', stderr: 'Cannot discover a running door. Usage: jini-mcp door --app <id>\n',
+      });
       await expect(discoverDoor({ appId })).rejects.toThrow('permissions');
     }
   } finally { await first.close(); await next.close(); }
@@ -64,7 +69,7 @@ it('runs the same logical turn over HTTP and the stdio executable through a rend
   const serving = serveDoorChat(target.binding, chat);
   const audit = vi.fn();
   const door = await mountAgentDoor({ ...ports, appId, dev: true, target, audit });
-  const child = spawn(process.execPath, [createRequire(import.meta.url).resolve('@jini-ai/mcp/bin'), 'door', '--app', appId]);
+  const child = spawn(process.execPath, [bin, 'door', '--app', appId]);
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   async function call(message: object) {
     child.stdin.write(JSON.stringify(message) + '\n');
@@ -83,7 +88,10 @@ it('runs the same logical turn over HTTP and the stdio executable through a rend
     expect(JSON.parse(read.result.content[0].text)).toMatchObject({ text: 'reply to private prompt', done: false });
     expect(read).toEqual(await (await post('chat.read', { runId: 'r' })).json());
     expect(JSON.parse((await call(rpc('chat.list'))).result.content[0].text)[0].conversationId).toBe('c');
-    await call(rpc('chat.stop', { runId: 'r' }));
+    child.stdin.end(JSON.stringify(rpc('chat.stop', { runId: 'r' })) + '\n');
+    const stopped = await lines.next();
+    expect(stopped.done).toBe(false);
+    expect(JSON.parse(stopped.value!).result.isError).not.toBe(true);
     expect(stopRun).toHaveBeenCalledWith('r');
     expect(audit).toHaveBeenCalledTimes(5);
     expect(JSON.stringify(audit.mock.calls)).not.toContain('private prompt');
