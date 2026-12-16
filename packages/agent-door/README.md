@@ -85,8 +85,14 @@ await door.close();
 ```
 
 `enabled` defaults to the host's build flag `dev`. Pass `enabled: false` to disable
-development access. A disabled mount leaves the supplied adapters with the caller.
-The default audit logs only the tool name, success flag and elapsed milliseconds.
+development access. The process must also opt in. Development hosts (`dev: true`)
+opt in automatically unless `NODE_ENV=production`. Otherwise the process must set
+`JINI_AGENT_DOOR=1`, even with `enabled: true`. Never set this variable in release builds.
+The mount reads these two variables directly from `process.env`. A disabled mount
+leaves the supplied adapters with the caller.
+
+The default audit is silent in production. Elsewhere it logs only the tool name,
+success flag and elapsed milliseconds.
 Pass `audit(event)` to send those fields to the host's log.
 
 Launch `jini-mcp door --app <id>` as the MCP client's stdio command under the same

@@ -33,7 +33,9 @@ async function forward(target: DoorTarget, request: DoorRequest) {
 
 function doorTools(options: DoorOptions) {
   const { chat, target } = options;
-  const audit = options.audit ?? (event => console.info('[agent-door]', event));
+  const audit = options.audit ?? (event => {
+    if (process.env.NODE_ENV !== 'production') console.info('[agent-door]', event);
+  });
   const tools: McpToolDef[] = [];
   function register<K extends DoorTool>(name: K, description: string, properties: Record<string, object>,
     required: string[], local?: (input: DoorOperations[K]['input']) => Promise<DoorOperations[K]['output']>) {
@@ -84,7 +86,8 @@ function doorTools(options: DoorOptions) {
 
 /** An enabled mount owns its chat adapter and renderer channel until close. */
 export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): Promise<void> }> {
-  if (!(options.enabled ?? options.dev)) return { async close() {} };
+  const optedIn = process.env.JINI_AGENT_DOOR === '1' || (options.dev && process.env.NODE_ENV !== 'production');
+  if (!(options.enabled ?? options.dev) || !optedIn) return { async close() {} };
   const server = await options.startMcpHttpToolServer({
     name: 'jini-agent-door', version: '1', resolveBaseUrl: () => 'http://127.0.0.1', ...doorTools(options),
   }, { exactLoopbackHost: true });

@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { startMcpHttpToolServer } from '@jini-ai/mcp';
 import { publishDoor, discoverDoor, doorRegistryPath } from '@jini-ai/sidecar';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { type Card, createApprovalRegistry, createDoorChannel, fromChatTransport, mountAgentDoor } from '../index.js';
 import { observeChatPanes, serveDoorChat } from '../browser.js';
 
@@ -104,6 +104,7 @@ it.each([
   { dev: true, testProfile: true, env: '0', allowed: true },
   { dev: true, testProfile: false, env: '1', allowed: true },
 ])('enforces the isolated profile across both routes %j', async ({ dev, testProfile, env, allowed }) => {
+  vi.stubEnv('JINI_AGENT_DOOR', '1');
   const local = createApprovalRegistry('local');
   const remote = createApprovalRegistry('remote');
   const respond = vi.fn(() => true);
@@ -148,4 +149,47 @@ it('wakes a silent chat.read on a matching card without manufacturing terminal e
     const response = await (await waiting).json();
     expect(JSON.parse(response.result.content[0].text)).toMatchObject({ cursor, pending: true, done: false });
   } finally { await door.close(); }
+});
+
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+it.each([
+  // Expected mounts for enabled omitted, false and true respectively.
+  [false, 'production', undefined, [false, false, false]],
+  [false, 'production', '1',       [false, false, true]],
+  [false, 'development', undefined,[false, false, false]],
+  [false, 'development', '1',     [false, false, true]],
+  [true, 'production', undefined, [false, false, false]],
+  [true, 'production', '1',       [true, false, true]],
+  [true, 'development', undefined,[true, false, true]],
+  [true, 'development', '1',      [true, false, true]],
+  [true, 'production', 'true',    [false, false, false]],
+] as const)('checks host and process opt-in for dev=%s NODE_ENV=%s JINI_AGENT_DOOR=%s',
+  async (dev, mode, optIn, expected) => {
+    vi.stubEnv('NODE_ENV', mode);
+    vi.stubEnv('JINI_AGENT_DOOR', optIn);
+    for (const [index, options] of [{}, { enabled: false }, { enabled: true }].entries()) {
+      const start = vi.fn(startMcpHttpToolServer);
+      const publish = vi.fn(publishDoor);
+      const door = await mountAgentDoor({ ...options, appId, dev, startMcpHttpToolServer: start, publishDoor: publish });
+      try {
+        expect(start).toHaveBeenCalledTimes(expected[index] ? 1 : 0);
+        expect(publish).toHaveBeenCalledTimes(expected[index] ? 1 : 0);
+      } finally { await door.close(); }
+    }
+  });
+
+it('silences default production audit while preserving host audit events', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('JINI_AGENT_DOOR', '1');
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const audit = vi.fn();
+  for (const options of [{}, { audit }]) {
+    const door = await mountAgentDoor({ ...ports, appId, dev: false, enabled: true, ...options });
+    try {
+      expect((await post('approvals.list')).status).toBe(200);
+    } finally { await door.close(); }
+  }
+  expect(info).not.toHaveBeenCalled();
+  expect(audit).toHaveBeenCalledExactlyOnceWith({ tool: 'approvals.list', ok: true, durationMs: expect.any(Number) });
 });
