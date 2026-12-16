@@ -159,22 +159,7 @@ export function useChatPaneRuntimeInventory({
     } });
   }, [access, inventory, retry]);
 
-  /** A fresh attempt now, with the backoff restarted — only while nothing has answered yet. */
-  const reloadIfUnanswered = useCallback((): void => {
-    if (retry.hasAnswer()) return;
-    retry.restart();
-    void loadAgents({});
-  }, [loadAgents, retry]);
-
-  /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh. */
-  const reloadIfUnansweredOrStalled = useCallback((): void => {
-    if (retry.isStalled()) {
-      // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
-      void loadAgents({ fresh: true });
-      return;
-    }
-    reloadIfUnanswered();
-  }, [loadAgents, reloadIfUnanswered, retry]);
+  const reloadIfUnansweredOrStalled = useInventoryReload(retry, loadAgents);
 
   const { daemonOnline, health, refreshStatus } = useInventoryHealth({ access, retry, settled, loadAgents });
 
@@ -193,6 +178,25 @@ export function useChatPaneRuntimeInventory({
     runtimeInventoryError,
     rescanAgents,
   };
+}
+
+function useInventoryReload(retry: InventoryRetry, loadAgents: (input: InventoryLoad) => Promise<void>) {
+  /** A fresh attempt now, with the backoff restarted — only while nothing has answered yet. */
+  const reloadIfUnanswered = useCallback((): void => {
+    if (retry.hasAnswer()) return;
+    retry.restart();
+    void loadAgents({});
+  }, [loadAgents, retry]);
+
+  /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh. */
+  return useCallback((): void => {
+    if (retry.isStalled()) {
+      // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
+      void loadAgents({ fresh: true });
+      return;
+    }
+    reloadIfUnanswered();
+  }, [loadAgents, reloadIfUnanswered, retry]);
 }
 
 /** Health and inventory have independent lifetimes. A slow inventory read must not block health checks. */
