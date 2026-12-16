@@ -1,5 +1,4 @@
 import { isNonArrayRecord } from "@jini-ai/core/records";
-import { MAX_STREAM_LINE_CHARS } from "@jini-ai/agent-runtime/stream-line-limit";
 
 /** Audit writers must store exact chunks in blobs and retain resolvable references separately.
  * This port deliberately cannot masquerade as the inline RunByteJournal contract. */
@@ -28,8 +27,11 @@ function imageSummary(value: Record<string, unknown>): Record<string, unknown> |
  * It is the parser's own line limit (8 MiB, above the largest real frame measured, a 6.1 MB tool
  * input): a longer line is rejected by the parser anyway, so buffering it here would only hold up to
  * that much more memory per channel for a line nothing reads.
+ * The daemon may import only @jini-ai/core and @jini-ai/protocol (guard rule L5), so the value is
+ * repeated here rather than imported from agent-runtime; tool-result-diagnostics.f1.test.ts pins it
+ * to agent-runtime's MAX_STREAM_LINE_CHARS so the two cannot drift.
  */
-export const DEFAULT_DIAGNOSTIC_LINE_MAX_CHARS = MAX_STREAM_LINE_CHARS;
+export const DEFAULT_DIAGNOSTIC_LINE_MAX_CHARS = 8 * 1024 * 1024;
 
 /**
  * Longest single text value a diagnostic copy keeps. The parser has already turned the frame into
