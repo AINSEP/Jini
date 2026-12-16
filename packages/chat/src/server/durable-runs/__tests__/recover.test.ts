@@ -215,17 +215,32 @@ describe("durable recovery: successful CLI summaries are not failure diagnostics
 });
 
 describe("durable recovery: diagnostics over persisted events", () => {
-  it("treats a raw line cut for storage as neutral, not as failure evidence", async () => {
+  it("keeps a cut line's head as text evidence", async () => {
     const cut = { kind: "raw", line: `context_length_exceeded ${"x".repeat(5_000)}` } as const;
-    const h = harness({ probe: "dead", events: [...persistedEvents([cut])] });
     // The projection really cut the line; otherwise this test would prove nothing.
     expect((persistedEvents([cut])[0] as { line: string }).line).toContain(TRUNCATED_MARKER);
+    const h = harness({ probe: "dead", events: [...persistedEvents([cut])] });
+    expect(await h.recovery.recover({ messageId: "answer", trigger: "attempt-failed" }, {})).toBe("finalized");
+    expect(h.launches).toEqual([]);
+  });
+
+  it.each([
+    { type: "result", is_error: false, result: `context_length_exceeded ${"x".repeat(5_000)}` },
+    { type: "system", subtype: "task_notification", text: `HTTP 402 billing ${"x".repeat(5_000)}` },
+  ])("does not read a cut success or notification frame as failure evidence: %#", async (frame) => {
+    const h = harness({ probe: "dead", events: [...persistedEvents([{ kind: "raw", line: JSON.stringify(frame) }])] });
     expect(await h.recovery.recover({ messageId: "answer", trigger: "attempt-failed" }, {})).toBe("continued");
     expect(h.launches).toHaveLength(1);
   });
 
+  it("reads a cut failed JSON frame's head as failure evidence", async () => {
+    const frame = { type: "result", is_error: true, error: "context_length_exceeded", pad: "x".repeat(5_000) };
+    const h = harness({ probe: "dead", events: [...persistedEvents([{ kind: "raw", line: JSON.stringify(frame) }])] });
+    expect(await h.recovery.recover({ messageId: "answer", trigger: "attempt-failed" }, {})).toBe("finalized");
+  });
+
   it("finds this attempt's events when a legacy base was stored before the projection and the message after", async () => {
-    const frame = JSON.stringify({ type: "item.completed", item: { id: "call_1", type: "mcp_tool_call", pad: "p".repeat(RAW_CHUNK_CHARS) } });
+    const frame = JSON.stringify({ type: "item.completed", item: { id: "call_1", type: "mcp_tool_call", server: "s", tool: "t", pad: "p".repeat(RAW_CHUNK_CHARS) } });
     const base: AgentEvent[] = [
       { kind: "tool_use", id: "call_1", name: "mcp__s__t", input: {} },
       { kind: "raw", line: frame.slice(0, RAW_CHUNK_CHARS) }, { kind: "raw", line: frame.slice(RAW_CHUNK_CHARS) },

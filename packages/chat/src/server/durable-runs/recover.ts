@@ -17,9 +17,10 @@ type FailureClass = "retryable" | "permanent" | "auth-failure" | "inactivity-wat
 
 /** One complete stdout line's contribution to executor diagnostics. */
 function diagnosticLine({ line }: { line: string }, _optional = {}): string[] {
-  // A line cut for storage (or a dropped chunk run's marker) is neither failure nor success
-  // evidence: its tail is gone, and its head no longer parses, which would read as a failure.
-  if (line.startsWith(RAW_CHUNKS_DROPPED_MARKER) || line.includes(TRUNCATED_MARKER)) return [];
+  // A dropped chunk run's marker holds no provider text.
+  if (line.startsWith(RAW_CHUNKS_DROPPED_MARKER)) return [];
+  const cut = line.indexOf(TRUNCATED_MARKER);
+  if (cut >= 0) return cutLineDiagnostics({ head: line.slice(0, cut) });
   try {
     const result = JSON.parse(line) as { type?: unknown; subtype?: unknown; is_error?: unknown } | null;
     // Successful CLI summaries contain usage metadata and answer prose, not failure evidence.
@@ -30,6 +31,18 @@ function diagnosticLine({ line }: { line: string }, _optional = {}): string[] {
     // Non-JSON stdout can still contain the executor's failure reason.
   }
   return [line];
+}
+
+/**
+ * A line cut for storage keeps its head, which is still text evidence (`context_length_exceeded …`).
+ * A JSON frame's head no longer parses, so the two frames that are not evidence are recognised from
+ * their head instead: a successful CLI result and a subagent's task notification.
+ */
+function cutLineDiagnostics({ head }: { head: string }, _optional = {}): string[] {
+  if (!head.trimStart().startsWith("{")) return [head];
+  const successfulResult = /"type"\s*:\s*"result"/.test(head) && /"is_error"\s*:\s*false/.test(head);
+  const notification = /"type"\s*:\s*"system"/.test(head) && /"subtype"\s*:\s*"task_notification"/.test(head);
+  return successfulResult || notification ? [] : [head];
 }
 
 /** A saved raw event may hold several JSONL lines; filter each before failure classification.
