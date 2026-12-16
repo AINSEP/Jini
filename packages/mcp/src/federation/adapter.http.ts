@@ -152,7 +152,7 @@ class McpHttpSession implements McpSessionPort {
   constructor(private readonly deps: McpHttpSessionDependencies) {}
 
   /**
-   * @complexity O(p) in `tools/list` pages, bounded by `mcp-protocol.ts`'s page cap.
+   * @complexity O(p) in `tools/list` pages.
    */
   async listTools(): Promise<RemoteToolDescriptor[]> {
     return drainToolsList({ requestPage: ({ params }) => this.request("tools/list", params) });

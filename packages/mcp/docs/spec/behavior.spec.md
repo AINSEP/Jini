@@ -41,7 +41,7 @@ Proxy calls supply no independent host authorization, retry, response schema che
 
 - WHEN a connection is admitted, connectionId shall match `^[a-z0-9][a-z0-9-]{0,39}$`; remote names shall match `^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`. Ids shall be namespaced as mcp__connection__remoteName and shall never replace a pre-existing native id.
 - IF allowedToolNames is empty, THEN admission shall contribute zero tools. Write-list membership alone shall grant no admission. Remote readOnlyHint shall grant neither admission nor host permission.
-- WHEN admission processes tools, it shall preserve advertised order, reject duplicate names, invalid/missing object input schemas and entries beyond maxTools. Both admission and operator-facing surface description shall share the same classification pass.
+- WHEN admission processes tools, it shall preserve advertised order, reject duplicate names and invalid/missing object input schemas. Both admission and operator-facing surface description shall share the same classification pass.
 - WHEN the operator's reviewed readOnlyRemoteNames includes a name, it shall confer descriptor readOnly only if remote hints do not explicitly contradict it. Remote hints alone shall not confer that descriptor flag.
 - WHEN a tool is admitted, its writeAuthorized flag shall report write-list membership; the current code shall not require that membership for ordinary writes or recheck it as a call-time grant.
 - WHEN a call starts, it shall run optional connection-usability gate, then required permissionGate using admin.integrations.manage/federated-mcp-connection/connectionId and optional opaque scope, then clone and deep-freeze arguments, then apply call confirmation, then send the remote call. Confirmation and remote shall receive the same frozen argument object.
@@ -56,9 +56,9 @@ Proxy calls supply no independent host authorization, retry, response schema che
 
 | Default or limit | Current contract |
 |---|---|
-| Suggested connection defaults | Connect 60000 ms; call 30000 ms; text/image field limit 65536; maxTools 32; caller explicitly applies constants |
+| Suggested connection defaults | Connect 60000 ms; call 30000 ms; text/image field limit 65536; caller explicitly applies constants |
 | Protocol negotiation | Client revision 2025-06-18; initialize, then notifications/initialized; no sampling/resources/prompts/roots capabilities |
-| tools/list pagination | At most 20 pages; continued nextCursor rejects |
+| tools/list pagination | No page-count limit; a repeated nextCursor rejects (`MCP_TOOLS_LIST_CURSOR_REPEATED`); admission and the probe bound the whole drain by connectTimeoutMs (`MCP_TOOLS_LIST_TIMEOUT`) |
 | Adapter message/response cap | 4 MiB measured as decoded string length; HTTP fetch exchange buffers text before the check |
 | Child stderr tail | 600 characters; configured secret values of length >=4 redacted, including across chunks |
 

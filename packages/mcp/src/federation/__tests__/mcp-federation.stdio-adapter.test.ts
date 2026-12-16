@@ -107,18 +107,18 @@ test("tools/list is drained across cursor pagination", async () => {
   );
 });
 
-test("a server paginating forever is cut off rather than spinning the daemon's boot", async () => {
+test("a server repeating a cursor is cut off rather than spinning the daemon's boot", async () => {
   let page = 0;
   const channel = new ScriptedMcpStdioChannel({ messages: federationMessages, respond: ({ message }) => {
       if (message.method === "initialize") return { jsonrpc: "2.0", id: message.id, result: INIT_RESULT };
       if (message.method !== "tools/list") return undefined;
       page += 1;
-      return { jsonrpc: "2.0", id: message.id, result: { tools: [{ name: `t${page}`, inputSchema: OBJECT_SCHEMA }], nextCursor: `page-${page}` } };
+      return { jsonrpc: "2.0", id: message.id, result: { tools: [{ name: `t${page}`, inputSchema: OBJECT_SCHEMA }], nextCursor: "again" } };
     } });
 
   const session = await connectMcpStdioSession({clientInfo, messages: federationMessages,  channel, requestTimeoutMs: 1_000 });
-  await assert.rejects(() => session.listTools(), /kept returning a tools\/list nextCursor/);
-  assert.ok(page <= 21, `pagination should be bounded, followed ${page} pages`);
+  await assert.rejects(() => session.listTools(), /repeated a tools\/list nextCursor/);
+  assert.equal(page, 2, "the first repeated cursor is refused, not followed again");
 });
 
 test("annotations are carried through verbatim, so the trust tier can see what the remote claimed", async () => {

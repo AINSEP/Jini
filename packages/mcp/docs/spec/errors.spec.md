@@ -13,11 +13,11 @@ spec_mode: reverse_spec
 |---|---|---|
 | `DaemonHttpError({message,status})` (`.`) | Daemon JSON GET/POST receives non-2xx | Inspect status; correct auth/input or handle upstream failure; one tool call must not terminate server |
 | `DaemonResponseTooLargeError({limitBytes})` (`.`) | Low-level bounded read detects size violation | Public GET/POST convert it to a plain Error; reduce response or explicitly raise cap |
-| `McpProtocolError({message}, optional:ErrorOptions = {})` (`federation`) | Handshake/JSON-RPC/framing/status failure, closed session, timeout/cancellation, endless pagination | Distinguish cancellation/terminal connection state before reconnecting; no automatic retry |
+| `McpProtocolError({message, code?}, optional:ErrorOptions = {})` (`federation`) | Handshake/JSON-RPC/framing/status failure, closed session, timeout/cancellation, a repeated `tools/list` cursor, a `tools/list` drain past `connectTimeoutMs` | Distinguish cancellation/terminal connection state before reconnecting; no automatic retry |
 | `McpAuthFailedError` (`federation`) | HTTP 401; inherits protocol-error constructor | Refresh/re-authorize through host policy; wire onAuthFailed to prevent futile repeat calls |
 | `McpLaunchUnavailableError({message})` (`federation/stdio`) | Missing/unresolvable executable or incomplete configured toolchain | Repair executable/bundle/config; identity fallback requires explicit host opt-in |
 
-McpProtocolError and McpAuthFailedError do not set a distinct `.name`; use instanceof. None defines a stable code field. HTTP 403 is a McpProtocolError, not McpAuthFailedError. Injected challenge-hook errors can replace a 401 transport error.
+McpProtocolError and McpAuthFailedError do not set a distinct `.name`; use instanceof. McpProtocolError has an optional `code`, set today only by `tools/list` draining: `MCP_TOOLS_LIST_CURSOR_REPEATED` (the remote repeated a nextCursor) and `MCP_TOOLS_LIST_TIMEOUT` (the whole drain outlived the connection's connectTimeoutMs); the message repeats the code. Other failures leave it undefined. HTTP 403 is a McpProtocolError, not McpAuthFailedError. Injected challenge-hook errors can replace a 401 transport error.
 
 `serve({}, options)` writes a plain jini-mcp-prefixed diagnostic and exits 1 for missing JINI_RUN_ID or a server-run failure. Inject exit({code})=>never to embed it. The root daemon JSON functions never call process.exit.
 
@@ -38,7 +38,7 @@ McpProtocolError and McpAuthFailedError do not set a distinct `.name`; use insta
 
 The core ToolInputError class is not re-exported here. The confirmation message prefix and confirmation-card required host errorCode are not fields on a package-specific exception class.
 
-Admission reports return refusal reason strings: not-in-operator-allowlist, missing-or-invalid-input-schema, invalid-remote-tool-name, duplicate-remote-tool-name, connection-tool-cap-reached. Legacy remote-declares-destructive and remote-declares-not-read-only remain in the type/copy tables but are not emitted by current admission. Reports also enumerate allowlisted-but-absent and write-allowed-but-not-allowlisted configuration drift. A caller must surface actionable refused attempts; default-denied tools can be omitted from boot notice enumeration.
+Admission reports return refusal reason strings: not-in-operator-allowlist, missing-or-invalid-input-schema, invalid-remote-tool-name, duplicate-remote-tool-name. Legacy connection-tool-cap-reached, remote-declares-destructive and remote-declares-not-read-only remain in the type/copy tables but are not emitted by current admission. Reports also enumerate allowlisted-but-absent and write-allowed-but-not-allowlisted configuration drift. A caller must surface actionable refused attempts; default-denied tools can be omitted from boot notice enumeration.
 
 Revocation reason vocabulary: removed, turned-off, disconnected, changed, tool-not-allowed, write-not-allowed, unverifiable. Gate throws the Error returned by host errorFactory.create. The current helper cannot produce write-not-allowed because write-list checks were removed. A changed revision requires fresh admission after restart, not an automatic retry of the old registration.
 

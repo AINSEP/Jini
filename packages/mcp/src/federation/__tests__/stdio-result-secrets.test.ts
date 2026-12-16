@@ -9,7 +9,7 @@ import { clientInfo, messages } from "./fixtures.js";
 const CANARY = 'fixture-stdio-"quoted"-\\credential';
 const MARKER = "[REDACTED:exact_secret]";
 const config = { connectionId: "fixture", label: "Fixture", allowedToolNames: [], writeAllowedToolNames: [],
-  connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096, maxTools: 2 };
+  connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096 };
 
 async function fixture({ reply, env = { API_TOKEN: CANARY }, launchEnv = {} }: {
   reply: object; env?: Record<string, string>; launchEnv?: Record<string, string>;

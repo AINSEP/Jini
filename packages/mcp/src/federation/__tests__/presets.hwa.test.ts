@@ -4,7 +4,7 @@ import { resolveFederatedMcpPresets } from "../bootstrap.js";
 import type { ResolvedFederatedConnection } from "../config.js";
 
 const connection: ResolvedFederatedConnection = {
-  config: { connectionId: "working", label: "Working", allowedToolNames: [], writeAllowedToolNames: [], connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 1024, maxTools: 1 },
+  config: { connectionId: "working", label: "Working", allowedToolNames: [], writeAllowedToolNames: [], connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 1024 },
   launch: { command: "fixture", args: [], env: {} },
 };
 

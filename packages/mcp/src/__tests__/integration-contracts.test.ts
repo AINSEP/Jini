@@ -62,7 +62,7 @@ test('federation preserves core optional surface ports and checks gates before t
   const order: string[] = [];
   const emitSurface: NonNullable<ToolExecutionOptions['emitSurface']> = async () => undefined;
   const config = { connectionId: 'example', label: 'Example', allowedToolNames: ['update'],
-    writeAllowedToolNames: ['update'], connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 1000, maxTools: 1 };
+    writeAllowedToolNames: ['update'], connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 1000 };
   const tools = [{ name: 'update', inputSchema: { type: 'object' }, annotations: { readOnlyHint: false, destructiveHint: true } }];
   const session = new InMemoryMcpSession({ tools }, { onCall: ({ name }) => {
     order.push(`remote:${name}`); return { content: [] };

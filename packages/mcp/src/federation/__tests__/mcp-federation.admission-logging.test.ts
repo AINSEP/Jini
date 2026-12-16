@@ -19,7 +19,7 @@ function connection(connectionId: string, allowedToolNames: string[] = []): Reso
   const config: FederatedMcpConnectionConfig = {
     connectionId, label: connectionId, allowedToolNames, writeAllowedToolNames: [],
     connectTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.connectTimeoutMs, callTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.callTimeoutMs,
-    maxResultBytes: FEDERATED_CONNECTION_DEFAULTS.maxResultBytes, maxTools: FEDERATED_CONNECTION_DEFAULTS.maxTools,
+    maxResultBytes: FEDERATED_CONNECTION_DEFAULTS.maxResultBytes,
   };
   return { config, launch: { url: `https://example.invalid/${connectionId}`, headers: {} } };
 }

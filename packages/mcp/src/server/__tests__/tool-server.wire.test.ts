@@ -804,7 +804,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     onTestFinished(() => session.close({}));
     const { registrations } = await federateSession({ session, nativeToolIds: new Set(),
       config: { connectionId: 'frozen', label: 'Frozen', allowedToolNames: ['inspect', 'later'], writeAllowedToolNames: [],
-        connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 4096, maxTools: 5, readOnlyRemoteNames: new Set(['inspect', 'later']) },
+        connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 4096, readOnlyRemoteNames: new Set(['inspect', 'later']) },
       deps: { messages: defaultFederationMessages, errorCode: 'EXTERNAL_MCP', permissionGate: async () => {} },
     });
     expect(registrations).toHaveLength(1);

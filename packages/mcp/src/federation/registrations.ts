@@ -1,6 +1,7 @@
 import type { FederationMessages } from "./messages.js";
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { McpAuthFailedError } from "./mcp-protocol.js";
+import { listToolsWithin } from "./list-tools-deadline.js";
 import type {
   FederatedCallConfirmationOutcome,
   FederatedCallConfirmationRequest,
@@ -308,8 +309,9 @@ export function buildFederatedMcpRegistrations(params: {
  * registrations. The one place `listTools` is called, so `trust.ts` R5's "frozen at connect" is a
  * property of the code rather than a convention: there is no other path that could re-list.
  *
- * @throws {Error} If `listTools` rejects — a connection that cannot enumerate is not usable, and
- * `bootstrap.ts` is where that is turned into "carry on without federation".
+ * @throws {Error} If `listTools` rejects or outlives `config.connectTimeoutMs` — a connection that
+ * cannot enumerate is not usable, and `bootstrap.ts` is where that is turned into "carry on without
+ * federation" (it also closes the session, which ends a still-running drain).
  * @complexity O(t) in the advertised tool count.
  */
 export async function federateSession(params: {
@@ -319,7 +321,7 @@ export async function federateSession(params: {
   nativeToolIds: ReadonlySet<string>;
   buildRegistrations?: typeof buildFederatedMcpRegistrations;
 }): Promise<FederatedRegistrationResult & { readonly frozenTools: readonly RemoteToolDescriptor[] }> {
-  const tools = await params.session.listTools();
+  const tools = await listToolsWithin({ session: params.session, timeoutMs: params.config.connectTimeoutMs });
   return { ...(params.buildRegistrations ?? buildFederatedMcpRegistrations)({ ...params, tools }), frozenTools: structuredClone(tools) };
 }
 
