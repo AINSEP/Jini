@@ -1,3 +1,7 @@
+## 0.7.26
+
+- A tool result's image can now be a reference to a stored file instead of inline base64: `ToolResultMediaBlock` gains `{type:'image', mimeType, url, byteLength?}`. The chat tool card loads it from its `url`, lazily, and only for http(s) or same-site paths. Inline images render as before.
+
 ## 0.7.24
 
 - Add `shortAgentVersion({ raw })` (contracts/agents): the short display form of an agent CLI's `--version` line. It returns the first dotted release (`2026.9.24`, `2.1.0`), else a git build tag (`vgit.64a0dbb`), else the trimmed first line.

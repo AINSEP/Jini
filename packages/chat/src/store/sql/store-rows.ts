@@ -123,7 +123,7 @@ export function nextUpdatedAt(
  * the latest value). `updated_at` is an integer column, so the text cast is the same on both
  * dialects and the marker is an opaque string to a client. */
 export function messageVersionColumn({ includeVersion }: { includeVersion: boolean }, _optional = {}) {
-  return includeVersion ? sql<string>`cast(m.updated_at as text)` : sql<null>`null`;
+  return includeVersion ? sql<string | null>`cast(m.updated_at as text)` : sql<string | null>`null`;
 }
 
 /** Which rows' events_json a message read selects; the others read as null. */

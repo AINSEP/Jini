@@ -49,12 +49,14 @@ const emptyTally = (): Tally => ({ scanned: 0, rewritten: 0, skipped: 0, charsBe
 interface Candidate { readonly id: string; readonly runStatus: string | null; readonly length: unknown }
 type RowOutcome = { length: number } | 'skipped' | undefined;
 
-/** Compact one metadata page's rows one at a time, counting each outcome into `tally`. */
+/** Compact one metadata page's rows one at a time, counting each outcome into `tally`.
+ * An aborted `signal` stops it before the next row; the row in flight still finishes. */
 async function compactPage(
-  { tally, page }: { tally: Tally; page: readonly Candidate[] },
+  { tally, page, signal }: { tally: Tally; page: readonly Candidate[]; signal?: AbortSignal | undefined },
   compact: (id: string) => Promise<RowOutcome>,
 ): Promise<void> {
   for (const row of page) {
+    if (signal?.aborted) return;
     tally.scanned++;
     if ((ACTIVE as readonly (string | null)[]).includes(row.runStatus)) { tally.skipped++; continue; }
     const outcome = await compact(row.id);
@@ -68,18 +70,19 @@ async function compactPage(
  * Privileged: it spans every owner, so call it from host composition, never a request handler.
  * @param optional.batchSize Ids read per metadata page (default 200).
  * @param optional.now Clock stamped on a rewritten row's change marker (default `Date.now`).
+ * @param optional.signal Stops the pass between rows; the totals then cover the rows done so far.
  * @complexity O(rows) metadata reads plus O(bytes) of one row at a time; idempotent.
  */
 export async function compactChatEvents<DB extends ChatDatabase>(
   { kernel: hostKernel }: { kernel: StorageKernel<Kysely<DB>, DB> },
-  optional: { readonly batchSize?: number; readonly now?: () => number } = {},
+  optional: { readonly batchSize?: number; readonly signal?: AbortSignal; readonly now?: () => number } = {},
 ): Promise<CompactChatEventsResult> {
   const now = optional.now ?? Date.now;
   const kernel = chatKernelTables({ kernel: hostKernel });
   const batchSize = Math.max(1, optional.batchSize ?? 200);
   let cursor = '';
   const tally = emptyTally();
-  for (;;) {
+  while (!optional.signal?.aborted) {
     // A row no longer than the raw-line limit holds no chunk, no long raw line and no input over
     // the 64 KiB limit, so it is never fetched.
     const page = await kernel.run(db => db.selectFrom('ai_chat_messages')
@@ -89,7 +92,7 @@ export async function compactChatEvents<DB extends ChatDatabase>(
       .orderBy('id').limit(batchSize).execute());
     if (page.length === 0) break;
     cursor = page.at(-1)!.id;
-    await compactPage({ tally, page: page.map(row => ({ id: row.id, runStatus: row.run_status, length: row.length })) },
+    await compactPage({ tally, signal: optional.signal, page: page.map(row => ({ id: row.id, runStatus: row.run_status, length: row.length })) },
       id => compactRow({ kernel, id, now }));
   }
   return tally;
@@ -133,17 +136,18 @@ async function compactRow({ kernel, id, now }: { kernel: StorageKernel<Kysely<Ch
  * skipped (their base is still read by replay and the tool guard). Separate from
  * {@link compactChatEvents} because only hosts with durable runs have this table.
  * @param optional.batchSize Attempts read per metadata page (default 200).
+ * @param optional.signal Stops the pass between attempts, as for {@link compactChatEvents}.
  * @complexity O(attempts) metadata reads plus O(bytes) of one base at a time; idempotent.
  */
 export async function compactAttemptBases<DB extends RuntimeTables>(
   { kernel: hostKernel }: { kernel: ChatKernel<DB> },
-  optional: { readonly batchSize?: number } = {},
+  optional: { readonly batchSize?: number; readonly signal?: AbortSignal } = {},
 ): Promise<CompactChatEventsResult> {
   const kernel = chatKernelTables<DB, RuntimeTables>({ kernel: hostKernel }, {});
   const batchSize = Math.max(1, optional.batchSize ?? 200);
   let cursor = '';
   const tally = emptyTally();
-  for (;;) {
+  while (!optional.signal?.aborted) {
     const page = await kernel.run(db => db.selectFrom('assistant_run_attempts as a')
       .leftJoin('ai_chat_messages as m', 'm.id', 'a.message_id')
       .select(['a.message_id', 'm.run_status', sql<number>`length(a.attempt_base_json)`.as('length')])
@@ -152,7 +156,7 @@ export async function compactAttemptBases<DB extends RuntimeTables>(
       .orderBy('a.message_id').limit(batchSize).execute());
     if (page.length === 0) break;
     cursor = page.at(-1)!.message_id;
-    await compactPage({ tally, page: page.map(row => ({ id: row.message_id, runStatus: row.run_status, length: row.length })) },
+    await compactPage({ tally, signal: optional.signal, page: page.map(row => ({ id: row.message_id, runStatus: row.run_status, length: row.length })) },
       messageId => compactAttemptBase({ kernel, messageId }));
   }
   return tally;

@@ -312,7 +312,7 @@ describe('createChatRunLedger().reconcileInterrupted', () => {
   });
 });
 
-it('publishes the delta checkpoint receipt after commit and invalidates it when a saved tool barrier must be kept', async () => {
+it('publishes the delta checkpoint receipt after commit and keeps it valid when a saved tool barrier must be kept', async () => {
   const { ledger, history } = setup();
   await seed(history());
   type Receipt = import('../../../core/durable-runs/ledger-contracts.js').CheckpointState;
@@ -339,6 +339,8 @@ it('publishes the delta checkpoint receipt after commit and invalidates it when 
   expect(advanced).toMatchObject({ content: 'Draft 🚀 plus', events: next.events });
   const third = { ...run, content: 'Draft 🚀 plus a conclusion', events: [{ kind: 'text', text: 'Draft 🚀 plus a conclusion' }] } as const;
   expect(await ledger.checkpoint(third, { previous: advanced, expected: advanced.length, onPersisted })).toBe(true);
-  expect(events()).toContainEqual(toolUse);
-  expect(reports[2]).toEqual({ receipt: undefined, storedContent: 'Draft 🚀 plus a conclusion', commits: 3 });
+  expect(events()).toEqual([third.events[0], toolUse]);
+  // #119: the receipt holds the stored events, the kept barrier included, instead of undefined.
+  expect(reports[2]).toMatchObject({ storedContent: 'Draft 🚀 plus a conclusion', commits: 3,
+    receipt: { content: third.content, events: [third.events[0], toolUse], length: [...JSON.stringify(events())].length } });
 });

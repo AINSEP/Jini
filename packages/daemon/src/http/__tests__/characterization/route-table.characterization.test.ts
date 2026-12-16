@@ -35,6 +35,7 @@ const ROUTE_TABLE: Readonly<Record<string, readonly string[]>> = {
     'POST /api/runs/:runId/cancel [same-origin]',
     'POST /api/runs/:runId/messages [same-origin]',
     'GET /api/runs/:runId/events []',
+    'GET /api/runs/:runId/media/:mediaId []',
   ],
   'agents': [
     'GET /api/agents []',
@@ -163,13 +164,13 @@ describe('daemon route table', () => {
     expect(describeRouteTable({ routes: harness.routes })).toEqual(ROUTE_TABLE);
   });
 
-  it('is 86 routes and no Express path gate (the scoped frontend-session mount adds its own stream, response and begin route behind its owner gate)', async () => {
+  it('is 87 routes and no Express path gate (the scoped frontend-session mount adds its own stream, response and begin route behind its owner gate)', async () => {
     harness = await startRouteHarness();
     const scoped = harness.routes.filter((route) => route.family === 'frontend-sessions (scoped)');
     const rest = harness.routes.filter((route) => route.family !== 'frontend-sessions (scoped)');
     const isGate = (route: { method: string; layers: readonly string[] }) => route.method === 'USE' || route.layers.at(-1)?.endsWith('/3') === true;
     const gates = [...rest, ...scoped].filter((route) => isGate(route));
-    expect(rest.filter((route) => route.method !== 'USE')).toHaveLength(86);
+    expect(rest.filter((route) => route.method !== 'USE')).toHaveLength(87);
     expect(gates.map((route) => `${route.method} ${route.path}`)).toEqual([]);
     expect(scoped.filter((route) => !isGate(route))).toHaveLength(3);
   });

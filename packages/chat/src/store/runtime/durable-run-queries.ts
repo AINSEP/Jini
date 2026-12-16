@@ -31,7 +31,7 @@ export async function selectRunRow({ kernel, match }: { kernel: RunKernel; match
   return kernel.run((db) => db.selectFrom("ai_chat_messages")
     .innerJoin("ai_chats", "ai_chats.id", "ai_chat_messages.conversation_id")
     .select(["ai_chat_messages.id", "conversation_id", "role", "content", "agent_id", "agent_name", "attachments_json",
-      "run_id", "run_status", "position", "ai_chat_messages.created_at", "started_at", "ended_at", "owner_kind", "owner_id", "scope_id"])
+      "run_id", "run_status", "position", "ai_chat_messages.created_at", "ai_chat_messages.updated_at", "started_at", "ended_at", "owner_kind", "owner_id", "scope_id"])
     .select(eventsColumn.as("events_json"))
     .where(match.column, "=", match.value).where("role", "=", "assistant").executeTakeFirst());
 }

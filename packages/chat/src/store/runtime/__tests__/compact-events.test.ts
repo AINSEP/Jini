@@ -45,6 +45,19 @@ test('rewrites settled rows, leaves active, short and unparseable rows alone, an
   expect(await compactChatEvents({ kernel: fixture!.kernel })).toEqual({ scanned: 2, rewritten: 0, skipped: 2, charsBefore: 0, charsAfter: 0 });
 });
 
+test('aborting during a rewrite finishes that row and leaves the rest of the page untouched', async () => {
+  const { kernel } = seed([{ id: 'a', events: heavy }, { id: 'b', events: heavy }]);
+  const controller = new AbortController();
+  const result = await compactChatEvents({ kernel }, {
+    signal: controller.signal,
+    now: () => { controller.abort(); return 500; },
+  });
+  expect(result).toEqual({ scanned: 1, rewritten: 1, skipped: 0, charsBefore: heavy.length, charsAfter: stored('a')!.length });
+  expect(stored('b')).toBe(heavy);
+  expect(fixture!.rows<{ updated_at: number }>('SELECT updated_at FROM ai_chat_messages ORDER BY id'))
+    .toEqual([{ updated_at: 500 }, { updated_at: 0 }]);
+});
+
 test('a rewritten row advances its metadata change marker, so a cached metadata read sees the compaction', async () => {
   seed([{ id: 'a', events: heavy, status: 'succeeded' }]);
   const store = createSqlChatStore({ clock: { nowMs: () => 1 }, kernel: fixture!.kernel, scope: { scopeId: 's', ownerKind: 'user', ownerId: 'o' } });

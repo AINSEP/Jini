@@ -91,6 +91,9 @@ CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_active
 /**
  * Creates the chat-history tables in the given database if they are absent.
  *
+ * Existing tables are unchanged. Before upgrading an existing database, hosts must run
+ * `ALTER TABLE ai_chat_messages ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0` once.
+ *
  * Idempotent, matching `ensureToolCatalogTables`'s convention. For a host whose database is
  * managed by its own migration system, prefer copying {@link CHAT_HISTORY_DDL} into a numbered
  * migration instead — see this module's header for why two migrators over one file is a hazard.

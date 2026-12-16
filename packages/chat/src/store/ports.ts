@@ -153,6 +153,27 @@ export interface ChatHistoryReader {
 export interface ChatHistoryMaintenance {
   /** Delete at most limit conversations; default 500, integer 1..500. */
   sweepExpired(required: { readonly now: number }, optional?: { readonly limit?: number }): Promise<number>;
+  /**
+   * Rewrite finished chats' stored events into their smaller persisted form; queued and running
+   * rows are never touched. Absent when the host turned history compaction off.
+   * `startChatExpirySweep` runs it once per process; `signal` stops it between rows.
+   */
+  compactFinishedRuns?(
+    required: Record<string, never>,
+    optional?: { readonly signal?: AbortSignal },
+  ): Promise<ChatHistoryCompactionResult>;
+}
+
+/** Totals of one history compaction pass, message rows and durable attempt copies together. */
+export interface ChatHistoryCompactionResult {
+  /** Rows long enough to hold something to compact. */
+  readonly scanned: number;
+  readonly rewritten: number;
+  /** Active rows, rows changed by another writer meanwhile, and unparseable rows. */
+  readonly skipped: number;
+  /** SQL characters of the rewritten rows, before and after. */
+  readonly charsBefore: number;
+  readonly charsAfter: number;
 }
 
 export type ChatStoreErrorCode =
