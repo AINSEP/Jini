@@ -487,7 +487,7 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<Executor
 export function liveChatBinding(options: NonNullable<Parameters<typeof createAgentExecutor>[1]>,
   revoke?: (input: { runId: string }) => void, peerTurns?: import('./live-chat/ports.js').PeerTurnStore) {
   const { liveChats, warmClaude } = options;
-  const onRevoke = liveChats?.revoke ?? warmClaude?.revoke;
+  const onRevoke = liveChats ? liveChats.revoke : warmClaude?.revoke;
   const hooks = revoke ? { revoke(input: { runId: string }) { revoke(input); onRevoke?.(input); } } : {};
   if (warmClaude && !liveChats) return { warmClaude: { ...warmClaude, ...hooks } };
   return { liveChats: defaultLiveChats({ ...(peerTurns ? { peerTurns } : {}), ...liveChats, ...hooks }) };

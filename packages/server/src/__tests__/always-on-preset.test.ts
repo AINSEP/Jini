@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import { createAgentRuntimeBindings } from '@jini-ai/agent-runtime';
 import { createSpawnPort } from '@jini-ai/node-adapters/process';
 import { expect, it, vi } from 'vitest';
 import { createLocalNodeDaemon } from '../create-local-node-daemon.js';
@@ -34,7 +35,7 @@ it('reuses the local preset executor across builtin HTTP chat runs and exits aft
       return child;
     } }) },
     agentExecutor: {
-      bindAgentRuntime: ({ binding }) => ({
+      bindAgentRuntime: ({ runtime, binding = createAgentRuntimeBindings({ runtime }) }) => ({
         ...binding,
         defs: { ...binding.defs, ensureCapabilities: async () => {},
           capabilities: () => ({ sessionName: true, replayUserMessages: true }) },

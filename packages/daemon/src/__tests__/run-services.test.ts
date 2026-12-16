@@ -35,3 +35,21 @@ it('binds the real agent executor to the supplied lifecycle', async () => {
     .rejects.toMatchObject({ code: 'AGENT_NOT_FOUND' });
   await expect(lifecycle.get({ runId: run.id })).resolves.toMatchObject({ state: 'failed' });
 });
+
+it('passes resolved defaults to injected factories and removes the inbox under a hosted lock', () => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const options: unknown[] = [];
+  const services = createDaemonRunServices({ lifecycle }, {
+    makeAgentExecutor(_required, optional) {
+      options.push(optional?.liveChats);
+      return { run: async () => {}, sendUserMessage: async () => 'not-running', claimUserMessages: () => [] };
+    },
+  });
+  const runtime = { runtime: runtimeFixture(), hostEnv: {}, agentRuntime: agentRuntimeFixture() };
+  services.bindAgentExecutor(runtime);
+  services.bindAgentExecutor(runtime, { liveChats: { allow: true, multiPrincipal: true } });
+  expect(options[0]).toMatchObject({ allow: true, idleMs: 900_000, dormantLeaseMs: 604_800_000,
+    hold: expect.any(Function), inbox: { hold: expect.any(Function) }, peerTurns: { record: expect.any(Function) } });
+  expect(options[1]).toMatchObject({ allow: false });
+  expect(options[1]).not.toHaveProperty('inbox');
+});

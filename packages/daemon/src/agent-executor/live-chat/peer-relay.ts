@@ -135,7 +135,6 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
     if (closed) return;
     const existing = held.get(address);
     if (existing?.state === state) return;
-    await inbox.hold({ address, state });
     const entry: Held = existing ?? { address, aliases: aliases.filter(alias => alias !== address), chat, label: chat.label ?? chat.siteName ?? 'this chat',
       state, lastOwnerAt: now(), ownerRunId: undefined, queued: [], seen: new Set<string>() };
     if (!existing && live.peerTurns?.pending) {
@@ -143,6 +142,11 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
         entry.seen.add(message.id);
         entry.queued.push(message);
       }
+    }
+    await inbox.hold({ address, state });
+    if (closed) {
+      await inbox.release({ address });
+      return;
     }
     entry.state = state;
     for (const name of [address, ...entry.aliases]) held.set(name, entry);
@@ -207,6 +211,7 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
   async function close() {
     closed = true;
     cancelPoll?.();
+    await polling;
     const addresses = [...held.keys()];
     held.clear();
     claims.clear();

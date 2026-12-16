@@ -23,7 +23,7 @@ export interface LiveChatsOptions {
   revoke?(input: { runId: string }): void;
   /** Durable record of every peer exchange. */
   peerTurns?: PeerTurnStore;
-  /** Local peer mailbox. Without one, only the runtime's own peer plane (if any) reaches the chat. */
+  /** Override the lazy local mailbox. The caller retains ownership of an injected inbox. */
   inbox?: PeerInboxPort;
   pool?: LiveChatPool;
   /** Idle time before the process sleeps. Default {@link DEFAULT_LIVE_CHAT_IDLE_MS}. */
@@ -95,14 +95,21 @@ function memoryPeerTurns(): PeerTurnStore {
 
 /** Defaults passed to injected factories too. Preserve the legacy option when supplied alone. */
 export function defaultLiveChats(options: LiveChatsOptions = {}) {
-  return { ...options, allow: options.allow !== false && !options.multiPrincipal,
+  const { inbox, ...rest } = options;
+  const allow = options.allow !== false && !options.multiPrincipal;
+  return { ...rest, allow, ...(allow ? { inbox: inbox ?? lazyMailbox() } : {}),
+    idleMs: options.idleMs ?? DEFAULT_LIVE_CHAT_IDLE_MS,
+    dormantLeaseMs: options.dormantLeaseMs ?? DEFAULT_DORMANT_LEASE_MS,
+    pollMs: options.pollMs ?? DEFAULT_PEER_POLL_MS,
     hold: options.hold ?? holdProcess, peerTurns: options.peerTurns ?? memoryPeerTurns(),
     pool: options.pool ?? createLiveChatPool(), scheduler: options.scheduler ?? createTimeoutScheduler({}) };
 }
 
-function lazyMailbox(): PeerInboxPort {
+const owned = Symbol('daemon-owned inbox');
+function lazyMailbox(): PeerInboxPort & { [owned]: true } {
   let inbox: ReturnType<typeof createMailboxInbox> | undefined;
   return {
+    [owned]: true,
     hold: input => (inbox ??= createMailboxInbox()).hold(input),
     release: input => inbox?.release(input),
     pendingFor: input => inbox?.pendingFor(input) ?? [],
@@ -120,17 +127,17 @@ export function resolveLiveChatsOptions({ liveChats: options, warmClaude }: { li
   if (options || !warmClaude) {
     const liveChats = defaultLiveChats(options);
     const store = liveChats.peerTurns;
-    const inbox = liveChats.allow ? liveChats.inbox ?? lazyMailbox() : undefined;
+    const { inbox } = liveChats;
     return {
       hold: liveChats.hold, revoke: liveChats.revoke, inbox,
-      ...(!liveChats.inbox && inbox ? { closeInbox: () => inbox.close() } : {}),
+      ...(inbox && owned in inbox ? { closeInbox: () => inbox.close() } : {}),
       peerTurns: store,
       record: async record => { await store.record(record); },
       pool: liveChats.pool,
-      idleMs: liveChats.idleMs ?? DEFAULT_LIVE_CHAT_IDLE_MS,
-      dormantLeaseMs: liveChats.dormantLeaseMs ?? DEFAULT_DORMANT_LEASE_MS,
-      pollMs: liveChats.pollMs ?? DEFAULT_PEER_POLL_MS,
-      allow: liveChats.allow !== false,
+      idleMs: liveChats.idleMs,
+      dormantLeaseMs: liveChats.dormantLeaseMs,
+      pollMs: liveChats.pollMs,
+      allow: liveChats.allow,
       multiPrincipal: liveChats.multiPrincipal === true,
       legacy: false,
       scheduler: liveChats.scheduler,

@@ -1,8 +1,4 @@
-/**
- * Ports the live-chat core needs from its host. `@jini-ai/daemon` never imports
- * `@jini-ai/mcp`: the local SQLite mailbox implements {@link PeerInboxPort}
- * structurally (`@jini-ai/mcp` → `createMailboxInbox`) and the host wires one to the other.
- */
+/** The daemon owns local mailbox storage. Hosts can inject compatible ports. */
 
 /** Whether a held address has a running agent process behind it. Peers see it in `list_peers`. */
 export type PeerAddressState = 'awake' | 'asleep';
