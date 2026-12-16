@@ -69,7 +69,9 @@ an optional `jini.entries` map alongside `runtime`:
 - `runtime` stays authoritative for anything that only reads the single-value field (tooling that
   hasn't been taught about `entries` yet); `entries` is additive detail, not a replacement.
 
-`@jini-ai/agent-door` places its assistant host and chat transport adapters at the Node root.
+`@jini-ai/agent-door` exports its chat adapters and `mountAgentDoor` at the Node root.
+The host passes `startMcpHttpToolServer` and `publishDoor` from MCP and sidecar.
+Both Node and browser entries provide approval registries and card adapters.
 Use `./contracts` for the shared channel messages and `./browser` to observe mounted chat panes.
 All three entries work without Electron or Playwright. Those optional peers are reserved for
 the future `./electron` and `./web` drivers.
