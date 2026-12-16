@@ -1,3 +1,10 @@
+## 0.7.25
+
+- Structured agent stdout reaches the run log as whole lines, not one `stdout` event per 64 KiB pipe read. ACP and pi-rpc stdout are framed the same way. In every `stdout` and `raw` diagnostic copy, images are summarized and long strings are cut at 16 KiB with a "truncated, kept N of M characters" note. A line over agent-runtime's 8 MiB line limit becomes one notice that names its size, and a UTF-8 character split across two pipe reads is decoded whole.
+- Codex MCP calls in the run log: result images move from the result text to the `tool_result` event's `media` field, and result text or arguments over 64 KiB are cut with a marker naming the kept and total bytes. A delegated result marker in a Codex result is now passed on, so result correlation replaces the verified echo with a note, as it already did for Claude. The model still receives every byte; only the run log's copies are capped.
+- The run log keeps the first 1 MiB of an agent's stderr, one notice, and the last 16 KiB at exit, with the count of bytes left out. The byte journal still keeps every byte.
+- `createInMemoryEventLog` takes an opt-in byte budget for ended runs, `maxBytesPerRun` and `maxTotalBytes`. Both are off (`null`) unless the host sets them; `SUGGESTED_MAX_EVENT_LOG_BYTES_PER_RUN` (32 MiB) and `SUGGESTED_MAX_EVENT_LOG_BYTES` (128 MiB) are exported as starting values. A live run is never slimmed. Past the budget, an ended run's oldest entries lose tool-result images first, then long tool and diagnostic text, each leaving a marker; conversation text and ids are kept. Replay returns the slimmed copies with no flag, so a host whose finalizer re-reads a run's events from no cursor must leave the budget off.
+
 ## 0.7.24
 
 - Tool families keep every visible member and selector entry. The 64-entry cap in `visibleToolFamily` is gone, so a vendor with hundreds of tools in one family no longer loses the ones past 64.

@@ -1,3 +1,10 @@
+## 0.7.25
+
+- `events_json` writers store a persisted projection of a turn's events instead of every raw line. Split 65,536-character raw chunks are reassembled and dropped when the message already holds their tool call or result (Codex `mcp_tool_call` frames are rebuilt into tool_use/tool_result, images into `media`); other raw lines are cut to 4 KiB. Measured on a 46-message screenshot chat, stored events_json fell from 148.9 MiB to 44.5 MiB.
+- Tool inputs over 64 KiB have long strings cut with a marker that keeps the original size. An input still over 64 KiB becomes a stand-in object keyed by `__jini_truncated__`: `{ __jini_truncated__: 1, toolId?, inputSha256, originalChars, originalBytes, keptChars, preview, reason }`. Code that reads stored tool inputs should check for that key. The durable re-execution guard (`isCutToolInput`) fails closed on a cut input: any call of the same tool counts as possibly already run.
+- New exports from `@jini-ai/chat/store/runtime`: `compactChatEvents` and `compactAttemptBases` rewrite rows stored before this change. They run in bounded batches, rewrite each row in one transaction under a full-value compare-and-set, skip active runs, and are idempotent.
+- `messagesJson` pages message metadata through the `pageMessages` keyset and reads one message's events at a time, so loading history holds the largest row rather than the whole chat. The chat list no longer copies every assistant row to count mid-run messages.
+
 ## 0.7.24
 
 - The runtime picker shows a CLI's version as one short token (from `@jini-ai/core`'s `shortAgentVersion`), and the status cell can shrink, so a long version line such as Hermes' no longer runs over the agent name. The cell's title holds the raw line.
