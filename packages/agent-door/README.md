@@ -88,8 +88,9 @@ await door.close();
 development access. The process must also opt in. Development hosts (`dev: true`)
 opt in automatically unless `NODE_ENV=production`. Otherwise the process must set
 `JINI_AGENT_DOOR=1`, even with `enabled: true`. Never set this variable in release builds.
-The mount reads these two variables directly from `process.env`. A disabled mount
-leaves the supplied adapters with the caller.
+Pass `env: process.env` at the host entry as shown above. Without an environment
+map the mount stays disabled. A disabled mount leaves the supplied adapters with
+the caller.
 
 The default audit is silent in production. Elsewhere it logs only the tool name,
 success flag and elapsed milliseconds.

@@ -12,7 +12,7 @@ import { readWithApprovals } from '../read.js';
 import { observeChatPanes, serveDoorChat } from '../browser.js';
 
 const bin = createRequire(import.meta.url).resolve('@jini-ai/mcp/bin');
-const ports = { startMcpHttpToolServer, publishDoor };
+const ports = { startMcpHttpToolServer, publishDoor, env: { NODE_ENV: 'test' } };
 const appId = crypto.randomUUID();
 const registry = doorRegistryPath({ appId });
 const rpc = (name: string, args = {}) => ({
@@ -105,7 +105,6 @@ it.each([
   { dev: true, testProfile: true, env: '0', allowed: true },
   { dev: true, testProfile: false, env: '1', allowed: true },
 ])('enforces the isolated profile across both routes %j', async ({ dev, testProfile, env, allowed }) => {
-  vi.stubEnv('JINI_AGENT_DOOR', '1');
   const local = createApprovalRegistry('local');
   const remote = createApprovalRegistry('remote');
   const respond = vi.fn(() => true);
@@ -114,7 +113,7 @@ it.each([
   const target = createDoorChannel();
   const serving = serveDoorChat(target.binding, observeChatPanes(), [remote]);
   const door = await mountAgentDoor({ ...ports, appId, enabled: true, dev, testProfile, target,
-    approvals: [local], env: { JINI_AGENT_DOOR_TEST_PROFILE: env }, audit: vi.fn() });
+    approvals: [local], env: { JINI_AGENT_DOOR: '1', JINI_AGENT_DOOR_TEST_PROFILE: env }, audit: vi.fn() });
   async function invoke(name: string, input = {}) {
     const response = await (await post(name, input)).json();
     return JSON.parse(response.result.content[0].text);
@@ -152,27 +151,27 @@ it('wakes a silent chat.read on a matching card without manufacturing terminal e
   } finally { await door.close(); }
 });
 
-afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); });
 
 it.each([
   // Expected mounts for enabled omitted, false and true respectively.
   [false, 'production', undefined, [false, false, false]],
   [false, 'production', '1',       [false, false, true]],
-  [false, 'development', undefined,[false, false, false]],
+  [false, 'development', undefined, [false, false, false]],
   [false, 'development', '1',     [false, false, true]],
   [true, 'production', undefined, [false, false, false]],
   [true, 'production', '1',       [true, false, true]],
-  [true, 'development', undefined,[true, false, true]],
+  [true, 'development', undefined, [true, false, true]],
   [true, 'development', '1',      [true, false, true]],
+  [true, undefined, undefined, [true, false, true]],
   [true, 'production', 'true',    [false, false, false]],
 ] as const)('checks host and process opt-in for dev=%s NODE_ENV=%s JINI_AGENT_DOOR=%s',
   async (dev, mode, optIn, expected) => {
-    vi.stubEnv('NODE_ENV', mode);
-    vi.stubEnv('JINI_AGENT_DOOR', optIn);
+    const env = { NODE_ENV: mode, JINI_AGENT_DOOR: optIn };
     for (const [index, options] of [{}, { enabled: false }, { enabled: true }].entries()) {
       const start = vi.fn(startMcpHttpToolServer);
       const publish = vi.fn(publishDoor);
-      const door = await mountAgentDoor({ ...options, appId, dev, startMcpHttpToolServer: start, publishDoor: publish });
+      const door = await mountAgentDoor({ ...options, appId, dev, env, startMcpHttpToolServer: start, publishDoor: publish });
       try {
         expect(start).toHaveBeenCalledTimes(expected[index] ? 1 : 0);
         expect(publish).toHaveBeenCalledTimes(expected[index] ? 1 : 0);
@@ -181,12 +180,11 @@ it.each([
   });
 
 it('silences default production audit while preserving host audit events', async () => {
-  vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('JINI_AGENT_DOOR', '1');
+  const env = { NODE_ENV: 'production', JINI_AGENT_DOOR: '1' };
   const info = vi.spyOn(console, 'info').mockImplementation(() => {});
   const audit = vi.fn();
   for (const options of [{}, { audit }]) {
-    const door = await mountAgentDoor({ ...ports, appId, dev: false, enabled: true, ...options });
+    const door = await mountAgentDoor({ ...ports, appId, dev: false, enabled: true, env, ...options });
     try {
       expect((await post('approvals.list')).status).toBe(200);
     } finally { await door.close(); }
@@ -242,4 +240,11 @@ it('rejects a symlink to an otherwise valid private launch record', async () => 
       } finally { await unlink(registry); }
     } finally { await rename(original, registry); }
   } finally { await door.close(); }
+});
+
+it('fails closed when the host omits the process environment', async () => {
+  const start = vi.fn(startMcpHttpToolServer);
+  const door = await mountAgentDoor({ appId, startMcpHttpToolServer: start, publishDoor, dev: true, enabled: true });
+  await door.close();
+  expect(start).not.toHaveBeenCalled();
 });

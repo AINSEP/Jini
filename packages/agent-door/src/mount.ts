@@ -15,6 +15,7 @@ export interface DoorOptions {
   target?: DoorTarget;
   approvals?: readonly ApprovalSource[];
   testProfile?: boolean;
+  /** Supply the process environment at the host entry. Omission disables the door. */
   env?: Readonly<Record<string, string | undefined>>;
   chat?: DoorChat;
   audit?: (event: { tool: string; ok: boolean; durationMs: number }) => void;
@@ -48,7 +49,7 @@ async function forward(target: DoorTarget, request: DoorRequest) {
 function doorTools(options: DoorOptions) {
   const { chat, target } = options;
   const audit = options.audit ?? (event => {
-    if (process.env.NODE_ENV !== 'production') console.info('[agent-door]', event);
+    if (options.env?.NODE_ENV !== 'production') console.info('[agent-door]', event);
   });
   const tools: McpToolDef[] = [];
   function register<K extends DoorTool>(name: K, description: string, properties: Record<string, object>,
@@ -100,7 +101,8 @@ function doorTools(options: DoorOptions) {
 
 /** An enabled mount owns its chat adapter and renderer channel until close. */
 export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): Promise<void> }> {
-  const optedIn = process.env.JINI_AGENT_DOOR === '1' || (options.dev && process.env.NODE_ENV !== 'production');
+  const { env } = options;
+  const optedIn = env && (env.JINI_AGENT_DOOR === '1' || (options.dev && env.NODE_ENV !== 'production'));
   if (!(options.enabled ?? options.dev) || !optedIn) return { async close() {} };
   const server = await options.startMcpHttpToolServer({
     name: 'jini-agent-door', version: '1', resolveBaseUrl: () => 'http://127.0.0.1', ...doorTools(options),
