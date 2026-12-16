@@ -6,6 +6,8 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import { fixtureLaunchModel } from '../../agent-executor/__tests__/model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from '../../agent-executor/__tests__/runtime-fixture.js';
 import { createJsonConversationStore } from '../store/json.js';
+import { createSqlitePeerTurnStore } from '../../agent-executor/live-chat/node.js';
+import { fixture as sqliteFixture } from './sqlite-conversation-fixture.js';
 import { boot, fixture } from './fixture.js';
 
 // A real stream-json subprocess reports its own PID for every prompt and exits on EOF.
@@ -28,9 +30,9 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
   }
 });`;
 
-async function setup(multiPrincipal = false) {
+async function setup(multiPrincipal = false, agentId = 'claude', mailbox = true) {
   const dir = mkdtempSync(join(tmpdir(), 'assistant-live-'));
-  const executable = join(dir, 'claude');
+  const executable = join(dir, agentId);
   writeFileSync(executable, fakeAgent);
   const children: ChildProcess[] = [];
   const { required } = fixture();
@@ -43,7 +45,8 @@ async function setup(multiPrincipal = false) {
   required.run.workDir = dir;
   required.run.hostEnv = { PATH: '/bin', HOME: dir };
   required.run.runtime = runtimeFixture({ spawn: (_command, args, options) => {
-    const child = spawn(process.execPath, ['-e', fakeAgent, '--', ...args], options);
+    const script = agentId === 'aider' ? "console.log('done')" : fakeAgent;
+    const child = spawn(process.execPath, ['-e', script, '--', ...args], options);
     children.push(child);
     return child;
   } });
@@ -54,7 +57,13 @@ async function setup(multiPrincipal = false) {
     applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
     capabilities: () => ({ sessionName: true, replayUserMessages: true }),
   });
+  const hold = vi.fn();
   if (multiPrincipal) required.run.executorOptions = { liveChats: { multiPrincipal } };
+  if (!mailbox || agentId === 'aider') {
+    required.run.executorOptions = { liveChats: { mailbox, inbox: {
+      hold, release: vi.fn(), pendingFor: () => [], ack: vi.fn(), send: vi.fn(), close: vi.fn(),
+    } } };
+  }
   const host = await boot(required);
   onTestFinished(async () => {
     for (const child of children) if (child.exitCode === null) child.kill();
@@ -62,12 +71,12 @@ async function setup(multiPrincipal = false) {
     rmSync(dir, { recursive: true, force: true });
   });
   async function turn(conversationId: string) {
-    const { runId } = await host.startTurn({ agentId: 'claude', prompt: 'hello' }, { conversationId, model: 'model-a' });
+    const { runId } = await host.startTurn({ agentId, prompt: 'hello' }, { conversationId, model: 'model-a' });
     expect((await host.lifecycle.waitForTerminal({ runId })).state).toBe('succeeded');
     return runId;
   }
   const lines = (file: string) => readFileSync(join(dir, file), 'utf8').trim().split('\n');
-  return { host, turn, children, lines, store: required.conversations };
+  return { host, turn, children, lines, hold, store: required.conversations };
 }
 
 it('reuses a process only within a conversation, rotates stdio credentials and drains on removal and close', async () => {
@@ -124,4 +133,39 @@ it('unsubscribes the removal listener when composition fails after subscription'
   await expect(boot(required)).rejects.toThrow('invalid tool ids');
   expect(unsubscribe).toHaveBeenCalledOnce();
   expect(app.close).toHaveBeenCalledOnce();
+});
+
+it('keeps the same live process when only the mailbox is locked', async () => {
+  const { turn, children, lines, hold } = await setup(false, 'claude', false);
+  await turn('a');
+  await turn('a');
+  expect(children).toHaveLength(1);
+  expect(lines('turns').map(Number)).toEqual([children[0]!.pid, children[0]!.pid]);
+  expect(hold).not.toHaveBeenCalled();
+});
+
+it('runs Aider one-shot on successive owner turns without taking a mailbox lease', async () => {
+  const { turn, children, hold } = await setup(false, 'aider');
+  await turn('a');
+  await turn('a');
+  expect(children.map(child => child.exitCode)).toEqual([0, 0]);
+  expect(children[0]!.pid).not.toBe(children[1]!.pid);
+  expect(hold).not.toHaveBeenCalled();
+});
+
+it('purges saved peer turns on direct SQLite conversation removal even without an active session', async () => {
+  const { store, db } = await sqliteFixture({});
+  const { id } = await store.create({});
+  const { required } = fixture();
+  const peerTurns = createSqlitePeerTurnStore({ db });
+  required.run.executorOptions = { liveChats: { peerTurns } };
+  required.conversations = { ...store, loadMessages: async () => [] };
+  const host = await boot(required);
+  onTestFinished(() => host.close({}));
+  const chat = { workspaceId: 'audit-workspace', principalId: 'owner', chatId: id };
+  peerTurns.record({ id: 'receipt', chat, address: 'chat', plane: 'mailbox', mode: 'record-only',
+    messageId: 'm', sender: 'peer', text: 'hello', status: 'received', at: 1 });
+  expect(peerTurns.pending({ address: 'chat' })).toHaveLength(1);
+  await store.remove({ id });
+  expect(peerTurns.pending({ address: 'chat' })).toEqual([]);
 });
