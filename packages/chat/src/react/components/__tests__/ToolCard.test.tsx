@@ -321,6 +321,33 @@ describe('ToolCard', () => {
     expect(screen.getByRole('img', { name: 'x' })).toBeInTheDocument();
   });
 
+  it('loads an image the daemon saved to the media store from its reference url, lazily', () => {
+    render(
+      <ToolCard
+        use={{ kind: 'tool_use', id: 't2r', name: 'CustomTool', input: {} }}
+        result={{ kind: 'tool_result', toolUseId: 't2r', content: 'ok', isError: false, media: [{ type: 'image', mimeType: 'image/png', url: '/api/runs/r1/media/m1', byteLength: 68, title: 'shot' }] }}
+        runSucceeded
+      />,
+    );
+    const img = screen.getByRole('img', { name: 'shot' });
+    expect(img).toHaveAttribute('src', '/api/runs/r1/media/m1');
+    expect(img).toHaveAttribute('loading', 'lazy');
+  });
+
+  it('renders nothing for a reference whose url is not http(s) or a same-site path', () => {
+    const { container } = render(
+      <ToolCard
+        use={{ kind: 'tool_use', id: 't2s', name: 'CustomTool', input: {} }}
+        result={{ kind: 'tool_result', toolUseId: 't2s', content: 'ok', isError: false, media: [
+          { type: 'image', mimeType: 'image/png', url: 'javascript:alert(1)' },
+          { type: 'image', mimeType: 'image/png', url: '//evil.test/x.png' },
+        ] }}
+        runSucceeded
+      />,
+    );
+    expect(container.querySelector('.jini-op-media-image')).not.toBeInTheDocument();
+  });
+
   it('renders no media element for a result whose media holds only text blocks', () => {
     const { container } = render(
       <ToolCard use={{ kind: 'tool_use', id: 't2f', name: 'CustomTool', input: {} }} result={{ kind: 'tool_result', toolUseId: 't2f', content: 'ok', isError: false, media: [{ type: 'text', text: 'note' }] }} runSucceeded />,

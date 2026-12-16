@@ -14,13 +14,33 @@
  * transports still validate protocol input before constructing display events. */
 export type ToolResultMediaBlock =
   | { readonly type: 'text'; readonly text: string }
-  | {
-      readonly type: 'image'; readonly mimeType: string; readonly data: string;
-      /** Optional caption and alt text (e.g. the media item's title). */
-      readonly title?: string;
-      /** Optional link to the full file; the renderer only links a safe (http(s) or same-site) target. */
-      readonly href?: string;
-    };
+  | ToolResultInlineImage
+  | ToolResultImageReference;
+
+/** An image whose bytes travel inside the event, base64-encoded. */
+export interface ToolResultInlineImage {
+  readonly type: 'image'; readonly mimeType: string; readonly data: string;
+  readonly url?: never;
+  /** Optional caption and alt text (e.g. the media item's title). */
+  readonly title?: string;
+  /** Optional link to the full file; the renderer only links a safe (http(s) or same-site) target. */
+  readonly href?: string;
+}
+
+/**
+ * An image the daemon saved to the host's media store when the event was emitted, so the event
+ * carries only where to load it. A screenshot-heavy run otherwise moves every image as a base64
+ * string through the event log, the wire, the client's parser and every saved copy of the events.
+ * `url` is an http(s) URL or a same-site path (`/…`); the renderer loads nothing else.
+ */
+export interface ToolResultImageReference {
+  readonly type: 'image'; readonly mimeType: string; readonly url: string;
+  readonly data?: never;
+  /** Size of the saved image in bytes. */
+  readonly byteLength?: number;
+  readonly title?: string;
+  readonly href?: string;
+}
 
 /**
  * A single renderable unit of agent output. Covers every generic variant a
