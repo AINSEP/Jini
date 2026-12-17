@@ -54,16 +54,23 @@ function canReuseProcess({ scope, staged }: { scope: ExecutorScope; staged: Stag
     && !!input.filesystemRuntimeTempBase;
 }
 
+function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: string | undefined } {
+  const { resources } = staged.prepared;
+  const http = resources.preparedHttpMcp;
+  return {
+    bridgeRequired: Boolean(http || staged.prepared.mcpBridge),
+    path: http?.mcpJsonPath ?? resources.preparedPersonalMcp?.path ?? resources.writtenMcpJsonPath,
+  };
+}
+
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function claudeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined> {
-  const { prepared: { resources, admitted: { input, def, overlay } }, invocation, childEnv } = staged;
+  const { prepared: { admitted: { input, def, overlay } }, invocation, childEnv } = staged;
   const strategies = scope.agentRuntime.strategies.for({ def });
   const prepare = strategies.liveChatLaunch ?? strategies.warmClaudeLaunch;
   if (!prepare || !canReuseProcess({ scope, staged })) return;
-  const http = resources.preparedHttpMcp;
-  const bridgeRequired = Boolean(http || staged.prepared.mcpBridge);
-  const path = http?.mcpJsonPath ?? resources.preparedPersonalMcp?.path ?? resources.writtenMcpJsonPath;
+  const { bridgeRequired, path } = liveMcpPath(staged);
   if (bridgeRequired && !path) return;
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   const warm = prepare({ command: invocation.command, argv: invocation.args, name,

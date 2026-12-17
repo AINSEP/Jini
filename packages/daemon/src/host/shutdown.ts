@@ -49,41 +49,36 @@ async function drainRuns<Scope>(
   if (firstFailure) throw firstFailure.reason;
 }
 
+async function collectFailure(failures: unknown[], work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    failures.push(error);
+  }
+}
+
+async function closeListener({ listener, deadline }: { listener: HostResources<unknown>['listener']; deadline: ReturnType<Shutdown['deadline']> | undefined }): Promise<void> {
+  if (!deadline) return listener.close({});
+  const { signal } = deadline;
+  await beforeDeadline({ signal, work: listener.close({}, { signal }) });
+}
+
 export async function releaseHost<Scope>(
   { state, listener, shutdown, reporter, starting, closeChats }: HostResources<Scope> & { starting: readonly Promise<HostRun<Scope>>[] },
   _optional: Pad = {},
 ): Promise<void> {
   const failures: unknown[] = [];
   let deadline: ReturnType<Shutdown['deadline']> | undefined;
-  try {
+  await collectFailure(failures, async () => {
     deadline = shutdown.deadline({});
     const { signal } = deadline;
     await beforeDeadline({ signal, work: Promise.all([state.toolViews?.close({}), drainRuns({ state, starting, signal })]).then(() => {}) });
-  } catch (error) {
-    failures.push(error);
-  }
-  try {
-    await closeChats?.();
-  } catch (error) {
-    failures.push(error);
-  }
+  });
+  await collectFailure(failures, async () => { await closeChats?.(); });
   for (const run of state.runs.values()) forgetRun({ state, run });
   state.starting.clear();
-  try {
-    if (deadline) {
-      const { signal } = deadline;
-      await beforeDeadline({ signal, work: listener.close({}, { signal }) });
-    } else {
-      await listener.close({});
-    }
-  } catch (error) {
-    failures.push(error);
-  }
-  try {
-    deadline?.dispose({});
-  } catch (error) {
-    failures.push(error);
-  }
+  await collectFailure(failures, () => closeListener({ listener, deadline }));
+  await collectFailure(failures, async () => { deadline?.dispose({}); });
   if (failures.length !== 0) {
     reporter.record({ error: failures[0], step: 'Close assistant host', operation: 'assistant-host.close' });
   }

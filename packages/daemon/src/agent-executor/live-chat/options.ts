@@ -95,16 +95,25 @@ function memoryPeerTurns(): PeerTurnStore {
   } };
 }
 
+function liveChatTimingDefaults(options: LiveChatsOptions) {
+  return {
+    idleMs: options.idleMs ?? DEFAULT_LIVE_CHAT_IDLE_MS,
+    dormantLeaseMs: options.dormantLeaseMs ?? DEFAULT_DORMANT_LEASE_MS,
+    pollMs: options.pollMs ?? DEFAULT_PEER_POLL_MS,
+  };
+}
+
+function liveChatPortDefaults(options: LiveChatsOptions) {
+  return { hold: options.hold ?? holdProcess, peerTurns: options.peerTurns ?? memoryPeerTurns(),
+    pool: options.pool ?? createLiveChatPool(), scheduler: options.scheduler ?? createTimeoutScheduler({}) };
+}
+
 /** Defaults passed to injected factories too. Preserve the legacy option when supplied alone. */
 export function defaultLiveChats(options: LiveChatsOptions = {}) {
   const { inbox, ...rest } = options;
   const allow = options.allow !== false && !options.multiPrincipal;
   return { ...rest, allow, ...(allow && options.mailbox !== false ? { inbox: inbox ?? lazyMailbox() } : {}),
-    idleMs: options.idleMs ?? DEFAULT_LIVE_CHAT_IDLE_MS,
-    dormantLeaseMs: options.dormantLeaseMs ?? DEFAULT_DORMANT_LEASE_MS,
-    pollMs: options.pollMs ?? DEFAULT_PEER_POLL_MS,
-    hold: options.hold ?? holdProcess, peerTurns: options.peerTurns ?? memoryPeerTurns(),
-    pool: options.pool ?? createLiveChatPool(), scheduler: options.scheduler ?? createTimeoutScheduler({}) };
+    ...liveChatTimingDefaults(options), ...liveChatPortDefaults(options) };
 }
 
 const owned = Symbol('daemon-owned inbox');

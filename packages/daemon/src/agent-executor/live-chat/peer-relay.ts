@@ -106,6 +106,20 @@ async function forget({ inbox, held }: { inbox: PeerInboxPort; held: Map<string,
   return true;
 }
 
+function newHeldEntry({ live, now }: { live: ResolvedLiveChats; now: number }, { address, chat, state, aliases }: {
+  address: string; chat: LiveChatIdentity; state: PeerAddressState; aliases: readonly string[];
+}): Held {
+  const entry: Held = { address, aliases: aliases.filter(alias => alias !== address), chat, label: chat.label ?? chat.siteName ?? 'this chat',
+    state, lastOwnerAt: now, ownerRunId: undefined, queued: [], seen: new Set<string>() };
+  if (live.peerTurns?.pending) {
+    for (const message of live.peerTurns.pending({ address })) {
+      entry.seen.add(message.id);
+      entry.queued.push(message);
+    }
+  }
+  return entry;
+}
+
 /**
  * Holds every live chat's peer address on the host's {@link PeerInboxPort}, polls all of them in one
  * batch, records each message, acknowledges it and queues it for the chat's next owner turn
@@ -135,14 +149,7 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
     if (closed) return;
     const existing = held.get(address);
     if (existing?.state === state) return;
-    const entry: Held = existing ?? { address, aliases: aliases.filter(alias => alias !== address), chat, label: chat.label ?? chat.siteName ?? 'this chat',
-      state, lastOwnerAt: now(), ownerRunId: undefined, queued: [], seen: new Set<string>() };
-    if (!existing && live.peerTurns?.pending) {
-      for (const message of live.peerTurns.pending({ address })) {
-        entry.seen.add(message.id);
-        entry.queued.push(message);
-      }
-    }
+    const entry: Held = existing ?? newHeldEntry({ live, now: now() }, { address, chat, state, aliases });
     await inbox.hold({ address, state });
     if (closed) {
       await inbox.release({ address });

@@ -48,6 +48,46 @@ async function stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnE
   return runtimeTemps;
 }
 
+async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: ExecutorScope;
+  input: MutableRunInput; def: RuntimeAgentDef; spawnEnv: NodeJS.ProcessEnv;
+}): Promise<void> {
+  // The owner gate needs private scratch even for a host without a folder policy.
+  if (!(input.liveChat && scope.warm?.enabled(input.liveChat) && scope.agentRuntime.strategies.for({ def }).liveChatLaunch)) return;
+  const runtimeTemps: string[] = [];
+  scope.filesystemTemps.set(input.runId, runtimeTemps);
+  try {
+    await scope.agentRuntime.strategies.for({ def }).filesystem?.prepare?.({ input, spawnEnv, runtimeTemps });
+  } catch {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED',
+      message: 'Could not prepare private storage for this chat.' });
+  }
+}
+
+async function stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, filesystemRoot, localFull }: {
+  scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution;
+  spawnEnv: NodeJS.ProcessEnv; filesystemRoot: string; localFull: boolean;
+}): Promise<boolean> {
+  const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
+  const slot = scope.agentRuntime.strategies.for({ def }).filesystem;
+  if (localFull && (supported !== true || !slot)) return false;
+  const runtimeTemps = await stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnEnv, fs: fsPromises });
+  const filesystemAdapter = filesystemHooks({ slot });
+  const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
+  if (preparation) await preparation;
+  if (supported === false) {
+    input.filesystemNotice = 'files and shell are not folder-limited for this agent';
+    scope.logger.warn({ message: input.filesystemNotice });
+    filesystemAdapter.unsupported({ input });
+    delete input.filesystemRoot;
+    return true;
+  }
+  if (supported === undefined) reportUnknownFilesystemCapability({ logger: scope.logger, reporter: scope.options.reporter });
+  // A host-supplied probe may report support for another id; preserve the existing policy in that case.
+  // (The runtime now binds that shared policy for every definition.)
+  filesystemAdapter.supported({ input, launchPath: launch.launchPath, spawnEnv }, { filesystem: scope.agentRuntime.filesystem });
+  return true;
+}
+
 /** Apply supported confinement without removing providers; unknown versions keep the settings.
  * Only an explicit local-full request requires positive evidence of protection: there an unsupported
  * or unknown version, or a runtime with no filesystem slot, refuses the launch instead.
@@ -64,44 +104,11 @@ export async function enforceFilesystemRuntime({ scope, input, def, launch, spaw
     return scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID',
       message: 'Local access needs a workspace folder to protect your settings. Open a folder and try again.' });
   }
-  if (filesystemRoot === undefined) {
-    // The owner gate needs private scratch even for a host without a folder policy.
-    if (input.liveChat && scope.warm?.enabled(input.liveChat) && scope.agentRuntime.strategies.for({ def }).liveChatLaunch) {
-      const runtimeTemps: string[] = [];
-      scope.filesystemTemps.set(input.runId, runtimeTemps);
-      try {
-        await scope.agentRuntime.strategies.for({ def }).filesystem?.prepare?.({ input, spawnEnv, runtimeTemps });
-      } catch {
-        return scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED',
-          message: 'Could not prepare private storage for this chat.' });
-      }
-    }
-    return;
-  }
+  if (filesystemRoot === undefined) return prepareOwnerScratch({ scope, input, def, spawnEnv });
   // Any staging error fails closed with a fixed message because host errors can include private paths.
   const prepared = await orFallback({
     step: 'Prepare folder-limited runtime', fallback: false,
-    work: async () => {
-      const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
-      const slot = scope.agentRuntime.strategies.for({ def }).filesystem;
-      if (localFull && (supported !== true || !slot)) return false;
-      const runtimeTemps = await stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnEnv, fs: fsPromises });
-      const filesystemAdapter = filesystemHooks({ slot });
-      const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
-      if (preparation) await preparation;
-      if (supported === false) {
-        input.filesystemNotice = 'files and shell are not folder-limited for this agent';
-        scope.logger.warn({ message: input.filesystemNotice });
-        filesystemAdapter.unsupported({ input });
-        delete input.filesystemRoot;
-        return true;
-      }
-      if (supported === undefined) reportUnknownFilesystemCapability({ logger: scope.logger, reporter: scope.options.reporter });
-      // A host-supplied probe may report support for another id; preserve the existing policy in that case.
-      // (The runtime now binds that shared policy for every definition.)
-      filesystemAdapter.supported({ input, launchPath: launch.launchPath, spawnEnv }, { filesystem: scope.agentRuntime.filesystem });
-      return true;
-    },
+    work: () => stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, filesystemRoot, localFull }),
   });
   if (!prepared) {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: localFull
