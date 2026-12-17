@@ -23,7 +23,8 @@ export interface LiveChatsOptions {
   revoke?(input: { runId: string }): void;
   /** Durable record of every peer exchange. */
   peerTurns?: PeerTurnStore | undefined;
-  /** Override the lazy local mailbox. The caller retains ownership of an injected inbox. */
+  /** Override the lazy local mailbox. The caller retains ownership of an injected inbox.
+   *  Local peer mailbox. Without one, only the runtime's own peer plane (if any) reaches the chat. */
   inbox?: PeerInboxPort;
   /** Disable the shared mailbox independently of process reuse. */
   mailbox?: boolean;
