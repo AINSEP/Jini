@@ -72,6 +72,8 @@
     "@jini-ai/protocol": "workspace:^"
   },
   "peerDependencies": {
+    "@jini-ai/mcp": "workspace:^",
+    "@jini-ai/sidecar": "workspace:^",
     "electron": "*",
     "playwright": "*",
     "@jini-ai/chat": "workspace:^",
@@ -92,6 +94,8 @@
     }
   },
   "devDependencies": {
+    "@jini-ai/mcp": "workspace:^",
+    "@jini-ai/sidecar": "workspace:^",
     "@jini-ai/chat": "workspace:^",
     "@jini-ai/daemon": "workspace:^",
     "@testing-library/react": "^16.3.0",

@@ -1,4 +1,5 @@
-import type { ChatTurnStatus } from '@jini-ai/core/contracts/site/chat-core';
+export type { ApprovalAnswer, AnswerReceipt, PendingApproval, ApprovalSource } from '@jini-ai/core/contracts/site/chat-core';
+import type { ApprovalAnswer, AnswerReceipt, PendingApproval, ChatTurnStatus } from '@jini-ai/core/contracts/site/chat-core';
 
 export type DoorEvent =
   | { kind: 'text'; text: string }
@@ -34,7 +35,7 @@ export interface DoorChat {
 type Empty = Record<string, never>;
 type Location = { page: string; params?: Record<string, string> };
 type Control = { handle: string; role: string; name: string };
-type Card = { id: string; source: string; choices: readonly string[]; expiresAt?: number };
+export type Card = PendingApproval & { source: string };
 type Operation<Input, Output> = { input: Input; output: Output };
 /** Wire values only. No callbacks, exchange tokens, page objects or host credentials. */
 export interface DoorOperations {
@@ -43,7 +44,7 @@ export interface DoorOperations {
   'chat.read': Operation<ReadInput, DoorRead>;
   'chat.stop': Operation<{ runId: string }, { status: ChatTurnStatus }>;
   'approvals.list': Operation<{ runId?: string }, readonly Card[]>;
-  'approvals.answer': Operation<{ id: string; decision: string; picks?: readonly string[] }, { accepted: boolean }>;
+  'approvals.answer': Operation<ApprovalAnswer, AnswerReceipt>;
   'ui.navigate': Operation<Location, Location>;
   'ui.click': Operation<{ handle: string }, Location>;
   'ui.type': Operation<{ handle: string; text: string }, Location>;
@@ -53,7 +54,7 @@ export interface DoorOperations {
 }
 export type DoorTool = keyof DoorOperations;
 export type DoorRequest = {
-  [K in DoorTool]: { kind: 'call'; id: string; tool: K; input: DoorOperations[K]['input'] }
+  [K in DoorTool]: { kind: 'call'; id: string; tool: K; isolatedTest?: boolean; input: DoorOperations[K]['input'] }
 }[DoorTool];
 export type DoorReply = {
   [K in DoorTool]: { kind: 'result'; id: string; tool: K; output: DoorOperations[K]['output'] }
@@ -66,6 +67,6 @@ export type DoorBinding = (message: { kind: 'next' } | DoorReply) =>
   Promise<DoorRequest | { kind: 'ack' } | { kind: 'closed' }>;
 export interface DoorChannel {
   binding: DoorBinding;
-  call(request: DoorRequest): Promise<DoorReply>;
+  call(request: DoorRequest, signal?: AbortSignal): Promise<DoorReply>;
   close(): void;
 }

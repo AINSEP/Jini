@@ -1,5 +1,6 @@
 import type { ChatObserver, ObservedChatPane } from '@jini-ai/core/contracts/site/chat-core';
-import type { ChatReceipt, DoorBinding, DoorChat, DoorReply, DoorRequest } from './contracts.js';
+import { approvalRouter } from './approvals.js';
+import type { ApprovalSource, ChatReceipt, DoorBinding, DoorChat, DoorReply, DoorRequest } from './contracts.js';
 import { createSession } from './session.js';
 
 export type * from './contracts.js';
@@ -46,7 +47,8 @@ export function observeChatPanes(): DoorChat & { observer: ChatObserver } {
 
 /** Serve the chat operations on a renderer binding. Each long poll runs independently
  * of subsequent requests. The owner closes the channel on navigation or teardown. */
-export async function serveDoorChat(binding: DoorBinding, chat: DoorChat): Promise<void> {
+export async function serveDoorChat(binding: DoorBinding, chat: DoorChat, sources: readonly ApprovalSource[] = []): Promise<void> {
+  const approvals = approvalRouter(sources, false);
   let stopped = false;
   const closed = new Promise<void>((resolve, reject) => {
     async function listen() {
@@ -54,7 +56,7 @@ export async function serveDoorChat(binding: DoorBinding, chat: DoorChat): Promi
         const request = await binding({ kind: 'next' });
         if (stopped || request.kind === 'closed') return;
         if (request.kind !== 'call') throw new Error('Unexpected door response');
-        void dispatchChat(chat, request).then(binding).catch(reject);
+        void dispatchChat(chat, request, approvals).then(binding).catch(reject);
       }
     }
     void listen().then(resolve, reject);
@@ -63,10 +65,17 @@ export async function serveDoorChat(binding: DoorBinding, chat: DoorChat): Promi
   finally { stopped = true; chat.close(); }
 }
 
-async function dispatchChat(chat: DoorChat, request: DoorRequest): Promise<DoorReply> {
+async function dispatchChat(chat: DoorChat, request: DoorRequest, approvals: ReturnType<typeof approvalRouter>): Promise<DoorReply> {
   const { id, tool } = request;
   try {
     switch (request.tool) {
+      case 'approvals.list': {
+        const { runId } = request.input;
+        const cards = await approvals.list();
+        return { kind: 'result', id, tool: request.tool, output: cards.filter(card => !runId || card.runId === runId) };
+      }
+      case 'approvals.answer': return { kind: 'result', id, tool: request.tool,
+        output: await approvals.answer(request.input, request.isolatedTest === true) };
       case 'chat.list': return { kind: 'result', id, tool: request.tool, output: await chat.list() };
       case 'chat.send': return { kind: 'result', id, tool: request.tool, output: await chat.send(request.input) };
       case 'chat.read': return { kind: 'result', id, tool: request.tool, output: await chat.read(request.input) };
@@ -78,3 +87,5 @@ async function dispatchChat(chat: DoorChat, request: DoorRequest): Promise<DoorR
     return { kind: 'error', id, message: tool + ' failed' };
   }
 }
+export { createApprovalRegistry, mergeApprovalSources, type ApprovalRegistry, type MergedApprovals } from './approvals.js';
+export * from './card-adapters.js';

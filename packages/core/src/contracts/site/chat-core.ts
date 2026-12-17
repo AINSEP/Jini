@@ -120,3 +120,28 @@ export interface ChatObserver {
   mount(pane: ObservedChatPane): () => void;
   start(run: ObservedChatRun): ChatRunSink;
 }
+
+/** IDs are unique per presentation within a source. Binding and redemption data stay with the owner. */
+export interface PendingApproval {
+  id: string;
+  runId?: string;
+  conversationId?: string;
+  title?: string;
+  choices: readonly string[];
+  checkboxIds?: readonly string[];
+  expiresAt?: number;
+  humanOnly?: boolean;
+  agentMayConfirm?: boolean;
+}
+export interface ApprovalAnswer {
+  id: string;
+  decision: string;
+  picks?: readonly string[];
+}
+export interface AnswerReceipt { accepted: boolean }
+export interface ApprovalSource {
+  source: string;
+  list(): Promise<readonly PendingApproval[]>;
+  answer(input: ApprovalAnswer): Promise<AnswerReceipt>;
+  subscribe?(changed: () => void): () => void;
+}

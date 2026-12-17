@@ -433,6 +433,12 @@ importers:
       '@jini-ai/daemon':
         specifier: workspace:^
         version: link:../daemon
+      '@jini-ai/mcp':
+        specifier: workspace:^
+        version: link:../mcp
+      '@jini-ai/sidecar':
+        specifier: workspace:^
+        version: link:../sidecar
       '@testing-library/react':
         specifier: ^16.3.0
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

@@ -276,7 +276,7 @@ process-bridge · [README](packages/sidecar/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/sidecar` | Allocate ports, supervise child processes and discover live daemons. | `allocatePort`, `createDaemonSupervisor`, `readLiveDaemonRegistryRecord` | node | Tovu: website; Jini: cli, server |
+| `@jini-ai/sidecar` | Allocate ports, supervise child processes and discover live daemons. | `allocatePort`, `createDaemonSupervisor`, `readLiveDaemonRegistryRecord`, `publishDoor`, `discoverDoor` | node | Tovu: website; Jini: cli, server |
 | `@jini-ai/sidecar/respawn-policy` | Decide bounded backoff, restart or refusal after a helper-process failure. | `createRespawnPolicy` | universal | Tovu: website |
 | `@jini-ai/sidecar/supervisor` | Supervise a daemon via explicit process, clock, scheduler and reporting ports. | `createDaemonSupervisor` | universal | Tovu: website |
 | `@jini-ai/sidecar/supervisor/node` | Native process, registry and scheduler adapters for the supervisor. | `createSupervisorRegistry`, `createNodeDaemonProcessAdapter`, `createNodeSupervisorScheduler` | node | Tovu: website |
@@ -626,8 +626,8 @@ runtime-adapter · [README](packages/agent-door/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/agent-door` | Send and observe logical turns through an existing assistant host or chat transport. | `createRunObserver`, `fromAssistantHost`, `fromChatTransport` | node | none yet |
-| `@jini-ai/agent-door/browser` | Observe mounted chat panes and use their guarded prompt sender. | `observeChatPanes` | browser | none yet |
+| `@jini-ai/agent-door` | Mount authenticated MCP chat and approvals over existing host or renderer sessions. | `mountAgentDoor`, `mergeApprovalSources`, `createRunObserver`, `fromAssistantHost`, `fromChatTransport` | node | none yet |
+| `@jini-ai/agent-door/browser` | Observe mounted chat panes, send guarded prompts and register pending cards. | `observeChatPanes`, `serveDoorChat`, `createApprovalRegistry` | browser | none yet |
 | `@jini-ai/agent-door/contracts` | Describe tool calls and replies across the renderer channel. | Channel message types | universal | none yet |
 
 ## integration · `@jini-ai/integrations`
@@ -655,7 +655,7 @@ protocol-adapter · [README](packages/mcp/README.md)
 | `@jini-ai/mcp/federation/approvals` | Human confirmation, remembered approvals and safe destructive-call rules. | `buildFederatedCallConfirmSpec`, `createFederatedCallConfirmer` | node | Tovu: website |
 | `@jini-ai/mcp/federation/stdio` | Launch stdio sessions with child environment, CWD and trusted toolchain resolution. | `resolveStdioChildCwd`, `keepStderrTail`, `createStderrTail` | node | Tovu: website |
 | `@jini-ai/mcp/federation/testing` | In-memory approvals/sessions and scripted transports; some production hosts use memory repos. | `InMemoryMcpSession`, `InMemoryExternalMcpToolApprovalRepo`, `createInMemoryConversationToolApprovalStore` | universal | Tovu: website |
-| `@jini-ai/mcp/bin` | Explicit stdio serve entry for one run; importing the root never launches it. | `serve` | node | none yet |
+| `@jini-ai/mcp/bin` | Serve one run or connect stdio to a running agent door. | `serve`, `jini-mcp door --app <id>` | node | none yet |
 
 ## integration · `@jini-ai/oauth`
 
