@@ -57,6 +57,10 @@ export interface JiniChatProviderProps {
 const JiniChatSlotsContext = createContext<JiniChatSlots>({});
 const OnFeedbackContext = createContext<OnFeedback | undefined>(undefined);
 
+function resolveChatI18n(i18n: I18nAdapter | undefined, locale: string | undefined) {
+  return i18n ?? (locale === undefined ? undefined : createBundledChatI18n(locale));
+}
+
 export function JiniChatProvider({ transport, observer, project, analytics, i18n, locale, artifactRegistry, toolRendererRegistry, extEventRendererRegistry, slots, onFeedback, children }: JiniChatProviderProps) {
   let tree = (
     <ChatTransportContext.Provider value={transport}>
@@ -71,7 +75,7 @@ export function JiniChatProvider({ transport, observer, project, analytics, i18n
   if (artifactRegistry) tree = <ArtifactRegistryContext.Provider value={artifactRegistry}>{tree}</ArtifactRegistryContext.Provider>;
   if (project) tree = <ProjectContext.Provider value={project}>{tree}</ProjectContext.Provider>;
   if (analytics) tree = <AnalyticsContext.Provider value={analytics}>{tree}</AnalyticsContext.Provider>;
-  const adapter = i18n ?? (locale === undefined ? undefined : createBundledChatI18n(locale));
+  const adapter = resolveChatI18n(i18n, locale);
   if (adapter) tree = <I18nContext.Provider value={adapter}>{tree}</I18nContext.Provider>;
   return tree;
 }

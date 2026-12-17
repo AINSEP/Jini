@@ -437,6 +437,10 @@ async function adoptRunIdentity(
   return { input, userMessage, conversationId };
 }
 
+function runProtocol(options: AssistantTransportOptions) {
+  return options.transport ?? (options.getAgUiEnabled?.({}, {}) === false ? 'gen-ui' : 'ag-ui');
+}
+
 export async function startTransportRun(
   { transport, input: startInput, handlers }: { transport: TransportCtx; input: StartRunInput; handlers: RunHandlers },
   { options = {} }: { options?: AssistantTransportOptions } = {},
@@ -458,7 +462,7 @@ export async function startTransportRun(
     return startByokRun({ transport, input: transport.ports.projectInput({ input }, {}), handlers: capturePluginUsage({ handlers }), byok: executionConfig.byok }, {});
   }
 
-  const protocol = options.transport ?? (options.getAgUiEnabled?.({}, {}) === false ? 'gen-ui' : 'ag-ui');
+  const protocol = runProtocol(options);
   if (protocol === 'ag-ui') return startAgUiTurn({ transport, input, handlers, userMessage, conversationId }, { options });
 
   // @deprecated Keep gen-ui for one release so hosts can migrate their stream endpoints to AG-UI.
