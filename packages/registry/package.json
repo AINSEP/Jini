@@ -28,6 +28,17 @@
         "./tool-catalog-builder/sqlite": "tool-catalog"
       }
     },
+    "optionalPeerEntries": {
+      "minisearch": [
+        "./tool-search-engines/minisearch"
+      ],
+      "fuse.js": [
+        "./tool-search-engines/fuse"
+      ],
+      "@orama/orama": [
+        "./tool-search-engines/orama"
+      ]
+    },
     "optionalPeers": {
       "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
       "minisearch": "opt-in: MiniSearch tool search engine; import @jini-ai/registry/tool-search-engines/minisearch — The MiniSearch tool search engine could not load minisearch. Install minisearch@7.2.0 to use it.",
