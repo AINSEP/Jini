@@ -1,3 +1,7 @@
+## 0.7.28
+
+- Point provider entries to @jini-ai/provider-plugins 0.7.28. Agent entries stay on @jini-ai/agent-plugins 0.7.24.
+
 ## 0.7.27
 
 - Point provider entries to @jini-ai/provider-plugins 0.7.27. Agent entries stay on @jini-ai/agent-plugins 0.7.24.

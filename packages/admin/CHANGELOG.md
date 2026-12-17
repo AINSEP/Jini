@@ -1,3 +1,7 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
 ## 0.7.27
 
 - Drop the unused `connection-tool-cap-reached` drift copy; the refusal reason no longer exists.
