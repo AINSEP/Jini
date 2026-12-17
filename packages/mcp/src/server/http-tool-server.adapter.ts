@@ -69,6 +69,11 @@ interface HttpServerState {
   retry: ReturnType<typeof setTimeout> | undefined;
 }
 
+function hostRejected(state: HttpServerState, request: IncomingMessage): boolean {
+  return !!state.options.exactLoopbackHost && (request.headers.host !== `127.0.0.1:${request.socket.localPort}` ||
+    request.headersDistinct.host?.length !== 1);
+}
+
 /** Gate admission before acquiring bytes or SDK state. O(1) plus a bounded body and tool work. */
 async function handleRequest({ state, request, response }: {
   state: HttpServerState;
@@ -76,8 +81,7 @@ async function handleRequest({ state, request, response }: {
   response: ServerResponse;
 }): Promise<void> {
   response.setHeader('Cache-Control', 'no-store');
-  if ((state.options.exactLoopbackHost && (request.headers.host !== `127.0.0.1:${request.socket.localPort}` ||
-      request.headersDistinct.host?.length !== 1)) || request.headers.origin !== undefined || !authorized({ request, token: state.token })) {
+  if (hostRejected(state, request) || request.headers.origin !== undefined || !authorized({ request, token: state.token })) {
     response.writeHead(403, { Connection: 'close' }).end(); return;
   }
   if (request.url !== '/mcp') { response.writeHead(404).end(); return; }
