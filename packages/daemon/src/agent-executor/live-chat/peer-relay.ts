@@ -120,6 +120,30 @@ function newHeldEntry({ live, now }: { live: ResolvedLiveChats; now: number }, {
   return entry;
 }
 
+function claimQueued({ claims }: { claims: Map<string, Claim> }, { entry, runId }: { entry: Held; runId: string }) {
+  const messages = entry.queued.splice(0);
+  if (messages.length) claims.set(runId, { entry, messages });
+  return fencePeerMail({ messages });
+}
+
+function matchesChat(entry: Held, { chatId, principalId }: { chatId?: string | undefined; principalId?: string | undefined }) {
+  return (!chatId || chatId === entry.chat.chatId) && (!principalId || principalId === entry.chat.principalId);
+}
+
+function isDormant(entry: Held, cutoff: number) {
+  return entry.state === 'asleep' && entry.lastOwnerAt < cutoff;
+}
+
+function settleAndConfirm({ live, logger, held, claims }: { live: ResolvedLiveChats; logger: Logger; held: Map<string, Held>; claims: Map<string, Claim> },
+  input: { runId: string; delivered: boolean }) {
+  const claim = claims.get(input.runId);
+  settleClaim({ held, claims }, input);
+  if (claim && input.delivered) {
+    try { live.peerTurns?.delivered?.({ address: claim.entry.address, ids: claim.messages.map(message => message.id) }); }
+    catch { logger.warn({ message: 'Could not confirm peer delivery. Messages may repeat after restart.' }); }
+  }
+}
+
 /**
  * Holds every live chat's peer address on the host's {@link PeerInboxPort}, polls all of them in one
  * batch, records each message, acknowledges it and queues it for the chat's next owner turn
@@ -173,13 +197,13 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
   }
 
   async function releaseWhere({ chatId, principalId }: { chatId?: string | undefined; principalId?: string | undefined }) {
-    const matches = chats().filter(entry => (!chatId || chatId === entry.chat.chatId) && (!principalId || principalId === entry.chat.principalId));
+    const matches = chats().filter(entry => matchesChat(entry, { chatId, principalId }));
     await Promise.all(matches.map(entry => release({ address: entry.address })));
   }
 
   async function expireDormant() {
     const cutoff = now() - live.dormantLeaseMs;
-    const dormant = chats().filter(entry => entry.state === 'asleep' && entry.lastOwnerAt < cutoff);
+    const dormant = chats().filter(entry => isDormant(entry, cutoff));
     await Promise.all(dormant.map(entry => release({ address: entry.address })));
   }
 
@@ -208,11 +232,8 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
     entry.lastOwnerAt = now();
     entry.ownerRunId = runId;
     await poll().catch(() => undefined);
-    const messages = entry.queued.splice(0);
-    if (messages.length) claims.set(runId, { entry, messages });
-    return fencePeerMail({ messages });
+    return claimQueued({ claims }, { entry, runId });
   }
-
 
   /** Release every address this relay holds. The inbox itself belongs to the host, which closes it. */
   async function close() {
@@ -227,14 +248,7 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
 
   return { hold, sleep, release, releaseWhere, drain, poll, close, has: (address: string) => held.has(address),
     /** End a run's claim. `delivered`: its prompt reached the agent. Otherwise the messages wait for the next owner turn. */
-    settle(input: { runId: string; delivered: boolean }) {
-      const claim = claims.get(input.runId);
-      settleClaim({ held, claims }, input);
-      if (claim && input.delivered) {
-        try { live.peerTurns?.delivered?.({ address: claim.entry.address, ids: claim.messages.map(message => message.id) }); }
-        catch { logger.warn({ message: 'Could not confirm peer delivery. Messages may repeat after restart.' }); }
-      }
-    } };
+    settle: (input: { runId: string; delivered: boolean }) => settleAndConfirm({ live, logger, held, claims }, input) };
 }
 
 export type PeerRelay = ReturnType<typeof createPeerRelay>;
