@@ -1,3 +1,7 @@
+## 0.7.27
+
+- Remove the dead `connection-tool-cap-reached` member from `AdminToolRefusalReason`; the per-connection tool cap was removed, so nothing emits it.
+
 ## 0.7.26
 
 - A tool result's image can now be a reference to a stored file instead of inline base64: `ToolResultMediaBlock` gains `{type:'image', mimeType, url, byteLength?}`. The chat tool card loads it from its `url`, lazily, and only for http(s) or same-site paths. Inline images render as before.
