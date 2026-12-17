@@ -30,9 +30,9 @@
     },
     "optionalPeers": {
       "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
-      "minisearch": "opt-in: MiniSearch tool search engine — The MiniSearch tool search engine could not load minisearch. Install minisearch@7.2.0 to use @jini-ai/registry/tool-search-engines/minisearch.",
-      "fuse.js": "opt-in: Fuse.js tool search engine — The Fuse.js tool search engine could not load fuse.js. Install fuse.js@7.5.0 to use @jini-ai/registry/tool-search-engines/fuse.",
-      "@orama/orama": "opt-in: Orama tool search engine — The Orama tool search engine could not load @orama/orama. Install @orama/orama@3.1.18 to use @jini-ai/registry/tool-search-engines/orama."
+      "minisearch": "opt-in: MiniSearch tool search engine; import @jini-ai/registry/tool-search-engines/minisearch — The MiniSearch tool search engine could not load minisearch. Install minisearch@7.2.0 to use it.",
+      "fuse.js": "opt-in: Fuse.js tool search engine; import @jini-ai/registry/tool-search-engines/fuse — The Fuse.js tool search engine could not load fuse.js. Install fuse.js@7.5.0 to use it.",
+      "@orama/orama": "opt-in: Orama tool search engine; import @jini-ai/registry/tool-search-engines/orama — The Orama tool search engine could not load @orama/orama. Install @orama/orama@3.1.18 to use it."
     }
   },
   "type": "module",
