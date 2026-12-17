@@ -2,6 +2,22 @@
 
 Checked 2026-10-07 against the working tree. Find the owning entry point here, then read its linked package docs and contracts before adding behavior. This is an index; [package metadata and runtime rules](packages/README.md) and package READMEs/source maps remain the detailed references.
 
+## How Jini works: read this before you build anything
+
+**Everything is passed in.** A Jini package never reaches into another package's internals or into your app. Each package defines small interfaces (ports) for what it needs, and your app passes in the implementation: storage and database, AI provider, server host, transport, theme, copy, the component library, the renderer. Stock third-party engines (Excalidraw, GrapesJS, dagre, Recharts and others) sit behind `adapters/*` subpaths, so even those are your choice.
+
+**Why:** no tangles. Any piece can be swapped (database, host, UI library, AI provider) without touching the package or the rest of the app. Each package is tested alone against fakes. Your app ships only what it wires in.
+
+**What it means for your app:** you wire, you don't rebuild. For example, a canvas board that shows tables, charts and cards:
+- `@jini-ai/canvas` stores each item as data and handles position, connectors and layout. It draws items only through the ports you pass in (the board's `scene` and `documents` ports in `BoardCanvasProps`; `CanvasViewPorts.render` and `catalog` for A2UI pages).
+- Your app passes in the component library it wants: Jini's A2UI components from `@jini-ai/ui`, or its own, plus the catalog of components the AI may use.
+- Wrong: adding a table model to the canvas, copying a Jini component into your app, or importing one package's internals from another.
+
+**Before you write code:**
+1. Search this file for the need (start with [Looking for X?](#looking-for-x)) and read the package README it points to.
+2. If Jini has it, wire it through its ports. [Optional host bindings](#optional-host-bindings) and `site/*` entries wire the standard choice for you.
+3. If it's close but missing something, ask the Jini maintainers to extend the package. Don't build a parallel copy in your app: app-side copies drift, miss fixes, and are the most common mistake Jini consumers make.
+
 ### Unreleased changes and host upgrades
 
 The index describes the checkout. A manifest version can already be on npm while the checkout contains later edits. Verify the export or declaration in the registry archive for the exact version a host pins. Before upgrading, check the package changelogs for migration notes and resolve the Jini dependency set together. In particular, an old MCP build can import a core export that a newer core has retired. Keep the tested versions together in the host lockfile.
