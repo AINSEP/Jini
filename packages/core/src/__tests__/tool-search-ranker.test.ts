@@ -18,10 +18,18 @@ describe('splitSearchWords', () => {
 
 describe('stemSearchWord', () => {
   it.each([
+    // Porter, from the pinned `stemmer` package.
     ['campaigns', 'campaign'], ['campaign', 'campaign'], ['paused', 'paus'], ['pause', 'paus'], ['pausing', 'paus'],
-    ['copies', 'copy'], ['copied', 'copy'], ['matches', 'match'], ['classes', 'class'], ['statuses', 'status'],
-    ['status', 'status'], ['analysis', 'analysis'], ['running', 'run'], ['stopped', 'stop'], ['added', 'add'], ['add', 'add'],
-    ['ads', 'ad'], ['theme', 'them'], ['the', 'the'], ['string', 'string'], ['need', 'need'], ['address', 'address'],
+    ['copies', 'copi'], ['copied', 'copi'], ['matches', 'match'], ['classes', 'class'],
+    // A known Porter miss: the singular and plural of "status" do not meet.
+    ['statuses', 'status'], ['status', 'statu'], ['analysis', 'analysi'], ['running', 'run'], ['stopped', 'stop'], ['theme', 'theme'],
+    ['string', 'string'], ['need', 'need'], ['address', 'address'], ['Settings', 'set'],
+    // Three letters or fewer stay whole, so "ads" never becomes "ad".
+    ['add', 'add'], ['ads', 'ads'], ['the', 'the'], ['aws', 'aws'],
+    // A stem shorter than three letters is discarded: Porter takes "added" and "adding" to "ad".
+    ['added', 'added'], ['adding', 'adding'],
+    // Words with digits stay whole; case never changes a stem, so search stays case-insensitive.
+    ['oauth2', 'oauth2'], ['HTTPS', 'http'], ['https', 'http'], ['CORS', 'cor'], ['cors', 'cor'],
   ])('stems %s to %s', (word, stem) => {
     expect(stemSearchWord({ word })).toBe(stem);
   });
@@ -34,8 +42,8 @@ describe('stemSearchWord', () => {
 describe('parseToolSearchQuery', () => {
   it('drops stopwords, stems, dedupes and adds an exact term for a dotted word', () => {
     expect(parseToolSearchQuery({ query: 'Please create a Campaign for my campaigns (page.navigate)' })).toEqual([
-      { text: 'creat', exact: false }, { text: 'campaign', exact: false }, { text: 'pag', exact: false },
-      { text: 'navigat', exact: false }, { text: '=page.navigate', exact: true },
+      { text: 'creat', exact: false }, { text: 'campaign', exact: false }, { text: 'page', exact: false },
+      { text: 'navig', exact: false }, { text: '=page.navigate', exact: true },
     ]);
   });
 
@@ -46,7 +54,7 @@ describe('parseToolSearchQuery', () => {
   it(`counts only the first ${MAX_QUERY_TERMS} distinct terms, so repeats never crowd a later term out`, () => {
     const misses = Array.from({ length: MAX_QUERY_TERMS }, (_, i) => `missing${i}`);
     expect(parseToolSearchQuery({ query: [...misses, 'literal'].join(' ') }).map(term => term.text)).toEqual(misses);
-    expect(parseToolSearchQuery({ query: `${'missing '.repeat(1000)}literal` }).map(term => term.text)).toEqual(['miss', 'literal']);
+    expect(parseToolSearchQuery({ query: `${'missing '.repeat(1000)}literal` }).map(term => term.text)).toEqual(['miss', 'liter']);
   });
 
   it('treats operator and regex text as plain words', () => {
@@ -178,7 +186,10 @@ describe('createToolSearchIndex', () => {
       { id: 'list.add', description: 'Add an item' },
       { id: 'list.append', description: 'Item added at the end' },
     ];
-    expect(ids(rows, 'add')).toEqual(['list.add', 'list.append']);
+    // Porter would take "added" and "adding" to "ad"; both stay whole, so neither meets "ads" nor "add".
+    expect(ids(rows, 'add')).toEqual(['list.add']);
+    expect(ids(rows, 'added')).toEqual(['list.append']);
+    expect(ids(rows, 'adding')).toEqual([]);
     expect(ids(rows, 'ads')).toEqual(['meta_ads.list']);
   });
 });
@@ -206,7 +217,7 @@ describe('the swappable engine port', () => {
     expect(index.engine).toBe('spy');
     expect(captured).toEqual({
       fields: [{ name: 'id', weight: 6 }, { name: 'description', weight: 1 }, { name: 'keywords', weight: 4 }, { name: 'usageNotes', weight: 0.5 }],
-      documents: [{ id: 0, fields: [['canva', 'resiz', 'copy', '=canvas.resizecopy'], ['copy', 'the', 'board'], [], []] }],
+      documents: [{ id: 0, fields: [['canva', 'resiz', 'copi', '=canvas.resizecopy'], ['copi', 'the', 'board'], [], []] }],
     });
   });
 

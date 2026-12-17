@@ -17,6 +17,7 @@
  * count, so a pasted paragraph cannot make one search unbounded.
  */
 
+import { stemmer } from 'stemmer';
 import { bm25fToolSearchEngine } from './tool-search-bm25f.js';
 import type { ToolSearchEngine, ToolSearchEngineIndex } from './tool-search-engine.js';
 
@@ -69,36 +70,22 @@ export function splitSearchWords({ text }: { text: string }, _optional: Record<s
   return words;
 }
 
-function stripPlural(word: string): string {
-  if (word.endsWith('sses')) return word.slice(0, -2);
-  if (word.endsWith('ies') && word.length > 4) return `${word.slice(0, -3)}y`;
-  if (word.endsWith('es') && /(?:ch|sh|x|ss|zz)es$/.test(word)) return word.slice(0, -2);
-  if (word.endsWith('s') && !/(?:ss|us|is)$/.test(word)) return word.slice(0, -1);
-  return word;
-}
-
-function stripVerbSuffix(word: string): string {
-  const suffix = /(?:ing|ed)$/.exec(word)?.[0];
-  const stem = suffix ? word.slice(0, -suffix.length) : '';
-  if (stem.length < 3 || !/[aeiouy]/.test(stem)) return word;
-  return stem.endsWith('i') ? `${stem.slice(0, -1)}y` : stem;
-}
+/** Shorter stems collide with abbreviations: Porter takes "added" and "adding" to "ad". */
+const MIN_STEM_LENGTH = 3;
 
 /**
- * Light English suffix stemmer, applied identically to documents and queries: plurals,
- * `-ed`/`-ing`, a doubled consonant that `-ed`/`-ing` exposed and a final `e`, so campaigns/campaign,
- * paused/pause/pausing and copies/copied/copy meet. Only lowercase ASCII words of three or more
- * letters change; other scripts and words with digits pass through.
+ * Porter stemming (the pinned `stemmer` package), applied identically to documents and queries, so
+ * campaigns/campaign and paused/pause/pausing meet. Returns the word lowercased. Left unstemmed:
+ * words of three letters or fewer (ads, aws, tls), words with digits (oauth2), words outside ASCII
+ * letters, and any word whose stem would be shorter than three letters, so "added" never meets "ad".
+ * Case never changes the result: search is case-insensitive, and a rule that left all-caps words
+ * unstemmed would part "CORS" in a description from the query "cors", which stems to "cor".
  */
 export function stemSearchWord({ word }: { word: string }, _optional: Record<string, never> = {}): string {
-  if (word.length < 3 || !/^[a-z]+$/.test(word)) return word;
-  const singular = stripPlural(word);
-  let stem = stripVerbSuffix(singular);
-  // Un-double only what a removed -ed/-ing exposed (running → run) and only down to three letters,
-  // so "add" and "added" stay "add" rather than colliding with "ads" → "ad".
-  if (stem !== singular && stem.length > 3 && /([^aeioulsz])\1$/.test(stem)) stem = stem.slice(0, -1);
-  if (stem.length >= 4 && stem.endsWith('e')) stem = stem.slice(0, -1);
-  return stem;
+  const lower = word.toLowerCase();
+  if (lower.length <= 3 || !/^[a-z]+$/.test(lower)) return lower;
+  const stem = stemmer(lower);
+  return stem.length < MIN_STEM_LENGTH ? lower : stem;
 }
 
 interface QueryTerm { readonly text: string; readonly exact: boolean }

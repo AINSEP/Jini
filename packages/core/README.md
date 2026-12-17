@@ -1,7 +1,7 @@
 # `@jini-ai/core`
 
 The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction,
-and origin/API-token auth primitives. It has zero runtime dependencies and is not lifted from
+and origin/API-token auth primitives. It has zero runtime dependencies except the pinned `stemmer` (Porter stemming for tool search) and is not lifted from
 Open Design — it's a from-scratch implementation of the typed composition contract described in
 the extraction plan (a deliberate rejection of the "structural dependency bag" pattern, e.g. OD's
 `ServerContext`, that decays into dozens of `any` fields). A `Pack` is the one composition unit:
