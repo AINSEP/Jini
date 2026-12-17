@@ -620,6 +620,16 @@ authoring · [README](packages/vibecoding/README.md)
 | `@jini-ai/vibecoding/html/node` | parse5-backed region parser and whole-document validation for Node hosts. | `createParse5RegionParser`, `isValidRegionHandle` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/vibecoding/react` | Subscribable edit sessions, tool registrations and parts/preview/workbench components. | `createVibecodingSession`, `createVibecodingToolRegistrations`, `PartsViewer`, `VibecodingWorkbench` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 
+## integration · `@jini-ai/agent-door`
+
+runtime-adapter · [README](packages/agent-door/README.md)
+
+| Entry point | What it does | Key exports / assets | Runtime | Used by |
+|---|---|---|---|---|
+| `@jini-ai/agent-door` | Send and observe logical turns through an existing assistant host or chat transport. | `createRunObserver`, `fromAssistantHost`, `fromChatTransport` | node | none yet |
+| `@jini-ai/agent-door/browser` | Observe mounted chat panes and use their guarded prompt sender. | `observeChatPanes` | browser | none yet |
+| `@jini-ai/agent-door/contracts` | Describe tool calls and replies across the renderer channel. | Channel message types | universal | none yet |
+
 ## integration · `@jini-ai/integrations`
 
 vendor-integration-gateway · [README](packages/integrations/README.md)
