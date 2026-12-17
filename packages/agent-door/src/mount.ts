@@ -117,13 +117,21 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
   return { tools, observeUnknownCall: (({ durationMs }) => audit({ tool: 'unknown', ok: false, durationMs })) satisfies NonNullable<McpToolDef['observeCall']> };
 }
 
-/** An enabled mount owns its chat adapter and renderer channel until close. */
-export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): Promise<void> }> {
+function isEnabled(options: DoorOptions): boolean {
   const { env } = options;
   const optedIn = env && (env.JINI_AGENT_DOOR === '1' || (options.dev && env.NODE_ENV !== 'production'));
-  if (!(options.enabled ?? options.dev) || !optedIn) return { async close() {} };
-  const config = options.dev && env.NODE_ENV !== 'production' ? options.phone : undefined;
-  const phone = config && createPhoneSession(config.backend ?? createPhoneBackend(config), config.idleMs);
+  return Boolean((options.enabled ?? options.dev) && optedIn);
+}
+
+function startPhone(options: DoorOptions) {
+  const config = options.dev && options.env?.NODE_ENV !== 'production' ? options.phone : undefined;
+  return config && createPhoneSession(config.backend ?? createPhoneBackend(config), config.idleMs);
+}
+
+/** An enabled mount owns its chat adapter and renderer channel until close. */
+export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): Promise<void> }> {
+  if (!isEnabled(options)) return { async close() {} };
+  const phone = startPhone(options);
   const server = await options.startMcpHttpToolServer({
     name: 'jini-agent-door', version: '1', resolveBaseUrl: () => 'http://127.0.0.1', ...doorTools(options, phone),
   }, { exactLoopbackHost: true });

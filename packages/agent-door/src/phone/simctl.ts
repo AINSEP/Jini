@@ -5,9 +5,7 @@ import { iphoneReason, PhoneError, type PhoneDevice, type PhoneAction } from './
 interface Simulator { name: string; udid: string; state: string; isAvailable: boolean }
 interface Hardware { name: string; identifier: string; simulator: boolean; platform: string; available: boolean }
 
-export async function iosDevices(run: Run): Promise<PhoneDevice[]> {
-  const data = await run('xcrun', 'simctl', 'list', 'devices', '--json');
-  const { devices }: { devices: Record<string, Simulator[]> } = JSON.parse(data.toString());
+function simulatorDevices(devices: Record<string, Simulator[]>): PhoneDevice[] {
   const result: PhoneDevice[] = [];
   for (const [runtime, sims] of Object.entries(devices)) {
     if (!runtime.includes('iOS')) continue;
@@ -16,7 +14,11 @@ export async function iosDevices(run: Run): Promise<PhoneDevice[]> {
         kind: 'simulator', state: sim.state, supported: true });
     }
   }
-  const hardware: Hardware[] = JSON.parse((await run('xcrun', 'xcdevice', 'list', '--timeout', '2')).toString());
+  return result;
+}
+
+function hardwareDevices(hardware: Hardware[]): PhoneDevice[] {
+  const result: PhoneDevice[] = [];
   for (const item of hardware) {
     if (!item.simulator && item.platform.endsWith('iphoneos')) {
       result.push({ id: item.identifier, name: item.name, platform: 'ios', kind: 'device',
@@ -24,6 +26,13 @@ export async function iosDevices(run: Run): Promise<PhoneDevice[]> {
     }
   }
   return result;
+}
+
+export async function iosDevices(run: Run): Promise<PhoneDevice[]> {
+  const data = await run('xcrun', 'simctl', 'list', 'devices', '--json');
+  const { devices }: { devices: Record<string, Simulator[]> } = JSON.parse(data.toString());
+  const hardware: Hardware[] = JSON.parse((await run('xcrun', 'xcdevice', 'list', '--timeout', '2')).toString());
+  return [...simulatorDevices(devices), ...hardwareDevices(hardware)];
 }
 
 export async function simulator(run: Run, id: string, action: PhoneAction) {

@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { execFile, execFileSync } from 'node:child_process';
 import { PhoneError } from './port.js';
 
@@ -34,7 +35,7 @@ export function commands({ binaries = {}, timeoutMs = 20_000 }: CommandOptions) 
     try {
       execFileSync(binaries.xcrun ?? 'xcrun', ['simctl', 'shutdown', id], { ...options, stdio: 'ignore' });
     } catch {
-      console.warn('[agent-door] Could not shut down the simulator during process exit.');
+      createConsoleLogger({ prefix: '[agent-door]' }).warn({ message: 'Could not shut down the simulator during process exit.' });
     }
   }
   return { run, shutdownSync };
