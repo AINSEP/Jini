@@ -9,6 +9,55 @@ interface Turn extends ChatReceipt {
   stopping?: Promise<void>;
 }
 
+function applyUpdate(turn: Turn, update: Extract<ChatRunUpdate, { kind: 'event' | 'state' | 'projection' }>) {
+  const { observer } = turn;
+  switch (update.kind) {
+    case 'event': observer.event(update.event); break;
+    case 'projection':
+      if (update.content !== undefined && observer.status === 'disconnected') observer.state('running');
+      observer.projection(update.events, update.content);
+      break;
+    case 'state': observer.state(update.status); break;
+  }
+}
+
+function createRunSinkFactory(runs: Map<string, Turn>, isClosed: () => boolean) {
+  return function begin(source: ObservedChatRun, accepted: (receipt: ChatReceipt) => void,
+    fallbackId?: () => string | undefined): ChatRunSink {
+    let turn: Turn | undefined;
+    let conversationId = source.conversationId;
+    let duplicate = false;
+    const early: ChatRunUpdate[] = [];
+    function accept(runId: string) {
+      if (turn) {
+        if (turn.source === source) turn.current = runId;
+        return;
+      }
+      turn = runs.get(runId) ?? { runId, conversationId: conversationId ?? fallbackId?.() ?? runId,
+        current: runId, observer: createRunObserver(), source };
+      runs.set(runId, turn);
+      turn.source = source;
+      if (turn.observer.status === 'disconnected') turn.observer.state('running');
+      const attached = turn;
+      source.signal.addEventListener('abort', () => {
+        if (attached.source === source) attached.observer.state('disconnected');
+      }, { once: true });
+      for (const item of early.splice(0)) sink(item);
+      accepted({ runId, conversationId: turn.conversationId });
+    }
+    const sink: ChatRunSink = update => {
+      if (isClosed() || duplicate || source.signal.aborted) return;
+      if (update.kind === 'duplicate') { duplicate = true; early.length = 0; return; }
+      if (update.kind === 'conversation') { conversationId = update.conversationId; return; }
+      if (update.kind === 'accepted') { accept(update.runId); return; }
+      if (!turn) { early.push(update); return; }
+      if (source !== turn.source) return;
+      applyUpdate(turn, update);
+    };
+    return sink;
+  };
+}
+
 /** The receipt identifies the logical turn. A saved checkpoint can replace the attempt
  * that owns status and Stop without invalidating readers of the original receipt. */
 export function createSession(
@@ -23,50 +72,6 @@ export function createSession(
     if (!turn) throw new Error('Unknown run');
     return turn;
   }
-  function begin(source: ObservedChatRun, accepted: (receipt: ChatReceipt) => void,
-    fallbackId?: () => string | undefined): ChatRunSink {
-    let turn: Turn | undefined;
-    let conversationId = source.conversationId;
-    let duplicate = false;
-    const early: ChatRunUpdate[] = [];
-    const sink: ChatRunSink = update => {
-      if (closed || duplicate || source.signal.aborted) return;
-      if (update.kind === 'duplicate') { duplicate = true; early.length = 0; return; }
-      if (update.kind === 'conversation') { conversationId = update.conversationId; return; }
-      if (update.kind === 'accepted') {
-        if (turn) {
-          if (turn.source === source) turn.current = update.runId;
-          return;
-        }
-        const runId = update.runId;
-        turn = runs.get(runId) ?? { runId, conversationId: conversationId ?? fallbackId?.() ?? runId,
-          current: runId, observer: createRunObserver(), source };
-        runs.set(runId, turn);
-        turn.source = source;
-        if (turn.observer.status === 'disconnected') turn.observer.state('running');
-        const attached = turn;
-        source.signal.addEventListener('abort', () => {
-          if (attached.source === source) attached.observer.state('disconnected');
-        }, { once: true });
-        for (const item of early.splice(0)) sink(item);
-        accepted({ runId, conversationId: turn.conversationId });
-        return;
-      }
-      if (!turn) { early.push(update); return; }
-      if (source !== turn.source) return;
-      const { observer } = turn;
-      switch (update.kind) {
-        case 'event': observer.event(update.event); break;
-        case 'projection':
-          if (update.content !== undefined && observer.status === 'disconnected') observer.state('running');
-          observer.projection(update.events, update.content);
-          break;
-        case 'state': observer.state(update.status); break;
-      }
-    };
-    return sink;
-  }
-
   async function reconcile(turn: Turn) {
     const { source, current, observer } = turn;
     if (terminal(observer.status) || (observer.status === 'interrupted' && !turn.stopping)) return;
@@ -135,5 +140,5 @@ export function createSession(
       requests.clear();
     },
   };
-  return { chat, begin };
+  return { chat, begin: createRunSinkFactory(runs, () => closed) };
 }

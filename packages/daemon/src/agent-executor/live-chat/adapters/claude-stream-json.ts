@@ -50,24 +50,33 @@ function canReuseProcess({ scope, staged }: { scope: ExecutorScope; staged: Stag
   const { prepared: { resources, admitted: { input, def, streamFormat }, lock, mcpBridge }, invocation } = staged;
   return streamFormat === 'claude-stream-json' && def.promptInputFormat === 'stream-json'
     && !invocation.windowsVerbatimArguments && !resources.preparedClaudeConfigDir && !resources.preparedRunHome
-    && !lock.hold && !mcpBridge && !scope.options.continuation && !!input.filesystemRoot;
+    && !lock.hold && (!mcpBridge || 'mcpJsonPath' in mcpBridge) && !scope.options.continuation
+    && !!input.filesystemRuntimeTempBase;
+}
+
+function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: string | undefined } {
+  const { resources } = staged.prepared;
+  const http = resources.preparedHttpMcp;
+  return {
+    bridgeRequired: Boolean(http || staged.prepared.mcpBridge),
+    path: http?.mcpJsonPath ?? resources.preparedPersonalMcp?.path ?? resources.writtenMcpJsonPath,
+  };
 }
 
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function claudeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined> {
-  const { prepared: { resources, admitted: { input, def, overlay } }, invocation, childEnv } = staged;
+  const { prepared: { admitted: { input, def, overlay } }, invocation, childEnv } = staged;
   const strategies = scope.agentRuntime.strategies.for({ def });
   const prepare = strategies.liveChatLaunch ?? strategies.warmClaudeLaunch;
   if (!prepare || !canReuseProcess({ scope, staged })) return;
-  const http = resources.preparedHttpMcp;
-  const path = http?.mcpJsonPath;
-  if (http && !path) return;
+  const { bridgeRequired, path } = liveMcpPath(staged);
+  if (bridgeRequired && !path) return;
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   const warm = prepare({ command: invocation.command, argv: invocation.args, name,
     runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
   if (!warm) return;
-  const { servers, bridge, personal } = await readLiveServers({ path, required: Boolean(http) });
+  const { servers, bridge, personal } = await readLiveServers({ path, required: bridgeRequired });
   const config = JSON.stringify([invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
     input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);

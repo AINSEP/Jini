@@ -18,13 +18,23 @@ export function checkDoorPermissions(info: FileInfo, directory: boolean, uid: nu
   }
 }
 
+function validPort(port: unknown): port is number {
+  return typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+function validToken(token: unknown): token is string {
+  return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token);
+}
+
+function validPid(pid: unknown): pid is number {
+  return typeof pid === 'number' && Number.isInteger(pid) && pid > 0;
+}
+
 export function readDoorCapability(value: unknown, alive: (pid: number) => boolean): { url: string; token: string } {
   const record = value as Record<string, unknown> | null;
-  if (!record || record.host !== '127.0.0.1' || typeof record.port !== 'number' ||
-      !Number.isInteger(record.port) || record.port < 1 || record.port > 65535 ||
-      record.url !== `http://127.0.0.1:${record.port}/mcp` || typeof record.token !== 'string' ||
-      !/^[a-f0-9]{64}$/.test(record.token) || typeof record.startedAt !== 'string' || !record.startedAt ||
-      typeof record.pid !== 'number' || !Number.isInteger(record.pid) || record.pid <= 0 || !alive(record.pid)) {
+  if (!record || record.host !== '127.0.0.1' || !validPort(record.port) ||
+      record.url !== `http://127.0.0.1:${record.port}/mcp` || !validToken(record.token) || typeof record.startedAt !== 'string' || !record.startedAt ||
+      !validPid(record.pid) || !alive(record.pid)) {
     throw new Error('No live agent door');
   }
   return { url: record.url, token: record.token };

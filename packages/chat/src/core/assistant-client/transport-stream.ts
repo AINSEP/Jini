@@ -114,17 +114,21 @@ export function handleByokFrame(
   }
 }
 
+function providerStatus(value: unknown) {
+  switch (value) {
+    case 'failed': case 'error': return 'failed';
+    case 'cancelled': case 'canceled': case 'abort': return 'canceled';
+    case 'succeeded': case 'stop': case 'end_turn': case 'max_tool_turns': return 'succeeded';
+    default: return 'disconnected';
+  }
+}
+
 // Only the named provider end frame can supply an outcome. A bare HTTP EOF takes
 // the separate cleanup path below, as does a malformed or unknown end record.
 function providerOutcome(raw: string) {
   try {
     const { status, reason } = JSON.parse(raw) as { status?: string; reason?: string };
-    switch (status ?? reason) {
-      case 'failed': case 'error': return 'failed';
-      case 'cancelled': case 'canceled': case 'abort': return 'canceled';
-      case 'succeeded': case 'stop': case 'end_turn': case 'max_tool_turns': return 'succeeded';
-      default: return 'disconnected';
-    }
+    return providerStatus(status ?? reason);
   } catch { return 'disconnected'; }
 }
 

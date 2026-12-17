@@ -52,6 +52,7 @@ const sameLayerEdges = new Set(['cli→sidecar']);
 // Reviewed feature owners expose these contracts/catalogs without dispatch or service code.
 // Manifest declarations permit installation; each production import still needs its exact leaf/file.
 const leafEdges = [
+  { owner: 'mcp', target: 'daemon', spec: '@jini-ai/daemon/live-chat/node', sourcePath: 'src/server/mailbox.ts' },
   { owner: 'agent-runtime', target: 'integrations', spec: '@jini-ai/integrations/media-providers/catalog', sourcePath: 'src/model-discovery-adapters.ts' },
   { owner: 'db', target: 'platform', spec: '@jini-ai/platform/secrets/credential-sets/contracts', sourcePath: 'src/secrets-vault/repo.sql.ts' },
 ] as const;

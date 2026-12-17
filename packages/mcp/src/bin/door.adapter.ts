@@ -6,9 +6,7 @@ import { join } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { JSONRPCMessageSchema } from '@modelcontextprotocol/sdk/types.js';
 
-/** The door uses stateless Streamable HTTP with JSON responses. Pin this client to
- * one launch so a restart cannot silently redirect a pending decision. */
-export async function runDoor(args: string[], send: typeof fetch = fetch): Promise<void> {
+async function readRegistryRecord(args: string[]): Promise<string> {
   if (args.length !== 2 || args[0] !== '--app' || !args[1]) throw new Error('Missing app ID');
   const directory = join(homedir(), '.jini', 'doors');
   const path = join(directory, doorRegistryFile({ appId: args[1] }));
@@ -23,6 +21,13 @@ export async function runDoor(args: string[], send: typeof fetch = fetch): Promi
   } finally {
     await file.close();
   }
+  return record;
+}
+
+/** The door uses stateless Streamable HTTP with JSON responses. Pin this client to
+ * one launch so a restart cannot silently redirect a pending decision. */
+export async function runDoor(args: string[], send: typeof fetch = fetch): Promise<void> {
+  const record = await readRegistryRecord(args);
   const { url, token } = readDoorCapability(JSON.parse(record), pid => process.kill(pid, 0));
   const stdio = new StdioServerTransport();
   // EOF can follow the last frame immediately. Let in-flight replies drain.
