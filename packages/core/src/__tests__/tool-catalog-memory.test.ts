@@ -51,3 +51,24 @@ it('treats regex metacharacters as literal text in enriched queries', () => {
   ]);
   expect(catalog.search({ query: 'c++' })).toEqual([{ id: 'arithmetic', description: 'Use C++', score: 1 }]);
 });
+
+it('ranks a rare-term description above ids that merely share a common term', () => {
+  const noise = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'].map(name => ({
+    id: `om_${name}_campaign`, description: `Manage the ${name} setting`, keywords: '',
+  }));
+  const catalog = createMemoryCatalog([
+    ...noise,
+    { id: 'om_measure_results', description: 'Report spend, clicks, impressions and performance', keywords: '' },
+  ]);
+  const hits = catalog.search({ query: 'campaign spend and performance insights metrics report by campaign' });
+  expect(hits[0]?.id).toBe('om_measure_results');
+});
+
+it('scores a repeated query term the same as a single one', () => {
+  const catalog = createMemoryCatalog([
+    { id: 'alpha_tool', description: 'Alpha work', keywords: '' },
+    { id: 'beta_tool', description: 'Beta work', keywords: '' },
+  ]);
+  expect(catalog.search({ query: 'alpha alpha ALPHA' })).toEqual(catalog.search({ query: 'alpha' }));
+  expect(catalog.search({ query: 'alpha' })[0]?.score).toBeGreaterThan(0);
+});
