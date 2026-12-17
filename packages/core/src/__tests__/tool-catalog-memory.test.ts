@@ -57,3 +57,17 @@ it('reads regex and operator characters in a query as plain words', () => {
   expect(hits.map(hit => hit.id)).toEqual(['arithmetic', 'notation']);
   expect(hits[0]!.score).toBe(hits[1]!.score);
 });
+
+it('ranks through an injected engine instead of the built-in one', () => {
+  const entries = [{ id: 'first', description: 'alpha' }, { id: 'second', description: 'alpha beta' }];
+  const engine = {
+    name: 'reverse',
+    build: ({ documents }: { documents: readonly { id: number }[] }) => ({
+      size: documents.length,
+      search: () => documents.map(({ id }) => ({ id, score: id + 1, matchedTerms: ['alpha'] })),
+    }),
+  };
+  expect(createMemoryCatalog(entries, { engine }).search({ query: 'alpha' })).toEqual([
+    { id: 'second', description: 'alpha beta', score: 2 }, { id: 'first', description: 'alpha', score: 1 },
+  ]);
+});

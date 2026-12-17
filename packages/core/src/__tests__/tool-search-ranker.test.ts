@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { ToolSearchEngine } from '../tool-search-engine.js';
 import {
-  BM25_K1, MAX_QUERY_TERMS, NEAR_BOOST, PHRASE_BOOST, createToolSearchIndex, parseToolSearchQuery,
+  BM25_K1, bm25fToolSearchEngine, MAX_QUERY_TERMS, NEAR_BOOST, PHRASE_BOOST, createToolSearchIndex, parseToolSearchQuery,
   splitSearchWords, stemSearchWord,
 } from '../tool-search-ranker.js';
 
@@ -19,7 +20,7 @@ describe('stemSearchWord', () => {
   it.each([
     ['campaigns', 'campaign'], ['campaign', 'campaign'], ['paused', 'paus'], ['pause', 'paus'], ['pausing', 'paus'],
     ['copies', 'copy'], ['copied', 'copy'], ['matches', 'match'], ['classes', 'class'], ['statuses', 'status'],
-    ['status', 'status'], ['analysis', 'analysis'], ['running', 'run'], ['added', 'ad'], ['add', 'ad'],
+    ['status', 'status'], ['analysis', 'analysis'], ['running', 'run'], ['stopped', 'stop'], ['added', 'add'], ['add', 'add'],
     ['ads', 'ad'], ['theme', 'them'], ['the', 'the'], ['string', 'string'], ['need', 'need'], ['address', 'address'],
   ])('stems %s to %s', (word, stem) => {
     expect(stemSearchWord({ word })).toBe(stem);
@@ -169,5 +170,65 @@ describe('createToolSearchIndex', () => {
     const rows = Array.from({ length: 50 }, (_, i) => ({ id: `t.${i % 7}.${i}`, description: `item ${i % 3} report ${i % 5}` }));
     const first = createToolSearchIndex({ rows }).search({ query: 'report 2 item' });
     expect(createToolSearchIndex({ rows }).search({ query: 'report 2 item' })).toEqual(first);
+  });
+
+  it('keeps "add" and "ads" apart: a search for adding never ranks the ads tools', () => {
+    const rows = [
+      { id: 'meta_ads.list', description: 'List ads' },
+      { id: 'list.add', description: 'Add an item' },
+      { id: 'list.append', description: 'Item added at the end' },
+    ];
+    expect(ids(rows, 'add')).toEqual(['list.add', 'list.append']);
+    expect(ids(rows, 'ads')).toEqual(['meta_ads.list']);
+  });
+});
+
+/** Scores one point per matched term, so ranking differences come only from the ranker's own parts. */
+const countingEngine: ToolSearchEngine = {
+  name: 'counting',
+  build({ fields, documents }) {
+    const seen = documents.map(document => new Set(document.fields.flat()));
+    return {
+      size: documents.length + 0 * fields.length,
+      search: ({ terms }) => documents.flatMap(({ id }) => {
+        const matchedTerms = terms.filter(term => seen[id]!.has(term));
+        return matchedTerms.length ? [{ id, score: matchedTerms.length, matchedTerms }] : [];
+      }),
+    };
+  },
+};
+
+describe('the swappable engine port', () => {
+  it('hands the engine analyzed terms per field, with the exact id token last, and the field weights', () => {
+    let captured: Parameters<ToolSearchEngine['build']>[0] | undefined;
+    const spy: ToolSearchEngine = { name: 'spy', build: input => { captured = input; return countingEngine.build(input); } };
+    const index = createToolSearchIndex({ rows: [{ id: 'canvas.resizeCopy', description: 'Copies the board' }] }, { engine: spy });
+    expect(index.engine).toBe('spy');
+    expect(captured).toEqual({
+      fields: [{ name: 'id', weight: 6 }, { name: 'description', weight: 1 }, { name: 'keywords', weight: 4 }, { name: 'usageNotes', weight: 0.5 }],
+      documents: [{ id: 0, fields: [['canva', 'resiz', 'copy', '=canvas.resizecopy'], ['copy', 'the', 'board'], [], []] }],
+    });
+  });
+
+  it('keeps phrase/near bonus, coverage and registration-order ties on the ranker side of any engine', () => {
+    const rows = [
+      { id: 'far', description: 'mango one two three four five lime' },
+      { id: 'phrase', description: 'mango lime' },
+      { id: 'single', description: 'mango' },
+      { id: 'tie', description: 'mango' },
+    ];
+    const hits = createToolSearchIndex({ rows }, { engine: countingEngine }).search({ query: 'mango lime' });
+    expect(hits.map(hit => [rows[hit.index]!.id, hit.score, hit.matchedTermCoverage]))
+      .toEqual([['phrase', 2 * PHRASE_BOOST, 1], ['far', 2, 1], ['single', 1, 0.5], ['tie', 1, 0.5]]);
+  });
+
+  it('defaults to the built-in BM25F engine, which reads a missing field list as empty', () => {
+    expect(createToolSearchIndex({ rows: [] }).engine).toBe('bm25f');
+    const index = bm25fToolSearchEngine.build({
+      fields: [{ name: 'id', weight: 1 }, { name: 'description', weight: 1 }],
+      documents: [{ id: 0, fields: [['zebra']] }, { id: 1, fields: [['other'], ['zebra', 'zebra']] }],
+    });
+    expect(index.size).toBe(2);
+    expect(index.search({ terms: ['zebra', 'zebra'] }).map(hit => [hit.id, hit.matchedTerms])).toEqual([[0, ['zebra']], [1, ['zebra']]]);
   });
 });

@@ -1,4 +1,4 @@
-import { createToolSearchIndex } from './tool-search-ranker.js';
+import { createToolSearchIndex, type ToolSearchEngine } from './tool-search-ranker.js';
 import type { ToolMetadata } from './tool-metadata-types.js';
 
 interface CatalogRow {
@@ -9,11 +9,14 @@ interface CatalogRow {
 /** Independent snapshots, ranked by the shared BM25F ranker (`@jini-ai/core/tool-search-ranker`) over
  * id, description, keywords and usage notes, so this catalog and the registry's SQLite catalog order
  * the same rows identically. Ties stay in registration order. A blank query lists every entry in
- * registration order with score 1. No storage or provider dependency.
+ * registration order with score 1. No storage or provider dependency. `engine` swaps the scoring
+ * engine and defaults to the built-in BM25F engine.
  * @complexity Index built once per snapshot; a search visits rows sharing a query term, then sorts the hits. */
-export function createMemoryCatalog<Row extends CatalogRow>(entries: readonly Row[]) {
+export function createMemoryCatalog<Row extends CatalogRow>(
+  entries: readonly Row[], { engine }: { engine?: ToolSearchEngine | undefined } = {},
+) {
   const rows = entries.map(entry => ({ ...entry }));
-  const index = createToolSearchIndex({ rows });
+  const index = createToolSearchIndex({ rows }, { engine });
   const byId = new Map(rows.map(entry => [entry.id, entry]));
   const hitOf = (entry: Row, score: number) => {
     const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, ...hit } = entry;
