@@ -277,7 +277,7 @@ it('ignores ambiguous wake-ups and audits the development read without its argum
     const { runId } = await chat.send({ text: 'hello' });
     const result = await (await post('chat.read', { runId })).json();
     expect(JSON.parse(result.result.content[0].text)).toMatchObject({ pending: false, done: false });
-    expect(info).toHaveBeenCalledExactlyOnceWith('[agent-door]', {
+    expect(info).toHaveBeenCalledExactlyOnceWith('[agent-door] audit', {
       tool: 'chat.read', ok: true, durationMs: expect.any(Number),
     });
   } finally { await door.close(); }
