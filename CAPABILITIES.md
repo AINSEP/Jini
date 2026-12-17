@@ -629,6 +629,7 @@ runtime-adapter · [README](packages/agent-door/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/agent-door` | Mount authenticated MCP chat and approvals over existing host or renderer sessions. | `mountAgentDoor`, `mergeApprovalSources`, `createRunObserver`, `fromAssistantHost`, `fromChatTransport` | node | none yet |
+| `@jini-ai/agent-door/phone` | Drive iOS simulators and Android devices through the development door. | `PhoneBackend`, `createPhoneBackend`, `createPhoneSession` | node | none yet |
 | `@jini-ai/agent-door/browser` | Observe mounted chat panes, send guarded prompts and register pending cards. | `observeChatPanes`, `serveDoorChat`, `createApprovalRegistry` | browser | none yet |
 | `@jini-ai/agent-door/contracts` | Describe tool calls and replies across the renderer channel. | Channel message types | universal | none yet |
 

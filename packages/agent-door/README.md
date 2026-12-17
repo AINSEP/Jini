@@ -132,3 +132,60 @@ local ID for each presentation and enforce live ownership when it receives an an
 build with `testProfile: true` or `JINI_AGENT_DOOR_TEST_PROFILE=1` in the supplied
 host environment may answer those cards. Keep this setting in isolated test profiles.
 Production ignores both authorizations even if explicitly enabled.
+
+## Phone tools in development
+
+Pass `phone: {}` to the Node mount above. The existing door gate applies. Phone tools also
+require `dev: true` and a non-production environment. Omit `phone` to expose no device tools.
+No renderer bridge, application instrumentation or additional npm package is required.
+The main use case is opening a Metro project in Expo Go and driving its UI.
+`@jini-ai/agent-door/phone` works at the device level with any foreground app,
+including development builds. Before opening an `exp://` or `exps://` link,
+`phone.open_url` checks for Expo Go on the selected device. If it is missing,
+the tool returns `expo_missing` with the device ID and installation steps.
+Use a test device and treat screenshots, typed text, view labels and device logs as sensitive.
+
+- Install Maestro CLI for taps, typing, swipes and hierarchy reads on both platforms.
+- For iOS, install Xcode and an iOS simulator runtime.
+  Physical iPhones are listed as unsupported because WebDriverAgent requires signing.
+- For Android, install SDK Platform-Tools. Install Android Emulator and create an AVD for cold boots, or authorize USB or wireless
+  debugging on the phone.
+- For Expo links install Expo Go first. Run `npx expo start` and press **i** or **a**
+  for the simulator or emulator. On physical Android install Expo Go from Google Play.
+
+`phone.list` returns device IDs, platform, kind, state and support details. Other calls take
+an optional `deviceId`. Without one the door prefers a running target. A second request
+to boot a cold target reuses the simulator or emulator already started by this mount. Commands queue
+per device. Only a door-started simulator or emulator is shut down on idle, close or process exit.
+
+| Tool | Other arguments and result |
+| --- | --- |
+| `phone.open_url` | `url` with scheme exp, exps, http or https |
+| `phone.screenshot` | MCP PNG image |
+| `phone.read` | Ordered elements with label, role and bounds |
+| `phone.tap` | `x` and `y` or exact label `text` |
+| `phone.type` | `text` for the focused field |
+| `phone.swipe` | `from` and `to` points with x and y, optional `durationMs` (300 default) |
+| `phone.logs` | `lines` defaults to 200, maximum 2000. Optional `sinceMs` is Unix epoch milliseconds. iOS searches one minute by default and at most an hour. |
+
+Use coordinates from the hierarchy in device units. Set `phone.idleMs` (default 600000),
+`phone.timeoutMs` (per command, default 20000, emulator startup 60000), or override PATH lookup with
+`phone.binaries` keyed by `adb`, `emulator`, `xcrun` or `maestro`. Supply a custom
+`phone.backend` implementing `PhoneBackend` from `@jini-ai/agent-door/phone`
+to replace the drivers. A backend must claim only boots it initiated.
+
+### Release checklist
+
+Run `scripts/phone-smoke.mjs` only at release time. Keep real-device checks out of
+routine CI and development loops. Tests use simulated command responses.
+
+Check both an iOS simulator and an Android target. From `packages/agent-door` with dependencies installed,
+run `node --import tsx scripts/phone-smoke.mjs` to list targets. Then run, for example,
+
+```sh
+node --import tsx scripts/phone-smoke.mjs emulator-5554 exp://192.168.1.5:8081
+```
+
+Substitute your device ID and reachable Metro URL. The URL is optional. A third argument
+taps that label after opening. The smoke checks the hierarchy, PNG signature and log
+limit, prints counts and closes its session even on failure.

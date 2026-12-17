@@ -1,3 +1,5 @@
+import { createPhoneBackend, createPhoneSession, type PhoneOptions } from './phone.js';
+import { phoneTools } from './phone/tools.js';
 import { readWithApprovals } from './read.js';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { randomUUID } from 'node:crypto';
@@ -19,6 +21,7 @@ export interface DoorOptions {
   /** Supply the process environment at the host entry. Omission disables the door. */
   env?: Readonly<Record<string, string | undefined>>;
   chat?: DoorChat;
+  phone?: PhoneOptions;
   audit?: (event: { tool: string; ok: boolean; durationMs: number }) => void;
 }
 
@@ -74,7 +77,7 @@ function rendererSource(target: DoorTarget, isolated: boolean): ApprovalSource {
   };
 }
 
-function doorTools(options: DoorOptions) {
+function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSession>) {
   const { chat, target } = options;
   const audit = options.audit ?? defaultAudit(options);
   const tools: McpToolDef[] = [];
@@ -89,6 +92,8 @@ function doorTools(options: DoorOptions) {
         : forward(target!, { kind: 'call', id: randomUUID(), tool: name, input: args } as DoorRequest),
     });
   }
+  if (phone) tools.push(...phoneTools(phone, ({ name, result, durationMs }) =>
+    audit({ tool: name, ok: !result.isError, durationMs })));
   const isolated = isolatedProfile(options);
   const sources = [...(options.approvals ?? [])];
   if (target) sources.push(rendererSource(target, isolated));
@@ -112,19 +117,29 @@ function doorTools(options: DoorOptions) {
   return { tools, observeUnknownCall: (({ durationMs }) => audit({ tool: 'unknown', ok: false, durationMs })) satisfies NonNullable<McpToolDef['observeCall']> };
 }
 
-/** An enabled mount owns its chat adapter and renderer channel until close. */
-export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): Promise<void> }> {
+function isEnabled(options: DoorOptions): boolean {
   const { env } = options;
   const optedIn = env && (env.JINI_AGENT_DOOR === '1' || (options.dev && env.NODE_ENV !== 'production'));
-  if (!(options.enabled ?? options.dev) || !optedIn) return { async close() {} };
+  return Boolean((options.enabled ?? options.dev) && optedIn);
+}
+
+function startPhone(options: DoorOptions) {
+  const config = options.dev && options.env?.NODE_ENV !== 'production' ? options.phone : undefined;
+  return config && createPhoneSession(config.backend ?? createPhoneBackend(config), config.idleMs);
+}
+
+/** An enabled mount owns its chat adapter and renderer channel until close. */
+export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): Promise<void> }> {
+  if (!isEnabled(options)) return { async close() {} };
+  const phone = startPhone(options);
   const server = await options.startMcpHttpToolServer({
-    name: 'jini-agent-door', version: '1', resolveBaseUrl: () => 'http://127.0.0.1', ...doorTools(options),
+    name: 'jini-agent-door', version: '1', resolveBaseUrl: () => 'http://127.0.0.1', ...doorTools(options, phone),
   }, { exactLoopbackHost: true });
   let unpublish: () => Promise<void>;
   try {
     unpublish = await options.publishDoor({ appId: options.appId, url: server.url, token: server.token });
   } catch (error) {
-    await server.close({});
+    await Promise.all([server.close({}), phone?.close()]);
     throw error;
   }
   async function shutdown() {
@@ -133,7 +148,7 @@ export async function mountAgentDoor(options: DoorOptions): Promise<{ close(): P
       options.target?.close();
       options.chat?.close();
     } finally {
-      await Promise.all([unpublish(), draining]);
+      await Promise.all([unpublish(), draining, phone?.close()]);
     }
   }
   let closing: Promise<void> | undefined;

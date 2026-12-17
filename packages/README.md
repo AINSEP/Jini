@@ -73,7 +73,8 @@ an optional `jini.entries` map alongside `runtime`:
 The host passes `startMcpHttpToolServer` and `publishDoor` from MCP and sidecar.
 Both Node and browser entries provide approval registries and card adapters.
 Use `./contracts` for the shared channel messages and `./browser` to observe mounted chat panes.
-All three entries work without Electron or Playwright. Those optional peers are reserved for
+Use the Node-only `./phone` entry for development device backends and sessions.
+All four entries work without Electron or Playwright. Those optional peers are reserved for
 the future `./electron` and `./web` drivers.
 
 ### Native compiled dependencies — what a consumer should expect
