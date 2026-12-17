@@ -1,6 +1,7 @@
 /**
  * Runs engines over loaded apps and aggregates the metrics. Index build time is measured per app
- * around `engine.create(catalog)`; query latency around each `search` call, one call per query.
+ * around `engine.create(catalog)`; query latency around each `search` call, one call per query,
+ * after one untimed warm-up call per app.
  */
 import { performance } from 'node:perf_hooks';
 import { byKind, coverage, groupBy, percentile, summarize, toolWords, type MetricSummary, type QueryOutcome } from './metrics.js';
@@ -31,6 +32,8 @@ async function runApp(engine: EvalEngine, app: EvalApp, options: EvaluateOptions
   const startBuild = performance.now();
   const index = await engine.create(app.tools);
   const buildMs = performance.now() - startBuild;
+  // One untimed query first, so one-time warm-up (JIT, lazy setup) is not billed to the first label.
+  if (app.queries[0]) await index.search(app.queries[0].query, options.limit);
   const wordsById = new Map(app.tools.map(tool => [tool.id, toolWords(tool)]));
   const outcomes: QueryOutcome[] = [];
   for (const query of app.queries) {

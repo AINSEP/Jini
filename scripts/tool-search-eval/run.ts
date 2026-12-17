@@ -8,10 +8,12 @@
  *   tsx scripts/tool-search-eval/run.ts --engine-module ./my-engines.ts [--no-baseline]
  *   options: --out <file.json>  --fp-threshold 0.5  --limit 10
  *
- * The default data directory, `ADS-memory/.local-artifacts/tool-search-eval`, is gitignored on
+ * The default data directory, `ADS-memory/.local-artifacts/tool-search-eval` (the main checkout's
+ * when run from a worktree), is gitignored on
  * purpose: real app catalogs are private product text and this repository is public. Results are
  * written there too by default, because per-query rows quote the queries and tool ids.
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,9 +27,34 @@ import type { EvalEngine } from './types.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../..');
-export const LOCAL_DATA_DIR = join(REPO_ROOT, 'ADS-memory/.local-artifacts/tool-search-eval');
+const LOCAL_DATA_SUBPATH = 'ADS-memory/.local-artifacts/tool-search-eval';
 export const FIXTURE_DIR = join(HERE, 'fixture');
 
+/** The main checkout's root when this file runs from a git worktree, else null. */
+function mainCheckoutRoot(): string | null {
+  try {
+    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+    const root = dirname(common);
+    return root === REPO_ROOT ? null : root;
+  } catch {
+    return null;
+  }
+}
+
+function hasData(dir: string): boolean {
+  return existsSync(join(dir, 'catalogs')) && existsSync(join(dir, 'queries'));
+}
+
+/**
+ * Local data lives in one gitignored folder per clone. A worktree has its own empty copy, so fall
+ * back to the main checkout's folder before giving up on local data.
+ */
+export function localDataDir(): string {
+  const own = join(REPO_ROOT, LOCAL_DATA_SUBPATH);
+  if (hasData(own)) return own;
+  const main = mainCheckoutRoot();
+  return main && hasData(join(main, LOCAL_DATA_SUBPATH)) ? join(main, LOCAL_DATA_SUBPATH) : own;
+}
 export interface RunOptions {
   readonly dataDir: string;
   readonly engines: readonly EvalEngine[];
@@ -66,8 +93,8 @@ function numberOption(value: string | undefined, fallback: number, name: string)
 /** `--data` wins; then the local folder when it holds data; else the committed fixture. */
 export function chooseDataDir({ data, fixture }: { data?: string | undefined; fixture?: boolean | undefined }): string {
   if (data) return resolve(data);
-  if (!fixture && existsSync(join(LOCAL_DATA_DIR, 'catalogs')) && existsSync(join(LOCAL_DATA_DIR, 'queries'))) return LOCAL_DATA_DIR;
-  return FIXTURE_DIR;
+  const local = localDataDir();
+  return !fixture && hasData(local) ? local : FIXTURE_DIR;
 }
 
 async function main(argv: readonly string[]): Promise<void> {
@@ -86,7 +113,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const fpThreshold = numberOption(values['fp-threshold'], 0.5, 'fp-threshold');
   const result = await runBenchmark({ dataDir, engines, fpThreshold, limit: numberOption(values.limit, 10, 'limit') });
   const label = dataDir === FIXTURE_DIR ? 'fixture' : 'latest';
-  const out = resolve(values.out ?? join(LOCAL_DATA_DIR, 'results', `${label}.json`));
+  const out = resolve(values.out ?? join(localDataDir(), 'results', `${label}.json`));
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${JSON.stringify(result, null, 2)}\n`);
   console.log(`data: ${dataDir}`);
