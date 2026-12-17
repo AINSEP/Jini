@@ -186,10 +186,10 @@ describe('createToolSearchIndex', () => {
 /** Scores one point per matched term, so ranking differences come only from the ranker's own parts. */
 const countingEngine: ToolSearchEngine = {
   name: 'counting',
-  build({ fields, documents }) {
+  build({ documents }) {
     const seen = documents.map(document => new Set(document.fields.flat()));
     return {
-      size: documents.length + 0 * fields.length,
+      size: documents.length,
       search: ({ terms }) => documents.flatMap(({ id }) => {
         const matchedTerms = terms.filter(term => seen[id]!.has(term));
         return matchedTerms.length ? [{ id, score: matchedTerms.length, matchedTerms }] : [];

@@ -177,7 +177,9 @@ before Jini validates the published schema.
 If a later revision cannot be indexed, Jini logs each rejection once and serves the last good snapshot.
 
 Declared `keywords` are indexed but never shown to the model. The default catalog is in-memory
-JavaScript. An app may supply `catalog` for ranking with its existing SQLite FTS5 index. Jini still
+JavaScript. An app may supply `catalog` to rank from its own store; the in-memory index and the registry's SQLite
+catalog both rank with `@jini-ai/core/tool-search-ranker`, and `searchEngine` swaps that ranker's
+scoring engine. Jini still
 filters results by admission and projects only the matching registered command fields. It reads
 ranked pages until it has enough visible results, without admitting commands beyond that point.
 

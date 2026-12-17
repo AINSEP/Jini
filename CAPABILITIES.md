@@ -555,7 +555,7 @@ registry · [README](packages/registry/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding and FTS5/BM25 search on a borrowed handle. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry` | node | Jini: server, sqlite |
+| `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding on a borrowed handle; search ranked by `@jini-ai/core/tool-search-ranker` (the FTS5 table is kept, unused for ranking). | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry` | node | Jini: server, sqlite |
 | `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries` | universal | Tovu: website |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | Borrowed SQLite storage factory for the catalog builder. | `createSqliteCatalogStoreFactory` | node | Tovu: website |
 

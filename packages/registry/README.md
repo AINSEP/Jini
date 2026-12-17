@@ -5,8 +5,9 @@ Tool discovery catalogs over host-owned descriptor sources and storage. The publ
 Catalog discovery does not authorize or execute tools. There is no root entry.
 
 The universal builder accepts the descriptor source, store factory, classifier, enrichment policy
-and clock. The SQLite adapters borrow the host connection and preserve atomic reseeding, FTS5/BM25
-ranking and query sanitization. They never open or close a connection.
+and clock. The SQLite adapters borrow the host connection and preserve atomic reseeding. They rank with
+`@jini-ai/core/tool-search-ranker`, the same ranker as the in-memory catalog, so both order the same
+rows identically; `engine` swaps its scoring engine. The FTS5 table is still built but does not rank. They never open or close a connection.
 
 The unused content-marketplace backends were retired in w2-137; see
 [the cut log](../../development/cut-log/w2-137.md) for behavior and restoration paths.

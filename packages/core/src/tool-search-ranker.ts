@@ -162,8 +162,8 @@ function analyzeField(text: string, field: ToolSearchField): AnalyzedField {
   return { terms, positions };
 }
 
-function fieldText(row: Readonly<Record<string, unknown>>, key: string): string {
-  const value = row[key];
+function fieldText(row: object, key: string): string {
+  const value = (row as Readonly<Record<string, unknown>>)[key];
   return typeof value === 'string' ? value : '';
 }
 
@@ -234,7 +234,7 @@ function rankHits(
  * in O(h log h).
  */
 export function createToolSearchIndex(
-  { rows }: { rows: readonly Readonly<Record<string, unknown>>[] },
+  { rows }: { rows: readonly object[] },
   { fields = TOOL_SEARCH_FIELDS, engine = bm25fToolSearchEngine }: {
     fields?: readonly ToolSearchField[] | undefined; engine?: ToolSearchEngine | undefined;
   } = {},
@@ -247,7 +247,7 @@ export function createToolSearchIndex(
   return {
     size: rows.length,
     engine: engine.name,
-    search({ query }, { limit } = {}) {
+    search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}) {
       const hits = rankHits(engineIndex, documents, query);
       return limit === undefined ? hits : hits.slice(0, limit);
     },

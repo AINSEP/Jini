@@ -171,7 +171,7 @@ export function getToolCatalogEntry({ db, id }: { db: ToolCatalogSqliteDb; id: s
 
 function loadSearchIndex(db: ToolCatalogSqliteDb, engine: ToolSearchEngine): { rows: readonly RankedRow[]; index: ToolSearchIndex } {
   const cached = searchIndexes.get(db);
-  if (cached?.engine === engine) return cached;
+  if (cached && cached.engine === engine) return cached;
   // rowid order is reseed order, so ties keep registration order exactly as the in-memory catalog does.
   const rows = db.prepare(
     'SELECT rowid, id, description, source, keywords, usage_notes AS usageNotes FROM tool_catalog ORDER BY rowid',

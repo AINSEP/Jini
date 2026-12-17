@@ -40,7 +40,7 @@ No network trust-root discovery, transparency-log inclusion proof, independently
 
 Ensure creates the base table plus external-content FTS5 table if absent; it does not seed or rebuild an existing table. Reseed deletes/reinserts the complete catalog and rebuilds FTS inside one transaction. Duplicate IDs, unserializable schemas, or SQL errors abort that transaction. Direct external table changes require FTS maintenance by the host.
 
-Search tokenizes to lowercase ASCII alphanumeric words, joins them with FTS OR, weights IDs 6 and descriptions 1, orders by bm25 rank, and returns score as negative rank. Default limit is 10; the function does not validate/clamp the supplied limit. Empty token input returns no hits. Describe returns null when absent and parses stored schema JSON. Root/content search and catalog search are independent APIs.
+Search ranks every catalog row with `@jini-ai/core/tool-search-ranker` (BM25F over ID 6, description 1, keywords 4 and usage notes 0.5, query stopwords dropped, a phrase or NEAR bonus, ties in reseed order), the same ranker as the in-memory catalog, and returns its score. The index is built once per connection and rebuilt after a reseed or when a different `engine` is passed; rows written outside `reseedToolCatalog` are not seen until the next reseed. Default limit is 10; a negative limit returns every hit. A query with no letter or digit returns no hits. The FTS5 table is still maintained but is not read by search. Describe returns null when absent and parses stored schema JSON. Root/content search and catalog search are independent APIs.
 
 ## Resolved comment/test mismatches
 
