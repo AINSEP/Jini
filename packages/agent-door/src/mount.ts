@@ -1,4 +1,5 @@
 import { readWithApprovals } from './read.js';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { randomUUID } from 'node:crypto';
 import type { startMcpHttpToolServer, McpToolDef } from '@jini-ai/mcp';
 import type { publishDoor } from '@jini-ai/sidecar';
@@ -47,8 +48,10 @@ async function forward(target: DoorTarget, request: DoorRequest) {
 }
 
 function defaultAudit(options: DoorOptions): NonNullable<DoorOptions['audit']> {
+  // The shared logger projects meta fields, so only tool name, outcome and duration can reach the log.
+  const logger = createConsoleLogger({ prefix: '[agent-door]' });
   return event => {
-    if (options.env?.NODE_ENV !== 'production') console.info('[agent-door]', event);
+    if (options.env?.NODE_ENV !== 'production') logger.info({ message: 'audit' }, { meta: { ...event } });
   };
 }
 
