@@ -58,7 +58,7 @@ const EXACT_PREFIX = '=';
 export function splitSearchWords({ text }: { text: string }, _optional: Record<string, never> = {}): string[] {
   const words: string[] = [];
   for (const [run] of text.matchAll(/[\p{L}\p{N}]+/gu)) {
-    for (const part of run.split(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u)) words.push(part.toLowerCase());
+    for (const part of run.split(/(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u)) words.push(part.toLowerCase());
   }
   return words;
 }
@@ -94,9 +94,11 @@ export function stemSearchWord({ word }: { word: string }, _optional: Record<str
 
 interface QueryTerm { readonly text: string; readonly exact: boolean }
 
+/** An id-shaped word (letters, digits and `.` `_` `-` `/` `:`) of two or more parts, as one exact term. */
 function exactTokenOf(raw: string): string | undefined {
-  const value = raw.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-  return splitSearchWords({ text: value }).length > 1 ? `${EXACT_PREFIX}${value}` : undefined;
+  const value = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  if (!/^[\p{L}\p{N}._\-/:]+$/u.test(value) || splitSearchWords({ text: value }).length < 2) return undefined;
+  return `${EXACT_PREFIX}${value.toLowerCase()}`;
 }
 
 function rawQueryTerms(query: string): { words: string[]; exact: string[] } {
