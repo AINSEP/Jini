@@ -129,3 +129,19 @@ it('reports unreadable stored JSON without echoing the private stored value', as
   await expect(audit).rejects.not.toThrow('private audit');
   expect(db.prepare('SELECT json FROM jini_daemon_messages').all()).toEqual([{ json: 'private transcript broken JSON' }]);
 });
+
+it('awaits removal listeners and stops notifying them after unsubscribe', async () => {
+  const { store } = await fixture({});
+  const first = await store.create({});
+  const second = await store.create({});
+  const removed: string[] = [];
+  const unsubscribe = store.onRemoved!(async ({ id }) => {
+    expect(await store.list({})).toEqual([second]);
+    removed.push(id);
+  });
+  await store.remove({ id: first.id });
+  expect(removed).toEqual([first.id]);
+  unsubscribe();
+  await store.remove({ id: second.id });
+  expect(removed).toEqual([first.id]);
+});
