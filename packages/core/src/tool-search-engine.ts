@@ -5,8 +5,9 @@
  * tokenizing (separators, camelCase, the exact-id token), stemming, query stopwords, the query term
  * bound, the phrase/NEAR bonus, `matchedTermCoverage` and registration-order ties. An engine only
  * scores already-analyzed terms, so a library engine (MiniSearch, Orama, …) can replace the
- * built-in BM25F engine without changing what a query means. Core ships no library engine: an
- * adapter lives in another package and is injected, so core keeps zero runtime dependencies.
+ * built-in BM25F engine without changing what a query means. Core ships no library engine:
+ * MiniSearch, Fuse.js, Orama and SQLite FTS5 adapters live in `@jini-ai/registry/tool-search-engines/*`
+ * and are injected, so core depends on no search library.
  */
 
 /** One searchable field, as the engine sees it. Weights multiply that field's evidence. */

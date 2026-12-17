@@ -558,6 +558,7 @@ registry · [README](packages/registry/README.md)
 | `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding on a borrowed handle; search ranked by `@jini-ai/core/tool-search-ranker` (the FTS5 table is kept, unused for ranking). | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry` | node | Jini: server, sqlite |
 | `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries` | universal | Tovu: website |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | Borrowed SQLite storage factory for the catalog builder. | `createSqliteCatalogStoreFactory` | node | Tovu: website |
+| `@jini-ai/registry/tool-search-engines/{minisearch,fuse,orama,sqlite-fts5}` | Library-backed `ToolSearchEngine` adapters for comparing tool search against the default BM25F engine; each needs its optional peer (`minisearch`, `fuse.js`, `@orama/orama`) or a lent SQLite connection. | `createMiniSearchToolSearchEngine`, `createFuseToolSearchEngine`, `createOramaToolSearchEngine`, `createSqliteFts5ToolSearchEngine` | universal (sqlite-fts5: node) | none yet |
 
 ## capability · `@jini-ai/sandbox`
 
