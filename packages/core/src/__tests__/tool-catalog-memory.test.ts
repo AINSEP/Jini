@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
 import { createMemoryCatalog } from '../tool-catalog-memory.js';
 
+/** BM25 idf over `rows` catalog rows of which `df` match the term. */
+const idf = (rows: number, df: number) => Math.log(1 + (rows - df + 0.5) / (df + 0.5));
+
+/** Same rows and order as `expected`, each score equal to its expected value to float precision. */
+function expectScored(actual: readonly { score: number }[], expected: readonly { score: number }[]) {
+  expect(actual.map(({ score: _score, ...rest }) => rest)).toEqual(expected.map(({ score: _score, ...rest }) => rest));
+  actual.forEach((hit, index) => expect(hit.score).toBeCloseTo(expected[index]?.score ?? Number.NaN, 12));
+}
+
 it('adds substring evidence separately at the ID, keyword, description and notes weights', () => {
   const catalog = createMemoryCatalog([
     { id: 'notes', description: 'Open a document', usageNotes: 'ALPHABET' },
@@ -9,21 +18,24 @@ it('adds substring evidence separately at the ID, keyword, description and notes
     { id: 'alphabet', description: 'Open a document', keywords: '' },
     { id: 'combined', description: 'ALPHABET', keywords: 'ALPHABET', usageNotes: 'BONUS alphabet', inputSchema: {} },
   ]);
-  expect(catalog.search({ query: 'alpha bonus' })).toEqual([
-    { id: 'alphabet', description: 'Open a document', score: 6 },
-    { id: 'combined', description: 'ALPHABET', score: 6 },
-    { id: 'keywords', description: 'Open a document', score: 4 },
-    { id: 'description', description: 'ALPHABET', score: 1 },
-    { id: 'notes', description: 'Open a document', score: 0.5 },
+  // 5 rows; 'alpha' matches all five (df 5), 'bonus' only `combined`'s notes (df 1).
+  const alpha = idf(5, 5);
+  const bonus = idf(5, 1);
+  expectScored(catalog.search({ query: 'alpha bonus' }), [
+    { id: 'combined', description: 'ALPHABET', score: (1 + 4 + 0.5) * alpha + 0.5 * bonus },
+    { id: 'alphabet', description: 'Open a document', score: 6 * alpha },
+    { id: 'keywords', description: 'Open a document', score: 4 * alpha },
+    { id: 'description', description: 'ALPHABET', score: 1 * alpha },
+    { id: 'notes', description: 'Open a document', score: 0.5 * alpha },
   ]);
 });
 
-it('preserves legacy one-point-per-term scoring, registration order and blank queries', () => {
+it('preserves legacy one-weight-per-term scoring, registration order and blank queries', () => {
   const entries = [{ id: 'alpha.first', description: 'Alpha' }, { id: 'alpha.second', description: 'Second' }];
   const catalog = createMemoryCatalog(entries);
-  const expected = entries.map(entry => ({ ...entry, score: 1 }));
-  expect(catalog.search({ query: 'ALPHA' })).toEqual(expected);
-  expect(catalog.search({ query: ' \t' })).toEqual(expected);
+  // 2 rows, both match 'alpha' (df 2); a blank query keeps the flat score of 1.
+  expectScored(catalog.search({ query: 'ALPHA' }), entries.map(entry => ({ ...entry, score: 1 * idf(2, 2) })));
+  expect(catalog.search({ query: ' \t' })).toEqual(entries.map(entry => ({ ...entry, score: 1 })));
 });
 
 it('scores a filler term only at word starts on enriched rows but still inside words on legacy rows', () => {
@@ -38,10 +50,11 @@ it('scores a filler term only at word starts on enriched rows but still inside w
     ...withinWords.map(entry => ({ ...entry, keywords: 'Bibliography' })),
     { ...wordStart, keywords: '' },
   ]);
-  expect(enriched.search({ query: 'a' })).toEqual([{ ...wordStart, score: 6 }]);
-  expect(createMemoryCatalog(withinWords).search({ query: 'a' })).toEqual(
-    withinWords.map(entry => ({ ...entry, score: 1 })),
-  );
+  // Enriched: 5 rows, only `letters.alpha` matches at a word start (df 1).
+  expectScored(enriched.search({ query: 'a' }), [{ ...wordStart, score: 6 * idf(5, 1) }]);
+  // Legacy: 4 rows, every one contains 'a' somewhere inside (df 4).
+  expectScored(createMemoryCatalog(withinWords).search({ query: 'a' }),
+    withinWords.map(entry => ({ ...entry, score: 1 * idf(4, 4) })));
 });
 
 it('treats regex metacharacters as literal text in enriched queries', () => {
@@ -49,7 +62,8 @@ it('treats regex metacharacters as literal text in enriched queries', () => {
     { id: 'arithmetic', description: 'Use C++', keywords: '' },
     { id: 'notation', description: 'Use C', keywords: '' },
   ]);
-  expect(catalog.search({ query: 'c++' })).toEqual([{ id: 'arithmetic', description: 'Use C++', score: 1 }]);
+  // 2 rows, only `arithmetic` matches (df 1).
+  expectScored(catalog.search({ query: 'c++' }), [{ id: 'arithmetic', description: 'Use C++', score: 1 * idf(2, 1) }]);
 });
 
 it('ranks a rare-term description above ids that merely share a common term', () => {
