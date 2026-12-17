@@ -19,10 +19,9 @@
       "./contracts": "universal"
     },
     "optionalPeers": {
-      "electron": "opt-in: desktop driver — The desktop driver could not load Electron. Install electron in the desktop host.",
-      "playwright": "opt-in: managed web driver — The web driver could not load Playwright. Install playwright in the test host.",
-      "@jini-ai/chat": "opt-in: port types — Install @jini-ai/chat for its chat adapter types.",
-      "@jini-ai/daemon": "opt-in: port types — Install @jini-ai/daemon for its chat adapter types."
+      "electron": "opt-in: desktop driver \u2014 The desktop driver could not load Electron. Install electron in the desktop host.",
+      "playwright": "opt-in: managed web driver \u2014 The web driver could not load Playwright. Install playwright in the test host.",
+      "@jini-ai/chat": "opt-in: port types \u2014 Install @jini-ai/chat for its chat adapter types."
     }
   },
   "type": "module",
@@ -93,9 +92,6 @@
       "optional": true
     },
     "@jini-ai/chat": {
-      "optional": true
-    },
-    "@jini-ai/daemon": {
       "optional": true
     }
   },
