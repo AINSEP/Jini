@@ -13,19 +13,20 @@
  * 2026-07-25 for having zero consumers in every daemon's database). `ensureToolCatalogTables`
  * is called only by a host that actually seeds and queries this table, avoiding tables nothing reads.
  *
- * Ranking is **FTS5 + `bm25()`**, not `LIKE` — verified against this repo's own `better-sqlite3`
- * build (FTS5 is compiled in). `PROP` §5.3 sequences `LIKE` first and treats FTS5 as a later
- * swap once row counts justify it; at v0's actual row count (tens of tools) that swap costs
- * nothing extra to do now, so there is no hand-rolled scorer to throw away later. `tool_catalog`
- * is FTS5's external-content table (`content='tool_catalog', content_rowid='rowid'`) — the
- * canonical row lives once, in a plain table any other query/dump tool can read; the FTS index is
- * rebuilt wholesale on every reseed rather than kept in sync via triggers, since `reseedToolCatalog`
- * already replaces the entire table in one transaction. Column weights (id 6x description, matching
- * the asymmetry `examples/nlweb-demo`'s keyword-scoring spike measured) are passed to `bm25()` at
- * query time, not baked into the index. Keywords count more than prose, while usage notes count
- * less so boilerplate cannot outweigh authored vocabulary.
+ * Ranking comes from `@jini-ai/core/tool-search-ranker`, the BM25F ranker the in-memory catalog
+ * also uses, so the same rows and query give the same order in both stores. SQLite stays the
+ * durable store; rows are loaded once and indexed in memory (catalogs are tens to a few thousand
+ * tools), and the index is rebuilt after any reseed. FTS5 + `bm25()` ranked here until 2026-12-17;
+ * it was dropped because it could not stem ("campaigns" missed "campaign"), split dotted or camelCase
+ * ids poorly, and disagreed with the in-memory ranker on the same catalog. What still holds from
+ * that design: a query is plain terms, never syntax, and only its first 16 distinct terms count.
+ *
+ * `tool_catalog_fts` (external-content FTS5 over id, description, keywords, usage_notes) is still
+ * created and rebuilt on every reseed, but it no longer decides ranking. It is kept so a later
+ * change can use it as a candidate pre-filter for very large catalogs; see `searchToolCatalog`.
  */
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
+import { createToolSearchIndex, type ToolSearchIndex } from '@jini-ai/core/tool-search-ranker';
 
 import type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
 export type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
@@ -40,6 +41,15 @@ export interface ToolCatalogSqliteDb {
     run(...bindings: unknown[]): unknown;
   };
 }
+
+interface RankedRow { readonly rowid: number; readonly id: string; readonly description: string; readonly source: string }
+
+/**
+ * One ranker index per connection, built from its rows on first search and dropped by every reseed
+ * or schema upgrade made through this module. Rows written by raw SQL, by another connection, or
+ * rolled back by a host transaction after a search are not seen until the next reseed.
+ */
+const searchIndexes = new WeakMap<ToolCatalogSqliteDb, { rows: readonly RankedRow[]; index: ToolSearchIndex }>();
 
 function withCatalogSavepoint(db: ToolCatalogSqliteDb, write: () => void): void {
   // A savepoint works both on a bare handle and inside a host-owned transaction.
@@ -94,6 +104,7 @@ export function ensureToolCatalogTables({ db }: { db: ToolCatalogSqliteDb }, _op
     `);
     db.exec(REBUILD_FTS);
   });
+  searchIndexes.delete(db);
 }
 
 /**
@@ -112,6 +123,15 @@ export function reseedToolCatalog(
   { db, entries }: { db: ToolCatalogSqliteDb; entries: readonly ToolCatalogEntry[] },
   { now = Date.now() }: { now?: number } = {},
 ): void {
+  try {
+    writeCatalogRows({ db, entries, now });
+  } finally {
+    // Success or rollback, the next search re-reads committed rows and rebuilds the index.
+    searchIndexes.delete(db);
+  }
+}
+
+function writeCatalogRows({ db, entries, now }: { db: ToolCatalogSqliteDb; entries: readonly ToolCatalogEntry[]; now: number }): void {
   withCatalogSavepoint(db, () => {
     db.prepare('DELETE FROM tool_catalog').run();
     const insert = db.prepare(`
@@ -146,66 +166,43 @@ export function getToolCatalogEntry({ db, id }: { db: ToolCatalogSqliteDb; id: s
   };
 }
 
-const MAX_MATCH_TERMS = 16;
-
-/** Alphanumeric tokens only — deliberate: an FTS5 MATCH string built from these can never contain FTS5 query-syntax operators (`"`, `*`, `NOT`, `NEAR`, column filters), so a query string is never treated as anything but plain terms. */
-function tokenize(text: string): { proximityTerms: string[]; orTerms: Set<string> } {
-  const proximityTerms: string[] = [];
-  const orTerms = new Set<string>();
-  for (const [term] of text.toLowerCase().matchAll(/[a-z0-9]+/g)) {
-    // Keep repetitions for proximity, but do not let them displace distinct OR terms.
-    if (proximityTerms.length < MAX_MATCH_TERMS) proximityTerms.push(term);
-    orTerms.add(term);
-    if (orTerms.size === MAX_MATCH_TERMS) break; // Bound the work SQLite does for OR, phrase and NEAR.
-  }
-  return { proximityTerms, orTerms };
+function loadSearchIndex(db: ToolCatalogSqliteDb): { rows: readonly RankedRow[]; index: ToolSearchIndex } {
+  const cached = searchIndexes.get(db);
+  if (cached) return cached;
+  // rowid order is reseed order, so ties keep registration order exactly as the in-memory catalog does.
+  const rows = db.prepare(
+    'SELECT rowid, id, description, source, keywords, usage_notes AS usageNotes FROM tool_catalog ORDER BY rowid',
+  ).all() as readonly (RankedRow & { keywords: string | null; usageNotes: string | null })[];
+  const loaded = { rows, index: createToolSearchIndex({ rows }) };
+  searchIndexes.set(db, loaded);
+  return loaded;
 }
 
-// CASE makes phrase and NEAR mutually exclusive. Only the query shape is interpolated into SQL.
-// A 1.5× phrase boost rewards word order without letting incidental prose outrank strong ID matches.
-const PROXIMITY_BOOST = `CASE
-  WHEN tc.rowid IN (SELECT rowid FROM tool_catalog_fts WHERE tool_catalog_fts MATCH ?) THEN 1.5
-  WHEN tc.rowid IN (SELECT rowid FROM tool_catalog_fts WHERE tool_catalog_fts MATCH ?) THEN 1.35
-  ELSE 1.0 END`;
-
-const quoteTerm = (term: string) => `"${term}"`;
+function storedSchema(db: ToolCatalogSqliteDb, rowid: number): unknown {
+  const row = db.prepare('SELECT input_schema_json FROM tool_catalog WHERE rowid = ?').get(rowid) as { input_schema_json: string | null };
+  return row.input_schema_json === null ? undefined : JSON.parse(row.input_schema_json) as unknown;
+}
 
 /**
  * `PROP` §6.1's `search_tools`: candidates only. Matched rows' schemas are read internally to
  * compute bounded signatures, never returned. Never returns an empty-query "everything" page.
  *
- * Terms are OR'd (`term1 OR term2 OR ...`), not FTS5's implicit AND, so a multi-word query still
- * surfaces a tool matching only one significant word — the same behavior a hand-rolled
- * any-term-scores scorer would give, but ranked by real BM25 instead of a hand-tuned weight sum.
+ * Any query term can match (a multi-word query still surfaces a tool matching one significant
+ * word), and the shared ranker orders the hits. A negative `limit` returns every hit, as SQL
+ * `LIMIT -1` did.
+ *
+ * Every row is ranked. If an FTS5 candidate pre-filter over `tool_catalog_fts` is ever added for
+ * very large catalogs, the final order must still come from the shared ranker, and the
+ * pre-filter's candidate recall must be measured against this exhaustive ranking first.
  */
 export function searchToolCatalog(
   { db, query }: { db: ToolCatalogSqliteDb; query: string },
   { limit = 10 }: { limit?: number | undefined } = {},
 ): readonly ToolCatalogSearchHit[] {
-  const { proximityTerms: terms, orTerms } = tokenize(query);
-  if (terms.length === 0) return [];
-
-  const quoted = terms.map(quoteTerm);
-  const boost = terms.length > 1 ? PROXIMITY_BOOST : '1.0';
-  const boostBindings = terms.length > 1 ? [`"${terms.join(' ')}"`, `NEAR(${quoted.join(' ')}, 4)`] : [];
-  // bm25() returns a cost (smaller/more-negative = better match); invert to a positive score so
-  // callers see "higher is better", matching every other ranked-result convention in this repo.
-  const rows = db
-    .prepare(
-      `SELECT tc.id, tc.description, tc.source, tc.input_schema_json,
-              -bm25(tool_catalog_fts, 6.0, 1.0, 4.0, 0.5) * (${boost}) AS score
-       FROM tool_catalog_fts
-       JOIN tool_catalog tc ON tc.rowid = tool_catalog_fts.rowid
-       WHERE tool_catalog_fts MATCH ?
-       ORDER BY score DESC, tc.id
-       LIMIT ?`,
-    )
-    .all(...boostBindings, Array.from(orTerms, quoteTerm).join(' OR '), limit) as readonly {
-      id: string; description: string; source: string; score: number; input_schema_json: string | null;
-    }[];
-
-  return rows.map((row) => ({
-    id: row.id, description: row.description, source: row.source, score: row.score,
-    inputSignature: discoveryInputSignature({ inputSchema: row.input_schema_json === null ? undefined : JSON.parse(row.input_schema_json) as unknown }),
-  }));
+  if (!/[\p{L}\p{N}]/u.test(query)) return [];
+  const { rows, index } = loadSearchIndex(db);
+  return index.search({ query }, limit < 0 ? {} : { limit }).map(({ index: at, score }) => {
+    const { rowid, id, description, source } = rows[at]!;
+    return { id, description, source, score, inputSignature: discoveryInputSignature({ inputSchema: storedSchema(db, rowid) }) };
+  });
 }

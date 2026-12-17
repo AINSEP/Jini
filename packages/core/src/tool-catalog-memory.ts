@@ -1,4 +1,4 @@
-import { escapeRegExp } from './text/escape.js';
+import { createToolSearchIndex } from './tool-search-ranker.js';
 import type { ToolMetadata } from './tool-metadata-types.js';
 
 interface CatalogRow {
@@ -6,54 +6,23 @@ interface CatalogRow {
   readonly keywords?: string; readonly usageNotes?: string;
 }
 
-interface SearchFields {
-  readonly legacy: boolean;
-  readonly fields: readonly (readonly [string, number])[];
-}
-
-function indexSearchFields({ id, description, keywords, usageNotes }: CatalogRow): SearchFields {
-  // Legacy rows count a term once even if it occurs in both ID and description.
-  if (keywords === undefined && usageNotes === undefined) {
-    return { legacy: true, fields: [[`${id} ${description}`.toLowerCase(), 1]] };
-  }
-  // Mirror the BM25 column weights in packages/registry/src/tool-catalog/sqlite.ts so
-  // search-only vocabulary can influence both rankers without being folded into authored prose.
-  return { legacy: false, fields: [[id.toLowerCase(), 6], [description.toLowerCase(), 1],
-    [(keywords ?? '').toLowerCase(), 4], [(usageNotes ?? '').toLowerCase(), 0.5]] };
-}
-
-function compileSearchTerm(text: string) {
-  // A short term inside an unrelated word should not collect the full field weight.
-  return { text, wordStart: new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp({ text })}`, 'u') };
-}
-
-function countMatches(text: string, terms: readonly ReturnType<typeof compileSearchTerm>[], legacy: boolean): number {
-  let count = 0;
-  for (const term of terms) {
-    if (legacy ? text.includes(term.text) : term.wordStart.test(text)) count++;
-  }
-  return count;
-}
-
-/** Independent snapshots for small catalogs. Rank enriched rows by weighted word-prefix evidence,
- * and legacy rows by substring evidence. Ties stay in registration order.
- * No storage or provider dependency.
- * @complexity Linear scan of entry text per term, then O(h log h) to rank h matching entries. */
+/** Independent snapshots, ranked by the shared BM25F ranker (`@jini-ai/core/tool-search-ranker`) over
+ * id, description, keywords and usage notes, so this catalog and the registry's SQLite catalog order
+ * the same rows identically. Ties stay in registration order. A blank query lists every entry in
+ * registration order with score 1. No storage or provider dependency.
+ * @complexity Index built once per snapshot; a search visits rows sharing a query term, then sorts the hits. */
 export function createMemoryCatalog<Row extends CatalogRow>(entries: readonly Row[]) {
-  const rows = entries.map(entry => ({ entry: { ...entry }, ...indexSearchFields(entry) }));
-  const byId = new Map(rows.map(({ entry }) => [entry.id, entry]));
+  const rows = entries.map(entry => ({ ...entry }));
+  const index = createToolSearchIndex({ rows });
+  const byId = new Map(rows.map(entry => [entry.id, entry]));
+  const hitOf = (entry: Row, score: number) => {
+    const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, ...hit } = entry;
+    return { ...hit, score };
+  };
   return {
     search({ query }: { query: string }, { limit = 10 }: { limit?: number } = {}) {
-      const terms = query.toLowerCase().split(/\s+/).filter(Boolean).map(compileSearchTerm);
-      const hits = rows.flatMap(({ entry, fields, legacy }) => {
-        const score = terms.length === 0 ? 1 : fields.reduce(
-          (sum, [text, weight]) => sum + weight * countMatches(text, terms, legacy), 0,
-        );
-        if (score === 0) return [];
-        const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, ...hit } = entry;
-        return [{ ...hit, score }];
-      });
-      return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+      if (!/\S/.test(query)) return rows.slice(0, limit).map(entry => hitOf(entry, 1));
+      return index.search({ query }, { limit }).map(({ index: at, score }) => hitOf(rows[at]!, score));
     },
     describe: ({ id }: { id: string }) => byId.get(id) ?? null,
   };

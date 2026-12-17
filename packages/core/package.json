@@ -26,6 +26,7 @@
       "./tool-access-change": "universal",
       "./tool-call-text": "universal",
       "./tool-catalog-memory": "universal",
+      "./tool-search-ranker": "universal",
       "./tool-command-validation": "universal",
       "./tool-input-repairs": "universal",
       "./contribution-registry": "universal",
@@ -459,6 +460,11 @@
       "types": "./dist/tool-catalog-memory.d.ts",
       "import": "./dist/tool-catalog-memory.js",
       "default": "./dist/tool-catalog-memory.js"
+    },
+    "./tool-search-ranker": {
+      "types": "./dist/tool-search-ranker.d.ts",
+      "import": "./dist/tool-search-ranker.js",
+      "default": "./dist/tool-search-ranker.js"
     },
     "./tool-command-validation": {
       "types": "./dist/tool-command-validation.d.ts",
