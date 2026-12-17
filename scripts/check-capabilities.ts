@@ -212,7 +212,7 @@ export function parseDoc(text: string): { tokens: DocToken[]; rows: DocRow[] } {
     const cells = splitRow(line);
     if (!header) { header = cells; return; }
     const keyColumn = header.findIndex(cell => /^(?:Key exports|Use$)/.test(cell));
-    const entryColumn = header.findIndex(cell => /^Entry/.test(cell));
+    const entryColumn = header.findIndex(cell => cell.startsWith('Entry'));
     rows.push({
       line: index + 1,
       firstCellTokens: tokensIn(cells[0] ?? ''),
