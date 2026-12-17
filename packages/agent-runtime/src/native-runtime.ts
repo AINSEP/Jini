@@ -20,8 +20,8 @@ export interface NativeProviderEnvOptions {
   /** Owner opt-in: env names per agent id, or a getter so a settings change applies on the next probe or launch. */
   readonly cliProviderKeys: CliProviderKeys | (() => CliProviderKeys);
   readonly policy?: ProviderEnvPolicy;
-  /** Defaults to the Node login-shell reader; `null` disables the login-shell read. */
-  readonly loginShell?: LoginShellEnvReader | null;
+  /** `loginShellEnvReader({ read: readLoginShellEnvironment })` in a Node host; `null` for no login-shell read. */
+  readonly loginShell: LoginShellEnvReader | null;
   /** The private map from `holdProviderEnvironment`; defaults to a private copy of the allowed names in `env`. */
   readonly source?: ProviderEnvSource;
 }
@@ -49,10 +49,9 @@ export interface NativeAgentRuntime {
 function nativeProviderEnv({ env, options }: { env: RuntimeEnv; options: NativeProviderEnvOptions }): { hostEnv: RuntimeEnv; providerEnv: ProviderEnvResolver } {
   const policy = options.policy ?? createProviderEnvPolicy();
   const hostEnv = withoutCredentialEnv({ env }, { policy });
-  const providerEnv = createProviderEnvResolver({ cliProviderKeys: options.cliProviderKeys, baseEnv: hostEnv }, {
+  const providerEnv = createProviderEnvResolver({ cliProviderKeys: options.cliProviderKeys, baseEnv: hostEnv, loginShell: options.loginShell }, {
     policy, source: options.source ?? copyProviderEnvironment({ env }, { policy }),
     isKnownAgent: ({ agentId }) => getAgentDef({ id: agentId }) !== null,
-    ...(options.loginShell === undefined ? {} : { loginShell: options.loginShell }),
   });
   return { hostEnv, providerEnv };
 }

@@ -9,8 +9,6 @@
  * names opted in for that CLI. Values are returned to the caller and nowhere else: nothing here logs,
  * caches or throws a value. Diagnostics name the variable, never its value.
  */
-import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
-
 /** An environment-shaped map; `process.env` satisfies it. */
 export type ProviderEnvMap = Readonly<Record<string, string | undefined>>;
 /** Owner opt-in: env NAMES per agent id, for example `{ opencode: ['EXAMPLE_API_KEY'] }`. Never values. */
@@ -19,6 +17,11 @@ export type CliProviderKeys = Readonly<Record<string, readonly string[]>>;
 export type ProviderEnvSource = (required: { names: readonly string[] }) => ProviderEnvMap;
 /** Reads the owner's login-shell environment. Injected so tests and shell-less hosts never spawn a shell. */
 export type LoginShellEnvReader = (required: { baseEnv: ProviderEnvMap }) => Promise<ProviderEnvMap>;
+/** The shape of `readLoginShellEnvironment` from `@jini-ai/platform/child-environment`. The host passes that
+ * function in: engine layering lets agent-runtime import only core and protocol, so it cannot import it itself. */
+export type LoginShellEnvironmentRead = (required: {
+  baseEnv: ProviderEnvMap; excludedPrefixes: readonly string[]; excludedKeys: readonly string[];
+}) => Promise<ProviderEnvMap>;
 
 /** Which variable names count as credentials, and which of those can never be forwarded. */
 export interface ProviderEnvPolicy {
@@ -139,11 +142,14 @@ export function copyProviderEnvironment({ env }: { env: ProviderEnvMap }, { poli
   return sourceOf({ held: heldValues({ env, policy }) });
 }
 
-/** The Node default login-shell reader, over `@jini-ai/platform/child-environment`. Only requested names are
- * ever picked from its result. `ports` / `read` replace the process facts and shell command in tests.
+/** Adapt the platform's login-shell reader into a {@link LoginShellEnvReader}. Only requested names are ever
+ * picked from its result, so nothing is excluded here.
+ * @example
+ * import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
+ * const loginShell = loginShellEnvReader({ read: readLoginShellEnvironment });
  */
-export function nodeLoginShellEnvReader(optional: Parameters<typeof readLoginShellEnvironment>[1] = {}): LoginShellEnvReader {
-  return ({ baseEnv }) => readLoginShellEnvironment({ baseEnv, excludedPrefixes: [], excludedKeys: [] }, optional);
+export function loginShellEnvReader({ read }: { read: LoginShellEnvironmentRead }): LoginShellEnvReader {
+  return ({ baseEnv }) => read({ baseEnv, excludedPrefixes: [], excludedKeys: [] });
 }
 
 export type ProviderEnvDiagnosticCode =
@@ -254,19 +260,21 @@ export interface ProviderEnvResolver {
 /** Bind the policy, the owner's opt-in and the two value sources.
  * @param required.cliProviderKeys - The owner opt-in, or a getter so a settings change applies on the next call.
  * @param required.baseEnv - Bootstrap env handed to the login-shell reader (PATH, HOME, SHELL…).
- * @param optional.loginShell - Defaults to {@link nodeLoginShellEnvReader}; `null` disables the login-shell read.
+ * @param required.loginShell - Read first, every time a name is selected. A Node host passes
+ * `loginShellEnvReader({ read: readLoginShellEnvironment })`; `null` is an explicit "no login shell" (tests,
+ * shell-less hosts). It is required so a host cannot silently lose `~/.zshrc` exports by omitting it.
  * @param optional.source - The private map held at boot ({@link holdProviderEnvironment}); read only for names the login shell lacks.
  * @param optional.isKnownAgent - When given, names opted in for an unknown agent id are diagnosed and dropped.
  * @example
- * const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv }, { source });
+ * const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv, loginShell }, { source });
  * const { env } = await resolver.childEnv({ agentId: 'opencode', hostEnv });
  */
 export function createProviderEnvResolver(
-  required: { cliProviderKeys: CliProviderKeys | (() => CliProviderKeys); baseEnv: ProviderEnvMap },
-  optional: { policy?: ProviderEnvPolicy; loginShell?: LoginShellEnvReader | null; source?: ProviderEnvSource; isKnownAgent?: (required: { agentId: string }) => boolean } = {},
+  required: { cliProviderKeys: CliProviderKeys | (() => CliProviderKeys); baseEnv: ProviderEnvMap; loginShell: LoginShellEnvReader | null },
+  optional: { policy?: ProviderEnvPolicy; source?: ProviderEnvSource; isKnownAgent?: (required: { agentId: string }) => boolean } = {},
 ): ProviderEnvResolver {
   const policy = optional.policy ?? defaultPolicy;
-  const loginShell = optional.loginShell === undefined ? nodeLoginShellEnvReader() : optional.loginShell;
+  const loginShell = required.loginShell;
   const keys = (): CliProviderKeys => (typeof required.cliProviderKeys === 'function' ? required.cliProviderKeys() : required.cliProviderKeys);
 
   async function resolve(_required: Record<string, never> = {}, { agentIds }: { agentIds?: readonly string[] } = {}): Promise<ProviderEnvResolution> {

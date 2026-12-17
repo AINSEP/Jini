@@ -168,14 +168,19 @@ By default a CLI child inherits whatever the host passes it. Hosts that keep pro
 only the names its owner opted in. `@jini-ai/agent-runtime/provider-env` does that:
 
 ```ts
-import { holdProviderEnvironment, createProviderEnvPolicy } from '@jini-ai/agent-runtime/provider-env';
+import { holdProviderEnvironment, createProviderEnvPolicy, loginShellEnvReader } from '@jini-ai/agent-runtime/provider-env';
+import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
 
 // At boot, before spawning anything: move allowed credential names out of process.env.
 const policy = createProviderEnvPolicy({ deniedPrefixes: ['ACME_'] }); // add the host's own namespace
 const source = holdProviderEnvironment({ env: process.env }, { policy });
 
 const runtime = createNativeAgentRuntime({ env: process.env }, {
-  providerEnv: { cliProviderKeys: () => settings.cliProviderKeys, policy, source }, // e.g. { opencode: ['EXAMPLE_API_KEY'] }
+  providerEnv: {
+    cliProviderKeys: () => settings.cliProviderKeys, // e.g. { opencode: ['EXAMPLE_API_KEY'] }
+    loginShell: loginShellEnvReader({ read: readLoginShellEnvironment }), // or null: no login-shell read
+    policy, source,
+  },
 });
 // Per run: only this CLI's names, for the executor's credentialEnv. strict throws on any diagnostic.
 const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId: 'opencode' });
@@ -190,8 +195,10 @@ const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId:
   GUI-launched host and a rotated key applies on the next call. Names it lacks come from the
   boot-held `source`. Nothing is cached. A blank value, a value over 4096 characters, or one with
   a line break or NUL is treated as unset. The login shell is not started when nothing is selected.
-  Inject `loginShell` (or pass `null`) in tests and shell-less hosts; the default reader is
-  `nodeLoginShellEnvReader` over `@jini-ai/platform/child-environment`.
+  `loginShell` is required: a Node host adapts `readLoginShellEnvironment` from
+  `@jini-ai/platform/child-environment` with `loginShellEnvReader`, and tests or shell-less hosts
+  pass a fake or `null`. agent-runtime cannot import platform itself (engine layering allows only
+  core and protocol), and a required port means no host loses `~/.zshrc` exports by omission.
 - **Children.** With the `providerEnv` option, `runtime.hostEnv` has every credential-shaped name
   removed, so detection, model probes and launches never inherit one. Detection and probes get
   each CLI's opted-in values merged under their `configuredEnv` (a caller's explicit entry wins).

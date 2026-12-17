@@ -7,9 +7,10 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   copyProviderEnvironment, createProviderEnvPolicy, createProviderEnvResolver, DEFAULT_PROVIDER_ENV_PATTERNS, holdProviderEnvironment,
-  isCredentialEnvName, isProviderEnvNameAllowed, nodeLoginShellEnvReader, ProviderEnvError, providerEnvValue, withoutCredentialEnv,
+  isCredentialEnvName, isProviderEnvNameAllowed, loginShellEnvReader, ProviderEnvError, providerEnvValue, withoutCredentialEnv,
   type LoginShellEnvReader, type ProviderEnvMap, type ProviderEnvSource,
 } from '../provider-env.js';
+import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 import type { DetectedAgent } from '../types.js';
@@ -45,7 +46,7 @@ describe('ported cases', () => {
   });
 
   it('reads only the selected names for the selected agent and never forwards other login variables', async () => {
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {} }, { loginShell: login(loginEnv) });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {}, loginShell: login(loginEnv) });
     const resolution = await resolver.resolve({});
     expect(resolution).toEqual({ values: { opencode: { EXAMPLE_API_KEY: fake } }, diagnostics: [] });
     expect(JSON.stringify(resolution)).not.toMatch(/fake-other-111|fake-openai-222|offline/);
@@ -54,7 +55,7 @@ describe('ported cases', () => {
   it('skips the login shell when nothing is selected', async () => {
     for (const cliProviderKeys of [{}, { opencode: [] }]) {
       const read = vi.fn(login(loginEnv));
-      const resolver = createProviderEnvResolver({ cliProviderKeys, baseEnv: {} }, { loginShell: read });
+      const resolver = createProviderEnvResolver({ cliProviderKeys, baseEnv: {}, loginShell: read });
       expect(await resolver.resolve({})).toEqual({ values: {}, diagnostics: [] });
       expect(read).not.toHaveBeenCalled();
     }
@@ -63,7 +64,7 @@ describe('ported cases', () => {
   it('caches nothing, so a rotated key and a changed selection apply on the next call', async () => {
     let current = fake;
     let keys: Record<string, string[]> = { opencode: ['EXAMPLE_API_KEY'] };
-    const resolver = createProviderEnvResolver({ cliProviderKeys: () => keys, baseEnv: {} }, { loginShell: async () => ({ EXAMPLE_API_KEY: current }) });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: () => keys, baseEnv: {}, loginShell: async () => ({ EXAMPLE_API_KEY: current }) });
     expect((await resolver.resolve({})).values).toEqual({ opencode: { EXAMPLE_API_KEY: fake } });
     current = 'fake-example-key-rotated';
     expect((await resolver.resolve({})).values).toEqual({ opencode: { EXAMPLE_API_KEY: 'fake-example-key-rotated' } });
@@ -73,8 +74,7 @@ describe('ported cases', () => {
 
   it('treats newline, oversize, blank and NUL values as unforwardable and reports only the names', async () => {
     const env = { EXAMPLE_API_KEY: 'line\nbreak', ALPHA_API_KEY: 'x'.repeat(4097), BETA_API_KEY: '   ', NUL_API_KEY: 'a\0b' };
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY', 'ALPHA_API_KEY', 'BETA_API_KEY', 'NUL_API_KEY', 'OPENAI_API_KEY'] }, baseEnv: {} },
-      { policy: hostPolicy, loginShell: login(env) });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY', 'ALPHA_API_KEY', 'BETA_API_KEY', 'NUL_API_KEY', 'OPENAI_API_KEY'] }, baseEnv: {}, loginShell: login(env) }, { policy: hostPolicy });
     const resolution = await resolver.resolve({});
     expect(resolution.values).toEqual({ opencode: {} });
     expect(resolution.diagnostics.map(item => [item.code, item.name])).toEqual([
@@ -87,21 +87,17 @@ describe('ported cases', () => {
 
   it('uses the private source only for names the login shell lacks, and not at all when it has them all', async () => {
     const source = vi.fn<ProviderEnvSource>(({ names }) => Object.fromEntries(names.map(name => [name, fake])));
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY', 'openai_api_key', 'OPENAI_API_KEY'] }, baseEnv: {} },
-      { policy: hostPolicy, loginShell: login({}), source });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY', 'openai_api_key', 'OPENAI_API_KEY'] }, baseEnv: {}, loginShell: login({}) }, { policy: hostPolicy, source });
     expect((await resolver.resolve({})).values).toEqual({ opencode: { EXAMPLE_API_KEY: fake } });
     expect(source).toHaveBeenCalledWith({ names: ['EXAMPLE_API_KEY'] });
     const covered = vi.fn<ProviderEnvSource>(() => ({}));
-    const full = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {} }, { loginShell: login(loginEnv), source: covered });
+    const full = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {}, loginShell: login(loginEnv) }, { source: covered });
     await full.resolve({});
     expect(covered).not.toHaveBeenCalled();
   });
 
   it('a throwing login shell or source reads as unset and its error text is not kept', async () => {
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {} }, {
-      loginShell: async () => { throw new Error('private shell failure ' + fake); },
-      source: () => { throw new Error('private source failure ' + fake); },
-    });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {}, loginShell: async () => { throw new Error('private shell failure ' + fake); } }, { source: () => { throw new Error('private source failure ' + fake); } });
     const resolution = await resolver.resolve({});
     expect(resolution.values).toEqual({ opencode: {} });
     expect(resolution.diagnostics.map(item => item.code)).toEqual(['PROVIDER_ENV_UNSET']);
@@ -110,7 +106,7 @@ describe('ported cases', () => {
 
   it('launch env is the host env plus only the launch-selected names for that agent', async () => {
     const hostEnv = { PATH: '/offline', HOME: '/home/user' };
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv }, { loginShell: login(loginEnv) });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv, loginShell: login(loginEnv) });
     const { env, diagnostics } = await resolver.childEnv({ agentId: 'opencode', hostEnv });
     expect(env).toEqual({ PATH: '/offline', HOME: '/home/user', EXAMPLE_API_KEY: fake });
     expect(diagnostics).toEqual([]);
@@ -118,15 +114,14 @@ describe('ported cases', () => {
 
   it('launch env has no provider names without a selection, and the held source feeds the launch', async () => {
     const source: ProviderEnvSource = ({ names }) => Object.fromEntries(names.map(name => [name, fake]));
-    const none = createProviderEnvResolver({ cliProviderKeys: {}, baseEnv: {} }, { loginShell: login({ PATH: '/offline' }), source });
+    const none = createProviderEnvResolver({ cliProviderKeys: {}, baseEnv: {}, loginShell: login({ PATH: '/offline' }) }, { source });
     expect((await none.childEnv({ agentId: 'opencode', hostEnv: { PATH: '/offline' } })).env).toEqual({ PATH: '/offline' });
-    const held = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {} }, { loginShell: login({ PATH: '/offline' }), source });
+    const held = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {}, loginShell: login({ PATH: '/offline' }) }, { source });
     expect((await held.childEnv({ agentId: 'opencode', hostEnv: { PATH: '/offline' } })).env).toEqual({ PATH: '/offline', EXAMPLE_API_KEY: fake });
   });
 
   it('drops agent ids that are not known CLIs and names them in a diagnostic', async () => {
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { ghost: ['EXAMPLE_API_KEY'], opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {} },
-      { loginShell: login(loginEnv), isKnownAgent: ({ agentId }) => agentId === 'opencode' });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { ghost: ['EXAMPLE_API_KEY'], opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {}, loginShell: login(loginEnv) }, { isKnownAgent: ({ agentId }) => agentId === 'opencode' });
     const resolution = await resolver.resolve({});
     expect(resolution.values).toEqual({ opencode: { EXAMPLE_API_KEY: fake } });
     expect(resolution.diagnostics).toEqual([{ code: 'PROVIDER_ENV_UNKNOWN_AGENT', agentId: 'ghost', name: 'EXAMPLE_API_KEY',
@@ -137,7 +132,7 @@ describe('ported cases', () => {
 describe('engine guarantees', () => {
   it('an opted-in name reaches only that CLI\'s child env', async () => {
     const hostEnv = { PATH: '/bin' };
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv }, { loginShell: login(loginEnv) });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv, loginShell: login(loginEnv) });
     expect((await resolver.childEnv({ agentId: 'opencode', hostEnv })).env).toEqual({ PATH: '/bin', EXAMPLE_API_KEY: fake });
     for (const agentId of ['codex', 'claude', 'gemini']) {
       expect((await resolver.childEnv({ agentId, hostEnv })).env, agentId).toEqual({ PATH: '/bin' });
@@ -146,8 +141,7 @@ describe('engine guarantees', () => {
 
   it('a non-opted name never reaches any child, even when the host env still carries it', async () => {
     const hostEnv = { PATH: '/bin', OTHER_API_KEY: 'fake-other-111', example_token: 'fake-lower-333', DEPLOY_SECRET: 'fake-secret-444' };
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv },
-      { loginShell: login(loginEnv), source: copyProviderEnvironment({ env: hostEnv }) });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv, loginShell: login(loginEnv) }, { source: copyProviderEnvironment({ env: hostEnv }) });
     for (const agentId of ['opencode', 'codex']) {
       const { env } = await resolver.childEnv({ agentId, hostEnv });
       expect(JSON.stringify(env), agentId).not.toMatch(/fake-other-111|fake-lower-333|fake-secret-444|fake-openai-222/);
@@ -156,17 +150,16 @@ describe('engine guarantees', () => {
 
   it('the login-shell value wins over the private map', async () => {
     const source = vi.fn<ProviderEnvSource>(() => ({ EXAMPLE_API_KEY: 'fake-held-555' }));
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {} }, { loginShell: login({ EXAMPLE_API_KEY: fake }), source });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {}, loginShell: login({ EXAMPLE_API_KEY: fake }) }, { source });
     expect((await resolver.credentialEnv({ agentId: 'opencode' })).env).toEqual({ EXAMPLE_API_KEY: fake });
     expect(source).not.toHaveBeenCalled();
     // An unforwardable login value does not shadow a good held one.
-    const shadowed = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {} }, { loginShell: login({ EXAMPLE_API_KEY: '  ' }), source });
+    const shadowed = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {}, loginShell: login({ EXAMPLE_API_KEY: '  ' }) }, { source });
     expect((await shadowed.credentialEnv({ agentId: 'opencode' })).env).toEqual({ EXAMPLE_API_KEY: 'fake-held-555' });
   });
 
   it('a missing opted-in name gives a specific diagnostic naming the variable, and strict mode throws it', async () => {
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY', 'SECOND_API_KEY'] }, baseEnv: {} },
-      { loginShell: login({ SECOND_API_KEY: 'fake-second-666' }), source: () => ({}) });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY', 'SECOND_API_KEY'] }, baseEnv: {}, loginShell: login({ SECOND_API_KEY: 'fake-second-666' }) }, { source: () => ({}) });
     const message = 'EXAMPLE_API_KEY is enabled for the "opencode" CLI but has no value in the login shell or the host environment. '
       + 'Export EXAMPLE_API_KEY in your shell profile (for example ~/.zshrc or ~/.bash_profile) or set it before starting the host, then retry.';
     const lenient = await resolver.credentialEnv({ agentId: 'opencode' });
@@ -180,7 +173,7 @@ describe('engine guarantees', () => {
   });
 
   it('an invalid value is diagnosed by name with what is wrong, never the value', async () => {
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {} }, { loginShell: null, source: () => ({ EXAMPLE_API_KEY: 'fake\nvalue' }) });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {}, loginShell: null }, { source: () => ({ EXAMPLE_API_KEY: 'fake\nvalue' }) });
     expect((await resolver.resolve({})).diagnostics[0]?.message).toBe('EXAMPLE_API_KEY is enabled for the "opencode" CLI but its value cannot be forwarded: '
       + 'it is blank, longer than 4096 characters, or contains a line break or NUL. Fix the exported value, then retry.');
   });
@@ -188,8 +181,7 @@ describe('engine guarantees', () => {
   it('never echoes a selection entry or agent id that is not shaped like a name, in case a value was pasted there', async () => {
     const pasted = 'sk fake/pasted+777';
     const overlong = 'X' + 'A'.repeat(130) + '_KEY';
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: [pasted, overlong], [pasted]: ['EXAMPLE_API_KEY'] }, baseEnv: {} },
-      { loginShell: login(loginEnv), isKnownAgent: ({ agentId }) => agentId === 'opencode' });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: [pasted, overlong], [pasted]: ['EXAMPLE_API_KEY'] }, baseEnv: {}, loginShell: login(loginEnv) }, { isKnownAgent: ({ agentId }) => agentId === 'opencode' });
     const { diagnostics } = await resolver.resolve({});
     expect(diagnostics.map(item => [item.code, item.name])).toEqual([['PROVIDER_ENV_NAME_NOT_ALLOWED', null], ['PROVIDER_ENV_NAME_NOT_ALLOWED', null], ['PROVIDER_ENV_UNKNOWN_AGENT', 'EXAMPLE_API_KEY']]);
     expect(diagnostics[1]?.message).not.toContain(overlong);
@@ -201,7 +193,7 @@ describe('engine guarantees', () => {
 
   it('caps names per CLI and diagnoses each name over the cap', async () => {
     const policy = createProviderEnvPolicy({ maxNamesPerAgent: 1 });
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY', 'EXAMPLE_API_KEY', 'OTHER_API_KEY'] }, baseEnv: {} }, { policy, loginShell: login(loginEnv) });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY', 'EXAMPLE_API_KEY', 'OTHER_API_KEY'] }, baseEnv: {}, loginShell: login(loginEnv) }, { policy });
     const resolution = await resolver.resolve({});
     expect(resolution.values).toEqual({ opencode: { EXAMPLE_API_KEY: fake } });
     expect(resolution.diagnostics).toEqual([{ code: 'PROVIDER_ENV_TOO_MANY_NAMES', agentId: 'opencode', name: 'OTHER_API_KEY',
@@ -210,7 +202,7 @@ describe('engine guarantees', () => {
 
   it('resolve can be narrowed to some agents', async () => {
     const read = vi.fn(login(loginEnv));
-    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'], codex: ['OTHER_API_KEY'] }, baseEnv: { PATH: '/bin' } }, { loginShell: read });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'], codex: ['OTHER_API_KEY'] }, baseEnv: { PATH: '/bin' }, loginShell: read });
     expect((await resolver.resolve({}, { agentIds: ['codex'] })).values).toEqual({ codex: { OTHER_API_KEY: 'fake-other-111' } });
     expect(read).toHaveBeenCalledWith({ baseEnv: { PATH: '/bin' } });
   });
@@ -247,20 +239,25 @@ describe('engine guarantees', () => {
     expect(env).toEqual({ EXAMPLE_API_KEY: fake, NODE_AUTH_TOKEN: 'fake-node', PATH: '/bin', UNSET_API_KEY: undefined });
   });
 
-  it('the Node login-shell reader passes only bootstrap variables to the injected reader and spawns nothing itself', async () => {
+  it('adapts the platform login-shell reader: only bootstrap variables reach the shell, and nothing is excluded from its result', async () => {
+    // The platform function itself is the adapter's input type; assigning it is the compile-time contract check.
+    expect(loginShellEnvReader({ read: readLoginShellEnvironment })).toBeTypeOf('function');
     const runCommand = vi.fn(async () => { throw new Error('no shell in tests'); });
     const read = vi.fn(async ({ env }: { shell: string; env: Record<string, string> }) => ({ ...env, EXAMPLE_API_KEY: fake }));
-    const reader = nodeLoginShellEnvReader({ read, ports: { platform: 'darwin', userShell: () => '/bin/zsh', runCommand } });
+    const ports = { platform: 'darwin' as const, userShell: () => '/bin/zsh', runCommand };
+    const reader = loginShellEnvReader({ read: required => readLoginShellEnvironment(required, { read, ports }) });
     const env = await reader({ baseEnv: { PATH: '/bin', HOME: '/home/user', OTHER_API_KEY: 'fake-other-111' } });
     expect(read).toHaveBeenCalledWith({ shell: '/bin/zsh', env: { PATH: '/bin', HOME: '/home/user' } }, {});
     expect(env).toEqual({ PATH: '/bin', HOME: '/home/user', EXAMPLE_API_KEY: fake });
     expect(runCommand).not.toHaveBeenCalled();
   });
 
-  it('defaults to the Node login-shell reader but never starts it while nothing is selected', async () => {
-    const resolver = createProviderEnvResolver({ cliProviderKeys: {}, baseEnv: {} });
+  it('uses the default policy when none is given and never starts the login shell while nothing is selected', async () => {
+    const read = vi.fn(login(loginEnv));
+    const resolver = createProviderEnvResolver({ cliProviderKeys: {}, baseEnv: {}, loginShell: read });
     expect(resolver.policy.patterns).toEqual(DEFAULT_PROVIDER_ENV_PATTERNS);
     expect(await resolver.resolve()).toEqual({ values: {}, diagnostics: [] });
+    expect(read).not.toHaveBeenCalled();
   });
 });
 
@@ -306,13 +303,15 @@ describe('createNativeAgentRuntime providerEnv option', () => {
     } finally { await runtime.dispose({}); }
   });
 
-  it('applies a host policy to the stripped host env, and defaults to the Node login shell without starting it while nothing is selected', async () => {
+  it('applies a host policy to the stripped host env, and does not start the login shell while nothing is selected', async () => {
     const policy = createProviderEnvPolicy({ patterns: [/_PAT$/] });
-    const runtime = createNativeAgentRuntime({ env: { PATH: '/missing', REPO_PAT: 'fake-pat-999', EXAMPLE_API_KEY: fake } }, { providerEnv: { cliProviderKeys: {}, policy } });
+    const read = vi.fn(login(loginEnv));
+    const runtime = createNativeAgentRuntime({ env: { PATH: '/missing', REPO_PAT: 'fake-pat-999', EXAMPLE_API_KEY: fake } }, { providerEnv: { cliProviderKeys: {}, policy, loginShell: read } });
     try {
       expect(runtime.hostEnv).toEqual({ PATH: '/missing' });
       expect(runtime.providerEnv?.policy).toBe(policy);
       expect(await runtime.providerEnv?.resolve({})).toEqual({ values: {}, diagnostics: [] });
+      expect(read).not.toHaveBeenCalled();
     } finally { await runtime.dispose({}); }
   });
 

@@ -147,12 +147,14 @@ policy belong to the host. This subpath and the cache avoid Node imports.
 
 ```ts
 import {
-  createProviderEnvPolicy, holdProviderEnvironment, createProviderEnvResolver,
+  createProviderEnvPolicy, holdProviderEnvironment, createProviderEnvResolver, loginShellEnvReader,
 } from '@jini-ai/agent-runtime/provider-env';
+import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
 
 const policy = createProviderEnvPolicy({ patterns: [/_KEY$/], deniedPrefixes: ['ACME_'] });
 const source = holdProviderEnvironment({ env: process.env }, { policy }); // boot, before any spawn
-const resolver = createProviderEnvResolver({ cliProviderKeys, baseEnv: hostEnv }, { policy, source });
+const loginShell = loginShellEnvReader({ read: readLoginShellEnvironment }); // or null
+const resolver = createProviderEnvResolver({ cliProviderKeys, baseEnv: hostEnv, loginShell }, { policy, source });
 const { env, diagnostics } = await resolver.childEnv({ agentId: 'opencode', hostEnv }, { strict: false });
 ```
 
@@ -164,11 +166,12 @@ const { env, diagnostics } = await resolver.childEnv({ agentId: 'opencode', host
 - `holdProviderEnvironment` deletes the allowed names from `env` and returns a private
   `ProviderEnvSource`; `copyProviderEnvironment` returns the same without mutating.
 - `createProviderEnvResolver(required, optional?)` returns `resolve`, `credentialEnv` and
-  `childEnv`. `loginShell` defaults to `nodeLoginShellEnvReader()`; `null` disables it.
+  `childEnv`. `required.loginShell` is a `LoginShellEnvReader` or `null` (no login-shell read);
+  `loginShellEnvReader({ read })` adapts the platform reader, which the host injects.
   `isKnownAgent` drops and diagnoses names opted in for unknown agent ids.
 - `ProviderEnvDiagnostic` `{ code, agentId, name, message }` names the variable, never its value;
   `ProviderEnvError` (strict mode) carries `code` and `diagnostics`.
-- `createNativeAgentRuntime({ env }, { providerEnv: { cliProviderKeys, policy?, loginShell?, source? } })`
+- `createNativeAgentRuntime({ env }, { providerEnv: { cliProviderKeys, loginShell, policy?, source? } })`
   strips credential names from `hostEnv`, merges each CLI's values under detection and probe
   `configuredEnv`, and exposes the resolver as `runtime.providerEnv`.
 
