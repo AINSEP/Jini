@@ -47,8 +47,8 @@ export interface PublicEntry {
   key: string;
   /** The import specifier, e.g. `@jini-ai/agent-runtime/model-selection`. */
   specifier: string;
-  sourceFile?: string;
-  runtime?: string;
+  sourceFile: string | undefined;
+  runtime: string | undefined;
 }
 export interface PackageInfo { name: string; manifestFile: string; private: boolean; entries: PublicEntry[] }
 export interface ExportedName { name: string; typeOnly: boolean }
