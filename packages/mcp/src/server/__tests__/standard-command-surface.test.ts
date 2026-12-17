@@ -30,13 +30,28 @@ it('indexes only authored notes at their own weight and keeps search previews co
   const surface = mcp.createCommandSurface({ commands: [command], dispatch: vi.fn() });
   const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'stackroom' } });
   expect(JSON.parse(textOf(result))).toEqual([{
-    id: open.id, description: open.description, score: 0.5, source: 'command', inputSignature: 'title: string', readOnly: true,
+    // BM25F for one notes-only match in a one-row catalog: idf ln(4/3), notes weight 0.5, k1 1.2.
+    id: open.id, description: open.description, score: expect.closeTo(Math.log(4 / 3) * 0.5 * 2.2 / 1.7, 12),
+    source: 'command', inputSignature: 'title: string', readOnly: true,
   }]);
   const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } });
   expect(JSON.parse(textOf(described)).usageNotes).toContain(command.usageNotes);
   expect(textOf(described)).not.toContain('bibliography');
   const generated = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'placeholders' } });
   expect(JSON.parse(textOf(generated))).toEqual([]);
+});
+
+it('ranks the built-in command index with the host-supplied search engine', async () => {
+  const engine = {
+    name: 'constant',
+    build: ({ documents }: { documents: readonly { id: number }[] }) => ({
+      size: documents.length,
+      search: () => documents.map(({ id }) => ({ id, score: 7, matchedTerms: ['story'] })),
+    }),
+  };
+  const surface = mcp.createCommandSurface({ commands: [open, write], searchEngine: engine, dispatch: vi.fn() });
+  const hits = JSON.parse(textOf(await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'story' } })));
+  expect(hits.map((hit: { id: string; score: number }) => [hit.id, hit.score])).toEqual([[open.id, 7], [write.id, 7]]);
 });
 
 it('skips empty and tokenless default queries without intercepting host catalog searches', async () => {

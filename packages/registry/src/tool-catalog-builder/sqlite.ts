@@ -3,13 +3,18 @@
  * The host owns the connection: retiring a live binding does not close shared resources.
  * Use one connection/database per independent snapshot; reusing one deliberately
  * replaces its shared catalog, matching the storage adapter's reseed semantics.
- * Reseeding, tokenization, BM25 weights and score inversion remain in the storage adapter.
+ * Reseeding stays in the storage adapter; ranking is the shared `@jini-ai/core/tool-search-ranker`,
+ * so this store orders hits exactly as `createMemoryCatalogStoreFactory` does. `engine` swaps the
+ * scoring engine for both.
  * Keep this on a separate Node subpath so browser consumers never load storage imports.
  */
+import type { ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
 import { ensureToolCatalogTables, getToolCatalogEntry, reseedToolCatalog, searchToolCatalog, type ToolCatalogSqliteDb } from '../tool-catalog/sqlite.js';
 import type { CatalogStoreFactory } from './ports.js';
 
-export function createSqliteCatalogStoreFactory({ db }: { db: ToolCatalogSqliteDb }, _optional: Record<string, never> = {}): CatalogStoreFactory {
+export function createSqliteCatalogStoreFactory(
+  { db }: { db: ToolCatalogSqliteDb }, { engine }: { engine?: ToolSearchEngine | undefined } = {},
+): CatalogStoreFactory {
   return {
     create({ entries, builtAtIso }) {
       const now = Date.parse(builtAtIso);
@@ -17,7 +22,7 @@ export function createSqliteCatalogStoreFactory({ db }: { db: ToolCatalogSqliteD
       ensureToolCatalogTables({ db });
       reseedToolCatalog({ db, entries }, { now });
       return {
-        search: (required, optional) => [...searchToolCatalog({ db, query: required.query }, optional)],
+        search: (required, optional) => [...searchToolCatalog({ db, query: required.query }, { ...optional, engine })],
         describe: ({ id }) => getToolCatalogEntry({ db, id }),
       };
     },

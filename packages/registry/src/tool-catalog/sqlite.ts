@@ -26,7 +26,7 @@
  * change can use it as a candidate pre-filter for very large catalogs; see `searchToolCatalog`.
  */
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
-import { createToolSearchIndex, type ToolSearchIndex } from '@jini-ai/core/tool-search-ranker';
+import { bm25fToolSearchEngine, createToolSearchIndex, type ToolSearchEngine, type ToolSearchIndex } from '@jini-ai/core/tool-search-ranker';
 
 import type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
 export type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
@@ -46,10 +46,13 @@ interface RankedRow { readonly rowid: number; readonly id: string; readonly desc
 
 /**
  * One ranker index per connection, built from its rows on first search and dropped by every reseed
- * or schema upgrade made through this module. Rows written by raw SQL, by another connection, or
- * rolled back by a host transaction after a search are not seen until the next reseed.
+ * or schema upgrade made through this module, or by a search with a different engine. Rows written
+ * by raw SQL, by another connection, or rolled back by a host transaction after a search are not
+ * seen until the next reseed.
  */
-const searchIndexes = new WeakMap<ToolCatalogSqliteDb, { rows: readonly RankedRow[]; index: ToolSearchIndex }>();
+const searchIndexes = new WeakMap<ToolCatalogSqliteDb, {
+  rows: readonly RankedRow[]; index: ToolSearchIndex; engine: ToolSearchEngine;
+}>();
 
 function withCatalogSavepoint(db: ToolCatalogSqliteDb, write: () => void): void {
   // A savepoint works both on a bare handle and inside a host-owned transaction.
@@ -166,14 +169,14 @@ export function getToolCatalogEntry({ db, id }: { db: ToolCatalogSqliteDb; id: s
   };
 }
 
-function loadSearchIndex(db: ToolCatalogSqliteDb): { rows: readonly RankedRow[]; index: ToolSearchIndex } {
+function loadSearchIndex(db: ToolCatalogSqliteDb, engine: ToolSearchEngine): { rows: readonly RankedRow[]; index: ToolSearchIndex } {
   const cached = searchIndexes.get(db);
-  if (cached) return cached;
+  if (cached?.engine === engine) return cached;
   // rowid order is reseed order, so ties keep registration order exactly as the in-memory catalog does.
   const rows = db.prepare(
     'SELECT rowid, id, description, source, keywords, usage_notes AS usageNotes FROM tool_catalog ORDER BY rowid',
   ).all() as readonly (RankedRow & { keywords: string | null; usageNotes: string | null })[];
-  const loaded = { rows, index: createToolSearchIndex({ rows }) };
+  const loaded = { rows, index: createToolSearchIndex({ rows }, { engine }), engine };
   searchIndexes.set(db, loaded);
   return loaded;
 }
@@ -189,7 +192,7 @@ function storedSchema(db: ToolCatalogSqliteDb, rowid: number): unknown {
  *
  * Any query term can match (a multi-word query still surfaces a tool matching one significant
  * word), and the shared ranker orders the hits. A negative `limit` returns every hit, as SQL
- * `LIMIT -1` did.
+ * `LIMIT -1` did. `engine` swaps the scoring engine and defaults to the built-in BM25F engine.
  *
  * Every row is ranked. If an FTS5 candidate pre-filter over `tool_catalog_fts` is ever added for
  * very large catalogs, the final order must still come from the shared ranker, and the
@@ -197,10 +200,10 @@ function storedSchema(db: ToolCatalogSqliteDb, rowid: number): unknown {
  */
 export function searchToolCatalog(
   { db, query }: { db: ToolCatalogSqliteDb; query: string },
-  { limit = 10 }: { limit?: number | undefined } = {},
+  { limit = 10, engine = bm25fToolSearchEngine }: { limit?: number | undefined; engine?: ToolSearchEngine | undefined } = {},
 ): readonly ToolCatalogSearchHit[] {
   if (!/[\p{L}\p{N}]/u.test(query)) return [];
-  const { rows, index } = loadSearchIndex(db);
+  const { rows, index } = loadSearchIndex(db, engine);
   return index.search({ query }, limit < 0 ? {} : { limit }).map(({ index: at, score }) => {
     const { rowid, id, description, source } = rows[at]!;
     return { id, description, source, score, inputSignature: discoveryInputSignature({ inputSchema: storedSchema(db, rowid) }) };
