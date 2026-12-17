@@ -247,7 +247,7 @@ function ChatPaneControlNotices({ p, pane, runtimeView, unavailable, fileDrop, i
         unavailable={unavailable}
         scanningAgents={runtimeView.scanningAgents}
         connectingAgents={runtimeView.connectingAgents}
-        onRetryCatalog={runtimeView.rescanAgents}
+        onRetryCatalog={(runtimeView.catalogStalled || inventory.runtimeInventoryError !== null) && !runtimeView.scanningAgents ? runtimeView.rescanAgents : undefined}
         executionMode={p.executionMode}
         apiModeAvailable={p.apiModeAvailable}
         onExecutionModeChange={p.onExecutionModeChange}

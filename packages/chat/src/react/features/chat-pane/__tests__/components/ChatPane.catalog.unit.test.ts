@@ -63,3 +63,11 @@ it('offers a working Retry even when the first inventory request fails', async (
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Follow up' } });
   expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
 });
+
+it('says nothing about a failed catalog and offers no Retry while the first read is still in flight', async () => {
+  vi.useFakeTimers();
+  mount({ listAgents: () => new Promise<ChatPaneAgent[]>(() => {}), rescanAgents: vi.fn(), daemonOnline: async () => true });
+  await act(async () => {});
+  expect(screen.queryByText("The model catalog didn't load.")).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});
