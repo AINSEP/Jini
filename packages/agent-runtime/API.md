@@ -143,6 +143,35 @@ unknown fields, accepts LF/CRLF, and flushes a trailing record when the stream
 ends. It owns framing only; reconnect, event interpretation, fetch and endpoint
 policy belong to the host. This subpath and the cache avoid Node imports.
 
+## Per-CLI provider keys
+
+```ts
+import {
+  createProviderEnvPolicy, holdProviderEnvironment, createProviderEnvResolver,
+} from '@jini-ai/agent-runtime/provider-env';
+
+const policy = createProviderEnvPolicy({ patterns: [/_KEY$/], deniedPrefixes: ['ACME_'] });
+const source = holdProviderEnvironment({ env: process.env }, { policy }); // boot, before any spawn
+const resolver = createProviderEnvResolver({ cliProviderKeys, baseEnv: hostEnv }, { policy, source });
+const { env, diagnostics } = await resolver.childEnv({ agentId: 'opencode', hostEnv }, { strict: false });
+```
+
+- `createProviderEnvPolicy(optional?)` — default patterns `_API_KEY`, `_TOKEN`, `_SECRET` plus
+  `patterns` (or only `patterns` with `replaceDefaultPatterns`); default denied prefixes `JINI_`,
+  `NODE_`, `LD_`, `DYLD_` and suffix `_PROXY` plus the host's; `maxNamesPerAgent` (default 16).
+  Throws `TypeError` for a `g`/`y` pattern and `RangeError` for a non-positive-integer cap.
+- `isCredentialEnvName`, `isProviderEnvNameAllowed`, `providerEnvValue`, `withoutCredentialEnv`.
+- `holdProviderEnvironment` deletes the allowed names from `env` and returns a private
+  `ProviderEnvSource`; `copyProviderEnvironment` returns the same without mutating.
+- `createProviderEnvResolver(required, optional?)` returns `resolve`, `credentialEnv` and
+  `childEnv`. `loginShell` defaults to `nodeLoginShellEnvReader()`; `null` disables it.
+  `isKnownAgent` drops and diagnoses names opted in for unknown agent ids.
+- `ProviderEnvDiagnostic` `{ code, agentId, name, message }` names the variable, never its value;
+  `ProviderEnvError` (strict mode) carries `code` and `diagnostics`.
+- `createNativeAgentRuntime({ env }, { providerEnv: { cliProviderKeys, policy?, loginShell?, source? } })`
+  strips credential names from `hostEnv`, merges each CLI's values under detection and probe
+  `configuredEnv`, and exposes the resolver as `runtime.providerEnv`.
+
 Provider network predicates now live in `@jini-ai/platform/net`; secret redaction lives in `@jini-ai/core` and takes `{ input }` with `{ exactSecrets }`. Runtime no longer re-exports those utilities. Core's conservative policy retains model/request identifiers and returns categorized redaction markers. Model catalog hosts pass core `Clock` (`nowMs()`); ACP transport values use `UnknownRecord` to avoid claiming validated JSON.
 
 PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer token operations use its URL guard, bounded parser, timeout, redirect refusal and typed errors; the runtime maps normalized tokens into its existing persisted provider DTO. Pending callbacks use the main storage factory with an explicit exclusive expiry option and an unref scheduler. The cache is bounded to the main 256-entry default. The conversion report remains in the repository for relocation and is excluded from package files.

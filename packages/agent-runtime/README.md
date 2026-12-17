@@ -46,6 +46,7 @@ exclude explicitly assigned `undefined`. Model parsers accept `{ stdout }`.
 | `@jini-ai/agent-runtime/model-catalog/cache` | Universal | Instance-owned discovery cache and model union |
 | `@jini-ai/agent-runtime/providers/sse-decode` | Universal | Inbound SSE frame decoder over an async iterable |
 | `@jini-ai/agent-runtime/providers/credentials` | Universal | Bring-your-own-key credential resolution: request-supplied first, then a host-stored row through an injected `readStored` |
+| `@jini-ai/agent-runtime/provider-env` | Node | Per-CLI provider keys: hold credential-shaped env names out of CLI children and forward only each CLI's opted-in names |
 
 Browser consumers import the universal subpaths directly. The package root and
 provider adapters load Node modules. Provider PKCE adapters delegate protocol
@@ -159,6 +160,48 @@ or hard spending caps. Gemini thinking tokens are counted in the estimate, but t
 After installing the candidate tarball in a host fixture, run the
 [separate host smoke](../../examples/minimal-host/smoke/model-broker.mjs) with Node. It resolves the
 published subpath and verifies independent session auth and ledger wiring without vendor calls.
+
+## Provider keys for CLIs
+
+By default a CLI child inherits whatever the host passes it. Hosts that keep provider keys
+(`EXAMPLE_API_KEY`, `…_TOKEN`, `…_SECRET`) in their own environment should instead hand each CLI
+only the names its owner opted in. `@jini-ai/agent-runtime/provider-env` does that:
+
+```ts
+import { holdProviderEnvironment, createProviderEnvPolicy } from '@jini-ai/agent-runtime/provider-env';
+
+// At boot, before spawning anything: move allowed credential names out of process.env.
+const policy = createProviderEnvPolicy({ deniedPrefixes: ['ACME_'] }); // add the host's own namespace
+const source = holdProviderEnvironment({ env: process.env }, { policy });
+
+const runtime = createNativeAgentRuntime({ env: process.env }, {
+  providerEnv: { cliProviderKeys: () => settings.cliProviderKeys, policy, source }, // e.g. { opencode: ['EXAMPLE_API_KEY'] }
+});
+// Per run: only this CLI's names, for the executor's credentialEnv. strict throws on any diagnostic.
+const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId: 'opencode' });
+```
+
+- **Policy.** A name is a credential when it matches a pattern (defaults: `_API_KEY`, `_TOKEN`,
+  `_SECRET`, compared upper-cased; hosts add patterns or replace the defaults). Only upper-case,
+  at most 128-character credential names can be opted in, and never `JINI_`, `NODE_`, `LD_`,
+  `DYLD_` or `…_PROXY` names, plus whatever the host denies. Each CLI gets at most 16 names
+  (`maxNamesPerAgent`).
+- **Values.** The login shell is read first, so `~/.zshrc` / `~/.bash_profile` exports work for a
+  GUI-launched host and a rotated key applies on the next call. Names it lacks come from the
+  boot-held `source`. Nothing is cached. A blank value, a value over 4096 characters, or one with
+  a line break or NUL is treated as unset. The login shell is not started when nothing is selected.
+  Inject `loginShell` (or pass `null`) in tests and shell-less hosts; the default reader is
+  `nodeLoginShellEnvReader` over `@jini-ai/platform/child-environment`.
+- **Children.** With the `providerEnv` option, `runtime.hostEnv` has every credential-shaped name
+  removed, so detection, model probes and launches never inherit one. Detection and probes get
+  each CLI's opted-in values merged under their `configuredEnv` (a caller's explicit entry wins).
+  `childEnv({ agentId, hostEnv })` returns a complete child env for hosts that spawn directly.
+- **Diagnostics.** Every opted-in name that does not reach its CLI yields a diagnostic with a
+  stable code (`PROVIDER_ENV_UNSET`, `PROVIDER_ENV_INVALID_VALUE`, `PROVIDER_ENV_NAME_NOT_ALLOWED`,
+  `PROVIDER_ENV_TOO_MANY_NAMES`, `PROVIDER_ENV_UNKNOWN_AGENT`) and a message that names the
+  variable and the fix. Values are never logged, thrown or echoed; an entry that is not shaped like
+  a variable name or agent id is not echoed either, in case a value was pasted there. A failing
+  login shell or source reads as unset and its error text is dropped.
 
 ## Filesystem access levels
 
