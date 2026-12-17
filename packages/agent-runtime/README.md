@@ -86,6 +86,10 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
   visitor `maxTokens` cap, a stored-credential `baseUrl`) and may replace any entry of `adapters`
   (tests inject a fake adapter here instead of mocking the module). A stored free-form provider
   string is narrowed with `resolveProviderProtocol({ provider })` (null when no adapter matches).
+  The OpenAI chat-completions adapter (`providers/openai-chat.ts`) sends `max_tokens` for every
+  model except the gpt-5, o1, o3 and o4 families, which get `max_completion_tokens` instead
+  (`usesMaxCompletionTokens` in `src/providers/token-params.ts`). A host proxy or gateway with a
+  strict request schema must therefore accept `max_tokens`.
 
 - **Stored-credential live Claude models** (`@jini-ai/agent-runtime/model-catalog/live-discovery`):
   the host creates ONE instance per app lifetime with
