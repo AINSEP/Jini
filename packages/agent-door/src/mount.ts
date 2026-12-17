@@ -46,11 +46,34 @@ async function forward(target: DoorTarget, request: DoorRequest) {
   return reply.output;
 }
 
+function defaultAudit(options: DoorOptions): NonNullable<DoorOptions['audit']> {
+  return event => {
+    if (options.env?.NODE_ENV !== 'production') console.info('[agent-door]', event);
+  };
+}
+
+function isolatedProfile(options: DoorOptions) {
+  return options.dev === true &&
+    (options.testProfile === true || options.env?.JINI_AGENT_DOOR_TEST_PROFILE === '1');
+}
+
+function rendererSource(target: DoorTarget, isolated: boolean): ApprovalSource {
+  return {
+    source: 'renderer',
+    async list() {
+      const reply = await forward(target, { kind: 'call', id: randomUUID(), tool: 'approvals.list', input: {} });
+      return reply as DoorOperations['approvals.list']['output'];
+    },
+    async answer(input) {
+      const reply = await forward(target, { kind: 'call', id: randomUUID(), tool: 'approvals.answer', input, isolatedTest: isolated });
+      return reply as DoorOperations['approvals.answer']['output'];
+    },
+  };
+}
+
 function doorTools(options: DoorOptions) {
   const { chat, target } = options;
-  const audit = options.audit ?? (event => {
-    if (options.env?.NODE_ENV !== 'production') console.info('[agent-door]', event);
-  });
+  const audit = options.audit ?? defaultAudit(options);
   const tools: McpToolDef[] = [];
   function register<K extends DoorTool>(name: K, description: string, properties: Record<string, object>,
     required: string[], local?: (input: DoorOperations[K]['input']) => Promise<DoorOperations[K]['output']>) {
@@ -63,22 +86,9 @@ function doorTools(options: DoorOptions) {
         : forward(target!, { kind: 'call', id: randomUUID(), tool: name, input: args } as DoorRequest),
     });
   }
-  const isolated = options.dev === true &&
-    (options.testProfile === true || options.env?.JINI_AGENT_DOOR_TEST_PROFILE === '1');
+  const isolated = isolatedProfile(options);
   const sources = [...(options.approvals ?? [])];
-  if (target) {
-    sources.push({
-      source: 'renderer',
-      async list() {
-        const reply = await forward(target, { kind: 'call', id: randomUUID(), tool: 'approvals.list', input: {} });
-        return reply as DoorOperations['approvals.list']['output'];
-      },
-      async answer(input) {
-        const reply = await forward(target, { kind: 'call', id: randomUUID(), tool: 'approvals.answer', input, isolatedTest: isolated });
-        return reply as DoorOperations['approvals.answer']['output'];
-      },
-    });
-  }
+  if (target) sources.push(rendererSource(target, isolated));
   const approvals = mergeApprovalSources(sources, { dev: options.dev, testProfile: isolated });
   register('approvals.list', 'List pending cards and their allowed decisions.', { runId: string }, [],
     async ({ runId }) => (await approvals.list()).filter(card => runId === undefined || card.runId === runId));

@@ -83,6 +83,10 @@ export function mergeApprovalSources(sources: readonly ApprovalSource[],
   return { ...router, answer: input => router.answer(input) };
 }
 
+function admits(route: Route | undefined, input: ApprovalAnswer, allowHuman: boolean): route is Route {
+  return !!route && !route.claimed && !(route.card.humanOnly && !allowHuman) && valid(route.card, input);
+}
+
 interface Route { source: ProtectedSource; local: string; card: Card; claimed: boolean }
 
 /** Each channel has its own namespace. Re-list before claiming to reject changed or retired cards. */
@@ -90,29 +94,36 @@ export function approvalRouter(sources: readonly ApprovalSource[], isolated: boo
   const inputs = [...new Set(sources)];
   const routes = new Map<string, Route>();
   let serial = Promise.resolve();
+  function dedupe(cards: readonly PendingApproval[]) {
+    // Quarantine every occurrence, including the first, and retire any prior route.
+    const unique = new Map<string, PendingApproval | null>();
+    for (const input of cards) {
+      if (!expired(input)) unique.set(input.id, unique.has(input.id) ? null : input);
+    }
+    return unique;
+  }
+  function track(index: number, source: ProtectedSource, input: PendingApproval, live: Set<string>): Route {
+    const key = JSON.stringify([index, input.id]);
+    live.add(key);
+    let route = routes.get(key);
+    const label = 'source' in input && typeof input.source === 'string' ? input.source : source.source;
+    const card = project(input, label, route?.card.id ?? '');
+    if (!route || (!route.claimed && JSON.stringify(card) !== JSON.stringify(route.card))) {
+      card.id = crypto.randomUUID();
+      route = { source, local: input.id, card, claimed: false };
+      routes.set(key, route);
+    }
+    return route;
+  }
   async function refresh() {
     const lists = await Promise.all(inputs.map(source => source.list()));
     const live = new Set<string>();
     const result: Card[] = [];
     lists.forEach((cards, index) => {
       const source = inputs[index]!;
-      // Quarantine every occurrence, including the first, and retire any prior route.
-      const unique = new Map<string, PendingApproval | null>();
-      for (const input of cards) {
-        if (!expired(input)) unique.set(input.id, unique.has(input.id) ? null : input);
-      }
-      for (const input of unique.values()) {
+      for (const input of dedupe(cards).values()) {
         if (!input) continue;
-        const key = JSON.stringify([index, input.id]);
-        live.add(key);
-        let route = routes.get(key);
-        const label = 'source' in input && typeof input.source === 'string' ? input.source : source.source;
-        const card = project(input, label, route?.card.id ?? '');
-        if (!route || (!route.claimed && JSON.stringify(card) !== JSON.stringify(route.card))) {
-          card.id = crypto.randomUUID();
-          route = { source, local: input.id, card, claimed: false };
-          routes.set(key, route);
-        }
+        const route = track(index, source, input, live);
         if (!route.claimed) result.push(structuredClone(route.card));
       }
     });
@@ -127,7 +138,7 @@ export function approvalRouter(sources: readonly ApprovalSource[], isolated: boo
   async function answer(input: ApprovalAnswer, allowHuman = isolated): Promise<AnswerReceipt> {
     await list();
     const route = [...routes.values()].find(entry => entry.card.id === input.id);
-    if (!route || route.claimed || (route.card.humanOnly && !allowHuman) || !valid(route.card, input)) {
+    if (!admits(route, input, allowHuman)) {
       return { accepted: false };
     }
     route.claimed = true;
