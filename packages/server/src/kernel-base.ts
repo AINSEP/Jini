@@ -363,6 +363,23 @@ function kernelCloser(
   };
 }
 
+function kernelPeerTurns({ options, sqlite }: {
+  options: CreateJiniKernelBaseOptions; sqlite: KernelSqliteAccess | null;
+}) {
+  const policy = options.agentExecutor?.liveChats;
+  // The mailbox only needs the base, non-generic prepare contract.
+  const mailboxDb: SqliteClient | undefined = sqlite?.connection;
+  return mailboxDb && !policy?.peerTurns && !policy?.multiPrincipal && policy?.allow !== false
+    ? { peerTurns: createSqlitePeerTurnStore({ db: mailboxDb }) } : {};
+}
+
+function kernelRunServiceOptions({ options, sqlite }: {
+  options: CreateJiniKernelBaseOptions; sqlite: KernelSqliteAccess | null;
+}) {
+  const reporter = options.errors?.reporter;
+  return { ...(reporter ? { toolFailureReporter: reporter } : {}), ...kernelPeerTurns({ options, sqlite }) };
+}
+
 /**
  * Opens every kernel-owned resource and rehydrates durable run history.
  *
@@ -374,26 +391,19 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
   let agentRuntime: NativeAgentRuntime | undefined;
   try {
     agentRuntime = createKernelAgentRuntime({ options });
-    const reporter = options.errors?.reporter;
-    const policy = options.agentExecutor?.liveChats;
-    // The mailbox only needs the base, non-generic prepare contract.
-    const mailboxDb: SqliteClient | undefined = sqlite?.connection;
-    const services = createDaemonRunServices({ lifecycle }, {
-      ...(reporter ? { toolFailureReporter: reporter } : {}),
-      ...(mailboxDb && !policy?.peerTurns && !policy?.multiPrincipal && policy?.allow !== false
-        ? { peerTurns: createSqlitePeerTurnStore({ db: mailboxDb }) } : {}),
-    });
+    const services = createDaemonRunServices({ lifecycle }, kernelRunServiceOptions({ options, sqlite }));
     const executor = bindKernelExecutor({ options, agentRuntime, services, journal });
     const tracking = new AbortController();
     const observability = options.errors?.observability;
     const agentExecutor = instrumentAgentExecutor({ executor, lifecycle, signal: tracking.signal }, {
       trackAgentRun: observability?.trackAgentRun?.bind(observability),
     });
+    const toolResultMedia = options.lifecycle?.toolResultMedia;
     return {
       eventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
       registry: services.registry,
       toolExecutor: services.toolExecutor,
-      ...(options.lifecycle?.toolResultMedia === undefined ? {} : { toolResultMedia: options.lifecycle.toolResultMedia }),
+      ...(toolResultMedia === undefined ? {} : { toolResultMedia }),
       close: kernelCloser({ agentRuntime, storage, tracking, agentExecutor }),
     };
   } catch (error) {
