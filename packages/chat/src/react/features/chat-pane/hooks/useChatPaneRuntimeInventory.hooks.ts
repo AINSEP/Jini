@@ -193,6 +193,7 @@ export function useChatPaneRuntimeInventory({
   };
 }
 
+// Pending retries go past any host cache: a cached snapshot is what is stuck.
 // A successful but pending answer needs a fresh read even if the host cache lasts longer.
 function scheduleCatalogRetry(retry: InventoryRetry, refreshAt: number | undefined, reload: () => void): boolean {
   return retry.schedule(reload, {

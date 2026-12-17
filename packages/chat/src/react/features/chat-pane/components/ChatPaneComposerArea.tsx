@@ -61,7 +61,8 @@ interface ChatPaneComposerAreaProps {
   attachmentAccept: ChatPaneProps['attachmentAccept'];
   workingDirectoryAccess: ChatPaneWorkingDirectoryAccess | undefined;
   workingDirectoryControlPlacement: WorkingDirectoryControlPlacement;
-  /** Discovery timed out or the latest catalog read failed. */
+  /** The model catalog never settled; the `model-resolving` notice then offers retry.
+   *  Discovery timed out or the latest catalog read failed. */
   catalogStalled: boolean;
   onRetryCatalog?: (() => void) | undefined;
   t: (key: string) => string;
@@ -72,6 +73,7 @@ function resolveSendBlockerNotice(
   { pane, unavailable, catalogStalled, t }: Pick<ChatPaneComposerAreaProps, 'pane' | 'unavailable' | 'catalogStalled' | 't'>,
   _optional = {},
 ): { sendDisabledReason: string | undefined; showsNotice: boolean; showsRetry: boolean } {
+  // Waiting is only honest while a retry is coming: once the window ends, say it didn't load.
   // Root: tying Retry to exhaustion left a blocked composer without an action for up to 15 minutes.
   // Retry is offered for the whole catalog wait, but the copy stays honest: "waiting" while the
   // automatic retry budget is still running, "didn't load" only once it is spent or a read failed.
@@ -149,7 +151,8 @@ export function ChatPaneComposerArea({
 function ChatPaneComposerBlocker({ uploadsPending, sendDisabledReasonId, sendDisabledReason, showsNotice, showsRetry, onRetry, retryLabel }: {
   uploadsPending: boolean; sendDisabledReasonId: string;
   sendDisabledReason: string | undefined; showsNotice: boolean;
-  /** Only a host with a rescan action can offer Retry. */
+  /** The retry button renders only when the stalled-catalog notice is showing and the host wired a retry.
+   *  Only a host with a rescan action can offer Retry. */
   showsRetry: boolean; onRetry: (() => void) | undefined; retryLabel: string;
 }): ReactNode {
   return showsNotice ? (
