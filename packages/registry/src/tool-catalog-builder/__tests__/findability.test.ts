@@ -11,7 +11,7 @@ function fixture(descriptors: readonly ToolDescriptor[]) {
   return {
     source: { list: () => descriptors },
     storeFactory: createMemoryCatalogStoreFactory(),
-    enricher: createSearchEnricher({ marker: ' — keywords: ', keywords: {} }),
+    enricher: createSearchEnricher({ marker: ' — keywords: ', keywords: {}, questions: {} }),
     classifier: { classify: () => 'test' },
     clock: { nowMs: () => 0 },
   };
