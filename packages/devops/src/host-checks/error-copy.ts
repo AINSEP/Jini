@@ -16,14 +16,18 @@ const vagueCopy = [
 ]
 const copyProperties = new Set(['error', 'message', 'detail', 'reason'])
 const copySinks = /^(?:set(?:Error|Failure|Status)\w*|fail|error|warn)$/u
-const trustedCall = /^(?:catalog\w*|\w*Reporter|reporter|describeFailure|recordFailureCopy|recordFailureReference|describeActionFailureCopy|priorFailure|sendFailure|dispatch|\w*\.reporter\.(?:record|describe)|reporter\.(?:record|describe))$/u
+const trustedCalls = new Set([
+  'reporter', 'describeFailure', 'recordFailureCopy', 'recordFailureReference',
+  'describeActionFailureCopy', 'priorFailure', 'sendFailure', 'dispatch',
+])
+const trustedCallPattern = /^(?:catalog\w*|\w*Reporter|(?:\w*\.)?reporter\.(?:record|describe))$/u
 const errorConstructors = new Set(['Error', 'TypeError', 'RangeError'])
 
 export const defaultErrorCopyPolicy: Readonly<Required<ErrorCopyPolicy>> = Object.freeze({
   isVagueCopy: (text: string) => vagueCopy.some(pattern => pattern.test(text)),
   isCopyProperty: (name: string) => copyProperties.has(name),
   isCopySink: (name: string) => copySinks.test(name),
-  isTrustedCall: (expression: string) => trustedCall.test(expression),
+  isTrustedCall: (expression: string) => trustedCalls.has(expression) || trustedCallPattern.test(expression),
 })
 
 function bindingNames(name?: ts.BindingName): string[] {

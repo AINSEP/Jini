@@ -16,7 +16,9 @@ function changedFindings(root: string, base: string, matcher: CapabilityMatcher)
   for (const { status, path } of changes) {
     if (/(?:^|\/)package\.json$/.test(path)) {
       findings.push(...manifestFindings(path, status === 'A' ? '{}' : blob(root, base, path), blob(root, 'HEAD', path), matcher));
-    } else if (status === 'A' && /\.[cm]?[jt]sx?$/.test(path)) {
+      continue;
+    }
+    if (status === 'A' && /\.[cm]?[jt]sx?$/.test(path)) {
       findings.push(...sourceFinding(path, blob(root, 'HEAD', path), matcher));
     }
   }
