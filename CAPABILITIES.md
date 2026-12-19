@@ -655,16 +655,14 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `stepFlow`, `createCanvasHtmlPort` |
-| `@jini-ai/canvas/adapters/browser-capture` | Capture authorized offline pages as PNG or vector SVG with bounded CSS-pixel geometry. | `createBrowserCapture`, `createBrowserCaptureSvg`, `createBrowserCaptureScreenshot` |
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `CanvasDesignCommands`, `stepFlow`, `createCanvasHtmlPort` |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`annotation-canvas` `board` `html-editor` `sketch-editor` `sql` `views` `views/core` `inspect`|
-|`adapters`|`browser-capture` `excalidraw` `grapesjs` `grida-snap` `paper` `axe`|
+|`.`|`annotation-canvas` `board` `html-editor` `sketch-editor` `sql` `views` `views/core`|
+|`adapters`|`browser-capture` `excalidraw` `grapesjs`|
 
 ## ui · `@jini-ai/ui`
 
