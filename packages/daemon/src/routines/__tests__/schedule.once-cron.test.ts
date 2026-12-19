@@ -112,3 +112,26 @@ describe('validateSchedule for the existing kinds', () => {
     expect(() => validateSchedule({ schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' } }, { now })).not.toThrow();
   });
 });
+
+const grammarCases = [
+  ['0 9 * * SUN-SUN', ['2026-01-11T09:00:00.000Z', '2026-01-18T09:00:00.000Z']],
+  ['0 9 * * FRI-SUN', ['2026-01-09T09:00:00.000Z', '2026-01-10T09:00:00.000Z', '2026-01-11T09:00:00.000Z']],
+  ['0 9 * * SUN-MON', ['2026-01-11T09:00:00.000Z', '2026-01-12T09:00:00.000Z']],
+  ['0 9 * * 0-7', ['2026-01-08T09:00:00.000Z', '2026-01-09T09:00:00.000Z']],
+  ['0 9 * Jan,2 0,FRI-SUN/2,2', ['2026-01-09T09:00:00.000Z', '2026-01-11T09:00:00.000Z', '2026-01-13T09:00:00.000Z']],
+] as const;
+
+it.each(grammarCases)('finds the next instants for %s', (expression, expected) => {
+  let now = new Date('2026-01-08T00:00:00Z');
+  const schedule = { kind: 'cron', expression, timezone: 'UTC' } as const;
+  validateSchedule({ schedule }, { now });
+  const runs = expected.map(() => {
+    now = nextRunAtForSchedule({ schedule }, { now })!;
+    return now.toISOString();
+  });
+  expect(runs).toEqual(expected);
+});
+
+it.each(['0 9 * JAN2 *', '0 9 * * */MON'])('rejects the malformed operand in %s', (expression) => {
+  expect(() => validateSchedule({ schedule: { kind: 'cron', expression, timezone: 'UTC' } })).toThrow(expect.objectContaining({ code: 'ROUTINE_CRON_INVALID' }));
+});

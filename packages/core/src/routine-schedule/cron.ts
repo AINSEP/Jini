@@ -96,18 +96,7 @@ interface ParsedField {
   readonly lastDay: boolean;
 }
 
-/** Swaps month or day names for their numbers. A day range ending in `SUN` ends at 7, so `FRI-SUN` is Friday to Sunday. */
-function replaceNames(item: string, spec: FieldSpec): string {
-  const { names, nameBase = 0 } = spec;
-  if (!names) return item;
-  const sundayEnd = spec.name === 'day-of-week' ? item.replace(/-SUN(?=\/|$)/, '-7') : item;
-  return sundayEnd.replace(/[A-Z]+/g, (word) => {
-    const index = names.indexOf(word);
-    return index < 0 ? word : String(index + nameBase);
-  });
-}
-
-/** Refuses a word left after name replacement: `W`, `LW` and any other use of `L` (`L-2`, `5L`) are unsupported; other words are typos. */
+/** Refuses an unsupported or unrecognized word: `W`, `LW` and any other use of `L` (`L-2`, `5L`) are unsupported; other words are typos. */
 function refuseLetters({ item, upper, spec, expression }: { item: string; upper: string; spec: FieldSpec; expression: string }): void {
   const word = /[A-Z]+/.exec(upper)?.[0];
   if (word === undefined) return;
@@ -122,24 +111,40 @@ function checkInRange({ text, spec, expression }: { text: string; spec: FieldSpe
   return value;
 }
 
-const ITEM_PATTERN = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/;
+const ITEM_PATTERN = /^(\*|\d+|[A-Z]+)(?:-(\d+|[A-Z]+))?(?:\/(\d+))?$/;
 
 /** Splits one list item into its start, end and step texts, refusing a shape cron does not have (`*-5`, `1-2-3`). */
 function matchItem({ item, upper, spec, expression }: { item: string; upper: string; spec: FieldSpec; expression: string }): RegExpExecArray {
   const match = ITEM_PATTERN.exec(upper);
   if (!match || (match[1] === '*' && match[2] !== undefined)) {
+    // A recognized field name is still invalid in the numeric step position.
+    const step = upper.split('/')[1];
+    if (step !== undefined && spec.names?.includes(step)) {
+      invalid(`cron field "${spec.name}" has "${item}", whose step must be a number, in "${expression}"`);
+    }
+    // Keep the dialect-specific diagnostics for unsupported tokens in malformed items.
+    refuseLetters({ item, upper, spec, expression });
     invalid(`cron field "${spec.name}" has "${item}", which is not a valid value, in "${expression}"`);
   }
   return match;
 }
 
+function operandValue({ text, item, spec, expression }: { text: string; item: string; spec: FieldSpec; expression: string }): number {
+  const index = spec.names?.indexOf(text) ?? -1;
+  if (index >= 0) return index + (spec.nameBase ?? 0);
+  refuseLetters({ item, upper: text, spec, expression });
+  return checkInRange({ text, spec, expression });
+}
+
 /** Where an item's range ends: `*` spans the field (a day-of-week `*` stops at 6, so Sunday is not counted twice), `5/10` runs to the field's end. */
-function itemEnd({ startText, endText, stepText, start, spec, expression }: {
-  startText: string; endText: string | undefined; stepText: string | undefined; start: number; spec: FieldSpec; expression: string;
+function itemEnd({ item, startText, endText, stepText, start, spec, expression }: {
+  item: string; startText: string; endText: string | undefined; stepText: string | undefined; start: number; spec: FieldSpec; expression: string;
 }): number {
   if (startText === '*') return spec.name === 'day-of-week' ? 6 : spec.max;
-  if (endText !== undefined) return checkInRange({ text: endText, spec, expression });
-  return stepText === undefined ? start : spec.max;
+  if (endText === undefined) return stepText === undefined ? start : spec.max;
+  const end = operandValue({ text: endText, item, spec, expression });
+  // Sunday closes a descending weekday range at 7. A Sunday start and end stays at 0.
+  return spec.name === 'day-of-week' && endText === 'SUN' && start > end ? 7 : end;
 }
 
 /** Adds one list item (`*`, `5`, `1-5`, `*\/15`, `7-11/2`, `5/10`) to `values`. */
@@ -147,8 +152,8 @@ function addItem({ item, upper, spec, expression, values }: { item: string; uppe
   const [, startText, endText, stepText] = matchItem({ item, upper, spec, expression });
   const step = stepText === undefined ? 1 : Number(stepText);
   if (step < 1) invalid(`cron field "${spec.name}" has "${item}", whose step must be at least 1, in "${expression}"`);
-  const start = startText === '*' ? spec.min : checkInRange({ text: startText!, spec, expression });
-  const end = itemEnd({ startText: startText!, endText, stepText, start, spec, expression });
+  const start = startText === '*' ? spec.min : operandValue({ text: startText!, item, spec, expression });
+  const end = itemEnd({ item, startText: startText!, endText, stepText, start, spec, expression });
   if (start > end) invalid(`cron field "${spec.name}" has "${item}", a range that starts after it ends, in "${expression}"`);
   for (let value = start; value <= end; value += step) values.add(spec.name === 'day-of-week' ? value % 7 : value);
 }
@@ -165,9 +170,8 @@ function parseField({ text, spec, expression }: { text: string; spec: FieldSpec;
   let lastDay = false;
   for (const item of text.split(',')) {
     refuseEmptyOrQuartz({ item, spec, expression });
-    const upper = replaceNames(item.toUpperCase(), spec);
+    const upper = item.toUpperCase();
     if (spec.name === 'day-of-month' && upper === 'L') { lastDay = true; continue; }
-    refuseLetters({ item, upper, spec, expression });
     addItem({ item, upper, spec, expression, values });
   }
   return { values, lastDay };
