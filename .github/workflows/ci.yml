@@ -96,6 +96,7 @@ jobs:
           pnpm --filter @jini-ai/plugins exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
           pnpm --filter @jini-ai/integrations exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
           pnpm --filter @jini-ai/agent-runtime exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
+          pnpm --filter @jini-ai/daemon exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
 
       # Nightly and the release candidate run every workspace suite. Keep the command boundary
       # on the PR path too, without bringing the full serial sweep or its 60s per-test waits.
