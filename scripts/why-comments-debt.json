@@ -2504,6 +2504,18 @@
     {
       "id": "85be8536a756",
       "reason": "schedule-picker/types.ts now aliases RoutineSchedule from @jini-ai/core/contracts/site/routines, which includes once and cron. The separate four-kind union and host mapping it described are gone."
+    },
+    {
+      "id": "e0b6f79b3835",
+      "reason": "J33 corrects the broad prefix guard. The replacement regression verifies that a two-dot-prefixed child is accepted."
+    },
+    {
+      "id": "186654cee260",
+      "reason": "J35 makes the previously hardcoded grace period configurable. The test now documents that its real child uses the default."
+    },
+    {
+      "id": "18c4d11845a5",
+      "reason": "J35 deliberately replaces throwing on non-ESRCH signals with per-PID failure evidence and continued cleanup."
     }
   ]
 }

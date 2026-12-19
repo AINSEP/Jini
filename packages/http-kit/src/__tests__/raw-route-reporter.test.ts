@@ -42,6 +42,26 @@ function mounted(spec: RawRouteSpec<object>, ports: ReturnType<typeof reporterPo
 }
 
 describe('mountRawRoute reporter mode', () => {
+  it('uses only registered templates for multiplexed operations', async () => {
+    const ports = reporterPorts();
+    const app = express();
+    const spec = defineRawRoute<object>({
+      method: 'get', path: '/:kind/:id', handle: async () => new Response(null, { status: 204 }),
+    });
+    mountRawRoute({ app, spec, deps: {}, adapter: { originPolicy: ANY_ORIGIN, errors: ports.errors } }, {
+      operationTemplates: { parameter: 'kind', templates: { chat: '/chat/:id', tool: '/tools/:id' } },
+    });
+    const url = await listen({ app });
+    for (const kind of ['chat', 'tool', 'constructor']) {
+      expect((await fetch(`${url}/${kind}/private-id?token=private-token`)).status).toBe(204);
+    }
+    expect(ports.operations.map(operation => operation.attributes)).toEqual([
+      { 'http.method': 'GET', 'http.route': '/chat/:id' },
+      { 'http.method': 'GET', 'http.route': '/tools/:id' },
+      { 'http.method': 'GET', 'http.route': '/:kind/:id' },
+    ]);
+  });
+
   it('releases a late body on disconnect and does not report its abort-like cancellation', async () => {
     const ports = reporterPorts();
     let entered!: () => void;
