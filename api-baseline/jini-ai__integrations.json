@@ -459,6 +459,7 @@
    "normalizeMediaProviderMap": "function:b09b333757",
    "normalizeModelId": "function:fde55366e8",
    "normalizeVideoResponse": "function:c5b8991c41",
+   "projectAsyncOperationRecord": "function:e8da7985c7",
    "renderCustomOpenAIImage": "function:f00fbd78f5",
    "resolveProviderCredentialsFromEnv": "function:32138aedfe",
    "resolveWireModel": "function:6dde400d24",
