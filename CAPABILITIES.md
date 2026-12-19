@@ -863,6 +863,8 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
 | `@jini-ai/ui` | Trace render failures with an incident reference, host-rendered or hidden recovery, and route retry. | `TracedErrorBoundary` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, caller-supplied ARIA associations, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
+| `@jini-ai/ui/diagrams/browser` | Load diagram providers with coded module diagnostics and render accessible fallback lists that preserve edge direction and row references. | `loadDiagramProvider`, `mountDiagram`, `renderDiagramList` |
+| `@jini-ai/ui/renderers` | Parse diagram artifacts with coded diagnostics and field paths, and render them through the host's Diagram component. | `parseDiagramArtifact`, `createDiagramArtifactRenderer` |
 
 | Prefix | Subpaths |
 |---|---|

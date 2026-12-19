@@ -27,14 +27,32 @@ export interface MountedDiagram extends DiagramInstance {
   update(input: { spec: DiagramSpec; theme?: DiagramTheme }, options?: Record<string, never>): Promise<void>;
 }
 
+class InvalidDiagramProviderModuleError extends TypeError {
+  readonly code = 'DIAGRAM_PROVIDER_INVALID_MODULE';
+}
+
+class DiagramProviderImportError extends Error {
+  readonly code = 'DIAGRAM_PROVIDER_IMPORT_FAILED';
+
+  constructor(cause: unknown) {
+    super(`Could not import diagram provider: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+  }
+}
+
 /** Dynamic import is native; the host supplies an admitted immutable module URL and loads its CSS
  * at the rendering boundary. No manifest URL is itself a trust grant. */
 export async function loadDiagramProvider(
   { url }: { url: string },
   { importModule = ({ url: target }: { url: string }) => import(/* @vite-ignore */ target) }: { importModule?: (input: { url: string }, options?: Record<string, never>) => Promise<unknown> } = {},
 ): Promise<DiagramProvider<HTMLElement>> {
-  const module = await importModule({ url }) as { mount?: unknown };
-  if (typeof module?.mount !== 'function') throw new TypeError('Diagram provider must export mount.');
+  let module: { mount?: unknown };
+  try {
+    module = await importModule({ url }) as { mount?: unknown };
+  } catch (cause) {
+    throw new DiagramProviderImportError(cause);
+  }
+  // A successful import can still return a module that cannot satisfy the provider ABI.
+  if (typeof module?.mount !== 'function') throw new InvalidDiagramProviderModuleError('Diagram provider must export mount.');
   return module as DiagramProvider<HTMLElement>;
 }
 
@@ -44,9 +62,19 @@ export function diagramListRows(rows: readonly DiagramRow[] | undefined): string
   return Array.from(rows, row => row.detail === undefined ? row.label : `${row.label} (${row.detail})`);
 }
 
+const DIAGRAM_LIST_ARROWS = { none: '—', end: '→', both: '↔' } as const;
+
+function diagramListEndpoint(node: string, row: string | undefined): string {
+  return row === undefined ? node : `${node}[${row}]`;
+}
+
 // Keep each edge's direction and optional label readable in one fallback item.
 export function diagramListEdgeText(edge: DiagramEdge): string {
-  return `${edge.from} → ${edge.to}${edge.label === undefined ? '' : ` (${edge.label})`}`;
+  const from = diagramListEndpoint(edge.from, edge.fromRow);
+  const to = diagramListEndpoint(edge.to, edge.toRow);
+  const arrow = DIAGRAM_LIST_ARROWS[edge.arrow ?? 'end'];
+  const label = edge.label === undefined ? '' : ` (${edge.label})`;
+  return `${from} ${arrow} ${to}${label}`;
 }
 
 /** Accessible text fallback: every node with its rows, then every edge. Text never becomes markup. */
