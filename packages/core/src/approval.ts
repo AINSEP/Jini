@@ -375,7 +375,12 @@ export function applyApprovalPolicy<TDescription>(
     registration: ToolRegistration;
     classify(required: { input: unknown }): string;
     asks(required: { class: string }): boolean;
-    describe(required: { ctx: ToolExecutionContext; class: string }): Promise<TDescription>;
+    describe(required: {
+      ctx: ToolExecutionContext;
+      class: string;
+      /** The same target revision passed to the host's atomic check before apply. */
+      precondition?: ApprovalPrecondition;
+    }): Promise<TDescription>;
     askHuman: ApprovalSteps<string, TDescription>['askHuman'];
     notConfirmed: ApprovalSteps<string, TDescription>['notConfirmed'];
   },
@@ -390,12 +395,16 @@ export function applyApprovalPolicy<TDescription>(
       if (!ask) return { actionClass, ask };
       const precondition = preconditionPort && await preconditionPort.capturePrecondition({ input: ctx.input, ctx });
       if (preconditionPort && !precondition) throw new ToolInputError({ message: 'The action target could not be verified.' });
-      const binding = precondition && { ...precondition };
+      // A preview formatter may expose the binding but must not change what apply checks.
+      const binding = precondition && Object.freeze({ ...precondition });
       if (!optional.context) return { actionClass, ask, precondition: binding };
       return { actionClass, ask, precondition: binding, snapshot: await optional.context.capture({ ctx }) };
     },
     describe: async ({ ctx, prepared }) => {
-      const description = await describe({ ctx, class: prepared.actionClass });
+      const description = await describe({
+        ctx, class: prepared.actionClass,
+        ...(prepared.precondition ? { precondition: prepared.precondition } : {}),
+      });
       const candidate = { value: description };
       return { ask: prepared.ask, description, ...(isNonArrayRecord(candidate) && typeof candidate.value.rememberKey === 'string'
         ? { rememberKey: candidate.value.rememberKey } : {}) };

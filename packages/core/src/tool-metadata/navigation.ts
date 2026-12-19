@@ -3,8 +3,9 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 
 export const toolMetadata = {
   "menus_assign_location": {
+    title: "Assign a menu location",
     search: {
-      keywords: "navigation nav menu location slot header footer place assign",
+      keywords: "navigation nav menu location slot header footer place assign primary swap",
       queries: [
         "How do I put this menu in the header?",
         "Can you assign this menu to the footer location?",
@@ -16,8 +17,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "menus_create_menu": {
+    title: "Create a navigation menu",
     search: {
-      keywords: "navigation nav menu new create header footer",
+      keywords: "navigation nav menu new create draft header footer slug links",
       queries: [
         "How do I create a new navigation menu?",
         "Can you make a new menu — will it show up on the site right away?",
@@ -29,8 +31,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "menus_get_menu": {
+    title: "Read a navigation menu",
     search: {
-      keywords: "navigation nav menu read view details one specific existing item tree",
+      keywords: "navigation nav menu read view details specific existing structure version nested links",
       queries: [
         "Can you show me the full item tree for this one menu?",
         "I have a menu id, pull up its details.",
@@ -42,12 +45,13 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "menus_list_menus": {
+    title: "List site navigation menus",
     search: {
-      keywords: "navigation nav menus list existing header footer",
+      keywords: "navigation nav menus list all existing header footer locations assignments inventory",
       queries: [
         "What menus do we have set up on the site?",
         "Can you show me all our navigation menus and where they're placed?",
-        "I need to see the current version of a menu before editing it.",
+        "List every saved menu even if it has no location yet.",
         "List every menu with its status and item tree.",
         "Show me the menus and what locations they're assigned to.",
       ],
@@ -55,15 +59,15 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "menus_update_menu_tree": {
+    title: "Edit navigation menu links",
     search: {
-      keywords: "navigation nav menu header top link links add item items reorder site structure html markup custom style",
+      keywords: "navigation nav menu header links add items reorder replace tree HTML markup custom",
       queries: [
         "Can you rearrange the items in this menu?",
         "I need to replace the whole structure of a menu.",
         "How do I add a new link to an existing menu — do I need to list everything else too?",
         "Can you rename this menu while you're updating its items?",
         "How do I edit a menu's item tree?",
-        "Can you write this menu as my own HTML so I can style it however I want?",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },

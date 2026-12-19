@@ -53,6 +53,15 @@ storage provisioning, run IDs, snapshot publication, offline asset resolution an
 Restore approval is bound to the executor's principal and normalized command object, and still fails
 if another writer advances the board before it commits. An expired confirmation is not reusable.
 
+Canvas input errors from board, screen, handle, field and commit guards retain the executor's
+`validation` classification and append `Details: canvas.<code>` to their message. The relevant
+codes are `canvas.board.missing`, `canvas.screen.missing`, `canvas.handle.missing`,
+`canvas.handle.duplicate`, `canvas.handle.unsafe`, `canvas.input.field`, `canvas.revision.stale`
+and `canvas.commit.conflict`. For example, a disallowed style key names `style.background`.
+Export failures distinguish `canvas.port.missing`, `canvas.port.invalid` and `canvas.port.failed`.
+Internal executor error reporting may replace export failure text with an incident reference.
+An aborted execution retains the signal's cancellation reason at the command boundary.
+
 `BoardStorePort.saveLayout` receives the current revision and must return success only after its
 authorized commit. `subscribe` publishes complete snapshots, including remote edits. Thumbnail
 writes must also compare the revision. Stored thumbnails remain valid while the screen's HTML, CSS,

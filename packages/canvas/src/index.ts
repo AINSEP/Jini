@@ -8,4 +8,5 @@ export { diffCheckpoint } from './commands/checkpoint.js';
 export { arrangeBoard, saveBoardLayout, type BoardArrangement } from './commands/board.js';
 export type * from './contracts.js';
 export type * from './ports.js';
-export type { BoardRef, CanvasDesignCommandPorts, CanvasDesignCommands, DesignMutation, Screen, ScreenFields, ScreenRef, SketchMark } from './design-commands.js';
+export { bindCanvasDesignCommands } from './design-commands.js';
+export type { BoardRef, CanvasDesignCommandPolicy, CanvasDesignCommandPorts, CanvasDesignCommands, DesignMutation, Screen, ScreenFields, ScreenRef, SketchMark } from './design-commands.js';

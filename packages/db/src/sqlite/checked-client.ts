@@ -64,8 +64,9 @@ function controlFailure({ database, state, command, cause }: { database: Integer
     state.cleanupAllowed = open;
     return new SqliteClientError({ code: "commit_failed" }, { cause });
   }
+  // An ordinary failed BEGIN leaves no transaction and the handle can be reused.
   state.quarantined = open;
-  return new SqliteClientError({ code: "rollback_failed" }, { cause });
+  return new SqliteClientError({ code: command === "ROLLBACK" ? "rollback_failed" : "begin_failed" }, { cause });
 }
 
 function execChecked({ database, state, source }: { database: IntegerSource; state: CheckedState; source: string }, _optional: {} = {}): unknown {
@@ -79,7 +80,8 @@ function execChecked({ database, state, source }: { database: IntegerSource; sta
     if (cleanup) state.quarantined = false;
     return result;
   } catch (cause) {
-    if (command !== "COMMIT" && command !== "ROLLBACK") throw cause;
+    // Only standalone transaction-control statements have a typed outcome.
+    if (!["BEGIN", "BEGIN IMMEDIATE", "BEGIN DEFERRED", "BEGIN EXCLUSIVE", "COMMIT", "ROLLBACK"].includes(command)) throw cause;
     throw controlFailure({ database, state, command, cause });
   }
 }

@@ -84,11 +84,14 @@
       "@chevrotain/cst-dts-gen>lodash-es": "4.18.1",
       "@chevrotain/gast>lodash-es": "4.18.1",
       "@excalidraw/excalidraw>nanoid": "3.3.19",
+      "@excalidraw/mermaid-to-excalidraw>nanoid": "5.1.16",
+      "exceljs>unzipper": "0.12.5",
       "e2b>undici8": "npm:undici@8.12.2",
       "vitest>vite": "^6.4.4",
       "vite-node>vite": "^6.4.4",
       "@vitest/mocker>vite": "^6.4.4",
-      "@jini-ai/rn-app-modules>react-native": "-"
+      "@jini-ai/rn-app-modules>react-native": "-",
+      "minimatch@^11": "11.0.10"
     }
   }
 }

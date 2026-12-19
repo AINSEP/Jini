@@ -58,7 +58,7 @@ export function createSpawnPort(required: { readonly spawn: SpawnFunction }, _op
   const start = ({ command, args }: { command: string; args: readonly string[] }, options: SpawnOptions): ChildProcess =>
     spawnFunction(command, [...args], options);
   return (spec: { readonly command: string; readonly args: readonly string[] }, options: SpawnOptions = {},
-    supervision?: { readonly onStop: (stop: () => Promise<void>) => void }): ChildProcess => {
+    supervision?: { readonly onStop: (stop: () => Promise<void>) => void; readonly supervisorPath?: string }): ChildProcess => {
     if (supervision === undefined) return start(spec, options);
     // The native port can supervise the group without replacing the agent's argv, PID or streams.
     const launched = launchChild({
@@ -67,7 +67,7 @@ export function createSpawnPort(required: { readonly spawn: SpawnFunction }, _op
       ...(options.env === undefined ? {} : { env: options.env }),
       ...(options.stdio === undefined ? {} : { stdio: options.stdio }),
       windowsVerbatimArguments: options.windowsVerbatimArguments,
-    }, { spawn: start, wrapper: "sibling" });
+    }, { spawn: start, wrapper: "sibling", ...(supervision.supervisorPath === undefined ? {} : { supervisorPath: supervision.supervisorPath }) });
     supervision.onStop(launched.stop);
     return launched.child;
   };

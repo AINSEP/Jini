@@ -273,6 +273,36 @@ describe('applyApprovalPolicy', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])('reviews the same target revision that apply checks (changed=%s)', async changed => {
+    let revision = '1';
+    let document = 'original';
+    const reviewed: unknown[] = [];
+    const applied = applyApprovalPolicy({
+      registration: { ...registration(), handler: async () => { document = 'updated'; return document; } },
+      classify: () => 'write', asks: () => true,
+      describe: async ({ precondition }) => ({ label: 'Update draft', precondition }),
+      askHuman: async ({ description }) => {
+        reviewed.push(description);
+        if (changed) revision = '2';
+        return { confirmed: true };
+      },
+      notConfirmed: () => 'declined',
+    }, { precondition: {
+      capturePrecondition: () => ({ resourceKey: 'document', targetId: 'draft', token: revision }),
+      async execute({ ctx, precondition, run }, options) {
+        if (precondition.token !== revision) throw new Error('Draft changed');
+        return run(ctx, options);
+      },
+    } });
+    const outcome = applied.handler(context());
+    if (changed) await expect(outcome).rejects.toThrow('Draft changed');
+    else await expect(outcome).resolves.toBe('updated');
+    expect(reviewed).toEqual([{
+      label: 'Update draft', precondition: { resourceKey: 'document', targetId: 'draft', token: '1' },
+    }]);
+    expect(document).toBe(changed ? 'original' : 'updated');
+  });
+
   it('captures an opaque approval context before asking and prepares the approved effect exactly once', async () => {
     const events: string[] = [];
     const applied = applyApprovalPolicy({

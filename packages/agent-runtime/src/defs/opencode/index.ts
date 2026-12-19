@@ -1,4 +1,4 @@
-import { verifyOpenCodeLaunchModel } from './model-discovery.js';
+import { probeOpenCodeConfiguredProviders, verifyOpenCodeLaunchModel } from './model-discovery.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { DEFAULT_MODEL_OPTION, nonDefaultFlag, parseLineSeparatedModels } from '../shared.js';
 import { agentCapabilities } from '../../runtime-state.js';
@@ -26,7 +26,7 @@ function resumeArgs(runtimeContext: RuntimeContext): string[] {
 }
 
 export const opencodeAgentDef = {
-  ...createAgentModelDiscovery('opencode', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => opencodeAgentDef.fallbackModels, args: ['models'], parse: parseLineSeparatedModels }),
+  ...createAgentModelDiscovery('opencode', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => opencodeAgentDef.fallbackModels, args: ['models'], parse: parseLineSeparatedModels, configuredProviders: probeOpenCodeConfiguredProviders }),
     id: 'opencode',
     validateLaunchModel: verifyOpenCodeLaunchModel,
     supportsIsolatedNativeToolAccess: true,
@@ -79,6 +79,7 @@ export const opencodeAgentDef = {
     capturesSessionIdFromStream: true,
     streamFormat: 'json-event-stream',
     eventParser: 'opencode',
+    recordStartupTimings: true,
     // OpenCode reads MCP servers from its layered config (global ~/.config
     // /opencode/opencode.json + project opencode.json + OPENCODE_CONFIG
     // + OPENCODE_CONFIG_CONTENT). The env-var form lets the daemon hand

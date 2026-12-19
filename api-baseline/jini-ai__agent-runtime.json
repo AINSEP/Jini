@@ -683,5 +683,80 @@
    "runProviderToolTurn": "function:ed9b76ecbd",
    "sanitizeGoogleSchema": "function:4423d33a07"
   }
+ },
+ "./eval": {
+  "types": "./dist/eval/index.d.ts",
+  "symbols": {
+   "CardPolicy": "type:b4c7e86cb1",
+   "EvalCard": "interface:037b2ac4fc",
+   "EvalChatDriver": "interface:7556463f5a",
+   "EvalEvidenceReaders": "interface:04f02fa806",
+   "EvalEvidenceSink": "interface:877e69d949",
+   "EvalReport": "interface:1d49841e55",
+   "EvalReportRow": "interface:62c42a85cc",
+   "EvalScenario": "interface:bf280083c8",
+   "RunResult": "interface:c6288ab346",
+   "TURN_CAP": "variable:29dbc33d9a",
+   "ToolAttempt": "interface:9ae9392c47",
+   "ask": "function:14fa9e56c8",
+   "askUntilCard": "function:024e7a0adf",
+   "assistantIds": "function:c5987091f9",
+   "awaitRun": "function:728baa8075",
+   "check": "function:64e1794aa7",
+   "collectIncidents": "function:c2b210f026",
+   "countTurn": "function:00f557efd8",
+   "dumpEvidence": "function:19f70f65f1",
+   "filesContaining": "function:40046e399d",
+   "freshChat": "function:0bc577af45",
+   "marker": "function:e022e35871",
+   "recordErrorsShown": "function:0f003c0744",
+   "runEvalFlow": "function:34983e15e2",
+   "runEvents": "function:4362479d1e",
+   "scenario": "function:8e76623150",
+   "summarizeEvalReport": "function:3945d6da1e"
+  }
+ },
+ "./eval/fake-model": {
+  "types": "./dist/eval/fake-model.d.ts",
+  "symbols": {
+   "CapturedModelRequest": "interface:c7fe671383",
+   "CapturedToolResult": "interface:2d025001cc",
+   "FakeModelProtocol": "type:b11db031c7",
+   "FakeModelServer": "interface:5bf4a129e5",
+   "FakeToolCall": "interface:3d1bbf1889",
+   "FakeTurn": "interface:0c59583af3",
+   "ScriptedTurn": "type:b958076282",
+   "StartFakeModelServerOptions": "interface:5885349fbe",
+   "anthropicTurnSse": "function:def2eafb34",
+   "googleTurnSse": "function:8fa68bcea8",
+   "startFakeModelServer": "function:63fb0680fa",
+   "toolResultsIn": "function:1d02b37690"
+  }
+ },
+ "./eval/fake-model/messages": {
+  "types": "./dist/eval/fake-model-messages.d.ts",
+  "symbols": {
+   "anthropicTurnSse": "function:def2eafb34",
+   "messagesWire": "variable:0539b0c449"
+  }
+ },
+ "./eval/fake-model/generate-content": {
+  "types": "./dist/eval/fake-model-generate-content.d.ts",
+  "symbols": {
+   "generateContentWire": "variable:30e4aa6e32",
+   "googleTurnSse": "function:8fa68bcea8"
+  }
+ },
+ "./eval/fake-mcp": {
+  "types": "./dist/eval/fake-mcp.d.ts",
+  "symbols": {
+   "FakeMcpCall": "interface:7c21fe1e0b",
+   "fakeMcpCalls": "function:b15380ea41",
+   "runFakeMcpServer": "function:c449c0e25d"
+  }
+ },
+ "./eval/fake-mcp-cli": {
+  "types": "./dist/eval/fake-mcp-cli.d.ts",
+  "symbols": {}
  }
 }

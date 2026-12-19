@@ -1,0 +1,120 @@
+import { MailError } from './client.mjs';
+import { displayHeader, encodeMessage, excerpt, header, messageIds, replyThread } from './message.mjs';
+
+const draftPath = id => 'drafts/' + encodeURIComponent(id);
+const reviewFields = ['from', 'to', 'cc', 'bcc', 'subject'];
+
+async function readReplyContext(request, replyToMessageId) {
+  const parent = await request({
+    path: 'messages/' + encodeURIComponent(replyToMessageId),
+    query: { format: 'metadata', metadataHeaders: ['Message-ID', 'References', 'Subject'] },
+  });
+  const [messageId] = messageIds(header(parent.payload, 'Message-ID'));
+  // A thread ID alone cannot supply the RFC reply headers.
+  if (!messageId || !parent.threadId) throw new MailError('The selected message has no usable reply headers.');
+  return {
+    subject: displayHeader(header(parent.payload, 'Subject')),
+    thread: replyThread({ id: parent.threadId, parent: messageId, references: header(parent.payload, 'References') }),
+  };
+}
+
+async function readVersion(request, { draftId, messageId }, format) {
+  const draft = await request({ path: draftPath(draftId), query: { format } });
+  // Saving another revision changes the provider's current message ID.
+  if (draft.message?.id !== messageId) throw new MailError('This draft changed. Review the current version before editing or sending.');
+  return draft.message;
+}
+
+function reviewHeaders(payload) {
+  const fields = reviewFields.map(name => [name, displayHeader(header(payload, name))]);
+  // A confirmation must show every recipient and the complete subject.
+  if (fields.some(([, value]) => excerpt(value, 480).truncated)) return null;
+  return Object.fromEntries(fields);
+}
+
+async function reviewSavedDraft(request, { id: draftId, message }, body) {
+  const { id: messageId, threadId } = message ?? {};
+  const preview = excerpt(body, 5200);
+  let sendReview = null;
+  try {
+    const current = await readVersion(request, { draftId, messageId }, 'metadata');
+    sendReview = reviewHeaders(current.payload);
+  } catch {
+    // Saving succeeded. Return the draft even when it cannot be reviewed for sending.
+  }
+  return { draftId, messageId, threadId, body: preview.text, bodyTruncated: preview.truncated, sendReview };
+}
+
+async function sender(request) {
+  const profile = await request({ path: 'profile' });
+  return profile.emailAddress;
+}
+
+export async function createDraft(request, input) {
+  const context = input.replyToMessageId ? await readReplyContext(request, input.replyToMessageId) : { subject: input.subject };
+  // Replies inherit the selected subject and new messages need an explicit subject.
+  if (context.subject === undefined) throw new MailError('Provide a subject for a new message.');
+  if (input.subject !== undefined && input.subject !== context.subject) {
+    throw new MailError('A threaded reply uses the selected message’s subject.');
+  }
+
+  const from = await sender(request);
+  const draft = await request({ path: 'drafts', method: 'POST', body: { message: encodeMessage({ ...input, ...context, from }) } });
+  return reviewSavedDraft(request, draft, input.body);
+}
+
+function canReplaceAsPlainText(payload) {
+  return payload?.mimeType === 'text/plain' && !payload.filename && !payload.body?.attachmentId;
+}
+
+function editableContext(current, input) {
+  const { payload, threadId } = current;
+  // Reconstructing rich or attached MIME as text would silently drop content.
+  if (!canReplaceAsPlainText(payload)) {
+    throw new MailError('Edit this draft in the mailbox to preserve attachments or rich formatting.');
+  }
+  const [parent] = messageIds(header(payload, 'In-Reply-To'));
+  const original = displayHeader(header(payload, 'Subject'));
+  // Changing the subject of a reply can break provider threading.
+  if (parent && input.subject !== undefined && input.subject !== original) {
+    throw new MailError('A threaded draft keeps its original subject.');
+  }
+  const thread = parent && threadId
+    ? replyThread({ id: threadId, parent, references: header(payload, 'References') }) : undefined;
+  return { from: header(payload, 'From'), subject: input.subject ?? original, thread };
+}
+
+export async function updateDraft(request, input) {
+  const current = await readVersion(request, input, 'full');
+  const context = editableContext(current, input);
+  const from = context.from || await sender(request);
+  const draft = await request({
+    path: draftPath(input.draftId), method: 'PUT',
+    body: { message: encodeMessage({ ...input, ...context, from }) },
+  });
+  return reviewSavedDraft(request, draft, input.body);
+}
+
+function checkReview(review, input) {
+  // The approval is tied to both draft IDs and an exact set of displayed headers.
+  if (!review?.to || !review.from || reviewFields.some(name => review[name] !== input[name])) {
+    throw new MailError('The sender, recipients, or subject differ from the approved review. Review the draft again.');
+  }
+}
+
+export async function sendDraft(request, input) {
+  const metadata = await readVersion(request, input, 'metadata');
+  checkReview(reviewHeaders(metadata.payload), input);
+  const { raw, threadId } = await readVersion(request, input, 'raw');
+  // Without the reviewed MIME, the provider could send a newer revision by draft ID alone.
+  if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the reviewed draft contents.');
+
+  try {
+    const sent = await request({ path: 'drafts/send', method: 'POST', body: { id: input.draftId, message: { raw, threadId } } });
+    return { sent: true, messageId: sent.id, threadId: sent.threadId };
+  } catch (error) {
+    // Transport failure may occur after the message was accepted. Never suggest automatic retry.
+    const detail = error instanceof MailError ? error.message + ' ' : '';
+    throw new MailError(detail + 'Check Sent and Drafts before retrying.');
+  }
+}

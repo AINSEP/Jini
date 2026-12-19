@@ -4,7 +4,8 @@
  * against in `tool-handlers.types.ts`. The host's search vocabulary and approval policy are applied
  * by the host, around the result.
  */
-import { buildDomainRegistrations, indexCatalogById, ToolPermissionDeniedError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type HostReadVocabulary } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalOneOf, requireInputRecord, ToolInputError, ToolPermissionDeniedError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type HostReadVocabulary } from "@jini-ai/core";
+import { termAssignmentActions } from "./agent-tools.js";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import {
   MERGE_TOOL_ID,
@@ -48,6 +49,8 @@ export const taxonomyDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new
   // -> unassignTerms (write-service.ts): entryTerms.remove per termId — same INV-05 no-revision-row
   //    narrowing as assignTerms (that function's own doc comment discloses it applies equally here).
   ["taxonomy_unassign_terms", MUTATES_DURABLE_STATE],
+  // Runs one of the two existing assignment handlers, including its edit and taxonomy checks.
+  ["taxonomy_set_term_assignments", MUTATES_DURABLE_STATE],
   // -> gateway.ts's plan() via buildMergeTermHooks: authorizes, then recomputes a plan and returns
   //    it — verified directly against plan()'s own body, which persists nothing (AC-10).
   ["taxonomy_plan_merge_term", "none"],
@@ -57,6 +60,21 @@ export const taxonomyDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new
   ["taxonomy_execute_merge_term", MUTATES_DURABLE_STATE],
 ]);
 
+
+function taxonomyAssignmentHandlers(args: TaxonomyHandlerArgs, catalog: readonly AgentToolDefinition[]): Record<string, ToolHandler> {
+  const transitions = { assign: taxonomyAssignTermsHandler(args), unassign: taxonomyUnassignTermsHandler(args) };
+  return {
+    taxonomy_assign_terms: transitions.assign,
+    taxonomy_unassign_terms: transitions.unassign,
+    // Hosts can supply an older catalog that includes only the two original IDs.
+    ...(catalog.some(({ name }) => name === "taxonomy_set_term_assignments") ? { taxonomy_set_term_assignments: async (ctx: Parameters<ToolHandler>[0]) => {
+      const action = optionalOneOf({ input: requireInputRecord({ input: ctx.input }), key: "action", values: termAssignmentActions });
+      // A direct caller can bypass schema validation, and there is no default assignment direction.
+      if (action === undefined) throw new ToolInputError({ message: "Choose assign or unassign for action." });
+      return transitions[action](ctx);
+    } } : {}),
+  };
+}
 
 /**
  * Builds the Taxonomy tool registrations from the package-side deps: the id -> handler table over
@@ -76,8 +94,7 @@ export function buildTaxonomyToolRegistrations(
     taxonomy_create_taxonomy: taxonomyCreateTaxonomyHandler(args),
     taxonomy_create_term: taxonomyCreateTermHandler(args),
     taxonomy_rename_term: taxonomyRenameTermHandler(args),
-    taxonomy_assign_terms: taxonomyAssignTermsHandler(args),
-    taxonomy_unassign_terms: taxonomyUnassignTermsHandler(args),
+    ...taxonomyAssignmentHandlers(args, catalog),
     taxonomy_plan_merge_term: taxonomyPlanMergeTermHandler(args),
     [MERGE_TOOL_ID]: taxonomyExecuteMergeTermHandler(args),
   };
