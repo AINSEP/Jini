@@ -10,7 +10,17 @@ describe('workspace tool metadata', () => {
   it('declares workspace_list and workspace_get as direct reads', () => {
     expect(toolMetadata.workspace_list.approval).toEqual({ class: 'read', confirmation: 'direct' });
     expect(toolMetadata.workspace_get.approval).toEqual({ class: 'read', confirmation: 'direct' });
-    expect(toolMetadata.workspace_get.search.queries).toHaveLength(5);
+    expect(toolMetadata.workspace_list.search.queries).toEqual([
+      'Which workspace is this session connected to?',
+      'List the workspaces I can access from here.',
+      'Is another workspace available to switch to?',
+    ]);
+    expect(toolMetadata.workspace_get.search.queries).toEqual([
+      "What's our workspace's name and id?",
+      'Can you show me when this workspace was created?',
+      "What's our current workspace slug?",
+      'I want basic info about our own workspace.',
+    ]);
   });
 
   it('declares workspace_update as a direct edit', () => {
