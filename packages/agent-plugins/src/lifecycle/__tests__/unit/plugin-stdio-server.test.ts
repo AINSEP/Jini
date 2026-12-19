@@ -185,3 +185,17 @@ test('reports a real output stream failure', async () => {
   session.request(1, 'ping');
   await expected;
 });
+
+test('keeps queued output attached through EOF and reports a late write failure', async () => {
+  const cause = new Error('The output disconnected after EOF.');
+  let finishWrite!: (error: Error) => void;
+  const output = new Writable({ write(_chunk, _encoding, callback) { finishWrite = callback; } });
+  const session = setup({ echo }, undefined, output);
+  const expected = expect(session.done).rejects.toMatchObject({
+    code: 'STDOUT_FAILED', message: 'Writing plugin responses to stdout failed.', cause,
+  });
+  session.stdin.end('{"jsonrpc":"2.0","id":1,"method":"ping"}\n');
+  await new Promise<void>(resolve => setImmediate(resolve));
+  finishWrite(cause);
+  await expected;
+});

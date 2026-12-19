@@ -87,6 +87,7 @@ function parseRequest(line: string, reply: Reply): Fields | undefined {
   try {
     request = JSON.parse(line);
   } catch {
+    // Framing isolates a malformed JSON value to this line.
     rpcError(reply, null, 'PARSE_ERROR', 'The plugin request line is not valid JSON.');
     return;
   }
@@ -158,6 +159,27 @@ function dispatchRequest(request: Fields, context: {
   }
 }
 
+function createReplyWriter(stdout: Writable, onFailure: (cause: unknown) => void) {
+  const pendingWrites = new Set<Promise<void>>();
+  const send: Reply = (id, body) => {
+    const frame = JSON.stringify({ jsonrpc: '2.0', id, ...body }) + '\n';
+    const pending = new Promise<void>(resolve => {
+      stdout.write(frame, error => {
+        if (error) {
+          // Failed callbacks can precede the stream's error event. Drain through that event.
+          onFailure(error);
+          setImmediate(resolve);
+        } else {
+          resolve();
+        }
+      });
+    }).catch(onFailure);
+    pendingWrites.add(pending);
+    void pending.then(() => pendingWrites.delete(pending));
+  };
+  return { send, drain: () => Promise.all(pendingWrites) };
+}
+
 /** Serve newline-delimited plugin MCP requests until stdin closes or the caller closes the server. */
 export function servePluginStdio(required: PluginStdioServerRequired, options: PluginStdioServerOptions = {}) {
   const { stdin = process.stdin, stdout = process.stdout, onClose } = options;
@@ -165,31 +187,21 @@ export function servePluginStdio(required: PluginStdioServerRequired, options: P
   const tools = new Map(Object.entries(required.tools));
   const active: ActiveCalls = new Map();
   const input = createInterface({ input: stdin, crlfDelay: Infinity, terminal: false });
-  const pendingWrites = new Set<Promise<void>>();
   let closed = false;
   let streamFailure: PluginStdioServerError | undefined;
 
-  const reply: Reply = (id, body) => {
-    // A handler can settle after EOF even if it ignores cancellation.
-    if (closed) return;
-    const frame = JSON.stringify({ jsonrpc: '2.0', id, ...body }) + '\n';
-    const pending = new Promise<void>(resolve => {
-      stdout.write(frame, error => {
-        // A failed write callback precedes the stream's error event. Keep the listener through it.
-        if (error) setImmediate(resolve);
-        else resolve();
-      });
-    });
-    pendingWrites.add(pending);
-    void pending.then(() => pendingWrites.delete(pending));
-  };
   const inputFailed = (cause: unknown) => {
-    streamFailure = new PluginStdioServerError('STDIN_FAILED', 'Reading plugin requests from stdin failed.', cause);
+    streamFailure ??= new PluginStdioServerError('STDIN_FAILED', 'Reading plugin requests from stdin failed.', cause);
     input.close();
   };
   const outputFailed = (cause: unknown) => {
-    streamFailure = new PluginStdioServerError('STDOUT_FAILED', 'Writing plugin responses to stdout failed.', cause);
+    streamFailure ??= new PluginStdioServerError('STDOUT_FAILED', 'Writing plugin responses to stdout failed.', cause);
     input.close();
+  };
+  const writer = createReplyWriter(stdout, outputFailed);
+  const reply: Reply = (id, body) => {
+    // A handler can settle after EOF even if it ignores cancellation.
+    if (!closed) writer.send(id, body);
   };
   input.on('error', inputFailed);
   stdout.on('error', outputFailed);
@@ -204,19 +216,18 @@ export function servePluginStdio(required: PluginStdioServerRequired, options: P
       closed = true;
       for (const controller of active.values()) controller.abort();
       active.clear();
+      let cleanupFailure: PluginStdioServerError | undefined;
       try {
         await onClose?.();
-        await Promise.all(pendingWrites);
-        if (streamFailure) reject(streamFailure);
-        else resolve();
       } catch (cause) {
-        // Keep stream error handlers attached until writes already accepted by stdout settle.
-        await Promise.all(pendingWrites);
-        reject(streamFailure ?? new PluginStdioServerError('SHUTDOWN_FAILED', 'The plugin shutdown hook failed.', cause));
-      } finally {
-        input.off('error', inputFailed);
-        stdout.off('error', outputFailed);
+        cleanupFailure = new PluginStdioServerError('SHUTDOWN_FAILED', 'The plugin shutdown hook failed.', cause);
       }
+      await writer.drain();
+      input.off('error', inputFailed);
+      stdout.off('error', outputFailed);
+      const failure = streamFailure ?? cleanupFailure;
+      if (failure) reject(failure);
+      else resolve();
     });
   });
   return { close: () => input.close(), done };
