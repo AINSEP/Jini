@@ -1,16 +1,11 @@
-import { z } from 'zod';
+import { isNonArrayRecord } from '../records.js';
 import type { OwnerSettingsAccess, OwnerSettingsScope, OwnerSettingsStore } from './owner-settings.js';
 
-const pluginId = z.string().min(1).max(256);
-const browserSettings = z.strictObject({
-  backendPluginId: pluginId.nullable(),
-  sites: z.record(z.string().min(1).max(512), z.enum(['read', 'block']))
-    .refine(sites => Object.keys(sites).length <= 500, 'At most 500 site rules'),
-  stopped: z.boolean(),
-});
-const backendValues = z.record(z.string(), z.string().max(1024));
-
-export type BrowserSettings = z.infer<typeof browserSettings>;
+export interface BrowserSettings {
+  readonly backendPluginId: string | null;
+  readonly sites: Readonly<Record<string, 'read' | 'block'>>;
+  readonly stopped: boolean;
+}
 
 export type BrowserBackendField = {
   readonly name: string;
@@ -63,18 +58,68 @@ function access<T>(run: () => T): T {
 function readBrowser(settings: OwnerSettingsAccess, scope: OwnerSettingsScope, defaults: BrowserSettings): BrowserSettings {
   const stored = settings.get({ ...scope, key: selectedKey });
   // A malformed row may contain an active stop-all latch, so only absence uses defaults.
-  return stored === undefined ? structuredClone(defaults) : browserSettings.parse(stored);
+  return stored === undefined ? structuredClone(defaults) : parseBrowserSettings(stored);
 }
 
 function readBackend(settings: OwnerSettingsAccess, scope: OwnerSettingsScope, id: string): Record<string, string> {
   const stored = settings.get({ ...scope, key: backendKey(id) });
-  return stored === undefined ? {} : backendValues.parse(stored);
+  return stored === undefined ? {} : parseBackendValues(stored);
 }
 
-function parseInput<T>(schema: z.ZodType<T>, value: unknown): T {
-  const checked = schema.safeParse(value);
-  if (!checked.success) throw new BrowserSettingsAccessError('invalid_input');
-  return checked.data;
+function isBackendId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 256;
+}
+
+function parseBackendId(value: unknown): string {
+  if (!isBackendId(value)) throw new BrowserSettingsAccessError('invalid_input');
+  return value;
+}
+
+function parseSelectionId(value: unknown): string | null {
+  return value === null ? null : parseBackendId(value);
+}
+
+function parseSites(value: unknown): BrowserSettings['sites'] {
+  if (!isNonArrayRecord({ value })) throw new TypeError('Invalid browser site settings.');
+  const entries = Object.entries(value);
+  // Bound the site rules and validate them before they can be mistaken for an allowed origin.
+  if (entries.length > 500 || !entries.every(([origin, mode]) => validSiteRule(origin, mode))) {
+    throw new TypeError('Invalid browser site settings.');
+  }
+  return Object.fromEntries(entries);
+}
+
+function validSiteRule(origin: string, mode: unknown): boolean {
+  return origin.length > 0 && origin.length <= 512 && (mode === 'read' || mode === 'block');
+}
+
+function parseBrowserSettings(value: unknown): BrowserSettings {
+  if (!isNonArrayRecord({ value })) throw new TypeError('Invalid browser settings.');
+  const { backendPluginId, sites, stopped } = value;
+  // Require the full shape, including an explicit boolean latch, before returning stored settings.
+  if (Object.keys(value).length !== 3 || (backendPluginId !== null && !isBackendId(backendPluginId)) || typeof stopped !== 'boolean') {
+    throw new TypeError('Invalid browser settings.');
+  }
+  return { backendPluginId, sites: parseSites(sites), stopped };
+}
+
+function parseBackendValues(value: unknown): Record<string, string> {
+  if (!isNonArrayRecord({ value })) throw new TypeError('Invalid backend values.');
+  const entries = Object.entries(value);
+  // Options are text and remain bounded even when read from persisted host data.
+  if (!entries.every(([, entry]) => typeof entry === 'string' && entry.length <= 1024)) {
+    throw new TypeError('Invalid backend values.');
+  }
+  return Object.fromEntries(entries);
+}
+
+function validateInput<T>(parse: (value: unknown) => T, value: unknown): T {
+  try {
+    return parse(value);
+  } catch {
+    // Distinguish caller input failures from unreadable stored data.
+    throw new BrowserSettingsAccessError('invalid_input');
+  }
 }
 
 function backendFieldValue(field: BrowserBackendField, raw: Record<string, string>): string | undefined {
@@ -107,7 +152,7 @@ function saveSelectionValues(settings: OwnerSettingsAccess, input: BrowserBacken
     applyBackendFields(fields, readBackend(settings, input, id));
     return;
   }
-  const supplied = parseInput(backendValues, values);
+  const supplied = validateInput(parseBackendValues, values);
   if (!canEditText && Object.keys(supplied).some(name => !fields.some(field => field.kind === 'enum' && field.name === name))) {
     throw new BrowserSettingsAccessError('forbidden');
   }
@@ -122,12 +167,12 @@ export function createBrowserSettings({ store, defaultBackendPluginId }: {
   store: OwnerSettingsStore;
   defaultBackendPluginId: string | null;
 }): BrowserSettingsStore {
-  const defaults = parseInput(browserSettings, { backendPluginId: defaultBackendPluginId, sites: {}, stopped: false });
+  const defaults = validateInput(parseBrowserSettings, { backendPluginId: defaultBackendPluginId, sites: {}, stopped: false });
   return {
     get: scope => access(() => readBrowser(store, scope, defaults)),
     set: ({ ownerId, workspaceId, value }) => access(() =>
-      store.set({ ownerId, workspaceId, key: selectedKey, value: parseInput(browserSettings, value) })),
-    getBackendValues: input => access(() => readBackend(store, input, parseInput(pluginId, input.backendPluginId))),
+      store.set({ ownerId, workspaceId, key: selectedKey, value: validateInput(parseBrowserSettings, value) })),
+    getBackendValues: input => access(() => readBackend(store, input, parseBackendId(input.backendPluginId))),
     switchBackend: input => access(() => store.transaction(settings => switchSelection({ settings, input, defaults }))),
   };
 }
@@ -137,7 +182,7 @@ function switchSelection({ settings, input, defaults }: {
   input: BrowserBackendSelection;
   defaults: BrowserSettings;
 }): BrowserSettings {
-  const selected = parseInput(pluginId.nullable(), input.backendPluginId);
+  const selected = parseSelectionId(input.backendPluginId);
   const { ownerId, workspaceId } = input;
   const scope = { ownerId, workspaceId };
   const current = readBrowser(settings, scope, defaults);
