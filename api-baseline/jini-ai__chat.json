@@ -1154,5 +1154,18 @@
   "symbols": {
    "CHAT_DICTIONARIES": "variable:afb1b27c21"
   }
+ },
+ "./server/run-finalizer": {
+  "types": "./dist/server/run-finalizer/entry.d.ts",
+  "symbols": {
+   "AssistantRunFinalizer": "interface:ea6558ff9f",
+   "AssistantRunFinalizerOptions": "interface:0770c64ceb",
+   "RunDaemonClient": "interface:2331ab5485",
+   "RunDaemonRequest": "interface:e00db81fe1",
+   "RunFinalizerLedger": "type:b05297afdb",
+   "TranslateRunFrame": "type:ebaa820a36",
+   "assistantRunFinalizerFor": "function:bfe896325c",
+   "createAssistantRunFinalizer": "function:d71369b856"
+  }
  }
 }

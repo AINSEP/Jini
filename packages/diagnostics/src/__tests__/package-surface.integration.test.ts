@@ -10,6 +10,7 @@ import * as browser from "../web-evidence/playwright-browser.js";
 import * as dns from "../domain-dns/index.js";
 import * as logFile from "../log-file.js";
 import * as serverLogs from "../server-logs/read-server-logs.js";
+import * as toolGaps from "../tool-audit/tool-registrations.js";
 
 vi.mock("parse5", () => {
   throw new Error("The existing diagnostics entries must not load the page-body parser leaf.");
@@ -32,6 +33,7 @@ const entries = {
   "./server-logs/read-server-logs": ["server-logs/read-server-logs", "universal"],
   "./server-logs/tool-registrations": ["server-logs/tool-registrations", "universal"],
   "./observability/tool-registrations": ["observability/tool-registrations", "universal"],
+  "./tool-audit/tool-registrations": ["tool-audit/tool-registrations", "universal"],
 } as const;
 
 describe("published diagnostics surface", () => {
@@ -63,6 +65,7 @@ describe("published diagnostics surface", () => {
       [dns, ["readPublicDomain", "readPublicDnsName", "createDomainDnsChecks"]],
       [logFile, ["createLogBuffer", "createRotatingLogFileSink", "readLogFileTail", "installConsoleLogFile"]],
       [serverLogs, ["parseServerLogFilters", "readServerLogs", "ServerLogFilterError"]],
+      [toolGaps, ["buildToolGapsRegistrations"]],
     ] as const;
     for (const [surface, names] of surfaces) {
       for (const name of names) expect(typeof (surface as Record<string, unknown>)[name], name).toBe("function");
