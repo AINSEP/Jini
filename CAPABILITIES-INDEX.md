@@ -3361,6 +3361,9 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/mcp/tools/ask-choice` | `createAskChoiceTool`, `createAskChoiceAnswerTicketStore`, `AskChoiceSelect`, `AskChoiceQuestion`, `AskChoiceMessages`, `AskChoiceMessage`, `AskChoiceEmission`, `AskChoiceEmitter`, `AskChoiceExchange`, `AskChoiceExchangeStore`, `AskChoicePendingStore`, `AskChoiceCall`, `AskChoicePolicy`, `AskChoiceForm`, `AskChoicePresentation`, `ASK_CHOICE_ANSWER_TICKET_PARAM`, `ASK_CHOICE_INPUT_SCHEMA`, `CustomAnswerCall`, `CustomAnswerCopy`, `addCustomAnswerFields`, `CUSTOM_ANSWER_PARAM`, `CUSTOM_CHOICE_VALUE`, `customAnswerExchanges`, `mergeCustomAnswer`, `splitCustomAnswer`, `askChoice`, `SURFACE_EXCHANGE_ID_PARAM`, `SURFACE_DISMISSED_PARAM`, `SURFACE_TYPED_ANSWER_PARAM` | universal | Tovu, DIFM, Jenzi |
 | `@jini-ai/mcp/zod` | `defineCommand`, `createCommandSurface`, `CommandDefinition`, `CommandAdmission`, `UnavailableTool`, `CommandDispatch`, `CommandSurfaceHost` | node | DIFM, Jenzi, Sanaa |
 
+The request signal for `createFetchMcpHttpExchange` cancels both the fetch and a pending response-body read. Cancellation rejects with `McpProtocolError`.
+
+
 </details>
 
 | Entry point | Capability |

@@ -1065,6 +1065,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
+| `@jini-ai/mcp/federation` | Cancel federated HTTP requests through response-body completion. | `createFetchMcpHttpExchange` |
 
 | Prefix | Subpaths |
 |---|---|
