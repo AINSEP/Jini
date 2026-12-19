@@ -10,6 +10,7 @@
  * `ADS-memory/reports/jini-port/recon/r4b-webui-design.md` §4.
  */
 import { useMemo } from 'react';
+import { isDiscoveryCall } from '../../core/run-activity.js';
 import type { ToolStatus } from '../../core/index.js';
 import { dedupeToolUsesById, deriveToolStatus, foldDelegatedWrapperCalls } from '../../core/index.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -46,7 +47,8 @@ export function useToolTimeline({ events }: { events: AgentEvent[] | undefined }
   const rows = useMemo<ToolTimelineRow[]>(() => {
     const out: ToolTimelineRow[] = [];
     for (const ev of deduped) {
-      if (ev.kind !== 'tool_use') continue;
+      // Discovery is represented by the activity line without a separate tool row.
+      if (ev.kind !== 'tool_use' || isDiscoveryCall(ev)) continue;
       const result = deduped.find((r): r is ToolResultEvent => r.kind === 'tool_result' && r.toolUseId === ev.id);
       const status = deriveToolStatus({ result: result, runStreaming: runStreaming }, { runSucceeded: runSucceeded });
       out.push({

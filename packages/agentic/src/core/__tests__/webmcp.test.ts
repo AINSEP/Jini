@@ -43,6 +43,36 @@ describe('webmcp projection', () => {
   });
 });
 
+describe('WebMCP object alternatives', () => {
+  const branches = [
+    { type: 'object', properties: { handle: { type: 'string' } }, required: ['handle'] },
+    { type: 'object', properties: { index: { type: 'integer' } }, required: ['index'] },
+  ] as const;
+
+  it.each([
+    ['anyOf', { handle: 'first', index: 1 }],
+    ['oneOf', { handle: 'first' }],
+  ] as const)('accepts valid %s input and rejects invalid input before approval or dispatch', async (keyword, valid) => {
+    const capability: CapabilityDef = {
+      ...HIGHLIGHT, requiresConfirmation: true,
+      inputSchema: { type: 'object', properties: {}, [keyword]: branches },
+    };
+    const execute = vi.fn(async () => 'done');
+    const requestUserInteraction = vi.fn(async () => true);
+    const tool = toWebMcpTool({ capability, execute }, { requestUserInteraction });
+
+    await expect(tool.execute({ index: 1.5 })).rejects.toThrow(new RegExp(keyword));
+    if (keyword === 'oneOf') {
+      await expect(tool.execute({ handle: 'first', index: 1 })).rejects.toThrow(/exactly one/);
+    }
+    expect(requestUserInteraction).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+
+    await expect(tool.execute(valid)).resolves.toBe('done');
+    expect(execute).toHaveBeenCalledExactlyOnceWith({ id: capability.id, args: valid });
+  });
+});
+
 describe('confirmation gate', () => {
   const confirming: CapabilityDef = {
     id: 'page.delete_everything',

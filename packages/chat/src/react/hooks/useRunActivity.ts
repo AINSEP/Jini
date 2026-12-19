@@ -21,13 +21,13 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
  * @complexity O(n) in events per render (memoized on the events array and the answered predicate).
  */
 export function useRunActivity(
-  { events, active }: { events: readonly AgentEvent[] | undefined; active: boolean },
+  { events, active, startedAt, runKey }: { events: readonly AgentEvent[] | undefined; active: boolean; startedAt?: number | undefined; runKey?: string | undefined },
   { now = Date.now, isAnsweredCard }: { now?: (() => number) | undefined; isAnsweredCard?: IsAnsweredCard | undefined } = {},
 ): string | null {
   const t = useT();
   const state = useMemo(() => deriveRunActivity({ events: events }, { isAnsweredCard }), [events, isAnsweredCard]);
   const [, setTick] = useState(0);
-  const signal = useRef<{ key: string; at: number } | null>(null);
+  const run = useRef<{ key: string | undefined; at: number } | null>(null);
   const visible = useRef<{ count: number; at: number } | null>(null);
 
   useEffect(() => {
@@ -37,15 +37,14 @@ export function useRunActivity(
   }, [active]);
 
   if (!active) {
-    signal.current = null;
+    run.current = null;
     visible.current = null;
     return null;
   }
   const at = now();
-  if (signal.current?.key !== state.key) signal.current = { key: state.key, at };
+  // A single run can pass through several signals, and can be reattached with a saved start time.
+  if (run.current === null || run.current.key !== runKey) run.current = { key: runKey, at };
   if (visible.current?.count !== state.visibleCount) visible.current = { count: state.visibleCount, at };
-  const localSeconds = (at - signal.current.at) / 1000;
-  const reported = state.activity.kind === 'running-tool' ? (state.activity.reportedSeconds ?? 0) : 0;
-  return describeRunActivity({ activity: state.activity, clock: { seconds: Math.max(localSeconds, reported), idleMs: at - visible.current.at }, t: t }
-  );
+  const seconds = Math.max(0, at - (startedAt ?? run.current.at)) / 1000;
+  return describeRunActivity({ activity: state.activity, clock: { seconds, idleMs: at - visible.current.at }, t });
 }
