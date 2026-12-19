@@ -156,8 +156,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "peerDependencies": {
-    "@jini-ai/core": "^0.7.29",
-    "@jini-ai/protocol": "^0.7.20"
+    "@jini-ai/core": "^0.7.33",
+    "@jini-ai/protocol": "^0.7.31"
   },
   "devDependencies": {
     "@jini-ai/agent-runtime": "workspace:^",
