@@ -36,7 +36,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  */
 import { randomUUID } from 'node:crypto';
 import { createApiError, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
-import { batchOutcomeFor, ToolInputError, type Principal, type ToolRegistry } from '@jini-ai/core';
+import { batchOutcomeFor, CommandInvocationError, ToolInputError, type InvocationKey, type Principal, type ToolRegistry } from '@jini-ai/core';
 import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult, type ToolExecutor } from '../index.js';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -121,6 +121,8 @@ export interface DelegatedToolsInternalErrorContext {
 }
 
 export interface DelegatedToolsHttpDeps {
+  /** Authenticated per-call identity for an in-process native command mount. */
+  readonly commandInvocation?: Omit<InvocationKey, 'tool'>;
   /** The same negotiated digest store supplied to the run lifecycle and agent executor. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** One bounded read after an interrupted call, for hosts whose jobs live in another process.
@@ -482,6 +484,8 @@ function executeDelegatedCall(
   // behaviour in the bridge or `ToolExecutor`.
   return bridge.execute({
     runId, toolUseId, toolId, principal, input: input.input, ...identity,
+    // Keep replay authority out of the parsed HTTP request body.
+    ...(deps.commandInvocation === undefined ? {} : { commandInvocation: deps.commandInvocation }),
     ...(signal !== undefined ? { signal } : {}),
   });
 }
@@ -550,13 +554,23 @@ export const delegatedToolExecuteRoute = defineJsonRoute<
       const guided = withValidationGuidance({ result, toolId, input: input.input, registry: deps.toolRegistry });
       return toolExecutionResultWithRecovery(deps, { principal, runId, toolId, operationId, result: guided, allowPlainOperationResult: input.allowPlainOperationResult });
     } catch (error) {
-      if (error instanceof ToolInputError) {
-        return err({ error: createApiError({ code: 'BAD_REQUEST', message: error.message }) });
-      }
-      return err({ error: reportInternalError({ deps, report: { source: 'delegated-tool-execute', error, runId: input.runId, toolId: input.toolId } }) });
+      return err({ error: delegatedExecutionError({ deps, input, error }) });
     }
   }
 }, { requireSameOrigin: true });
+
+function delegatedExecutionError({ deps, input, error }: {
+  deps: DelegatedToolsHttpDeps; input: DelegatedToolExecuteRequest; error: unknown;
+}) {
+  // These typed refusals contain no private binding fields and tell callers whether the ID is terminal.
+  if (error instanceof CommandInvocationError) {
+    return createApiError({ code: 'CONFLICT', message: error.message }, {
+      details: { invocationCode: error.code, ...(error.reason === undefined ? {} : { reason: error.reason }) },
+    });
+  }
+  if (error instanceof ToolInputError) return createApiError({ code: 'BAD_REQUEST', message: error.message });
+  return reportInternalError({ deps, report: { source: 'delegated-tool-execute', error, runId: input.runId, toolId: input.toolId } });
+}
 
 function authenticateDelegatedRun(
   { request, body, runScopedCallers }: { request: Request; body: unknown; runScopedCallers: RunScopedCallerResolver },

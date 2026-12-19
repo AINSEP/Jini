@@ -1,4 +1,6 @@
-import { createToolRegistry } from '@jini-ai/core';
+import { createInMemoryCommandInvocationJournal } from '@jini-ai/core/testing/command-journal';
+import type { RunCommandSurfaceBinding } from '../command-surface.js';
+import { createToolRegistry, type DurableCommandJournal, type ToolHandler, type ToolRegistration } from '@jini-ai/core';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { expect, it, vi } from 'vitest';
 import { fixtureDef, fixtureLaunch, streamedText } from '../../agent-executor/__tests__/acp-subprocess-fixture.js';
@@ -62,6 +64,129 @@ it('boots on fake ports and reuses one executor for two providers with fresh pol
     messageRelay: true, activeContext: false,
   });
   await host.close({});
+});
+
+it('mounts native command surfaces with bound dispatch, approval, audit and a per-run paging scope', async () => {
+  const f = fixture();
+  const handler = vi.fn<ToolHandler>(async ({ principal, run }) => ({ who: principal.id, runId: run.id }));
+  const onConfirm = vi.fn(() => 'confirm' as const);
+  const originalBuild = f.required.tools.build;
+  f.required.tools.build = (required, optional) => [...originalBuild(required, optional), {
+    descriptor: { id: 'scoped.write', requiresConfirmation: true },
+    policy: { authorize: ({ principal }) => principal.id === 'owner' ? 'allow' : 'deny' },
+    handler,
+  }];
+  f.required.tools.executorOptions = { delegate: { onConfirm } };
+  const bindings: RunCommandSurfaceBinding[] = [];
+  f.required.mcp.mountCommandSurface = async binding => {
+    bindings.push(binding);
+    return { url: 'http://127.0.0.1:4242/mcp', token: 'endpoint-only', close: async () => {} };
+  };
+  const running = new Map<string, () => Promise<unknown>>();
+  const make = stubExecutor(async ({ runId }, _options, lifecycle) => {
+    await make.mock.calls[0]![1]!.mcpJsonInjection!.prepareHttp!({ runId });
+    running.set(runId, () => finish(lifecycle, runId));
+  });
+  const host = await boot(f.required, { makeAgentExecutor: make });
+  try {
+    const first = await host.startTurn(turn);
+    const second = await host.startTurn(turn);
+    await vi.waitFor(() => expect(running.size).toBe(2));
+    const a = bindings.find(binding => binding.runId === first.runId)!;
+    const b = bindings.find(binding => binding.runId === second.runId)!;
+    expect(a.credential).toBe(credential(make)(first));
+    expect(a.credential).not.toBe(b.credential);
+    expect(a.resultScope()).toBe(JSON.stringify([f.required.identity.auditWorkspaceId, 'owner', first.runId]));
+    expect(a.resultScope()).not.toBe(b.resultScope());
+    expect(a.admit({ toolId: 'scoped.write' })).toBe(true);
+    await expect(a.dispatch({ toolId: 'unregistered', input: {} })).rejects.toThrow();
+    await expect(a.dispatch({ toolId: 'scoped.write', input: {}, requireReadOnly: true })).rejects.toThrow();
+    expect(handler).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(await a.dispatch({ toolId: 'scoped.write', input: {} })).toEqual({ who: 'owner', runId: first.runId });
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      principal: { id: 'owner' }, run: expect.objectContaining({ id: first.runId }),
+    }));
+    const events = await eventsFor(host.lifecycle, first.runId);
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'agent', payload: expect.objectContaining({
+      type: 'tool_use', toolOrigin: 'bridge', name: 'scoped.write',
+    }) }));
+    await running.get(first.runId)!();
+    expect(a.admit({ toolId: 'scoped.write' })).toBe(false);
+    expect(() => a.resultScope()).toThrow('Run tool access has ended');
+    await expect(a.dispatch({ toolId: 'scoped.write', input: {} })).rejects.toThrow('Run tool access has ended');
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(b.admit({ toolId: 'scoped.write' })).toBe(true);
+    await running.get(second.runId)!();
+  } finally { await host.close({}); }
+});
+
+it('shares a frozen invocation and committed receipt between native MCP and registry dispatch', async () => {
+  const f = fixture();
+  const port = createInMemoryCommandInvocationJournal();
+  const onConfirm = vi.fn(() => 'confirm' as const);
+  const resolver = vi.fn(async () => [{ kind: 'record', id: 'one', version: 'original' }]);
+  const fallback = vi.fn<ToolHandler>(() => { throw new Error('Legacy handler invoked'); });
+  let effects = 0;
+  const journal: DurableCommandJournal = {
+    ...port,
+    async prepare(preview) { return preview; },
+    async previewUndo() { throw new Error('No undo receipt in this test'); },
+    async commit(preview) {
+      const result = { resultJson: '{"updated":"one"}', receiptId: 'receipt' };
+      await port.markCommitted({ actor: preview.actor, tool: preview.tool, invocationId: preview.operation }, result);
+      effects++;
+      return result;
+    },
+  };
+  const registration: ToolRegistration = {
+    descriptor: { id: 'records.update', description: 'Update record', inputSchema: {
+      type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false,
+    } },
+    policy: { authorize: () => 'allow' },
+    handler: fallback,
+  };
+  const originalBuild = f.required.tools.build;
+  f.required.tools.build = (args, optional) => [...originalBuild(args, optional), registration];
+  const options = { delegate: { onConfirm }, commandLifecycle: {
+    tools: new Map([['records.update', { definitionVersion: 'v1', resolve: resolver }]]),
+    journal, ttlMs: 5000, nowMs: Date.now,
+  } };
+  f.required.tools.executorOptions = options;
+  const mounts: RunCommandSurfaceBinding[] = [];
+  f.required.mcp.mountCommandSurface = async binding => {
+    mounts.push(binding);
+    return { url: 'http://127.0.0.1:4242/mcp', token: 'endpoint-only', close: async () => {} };
+  };
+  const make = stubExecutor(async ({ runId }) => {
+    await make.mock.calls[0]![1]!.mcpJsonInjection!.prepareHttp!({ runId });
+  });
+  const host = await boot(f.required, { makeAgentExecutor: make });
+  try {
+    const { runId } = await host.startTurn(turn);
+    await vi.waitFor(() => expect(mounts).toHaveLength(1));
+    const mount = mounts[0]!;
+    const input = { value: 'replace' };
+    const call = { toolId: 'records.update', input, invocation: { actor: mount.actor, invocationId: 'authenticated-id' } };
+    await expect(mount.dispatch({ ...call, requireReadOnly: true })).rejects.toThrow();
+    await expect(mount.dispatch({
+      ...call, invocation: { ...call.invocation, actor: { ...mount.actor, scope: 'another-tenant' } },
+    })).rejects.toThrow('does not belong to this run');
+    expect(effects).toBe(0);
+    expect(await mount.dispatch(call)).toEqual({ output: { updated: 'one' }, receiptId: 'receipt' });
+    const registry = createToolRegistry({});
+    registry.register(registration);
+    const restarted = createToolExecutor({ registry }, options);
+    expect(await restarted.execute({
+      principal: f.required.identity.principal, run: { id: runId }, toolId: call.toolId,
+      commandScope: mount.actor.scope, operationId: call.invocation.invocationId, input,
+    })).toMatchObject({ status: 'completed', output: { updated: 'one' }, receiptId: 'receipt' });
+    expect(await mount.dispatch(call)).toEqual({ output: { updated: 'one' }, receiptId: 'receipt' });
+    expect(effects).toBe(1);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(resolver).toHaveBeenCalledTimes(1);
+    expect(fallback).not.toHaveBeenCalled();
+  } finally { await host.close({}); }
 });
 
 it('lets only the injected owner read the audit, through the actual tool executor', async () => {

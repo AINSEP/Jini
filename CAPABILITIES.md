@@ -998,6 +998,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
+| `@jini-ai/mcp` and `@jini-ai/daemon/host` | Route commands through authenticated native run dispatch and scope saved results to tenant, principal, and run. | `createCommandSurface`, `CommandSurfaceHost.commandInvocation`, `MountRunCommandSurface`, `RunCommandSurfaceBinding` |
 
 | Prefix | Subpaths |
 |---|---|

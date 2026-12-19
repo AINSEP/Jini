@@ -623,3 +623,41 @@ it('reads a lazy list once per revision while checking current grants on every m
   expect(list).toHaveBeenCalledTimes(2);
   expect(dispatch).toHaveBeenCalledOnce();
 });
+
+it('uses one host-authenticated invocation for MCP and provider dispatch and scopes result pages to the actor', async () => {
+  const actor = { scope: 'tenant', principal: 'owner', run: 'run' };
+  const invocation = { actor, invocationId: 'first' };
+  const calls: Array<{ invocation: unknown; operationId: unknown }> = [];
+  const surface = mcp.createCommandSurface<typeof invocation>({
+    commands: [open],
+    commandInvocation: context => context,
+    dispatch: call => {
+      calls.push({ invocation: call.invocation, operationId: call.operationId });
+      return { body: 'x'.repeat(40_000) };
+    },
+  });
+  const input = { title: 'Example' };
+  const direct = await surface.call(mcp.scriptedCall(open.id, input), { context: invocation });
+  await surface.executeTool(mcp.scriptedCall(open.id, input), { context: invocation });
+  await surface.call({ name: mcp.META_TOOLS.executeReadonly, input: { toolId: open.id, input } }, { context: invocation });
+  expect(calls).toEqual([
+    { invocation, operationId: undefined },
+    { invocation, operationId: undefined },
+    { invocation, operationId: undefined },
+  ]);
+  const resultId = textOf(direct).match(/"resultId":"([^"]+)"/u)?.[1];
+  expect(resultId).toEqual(expect.any(String));
+  const page = { name: mcp.META_TOOLS.executeReadonly, input: { toolId: 'read_tool_result', input: { resultId } } };
+  const ownerResult = await surface.call(page, { context: { actor, invocationId: 'read' } });
+  expect(ownerResult.isError).toBeUndefined();
+  expect(textOf(ownerResult)).toContain('xxxxxxxx');
+  for (const differentActor of [
+    { ...actor, scope: 'other' },
+    { ...actor, principal: 'other' },
+    { ...actor, run: 'other' },
+  ]) {
+    const result = await surface.call(page, { context: { actor: differentActor, invocationId: 'read' } });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).not.toContain('xxxxxxxx');
+  }
+});
