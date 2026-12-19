@@ -51,3 +51,13 @@ test('honors both budgets including backfill and does not read discarded cells',
   }
   for (const maxCells of [-1, NaN, Infinity, 1.5]) expect(() => toTableData(input, { maxCells })).toThrow(RangeError);
 });
+
+test('stops before accessing rows beyond either budget', () => {
+  const input = [{ a: 1 }];
+  Object.defineProperty(input, 1, { get() { throw new Error('outside budget'); } });
+  for (const limits of [{ maxRows: 1 }, { maxCells: 1 }]) {
+    expect(toTableData(input, limits)).toEqual({
+      columns: [{ name: 'a', type: 'number' }], rows: [[1]], truncated: true,
+    });
+  }
+});

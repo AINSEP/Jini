@@ -57,11 +57,11 @@ export function toTableData(value: unknown, limits: TableLimits = {}): TableData
   const records: Record<string, unknown>[] = [];
   const keys = new Set<string>();
   let truncated = false;
-  for (const item of items) {
-    const next = records.length + 1;
+  for (let index = 0; index < items.length; index++) {
+    const next = index + 1;
     const width = Math.floor(maxCells / next);
     if (next > maxRows || width === 0 || keys.size > width) break;
-    const record = asRecord(item);
+    const record = asRecord(items[index]);
     const added: string[] = [];
     for (const key in record) {
       if (!Object.hasOwn(record, key) || keys.has(key)) continue;
