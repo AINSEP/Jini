@@ -46,7 +46,8 @@ export class InteractiveUiRegistry<Entry extends InteractiveComponentManifest = 
     return this.entries.filter((entry) => entry.capabilities.includes(capability));
   }
 
-  /** Replacement is opt-in and moves the new entry to the end of the preference order. */
+  /** Returns a new registry with `entry` appended (or replacing an existing entry of the same id).
+   * Replacement is opt-in and moves the new entry to the end of the preference order. */
   register({ entry }: { entry: Entry }, { replace = false }: { replace?: boolean } = {}): InteractiveUiRegistry<Entry> {
     const retained = replace ? this.entries.filter(item => item.id !== entry.id) : this.entries;
     return new InteractiveUiRegistry<Entry>({ entries: [...retained, entry] });

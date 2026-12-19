@@ -35,6 +35,7 @@ export interface ChartTheme {
   readonly tokens?: Readonly<Record<string, string>>;
 }
 export interface ChartRenderInput { readonly spec: ChartSpec; readonly theme: ChartTheme }
+/** The shared resource mount options. Its onError reports errors occurring after mount returns (for example a React commit failure). */
 export type ChartMountOptions = Partial<ResourceMountOptions>;
 export interface ChartInstance extends ResourceHandle<ChartRenderInput> {
   /** Hosts retain the fallback until an asynchronous first render completes. */

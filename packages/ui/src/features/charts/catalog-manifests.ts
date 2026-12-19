@@ -46,6 +46,8 @@ function specDescription({ kinds }: { kinds: readonly ChartKind[] }, _options: R
 }
 
 function admitProviders(providers: readonly ChartCatalogProvider[], replace: boolean): ChartCatalogProvider[] {
+  // Match registry replacement: each repeated ID takes its last registration's position.
+  // Replacement is opt-in now; without `replace` a repeated ID throws, as the provider registry does.
   const byId = new Map<string, ChartCatalogProvider>();
   for (const provider of providers) {
     if (!replace && byId.has(provider.id)) throw new Error(`Duplicate chart provider id: ${provider.id}`);
