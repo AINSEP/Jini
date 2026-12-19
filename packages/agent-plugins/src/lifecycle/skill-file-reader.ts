@@ -1,7 +1,8 @@
-import { constants, type Dirent } from "node:fs";
+import type { Dirent } from "node:fs";
 import path from "node:path";
 import type { FileHandle } from "node:fs/promises";
 import { TextDecoder } from "node:util";
+import { readBoundedBytes, TEXT_OPEN_FLAGS } from "./bounded-read.js";
 import { createPackagePathsModule } from "./package-paths.js";
 import type { FilesystemPort } from "./ports.js";
 
@@ -25,19 +26,6 @@ async function readOpened(handle: FileHandle): Promise<ReadOutcome> {
   return bytes.length > MAX_FILE_BYTES ? { refusal: TOO_LARGE } : decodeText(bytes);
 }
 
-/** Shared by installed text readers. Probe one byte past the cap to detect growth. */
-export async function readBoundedBytes(handle: FileHandle, cap: number): Promise<Buffer> {
-  const buffer = Buffer.alloc(cap + 1);
-  let length = 0;
-  while (length < buffer.length) {
-    const { bytesRead } = await handle.read(buffer, length, buffer.length - length, null);
-    if (!bytesRead) break;
-    length += bytesRead;
-  }
-  return buffer.subarray(0, length);
-}
-
-export const TEXT_OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 /** Whitespace control bytes text may carry: tab, LF and CR. */
 const TEXT_CONTROL_BYTES: ReadonlySet<number> = new Set([9, 10, 13]);
 function isControlByte(byte: number): boolean {

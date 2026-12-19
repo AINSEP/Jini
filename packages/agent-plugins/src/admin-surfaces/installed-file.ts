@@ -2,11 +2,10 @@ import { constants, type BigIntStats } from 'node:fs';
 import * as filesystem from 'node:fs/promises';
 import path from 'node:path';
 import { createPackagePathsModule, PackagePathViolation } from '../lifecycle/package-paths.js';
-import { readBoundedBytes, TEXT_OPEN_FLAGS } from '../lifecycle/skill-file-reader.js';
+import { readBoundedBytes, TEXT_OPEN_FLAGS } from '../lifecycle/bounded-read.js';
 import { readAdminSurfaceFile, type LoadedAdminSurface } from './contribution.js';
 
-const paths = createPackagePathsModule({ filesystem });
-const missingCodes = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'EISDIR', 'ENAMETOOLONG', 'ERR_INVALID_ARG_VALUE', 'ERR_ENCODING_INVALID_ENCODED_DATA']);
+const missingCodes: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'EISDIR', 'ENAMETOOLONG', 'ERR_INVALID_ARG_VALUE', 'ERR_ENCODING_INVALID_ENCODED_DATA']);
 class Missing extends Error {}
 class TooLarge extends Error {}
 
@@ -19,6 +18,7 @@ async function pinnedRoot(root: string) {
 }
 
 async function inspect(root: string, filename: string) {
+  const paths = createPackagePathsModule({ filesystem });
   const normalized = paths.normalizePackageEntryPath(filename);
   const canonical = await pinnedRoot(root);
   const absolute = await paths.assertContainedOnDisk(canonical, normalized);
