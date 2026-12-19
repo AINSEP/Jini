@@ -27,7 +27,7 @@ export interface MediaRenderContext {
 }
 
 /** Native fetch options; guarded dispatch still refuses a legacy dispatcher before I/O. */
-export type MediaWireRequestInit = RequestInit;
+export type MediaWireRequestInit = Omit<RequestInit, 'dispatcher'> & MediaRenderContext['requestInit'];
 
 /** Credentials a host resolved for one provider; never read from the environment by an adapter. */
 export interface MediaProviderCredentials {

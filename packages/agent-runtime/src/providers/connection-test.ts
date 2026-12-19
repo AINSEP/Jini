@@ -44,6 +44,7 @@ export interface ProviderConnectionTestRequest {
 
 export type ProviderConnectionTestInput = ProviderConnectionTestRequest & {
   signal?: AbortSignal;
+  /** Preserve the host's exact dispatcher type when its fetch API provides that extension. */
   requestInit?: { dispatcher?: Dispatcher | undefined };
   /** Injectable DNS resolver for the base-URL SSRF guard; defaults to `node:dns`. */
   dnsLookup?: DnsLookupFn;
