@@ -91,12 +91,16 @@ function buildPluginToolDescription(
   const defaultNote = defaultSkillReason
     ? `Called with no argument, returns the '${defaultSkillName}' skill (${defaultSkillReason}).`
     : `Called with no argument, returns this plugin's own eponymous '${defaultSkillName}' skill.`;
-  return (
-    `Load ${humanPlugin} guidance before design or implementation. ` +
-    `${defaultNote} Pass 'skill' for another skill or 'file' for supporting text. ` +
-    `The response lists available skills and files.` +
-    (navigation === undefined ? "" : ` ${navigation}`)
-  );
+  return [
+    `Load ${humanPlugin} guidance before design or implementation.`,
+    "Use when: You are planning a task and need the plugin's instructions or examples.",
+    "Don't use when: You need to discover which plugins are installed. Use Find installed plugins.",
+    `Arguments: ${defaultNote} Pass 'skill' for another skill or 'file' for supporting text.`,
+    "Returns: The guidance and the list of available skills and files.",
+    "Side effects: Reads the guidance without changing the plugin.",
+    "Fails when: The plugin is disabled or the request has unexpected fields. Unknown skills or refused files return the available options." +
+      (navigation === undefined ? "" : ` ${navigation}`),
+  ].join("\n");
 }
 
 /** One installed plugin's one skill, fully resolved for tool registration — no host paths, a deferred
@@ -542,8 +546,16 @@ function withToolGate(registration: ToolRegistration, gate: AgentPluginToolGate,
 function pluginToolMetadata(source: AgentPluginToolSource, hostMetadata: ToolMetadataById | undefined) {
   const metadata = toolMetadataFor({ toolId: source.id, metadata: hostMetadata });
   const names = [...(metadata?.search?.names ?? []), ...source.skills.map(skill => skill.name)];
-  const keywords = [metadata?.search?.keywords, ...(source.searchKeywords ?? []), ...names];
-  return { ...metadata, search: { ...metadata?.search, names, keywords: keywords.filter(Boolean).join(" ") } };
+  const plugin = humanize(source.pluginId);
+  const keywords = [plugin, "read load guidance instructions skills help examples reference", metadata?.search?.keywords, ...(source.searchKeywords ?? []), ...names];
+  return { ...metadata, title: metadata?.title ?? "Read plugin guidance", search: {
+    ...metadata?.search, names, keywords: keywords.filter(Boolean).join(" "),
+    queries: metadata?.search?.queries ?? [
+      `Show the ${plugin} instructions for getting started.`,
+      `Read the ${plugin} guidance before I make changes.`,
+      `What reference files come with ${plugin}'s instructions?`,
+    ],
+  } };
 }
 
 /**
@@ -569,6 +581,8 @@ export function buildAgentPluginToolRegistrations(
 ): ToolRegistration[] {
   const catalog: AgentToolDefinition[] = sources.map((source) => ({
     name: source.id,
+    purpose: `Read ${humanize(source.pluginId)} guidance and supporting files.`.slice(0, 120),
+    inputExample: {},
     description: source.description,
     metadata: pluginToolMetadata(source, ports.metadata),
     sideEffects: "none",

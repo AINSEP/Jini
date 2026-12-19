@@ -1,3 +1,4 @@
+import { defineTool, arg } from "@jini-ai/core";
 import { DEFAULT_PLUGIN_MEMORY_LIMITS } from "../../../core/persistent-state.js";
 import { requireInputRecord, requireString, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler } from "@jini-ai/core";
 import type { AgentPluginHostToolPorts, RequireHostToolPermission } from "./ports.js";
@@ -6,14 +7,16 @@ export const WRITE_PLUGIN_NOTE = "agent_plugin_write_note";
 /** The note tool's catalog entry; the host names the permission a note write needs.
  * @complexity O(1). */
 export function pluginNoteToolCatalog(required: { readonly permission: string }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
-  return [{ name: WRITE_PLUGIN_NOTE,
-  description: "Save the user's explicitly requested project note for an installed Agent Plugin. Writes the note directly; never call to store plugin-discovered facts (use that plugin's learned memory tool).",
+  return [defineTool({ name: WRITE_PLUGIN_NOTE,
+  purpose: "Save a project note the user asked an installed plugin to remember.",
+    description: "Save a project note the user asked an installed plugin to remember.\nUse when: The user explicitly asks to save a project note.\nDon't use when: The plugin discovered a fact about an account. Use that plugin’s learned memory tool.\nArguments: Use the installed plugin ID and a relative path for the note.\nReturns: A saved flag and the saved note details.\nSide effects: Writes the note directly to the workspace.\nFails when: The plugin is missing, permission is denied, or the note path or content is invalid.",
+    metadata: { title: "Save a project note", search: { keywords: "save note remember project preference guidance instruction plugin workspace", queries: ["Remember that this project uses metric units.", "Save my packaging preference as a project note.", "Add this instruction to the installed plugin’s project notes."] } },
   sideEffects: "mutates-durable-state", authorization: { permission: required.permission },
   inputExample: { pluginId: "example-plugin", entryPath: "notes/project.md", text: "Prefer metric units." },
   usageNotes: "Use the user's requested note, its package-relative path, and the ID of the installed Agent Plugin.",
   inputSchema: { type: "object", additionalProperties: false, required: ["pluginId", "entryPath", "text"],
-    properties: { pluginId: { type: "string" }, entryPath: { type: "string" }, text: { type: "string", maxLength: 16384 } } },
-  }];
+    properties: { pluginId: arg.string({ description: "ID of the installed plugin." }), entryPath: arg.string({ description: "Relative path where the project note is saved." }), text: arg.string({ description: "The project note in the user’s words." }, { maxLength: 16384 }) } },
+  })];
 }
 export const pluginNoteRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([[WRITE_PLUGIN_NOTE, "mutates-durable-state"]]);
 /**
