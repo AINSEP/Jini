@@ -64,6 +64,7 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   if (parsed?.ok === false) return commandRecoveryResult({ recovery: commandInputRecovery({
     descriptor, inputExample: descriptor.inputExample, issues: [...parsed.issues],
   }) });
+  // Model input here has already passed the published schema. Context and commands come from the host.
   // Only the optional schema adapter can return non-record output. Its own dispatch type follows that output.
   const dispatch = { ...call, input: parsed ? parsed.input as Record<string, unknown> : checked.value };
   const output = await invokeHost({ host, admission, dispatch, legacy });
