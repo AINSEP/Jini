@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
-import { readWordText } from '../src/read/docx.js';
+import { createFileReader } from '../src/base/index.js';
+import { docxExtractor, readWordText } from '../src/read/docx.js';
 import { docxExporter } from '../src/write/docx.js';
 
 // A real compound file with a directory, FAT and two eight-sector streams.
@@ -58,4 +59,17 @@ it.each([0, 30, 32, 44, 64, 72])('rejects hostile OLE field at %i', async offset
   const bytes = binaryWord();
   bytes.writeUInt32LE(0xffffffff, offset);
   await expect(readWordText({ bytes, format: 'doc' })).rejects.toMatchObject({ code: 'denied', message: expect.stringContaining('OLE') });
+});
+
+it('reads legacy Word attachments and returns specific typed OLE failures', async () => {
+  const reader = createFileReader({ roots: {} }, { extractors: [docxExtractor] });
+  const bytes = binaryWord();
+  const read = () => reader.read({ attachmentId: 'file' }, {
+    attachments: { resolveAttachment: () => ({ bytes, name: 'legacy.doc' }) },
+  });
+  expect(await read()).toMatchObject({ ok: true, content: { kind: 'text', text: 'Hello' } });
+  bytes.writeUInt32LE(0xffffffff, 64);
+  expect(await read()).toMatchObject({
+    ok: false, code: 'denied', message: 'The legacy Word file has an invalid OLE header or sector count.',
+  });
 });

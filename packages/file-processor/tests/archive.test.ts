@@ -39,3 +39,27 @@ it.each([['docx', 'word/document.xml'], ['xlsx', 'xl/workbook.xml'], ['pptx', 'p
     const clean = await guardOfficeArchive({ bytes: await archive(names), format });
     expect(await (await JSZip.loadAsync(clean)).file(main)?.async('string')).toBe('x');
   });
+
+it('rejects exact duplicate names before a ZIP reader can overwrite the first part', async () => {
+  // JSZip replaces duplicate names when building, so rename an existing equal-length part in the bytes.
+  const bytes = await archive(['first-entry', 'other-entry']);
+  const original = Buffer.from('other-entry');
+  const first = bytes.indexOf(original);
+  const last = bytes.lastIndexOf(original);
+  expect(last).toBeGreaterThan(first);
+  bytes.write('first-entry', first);
+  bytes.write('first-entry', last);
+  await expect(guardOfficeArchive({ bytes })).rejects.toMatchObject({
+    code: 'denied', message: 'The Office archive contains duplicate parts.',
+  });
+});
+
+it('verifies actual inflation against the declared size', async () => {
+  const bytes = await archive(['part'], 'Actual text.');
+  const directory = bytes.indexOf(Buffer.from('504b0102', 'hex'));
+  expect(directory).toBeGreaterThan(0);
+  bytes.writeUInt32LE(9, directory + 24);
+  await expect(guardOfficeArchive({ bytes })).rejects.toMatchObject({
+    code: 'denied', message: 'An Office part does not match its declared size.',
+  });
+});

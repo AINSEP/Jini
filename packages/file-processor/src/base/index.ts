@@ -60,6 +60,21 @@ const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['The Office file exceeds the input byte limit.', 'too_large'],
   ['The Office archive has too many parts.', 'too_large'],
   ['The Office archive exceeds the expanded byte limit.', 'too_large'],
+  ['The Office archive contains an unsafe path.', 'denied'],
+  ['The Office archive contains duplicate parts.', 'denied'],
+  ['The Office ZIP end of central directory is incomplete.', 'denied'],
+  ['The Office ZIP directory or compressed data is corrupt.', 'denied'],
+  ['An Office part ended before its declared size.', 'denied'],
+  ['An Office part does not match its declared size.', 'denied'],
+  ['An Office part exceeds the 100:1 expansion ratio.', 'too_large'],
+  ['The Office archive exceeds the 100:1 expansion ratio.', 'too_large'],
+  ['The Word file exceeds the input byte limit.', 'too_large'],
+  ['Word text exceeds the output byte limit.', 'too_large'],
+  ['Legacy Word text exceeds the output byte limit.', 'too_large'],
+  ['The legacy Word file has an invalid OLE header or sector count.', 'denied'],
+  ['Legacy Word extraction stopped before returning text.', 'denied'],
+  ['Could not decode the docx Word document body.', 'denied'],
+  ['Could not decode the doc Word document body.', 'denied'],
 ]);
 
 function refused(code: FileRefusalCode, { candidate }: { candidate?: string } = {}): FileReadRefusal {

@@ -65,6 +65,16 @@ async function scan(zip: Zip, input: OfficeInput, limits: FileReadLimits, option
   return clean.generateAsync({ type: 'nodebuffer' });
 }
 
+function archiveErrorMessage(cause: unknown): string {
+  const detail = String(cause);
+  // The inflater also enforces declared sizes, and may fail before our stream loop sees a mismatch.
+  if (/not enough bytes|too many bytes|uncompressed size mismatch/i.test(detail)) {
+    return 'An Office part does not match its declared size.';
+  }
+  if (/end of central directory/i.test(detail)) return 'The Office ZIP end of central directory is incomplete.';
+  return 'The Office ZIP directory or compressed data is corrupt.';
+}
+
 /** Return a verified copy for parsing. Supply format to enforce its required package parts. */
 export async function guardOfficeArchive(input: OfficeInput, options: FileOperationOptions = {}): Promise<Buffer> {
   const limits = resolveLimits(input.limits ?? {});
@@ -82,8 +92,7 @@ export async function guardOfficeArchive(input: OfficeInput, options: FileOperat
     if (cause instanceof FileProcessingError) throw cause;
     // yauzl rejects some traversal attempts before yielding an entry.
     if (/invalid relative path|absolute path|invalid characters in fileName/.test(String(cause))) deny('The Office archive contains an unsafe path.');
-    const message = /end of central directory/i.test(String(cause))
-      ? 'The Office ZIP end of central directory is incomplete.' : 'The Office ZIP directory or compressed data is corrupt.';
+    const message = archiveErrorMessage(cause);
     throw new FileProcessingError({ code: 'denied', message, cause });
   }
 }
