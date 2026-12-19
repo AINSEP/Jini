@@ -102,7 +102,8 @@ let root: string;
 /** Every provider is independently addressed within this one runtime distribution. */
 const distributionDir = (_id: string) => 'provider-plugins';
 const providerIds = () => Object.keys(SPECS);
-const artifacts = new Map<string, { artifact: string; installedPackage: string; packedPaths: string[] }>();
+type PackedArtifact = { artifact: string; installedPackage: string; packedPaths: string[] };
+const artifacts = new Map<string, PackedArtifact>();
 beforeAll(async () => {
   // Node resolution canonicalizes symlinks, including macOS /var → /private/var.
   root = await realpath(await mkdtemp(path.join(tmpdir(), 'provider-artifact-')));
@@ -260,10 +261,8 @@ async function installAndLoad(required: { pluginId: string; artifact: string; ma
   return { registry, installedRoot };
 }
 
-it.each(SERVER_IDS)('%s: packs, installs and loads identical standalone bytes with both host SDK ABIs outside the workspace', async (pluginId) => {
-  const spec = SPECS[pluginId]!;
-  if (isBrowserSpec(spec)) throw new Error(`${pluginId} is a browser provider`);
-  const { artifact, installedPackage, packedPaths } = artifacts.get(pluginId)!;
+async function assertServerManifest(pluginId: string, spec: ServerSpec, packed: PackedArtifact): Promise<PluginManifest> {
+  const { artifact, installedPackage, packedPaths } = packed;
   const packageManifest = await assertPackedAlone({ pluginId, installedPackage, packedPaths });
   const manifest = JSON.parse(await readFile(path.join(artifact, 'jini.plugin.json'), 'utf8')) as PluginManifest;
   expect(manifest).toMatchObject({ id: pluginId, tier: 'tier-3', engine: 1, sdkRange: '^0.1.0 || ^1.0.0', capabilities: ['providers.register'],
@@ -272,6 +271,11 @@ it.each(SERVER_IDS)('%s: packs, installs and loads identical standalone bytes wi
   expect(manifest.integrity['server/index.mjs']).toMatch(/^sha256-[a-f0-9]{64}$/);
   expect(Object.keys(manifest.integrity).some(key => key.startsWith('licenses/'))).toBe(true);
   await assertDigestsMatchBytes({ artifact, manifest });
+  return manifest;
+}
+
+async function assertStandaloneServer(pluginId: string, spec: ServerSpec, packed: PackedArtifact): Promise<void> {
+  const { artifact, installedPackage } = packed;
   // A new Node process, rooted outside the repo with no NODE_PATH (so no vendor SDK is resolvable),
   // can import the actual bytes, register, initialize and dispose.
   const standalone = await exec(process.execPath, ['--input-type=module', '-e', `
@@ -295,41 +299,60 @@ it.each(SERVER_IDS)('%s: packs, installs and loads identical standalone bytes wi
     await resource.dispose({});
   `], { cwd: root, env: { ...process.env, NODE_PATH: '' } });
   expect(standalone.stderr).toBe('');
-  for (const [namespace, runtimeSdkVersion] of [['jini', '0.1.0'], ['com.example.host', '1.0.0']] as const) {
-    const { registry } = await installAndLoad({ pluginId, artifact, manifest, namespace, runtimeSdkVersion });
-    const providerHost = createPluginProviderHost({ contributions: registry, contracts: [{ contract: spec.contract, validate: ({ provider }) => spec.validate(provider) ? undefined : 'invalid port',
-      ...(spec.context ? { context: spec.context } : {}) }] });
-    const lease = (await providerHost.initialize({ contract: spec.contract, id: spec.id, input: spec.input(namespace) }, { factoryOptions: spec.factoryOptions ?? {} }))!;
-    expect(spec.validate(lease.port)).toBe(true);
-    if (pluginId === 'payments-stripe') {
-      const port = lease.port as PaymentProvider;
-      const send = vi.fn<ProviderContext['httpClient']['send']>();
-      const ctx: ProviderContext = { credentials: { webhookSecret: 'whsec_unused' }, account: { providerAccountId: 'acct_1', mode: 'test' },
-        httpClient: { send }, now: () => 0, returnUrl: 'https://shop.test/return', cancelUrl: 'https://shop.test/cancel', webhookUrl: 'https://shop.test/hook' };
-      expect(await port.verifyWebhook({ rawBody: new TextEncoder().encode('garbage'), headers: {}, ctx }))
-        .toMatchObject({ kind: 'rejected', error: { code: 'SIGNATURE_INVALID', retryable: false } });
-      expect(send).not.toHaveBeenCalled();
-      expect(['charge', 'getCharge', 'refund'].filter(method => method in port)).toEqual([]);
-    }
-    if (pluginId === 'analytics-posthog') {
-      const port = lease.port as ReturnType<typeof createPostHogProvider>['port'];
-      const { adapter, http } = port.consentAdapter({ path: '/_consent/posthog' });
-      expect(adapter).toMatchObject({ kind: 'consent-adapter', category: 'analytics', supportsAnonymous: true,
-        src: `/_consent/posthog/${ADAPTER_FILE}`, config: { integrity: POSTHOG_SDK_INTEGRITY, sessionReplay: false } });
-      const sdk = await http.handle({ method: 'GET', path: `/sdk-${POSTHOG_BROWSER_VERSION}.js`, body: new Uint8Array(), contentType: '' });
-      expect(sdk.status).toBe(200);
-      expect(sdk.body).toBe(await readFile(path.join(artifact, 'server', SDK_FILE), 'utf8'));
-      expect(`sha256-${createHash('sha256').update(sdk.body).digest('base64')}`).toBe(POSTHOG_SDK_INTEGRITY);
-      expect(await http.handle({ method: 'POST', path: '/e/', body: new Uint8Array(), contentType: 'application/json' }))
-        .toEqual({ status: 403, body: '' });
-      const browserAdapter = await http.handle({ method: 'GET', path: `/${ADAPTER_FILE}`, body: new Uint8Array(), contentType: '' });
-      expect(browserAdapter.status).toBe(200);
-      expect(browserAdapter.body).toBe(await readFile(path.join(artifact, 'server', ADAPTER_FILE), 'utf8'));
-    }
-    if (spec.probe) expect(spec.probe(lease.port)).toBe(namespace);
-    await providerHost.dispose({});
-    if (spec.probe) expect(spec.probe(lease.port)).toBeUndefined();
-  }
+}
+
+async function assertPackedStripePort(port: PaymentProvider): Promise<void> {
+  const send = vi.fn<ProviderContext['httpClient']['send']>();
+  const ctx: ProviderContext = { credentials: { webhookSecret: 'whsec_unused' }, account: { providerAccountId: 'acct_1', mode: 'test' },
+    httpClient: { send }, now: () => 0, returnUrl: 'https://shop.test/return', cancelUrl: 'https://shop.test/cancel', webhookUrl: 'https://shop.test/hook' };
+  expect(await port.verifyWebhook({ rawBody: new TextEncoder().encode('garbage'), headers: {}, ctx }))
+    .toMatchObject({ kind: 'rejected', error: { code: 'SIGNATURE_INVALID', retryable: false } });
+  expect(send).not.toHaveBeenCalled();
+  expect(['charge', 'getCharge', 'refund'].filter(method => method in port)).toEqual([]);
+}
+
+async function assertPackedPostHogPort(port: ReturnType<typeof createPostHogProvider>['port'], artifact: string): Promise<void> {
+  const { adapter, http } = port.consentAdapter({ path: '/_consent/posthog' });
+  expect(adapter).toMatchObject({ kind: 'consent-adapter', category: 'analytics', supportsAnonymous: true,
+    src: `/_consent/posthog/${ADAPTER_FILE}`, config: { integrity: POSTHOG_SDK_INTEGRITY, sessionReplay: false } });
+  const sdk = await http.handle({ method: 'GET', path: `/sdk-${POSTHOG_BROWSER_VERSION}.js`, body: new Uint8Array(), contentType: '' });
+  expect(sdk.status).toBe(200);
+  expect(sdk.body).toBe(await readFile(path.join(artifact, 'server', SDK_FILE), 'utf8'));
+  expect(`sha256-${createHash('sha256').update(sdk.body).digest('base64')}`).toBe(POSTHOG_SDK_INTEGRITY);
+  expect(await http.handle({ method: 'POST', path: '/e/', body: new Uint8Array(), contentType: 'application/json' }))
+    .toEqual({ status: 403, body: '' });
+  const browserAdapter = await http.handle({ method: 'GET', path: `/${ADAPTER_FILE}`, body: new Uint8Array(), contentType: '' });
+  expect(browserAdapter.status).toBe(200);
+  expect(browserAdapter.body).toBe(await readFile(path.join(artifact, 'server', ADAPTER_FILE), 'utf8'));
+}
+
+const SERVER_SDK_ABIS = [['jini', '0.1.0'], ['com.example.host', '1.0.0']] as const;
+
+async function assertServerSdkAbi(required: {
+  pluginId: string; artifact: string; manifest: PluginManifest; spec: ServerSpec; abi: typeof SERVER_SDK_ABIS[number];
+}): Promise<void> {
+  const { pluginId, artifact, manifest, spec, abi: [namespace, runtimeSdkVersion] } = required;
+  const { registry } = await installAndLoad({ pluginId, artifact, manifest, namespace, runtimeSdkVersion });
+  const providerHost = createPluginProviderHost({ contributions: registry, contracts: [{ contract: spec.contract, validate: ({ provider }) => spec.validate(provider) ? undefined : 'invalid port',
+    ...(spec.context ? { context: spec.context } : {}) }] });
+  const lease = (await providerHost.initialize({ contract: spec.contract, id: spec.id, input: spec.input(namespace) }, { factoryOptions: spec.factoryOptions ?? {} }))!;
+  expect(spec.validate(lease.port)).toBe(true);
+  // These contracts expose extra behavior that must survive the host SDK adapter.
+  if (pluginId === 'payments-stripe') await assertPackedStripePort(lease.port as PaymentProvider);
+  if (pluginId === 'analytics-posthog') await assertPackedPostHogPort(lease.port as ReturnType<typeof createPostHogProvider>['port'], artifact);
+  if (spec.probe) expect(spec.probe(lease.port)).toBe(namespace);
+  await providerHost.dispose({});
+  if (spec.probe) expect(spec.probe(lease.port)).toBeUndefined();
+}
+
+it.each(SERVER_IDS)('%s: packs, installs and loads identical standalone bytes with both host SDK ABIs outside the workspace', async (pluginId) => {
+  const spec = SPECS[pluginId]!;
+  // The spec union also includes browser fixtures, which have no server factory.
+  if (isBrowserSpec(spec)) throw Object.assign(new Error(`${pluginId} is a browser provider and cannot run server artifact checks`), { code: 'artifact_server_fixture_expected' });
+  const packed = artifacts.get(pluginId)!;
+  const manifest = await assertServerManifest(pluginId, spec, packed);
+  await assertStandaloneServer(pluginId, spec, packed);
+  for (const abi of SERVER_SDK_ABIS) await assertServerSdkAbi({ pluginId, artifact: packed.artifact, manifest, spec, abi });
 }, 60_000);
 
 /** The packed Stripe entry, installed and loaded through the real host installer, with a contract the caller shapes. */
