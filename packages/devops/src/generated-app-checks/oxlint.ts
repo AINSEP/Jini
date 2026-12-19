@@ -30,7 +30,11 @@ async function stageSources(directory: string, files: ReadonlyMap<string, string
 function reportLintFailure(error: unknown): string {
   // Exit 1 means ordinary lint findings. Infrastructure errors must fail the entire check.
   if (error instanceof Error && 'code' in error && error.code === 1 &&
-      'stdout' in error && typeof error.stdout === 'string') return error.stdout;
+      'stdout' in error && typeof error.stdout === 'string') {
+    const report = JSON.parse(error.stdout) as LintOutput;
+    // A failing process without findings is an incomplete check.
+    if (report.diagnostics.length > 0) return error.stdout;
+  }
   throw new Error('Oxlint did not complete', { cause: error });
 }
 
@@ -55,7 +59,9 @@ export async function checkGeneratedAppWithOxlint(
     await rm(directory, { recursive: true, force: true });
   }
   const { diagnostics } = JSON.parse(output) as LintOutput;
-  const standard = await checkGeneratedApp({ sources }, { browser });
+  // A caller can change its object during I/O. Check the exact corpus already staged.
+  const snapshot = Object.fromEntries([...files].map(([path, text]) => [path.slice(projectRoot.length), text]));
+  const standard = await checkGeneratedApp({ sources: snapshot }, { browser });
   const findings: GeneratedAppFinding[] = diagnostics.map(item => ({
     path: item.filename.replace(/^\.\//u, ''),
     line: item.labels?.[0]?.span?.line ?? 1,
