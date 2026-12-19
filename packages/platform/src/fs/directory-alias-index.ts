@@ -1,10 +1,8 @@
-import { lstat, readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { writeJsonFileAtomicAsync } from './atomic-write.js';
 import { withFileLock } from './file-lock.js';
-
-export function isMissingPath(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
-}
+import { fallbackIfMissing } from './errno.js';
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -39,13 +37,18 @@ export function openDirectoryAliasIndex({ file, isId }: { file: string; isId(id:
 }
 
 async function readAliasFile(file: string): Promise<unknown> {
+  // A swapped symlink or special file cannot stand in for the host-owned index.
+  if (!constants.O_NOFOLLOW || !constants.O_NONBLOCK) throw new Error('No safe alias index open flags');
   try {
-    // A symlink or special file cannot stand in for the host-owned index.
-    if (!(await lstat(file)).isFile()) throw new Error('Invalid directory alias index file');
-    return JSON.parse(await readFile(file, 'utf8'));
+    const descriptor = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      if (!(await descriptor.stat()).isFile()) throw new Error('Invalid directory alias index file');
+      return JSON.parse(await descriptor.readFile('utf8'));
+    } finally {
+      await descriptor.close();
+    }
   } catch (error) {
-    if (isMissingPath(error)) return {};
-    throw error;
+    return fallbackIfMissing({ error, fallback: {} });
   }
 }
 

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { writeJsonFileAtomicAsync } from './atomic-write.js';
 import { withFileLock } from './file-lock.js';
-import { isMissingPath } from './directory-alias-index.js';
+import { fallbackIfMissing } from './errno.js';
 
 export type AppTrashMarker = {
   row: { id: string; entityId: string; entityType: 'App'; title: string; by: 'owner' | 'agent'; trashedAt: string };
@@ -41,7 +41,7 @@ function defaultEntityId(metadata: unknown): string | undefined {
 
 async function pathStat(target: string) {
   try { return await lstat(target); }
-  catch (error) { if (!isMissingPath(error)) throw error; }
+  catch (error) { return fallbackIfMissing({ error, fallback: undefined }); }
 }
 
 async function realDirectory(target: string): Promise<string | undefined> {

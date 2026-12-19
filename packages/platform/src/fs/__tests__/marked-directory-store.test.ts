@@ -86,3 +86,21 @@ it('ignores linked records and reports malformed JSON in genuine marker files', 
   await writeFile(path.join(genuine, markerName), '{');
   await expect(store().list()).rejects.toThrow(SyntaxError);
 });
+
+it('serializes new alias reservations and preserves malformed legacy bytes', async () => {
+  const file = path.join(root, '.app-slugs.json');
+  const options = { file, isId: (id: string) => /^app-[a-z]+$/.test(id) };
+  const first = openDirectoryAliasIndex(options);
+  const second = openDirectoryAliasIndex(options);
+  expect(await first.read()).toEqual({});
+  await Promise.all([
+    first.reserve([{ id: 'app-first', base: 'site' }]),
+    second.reserve([{ id: 'app-second', base: 'site' }]),
+  ]);
+  const reserved = await first.read();
+  expect(Object.keys(reserved).sort()).toEqual(['app-first', 'app-second']);
+  expect(Object.values(reserved).sort()).toEqual(['site', 'site-2']);
+  await writeFile(file, '{');
+  await expect(first.reserve([{ id: 'app-third', base: 'site' }])).rejects.toThrow(SyntaxError);
+  expect(await readFile(file, 'utf8')).toBe('{');
+});
