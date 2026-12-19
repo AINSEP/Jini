@@ -15,9 +15,11 @@ export function withSyncSqliteTransaction<T>(
 ): T {
   const active = () => db.isTransaction ?? db.inTransaction;
   // Preserve a caller-owned transaction and isolate errors that its caller catches.
-  const nested = mode === "savepoint" || active();
-  const name = `jini_sync_${++nextSavepoint}`;
-  db.exec(nested ? `SAVEPOINT ${name}` : mode === "deferred" ? "BEGIN" : "BEGIN IMMEDIATE");
+  const nested = mode === "savepoint" || active() === true;
+  const begin = mode === "deferred" ? "BEGIN" : "BEGIN IMMEDIATE";
+  nextSavepoint += 1;
+  const name = `jini_sync_${nextSavepoint}`;
+  db.exec(nested ? `SAVEPOINT ${name}` : begin);
   try {
     const result = work();
     // A pending callback would escape the transaction and could commit only part of its work.
@@ -33,7 +35,7 @@ export function withSyncSqliteTransaction<T>(
 }
 
 function rollback({ db, error, name, nested, active }: {
-  db: SyncSqliteConnection; error: unknown; name: string; nested: boolean | undefined; active: boolean | undefined;
+  db: SyncSqliteConnection; error: unknown; name: string; nested: boolean; active: boolean | undefined;
 }): void {
   // A statement using ON CONFLICT ROLLBACK may have ended the entire transaction.
   if (active === false) return;
