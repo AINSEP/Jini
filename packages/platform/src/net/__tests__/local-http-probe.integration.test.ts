@@ -113,3 +113,38 @@ describe('loopback HTTP readiness over real TLS', () => {
 it('never treats a non-HTTP loopback URL with an explicit port as ready', async () => {
   expect(await probeLoopbackHttp({ url: 'ftp://127.0.0.1:43299/readyz' })).toBe(false);
 });
+
+
+describe('loopback HTTP body matching', () => {
+  async function serveBody() {
+    const server = createHttpServer((request, response) => {
+      response.writeHead(200);
+      response.write('é');
+      // Keep the body open after sending headers and initial bytes.
+      if (request.url !== '/slow') response.end('!');
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    cleanup.push(() => new Promise<void>(resolve => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    }));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }
+
+  it('matches the complete response exactly at its byte limit', async () => {
+    const url = await serveBody();
+    const matches = (body: Buffer) => body.equals(Buffer.from('é!'));
+    expect(await probeLoopbackHttp({ url }, { responsePredicate: { maxBytes: 3, matches } })).toBe(true);
+    expect(await probeLoopbackHttp({ url }, { responsePredicate: { maxBytes: 2, matches } })).toBe(false);
+    expect(await probeLoopbackHttp({ url }, { responsePredicate: { maxBytes: 3, matches: () => false } })).toBe(false);
+  });
+
+  it('applies the request deadline while waiting for the body', async () => {
+    const url = await serveBody() + '/slow';
+    expect(await probeLoopbackHttp({ url }, { timeoutMs: 200 })).toBe(true);
+    expect(await probeLoopbackHttp({ url }, {
+      timeoutMs: 200,
+      responsePredicate: { maxBytes: 8, matches: () => true },
+    })).toBe(false);
+  });
+});

@@ -1,11 +1,11 @@
-import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { parseLineSeparatedModels } from '../shared.js';
 import { opencodeAgentDef } from '../opencode/index.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 /** Pilot of OpenCode's native ACP mode; listed in BASE_AGENT_DEFS only after the cloud parity check passes. */
 export const opencodeAcpAgentDef = {
-  ...createAgentModelDiscovery('opencode', { fallbackModels: () => opencodeAgentDef.fallbackModels, args: ['models'], parse: parseLineSeparatedModels }),
+  // Both transports share a discovery cache for this CLI. Populate it with the same evidence.
+  discoverModels: opencodeAgentDef.discoverModels,
+  resolveDefaultModel: opencodeAgentDef.resolveDefaultModel,
   id: 'opencode-acp',
   name: 'OpenCode (ACP)',
   bin: opencodeAgentDef.bin,

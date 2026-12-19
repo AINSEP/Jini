@@ -234,11 +234,26 @@ const CODEX_SANDBOX_ARGS: Readonly<Record<CodexSandboxTier, Readonly<Record<Code
 // Read-only prevents direct patches; disable every shell transport as well, and the
 // plugin/app/skill-dependency MCP sources a locked run's staged home cannot drop.
 // CLI config overrides apply on BOTH create and resume, regardless of the saved session.
+const CODEX_MCP_FEATURES = ['features.plugins', 'features.apps', 'features.skill_mcp_dependency_install'];
+const CODEX_MCP_OFF = CODEX_MCP_FEATURES.map(key => `${key}=false`);
+
+function codexArgsIsolateMcp(args: readonly string[], _optional = {}): boolean {
+  const values = new Map<string, string>();
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--') break;
+    // Count only config operands, and honor the CLI's last override for each key.
+    if (args[i] !== '-c') continue;
+    const [key, value] = (args[++i] ?? '').split('=', 2);
+    if (key !== undefined && value !== undefined) values.set(key, value);
+  }
+  return CODEX_MCP_FEATURES.every(key => values.get(key) === 'false');
+}
+
 const CODEX_NATIVE_TOOLS_LOCKED_ARGS: readonly string[] = [
   '-c', 'features.shell_tool=false', '-c', 'features.unified_exec=false',
   '-c', 'features.code_mode=false', '-c', 'features.apply_patch_freeform=false',
-  '-c', 'features.multi_agent=false', '-c', 'features.collab=false', '-c', 'features.plugins=false',
-  '-c', 'features.apps=false', '-c', 'features.skill_mcp_dependency_install=false',
+  '-c', 'features.multi_agent=false', '-c', 'features.collab=false',
+  ...CODEX_MCP_OFF.flatMap(value => ['-c', value]),
   '-c', 'approval_policy="never"',
 ];
 
@@ -283,7 +298,7 @@ const CODEX_CAPABILITY_OVERRIDES: ReadonlyArray<readonly [keyof NativeCapabiliti
   // `codex_apps` is a runtime-only server gated by `features.apps` alone (codex-rs `ext/mcp/src/lib.rs`,
   // key verified in `features/src/lib.rs` at rust-v0.151.0). A mentioned skill can install and start
   // its declared MCP servers (`mcp_skill_dependencies.rs`) unless `skill_mcp_dependency_install` is off.
-  ['userMcp', ['features.plugins=false', 'features.apps=false', 'features.skill_mcp_dependency_install=false']],
+  ['userMcp', CODEX_MCP_OFF],
 ];
 
 // Capture-style resume: when the caller has a stored Codex thread id
@@ -415,6 +430,8 @@ export const codexAgentDef = {
     // Native developer instructions are read from config on both exec and exec resume.
     systemPromptDelivery: { strategy: 'config-override', flag: '-c', key: 'developer_instructions' },
     supportsNativeToolAccess: true,
+    // Daemon launch also requires a staged CODEX_HOME to drop personal file-configured servers.
+    mcpIsolation: { perRun: 'codex-cli@0.172.0-alpha.2@2026-12-19', isolatedArgs: codexArgsIsolateMcp },
     name: 'Codex CLI',
     bin: 'codex',
     versionArgs: ['--version'],

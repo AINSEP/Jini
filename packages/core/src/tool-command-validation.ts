@@ -301,6 +301,30 @@ function fieldIssue({ issue, schema }: { issue: OutputUnit; schema: unknown }): 
   return commandInputIssue({ path, kind, schema, fragment: parent });
 }
 
+const schemaTypeNames: readonly string[] = ['array', 'boolean', 'integer', 'null', 'number', 'object', 'string'];
+
+const validationHints = new Map([
+  ['required', 'supply all required fields'],
+  ['enum', 'choose a value allowed by the input schema'],
+  ['const', 'supply the value specified by the input schema'],
+  ['pattern', 'supply text matching the input schema pattern'],
+  ['format', 'use the format declared by the input schema'],
+]);
+
+/** Render a structured issue using trusted schema constraints and fixed repair language. */
+export function commandValidationHint({ issue, schema }: { issue: OutputUnit; schema: unknown }): string {
+  const constraint = commandValueAt({ value: schema, path: pointerPath(issue.keywordLocation) });
+  // Use only recognized JSON Schema type names so values from validator prose cannot leak.
+  if (issue.keyword === 'type' && typeof constraint === 'string' && schemaTypeNames.includes(constraint)) {
+    return `expected type ${constraint}`;
+  }
+  // Keep the numeric minimum actionable without repeating the invalid object.
+  if (issue.keyword === 'minProperties' && typeof constraint === 'number' && Number.isSafeInteger(constraint)) {
+    return `supply at least ${constraint} properties`;
+  }
+  return validationHints.get(issue.keyword) ?? 'match the declared input schema';
+}
+
 function commandIssues(issues: readonly OutputUnit[], schema: unknown): CommandInputIssue[] {
   return issues.flatMap(issue => fieldIssue({ issue, schema }) ?? []);
 }

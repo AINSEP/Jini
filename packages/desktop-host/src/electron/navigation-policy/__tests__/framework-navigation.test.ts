@@ -25,6 +25,40 @@ function webContents() {
   };
 }
 
+it('admits only the configured custom origin and denies all popups in strict mode', () => {
+  const native = webContents();
+  const opened: string[] = [];
+  installAppWindowNavigationPolicy({
+    contents: native.contents, appOrigin: 'https://host.example',
+    trustedCustomSchemeOrigin: 'app://shell', popupPolicy: 'deny',
+    openExternal: ({ url }) => opened.push(url),
+  });
+  expect(native.navigate('app://shell/chat')).toBe(false);
+  expect(native.redirect('app://shell/chat', true)).toBe(false);
+  expect(native.navigate('app://other/chat')).toBe(true);
+  expect(native.navigate('app://name@shell/chat')).toBe(true);
+  expect(native.navigate('other://shell/chat')).toBe(true);
+  expect(native.navigate('file://shell/chat')).toBe(true);
+  expect(native.popup('app://shell/chat')).toEqual({ action: 'deny' });
+  expect(native.popup('https://host.example/chat')).toEqual({ action: 'deny' });
+  expect(native.popup('https://external.example/chat')).toEqual({ action: 'deny' });
+  expect(opened).toEqual([]);
+});
+
+it('applies explicit custom origin admission and popup denial to renderer windows', () => {
+  const native = webContents();
+  installRendererNavigationPolicy({
+    contents: native.contents, rendererFileUrl: 'file:///app/index.html',
+    trustedCustomSchemeOrigin: 'app://shell', popupPolicy: 'deny',
+    openExternal: () => { throw new Error('popups must never be handed off'); },
+  });
+  expect(native.navigate('file:///app/index.html?mode=1')).toBe(false);
+  expect(native.navigate('app://shell/tool')).toBe(false);
+  expect(native.navigate('app://untrusted/tool')).toBe(true);
+  expect(native.popup('file:///app/index.html')).toEqual({ action: 'deny' });
+  expect(native.popup('app://shell/tool')).toEqual({ action: 'deny' });
+});
+
 // REGRESSION: fails if contents.on returns to a one-object registration ABI.
 it('registers native navigation and redirect callbacks and preserves the initial origin boundary', () => {
   const native = webContents();

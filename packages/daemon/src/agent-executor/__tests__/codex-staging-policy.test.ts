@@ -4,9 +4,12 @@ import { boundMcpHome, prepareBoundRunHome } from './runtime-fixture.js';
 import { JINI_MCP_SERVER_KEY } from '../mcp-json-file.js';
 import { prepareRunHomeIfNeeded } from '../run-home.js';
 
-it('refuses to ignore a personal-MCP restriction when Codex home staging is unavailable', async () => {
+it.each([
+  { nativeToolAccess: true, nativeCapabilities: { userMcp: false } },
+  { nativeToolAccess: false },
+])('requires Codex home staging when personal MCP is disabled (%j)', async policy => {
   await expect(prepareBoundRunHome({ input: { runId: 'run', def: getAgentDef({ id: 'codex' })!,
-    mcpBridge: null, nativeToolAccess: true, nativeCapabilities: { userMcp: false },
+    mcpBridge: null, ...policy,
   }, deps: { hostEnv: {}, mcpJsonInjection: undefined, releaseStagedResources: async () => {},
     failBeforeSpawn: async error => { throw error; },
   } })).rejects.toMatchObject({ code: 'NATIVE_TOOL_POLICY_UNSUPPORTED' });

@@ -56,18 +56,18 @@ describe('tool catalog routes, every answer', () => {
   beforeEach(() => { catalog.searches.length = 0; catalog.describes.length = 0; catalog.failNext = false; });
 
   describe('GET /api/tools/search', () => {
-    it('answers the hits as JSON and asks the catalog with the default limit of 10', async () => {
+    it('answers the hits as JSON and asks the catalog with the default limit of 5', async () => {
       const answer = await probe({ harness, route: 'GET /api/tools/search?q=alpha' });
       expect(answer.status).toBe(200);
       expect(answer.headers.get('content-type')).toBe('application/json; charset=utf-8');
       expect(answer.text).toBe(SEARCH_BODY);
-      expect(catalog.searches).toEqual([[{ query: 'alpha' }, { limit: 10 }]]);
+      expect(catalog.searches).toEqual([[{ query: 'alpha' }, { limit: 5 }]]);
     });
 
     it.each([
       ['a limit is passed on', '?q=alpha&limit=3', 3],
       ['a limit above 25 is lowered to 25', '?q=alpha&limit=99', 25],
-      ['the query is passed on untrimmed', '?q=%20alpha%20', 10],
+      ['the query is passed on untrimmed', '?q=%20alpha%20', 5],
     ])('%s', async (_label, query, limit) => {
       expect((await probe({ harness, route: `GET /api/tools/search${query}` })).status).toBe(200);
       expect(catalog.searches).toEqual([[{ query: new URLSearchParams(query).get('q') }, { limit }]]);

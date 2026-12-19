@@ -30,4 +30,20 @@ describe('commandSnapshots revision identity', () => {
     expect(read()).toBe(read());
     expect(read().revision).toBe(0);
   });
+
+  it('ranks static and live snapshots through an injected search engine', () => {
+    const beta = { ...alpha, id: 'beta', description: 'Alpha beta' };
+    const engine = {
+      name: 'reverse',
+      build: ({ documents }: { documents: readonly { id: number }[] }) => ({
+        size: documents.length,
+        search: () => documents.map(({ id }) => ({ id, score: id + 1, matchedTerms: ['alpha'] })),
+      }),
+    };
+    const fixed = commandSnapshots({ source: [alpha, beta], schema, report, reservedId: 'read_tool_result' }, { engine });
+    const live = commandSnapshots({ source: { revision: () => 1, list: () => [alpha, beta] }, schema, report, reservedId: 'read_tool_result' }, { engine });
+    for (const read of [fixed, live]) {
+      expect(read().index.search({ query: 'alpha' }).map(hit => [hit.id, hit.score])).toEqual([['beta', 2], ['alpha', 1]]);
+    }
+  });
 });

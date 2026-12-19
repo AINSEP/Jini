@@ -74,6 +74,7 @@ import { checkKyselyIsolation } from './check-kysely-isolation.js';
 import { checkModelFallbackFreshness } from './check-model-fallback-freshness.js';
 import { checkProtocolPurity } from './check-protocol-purity.js';
 import { checkRuntimeCycles } from './check-runtime-cycles.js';
+import { checkToolDescriptions } from './check-tool-descriptions.js';
 import { checkVendorNeutral } from './check-vendor-neutral.js';
 import { checkSourceNeutrality } from './lib/source-neutrality.js';
 import { checkPackageLayers } from './check-package-layers.js';
@@ -132,6 +133,10 @@ async function main() {
       firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
     }),
     checkModuleContract({ repoRoot: REPO_ROOT }),
+    checkToolDescriptions({ repoRoot: REPO_ROOT }, {
+      baseRef: process.env.TOOL_DESCRIPTION_BASE_REF,
+      firstCommit: process.env.TOOL_DESCRIPTION_FIRST_PUSH_COMMIT,
+    }),
     // R14: reviewed callers of `tracker: 'skip'` (see the check's module doc).
     // Proven on known-bad files in scripts/__tests__/check-error-disclosure-callers.test.ts, not in runGuardSelfTest.
     checkErrorDisclosureCallers(),

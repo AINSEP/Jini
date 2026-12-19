@@ -198,8 +198,8 @@ async function prepareCodexHomeForRun(
 }
 
 /** True when a Codex run turns off the operator's personal MCP servers or settings, which only a staged home can do. */
-export function codexTurnsOffPersonalConfig({ nativeCapabilities }: { readonly nativeCapabilities?: Partial<NativeCapabilities> }, _optional: Record<string, never> = {}): boolean {
-  return nativeCapabilities?.userMcp === false || nativeCapabilities?.userSettings === false;
+export function codexTurnsOffPersonalConfig({ nativeToolAccess, nativeCapabilities }: { readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities> }, _optional: Record<string, never> = {}): boolean {
+  return nativeToolAccess === false || nativeCapabilities?.userMcp === false || nativeCapabilities?.userSettings === false;
 }
 
 /** Which personal Codex config a staged home keeps: none when native tools are locked, else what the run's capabilities allow. */
