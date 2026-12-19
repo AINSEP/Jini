@@ -434,7 +434,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/chat/store/postgres` | Borrowed Postgres chat store and bounded maintenance. | `createPostgresChatStore`, `createPostgresChatMaintenance` |
 | `@jini-ai/chat/store/sqlite` | SQLite chat storage, maintenance and legacy history DDL. | `createSqliteChatStore`, `createSqliteChatMaintenance`, `createChatHistoryStore` |
 | `@jini-ai/chat/testing` | Synthetic long transcripts for explicit local/staging checks. | `createLongTranscriptFixture` |
-| `@jini-ai/chat/transports/fetch-sse` | Stream a chat POST. **Known bug** — `onDone` can fire after `onError` because the pump always finishes in `finally`. | `createFetchSseTransport`, `buildJsonChatRequest`, `mapJsonChatSseFrame` |
+| `@jini-ai/chat/transports/fetch-sse` | Stream a chat POST. **Known bug** — `onDone` can fire after `onError` because the pump always finishes in `finally`. | `createFetchSseTransport`, `buildJsonChatRequest`, `mapJsonChatSseFrame`, `resolveChatEndError` |
 | `@jini-ai/admin/screens/storage/storage-screen-bindings` | Report storage failures with an incident reference and a safe diagnostic class in the log. | `createStorageReporter` |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/use-chat-display-preferences.hooks` | Chat display preferences in AssistantDock | `useChatDisplayPreferences` |
 

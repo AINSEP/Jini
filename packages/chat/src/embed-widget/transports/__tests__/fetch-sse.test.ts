@@ -148,6 +148,17 @@ describe("createTransport", () => {
     assert.deepEqual(events, []);
   });
 
+  it("keeps the explicit error when a failed end frame follows it", async () => {
+    fetchPort = async () => streamResponse([
+      sseFrame("error", { message: "specific failure" }), sseFrame("end", { status: "failed" }),
+    ]);
+    const { handlers, donePromise, errors, doneCount } = makeHandlers();
+    await transport.startRun(baseInput([userMessage("hello")]), handlers);
+    await donePromise;
+    assert.deepEqual(errors.map(error => error.message), ["specific failure"]);
+    assert.equal(doneCount(), 1);
+  });
+
   afterEach(() => {
     fetchPort = savedFetch;
   });
