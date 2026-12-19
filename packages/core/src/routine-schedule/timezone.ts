@@ -1,7 +1,13 @@
 /** Intl wall-clock conversions shared by routine scheduling and editing. */
 import type { Weekday } from '../contracts/site/routines.js';
 
-/** Fixed times fire at the first occurrence in a fold and at the transition in a gap. */
+/**
+ * The cron DST rule (design §5 item 1), so `daily 01:30` and `30 1 * * *` fire at the same
+ * instants. Spring-forward gap: the wall time does not exist today, so fire at the transition
+ * instant, the first valid wall time after the gap (02:30 → 03:00 in Los Angeles). Fall-back
+ * fold: the wall time happens twice, so fire once, at the first occurrence.
+ * The daemon now calls this shared helper to resolve fixed preset wall times.
+ */
 export function fixedWallTime(wall: Parameters<typeof tzWallToUtcCandidates>[0]): Date | null {
   return tzWallToUtcCandidates(wall)[0] ?? tzWallToUtcGapTransition(wall);
 }
