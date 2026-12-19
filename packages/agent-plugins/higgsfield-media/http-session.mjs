@@ -106,7 +106,7 @@ export function createHttpSession({ endpoint, credential, signal }) {
     request,
     async initialize() {
       const result = await request('initialize', {
-        protocolVersion, capabilities: {}, clientInfo: { name: 'higgsfield-media', version: '1.2.1' },
+        protocolVersion, capabilities: {}, clientInfo: { name: 'higgsfield-media', version: '1.2.2' },
       });
       // Send the server's negotiated protocol version on subsequent requests.
       if (!/^\d{4}-\d{2}-\d{2}$/u.test(result?.protocolVersion)) throw new Error('Invalid upstream protocol version.');
