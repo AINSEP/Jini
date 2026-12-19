@@ -1,5 +1,6 @@
 /** Native host composition: one state and transport, with environment policies resolved once. */
 import { createDriver } from './external-driver/session.js';
+import { readProcessEnvironment } from '@jini-ai/platform/process';
 import type { ExternalDriverPort } from '@jini-ai/core/contracts/agents';
 import { driverDefinition, driverEnabled, driverInventory, type ExternalDriverOptions } from './defs/external-driver/index.js';
 export { ExternalDriverDisabledError, type ExternalDriverOptions } from './defs/external-driver/index.js';
@@ -51,7 +52,8 @@ export interface NativeAgentRuntime {
 }
 
 function hostDriver(env: RuntimeEnv, options: ExternalDriverOptions) {
-  return driverEnabled(env, options) ? createDriver(env, options.externalDriverTimeoutMs) : undefined;
+  // The live process flags must still veto opt-in when the supplied environment is a filtered snapshot.
+  return driverEnabled(env, options, readProcessEnvironment()) ? createDriver(env, options.externalDriverTimeoutMs) : undefined;
 }
 
 /** Credential-free host env plus the resolver that gives each CLI back only its opted-in names. */
