@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { collectProcessTreePids, type ProcessControlPort, type StopProcessesResult } from "@jini-ai/core/contracts/runtime";
+// The child supervisor imports this module at startup, so load only the process contracts.
+import { collectProcessTreePids, type ProcessControlPort, type StopProcessesResult } from "@jini-ai/core/contracts/runtime/process";
 import { windowsSystemTool } from "../windows-system-tools.js";
 
 export interface TreeStopOptions {
