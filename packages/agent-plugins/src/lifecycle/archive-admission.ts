@@ -262,7 +262,7 @@ function streamContents(zip: RawZip, resources: ReturnType<typeof manageResource
       if (size !== entry.raw.uncompressedSize) fail('invalid-archive', 'ZIP entry size differs from its declaration');
     } catch (error) {
       resources.close();
-      typed(error, signal);
+      return typed(error, signal);
     } finally {
       signal?.removeEventListener('abort', resources.close);
       if (source) {
@@ -301,11 +301,12 @@ function createHandle(bytes: Buffer, zip: RawZip, budget: ArchiveBudget, resourc
       resources.check(signal);
       const text = utf8.decode(data);
       // Validate syntax here so callers can distinguish it from archive filename admission.
-      JSON.parse(text);
+      try { JSON.parse(text); }
+      catch (cause) { throw new AgentPluginArchiveAdmissionError('invalid-archive', 'Root plugin.json contains invalid JSON', { cause }); }
       return text;
     } catch (error) {
       resources.close();
-      typed(error, signal);
+      return typed(error, signal);
     } finally {
       signal?.removeEventListener('abort', resources.close);
     }
@@ -319,6 +320,7 @@ function createHandle(bytes: Buffer, zip: RawZip, budget: ArchiveBudget, resourc
   }
 
   async function* entries(signal?: AbortSignal) {
+    signal?.addEventListener('abort', resources.close, { once: true });
     try {
       for (const entry of index) {
         resources.check(signal);
@@ -326,7 +328,9 @@ function createHandle(bytes: Buffer, zip: RawZip, budget: ArchiveBudget, resourc
       }
     } catch (error) {
       resources.close();
-      typed(error, signal);
+      return typed(error, signal);
+    } finally {
+      signal?.removeEventListener('abort', resources.close);
     }
   }
 
@@ -372,7 +376,7 @@ export function validatingArchiveReader(yauzl: YauzlPort, options: ArchiveBudget
         return createHandle(bytes, zip, budget, resources, index);
       } catch (error) {
         resources?.close();
-        typed(error, signal);
+        return typed(error, signal);
       }
     },
   };

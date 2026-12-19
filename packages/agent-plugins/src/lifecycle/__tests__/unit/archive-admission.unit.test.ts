@@ -8,6 +8,8 @@ import { createAgentPluginLayout } from '../../layout.js';
 import { createYauzlAgentPluginArchiveReader, type YauzlPort } from '../../yauzl-archive-reader.js';
 import { buildZipFixture } from '../fixtures/build-zip.js';
 import { installAgentPlugin } from '../test-support.js';
+import { installUploadedAgentPlugin } from '../../../site/install-upload.js';
+import { uploadFixture } from '../../../site/__tests__/upload-test-support.js';
 
 const yauzl = createRequire(import.meta.url)('yauzl') as YauzlPort;
 const reader = createYauzlAgentPluginArchiveReader({ yauzl }, {
@@ -21,9 +23,16 @@ it('refuses an unsafe entry before returning a valid root manifest and bounds ma
     { path: 'plugin.json', content: manifest },
     { path: 'link', content: 'target', mode: 0o120777 },
   ] });
-  await expect(reader.open({ archive: unsafe })).rejects.toMatchObject({ code: 'unsafe-entry' });
+  const host = uploadFixture();
+  const options = { ...host.options, archiveAdmission: reader };
+  const install = (archive: Uint8Array) => installUploadedAgentPlugin({
+    ...host.input, archive, expectedSha256: createHash('sha256').update(archive).digest('hex'),
+  }, options);
+  await expect(install(unsafe)).rejects.toMatchObject({ code: 'unsafe-entry' });
   const large = await buildZipFixture({ entries: [{ path: 'plugin.json', content: `"${'x'.repeat(256)}"` }] });
-  await expect(reader.open({ archive: large })).rejects.toMatchObject({ code: 'limit-exceeded' });
+  await expect(install(large)).rejects.toMatchObject({ code: 'limit-exceeded' });
+  expect(host.publish).not.toHaveBeenCalled();
+  expect(host.installed()).toEqual([]);
 
   const corrected = await buildZipFixture({ entries: [{ path: 'plugin.json', content: manifest }] });
   const admitted = await reader.open({ archive: corrected });

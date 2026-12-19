@@ -53,7 +53,7 @@ export interface YauzlZipFile {
   close(): void;
 }
 export interface YauzlPort {
-  fromBufferPromise(buffer: Buffer, options: { lazyEntries: boolean; validateEntrySizes: boolean }): Promise<YauzlZipFile>;
+  fromBufferPromise(buffer: Buffer, options: { lazyEntries: boolean; validateEntrySizes: boolean; decodeStrings?: boolean }): Promise<YauzlZipFile>;
 }
 
 /**
@@ -78,8 +78,8 @@ const EXECUTABLE_MODE_MASK = 0o111;
 type LegacyOptions = { rejectSpecialUnixEntry?: (required: { entry: YauzlEntry; kind: "symlink" | "fifo" | "device" }) => void };
 type ReaderInput = { readonly yauzl: YauzlPort };
 
-export function createYauzlAgentPluginArchiveReader(input: ReaderInput, options: ArchiveBudget): ValidatingArchiveReader;
 export function createYauzlAgentPluginArchiveReader(input: ReaderInput, options?: LegacyOptions): AgentPluginArchiveReaderPort;
+export function createYauzlAgentPluginArchiveReader(input: ReaderInput, options: ArchiveBudget): ValidatingArchiveReader;
 export function createYauzlAgentPluginArchiveReader({ yauzl }: ReaderInput, options: ArchiveBudget | LegacyOptions = {}) {
   // Only the budgeted API requires raw metadata; existing reader ports keep their legacy options.
   if ('maxArchiveBytes' in options) return validatingArchiveReader(yauzl, options);
