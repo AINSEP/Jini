@@ -172,10 +172,12 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/agent-runtime/model-catalog/cache` | Cache discovered models per instance and merge model lists. | `ModelCatalogCache`, `unionModels` |
 | `@jini-ai/agent-runtime/model-catalog/live-discovery` | Fetch live model lists from vendor APIs with a host-supplied key and merge them with probed lists. | `createLiveModelDiscovery`, `fetchLiveClaudeModels`, `unionModels` |
 | `@jini-ai/agent-runtime/model-discovery` | Pick a model with caching and an offline fallback. | `createAgentModelDiscovery`, `modelDiscoveryForDef`, `resolveModelForLaunch`, `offlineSnapshot` |
+| `@jini-ai/agent-runtime/model-discovery` | Keep a listed model alias, fall back to the first concrete model, or require an exact catalog match. | `resolveModelForLaunch`, `selectCatalogLaunchModel`, `CatalogModelUnavailableError` |
 | `@jini-ai/agent-runtime/model-selection` | Build picker options and validate model and reasoning choices. | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
 | `@jini-ai/agent-runtime/native-permissions` | Fill, validate, project and patch layered native permission snapshots. | `fillNativePermissions`, `validateNativePermissionSnapshot`, `projectNativePermissions`, `patchNativePermissionLayer` |
 | `@jini-ai/agent-runtime/native-tool-policy` | Plan native CLI tool access. | `resolveNativeToolPolicy`, `assessNativeToolPolicy`, `planRun` |
 | `@jini-ai/agent-runtime/provider-env` | Hold credential-shaped env names out of CLI children and forward only each CLI's owner-opted names (login shell first, then a boot-held map). | `createProviderEnvResolver`, `holdProviderEnvironment`, `createProviderEnvPolicy`, `withoutCredentialEnv` |
+| `@jini-ai/agent-runtime/provider-env` | Build a launch environment from an exact case-sensitive allowlist. | `withoutCredentialEnv` |
 | `@jini-ai/agent-runtime/providers/credentials` | Execution-credential ports for a request-supplied key or a stored credential. | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
 | `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key and record the usage estimate through a host ledger. | `createModelBroker`, `providerWire` |
 | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and parses provider JSON objects | `parseSseJsonRecord`, `decodeSseStream` |

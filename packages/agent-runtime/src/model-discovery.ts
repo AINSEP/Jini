@@ -334,16 +334,72 @@ export function modelDiscoveryForDef(
     resolveDefaultModel: def.resolveDefaultModel?.bind(def) || (async ({ context, catalog }, { deps = suppliedDeps } = {}) => staticResolve({ def, context, catalog, deps })),
   };
 }
+export type CatalogLaunchSelection = 'prefer-listed' | 'require-listed';
+export interface ModelLaunchOptions {
+  signal?: AbortSignal;
+  startupTrace?: StartupTrace | undefined;
+  /** Match an explicit model ID exactly, optionally falling back to the first concrete row. */
+  catalogSelection?: CatalogLaunchSelection;
+}
+
+export class CatalogModelUnavailableError extends Error {
+  readonly code = 'AGENT_MODEL_UNRESOLVED';
+  constructor(readonly model: string) {
+    super(`The catalog does not list model "${model}".`);
+  }
+}
+
+/** Select from rows a caller already discovered, preserving a listed alias as the launch ID. */
+export function selectCatalogLaunchModel(
+  { preferred, models }: { preferred: string; models: readonly { id: string; identityKind?: string }[] },
+  { catalogSelection = 'prefer-listed' }: { catalogSelection?: CatalogLaunchSelection } = {},
+): string {
+  // Match IDs byte for byte. Labels, aliases' resolved IDs and casing do not establish a catalog match.
+  if (models.some(row => row.id === preferred)) return preferred;
+  if (catalogSelection === 'require-listed') throw new CatalogModelUnavailableError(preferred);
+  return models.find(row => row.identityKind === 'concrete')?.id ?? preferred;
+}
+
+function launchResolution({ def, context, catalog, deps, discovery }: {
+  def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot;
+  deps: ModelDiscoveryDeps; discovery: AgentModelDiscoveryPort;
+}, { catalogSelection, ...optional }: ModelLaunchOptions): Promise<DefaultModelResolution> {
+  const preferred = context.model;
+  // The configured selection policy applies to explicit pins only. Resumption and defaults use their usual resolution.
+  if (preferred && catalogSelection) {
+    const id = selectCatalogLaunchModel({ preferred, models: catalog.models }, { catalogSelection });
+    return Promise.resolve(launchEvidence({ id, preferred, catalog, deps, source: catalogEvidenceSource(catalog, id) }));
+  }
+  // Preserve the default treatment of an unlisted custom input as the intended launch value.
+  if (preferred && def.supportsCustomModel !== false && !catalog.models.some(row => row.id === preferred)) {
+    return Promise.resolve(launchEvidence({ id: preferred, preferred, catalog, deps, source: 'config-file' }));
+  }
+  return discovery.resolveDefaultModel({ context, catalog }, { ...optional, deps });
+}
+
+function catalogEvidenceSource(catalog: ModelCatalogSnapshot, id: string) {
+  return catalog.models.some(row => row.id === id) ? catalog.source : 'config-file';
+}
+
+function launchEvidence({ id, preferred, catalog, deps, source }: {
+  id: string; preferred: string; catalog: ModelCatalogSnapshot; deps: ModelDiscoveryDeps;
+  source: Extract<DefaultModelResolution, { status: 'resolved' }>['source'];
+}): DefaultModelResolution {
+  return { status: 'resolved', id, selectionId: preferred, source,
+    resolvedAt: new Date(deps.clock.now()).toISOString(), launchFingerprint: catalog.launchFingerprint };
+}
+
 /** Resolve against the actual launch scope, pinning the same ID shown by the picker. */
-export async function resolveModelForLaunch({ def, context, deps, effort }: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined }, optional: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined } = {}): Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string }> {
+export async function resolveModelForLaunch(
+  { def, context, deps, effort }: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined },
+  optional: ModelLaunchOptions = {},
+): Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string }> {
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
-  const catalog = await discovery.discoverModels({ context }, { ...optional, deps, staleWhileRevalidate: true });
-  // Custom input is allowed unless the definition explicitly disables it: an unlisted user ID is already
-  // the intended launch value. Never substitute a catalog default or reinterpret its spelling.
-  const resolution: DefaultModelResolution = context.model && def.supportsCustomModel !== false && !catalog.models.some(row => row.id === context.model)
-    ? { status: 'resolved', id: context.model, selectionId: context.model, source: 'config-file', resolvedAt: new Date(deps.clock.now()).toISOString(), launchFingerprint: catalog.launchFingerprint }
-    : await discovery.resolveDefaultModel({ context, catalog }, { ...optional, deps });
+  const { catalogSelection, ...probeOptions } = optional;
+  // Exact matching should wait for a refresh when the cached catalog is stale.
+  const catalog = await discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate: catalogSelection !== 'require-listed' });
+  const resolution = await launchResolution({ def, context, catalog, deps, discovery }, optional);
   if (resolution.status !== 'resolved') throw new Error(resolution.reason);
   const launchEffort = launchEffortFor({ def, catalog, resolution, effort });
   return { model: resolution.id, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };

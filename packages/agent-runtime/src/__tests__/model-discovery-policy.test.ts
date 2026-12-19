@@ -736,3 +736,33 @@ it('keeps configured and custom models launchable with stored effort when discov
   expect((await resolveModelForLaunch({ def, context: configuredContext, effort: 'high', deps: hostDeps() })).model).toBe('configured-v2');
   expect((await resolveModelForLaunch({ def, context: { ...configuredContext, model: 'custom-v3' }, effort: 'high', deps: hostDeps() })).model).toBe('custom-v3');
 });
+
+describe('catalog launch selection', () => {
+  const def = { fallbackModels: [
+    { id: 'first-v2', label: 'First', identityKind: 'concrete' as const },
+    { id: 'alias', label: 'Alias', identityKind: 'alias' as const, resolvedId: 'alias-v2' },
+    { id: 'second-v2', label: 'Second', identityKind: 'concrete' as const },
+  ] };
+  it.each([['alias', 'alias'], ['second-v2', 'second-v2'], ['unlisted', 'first-v2']])(
+    'uses %s when listed, with a first-concrete fallback (%s)', async (model, expected) => {
+      const launch = await resolveModelForLaunch({ def, context: { ...context, model }, deps: hostDeps() },
+        { catalogSelection: 'prefer-listed' });
+      expect(launch.model).toBe(expected);
+    },
+  );
+
+  it('keeps a preferred model with no concrete fallback', async () => {
+    const launch = await resolveModelForLaunch({ def: {}, context: { ...context, model: 'preferred' }, deps: hostDeps() },
+      { catalogSelection: 'prefer-listed' });
+    expect(launch.model).toBe('preferred');
+  });
+
+  it('requires exact catalog membership when requested', async () => {
+    const deps = hostDeps();
+    const strict = { catalogSelection: 'require-listed' as const };
+    const launch = await resolveModelForLaunch({ def, context: { ...context, model: 'alias' }, deps }, strict);
+    expect(launch.model).toBe('alias');
+    await expect(resolveModelForLaunch({ def, context: { ...context, model: 'ALIAS' }, deps }, strict))
+      .rejects.toMatchObject({ code: 'AGENT_MODEL_UNRESOLVED', model: 'ALIAS', message: 'The catalog does not list model "ALIAS".' });
+  });
+});
