@@ -107,3 +107,38 @@ Apply anchored includes then exclusions to repository-relative sources. Corpus e
 **Rejected alternatives and failure behavior.** Forking scripts diverges on identity rules. Loading executable configuration from head lets a change disable its own checks. Reject unknown keys, missing checks, empty selections, unsafe limits, symlinks, path escapes, duplicate identities and missing debt inputs. No baseline writes. Exit 2 on invalid or incomplete analysis and discard partial results. Exit 1 for violations including debt growth and stale allowances, 0 only for clean runs.
 
 **Tests.** Compare legacy and new CLI findings on pinned trees with moved comments, quoted reports, renamed functions and increased allowances. Shuffle file order and compare JSON bytes. Exercise missing commits, escaping sibling roots, analyzer failure and a second repository with distinct paths.
+
+## Open Marketing 9 · Subject erasure
+
+Intake freezes the participants, but a pending response leaves no durable progress record.<br>
+Advancing today's revision for that response would skip unfinished deletion.
+
+**Evidence.** `packages/infra/src/subject-erasure/index.ts:35` defines revision as completions, `packages/infra/src/subject-erasure/index.ts:107` indexes by it and `packages/infra/src/subject-erasure/index.ts:155` builds a stable replay key. Intake copies IDs and versions at `packages/infra/src/subject-erasure/index.ts:172`.
+
+**Decision.** Add #212's v2 repository alongside v1 in `@jini-ai/infra/subject-erasure`. Hosts supply ordered phase definitions, versioned participants, a cross-process subject lock, scoped storage, clock, retry scheduler and authorization.
+
+```ts
+type ErasurePhase = { id: string; steps: readonly ErasureStep[] }
+type StepOutcome = "pending" | "completed" | "failed"
+type LedgerV2 = {
+  schema: 2; locator: ErasureLocator; revision: number
+  phases: readonly ErasurePhase[]
+  states: readonly { step: ErasureStep; attempts: number; outcome: StepOutcome | "waiting" }[]
+  receipt: ErasureReceipt | null
+}
+interface ErasureRepoV2 extends Pick<ErasureRepo, "scanUnfinished"> {
+  intake(locator: ErasureLocator, phases: readonly ErasurePhase[]): Promise<LedgerV2 | null>
+  read(locator: ErasureLocator): Promise<LedgerV2 | null>
+  checkpoint(locator: ErasureLocator, expectedRevision: number,
+    step: ErasureStep, outcome: StepOutcome, atMs: number): Promise<LedgerV2 | null>
+  upgrade(locator: ErasureLocator, expectedV1Revision: number): Promise<LedgerV2 | null>
+}
+```
+
+Atomically block processing and freeze nonempty groups with unique phase IDs and globally unique participant IDs, exact versions and waiting states. Replays retain that plan. Under the lock reread and attempt only the first incomplete step. No later phase starts until all earlier steps complete. Checkpoint by schema, locator, revision and next step. Increment attempts and write revision on every outcome. Final success writes one immutable ordered receipt in the same transaction.
+
+**Rejected alternatives and failure behavior.** Logs cannot drive recovery and overloading v1 corrupts its cursor. Back off on pending. Missing versions and exceptions record failed and require explicit authorized retry. Keep processing blocked, redact outcomes and hide foreign requests. On conflict reload. Owners atomically deduplicate effects by `JSON.stringify([scope, requestId, step.id, step.version])` outside the ledger transaction. Reconcile uncertain remote outcomes before replay.
+
+Deploy readers first and fence v1 writers. Under lock convert by compare-and-swap to one legacy phase preserving locator, block, revision, versions and receipt. Mark the completed prefix with one known attempt each and remaining steps waiting with zero recorded attempts. Reject inconsistent prefixes or receipts. Never downgrade.
+
+**Tests.** Upgrade initial, partial and terminal records twice. Race resumes, repeat pending, remove an adapter and retry explicitly. Crash after the owning store commits and reopen both stores. Verify one effect, durable attempts, phase order, scoped scans and one receipt.
