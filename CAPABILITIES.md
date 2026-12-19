@@ -40,6 +40,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
 | Install skills | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
@@ -1121,6 +1122,8 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/lifecycle` | Install, activate and remove plugins. Register contributed providers. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders` |
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | Read ZIP archives over a host-supplied yauzl module. Opt into original-name admission and bounded manifest reads. | `createYauzlAgentPluginArchiveReader`, `ArchiveBudget`, `ValidatedPluginArchive`, `AgentPluginArchiveAdmissionError` |
 | `@jini-ai/agent-plugins/site/install-upload` | Preview and publish uploaded agent plugins with optional strict archive admission. | `installUploadedAgentPlugin`, `previewUploadedAgentPlugin` |
+| `@jini-ai/agent-plugins/lifecycle` | Install, activate and remove plugins. Register contributed providers. Serve local plugin tools over stdio. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders`, `servePluginStdio`, `PluginStdioServerError` |
+| `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Plugin manifests and skill files. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` |
