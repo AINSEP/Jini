@@ -8,6 +8,13 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Measure process CPU or memory for a process tree | `@jini-ai/platform/process` | `listProcessUsage` returns CPU and RSS by PID and parent PID. Follow parent IDs from the root to aggregate descendants. Search for process metrics, CPU percent, RSS, PPID, child processes. |
+| Run something later with a cancellable timer | `@jini-ai/daemon/scheduler` | `createTimeoutScheduler`, `SchedulerPort`. Search for delay, timeout, timer, deferred callback. |
+| Schedule a daily job, run every N minutes, or run weekly | `@jini-ai/daemon` | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule`. Use a cron expression for minute intervals or a wall-clock schedule for daily, weekday and weekly jobs. Search for recurring jobs, timezone, DST, cron, automation. |
+| Save scheduled routines and their run history in SQLite | `@jini-ai/daemon/routines/sqlite` | `createSqliteRoutineStore`, `migrateJiniRoutines`. Search for durable schedule, job persistence, routine history. |
+| Drain queued events on a schedule and retry failed deliveries | `@jini-ai/infra/events/outbox` | `startOutboxDrainer`, `processOutbox`, `createNodeOutboxScheduler`. Search for periodic polling, outbox worker, retry, backoff. |
+| Import or parse a CSV file into rows and headers | `@jini-ai/file-processor` | `createFileReader` and `buildFileReadTool` recognize CSV by extension, MIME or comma-separated content. CSV parsing uses commas. Search for tabular import, comma-separated values, pagination, TSV, tab-separated values, delimiter detection. TSV parsing and delimiter selection are pending in PR #255. |
+| Import an Excel workbook or read .xlsx sheets | `@jini-ai/file-processor/read/xlsx` | `readXlsx` returns typed cells, formulas and cached results. `xlsxExtractor` returns paged display values. Search for spreadsheet import, worksheet, rows, cells. |
 | Generate or edit OpenAI images | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for GPT Image medium quality, exact sizes, and batches of 1–4 |
 | Generate or edit DeepInfra images | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for seeded batches and bounded asset downloads |
 | Generate DeepInfra Pruna video | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for exact job polling, progress, local cancellation, and bounded authenticated MP4 content |
@@ -59,7 +66,6 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
 | Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
-
 | Connector discovery and install | `@jini-ai/connectors/tools` | `find_connector`, `connect_connector`; catalog and installer ports come from `@jini-ai/connectors/ports` |
 
 ## Looking for X?
@@ -88,7 +94,7 @@ Jini defines ports for storage, AI providers, transport and rendering. Supply im
 
 This checkout may be ahead of npm. Check the package archive and changelog for your pinned release before upgrading related packages together.
 
-This guide lists 3,114 public entries in 46 packages. In compact rows, join the package, prefix and **one** space-separated subpath with `/`. A dot omits the prefix. For example, under `@jini-ai/core`, prefix `errors` and leaf `error-id` mean `@jini-ai/core/errors/error-id`. Wildcards denote file families. The guard checks paths here and export names across both files.
+This guide lists 3,141 public entries in 47 packages. In compact rows, join the package, prefix and **one** space-separated subpath with `/`. A dot omits the prefix. For example, under `@jini-ai/core`, prefix `errors` and leaf `error-id` mean `@jini-ai/core/errors/error-id`. Wildcards denote file families. The guard checks paths here and export names across both files.
 
 **Static imports** in the [index](CAPABILITIES-INDEX.md) are a 2026-12-18 snapshot of direct source imports and re-exports, including types. A dash means no match in that scan. See the index for scope.
 
