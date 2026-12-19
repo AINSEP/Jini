@@ -10,6 +10,7 @@
   },
   "include": [],
   "files": [
+    "src/charts-recharts-runtime/index.ts",
     "src/observability-opentelemetry/otel-port.ts",
     "src/observability-sqlite-trace/reader.ts",
     "src/observability-sqlite-trace/load.ts",
