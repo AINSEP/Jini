@@ -19,5 +19,7 @@ export class MediaProviderError extends Error {
 export function mediaTransportError(provider: string, cause: unknown, signal?: AbortSignal): MediaProviderError {
   // Caller cancellation takes precedence over the transport wrapper's generic error.
   if (signal?.aborted) return new MediaProviderError('cancelled', provider + ' request was cancelled.', undefined, { cause });
-  return new MediaProviderError('request_failed', provider + ' request failed: ' + String(cause), undefined, { cause });
+  // Preserve specific guard diagnostics that callers already recognize.
+  const message = cause instanceof Error ? cause.message : provider + ' request failed: ' + String(cause);
+  return new MediaProviderError('request_failed', message, undefined, { cause });
 }

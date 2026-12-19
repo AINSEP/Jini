@@ -12,7 +12,7 @@
  * `renderOpenAISpeech`'s response (raw bytes, no envelope) is the same
  * shape `fishaudio.ts` returns, so it now shares
  * `response-parsers.ts`'s `createRawBytesParser`. `renderOpenAIImage`
- * shares its image byte reader with AIHubMix. Azure uses an azure-openai
+ * uses the shared batch reader. Azure uses an azure-openai
  * HTTP-status tag but retains openai for JSON, data and download errors.
  * Both adapters decode b64_json verbatim rather than stripping data-URL prefixes.
  *
@@ -125,11 +125,15 @@ function openAIImageFields(ctx: RenderContext, azure: boolean): Record<string, u
     prompt: ctx.prompt || 'A high-quality reference image.',
     n,
     size: imageSize(ctx.size, openaiSizeFor({ model: ctx.model }, { aspect: ctx.aspect })),
+    // gpt-image-* accepts quality 'high' | 'medium' | 'low'.
     quality: 'medium',
   };
-  // The Azure deployment path supplies the model.
+  // For non-Azure calls, include the wire model in the body so host aliases
+  // reach the API. Azure infers the model from the deployment in the path.
   if (!azure) fields.model = ctx.wireModel;
-  // The older DALL-E wire format uses different quality names and requires response_format.
+  // Capability branches key off the CATALOG id (not the wire alias) so a
+  // host that aliased DALL-E to an Azure/proxy deployment still gets the
+  // DALL-E-specific quality and response_format flags.
   if (ctx.model.startsWith('dall-e-')) {
     fields.response_format = 'b64_json';
     fields.quality = ctx.model === 'dall-e-3' ? 'hd' : 'standard';
@@ -138,7 +142,7 @@ function openAIImageFields(ctx: RenderContext, azure: boolean): Record<string, u
 }
 
 const openAIImageAdapter: VendorAdapter<OpenAIImageMeta> = {
-  transportError: (cause, ctx) => mediaTransportError("OpenAI image", cause, ctx.signal),
+  transportError: (cause, ctx) => mediaTransportError('OpenAI image', cause, ctx.signal),
   requireCredential({ credentials }) {
     if (!credentials.apiKey) throw new MediaProviderError('missing_credential', OPENAI_IMAGE_NO_CREDENTIAL_MESSAGE);
   },

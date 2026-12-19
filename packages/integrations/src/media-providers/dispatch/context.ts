@@ -29,6 +29,15 @@ function resolveImageRefs(request: MediaGenerationRequest): RenderContext['image
   return request.imageRefs ?? (request.imageRef ? [request.imageRef] : []);
 }
 
+function resolveImageSettings({ count, size, seed }: MediaGenerationRequest): Pick<RenderContext, 'count' | 'size' | 'seed'> {
+  // Keep absent settings absent for callers that inspect the context shape.
+  return {
+    ...(count === undefined ? {} : { count }),
+    ...(size === undefined ? {} : { size }),
+    ...(seed === undefined ? {} : { seed }),
+  };
+}
+
 /**
  * @param request The caller's original request.
  * @param resolvedAudioKind Already resolved by the caller (defaults to `'music'` for an audio surface with no explicit `audioKind`).
@@ -55,8 +64,6 @@ export function buildRenderContext({ request, resolvedAudioKind, length, duratio
     requestInit: request.requestInit || {},
     speechFormat: resolveSpeechFormat({ requested: request.speechFormat }),
     onProgress: request.onProgress,
-    ...(request.count === undefined ? {} : { count: request.count }),
-    ...(request.size === undefined ? {} : { size: request.size }),
-    ...(request.seed === undefined ? {} : { seed: request.seed }),
+    ...resolveImageSettings(request),
   };
 }

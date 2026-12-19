@@ -58,7 +58,8 @@ export async function fetchMediaOutbound(
   // Every wire refusal happens before any I/O starts.
   const { method, body } = validateMediaWireRequest({ init, messages });
   const client = requireMediaHttpClient({ httpClient });
-  const payload = await outboundPayload(init, body, multipart);
+  // Keep ordinary requests synchronous up to the guarded fetch call so caller cancellation reaches an in-flight request.
+  const payload = multipart === undefined ? outboundPayload(init, body) : await encodeMultipart(init, multipart);
   return requireMediaGuardedFetch({ guardedFetch })({ client, url, timeoutMs }, {
     method,
     ...payload,
@@ -69,14 +70,17 @@ export async function fetchMediaOutbound(
   });
 }
 
-async function outboundPayload(
-  init: MediaOutboundRequestInit, body: string | URLSearchParams | null | undefined, multipart?: FormData,
-): Promise<Pick<MediaGuardedFetchOptions, 'headers' | 'body'>> {
-  // Only the adapter-supplied multipart field may introduce binary uploads.
-  if (multipart === undefined) return {
+function outboundPayload(
+  init: MediaOutboundRequestInit, body: string | URLSearchParams | null | undefined,
+): Pick<MediaGuardedFetchOptions, 'headers' | 'body'> {
+  return {
     ...(init.headers === undefined ? {} : { headers: init.headers }),
     ...(body == null ? {} : { body }),
   };
+}
+
+async function encodeMultipart(init: MediaOutboundRequestInit, multipart: FormData): Promise<Pick<MediaGuardedFetchOptions, 'headers' | 'body'>> {
+  // Only the adapter-supplied multipart field may introduce binary uploads.
   const encoded = new Response(multipart);
   const headers = new Headers(init.headers);
   headers.set('content-type', encoded.headers.get('content-type')!);

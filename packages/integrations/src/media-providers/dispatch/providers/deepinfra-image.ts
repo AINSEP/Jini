@@ -5,12 +5,12 @@ import type { VendorAdapter } from '../types.js';
 import { deepInfraSeed, requireDeepInfraCredential } from './deepinfra-shared.js';
 import { VENDOR_API_BASE_URLS } from '../../providers.js';
 
-const IMAGE_HOSTS = new Set(['api.deepinfra.com', 'images.deepinfra.com', 'shared.deepinfra.com', 'cdn.deepinfra.com']);
+const IMAGE_HOSTS: readonly string[] = ['api.deepinfra.com', 'images.deepinfra.com', 'shared.deepinfra.com', 'cdn.deepinfra.com'];
 
 function assertImageUrl(raw: string): void {
   const url = URL.parse(raw);
   // The service returns assets from these public hosts. Never forward the bearer token to them.
-  if (!url || url.protocol !== 'https:' || url.port || url.username || url.password || !IMAGE_HOSTS.has(url.hostname)) {
+  if (!url || url.protocol !== 'https:' || url.port || url.username || url.password || !IMAGE_HOSTS.includes(url.hostname)) {
     throw new MediaProviderError('invalid_download_url', 'DeepInfra returned an unsupported image download address.');
   }
 }

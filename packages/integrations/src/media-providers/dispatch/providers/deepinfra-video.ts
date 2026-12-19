@@ -12,9 +12,9 @@ const JOB_LIMIT = 64 * 1024;
 const VIDEO_LIMIT = 200 * 1024 * 1024;
 const DEADLINE_MS = 255_000;
 const POLL_INTERVAL_MS = 5_000;
-const ASPECTS = new Set(['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3']);
-const ACTIVE = new Set(['queued', 'pending', 'in_progress', 'processing', 'running']);
-const COMPLETE = new Set(['completed', 'succeeded']);
+const ASPECTS: readonly string[] = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3'];
+const ACTIVE: readonly string[] = ['queued', 'pending', 'in_progress', 'processing', 'running'];
+const COMPLETE: readonly string[] = ['completed', 'succeeded'];
 
 interface Job {
   readonly id: string;
@@ -46,7 +46,7 @@ function submissionBody(ctx: RenderContext): Record<string, unknown> {
   const size = ctx.size ?? '720p';
   const aspect = ctx.aspect ?? '16:9';
   if (size !== '720p' && size !== '1080p') throw new MediaProviderError('invalid_request', 'DeepInfra video size must be 720p or 1080p.');
-  if (!ASPECTS.has(aspect)) throw new MediaProviderError('invalid_request', 'DeepInfra video aspect ratio is unsupported.');
+  if (!ASPECTS.includes(aspect)) throw new MediaProviderError('invalid_request', 'DeepInfra video aspect ratio is unsupported.');
   return {
     model: ctx.wireModel,
     prompt: ctx.prompt,
@@ -67,9 +67,9 @@ async function pollJob(ctx: RenderContext, url: string, first: Job, submission: 
   const httpClient = requireMediaHttpClient(ctx);
   const guardedFetch = requireMediaGuardedFetch(ctx);
   let job = first;
-  while (!COMPLETE.has(job.status)) {
+  while (!COMPLETE.includes(job.status)) {
     // Unknown states are terminal so a protocol change cannot poll a paid job indefinitely.
-    if (!ACTIVE.has(job.status)) {
+    if (!ACTIVE.includes(job.status)) {
       throw new MediaProviderError('job_failed', 'DeepInfra video generation ended with status ' + job.status.slice(0, 64) + '.');
     }
     ctx.onProgress?.(progressMessage(job));

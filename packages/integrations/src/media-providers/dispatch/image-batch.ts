@@ -13,12 +13,12 @@ export function imageCount(count = 1): number {
   return count;
 }
 
-const EXACT_IMAGE_SIZES = new Set(['1024x1024', '1536x1024', '1024x1536']);
+const EXACT_IMAGE_SIZES: readonly string[] = ['1024x1024', '1536x1024', '1024x1536'];
 
 export function imageSize(size: string | undefined, fallback: string): string {
   // Preserve the existing model-specific aspect mapping when callers omit an exact size.
   if (size === undefined) return fallback;
-  if (!EXACT_IMAGE_SIZES.has(size)) {
+  if (!EXACT_IMAGE_SIZES.includes(size)) {
     throw new MediaProviderError('invalid_request', 'Image size must be 1024x1024, 1536x1024, or 1024x1536.');
   }
   return size;
