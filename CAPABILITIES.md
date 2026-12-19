@@ -265,7 +265,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/desktop-host` | Desktop shell ports, host bridge, paths, logging, single instance and sidecar launch. | `DesktopHostPorts`, `getJiniHost`, `createNodeSidecarLauncher` |
+| `@jini-ai/desktop-host` | Desktop shell ports, host bridge, paths, logging with optional nonfatal renderer-exit handling, single instance and sidecar launch. | `DesktopHostPorts`, `getJiniHost`, `installFatalExceptionHandlers`, `createNodeSidecarLauncher` |
+| `@jini-ai/desktop-host/electron` | Electron host adapters, including a main-frame application-version bridge and optional native pre-close drain. | `registerAppVersionBridge`, `createElectronWindowLifecyclePort` |
 | `@jini-ai/desktop-host/electron/memory-sampler` | Batch process memory readings with RSS fallback | `readDesktopMemory`, `groupMemoryMetric` |
 
 | Prefix | Subpaths |
@@ -544,6 +545,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `stepFlow`, `createCanvasHtmlPort` |
+| `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
+| `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -558,6 +561,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |---|---|---|
 | `@jini-ai/ui` | React boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `AssetTreeBrowser`, `VersionManagerModal`, `RevisionDiffCard`, `IframeKeepAliveProvider`, `TabbedDialog`, `CommandPalette` |
 | `@jini-ai/ui/app-shell` | Expanded mode, deletion prompts and stored preferences | `useExpandedMode`, `useDeleteConfirmation`, `readStoredPreference` |
+| `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, and panel associations. | `TabBar` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -830,6 +834,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/registry` | Resolve versioned registry entries and initialize tables | `parseRegistrySpecifier`, `resolveRegistryEntryVersion`, `ensureRegistryTables` |
+| `@jini-ai/registry/tool-catalog-builder` | Catalog snapshots that refresh on a registry or host composite revision. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery` |
+| `@jini-ai/registry/tool-catalog-builder/sqlite` | SQLite catalog snapshots that share a connection and activate on search and describe. | `createSqliteCatalogStoreFactory` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1031,7 +1037,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|---|
 | `jini/ai-engineering` | Retrieval, model controls and evals | `@jini-ai/agent-plugins/ai-engineering` |
 | `jini/ainsep-browser` | Inspect and operate shared Chrome or Firefox tabs through AINSEP | `@jini-ai/agent-plugins/ainsep-browser` |
-| `jini/calendar` | Store workspace events and expand recurrences | `@jini-ai/agent-plugins/calendar` |
+| `jini/calendar` | Store workspace events, expand recurrences, and restore SQLite tombstones by revision | `@jini-ai/agent-plugins/calendar` |
 | `jini/calendly` | Embed Calendly booking | `@jini-ai/agent-plugins/calendly` |
 | `jini/charts-echarts-agent` | Draw multi-series charts in chat with ECharts | `@jini-ai/agent-plugins/charts-echarts` |
 | `jini/charts-recharts-agent` | Draw bar, line and pie charts in chat with Recharts | `@jini-ai/agent-plugins/charts-recharts` |

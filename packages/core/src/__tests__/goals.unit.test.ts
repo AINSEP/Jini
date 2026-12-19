@@ -100,6 +100,15 @@ it('never auto-retries blocked checks, cap exhaustion, invalid counters or expir
   expect(blocked.mayRetry).not.toHaveBeenCalled();
 });
 
+it('reports a host retry blocker after the final attempt', async () => {
+  const f = fixture({ maxAttempts: 1 });
+  f.mayRetry.mockReturnValue(false);
+  expect(await f.engine.settled({ attempt, outcome: 'failed' })).toBe(true);
+  expect(f.mayRetry).toHaveBeenCalledExactlyOnceWith({ goal: expect.objectContaining({ attempt: 1, maxAttempts: 1 }) });
+  expect(f.row().state).toEqual({ kind: 'blocked' });
+  expect(f.notify).toHaveBeenCalledExactlyOnceWith({ ...key, version: 1, state: 'blocked' });
+});
+
 it('propagates write failures and preserves a winning claim when the post-commit signal fails', async () => {
   const f = fixture();
   f.store.compareAndSet.mockRejectedValueOnce(new Error('write failed'));

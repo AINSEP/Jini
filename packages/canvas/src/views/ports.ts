@@ -60,8 +60,18 @@ export interface CanvasSettingsProps {
   readonly close: () => void;
 }
 
+export interface CanvasIncomingRevisionPort {
+  /** Return a stable snapshot until the page's published revision changes. */
+  readonly getSnapshot: (input: { readonly pageId: string }) => CanvasPageRevision | undefined;
+  readonly subscribe: (input: { readonly pageId: string; readonly listener: () => void }) => () => void;
+  /** Revision IDs are opaque to Canvas; the host owns their ordering. */
+  readonly isNewer: (input: { readonly incoming: string; readonly current: string }) => boolean;
+}
+
 export interface CanvasEditorPorts extends CanvasViewPorts {
   readonly store: CanvasPageStorePort;
+  readonly incomingRevision?: CanvasIncomingRevisionPort;
+  readonly appendOrder?: import('./core/rebase-canvas.js').CanvasAppendOrder;
   readonly palette: readonly CanvasPaletteItem[];
   readonly newNodeId: () => string;
   readonly settings?: (props: CanvasSettingsProps) => ReactNode;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createElectronWindowLifecyclePort } from '../electron-window-lifecycle.js';
 import { createFakeBrowserWindowFactory } from '../testing.js';
 
@@ -17,6 +17,35 @@ describe('createElectronWindowLifecyclePort', () => {
     handle.close();
     expect(port.getMainWindow()).toBeNull();
     expect(() => port.showMainWindow()).not.toThrow();
+  });
+
+  it('holds repeated native closes until the single drain finishes', async () => {
+    const { factory } = createFakeBrowserWindowFactory({});
+    let nativeClose!: () => void;
+    let finish!: () => void;
+    const drain = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    const reportError = vi.fn();
+    const port = createElectronWindowLifecyclePort({ createBrowserWindow: factory }, { closeDrain: {
+      bindClose: ({ window, listener }) => {
+        const close = window.close.bind(window);
+        nativeClose = window.close = () => {
+          let prevented = false;
+          listener({ preventDefault: () => { prevented = true; } });
+          if (!prevented) close();
+        };
+      },
+      drain,
+      reportError,
+    } });
+    const handle = await port.createWindow({ url: 'jini://app/' });
+    nativeClose();
+    handle.close();
+    expect(drain).toHaveBeenCalledExactlyOnceWith({ window: handle });
+    expect(handle.isDestroyed()).toBe(false);
+    finish();
+    await vi.waitFor(() => expect(handle.isDestroyed()).toBe(true));
+    expect(port.getMainWindow()).toBeNull();
+    expect(reportError).not.toHaveBeenCalled();
   });
 
   it('passes explicit width/height through to the BrowserWindow factory', async () => {
