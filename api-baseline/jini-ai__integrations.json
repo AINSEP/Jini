@@ -210,7 +210,10 @@
    "parseCredentialSchemesFile": "function:ed83bce307",
    "probeCredentialConnection": "function:02e6f6e054",
    "resolveRequestTarget": "function:883e9c3874",
-   "verifyCustomCredential": "function:c6d09ba2ae"
+   "verifyCustomCredential": "function:c6d09ba2ae",
+   "Upload": "type:239e233068",
+   "StrictCredentialDeps": "type:6be97575ef",
+   "sendCredentialedOnce": "function:c5a4a6721c"
   }
  },
  "./credentialed-http/sets": {
