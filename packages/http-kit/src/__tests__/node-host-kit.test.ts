@@ -2,8 +2,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { once } from 'node:events';
 import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createNodeDispatcher, readBoundedBody, sendWebResponse } from '@jini-ai/http-kit/node-bridge';
+import { createNodeDispatcher, readBoundedBody, readBoundedBytes, sendBoundedBodyRefusal, sendWebResponse } from '@jini-ai/http-kit/node-bridge';
 import { createNodeListener } from '@jini-ai/http-kit/node-listener';
 import { markRequestRoute, trackNodeRequest } from '@jini-ai/http-kit/observability';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
@@ -25,8 +26,8 @@ async function start(handler: (incoming: IncomingMessage, out: ServerResponse) =
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-function wire({ base, path = '/', method = 'GET', headers, chunks = [] }: {
-  base: string; path?: string; method?: string; headers?: string[]; chunks?: string[];
+function wire({ base, path = '/', method = 'GET', headers, chunks = [], endUpload = true }: {
+  base: string; path?: string; method?: string; headers?: string[]; chunks?: string[]; endUpload?: boolean;
 }): Promise<{ status: number | undefined; body: string; headers: IncomingMessage['headers'] }> {
   return new Promise((resolve, reject) => {
     const wireHeaders = headers ? ['Host', new URL(base).host, ...headers] : undefined;
@@ -39,7 +40,7 @@ function wire({ base, path = '/', method = 'GET', headers, chunks = [] }: {
     });
     req.on('error', reject);
     for (const chunk of chunks) req.write(chunk);
-    req.end();
+    if (endUpload) req.end();
   });
 }
 
@@ -54,6 +55,52 @@ describe('raw byte limits and request policy', () => {
     expect(await wire({ base, method: 'POST', chunks: ['ab', 'cde'] })).toMatchObject({ status: 413 });
     expect(handler).not.toHaveBeenCalled();
     expect(await wire({ base, method: 'POST', chunks: ['é', 'é'] })).toMatchObject({ status: 200, body: 'éé' });
+  });
+
+  it('flushes a JSON 413 before upload EOF and preserves local bytes at the same cap', async () => {
+    const options = { maxBytes: 4, timeoutMs: 2_000 };
+    const writes: Uint8Array[] = [];
+    const base = await start(async (incoming, out) => {
+      if (incoming.url !== '/upload' || incoming.method !== 'POST') {
+        out.writeHead(404).end();
+        return;
+      }
+      const result = await readBoundedBytes({ source: { kind: 'http', incoming } }, options);
+      if (!result.ok) return sendBoundedBodyRefusal({ res: out, failure: result });
+      writes.push(result.bytes);
+      out.end();
+    });
+    const http = await wire({ base, path: '/upload', method: 'POST', chunks: ['ab', 'cde'], endUpload: false });
+    expect(http).toMatchObject({ status: 413, headers: { connection: 'close', 'content-type': 'application/json; charset=utf-8' } });
+    expect(JSON.parse(http.body)).toEqual({
+      error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds the byte limit for this route.' },
+    });
+    expect(writes).toHaveLength(0);
+
+    const chunks = [Buffer.from([0, 255]), Buffer.from([128, 10])];
+    const exact = await readBoundedBytes({ source: { kind: 'local', stream: Readable.from(chunks) } }, options);
+    expect(exact).toEqual({ ok: true, bytes: Uint8Array.of(0, 255, 128, 10) });
+
+    const over = Readable.from([...chunks, Buffer.from([0])]);
+    const failure = await readBoundedBytes({ source: { kind: 'local', stream: over } }, options);
+    if (failure.ok) writes.push(failure.bytes);
+    expect(failure).toEqual({ ok: false, reason: 'too-large' });
+    expect(over.destroyed).toBe(true);
+    expect(writes).toHaveLength(0);
+  });
+
+  it.each([
+    { headers: ['Content-Encoding', 'gzip'], status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' },
+    { headers: ['Transfer-Encoding', 'chunked'], status: 408, code: 'REQUEST_TIMEOUT' },
+  ])('flushes $status without waiting for an unread upload', async ({ headers, status, code }) => {
+    const base = await start(async (incoming, out) => {
+      const result = await readBoundedBytes({ source: { kind: 'http', incoming } }, { maxBytes: 4, timeoutMs: 100 });
+      if (!result.ok) return sendBoundedBodyRefusal({ res: out, failure: result });
+      out.writeHead(200).end();
+    });
+    const reply = await wire({ base, method: 'POST', headers, chunks: ['a'], endUpload: false });
+    expect(reply).toMatchObject({ status, headers: { connection: 'close' } });
+    expect(JSON.parse(reply.body)).toMatchObject({ error: { code } });
   });
 
   it('keeps a distinct byte cap on routes sharing one handler, including a parser-rebuilt body', async () => {

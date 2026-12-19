@@ -106,7 +106,25 @@ it('falls back for a disabled or removed selection and leaves all-disabled panel
   expect(onChange).not.toHaveBeenCalled();
 });
 
-it('rejects duplicate tab IDs', () => {
+it.each(['horizontal', 'vertical'] as const)('uses authored DOM IDs for mounted panels in %s tabs', orientation => {
+  render(<TabBar tabs={[
+    { ...a, tabId: 'author-tab', ariaControls: 'author-panel' },
+    { ...b, ariaControls: 'beta-panel' },
+  ]} activeId={a.id} onChange={vi.fn()} ariaLabel="Options" orientation={orientation}
+    renderPanel={id => id} />);
+  const alpha = screen.getByRole('tab', { name: 'Alpha' });
+  const panel = screen.getByRole('tabpanel', { name: 'Alpha' });
+  expect(alpha).toHaveAttribute('id', 'author-tab');
+  expect(alpha).toHaveAttribute('aria-controls', 'author-panel');
+  expect(panel).toHaveAttribute('id', 'author-panel');
+  expect(panel).toHaveAttribute('aria-labelledby', 'author-tab');
+  const beta = screen.getByRole('tab', { name: 'Beta' });
+  expect(beta).toHaveAttribute('aria-controls', 'beta-panel');
+  expect(document.getElementById('beta-panel')).toHaveAttribute('aria-labelledby', beta.id);
+  expect(beta.id).not.toBe('');
+});
+
+it('rejects duplicate tab IDs',  () => {
   expect(() => render(<TabBar tabs={[a, a]} activeId={a.id} onChange={vi.fn()} ariaLabel="Options" />))
-    .toThrow('TabBar requires unique tab IDs');
+    .toThrow(expect.objectContaining({ message: 'TabBar requires unique tab IDs', code: 'DUPLICATE_TAB_ID' }));
 });

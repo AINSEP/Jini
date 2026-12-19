@@ -4,6 +4,13 @@
     "higgsfield": {
       "type": "streamable-http",
       "url": "https://mcp.higgsfield.ai/mcp"
+    },
+    "local-proxy": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "./server.mjs"
+      ]
     }
   }
 }

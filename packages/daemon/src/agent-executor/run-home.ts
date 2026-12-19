@@ -49,7 +49,7 @@ type HomeSlot = NonNullable<AgentRuntimeStrategies['mcpHome']>;
 type Stage = NonNullable<HomeSlot['stageWithoutBridge']>;
 
 /** With nothing to stage, only a run that turns off personal config must refuse: that isolation exists solely in a staged home. */
-async function refuseUnstageableOrSkip({ input, mcpHome, deps }: { input: { readonly runId: string; readonly nativeCapabilities?: Partial<NativeCapabilities> }; mcpHome: HomeSlot; deps: HomeDeps }, _optional: Record<string, never> = {}): Promise<null> {
+async function refuseUnstageableOrSkip({ input, mcpHome, deps }: { input: Pick<HomeRunInput, 'runId' | 'nativeToolAccess' | 'nativeCapabilities'>; mcpHome: HomeSlot; deps: HomeDeps }, _optional: Record<string, never> = {}): Promise<null> {
   if (!mcpHome.turnsOffPersonalConfig(input)) return null;
   await deps.releaseStagedResources();
   return deps.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',

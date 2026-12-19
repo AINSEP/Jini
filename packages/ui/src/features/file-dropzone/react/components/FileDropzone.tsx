@@ -35,6 +35,10 @@ export interface FileDropzoneProps {
   directory?: boolean;
   /** Enables a page-wide clipboard-paste listener that stages pasted files directly. */
   enablePaste?: boolean;
+  /** Disables file intake through drop, paste, and browsing. Takes precedence over `passive`. */
+  disabled?: boolean;
+  /** Keeps the drop target active while disabling browsing, including keyboard activation. */
+  passive?: boolean;
 
   /** Staged files for the kind-aware thumbnail-grid + lightbox variant. */
   files?: File[];
@@ -76,10 +80,10 @@ function FileDropzoneLabel({ label, t }: { label: string | undefined; t: (key: s
 }
 
 /** The external browse-folder trigger a desktop host supplies, beside the zone. */
-function FileDropzoneBrowseFolder({ onBrowseFolder, t }: { onBrowseFolder: (() => void) | undefined; t: (key: string) => string }) {
+function FileDropzoneBrowseFolder({ onBrowseFolder, browseDisabled, t }: { browseDisabled: boolean; onBrowseFolder: (() => void) | undefined; t: (key: string) => string }) {
   if (!onBrowseFolder) return null;
   return (
-    <button type="button" className="jini-file-dropzone__browse-folder" onClick={onBrowseFolder}>
+    <button type="button" className="jini-file-dropzone__browse-folder" disabled={browseDisabled} onClick={onBrowseFolder}>
       {t('Browse folder')}
     </button>
   );
@@ -101,8 +105,8 @@ function useFileDropzoneViewModel(props: FileDropzoneProps) {
   const [lightboxFile, setLightboxFile] = useState<File | null>(null);
   const useDropzone = props.useFileDropzone ?? useFileDropzone;
   const usePreviews = props.useFileDropzonePreviews ?? useFileDropzonePreviews;
-  const { onFiles, onZoneClick, onError, onProcessingStart, enablePaste = false } = props;
-  const dropzone = useDropzone({ onFiles, onZoneClick, onError, onProcessingStart, enablePaste });
+  const { onFiles, onZoneClick, onError, onProcessingStart, enablePaste = false, disabled = false } = props;
+  const dropzone = useDropzone({ onFiles, onZoneClick, onError, onProcessingStart, enablePaste, disabled });
   const previews = usePreviews(props.files ?? NO_FILES);
   hooks.useGlobalKeydown({
     handler: (event) => { if (event.key === 'Escape') setLightboxFile(null); },
@@ -112,7 +116,8 @@ function useFileDropzoneViewModel(props: FileDropzoneProps) {
 
 export function FileDropzone({ useFileDropzoneViewModelHook = useFileDropzoneViewModel, ...props }: FileDropzoneProps): ReactElement {
   const { t, dropzone, previews, lightboxFile, setLightboxFile } = useFileDropzoneViewModelHook(props);
-  const { label, prompt, helper, accept, directory, enablePaste = false, names, onRemoveName, onBrowseFolder } = props;
+  const { label, prompt, helper, accept, directory, enablePaste = false, disabled = false, passive = false, names, onRemoveName, onBrowseFolder } = props;
+  const canPaste = enablePaste && !disabled;
   const isSimpleVariant = names !== undefined;
   // The helper renders inside the zone for thumbnails, below staged names for the simple variant.
   const helperText = helper ? t(helper) : undefined;
@@ -122,13 +127,15 @@ export function FileDropzone({ useFileDropzoneViewModelHook = useFileDropzoneVie
       <div className="jini-file-dropzone__wrap">
         <FileDropzoneZone
           dropzone={dropzone}
-          zoneText={resolveZoneText({ t, enablePaste, names }, { prompt, onRemoveName })}
+          zoneText={resolveZoneText({ t, names, canPaste, disabled, passive }, { prompt, onRemoveName })}
           accept={accept}
           directory={directory}
-          enablePaste={enablePaste}
+          enablePaste={canPaste}
+          disabled={disabled}
+          passive={passive}
           hint={isSimpleVariant ? undefined : helperText}
         />
-        <FileDropzoneBrowseFolder onBrowseFolder={onBrowseFolder} t={t} />
+        <FileDropzoneBrowseFolder onBrowseFolder={onBrowseFolder} browseDisabled={disabled || passive} t={t} />
       </div>
       <FileDropzoneStaged
         {...props}
@@ -147,12 +154,14 @@ export function FileDropzone({ useFileDropzoneViewModelHook = useFileDropzoneVie
  * otherwise the host prompt or a default drag/drop(/paste)/browse prompt.
  */
 function resolveZoneText(
-  { t, enablePaste, names }: { t: (key: string) => string; enablePaste: boolean; names: string[] | undefined },
+  { t, canPaste, names, disabled, passive }: { t: (key: string) => string; canPaste: boolean; names: string[] | undefined; disabled: boolean; passive: boolean },
   { prompt, onRemoveName }: { prompt?: string | undefined; onRemoveName?: ((name: string) => void) | undefined },
 ): string {
   if (names && names.length > 0 && !onRemoveName) return names.join(', ');
   if (prompt) return t(prompt);
-  return enablePaste ? t('Drag & drop, paste, or browse') : t('Drag & drop or browse');
+  if (disabled) return t('File uploads disabled');
+  if (passive) return canPaste ? t('Drag & drop or paste') : t('Drag & drop');
+  return canPaste ? t('Drag & drop, paste, or browse') : t('Drag & drop or browse');
 }
 
 interface FileDropzoneStagedProps {

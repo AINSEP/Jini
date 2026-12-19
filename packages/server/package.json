@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/server",
-  "version": "0.7.28",
+  "version": "0.7.31",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -111,6 +111,7 @@
     "@jini-ai/core": "workspace:*",
     "@jini-ai/daemon": "workspace:*",
     "@jini-ai/http-kit": "workspace:*",
+    "@jini-ai/mcp": "workspace:^",
     "@jini-ai/sidecar": "workspace:*",
     "express": "^4.21.0",
     "@jini-ai/db": "workspace:*",

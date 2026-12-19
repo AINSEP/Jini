@@ -43,7 +43,10 @@ function errorDetails({ details, secrets }: { details: TraceErrorRecord['details
 
 export function errorStatement({ input, settings }: { input: TraceErrorRecord; settings: RowSettings }): Statement {
   const secrets = [...settings.secrets, ...(input.exactSecrets ?? [])];
-  return upsert({ table: 'errors', conflictOn: ERROR_KEY, row: {
+  // Retry reports share an ID. Only an actual cause can upgrade a placeholder.
+  return upsert({ table: 'errors', conflictOn: ERROR_KEY,
+    updateWhere: 'errors.synthetic = 1 AND excluded.synthetic = 0', row: {
+    synthetic: input.synthetic ? 1 : 0,
     ...settings.tags, error_id: input.errorId, operation: mask({ text: input.operation, secrets }),
     label: optionalText({ text: input.label, secrets }),
     level: optionalText({ text: input.level, secrets }),

@@ -46,6 +46,33 @@ describe('MessageRow', () => {
     expect(screen.getByText('bold', { selector: 'strong' })).toBeInTheDocument();
   });
 
+  it('renders all Markdown heading levels and escapes raw HTML throughout streaming', () => {
+    const message: ChatMessage = { id: 'stream', role: 'assistant', content: '', runStatus: 'running' };
+    const headings = [1, 2, 3, 4, 5, 6].map(level => `${'#'.repeat(level)} Level ${level}`).join('\n');
+    const partial = '<img src=x';
+    const html = partial + ' onerror="alert(1)"><script>alert(1)</script><h2>Raw heading</h2>';
+    const view = render(<MessageRow message={{ ...message, content: headings + '\n\n' + partial }} runStreaming />);
+
+    for (const [index, heading] of screen.getAllByRole('heading').entries()) {
+      expect(heading.tagName).toBe(`H${index + 1}`);
+      expect(heading).toHaveTextContent(`Level ${index + 1}`);
+    }
+    expect(screen.getAllByRole('heading')).toHaveLength(6);
+    expect(screen.getByText(partial).innerHTML).toBe('&lt;img src=x');
+    expect(view.container.querySelector('img[src="x"], script, [onerror]')).toBeNull();
+
+    const content = headings + '\n\n' + html;
+    view.rerender(<MessageRow message={{ ...message, content }} runStreaming />);
+    expect(screen.getByText(html).textContent).toBe(html);
+    expect(view.container.querySelector('img[src="x"], script, [onerror]')).toBeNull();
+    expect(screen.getAllByRole('heading')).toHaveLength(6);
+
+    view.rerender(<MessageRow message={{ ...message, content, runStatus: 'succeeded' }} />);
+    expect(screen.getByText(html).textContent).toBe(html);
+    expect(view.container.querySelector('img[src="x"], script, [onerror]')).toBeNull();
+    expect(screen.getAllByRole('heading')).toHaveLength(6);
+  });
+
   it('renders a tool timeline for events on the message', () => {
     const message: ChatMessage = {
       id: 'a2',

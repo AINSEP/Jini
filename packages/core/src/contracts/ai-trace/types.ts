@@ -96,6 +96,9 @@ export interface AiTraceToolCall {
   /** Request-scoped trace identity; provider ids may repeat on the next request. */
   readonly toolCallId: string;
   /** The model turn that requested the call. */
+  /** Canonical bridge identity and its verified CLI echo reference. */
+  readonly bridgeToolUseId?: string;
+  readonly delegatedToolUseId?: string;
   readonly turnId: string;
   readonly name: string;
   readonly input: AiCapturedText | null;
@@ -138,7 +141,7 @@ export interface AiTraceRunFinished {
   readonly traceId: string;
   readonly at: number;
   readonly outcome: AiRunOutcome;
-  readonly error: { readonly message: string; readonly code: string | null; readonly content?: AiCapturedText | null } | null;
+  readonly error: { readonly message: string; readonly code: string | null; readonly failure?: import('../../failure-record.js').FailureRecord; readonly content?: AiCapturedText | null } | null;
   readonly totals: AiTraceTotals;
 }
 

@@ -17,6 +17,11 @@ const primitiveAttributes = z.record(z.union([z.string(), z.number(), z.boolean(
 // The wire grammar mirrors the trace event contract, never a provider implementation.
 const captured = z.object({ chars: z.number(), bytes: z.number().optional(), text: z.string().optional(), truncated: z.boolean().optional(), redactions: z.record(z.number()).optional() }).nullable();
 const nullableNumber = z.number().nullable();
+const traceFailure = z.object({
+  code: z.string().max(128), status: z.number().optional(), runId: z.string().max(256).optional(),
+  vendorMessage: z.string().max(2048).optional(), stderrTail: z.string().max(2048).optional(),
+  signal: z.string().max(64).optional(), exitCode: z.number().optional(),
+});
 const aiTraceEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("run_started"), traceId: id, runId: id, at: z.number(), agentId: id, provider: z.string().nullable(), model: z.string().nullable(), sessionId: z.string().nullable(), input: captured, tags: z.array(z.string()) }),
   z.object({ kind: z.literal("model_turn"), traceId: id, turnId: id, index: z.number(), startedAt: z.number(), endedAt: z.number(), model: z.string().nullable(),
@@ -28,7 +33,7 @@ const aiTraceEvent = z.discriminatedUnion("kind", [
     imageCount: z.number().optional(), imageBytes: z.number().optional(),
     startedAt: z.number(), endedAt: nullableNumber }),
   z.object({ kind: z.literal("run_finished"), traceId: id, at: z.number(), outcome: z.enum(["succeeded", "failed", "cancelled"]),
-    error: z.object({ message: z.string(), code: z.string().nullable(), content: captured.optional() }).nullable(),
+    error: z.object({ message: z.string(), code: z.string().nullable(), content: captured.optional(), failure: traceFailure.optional() }).nullable(),
     totals: z.object({ turns: z.number(), toolCalls: z.number(), toolErrors: z.number(), inputTokens: nullableNumber, outputTokens: nullableNumber, costUsd: nullableNumber }) }),
 ]);
 

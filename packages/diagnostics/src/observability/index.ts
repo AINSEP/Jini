@@ -19,3 +19,4 @@ export type { TelemetryTestResult, TelemetryTestSignal } from './telemetry-test.
 
 export type { TrackerOptions, TrackerProviders } from "./tracker-types.js";
 export { createNoopTracker } from "./tracker-noop.js";
+export * from './renderer-fault.js';

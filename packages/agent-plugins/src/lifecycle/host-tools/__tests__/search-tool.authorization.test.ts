@@ -164,7 +164,14 @@ test('search registration retains the host discovery metadata and still enforces
   const [registration] = buildAgentPluginSearchRegistrations({
     workspaceId: 'workspace-a', ports: { ...ports, metadata: { search_agent_plugin_local: metadata } }, requirePermission,
   });
-  expect(registration!.descriptor.metadata).toEqual(metadata);
+  expect(registration!.descriptor.metadata).toEqual({
+    ...metadata, title: 'Find installed plugins',
+    search: { ...metadata.search, queries: [
+      'Which installed plugin can help deploy a web app?',
+      'Find a local plugin for accessibility guidance.',
+      'Show me the plugins already installed here.',
+    ] },
+  });
   expect(registration!.descriptor.readOnly).toBe(true);
   await expect(registration!.handler({ executionId: 'metadata-search', run: { id: 'run' }, principal: { id: 'reader' }, input: {}, signal: new AbortController().signal }))
     .rejects.toThrow('search refused');

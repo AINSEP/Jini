@@ -177,7 +177,9 @@ before Jini validates the published schema.
 If a later revision cannot be indexed, Jini logs each rejection once and serves the last good snapshot.
 
 Declared `keywords` are indexed but never shown to the model. The default catalog is in-memory
-JavaScript. An app may supply `catalog` for ranking with its existing SQLite FTS5 index. Jini still
+JavaScript. An app may supply `catalog` to rank from its own store; the in-memory index and the registry's SQLite
+catalog both rank with `@jini-ai/core/tool-search-ranker`, and `searchEngine` swaps that ranker's
+scoring engine. Jini still
 filters results by admission and projects only the matching registered command fields. It reads
 ranked pages until it has enough visible results, without admitting commands beyond that point.
 
@@ -575,3 +577,20 @@ Local tools are gated after normalization and validation. Delegated calls are ga
 their resolved tool name before dispatch. Request cancellation and transport closure
 withdraw pending cards. A single MCP request can contain multiple targets. Group calls
 at the provider boundary when the complete assistant message is available.
+
+### Chat attachments for plugin MCP tools
+
+Bind `FederationDeps.chatAttachments` once with the engine attachment lookup and
+the trusted attachment refs of the invoking execution. Daemon-backed federation
+can use `createRemoteAttachmentLookup` from `@jini-ai/daemon/http` for the store
+`readResolvedAttachmentBytes` from the same entry for bounded file reads, and
+`readDaemonCallContext()?.attachmentRefs` from the authenticated daemon call
+context for `grantedRefs`. The execution context supplies the run ID.
+A plugin-provisioned
+server can declare a string `jiniAttachmentId` tool argument. On an approved
+call, federation resolves that ID against the run grant and sends
+`{ id, name, mediaType, base64 }` under the MCP request metadata key
+`jini.ai/chatAttachment`. The file limit is 4 MiB. An unknown ID, a missing
+grant, and an ID owned by another run all return `PLUGIN_ATTACHMENT_NOT_FOUND`.
+The resolver uses the existing `AttachmentStore.resolveForRun` ownership and
+integrity checks. The server receives bytes and never needs a local host path.

@@ -40,3 +40,17 @@ for (const code of ['invalid_request', 'invalid_client', 'invalid_grant', 'unaut
       ? "This connection's authorization is no longer valid — reconnect it in the connection settings." : action);
   });
 }
+
+test('retains a bounded redacted request ID without exposing grant values', async () => {
+  const code = 'short-private-code';
+  const error = await assertOAuthRejects(() => requestOAuthToken({
+    ...fixturePorts, clock: createTestClock(),
+    fetchFn: async () => Response.json({ error: 'invalid_grant', error_description: code }, {
+      status: 400, headers: { 'x-request-id': `req-42 ${code}` },
+    }),
+    tokenEndpoint: 'https://auth.example.com/token', client: TEST_CLIENT,
+    params: { grant_type: 'authorization_code', code },
+  }), 'OAUTH_INVALID_GRANT');
+  expect(error.message).toBe('the authorization server refused the request (HTTP 400, invalid_grant)');
+  expect(error.cause).toMatchObject({ message: 'Vendor request ID: req-42 [redacted]' });
+});
