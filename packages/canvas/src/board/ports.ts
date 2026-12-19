@@ -44,6 +44,8 @@ export type BoardZoom = 'in' | 'out' | { readonly to: number };
 export interface BoardSceneController {
   zoom?(action: BoardZoom): void;
   refresh?(): void;
+  /** Apply projections without adding entries to the local undo stack. */
+
   /** Apply projections without an undo entry. A snap belongs to the ongoing drag. */
   replaceScene(required: { readonly scene: readonly BoardSceneElement[]; readonly dragging?: boolean }): void;
   fit(required: { readonly scene: readonly BoardSceneElement[] }): void;
