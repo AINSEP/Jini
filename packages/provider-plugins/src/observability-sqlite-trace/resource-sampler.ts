@@ -85,6 +85,15 @@ function readOnce({ read, report }: {
   try { return read(); } catch (error) { report({ error }); return undefined; }
 }
 
+// Keep unsupported memory counters absent from the stored sample.
+export function optionalProcessMemory(memory: ProcessMemoryReading): Omit<ProcessMemoryReading, 'rss'> {
+  return {
+    ...(memory.heapUsed === undefined ? {} : { heapUsed: memory.heapUsed }),
+    ...(memory.external === undefined ? {} : { external: memory.external }),
+    ...(memory.arrayBuffers === undefined ? {} : { arrayBuffers: memory.arrayBuffers }),
+  };
+}
+
 /**
  * @param required.record - Where a reading goes (the trace store's row writer).
  * @returns The sampler; call `stop` when its store closes.
@@ -119,9 +128,7 @@ export function createResourceSampler(required: { record: (sample: ResourceSampl
     const eventLogRetainedBytes = readOnce({ read: readEventLogRetainedBytes, report });
     const reading = {
       ts: now(), role: required.role, pid, rss: memory.rss,
-      ...(memory.heapUsed === undefined ? {} : { heapUsed: memory.heapUsed }),
-      ...(memory.external === undefined ? {} : { external: memory.external }),
-      ...(memory.arrayBuffers === undefined ? {} : { arrayBuffers: memory.arrayBuffers }),
+      ...optionalProcessMemory(memory),
       ...(sqliteMemoryUsed === undefined ? {} : { sqliteMemoryUsed }),
       ...(eventLogRetainedBytes === undefined ? {} : { eventLogRetainedBytes }),
     };

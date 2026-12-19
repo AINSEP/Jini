@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createFanOutAiTraceSink, createLazyAiTraceSink, createRecordingAiTraceSink } from '../sinks.js';
+import { createFanOutAiTraceSink, createLazyAiTraceSink, createRecordingAiTraceSink, traceQueueEventCount } from '../sinks.js';
 import type { AiTraceEvent, AiTraceSink } from '../types.js';
 
 const text = { chars: 6, text: 'secret', truncated: true, redactions: { exact: 1 } };
@@ -131,4 +131,9 @@ it('reports a synchronous loader failure once and drops later work without buffe
   expect(load).toHaveBeenCalledExactlyOnceWith();
   expect(onLoadError).toHaveBeenCalledExactlyOnceWith(failure);
   expect(sink.dropped()).toBe(0);
+});
+
+it('counts a recorded event toward the lazy queue budget and skips turn notifications', () => {
+  expect(traceQueueEventCount(events[0])).toBe(1);
+  expect(traceQueueEventCount({ traceId: 'r', turnId: 't' })).toBe(0);
 });

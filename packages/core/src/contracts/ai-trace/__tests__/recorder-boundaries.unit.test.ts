@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createAiTraceRecorder } from '../recorder.js';
+import { createAiTraceRecorder, traceImageBytes } from '../recorder.js';
 import { createRecordingAiTraceSink } from '../sinks.js';
 import type { AiTraceEvent } from '../types.js';
 
@@ -183,4 +183,12 @@ it.each(['invalid label', 'x'.repeat(65), 'AGENT_EXIT_12345'])('validates termin
   const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { exactSecrets: ['AGENT_EXIT_12345'] });
   recorder.finish({ outcome: 'failed' }, { fallbackErrorCode });
   expect(sink.events.at(-1)).toMatchObject({ outcome: 'failed', error: null });
+});
+
+it('counts inline UTF-8 bytes before saved bytes and rejects invalid saved counts', () => {
+  expect(traceImageBytes({ data: 'é', byteLength: 9 })).toBe(2);
+  expect(traceImageBytes({ byteLength: 9 })).toBe(9);
+  for (const byteLength of [undefined, '9', -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(traceImageBytes({ byteLength })).toBe(0);
+  }
 });

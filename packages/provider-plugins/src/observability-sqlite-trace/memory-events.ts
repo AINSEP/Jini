@@ -48,6 +48,11 @@ export function megabytes({ bytes }: { readonly bytes: number }): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
+// Omit missing and empty chat IDs from incident descriptions.
+export function hasOpenChatId(id: GuardHolders['openChatId']): id is string {
+  return id !== undefined && id !== null && id !== '';
+}
+
 /** The incident's one-line message, built from what the guard actually saw. */
 export function describeGuardIncident({ code, holders, samples }: {
   readonly code: string; readonly holders: GuardHolders; readonly samples: readonly ResourceSampleRecord[];
@@ -57,7 +62,7 @@ export function describeGuardIncident({ code, holders, samples }: {
   if (last !== undefined) parts.push(`rss ${megabytes({ bytes: last.rss })}`);
   const eventLogBytes = last?.eventLogRetainedBytes ?? holders.eventLogBytes;
   if (eventLogBytes !== undefined && eventLogBytes !== null) parts.push(`event log ${megabytes({ bytes: eventLogBytes })}`);
-  if (holders.openChatId !== undefined && holders.openChatId !== null && holders.openChatId !== '') {
+  if (hasOpenChatId(holders.openChatId)) {
     parts.push(`open chat ${holders.openChatId}`);
   }
   if (holders.largestMessageBytes !== undefined && holders.largestMessageBytes !== null) {

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
+import { singleTraceSelector } from './trace-selector.js';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import type { SqliteTraceDatabase, SqliteTraceRow } from './contract.js';
 import {
@@ -35,9 +36,9 @@ function parseInvocation() {
     ...(values.run ?? []).map(runId => ({ runId })),
     ...(values.trace ?? []).map(traceId => ({ traceId })),
   ];
-  const [by] = selectors;
+  const by = singleTraceSelector(selectors);
   const [path] = positionals;
-  if (!path || positionals.length !== 1 || !by || selectors.length !== 1 || Object.values(by).includes('')) {
+  if (!path || positionals.length !== 1 || !by) {
     throw new TraceCliUsageError({ usage: USAGE });
   }
   return { path, by, json: values.json ?? false, memory: values.memory ?? false };

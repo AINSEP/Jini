@@ -231,6 +231,15 @@ function closeTurn(c: RecorderCtx): void {
   c.lastBoundary = endedAt;
 }
 
+// Prefer inline encoded bytes and accept only valid saved byte counts.
+export function traceImageBytes(block: { data?: unknown; byteLength?: unknown }): number {
+  if (typeof block.data === 'string') return utf8ByteLength({ text: block.data });
+  if (typeof block.byteLength === 'number' && Number.isSafeInteger(block.byteLength) && block.byteLength >= 0) {
+    return block.byteLength;
+  }
+  return 0;
+}
+
 /** Images a tool result carried, and the encoded inline or saved image bytes. Unknown shapes are
  * ignored: `media` crosses the wire as `unknown` and a trace must not fail on a malformed block. */
 function mediaSummary({ media }: { media: unknown }): { imageCount: number; imageBytes: number } | undefined {
@@ -243,10 +252,7 @@ function mediaSummary({ media }: { media: unknown }): { imageCount: number; imag
     const isImage = block.type === 'image' || (typeof block.mimeType === 'string' && block.mimeType.startsWith('image/'));
     if (!isImage) continue;
     imageCount += 1;
-    if (typeof block.data === 'string') imageBytes += utf8ByteLength({ text: block.data });
-    else if (typeof block.byteLength === 'number' && Number.isSafeInteger(block.byteLength) && block.byteLength >= 0) {
-      imageBytes += block.byteLength;
-    }
+    imageBytes += traceImageBytes(block);
   }
   return imageCount === 0 ? undefined : { imageCount, imageBytes };
 }

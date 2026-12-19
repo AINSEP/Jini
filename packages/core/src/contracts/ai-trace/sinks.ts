@@ -84,6 +84,13 @@ export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink
   };
 }
 
+type TurnStart = Parameters<NonNullable<AiTraceSink['turnStarted']>>[0];
+
+// Only recorded events count against the event budget and drop total.
+export function traceQueueEventCount(item: AiTraceEvent | TurnStart): number {
+  return 'kind' in item ? 1 : 0;
+}
+
 const DEFAULT_LAZY_SINK_QUEUE = 1_000;
 
 /** Reporting is best effort too: a host logger must never turn a tracing failure into a run failure. */
@@ -103,7 +110,6 @@ export function reportError({ error, onError }: { error: unknown; onError: ((err
  */
 export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSink> }, { maxQueued = DEFAULT_LAZY_SINK_QUEUE, onLoadError, onSinkError }: { maxQueued?: number; onLoadError?: (error: unknown) => void; onSinkError?: (error: unknown) => void } = {}): AiTraceSink & { readonly ready: Promise<void>; readonly dropped: () => number } {
   let target: AiTraceSink | null = null;
-  type TurnStart = Parameters<NonNullable<AiTraceSink['turnStarted']>>[0];
   let queue: (AiTraceEvent | TurnStart)[] = [];
   let queuedEvents = 0;
   let dropped = 0;
@@ -117,14 +123,13 @@ export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSin
     }
     // Turn notifications accompany events without consuming the event budget or drop count.
     queue.push(item);
-    if ('kind' in item) queuedEvents++;
+    queuedEvents += traceQueueEventCount(item);
     while (queuedEvents > maxQueued || queue.length > 2 * maxQueued) {
       const oldest = queue.shift();
       if (!oldest) break;
-      if ('kind' in oldest) {
-        queuedEvents--;
-        dropped++;
-      }
+      const removedEvents = traceQueueEventCount(oldest);
+      queuedEvents -= removedEvents;
+      dropped += removedEvents;
     }
   }
   // Invoke load synchronously for existing hosts, but contain a synchronous throw as well as rejection.

@@ -5,7 +5,7 @@ import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { readTraceMemory } from '../reader.js';
 import { migrate } from '../schema.js';
 import { createSqliteTraceStore } from '../store.js';
-import { describeGuardIncident } from '../memory-events.js';
+import { describeGuardIncident, hasOpenChatId } from '../memory-events.js';
 import type { ResourceSampleRecord } from '../contract.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
@@ -301,4 +301,10 @@ describe('memory view', () => {
       notice: 'This incident was recorded outside a traced run.',
     });
   });
+});
+
+it('keeps nonempty chat IDs in incident metadata', () => {
+  expect(hasOpenChatId('chat')).toBe(true);
+  expect(hasOpenChatId(' ')).toBe(true);
+  for (const id of [undefined, null, '']) expect(hasOpenChatId(id)).toBe(false);
 });

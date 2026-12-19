@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createResourceSampler, type ResourceSamplerOptions } from '../resource-sampler.js';
+import { createResourceSampler, optionalProcessMemory, type ResourceSamplerOptions } from '../resource-sampler.js';
 import type { ResourceSampleRecord } from '../contract.js';
 
 function fakeTimers() {
@@ -136,4 +136,10 @@ describe('resource sampler', () => {
     expect(() => createResourceSampler({ role: 'daemon', activeIntervalMs: 0, record: () => {} }))
       .toThrow('resourceSampling.activeIntervalMs must be a positive integer of milliseconds, got 0');
   });
+});
+
+it('omits unsupported process counters and preserves zero counters', () => {
+  expect(optionalProcessMemory({ rss: 100, heapUsed: 0, external: undefined, arrayBuffers: 24 }))
+    .toStrictEqual({ heapUsed: 0, arrayBuffers: 24 });
+  expect(optionalProcessMemory({ rss: 100, external: 5 })).toStrictEqual({ external: 5 });
 });
