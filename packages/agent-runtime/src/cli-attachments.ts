@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isUint8Array } from 'node:util/types';
@@ -27,6 +28,26 @@ function extension(mime: CliImage['mimeType'], body: Uint8Array): string {
   throw new TypeError('Invalid CLI image signature or MIME type');
 }
 
+/** Validate both the supplied view and the snapshot used by signature checks and disk writes. */
+export function snapshotCliImageBytes({ bytes, maxBytes, remaining }: {
+  bytes: Uint8Array;
+  maxBytes: number;
+  remaining: number;
+}): Uint8Array {
+  // The caller can be JavaScript, so enforce the typed view and nonempty body at runtime.
+  if (!isUint8Array(bytes) || !bytes.byteLength) throw new TypeError('Invalid CLI image bytes');
+  // Bound the copy by each budget before making a new allocation.
+  if (bytes.byteLength > maxBytes) throw new RangeError('CLI image file byte limit exceeded');
+  if (bytes.byteLength > remaining) throw new RangeError('CLI image total byte limit exceeded');
+  // Copy even Buffer views. Check and write the very same snapshot.
+  const body = new Uint8Array(bytes);
+  // A typed-array subclass can shadow byteLength. Never admit more than budgeted.
+  if (body.byteLength > maxBytes || body.byteLength > remaining) {
+    throw new RangeError('CLI image byte limit exceeded');
+  }
+  return body;
+}
+
 function admit(images: readonly CliImage[], options: StageOptions) {
   const maxFiles = limit(options.maxFiles === undefined ? 4 : options.maxFiles);
   const maxBytes = limit(options.maxFileBytes === undefined ? 25 * 1024 * 1024 : options.maxFileBytes);
@@ -36,19 +57,25 @@ function admit(images: readonly CliImage[], options: StageOptions) {
   const files = [];
   for (let index = 0; index < count; index++) {
     const { bytes, mimeType } = images[index]!;
-    if (!isUint8Array(bytes) || !bytes.byteLength) throw new TypeError('Invalid CLI image bytes');
-    if (bytes.byteLength > maxBytes) throw new RangeError('CLI image file byte limit exceeded');
-    if (bytes.byteLength > remaining) throw new RangeError('CLI image total byte limit exceeded');
-    // Copy even Buffer views. Check and write the very same snapshot.
-    const body = new Uint8Array(bytes);
-    // A typed-array subclass can shadow byteLength. Never admit more than budgeted.
-    if (body.byteLength > maxBytes || body.byteLength > remaining) {
-      throw new RangeError('CLI image byte limit exceeded');
-    }
+    const body = snapshotCliImageBytes({ bytes, maxBytes, remaining });
     remaining -= body.byteLength;
     files.push({ name: `${index}.${extension(mimeType, body)}`, body });
   }
   return files;
+}
+
+/** Refuse any ancestor whose entries the host cannot trust to stay in place. */
+export function assertSafeCliImageAncestor({ parent, stat, uid }: {
+  parent: string;
+  stat: Pick<Stats, 'isDirectory' | 'mode' | 'uid'>;
+  uid: number | undefined;
+}): void {
+  const shared = (stat.mode & 0o022) !== 0;
+  const trusted = stat.uid === 0 || stat.uid === uid || parent === dirname(parent);
+  // A trusted sticky directory protects the next (also ownership-checked) entry.
+  if (!stat.isDirectory() || (uid !== undefined && (!trusted || (shared && !(stat.mode & 0o1000))))) {
+    throw new Error('Unsafe CLI image root ancestor');
+  }
 }
 
 async function privateRoot(root: string): Promise<string> {
@@ -63,12 +90,7 @@ async function privateRoot(root: string): Promise<string> {
   // Walk from the filesystem root so a replaceable component is never followed.
   for (const parent of parents.reverse()) {
     const stat = await fs.lstat(parent);
-    const shared = (stat.mode & 0o022) !== 0;
-    const trusted = stat.uid === 0 || stat.uid === uid || parent === dirname(parent);
-    // A trusted sticky directory protects the next (also ownership-checked) entry.
-    if (!stat.isDirectory() || (uid !== undefined && (!trusted || (shared && !(stat.mode & 0o1000))))) {
-      throw new Error('Unsafe CLI image root ancestor');
-    }
+    assertSafeCliImageAncestor({ parent, stat, uid });
   }
   const stat = await fs.lstat(path);
   if (!stat.isDirectory() || (uid !== undefined && (stat.uid !== uid || (stat.mode & 0o077)))) {
