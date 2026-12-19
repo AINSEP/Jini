@@ -174,12 +174,17 @@ function mcpConfigFileForDef({ def }: { def: StrategyDef }) {
   return def.id === 'claude' && shared === CLAUDE_MCP_CONFIG_FILE ? CLAUDE_PERSONAL_MCP_CONFIG_FILE : shared;
 }
 
+// Keep the wire predicate stable across bindings whose only difference is an unrelated session store.
+function acceptsLiveChatWire({ format, prompt }: { format: string; prompt: string | undefined }): boolean {
+  return format === 'claude-stream-json' && prompt === 'stream-json';
+}
+
 /** The live-chat launch slot (and its one-release `warmClaudeLaunch` alias) for a stream-json live transport. */
 function liveChatSlots({ def }: { def: StrategyDef }) {
   // Only definitions declaring this wire protocol can complete the owner-turn permission handshake.
   if (def.liveChat?.transport !== 'claude-stream-json') return {};
   return { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch, liveChatWire: {
-    accepts: ({ format, prompt }: { format: string; prompt: string | undefined }) => format === 'claude-stream-json' && prompt === 'stream-json',
+    accepts: acceptsLiveChatWire,
     createSession: createClaudeLiveSession,
   } };
 }
