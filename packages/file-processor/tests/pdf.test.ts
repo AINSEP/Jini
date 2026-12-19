@@ -138,8 +138,11 @@ it('paints PDF export frames in scene order and leaves the foreground text selec
     const image = ops.fnArray.indexOf(OPS.paintImageXObject);
     const text = ops.fnArray.indexOf(OPS.showText);
     expect(image).toBeGreaterThan(0);
-    expect(ops.fnArray.indexOf(OPS.constructPath)).toBeLessThan(image);
-    expect(ops.argsArray[image - 1]).toEqual([80, 0, 0, 60, 22, 36]);
+    const rectangle = ops.fnArray.indexOf(OPS.constructPath);
+    expect(rectangle).toBeGreaterThanOrEqual(0);
+    expect(rectangle).toBeLessThan(image);
+    const imageTransform = ops.fnArray.lastIndexOf(OPS.transform, image);
+    expect(ops.argsArray[imageTransform]).toEqual([80, 0, 0, 60, 22, 36]);
     expect(text).toBeGreaterThan(image);
   } finally { await proxy.loadingTask.destroy(); }
   expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages)

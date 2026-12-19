@@ -223,7 +223,8 @@ async function loadEditablePdf(bytes: Uint8Array): Promise<PDFDocument> {
   try {
     pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
   } catch (cause) {
-    if (cause instanceof EncryptedPDFError) {
+    // The published downlevel Error subclass loses its prototype in Node.
+    if (cause instanceof Error && cause.message === new EncryptedPDFError().message) {
       throw new FileProcessingError({ code: 'denied', message: 'Encrypted PDFs cannot be edited or merged.', cause });
     }
     throw new FileProcessingError({ code: 'denied', message: 'The input PDF is malformed and could not be opened.', cause });

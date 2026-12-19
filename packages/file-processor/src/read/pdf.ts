@@ -82,7 +82,8 @@ function textRun(item: TextItem, viewport: Viewport, userUnit: number): PdfTextR
 async function hasImage(page: PdfPage): Promise<boolean> {
   const { OPS } = await getResolvedPDFJS();
   const images = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject,
-    OPS.paintInlineImageXObjectGroup, OPS.paintImageXObjectRepeat]);
+    OPS.paintInlineImageXObjectGroup, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObject,
+    OPS.paintImageMaskXObjectGroup, OPS.paintImageMaskXObjectRepeat]);
   const { fnArray } = await page.getOperatorList();
   return fnArray.some(operator => images.has(operator));
 }
@@ -126,7 +127,7 @@ async function readPages({ pdf, limits }: { pdf: Pdf; limits: FileReadLimits },
   const pages: string[] = [];
   const layouts: PdfPageLayout[] = [];
   let bytes = 0;
-  // Only decode the selected window so a cursor never scans preceding pages.
+  // Request only the visible range. Extract-all would decode every page before applying the cap.
   for (let index = cursor; index < end; index++) {
     signal?.throwIfAborted();
     const result = await extractPdfPage(pdf, pageAt(index), layout);
@@ -168,7 +169,7 @@ async function openPdf(bytes: Uint8Array, layout: boolean): Promise<Pdf> {
     return await getDocumentProxy(Uint8Array.from(bytes), {
       enableXfa: false, verbosity: 0, useSystemFonts: false, disableFontFace: true, useWorkerFetch: false, useWasm: false,
       // Layout inspects bounded image operators, while ordinary text extraction skips images.
-      maxImageSize: layout ? 4_000_000 : 0,
+      maxImageSize: layout ? 16_777_216 : 0,
     });
   } catch (cause) {
     if (cause instanceof Error && cause.name === 'PasswordException') {
