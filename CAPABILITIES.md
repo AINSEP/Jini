@@ -655,7 +655,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` |
-| `@jini-ai/ui-kit/react` | Injectable component facades, icon buttons with native tooltips and press events, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `IconButton`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` |
+| `@jini-ai/ui-kit/react` | Injectable component facades, icon buttons with native tooltips, action-port presses and optional click events, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `IconButton`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` |
 
 | Prefix | Subpaths |
 |---|---|
