@@ -76,12 +76,27 @@ export interface CanvasDrawingElement {
   readonly [key: string]: unknown;
 }
 
+export type CanvasFlowTrigger = 'click' | 'hover' | 'after-delay';
+
+type CanvasFlowMotion = {
+  readonly durationMs: number;
+  readonly easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+};
+
+export type CanvasFlowTransition =
+  | { readonly kind: 'instant'; readonly durationMs?: never; readonly easing?: never; readonly direction?: never }
+  | (CanvasFlowMotion & { readonly kind: 'dissolve' | 'smart'; readonly direction?: never })
+  | (CanvasFlowMotion & { readonly kind: 'slide' | 'push'; readonly direction: 'left' | 'right' | 'up' | 'down' });
+
 export interface CanvasHotspot {
   readonly id: string;
   readonly screenId: string;
   readonly handle: string;
   readonly action: 'navigate' | 'back' | 'overlay';
   readonly targetId?: string;
+  readonly trigger?: CanvasFlowTrigger;
+  readonly delayMs?: number;
+  readonly transition?: CanvasFlowTransition;
 }
 
 export interface CanvasFlowState {

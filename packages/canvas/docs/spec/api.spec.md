@@ -53,7 +53,7 @@ checkpoint JSON storage.
 | IDs under `design.` | Rules |
 |---|---|
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
-| `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
+| `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are pure state transitions. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
@@ -66,6 +66,18 @@ checkpoint JSON storage.
 HTML component writes require `CanvasHtmlPort.analyze` alongside the handled source scan. See the
 [binding migration example](../../README.md#opt-into-html-source-analysis). Scan-only hosts retain
 legacy text component writes. Property maps accept at most 64 keys.
+
+`design.flow.link` takes the board revision, source screen and handle, and a stable hotspot ID.
+Navigate and overlay require `targetId`. Back forbids it. The default trigger is click. Hover
+is per handle, like click, while after-delay is unique per source screen and requires an integer
+`delayMs` from 100 to 60000. Reusing the same ID replaces the previous record in place.
+The default transition is instant. Dissolve, slide, push and smart require integer `durationMs`
+from 1 to 2000 and easing from linear, ease-in, ease-out or ease-in-out. Slide and push also
+require a left, right, up or down direction. Instant accepts only its kind. Flow reads preserve
+optional fields as stored. The player resolves legacy duplicate triggers in stored order.
+`stepFlow` applies a selected hotspot synchronously, including overlay back and missing-target
+no-ops. Invalid trigger reuse, targets and directions report `canvas.flow.trigger`,
+`canvas.flow.target` and `canvas.flow.transition` respectively.
 
 Both alignment tools return `{ revision }`. `screen.setGrid` accepts up to eight
 `CanvasGrid` entries. Square grids use an integer `step` of 1–9999. Column and row
