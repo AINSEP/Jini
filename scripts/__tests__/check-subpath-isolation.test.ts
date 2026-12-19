@@ -75,6 +75,23 @@ describe('source subpath and installation isolation', () => {
     });
   });
 
+  it('checks the source of a versioned provider bundle before the artifact is built', () => {
+    manifest({
+      name: '@jini-ai/provider-plugins',
+      exports: {
+        './alpha/server': { types: './dist/alpha/index.d.ts', default: './plugins/alpha/1.2.3/server/index.mjs' },
+        './beta': './dist/beta/index.js',
+      },
+    });
+    expect(findings()).toEqual([]);
+
+    write({ file: 'packages/sample/src/alpha/index.ts', content: "import '../beta/index.js';" });
+    expect(findings()).toEqual([{
+      rule: 'SI-domain', file: 'packages/sample/src/alpha/index.ts',
+      reason: './alpha/server (alpha) reaches src/beta/index.ts (beta) via ../beta/index.js',
+    }]);
+  });
+
   it('checks conditional require targets as well as import targets', () => {
     manifest({ exports: { './alpha': { import: './dist/alpha/index.js', require: './dist/cjs/alpha/leak.js' }, './beta': './dist/beta/index.js' } });
     write({ file: 'packages/sample/src/alpha/leak.ts', content: "export * from '../beta/index.js';" });

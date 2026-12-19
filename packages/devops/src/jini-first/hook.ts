@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { applyAllowlist } from './allowlist.js';
 import { dependencyFinding, dependencyName, isTestFile, manifestFindings, sourceFinding, type Finding } from './findings.js';
 import type { CapabilityMatcher } from './index.js';
 
@@ -96,8 +95,6 @@ function toolFindings(payload: HookPayload, root: string, cwd: string, matcher: 
 export function hook(payload: HookPayload, cwd: string, matcher: CapabilityMatcher): Finding[] {
   const project = payload.cwd ?? cwd;
   const root = appRoot(project);
-  const findings = toolFindings(payload, root, project, matcher);
-  // Existing files, test writes, and unrelated commands stay unblocked even
-  // when an exception elsewhere in the repository is stale.
-  return findings.length ? applyAllowlist(join(root, 'jini-first.allow.json'), findings) : findings;
+  // Local hooks have no trusted PR label history or base policy.
+  return toolFindings(payload, root, project, matcher);
 }

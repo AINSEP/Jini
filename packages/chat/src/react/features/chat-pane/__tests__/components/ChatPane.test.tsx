@@ -717,22 +717,31 @@ describe('ChatPane', () => {
   });
 
   it('offers Retry instead of waiting forever once the model catalog stalls, and Retry rescans', async () => {
-    const stuck = { ...agents[0]!, discoveryPending: true };
-    const rescanAgents = vi.fn(async () => [agents[0]!]);
-    renderWithChatSurfaces(
-      <ChatPane transport={createFakeChatTransport()} agents={[]} initialMessages={[welcome]}
-        runtimeAccess={{
-          listAgents: async () => [stuck],
-          getAgentsRefreshAt: () => Date.now() + 16 * 60_000,
-          rescanAgents,
-          daemonOnline: async () => true,
-        }} />,
-    );
-    const notice = await screen.findByText("The model catalog didn't load.");
-    expect(screen.queryByText('Waiting for the active model catalog.')).not.toBeInTheDocument();
-    await userEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' }));
-    expect(rescanAgents).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.queryByText("The model catalog didn't load.")).not.toBeInTheDocument());
+    vi.useFakeTimers();
+    try {
+      const stuck = { ...agents[0]!, discoveryPending: true };
+      const rescanAgents = vi.fn(async () => [agents[0]!]);
+      renderWithChatSurfaces(
+        <ChatPane transport={createFakeChatTransport()} agents={[]} initialMessages={[welcome]}
+          runtimeAccess={{
+            listAgents: async () => [stuck],
+            getAgentsRefreshAt: () => Date.now() + 16 * 60_000,
+            rescanAgents,
+            daemonOnline: async () => true,
+          }} />,
+      );
+      // A long host TTL still allows fresh reads, so wait for the actual sweep to end.
+      await act(async () => {});
+      expect(screen.queryByText("The model catalog didn't load.")).not.toBeInTheDocument();
+      await act(async () => vi.advanceTimersByTimeAsync(15 * 60_000));
+      const notice = screen.getByText("The model catalog didn't load.");
+      expect(screen.queryByText('Waiting for the active model catalog.')).not.toBeInTheDocument();
+      await act(async () => { fireEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' })); });
+      expect(rescanAgents).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("The model catalog didn't load.")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('delegates an explicit rescan to runtimeAccess and reflects the refreshed inventory', async () => {

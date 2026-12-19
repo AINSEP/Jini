@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import { PDFDocument, PDFName, degrees } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, degrees } from 'pdf-lib';
 import { expect, it } from 'vitest';
 import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 import { resolveLimits } from '../src/base/limits.js';
 import { pdfExtractor } from '../src/read/pdf.js';
-import { flattenPdf, mergePdfs, pdfExporter } from '../src/write/pdf.js';
+import { openPdfRaster } from '../src/read/pdf-raster.js';
+import { createTextPdf, editPdfPages, flattenPdf, mergePdfs, pdfExporter } from '../src/write/pdf.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
 const name = 'sample.pdf';
@@ -164,4 +165,152 @@ it('generates a selectable Unicode appearance for a form field missing its appea
   const { bytes } = await flattenPdf({ bytes: original });
   expect((await PDFDocument.load(bytes)).getForm().getFields()).toEqual([]);
   expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages).toEqual(['Привет']);
+});
+
+it('merges a stream in order and resizes selected pages independently on each axis', async () => {
+  const source = await PDFDocument.create();
+  const page = source.addPage([400, 300]);
+  page.setCropBox(10, 15, 350, 240);
+  page.drawText('Streamed text', { x: 30, y: 100, size: 12 });
+  source.addPage().drawText('Unselected page');
+  const input = await source.save();
+  async function* captures() {
+    yield { bytes: input, pages: [1], size: { width: 960, height: 540 } };
+    yield { bytes: input, pages: [2], size: { width: 320, height: 180 } };
+  }
+  const { bytes } = await mergePdfs({ inputs: captures(), title: 'Captures' });
+  const merged = await PDFDocument.load(bytes);
+  expect(merged.getTitle()).toBe('Captures');
+  expect(merged.getPages().map(item => item.getSize())).toEqual([
+    { width: 960, height: 540 }, { width: 320, height: 180 },
+  ]);
+  expect(merged.getPage(0).getCropBox()).toEqual({ x: 24, y: 27, width: 840, height: 432 });
+  const proxy = await getDocumentProxy(Uint8Array.from(bytes));
+  try {
+    const content = await (await proxy.getPage(1)).getTextContent();
+    const run = content.items.find(item => 'str' in item && item.str === 'Streamed text');
+    if (!run || !('transform' in run)) throw new Error('Expected selectable streamed text');
+    for (const [index, value] of [28.8, 0, 0, 21.6, 72, 180].entries()) {
+      expect(run.transform[index]).toBeCloseTo(value, 10);
+    }
+  } finally { await proxy.loadingTask.destroy(); }
+});
+
+it('closes the capture iterator on a cumulative input limit without pulling another page', async () => {
+  const source = await PDFDocument.create();
+  source.addPage();
+  const bytes = await source.save();
+  const events: string[] = [];
+  async function* captures() {
+    try {
+      events.push('first');
+      yield bytes;
+      events.push('second');
+      yield bytes;
+      events.push('third');
+      yield bytes;
+    } finally {
+      events.push('closed');
+    }
+  }
+  await expect(mergePdfs({ inputs: captures() }, { limits: { maxInputBytes: bytes.length } }))
+    .rejects.toMatchObject({ message: 'The source content exceeds the input byte limit.' });
+  expect(events).toEqual(['first', 'second', 'closed']);
+});
+
+it('flows selectable Unicode and counts blank lines at the page boundary', async () => {
+  const text = ['Café  Ελληνικά', ...Array<string>(42).fill(''), 'Last line', 'Next page'].join('\r\n');
+  const { bytes } = await createTextPdf({ text });
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.getPages().map(page => page.getSize())).toEqual(Array(2).fill({ width: 612, height: 792 }));
+  expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages)
+    .toEqual(['Café Ελληνικά\nLast line', 'Next page']);
+});
+
+it('flows with custom margins and leading and preserves every character of an overlong word', async () => {
+  const word = 'αβγδεζηθικλμνξοπρστυφχψω';
+  const input = {
+    text: word, width: 80, height: 80, fontSize: 12, leading: 20,
+    margins: { left: 20, right: 20, top: 20, bottom: 40 },
+  };
+  const { bytes } = await createTextPdf(input);
+  const proxy = await getDocumentProxy(Uint8Array.from(bytes));
+  try {
+    expect(proxy.numPages).toBeGreaterThan(1);
+    const chunks: string[] = [];
+    for (let index = 1; index <= proxy.numPages; index++) {
+      const items = (await (await proxy.getPage(index)).getTextContent()).items;
+      const runs = items.filter(item => 'str' in item && item.str);
+      expect(runs.length).toBeLessThanOrEqual(2);
+      for (const item of runs) {
+        if (!('str' in item)) throw new Error('Expected text item');
+        expect(item.transform[4]).toBe(20);
+        expect(item.transform[5]).toBe(chunks.length % 2 === 0 ? 60 : 40);
+        chunks.push(item.str);
+      }
+    }
+    expect(chunks.join('')).toBe(word);
+  } finally { await proxy.loadingTask.destroy(); }
+  await expect(createTextPdf(input, { limits: { maxPages: 1 } }))
+    .rejects.toMatchObject({ message: 'The flowed PDF contains too many pages.' });
+});
+
+it('edits the original page leaves and keeps surviving widgets and unrelated annotations', async () => {
+  const doc = await PDFDocument.create();
+  const first = doc.addPage([200, 300]);
+  const second = doc.addPage([300, 400]);
+  const shared = doc.getForm().createTextField('shared');
+  shared.addToPage(first);
+  shared.addToPage(second);
+  shared.setText('Visible on both pages');
+  const deleted = doc.getForm().createTextField('deleted');
+  deleted.addToPage(first);
+  second.node.addAnnot(doc.context.register(doc.context.obj({
+    Type: 'Annot', Subtype: 'Text', Rect: [10, 10, 20, 20], Contents: PDFHexString.fromText('Keep this'),
+  })));
+  const reordered = await editPdfPages({ bytes: await doc.save(), change: { kind: 'reorder', pages: [2, 1] } });
+  const pageRefs = (await PDFDocument.load(reordered.bytes)).getPages().map(page => page.ref.toString());
+  expect(pageRefs).toEqual([second.ref.toString(), first.ref.toString()]);
+  const removed = await editPdfPages({ bytes: reordered.bytes, change: { kind: 'delete', pages: [2] } });
+  const rotated = await editPdfPages({ bytes: removed.bytes, change: { kind: 'rotate', pages: [1], degrees: -90 } });
+  const { bytes } = await editPdfPages({ bytes: rotated.bytes, change: {
+    kind: 'image', page: 1, image: { bytes: png, type: 'png', x: 25, y: 35, width: 70, height: 45 },
+  } });
+  const output = await PDFDocument.load(bytes);
+  expect(output.getPageCount()).toBe(1);
+  expect(output.getPage(0).getRotation().angle).toBe(270);
+  expect(output.getPage(0).ref.toString()).toBe(second.ref.toString());
+  expect(output.getPage(0).node.Annots()?.size()).toBe(2);
+  expect(output.getForm().getFields().map(field => field.getName())).toEqual(['shared']);
+  const field = output.getForm().getTextField('shared');
+  expect(field.getText()).toBe('Visible on both pages');
+  expect(field.acroField.getWidgets().map(widget => widget.P()?.toString())).toEqual([second.ref.toString()]);
+  const proxy = await getDocumentProxy(Uint8Array.from(bytes));
+  try {
+    const { OPS } = await getResolvedPDFJS();
+    const operators = await (await proxy.getPage(1)).getOperatorList();
+    expect(operators.fnArray).toContain(OPS.paintImageXObject);
+  } finally { await proxy.loadingTask.destroy(); }
+});
+
+it('rasterizes a rotated PDF page as PNG and JPEG with bounded dimensions', async () => {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([200, 100]);
+  page.setRotation(degrees(90));
+  page.drawRectangle({ x: 0, y: 0, width: 100, height: 100 });
+  const opened = await openPdfRaster({ bytes: await doc.save() });
+  try {
+    expect(opened.pageCount).toBe(1);
+    const image = await opened.raster({ page: 1, longEdge: 120, format: 'png' });
+    expect([image.width, image.height]).toEqual([60, 120]);
+    expect(Array.from(image.bytes.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    const jpeg = await opened.raster({ page: 1, longEdge: 9000 });
+    expect([jpeg.width, jpeg.height]).toEqual([400, 800]);
+    expect(Array.from(jpeg.bytes.slice(0, 3))).toEqual([255, 216, 255]);
+    await expect(opened.raster({ page: 2 })).rejects.toMatchObject({ code: 'denied' });
+  } finally { await opened.close(); }
+  const capped = await openPdfRaster({ bytes: await doc.save(), limits: { maxOutputBytes: 8 } });
+  try {
+    await expect(capped.raster({ page: 1, format: 'png' })).rejects.toMatchObject({ code: 'too_large' });
+  } finally { await capped.close(); }
 });

@@ -2,7 +2,7 @@
  * provider's assigned element. Rendering is synchronous, so `ready` is already settled and a bad
  * spec throws from mount or update, where the host's fallback chain catches it. */
 import {
-  diagramSpecError,
+  validateDiagramSpec,
   type DiagramInstance,
   type DiagramMountOptions,
   type DiagramRenderInput,
@@ -12,16 +12,21 @@ import {
 import { createDiagramView, type DiagramView } from './render.js';
 
 export class UnsupportedDiagramSpecError extends Error {
-  constructor(detail?: string) {
+  readonly code = 'DIAGRAM_PROVIDER_UNSUPPORTED_SPEC';
+  readonly path?: string | undefined;
+
+  constructor(detail?: string, path?: string) {
     super(detail === undefined ? 'Unsupported diagram specification.' : `Unsupported diagram specification: ${detail}`);
     this.name = 'UnsupportedDiagramSpecError';
+    this.path = path;
   }
 }
 
 /** Throws the validator's own message, which names the bad node, row or edge id. */
 function assertSupported({ spec }: { spec: DiagramSpec }): void {
-  const error = diagramSpecError({ spec });
-  if (error !== undefined) throw new UnsupportedDiagramSpecError(error);
+  const issue = validateDiagramSpec({ spec })[0];
+  // Mount and update expose the same field location used by the artifact validator.
+  if (issue !== undefined) throw new UnsupportedDiagramSpecError(issue.message, issue.path);
 }
 
 /** A failed first draw must not leave a half-built figure behind. */

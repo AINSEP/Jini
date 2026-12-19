@@ -1,3 +1,4 @@
+import { toolMetadata } from "@jini-ai/core/tool-metadata/navigation";
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import { adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";
 import type { Clock } from "@jini-ai/core/primitives";
@@ -257,6 +258,7 @@ export function buildMenusRegistrations(routeDeps: MenusToolDeps): ToolRegistrat
 
   // No `unwiredToolIds`: Menus wires its ENTIRE catalog, same tripwire discipline as Forms.
   return buildDomainRegistrations({
+    metadata: toolMetadata,
     domain: "menus",
     catalogModule: "navigation/agent-tools.ts",
     catalog: CATALOG_BY_ID,

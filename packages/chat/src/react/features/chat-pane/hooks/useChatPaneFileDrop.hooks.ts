@@ -4,11 +4,15 @@ import {
   type DragEvent,
   type DragEventHandler,
 } from 'react';
-import { useFileDropTarget } from '@jini-ai/ui';
+import { useFileDropTarget, type UseFileDropTargetResult } from '@jini-ai/ui';
+
+// The composer adapts drop events and read failures. Injected hooks only need those capabilities.
+type ChatPaneDropTarget = Pick<UseFileDropTargetResult,
+  'draggingFiles' | 'dropReadError' | 'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop'>;
 
 interface UseChatPaneFileDropOptions {
   report?: Pick<Logger, 'error'> | undefined;
-  useFileDropTargetHook?: typeof useFileDropTarget;
+  useFileDropTargetHook?: (onUploadFiles: (files: File[]) => void) => ChatPaneDropTarget;
   enabled: boolean;
   onFiles: (files: File[]) => void | Promise<void>;
 }

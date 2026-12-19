@@ -8,6 +8,7 @@
  */
 
 import { z } from 'zod';
+import { assertConnectorHttpsUrl } from '../core/url.js';
 import type { ConnectorListing } from '../ports/index.js';
 
 const RegistryHeaderSchema = z.union([
@@ -113,7 +114,7 @@ export function normalizeEntry({
     description: entry.description ?? '',
     version: entry.version,
     transport: remote === undefined ? 'local' : 'remote',
-    ...(remote === undefined ? {} : { remoteUrl: remote.url }),
+    ...(remote === undefined ? {} : { remoteUrl: assertConnectorHttpsUrl({ url: remote.url }).href }),
     auth: remote === undefined ? 'none' : remoteAuth({ remote, requiredHeaders }),
     requiredHeaders,
     verifiedPublisher: isVerifiedPublisher({ publisher, ...trust }),

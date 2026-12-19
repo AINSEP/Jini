@@ -1,4 +1,4 @@
-import type { AgentToolDefinition } from "@jini-ai/core";
+import { defineTool, type AgentToolDefinition } from "@jini-ai/core";
 import { Validator, type Schema } from "@cfworker/json-schema";
 import { createCommandValidation, validatedExampleCandidate } from "@jini-ai/core/tool-command-validation";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
@@ -180,25 +180,21 @@ export function createPostAgentToolCatalog(required: {
 
 function postSearchDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { copy } = required;
-  return {
+  return defineTool({
     name: "content_post_search",
     inputExample: { query: "pricing", kind: "page" },
-    description:
-      "Finds posts and pages by relevance to a search query — the RIGHT WAY to locate content when you do not already " +
-      "know its id or exact slug (for example, to answer 'where is the page about pricing?' and then navigate there with " +
-      "" + copy.navigate + "). Searches titles, slugs, and the body text of every post and page in the workspace, ranked best " +
-      "match first. Drafts are included; trashed items are never returned. " +
-      "Returns SUMMARIES ONLY — id, kind, title, slug, status, updatedAt, a short body snippet, and a relevance score. " +
-      "It deliberately does NOT return bodyJson: call " + copy.contentPostRead + " WITH the id once you have picked a result. " +
-      "PREFER THIS OVER " + copy.contentPostRead + "'s listing mode for finding things — listing has no query and returns every row " +
-      "of one kind (each with a plain-text excerpt), which gets long on a site with real content. Use that listing mode only when you " +
-      "genuinely need the complete inventory of one kind. " +
-      "Scores are relative within one result set (higher is better) and are not comparable across different queries; " +
-      "an empty result means no post or page contains any of your terms, so try fewer or more general words.",
+    purpose: "Find posts and pages by the words they contain.",
+    description: `Find posts and pages by the words they contain.
+Use when: You know the topic or wording but need to find the right post or page.
+Don't use when: You need an inventory of content. Use content_post_list.
+Arguments: Use a few distinctive words from the title, URL, or text. Drafts are included unless you ask for published content.
+Returns: The ranked results include the id, title, status, and a snippet. Open the selected result with ${copy.contentPostRead} or navigate with ${copy.navigate}. Scores compare only within this search.
+Side effects: Reads saved content without changing it. Items in the Trash are excluded.
+Fails when: The query has no letters or digits, a filter is invalid, or you lack access. If no result matches, try a broader phrase.`,
     sideEffects: "none",
     authorization: { permission: "content.read" },
     inputSchema: postSearchInputSchema(),
-  };
+  });
 }
 
 function postSearchInputSchema(): NonNullable<AgentToolDefinition["inputSchema"]> {
@@ -237,28 +233,21 @@ function postSearchInputSchema(): NonNullable<AgentToolDefinition["inputSchema"]
 
 function postListDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { copy } = required;
-  return {
+  return defineTool({
     name: "content_post_list",
     inputExample: { kind: "post", limit: 10 },
-    description:
-      "Lists posts or pages in the workspace (id, kind, title, slug, status, updatedAt, version, publicUrl, adminUrl, excerpt, " +
-      "bodyChars, author and showAuthor, plus publishAt/featuredMediaId/scheduled only on rows that have them) — drafts included. scheduled:true marks a " +
-      "published row still waiting for its publishAt (publicUrl is null until then). excerpt is the body's plain text: whole for a short list, cut shorter the more rows " +
-      "are returned (at least 300 characters, ending in '…' when cut); " +
-      "bodyChars is the full plain-text length. Pass includeBody:true to get every row's full bodyJson instead of excerpt/" +
-      "bodyChars, or read one post WITH its id for its bodyJson. publicUrl is the row's resolved public path (e.g. '/about'), ready to pass straight to " + copy.fetchPublishedPage + " — " +
-      "or null for a draft/unpublished row, since it has no live link yet. " +
-      "Omit kind to list posts AND pages together with one global limit, or supply kind to use the admin Posts/Pages lens. " +
-      "Optional query (alias: search; case-insensitive title or slug substring) and status filters run in this tool over the " +
-      "already-loaded list, not in the admin route; no date filter is available. Pass fields to return only selected keys " +
-      "plus id (always included); fields takes precedence over includeBody. " +
-      `Capped at ${DEFAULT_POST_LIST_LIMIT} rows by default (raise with limit, up to ${MAX_POST_LIST_LIMIT}) — the response's ` +
-      "total is the filtered count before limit (across both kinds when kind is omitted) and hasMore is true whenever posts.length < total, so truncation is " +
-      "never silent.",
+    purpose: "List the site’s posts and pages.",
+    description: `List the site’s posts and pages.
+Use when: You want to browse an inventory of posts and pages, or find all drafts.
+Don't use when: You know the topic but not the title. Use content_post_search for a ranked search across body text.
+Arguments: Omit kind for both posts and pages. The optional query filters titles and URL slugs. Select fields for a smaller result, or use includeBody for full bodies.
+Returns: Read posts for the rows, total for the count before the limit, and hasMore for omitted results. Rows include id, status, version, and publicUrl when available. Use ${copy.fetchPublishedPage} to open a public path.
+Side effects: Reads saved content without changing it.
+Fails when: The filters conflict, the options are invalid, or you lack access.`,
     sideEffects: "none",
     authorization: { permission: "content.read" },
     inputSchema: postListInputSchema(),
-  };
+  });
 }
 
 function postListInputSchema(): NonNullable<AgentToolDefinition["inputSchema"]> {
@@ -301,43 +290,40 @@ function postListInputSchema(): NonNullable<AgentToolDefinition["inputSchema"]> 
 function postGetDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { postIdSchema, copy } = required;
   const postIdExample = validatedPostId(required);
-  return {
+  return defineTool({
     name: "content_post_get",
     ...(postIdExample === undefined ? {} : { inputExample: { id: postIdExample } }),
-    description:
-      "Reads one post or page by id (id, kind, title, slug, status, bodyJson, updatedAt, version, publicUrl, plus publishAt, " +
-      "featuredMediaId and scheduled only when set, plus author and showAuthor; scheduled:true means published but waiting for publishAt). publicUrl is the " +
-      "row's resolved public path (e.g. '/about'), ready to pass straight to " + copy.fetchPublishedPage + " to verify it renders — or " +
-      "null for a draft/unpublished row, since it has no live link yet. " +
-      "Omit kind to derive it from the stored row. Disclosed asymmetry inherited from the two real admin routes this mirrors: with kind:'page', a row whose actual kind is " +
-      "'post' is rejected as not-found (mirrors pages/get-by-id.ts's explicit guard) — but with kind:'post', a row whose actual " +
-      "kind is 'page' is still returned (mirrors posts/get-by-id.ts's own legacy, kind-blind lookup). Browse entries with " + copy.contentPostRead + " without an ID.",
+    purpose: "Read one post or page by its id.",
+    description: `Read one post or page by its id.
+Use when: You need the full saved document, current version, or public path for one entry.
+Don't use when: You need the stored custom HTML body of a page. Use pages_read_html.
+Arguments: Get the id from ${copy.contentPostRead} or content_post_search. Omit kind to use the stored kind. Requesting page for a post is refused, but a request marked post can still return a page.
+Returns: Read post for the bodyJson, title, status, version, and publicUrl. Drafts and scheduled entries without a live path return null for publicUrl. Use ${copy.fetchPublishedPage} to verify an available public path.
+Side effects: Reads the entry without changing it.
+Fails when: The entry is missing, you requested a page id that belongs to a post, or you lack access.`,
     sideEffects: "none",
     authorization: { permission: "content.read" },
     inputSchema: {
       type: "object",
       additionalProperties: false,
       required: ["id"],
-      properties: { id: postIdSchema, kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to derive kind from the id.` } },
+      properties: { id: { description: "The id of the post or page.", ...postIdSchema }, kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to derive kind from the id.` } },
     },
-  };
+  });
 }
 
 function postCreateDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { featuredImageSchema, tiptapDocSchema, copy } = required;
-  return {
+  return defineTool({
     name: "content_post_create",
-    description:
-      "Creates a new post or page. Omitted kind defaults to 'post'; send kind:'page' to create a page. Always starts as 'draft' unless status is explicitly set to 'published'. slug is derived from " +
-      "title when omitted (disambiguated on collision); bodyJson defaults to an empty TipTap document ({ type: 'doc', content: [] }) " +
-      `when omitted. Complete text body example: ${TIPTAP_TEXT_BODY_EXAMPLE}. Rejected if an explicitly-supplied slug is malformed, reserved ('admin'/'api'), or already taken in this workspace. ` +
-      "The returned post includes publicUrl — its resolved public path when created with status 'published', or null for the " +
-      "default 'draft' (nothing to link to yet until it is published via content_post_update). " +
-      "When publicUrl is present, link to it first in your reply. adminUrl is an optional secondary edit link; never make a UUID admin URL the main published-content link. " +
-      "Optional publishAt schedules it; featuredImage sets its lead image. A scheduled result has scheduled:true and publicUrl " +
-      "null: tell the user when it will be published. A published result also has publishedWhere: whether it is on this local " +
-      "site only or on the live site — never call a local-only publish live. A new page is not added to the site header: the header " +
-      "shows the site menu, so link the page with " + copy.updateMenuTree + ". Read the rendered menu’s record with " + copy.menuRead + ".",
+    purpose: "Create a new post or page.",
+    description: `Create a new post or page.
+Use when: You want to start a draft, publish a new entry, or schedule a new post or page.
+Don't use when: You need to edit an existing entry. Use content_post_update.
+Arguments: Send kind page for a page and omit it for a post. The default is draft with an empty body and a URL slug derived from the title. Example document for bodyJson: ${TIPTAP_TEXT_BODY_EXAMPLE}.
+Returns: Read post for the new id and status. Link to publicUrl first when present. Use publishedWhere to distinguish a local publish from a live one, and report publishAt if scheduled.
+Side effects: Creates the entry and can publish or schedule it. The site menu changes only if you update it separately. Read it with ${copy.menuRead} and add the link with ${copy.updateMenuTree}.
+Fails when: An explicit slug is invalid, reserved, or already taken, the input is invalid, or you lack permission.`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "content.write" },
     inputExample: { title: "Example article", status: "draft" },
@@ -362,7 +348,7 @@ function postCreateDefinition(required: Parameters<typeof createPostAgentToolCat
         showAuthor: { type: "boolean", description: "Show the author in the post byline. Defaults to false; author is still stored when hidden." },
       },
     },
-  };
+  });
 }
 
 function validatedPostId({ postIdSchema, postIdExample }: Pick<Parameters<typeof createPostAgentToolCatalog>[0], "postIdSchema" | "postIdExample">): string | undefined {
@@ -380,35 +366,22 @@ function validatedPostId({ postIdSchema, postIdExample }: Pick<Parameters<typeof
 function postUpdateDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { editGuidance, featuredImageSchema, postIdSchema, tiptapDocSchema, copy } = required;
   const postIdExample = validatedPostId(required);
-  return {
+  return defineTool({
     name: "content_post_update",
-    description:
-      "Patches an existing post/page — send id and only the fields that change. Omit kind to derive it from the stored row; " +
-      "kind (legacy alias: type) cannot change the record's kind. Any of title, slug, bodyJson, status, publishAt, " +
-      "featuredImage, author, showAuthor and template you omit keep their current stored values (the underlying updatePost function still has no partial-update path, so this tool fills the gap " +
-      "from the stored row before calling it). Send at least one writable field, or the call is rejected. This is also how a " +
-      "post/page is published or unpublished: {id, kind, status:'published'} (or 'draft') alone is enough — there is no separate " +
-      "set-status tool. Set template to a filename from " + copy.postPreview + ".availableTemplates; choices are validated against the active theme and content kind. An empty string selects no template; null resets the choice. Schedule with status:'published' plus a future publishAt; a scheduled result has scheduled:true and " +
-      "publicUrl null: tell the user when it will be published. A published result also has publishedWhere: whether it is on " +
-      "this local site only or on the live site — never call a local-only publish live. Rejected if the row does not exist, if kind:'page' is given for an actual kind:'post' row (see " +
-      "" + copy.contentPostRead + "'s identical disclosed asymmetry — not rejected the other way around), if a sent slug is " +
-      "malformed/reserved/taken by another row, or if a sent bodyJson is not a JSON object. " +
-      "SEND expectedVersion whenever you are editing content you read earlier: it is how you avoid silently erasing a change a " +
-      "human made in the admin editor between your read and your write. Pass the 'version' from the " + copy.contentPostRead + " " +
-      "row you based your edit on. If it no longer matches, the call is rejected with VERSION_CONFLICT and " +
-      "NOTHING is written — read again and retry only if the affected content is unchanged. " +
-      "If it changed, show the overlap and ask which edit to keep. Even " +
-      "without expectedVersion, a partial patch (any field omitted) is still checked against the row's current version at write " +
-      "time, so a human's save landing between your read and this call still rejects with VERSION_CONFLICT rather than silently " +
-      "merging over it — only a FULL four-field call with no expectedVersion keeps the old unguarded last-write-wins behavior. " +
-      "Returns post.publicUrl when published, null for drafts. Link to publicUrl first; adminUrl is only a secondary edit link, never the main published-content link. " +
-      editGuidance,
+    purpose: "Update or publish an existing post or page.",
+    description: `Update or publish an existing post or page.
+Use when: You want to edit a title, body, image, or template, or to publish, schedule, or take an entry offline.
+Don't use when: You need to edit custom page HTML. Use pages_write_html or pages_write_region.
+Arguments: Pass the version you read with ${copy.contentPostRead} as expectedVersion. Send only changed fields and at least one field. A supplied body replaces the entire rich-text document. Use status published and a future publishAt to schedule. Use a template from ${copy.postPreview}.availableTemplates. ${editGuidance.replace(/\s+/g, " ").trim()}
+Returns: Read post for the saved entry. Link to publicUrl first when present. Report whether the entry is live or local using publishedWhere, and report publishAt if scheduled.
+Side effects: Saves the fields you supply and preserves omitted fields. Status draft takes the entry offline.
+Fails when: Invalid fields, a missing entry, the wrong page kind, or a stale version can prevent saving. On VERSION_CONFLICT, read again and retry only if the affected content is unchanged. If it changed, ask which edit to keep.`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "content.write" },
     ...(postIdExample === undefined ? {} : { inputExample: { id: postIdExample, expectedVersion: 1, title: "Example article" } }),
     usageNotes: `Use the ID and version from ${copy.contentPostRead}. When changing the body, send the entire document matching bodyJson rather than a patch.`,
     inputSchema: postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSchema, copy }),
-  };
+  });
 }
 
 function postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSchema, copy }: Pick<
@@ -419,7 +392,7 @@ function postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSch
     additionalProperties: false,
     required: ["id"],
     properties: {
-      id: postIdSchema,
+      id: { description: "The id of the post or page.", ...postIdSchema },
       kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to derive kind from the id.` },
       title: { type: "string", minLength: 1, maxLength: MAX_TITLE_LENGTH, description: "Optional — omit to leave the title unchanged. Non-empty when sent (unlike create, an empty title is rejected here rather than defaulted)." },
       slug: {
@@ -455,11 +428,17 @@ function postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSch
 function postDeleteDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { postIdSchema, copy } = required;
   const postIdExample = validatedPostId(required);
-  return {
+  return defineTool({
     name: "content_post_delete",
     ...(postIdExample === undefined ? {} : { inputExample: { id: postIdExample } }),
-    description:
-      "Moves one post or page to Trash with {id}. Omitted kind is derived from the stored post or page; an explicit kind is also accepted. Returns {deleted: true, cancelled: false, post}. This is a reversible soft delete: the row is retained and can be restored through " + copy.trashRestoreItem + " or the recorded change set. Requires content.read and content.write. Refuses a missing/already-trashed row, an internal template, a page kind mismatch, or a concurrent version change. Permanent deletion is a separate confirmation-gated tool.",
+    purpose: "Move one post or page to the Trash.",
+    description: `Move one post or page to the Trash.
+Use when: You want to remove an entry from the site while keeping it recoverable.
+Don't use when: You only want to take the page offline. Set its status to draft with content_post_update.
+Arguments: Moves one post or page to Trash with {id}. Omit kind to use the stored kind.
+Returns: Read deleted, cancelled, and post for the outcome and affected entry.
+Side effects: The entry can be restored through ${copy.trashRestoreItem} or its recorded change set. Permanent deletion is a separate tool.
+Fails when: The entry is missing, already in the Trash, an internal template, a post when you asked for a page, or changed while you were working. Access to read and write content is required.`,
     // Genuinely destructive, and classified as its own thing rather than folded into the same
     // bucket as an edit — `tool-registrations.ts`'s independent `postDerivedRisk` derives the
     // identical value from what the handler actually calls, and the two are compared for equality
@@ -475,8 +454,8 @@ function postDeleteDefinition(required: Parameters<typeof createPostAgentToolCat
       type: "object",
       additionalProperties: false,
       required: ["id"],
-      properties: { id: postIdSchema, kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to derive the kind from the stored row.` } },
+      properties: { id: { description: "The id of the post or page.", ...postIdSchema }, kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to derive the kind from the stored row.` } },
     },
-  };
+  });
 }
 

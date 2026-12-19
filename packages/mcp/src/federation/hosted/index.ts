@@ -11,6 +11,7 @@ export { externalMcpVaultEnvelope, externalMcpVaultRecord, sealExternalMcpVaultP
 export type { Identity, Kind } from "./vault.js";
 export { applyExternalMcpAccess, saveExternalMcpServer, deleteExternalMcpServer } from "./store.js";
 export { parseEnvBlock, parseArgs, parseOAuthScopes } from "./store-input.js";
+export { joinArgs } from "../../external/args.js";
 export { normalizeExternalMcpAccessToken } from "./store-credentials.js";
 export { externalMcpRecordHasStoredToken, listExternalMcpServerViews } from "./store-view.js";
 export { readEnabledExternalMcpConfigs, resolveSavedStdioConfig, toResolvedFederatedConnections } from "./store-config.js";

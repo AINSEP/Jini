@@ -124,7 +124,7 @@ describe('failure handling', () => {
     recorder.finish({ outcome: 'failed' });
     expect(sink.events.map((e) => e.kind)).toEqual(['run_started', 'model_turn', 'tool_call', 'run_finished']);
     expect(sink.events[1]).toMatchObject({ error: 'model_error', errorContent: { chars: 19 } });
-    expect(sink.events[2]).toMatchObject({ toolCallId: 'r:turn:0:tool:slow', endedAt: null, isError: false });
+    expect(sink.events[2]).toMatchObject({ toolCallId: 'r:turn:0:tool:slow', endedAt: null, isError: false, abandoned: true });
     expect(sink.events[3]).toMatchObject({ outcome: 'failed', error: { message: 'run_error', code: null, content: { chars: 19 } } });
   });
 

@@ -19,7 +19,7 @@ export const connectionsByKernel = new WeakMap<KyselyKernel<unknown>, SqliteClie
 
 /** A typed failure from the opt-in checked client; the native failure remains its cause. */
 export class SqliteClientError extends Error {
-  readonly code: "unsafe_integer" | "commit_failed" | "rollback_failed" | "quarantined" | "session_expired" | "transaction_busy";
+  readonly code: "unsafe_integer" | "begin_failed" | "commit_failed" | "rollback_failed" | "quarantined" | "session_expired" | "transaction_busy";
 
   constructor(required: { code: SqliteClientError["code"] }, optional: { cause?: unknown } = {}) {
     super(required.code, { cause: optional.cause });

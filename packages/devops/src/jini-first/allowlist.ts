@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import type { Finding } from './findings.js';
 
-const FILE = 'jini-first.allow.json';
-interface AllowEntry {
+export const ALLOW_FILE = 'jini-first.allow.json';
+const FILE = ALLOW_FILE;
+export interface AllowEntry {
   path: string;
   reason: string;
   jiniGap: string;
@@ -35,6 +36,19 @@ function validEntry(value: unknown): value is AllowEntry {
 
 function invalid(message: string): Finding {
   return { path: FILE, rule: 'allowlist', message: `${FILE}: ${message}` };
+}
+
+export function readAllowEntries(text = '[]'): AllowEntry[] {
+  const entries: unknown = JSON.parse(text);
+  if (!Array.isArray(entries) || !entries.every(validEntry)) {
+    throw new Error(`${FILE}: expected entries with a relative path, reason, jiniGap link and YYYY-MM-DD expiry`);
+  }
+  return entries;
+}
+
+export function includesPath(entry: AllowEntry, path: string): boolean {
+  const scope = entry.path.replace(/\/$/, '');
+  return path === scope || path.startsWith(`${scope}/`);
 }
 
 function evaluate(entries: unknown, findings: Finding[], today: string): Finding[] {

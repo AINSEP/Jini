@@ -38,11 +38,34 @@ function includeNamedHits({ query, limit, ranked, index }: {
   return [...named.values(), ...remaining].slice(0, limit);
 }
 
+/** Keep aliases live for exact describe and invocation while sharing one search result. */
+export function toolSearchAliasTargets(descriptors: readonly ToolDescriptor[]): ReadonlyMap<string, string> {
+  const targets = descriptors.filter(({ metadata }) => metadata?.search?.aliases?.length);
+  const canonicalIds = new Set(targets.map(({ id }) => id));
+  const ids = new Set(descriptors.map(({ id }) => id));
+  const pairs = targets.flatMap(({ id, metadata }) => (metadata?.search?.aliases ?? [])
+    // Only fold aliases that exist in this caller's snapshot and cannot themselves redirect.
+    .filter(alias => ids.has(alias) && !canonicalIds.has(alias)).map(alias => [alias, id] as const));
+  return new Map(pairs);
+}
+
+function collapseSearchAliases(hits: StoreHits, aliases: ReadonlyMap<string, string>, limit: number): StoreHits {
+  const unique = new Map<string, StoreHits[number]>();
+  for (const hit of hits) {
+    const id = aliases.get(hit.id) ?? hit.id;
+    // Ranked hits arrive in order, so the first matching action carries the best score.
+    if (!unique.has(id)) unique.set(id, { ...hit, id });
+  }
+  return [...unique.values()].slice(0, limit);
+}
+
 /** Live overview, preserving registration order; vocabulary and source policy are host-owned. */
 export function listToolCatalogEntries(
   required: Pick<CatalogBuilderArgs, 'source' | 'enricher' | 'classifier'>, _optional: Record<string, never> = {},
 ): ToolCatalogEntry[] {
-  return required.source.list().map(descriptor => ({
+  const descriptors = required.source.list();
+  const aliases = toolSearchAliasTargets(descriptors);
+  return descriptors.filter(({ id }) => !aliases.has(id)).map(descriptor => ({
     id: descriptor.id,
     source: required.classifier.classify({ id: descriptor.id }),
     description: required.enricher.authoredDescription({ description: descriptor.description ?? '' }),
@@ -88,6 +111,7 @@ export function buildToolCatalogQuery(
       code: 'TOOL_CATALOG_DUPLICATE_ID' as const,
     });
   }
+  const aliases = toolSearchAliasTargets(descriptors);
   const authored = new Map<string, { description: string; purpose: string | null }>();
   const names: SearchNameIndex = new Map();
   // Hits carry a compact signature, never the schema (PROP §6.1): every hit's first call needs the
@@ -121,8 +145,11 @@ export function buildToolCatalogQuery(
           code: 'TOOL_CATALOG_INVALID_LIMIT' as const,
         });
       }
-      const ranked = store.search({ query }, { limit });
-      return includeNamedHits({ query, limit, ranked, index: names }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, purpose: _purpose, ...hit }) => {
+      // Each alias can take up one extra position before folding into the canonical tool.
+      const fetchLimit = Math.min(Number.MAX_SAFE_INTEGER, limit + aliases.size);
+      const ranked = store.search({ query }, { limit: fetchLimit });
+      const packed = includeNamedHits({ query, limit: fetchLimit, ranked, index: names });
+      return collapseSearchAliases(packed, aliases, limit).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, purpose: _purpose, ...hit }) => {
         const signature = signatures.get(hit.id);
         const copy = authored.get(hit.id);
         return { ...hit, ...effects.get(hit.id), inputSignature: signature ?? discoveryInputSignature({ inputSchema: undefined }),

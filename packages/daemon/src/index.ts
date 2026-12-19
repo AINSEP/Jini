@@ -108,6 +108,7 @@ export { computeRetentionDelayMs, armWatchdogIfConfigured, armSlowRunWatchdogIfC
 export * from './ai-trace-lifecycle.js';
 export { type ConfirmationDecision, type ToolAuthorizationRequest, type ToolConfirmationRequest, type ExecutionDelegate, type ToolExecutionPhase, type ToolExecutionAuditEvent, type ToolExecutionAuditRecord, type ToolExecutionStatus, type ToolExecutionErrorKind, type ToolExecutionResult, type ToolExecutor, type PrepareToolGuidance, type CreateToolExecutorOptions } from './tool-executor-types.js';
 export { DEFAULT_MAX_AUDIT_RECORDS } from './tool-executor-audit.js';
+export { createCommandLifecycle, type CommandLifecycleOptions } from './command-lifecycle.js';
 export { createToolExecutor } from './tool-executor.js';
 export * from './delegated-tool-bridge.js';
 export { createDelegatedOperationHandler, type DelegatedOperationDispatcher, type DelegatedOperationOutcome } from './delegated-operation.js';
@@ -141,7 +142,14 @@ export * from './routines/schedule.js';
 export * from './routines/cron.js';
 export * from './routines/scheduler.js';
 export * from './routines/routine-errors.js';
-export * from './routines/routine-store.js';
+export { createInMemoryRoutineStore, summarizeLastRun, type RoutineCreateInput, type RoutineUpdateInput, type RoutineStore, type InMemoryRoutineStore } from './routines/routine-store.js';
+export * from './routines/commands.js';
+export * from './routines/run-handler.js';
+export * from './routines/tools.js';
+export * from './routines/approval-event.js';
+export * from './routines/approval-observer.js';
+export * from './routines/host-lifecycle.js';
+export * from './routines/wake-receiver.js';
 
 export * from './attachment-content.js';
 

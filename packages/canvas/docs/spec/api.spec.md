@@ -28,7 +28,8 @@ your own ports. The Canvas root does not load any editor peers.
 | Port | Host responsibility |
 |---|---|
 | `CanvasStore` | Immutable asynchronous snapshots, compare-and-swap writes, and atomic before/after checkpoint records. |
-| `CanvasHtmlPort` | Stable outer, inner and text ranges from the host's source parser. Bind the Vibecoding Node parser at composition. |
+| `CanvasHtmlPort` | Host-supplied handled scan ranges and optional `analyze({ html, contextTag? })` for parsed fragment inspection. Bind with `createCanvasHtmlPort({ scan, analyze })`. |
+| `/adapters/parse5` | Universal `createSourceAnalysis()` factory. The fragment context defaults to HTML `div`. |
 | `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. |
 | `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
 | `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
@@ -42,16 +43,37 @@ your own ports. The Canvas root does not load any editor peers.
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
+| `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
 | `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. Detach keeps the rendered HTML. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
 | `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
 
+Both alignment tools return `{ revision }`. `screen.setGrid` accepts up to eight
+`CanvasGrid` entries. Square grids use an integer `step` of 1–9999. Column and row
+grids use a `count` of 1–64 and integer `margin` and `gutter` of 0–9999.
+The tracks must have positive space in the screen's document viewport. A grid
+can set `visible` and a six-digit hex `color`. `screen.setGuides` accepts up to
+200 `CanvasGuide` entries with axis `x` or `y`, position from −100000 to 100000
+and optional hex `color`. IDs are unique within each list. Duplicates and invalid
+track geometry report `canvas.guides.duplicate` and `canvas.guides.fit`.
+The `CanvasScreen` fields `grids` and `guides` are optional JSON metadata. They
+leave screen HTML, CSS and thumbnail signatures intact.
+
 The host injects audit and confirmation through the existing executor. The host owns board isolation,
 storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.
 Restore approval is bound to the executor's principal and normalized command object, and still fails
 if another writer advances the board before it commits. An expired confirmation is not reusable.
+
+Canvas input errors from board, screen, handle, field and commit guards retain the executor's
+`validation` classification and append `Details: canvas.<code>` to their message. The relevant
+codes are `canvas.board.missing`, `canvas.screen.missing`, `canvas.handle.missing`,
+`canvas.handle.duplicate`, `canvas.handle.unsafe`, `canvas.input.field`, `canvas.revision.stale`
+and `canvas.commit.conflict`. For example, a disallowed style key names `style.background`.
+Export failures distinguish `canvas.port.missing`, `canvas.port.invalid` and `canvas.port.failed`.
+Internal executor error reporting may replace export failure text with an incident reference.
+An aborted execution retains the signal's cancellation reason at the command boundary.
 
 `BoardStorePort.saveLayout` receives the current revision and must return success only after its
 authorized commit. `subscribe` publishes complete snapshots, including remote edits. Thumbnail
@@ -141,3 +163,28 @@ and avoid side effects in preview.
 | `DRAW_DOCK_GAP`, `DRAW_DOCK_MARGIN`, `DRAW_DOCK_MIN_HEIGHT`, `DRAW_DOCK_MIN_WIDTH`, `MARK_TOOL_OPTION_RULES` | const; [rules.ts](../../src/annotation-canvas/rules.ts) |
 | `DockPlacementInput`, `MarkToolOptionRule`, `SubmitOptionRule` | type; [rules.ts](../../src/annotation-canvas/rules.ts) |
 | `STROKE_COLOR`, `STROKE_WIDTH`, `TARGET_COLOR` | const; [drawing.ts](../../src/annotation-canvas/drawing.ts) |
+
+### Source analysis
+
+`CanvasSourceAnalysis.nodes` follows parsed tree pre-order. A node's `parent` is a zero-based
+node index or null. Attributes and direct text are parser-decoded. Source ranges are half-open
+UTF-16 offsets into the original HTML. Implied elements may lack an opening or an outer range.
+Raw text, RCDATA, foreign, template and recovered elements have no analysis inner range.
+`problems` reports parser diagnostics and recovered nodes with a code, message and a range when
+available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
+
+### Board snap math
+
+`CanvasSnapPort.snap({ axis, moving, targets, threshold })` receives scalar board coordinates on
+one axis and returns `{ delta, hits }`, with `{ movingIndex, targetIndex }` for each aligned pair.
+Ties prefer the earliest moving anchor, then the earliest target. A miss returns zero delta and
+empty hits. `snapAxis(port, { axis, moving, targets, zoom })` uses the inclusive threshold
+`5 / zoom` and rejects invalid port results with `canvas.port.invalid`.
+
+`projectGuideAnchors(frame, guides, axis)` clips document guides to the projected frame and
+returns board-unit targets. The host applies viewport zoom and pan for display.
+`equalGap({ before, moving, after })` takes three axis ranges and reports the correction and
+resulting equal gap when the moving range lies between its neighbors.
+`measure({ from, to })` returns signed `dx`, `dy` and Euclidean `distance`.
+The universal `/adapters/grida-snap` entry offers `createGridaSnap()` using the optional
+`@grida/cmath` peer. These helpers calculate geometry without scene writes.

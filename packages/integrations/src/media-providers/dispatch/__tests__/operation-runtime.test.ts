@@ -3,6 +3,7 @@ import { nodeMediaGuardedFetch } from '../node.js';
 import { partitionArgs } from '../../../args.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { projectAsyncOperationRecord } from '../../index.js';
 import { createInMemoryAsyncOperationStore } from '../async-operation-store.js';
 import type { AsyncOperationPatch, AsyncOperationStore } from '../async-operation-store.js';
 import type { MediaOutboundRequestInit } from '../outbound.js';
@@ -196,6 +197,29 @@ describe('startOperation', () => {
         expect(row?.error?.failure).toMatchObject({ code: 'DENIED', status: 403, vendorMessage: expect.stringContaining('Refused') });
         expect(JSON.stringify(row)).not.toContain('abcdefghijklmnop');
         expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it('projects a failed operation into the strict legacy row shape', async () => {
+        const store = createInMemoryAsyncOperationStore();
+        const adapter = fastAdapter({ parseSubmitResponse: async () => {
+            throw Object.assign(new Error('Request refused'), { code: 'DENIED', status: 403 });
+        } });
+        const result = await startOperation({
+            store, signer, adapter, ctx: CTX, providerId: 'example', routeKey: 'video', ownerRef: 'run-1',
+        }, {
+            httpClient: testHttpClient(async () => json({})), guardedFetch: nodeMediaGuardedFetch, graceMs: 500,
+        });
+
+        const record = await store.get({ id: result.operationId });
+        expect(record?.status).toBe('failed');
+        expect(record?.error?.failure).toMatchObject({ code: 'DENIED', status: 403 });
+        expect(projectAsyncOperationRecord({ record: record! })).toStrictEqual({
+            ...record,
+            error: { message: 'Request refused', status: 403, code: 'DENIED' },
+        });
+        expect(record?.error?.failure).toMatchObject({ code: 'DENIED', status: 403 });
+        const withoutError = { ...record!, error: null };
+        expect(projectAsyncOperationRecord({ record: withoutError })).toStrictEqual(withoutError);
     });
 
     it('retries a transient persistence failure after a successful submit instead of losing the job handle to a "failed" label', async () => {
