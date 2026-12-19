@@ -1,3 +1,4 @@
+import { prepareRunCommandSurface } from './command-surface.js';
 import type { PeerTurnStore } from '../agent-executor/live-chat/ports.js';
 import { applicationPeerTurns } from '../agent-executor/live-chat/storage.js';
 import { liveChatBinding } from '../agent-executor/launch.js';
@@ -15,6 +16,7 @@ import { registerToolGapList } from './tool-gaps.js';
 import { bindStartTurn, type TurnState } from './turn.js';
 import { bindEngineCapabilities } from './engine-capabilities.js';
 
+export type { MountRunCommandSurface, RunCommandSurfaceBinding } from './command-surface.js';
 export type { HostToolAttemptAudit } from './tool-attempt-audit.js';
 export { describeEngineCapabilities } from './engine-capabilities.js';
 export type { EngineCapabilities, EngineCapabilityToolIds, EngineToolCapability } from './engine-capabilities.js';
@@ -27,9 +29,12 @@ export type { PreparedToolView } from '../tool-view.js';
 export type { ConversationStorePort, ConversationSummary } from './conversation-store.js';
 export type { ApprovedAttachments, AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, ScopeLookup, TurnInput, TurnOptions, TurnPlan } from './ports.js';
 
+type ExecutorOptions = NonNullable<Parameters<typeof createAgentExecutor>[1]>;
+
 function bindExecutor(
-  { services, run, launch, daemonUrl, credentials, componentCatalog, helpers, peerTurns }: {
+  { services, run, launch, daemonUrl, credentials, componentCatalog, helpers, peerTurns, prepareHttp }: {
     peerTurns: PeerTurnStore;
+    prepareHttp?: NonNullable<ExecutorOptions['mcpJsonInjection']>['prepareHttp'];
     services: DaemonRunServices;
     run: AssistantHostRequired<unknown, unknown, unknown>['run'];
     launch: AssistantHostRequired<unknown, unknown, unknown>['mcp']['launch'];
@@ -46,6 +51,7 @@ function bindExecutor(
     ...liveChatBinding(executorOptions, input => credentials.revoke(input), peerTurns),
     mcpJsonInjection: {
       ...launch,
+      ...(prepareHttp ? { prepareHttp } : {}),
       daemonUrl, toolApprovalOwner: 'host', componentCatalog, batchToolDescriptors: true,
       // Existing assistant hosts offered these tools before the stdio child required explicit route flags.
       runManagement: launch.runManagement ?? true, agentList: launch.agentList ?? true,
@@ -164,7 +170,13 @@ export async function createAssistantHost<Scope, Signals, Message>(
   } };
   try {
     const daemonUrl = validateBridgeUrl(listener);
-    executor = bindExecutor({ services, run, peerTurns, launch: mcp.launch, daemonUrl, credentials, helpers, componentCatalog: required.componentCatalog !== undefined });
+    // Install the native surface only when the host exposes a per-run HTTP mount.
+    const prepareHttp = mcp.mountCommandSurface && prepareRunCommandSurface({
+      mount: mcp.mountCommandSurface, credentials, lifecycle, toolViews,
+      principal: identity.principal, scope: identity.auditWorkspaceId,
+      reporter, correlation: run.executorOptions.delegatedResultCorrelation,
+    });
+    executor = bindExecutor({ services, run, peerTurns, launch: mcp.launch, daemonUrl, credentials, helpers, prepareHttp, componentCatalog: required.componentCatalog !== undefined });
     const closeConversation = async ({ id }: { id: string }) => {
       const chat = { chatId: id, principalId: identity.principal.id };
       try { await executor?.closeLiveChats?.(chat); }

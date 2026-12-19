@@ -12,7 +12,7 @@ import type { CallToolResult } from './adapters/sdk-wire.js';
 import { commandSnapshots, isStaticSource, isStructuralCommand, type CommandSchema } from './command-surface-snapshot.js';
 import { createCommandScope, UNAVAILABLE_COMMAND } from './command-scope.js';
 import { createToolResultPages } from './tool-result-pages.js';
-import type { CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest, UnavailableTool } from './command-surface-types.js';
+import type { CommandAdmission, CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest, UnavailableTool } from './command-surface-types.js';
 
 export type { CommandSurfaceHost } from './command-surface-types.js';
 
@@ -45,6 +45,9 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
 }) {
   const { entry, descriptor, command } = await commandForCall({ call, scope });
   const admission = scope.admission(entry);
+  // Authenticated native hosts delegate to ToolExecutor, which owns the one validation pass.
+  // The MCP envelope and catalog still gate admission before that dispatch.
+  if (host.commandInvocation) return dispatchGated({ call, host, admission, legacy });
   const normalize = host.normalizeInput;
   const registration = { descriptor, ...(normalize === undefined ? {} : {
     normalizeInput: ({ input }: { input: Readonly<Record<string, unknown>> }) => normalize({ ...admission, input }),
@@ -61,13 +64,53 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   if (parsed?.ok === false) return commandRecoveryResult({ recovery: commandInputRecovery({
     descriptor, inputExample: descriptor.inputExample, issues: [...parsed.issues],
   }) });
+  // Model input here has already passed the published schema. Context and commands come from the host.
   // Only the optional schema adapter can return non-record output. Its own dispatch type follows that output.
   const dispatch = { ...call, input: parsed ? parsed.input as Record<string, unknown> : checked.value };
-  // Old descriptor arrays bound to a catalog retain their operation-ID contract while migrating.
-  const output = legacy && admission.context === undefined
-    ? await (host.dispatch as (call: CommandDispatch<Ctx>) => unknown).call(host, dispatch as CommandDispatch<Ctx>)
-    : await host.dispatch({ ...dispatch, ...admission }, admission.context);
+  const output = await invokeHost({ host, admission, dispatch, legacy });
   return appendNormalizationNotes(okResult({ payload: boundCommandResult(output) }), notes);
+}
+
+async function dispatchGated<Ctx>({ call, host, admission, legacy }: {
+  call: BoundCommandCall; host: CommandSurfaceHost<Ctx>; admission: CommandAdmission<Ctx>; legacy: boolean;
+}) {
+  // The command envelope accepts object arguments. The registered schema lives at the executor.
+  if (!isNonArrayRecord({ value: call.input })) throw new ToolInputError({ message: 'Command arguments must be an object.' });
+  const dispatch = { ...call, input: call.input as Record<string, unknown> };
+  const output = await invokeHost({ host, admission, dispatch, legacy });
+  return okResult({ payload: boundCommandResult(output) });
+}
+
+async function invokeHost<Ctx>({ host, admission, dispatch, legacy }: {
+  host: CommandSurfaceHost<Ctx>;
+  admission: CommandAdmission<Ctx>;
+  dispatch: Omit<BoundCommandCall, 'input'> & { input: Record<string, unknown> };
+  legacy: boolean;
+}): Promise<unknown> {
+  // The bound context is the sole source of replay identity for journal-backed commands.
+  if (host.commandInvocation) {
+    const invocation = host.commandInvocation(admission.context);
+    if (!invocation) throw new ToolInputError({ message: UNAVAILABLE_COMMAND });
+    const { input, requireReadOnly } = dispatch;
+    return host.dispatch({ ...admission, input, invocation,
+      ...(requireReadOnly === undefined ? {} : { requireReadOnly }),
+    }, admission.context);
+  }
+  // Old descriptor arrays bound to a catalog retain their operation-ID contract while migrating.
+  if (legacy && admission.context === undefined) {
+    return (host.dispatch as (call: CommandDispatch<Ctx>) => unknown).call(host, dispatch as CommandDispatch<Ctx>);
+  }
+  return host.dispatch({ ...dispatch, ...admission }, admission.context);
+}
+
+function resultScopeFor<Ctx>(host: CommandSurfaceHost<Ctx>, context: Ctx, bound: object | undefined) {
+  const legacyScope = host.resultScope?.(context);
+  // Retain any host liveness check, then bind durable pages to all authenticated actor fields.
+  if (host.commandInvocation) {
+    const actor = host.commandInvocation(context)?.actor;
+    return actor && JSON.stringify([actor.scope, actor.principal, actor.run, legacyScope]);
+  }
+  return legacyScope ?? bound;
 }
 
 type ContextOptions<Ctx> = { readonly context: Ctx };
@@ -88,7 +131,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   const contextOf = (ctx: HostContext) => ctx[contextKey] as Ctx;
   const observer = commandObserver(host.observe, contextOf);
   const pages = createToolResultPages({}, {
-    scopeOf: (ctx: HostContext) => host.resultScope?.(contextOf(ctx)) ?? ctx[boundScopeKey],
+    scopeOf: (ctx: HostContext) => resultScopeFor(host, contextOf(ctx), ctx[boundScopeKey]),
     delegated: true,
   });
   const snapshot = commandSnapshots({ source: host.commands, schema, report: reportCommandDiagnostic, reservedId: pages.tool.name });
@@ -98,7 +141,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   });
   const pageTools = buildToolIndex({ tools: [pages.tool] });
   const options = { dispatch: async (call: BoundCommandCall, ctx: HostContext) => {
-    const canPage = host.resultScope !== undefined || ctx[boundScopeKey] !== undefined;
+    const canPage = host.resultScope !== undefined || host.commandInvocation !== undefined || ctx[boundScopeKey] !== undefined;
     if (canPage && call.toolId === pages.tool.name) {
       return handleToolCall({ name: pages.tool.name, tools: pageTools, ctx }, { rawArgs: call.input as Record<string, unknown>, renderNotes: false });
     }

@@ -1,4 +1,4 @@
-import type { CommandInputIssue, ToolDescriptor, ToolInputNormalizer, ToolMetadata } from '@jini-ai/core';
+import type { InvocationKey, CommandInputIssue, ToolDescriptor, ToolInputNormalizer, ToolMetadata } from '@jini-ai/core';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { BoundCommandCall } from './tools/delegated-tool.js';
 
@@ -58,9 +58,11 @@ export interface CommandAdmission<Ctx> {
   readonly signal?: AbortSignal;
 }
 
-/** Model input here has already passed the published schema. Context and commands come from the host. */
+/** Context and commands come from the host. With authenticated invocation identity, the host executor validates input. */
 export type CommandDispatch<Ctx> = Omit<BoundCommandCall, 'input'> & CommandAdmission<Ctx> & {
   readonly input: Record<string, unknown>;
+  /** Supplied by the authenticated host context for both command gateways. */
+  readonly invocation?: Omit<InvocationKey, 'tool'>;
 };
 
 type CommandParseResult = { ok: true; input: unknown } | { ok: false; issues: readonly CommandInputIssue[] };
@@ -100,6 +102,9 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   readonly dispatch: (call: CommandDispatch<Ctx>, context: Ctx) => unknown | Promise<unknown>;
   /** Effect-free host normalization, after admission and before published input validation. */
   readonly normalizeInput?: (call: CommandAdmission<Ctx> & { input: Readonly<Record<string, unknown>> }) => ReturnType<ToolInputNormalizer>;
+  /** Resolve a stable invocation ID and actor from authenticated transport context.
+   * Callers must reuse the ID across retries. The opted-in host dispatch validates and normalizes input. */
+  readonly commandInvocation?: (context: Ctx) => Omit<InvocationKey, 'tool'> | undefined;
   /** Stable authenticated caller/run key for paging. Without it, only a stdioFor binding pages results. */
   readonly resultScope?: (context: Ctx) => string;
   /** Per-caller command visibility and execution admission. This predicate is effect-free. */

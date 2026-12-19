@@ -107,6 +107,7 @@ export { computeRetentionDelayMs, armWatchdogIfConfigured, armSlowRunWatchdogIfC
 export * from './ai-trace-lifecycle.js';
 export { type ConfirmationDecision, type ToolAuthorizationRequest, type ToolConfirmationRequest, type ExecutionDelegate, type ToolExecutionPhase, type ToolExecutionAuditEvent, type ToolExecutionAuditRecord, type ToolExecutionStatus, type ToolExecutionErrorKind, type ToolExecutionResult, type ToolExecutor, type PrepareToolGuidance, type CreateToolExecutorOptions } from './tool-executor-types.js';
 export { DEFAULT_MAX_AUDIT_RECORDS } from './tool-executor-audit.js';
+export { createCommandLifecycle, type CommandLifecycleOptions } from './command-lifecycle.js';
 export { createToolExecutor } from './tool-executor.js';
 export * from './delegated-tool-bridge.js';
 export { createDelegatedOperationHandler, type DelegatedOperationDispatcher, type DelegatedOperationOutcome } from './delegated-operation.js';

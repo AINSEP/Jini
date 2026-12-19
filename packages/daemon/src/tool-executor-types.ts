@@ -1,3 +1,4 @@
+import type { CommandLifecycleOptions } from './command-lifecycle.js';
 import type { ToolFailureReporter } from './tool-recovery/observability.js';
 import type { CommandInputRecovery, ToolApprovalFormatter, ToolApprovalPresentation } from '@jini-ai/core';
 import type { CommandInspection } from '@jini-ai/core/tool-command-validation';
@@ -14,6 +15,8 @@ export type ConfirmationDecision = 'confirm' | 'deny';
 
 export interface ToolConfirmationRequest {
   readonly executionId: string;
+  /** Remaining lifetime of a durable command preview. */
+  readonly expiresInMs?: number;
   /** Close the prompt when its execution stops waiting. */
   readonly signal?: AbortSignal;
   readonly principal: Principal;
@@ -90,6 +93,8 @@ export interface ToolExecutionResult {
   /** Only the human wait expired. An ordinary execution timeout cannot prove the action never ran. */
   readonly approvalTimedOut?: true;
   readonly output?: unknown;
+  /** Opaque receipt for a committed reversible command. */
+  readonly receiptId?: string;
   readonly truncated?: boolean;
   readonly error?: string;
   readonly errorId?: string;
@@ -107,7 +112,7 @@ export interface ToolExecutor {
    * @param requireConfirmation - Strengthens this call only; cannot bypass a descriptor confirmation.
    * @throws {ToolInputError} If `toolId` isn't registered, with up to eight registered prefix matches.
    */
-  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true; readonly validateCommandInput?: true; readonly commandContract?: CommandInspection }
+  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string; readonly commandScope?: string }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true; readonly validateCommandInput?: true; readonly commandContract?: CommandInspection }
   ): Promise<ToolExecutionResult>;
   /** @throws If `executionId` has no confirmation currently pending (already resumed, never required one, or unknown). */
   resumeConfirmation(args: { readonly executionId: string; readonly decision: ConfirmationDecision }): void;
@@ -131,6 +136,8 @@ export interface ToolOutputValidation {
 }
 
 export interface CreateToolExecutorOptions {
+  /** Opt-in reversible command lifecycle. Its journal owns the transaction and replay state. */
+  readonly commandLifecycle?: CommandLifecycleOptions;
   /** Report original faults before projecting their safe result and audit detail. */
   readonly failureReporting?: { readonly reporter?: ToolFailureReporter | undefined };
 

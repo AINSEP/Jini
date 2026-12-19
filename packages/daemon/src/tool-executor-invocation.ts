@@ -1,10 +1,11 @@
-import { describeToolApproval, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
+import { canonicalCommandInput, CommandInvocationError, describeToolApproval, type CommandCommit, type InvocationRetirement, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
 import type { createExecutionOpenAudit, createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionFailureResult, createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { type createExecutionAuthorize, type createExecutionAuthorizationFailure, type createExecutionAdmitAuthorized, assertKnownTool } from './tool-executor-authorization.js';
 import type { createExecutionRunHandler } from './tool-executor-handler.js';
 import type { AdmittedCall, AllowedInvocation, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
+import { commandApproval, commandKey, type createCommandInvocation } from './command-lifecycle.js';
 import { commandFailure } from './tool-command-validation.js';
 
 function needsConfirmation({ descriptor, requireConfirmation }: {
@@ -38,6 +39,107 @@ async function confirmAndRun(
   return result;
 }
 
+type CommandInvocation = ReturnType<typeof createCommandInvocation>;
+
+type AuthenticatedCommandCall = Pick<Parameters<ToolExecutor['execute']>[0], 'principal' | 'run' | 'toolId' | 'operationId' | 'commandScope'>;
+
+function invocationKeyFor({ commandScope, operationId, principal, run, toolId }: AuthenticatedCommandCall) {
+  // Partial identity is sufficient for a legacy call, but cannot address a durable journal key.
+  if (!commandScope || !operationId) return undefined;
+  return commandKey({ scope: commandScope, principal: principal.id, run: run.id }, toolId, operationId);
+}
+
+async function settleEarlyRefusal(invocation: CommandInvocation | undefined, call: AuthenticatedCommandCall, result: ToolExecutionResult): Promise<ToolExecutionResult> {
+  // Authorization and cancellation can end a retry before it reaches preview recovery.
+  if (invocation?.handles(call.toolId)) {
+    const key = invocationKeyFor(call);
+    const reason = refusalReason(result);
+    // A busy or failed admission did not decide whether this durable command may run.
+    if (key && reason) await invocation.retireIfPending(key, reason);
+  }
+  return result;
+}
+
+function refusalReason({ status }: ToolExecutionResult): InvocationRetirement | undefined {
+  if (status === 'denied') return 'denied';
+  return status === 'cancelled' ? 'aborted' : undefined;
+}
+
+function retirement(result: ToolExecutionResult): InvocationRetirement {
+  if (result.approvalTimedOut) return 'expired';
+  if (result.status === 'confirmation-denied') return 'denied';
+  return 'aborted';
+}
+
+function completedCommand(result: Readonly<CommandCommit>, executionId: string, appendEvent: ReturnType<typeof createExecutionAppendEvent>): ToolExecutionResult {
+  const output: unknown = JSON.parse(result.resultJson);
+  // The transaction owns schema validation. Refuse a result the adapter failed to encode canonically.
+  if (canonicalCommandInput(output) !== result.resultJson) throw new TypeError('Invalid command result.');
+  appendEvent(executionId, 'completed');
+  return { executionId, status: 'completed', output, ...(result.receiptId === undefined ? {} : { receiptId: result.receiptId }) };
+}
+
+async function confirmCommand({ call, commandInvocation, commandScope, confirmGate, appendEvent }: {
+  call: AdmittedCall;
+  commandInvocation: CommandInvocation;
+  commandScope: string | undefined;
+  confirmGate: ReturnType<typeof createExecutionConfirmGate>;
+  appendEvent: ReturnType<typeof createExecutionAppendEvent>;
+}): Promise<ToolExecutionResult> {
+  const { executionId, principal, run, descriptor, input, operationId, controller } = call;
+  const key = invocationKeyFor({ principal, run, toolId: descriptor.id,
+    ...(operationId === undefined ? {} : { operationId }), ...(commandScope === undefined ? {} : { commandScope }),
+  });
+  // Identity is supplied by authenticated dispatch. It never comes from command arguments.
+  if (!key) throw new CommandInvocationError('INVOCATION_MISSING');
+  const binding = await commandInvocation.stage(key, canonicalCommandInput(input));
+  // Recovery of a committed result bypasses the confirmation UI and the command handler.
+  if (!('action' in binding)) return completedCommand(binding, executionId, appendEvent);
+  const declined = await confirmGate({ controller, request: {
+    executionId, principal, run, tool: descriptor, ...commandApproval(binding),
+    expiresInMs: Math.max(0, binding.expiresAtMs - commandInvocation.nowMs()),
+  } });
+  // Preserve the terminal human decision across executor instances.
+  if (declined) {
+    await commandInvocation.retire(key, retirement(declined));
+    return declined;
+  }
+  appendEvent(executionId, 'started');
+  return completedCommand(await commandInvocation.commit(key, binding, controller.signal), executionId, appendEvent);
+}
+
+async function settleCommand(args: Parameters<typeof confirmCommand>[0], cleanup: () => void, failureResult: ReturnType<typeof createExecutionFailureResult>): Promise<ToolExecutionResult> {
+  const { executionId } = args.call;
+  try {
+    return await confirmCommand(args);
+  } catch (error) {
+    // Keep typed caller-safe invocation refusals and record an audit transition.
+    if (error instanceof CommandInvocationError) {
+      args.appendEvent(executionId, 'failed', error.code);
+      throw error;
+    }
+    // Storage errors can contain private transaction data. Keep it out of tool audit and reporting.
+    const err = new Error('Command journal operation failed.');
+    return failureResult({ executionId, err, timedOut: false, aborted: false });
+  } finally {
+    cleanup();
+  }
+}
+
+function dispatchAdmitted(args: Omit<Parameters<typeof confirmCommand>[0], 'commandInvocation'> & {
+  commandInvocation: CommandInvocation | undefined;
+  runHandler: ReturnType<typeof createExecutionRunHandler>;
+  cleanupCancellation: () => void;
+  failureResult: ReturnType<typeof createExecutionFailureResult>;
+}, options: NonNullable<Parameters<typeof confirmAndRun>[1]>): Promise<ToolExecutionResult> {
+  const { commandInvocation, call, cleanupCancellation, failureResult } = args;
+  // Reversible registrations always require a durable approval before any mutation.
+  if (commandInvocation?.handles(call.toolId)) {
+    return settleCommand({ ...args, commandInvocation }, cleanupCancellation, failureResult);
+  }
+  return confirmAndRun(args, options);
+}
+
 function prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation }: {
   admitted: AllowedInvocation;
   executionId: string;
@@ -59,9 +161,15 @@ function prepareAdmittedInput({ admitted, executionId, appendEvent, validateComm
   return { input };
 }
 
-export function createExecutionExecute({ registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
-  async function execute({ principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput, commandContract }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
+function useRegisteredSchema(commandInvocation: CommandInvocation | undefined, toolId: string, requested: true | undefined): true | undefined {
+  // Registry calls and delegated MCP calls enforce the same registered command schema.
+  return commandInvocation?.handles(toolId) ? true : requested;
+}
+
+export function createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { commandInvocation: CommandInvocation | undefined; registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
+  async function execute(invocation: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput: requestedValidation, commandContract }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
   ): Promise<ToolExecutionResult> {
+    const { principal, run, toolId, input, operationId, commandScope } = invocation;
     // Existence is checked separately from — and before — authorization so the audit record can
     // be opened before the (possibly slow, possibly throwing) authorization gate runs, matching
     // pre-authorizeToolInvocation timing: `requested` used to precede `policy.authorize`, and a
@@ -81,7 +189,9 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
     // `cancel()` call, a run cancellation, and now a transport disconnect — resolves a pending
     // confirmation and an in-flight handler the exact same way.
     // The new deadline bounds the wait, but cancellation must still release it immediately.
-    if (signal?.aborted) return terminal({ executionId, status: 'cancelled' });
+    if (signal?.aborted) {
+      return settleEarlyRefusal(commandInvocation, invocation, terminal({ executionId, status: 'cancelled' }));
+    }
     const controller = new AbortController();
     activeControllers.set(executionId, controller);
     // `signal` doesn't need linking in `runHandler` — the listener registered here reaches this
@@ -107,6 +217,7 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
     // this execution ended, and it ended for an operational reason rather than a decision. The real
     // exception stays server-side. Deliberately narrower than the `unknown tool` throw above, which
     // stays a typed input-error throw because no tool execution exists to settle.
+    const validateCommandInput = useRegisteredSchema(commandInvocation, toolId, requestedValidation);
     let resolved: Awaited<ReturnType<typeof authorize>>;
     try {
       resolved = await authorize({ principal, run, toolId, input, registry: invocationRegistry, validateCommandInput, commandContract });
@@ -119,7 +230,7 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
     const gate = admitAuthorized({ executionId, resolved: resolved!, signal: controller.signal, run });
     if ('refusal' in gate) {
       cleanupCancellation();
-      return gate.refusal;
+      return settleEarlyRefusal(commandInvocation, invocation, gate.refusal);
     }
     const admitted = gate.allowed;
     let prepared: ReturnType<typeof prepareAdmittedInput>;
@@ -133,10 +244,10 @@ export function createExecutionExecute({ registry, openAudit, terminal, appendEv
       cleanupCancellation();
       return prepared.failure;
     }
-    return confirmAndRun({
-      call: { executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
-        summarizeApproval: admitted.summarizeApproval, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId },
-      confirmGate, runHandler, cleanupCancellation,
+    const call: AdmittedCall = { executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
+        summarizeApproval: admitted.summarizeApproval, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId };
+    return dispatchAdmitted({
+      call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,
     }, { requireConfirmation, emitSurface });
   }
   return execute;
