@@ -1,3 +1,7 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createDurableIncidentFileSink } from '../../log-file.js';
 import { expect, it } from 'vitest';
 import { createRendererFaultRelay, handleRendererFaultV1, type RendererFaultHandlerPorts } from '../renderer-fault.js';
 
@@ -25,7 +29,7 @@ it('takes the per-operation renderer context and omits it when the operation has
 
 it('resolves parents only within the admitted owner and window', async () => {
   const recorded: unknown[] = [];
-  for (const [ownerId, windowId] of [['owner', 'live'], ['owner', 'other'], ['other', 'live'], ['', '']]) {
+  for (const [ownerId, windowId] of [['owner', 'live'], ['owner', 'other'], ['other', 'live'], ['', '']] as const) {
     const response = await handleRendererFaultV1(request(), {
       admit: () => ownerId && windowId ? { ownerId, windowId } : false,
       bindScope: scope => ({
@@ -69,4 +73,40 @@ it.each([true, false])('settles the response after the incident write (success: 
   const response = await pending;
   expect(response.status).toBe(succeeds ? 202 : 500);
   expect(await response.text()).toBe(succeeds ? JSON.stringify(receipt) : '');
+});
+
+it('returns the same IDs written by the incident sink and omits the receipt on a real filesystem failure', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'incident-ingress-'));
+  try {
+    const filePath = join(root, 'nested', 'incidents.jsonl');
+    const blocked = join(root, 'blocked');
+    await writeFile(blocked, 'not a directory');
+    for (const target of [filePath, join(blocked, 'incidents.jsonl')]) {
+      const sink = createDurableIncidentFileSink({ filePath: target });
+      const response = await handleRendererFaultV1(request(), {
+        admit: () => ({ ownerId: 'owner', windowId: 'live' }),
+        bindScope: () => ({
+          isAllowedRoute: () => true,
+          isLiveParent: () => true,
+          async record({ remoteParent }) {
+            await sink.write({
+              entry: { seq: 1, at: '2026-12-19T00:00:00Z', level: 'error', source: 'renderer', message: 'Renderer fault' },
+              metadata: { ...receipt, ...remoteParent },
+            });
+            return receipt;
+          },
+        }),
+      });
+      if (target === filePath) {
+        expect(response.status).toBe(202);
+        expect(await response.json()).toEqual(receipt);
+        expect(JSON.parse(await readFile(filePath, 'utf8'))).toMatchObject({ ...receipt, traceId, spanId });
+      } else {
+        expect(response.status).toBe(500);
+        expect(await response.text()).toBe('');
+      }
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

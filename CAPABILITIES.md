@@ -1212,7 +1212,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/diagnostics` | Redact paths and text, select process descendants from a snapshot, summarize process memory, detect growth, and attribute event-loop stalls with a host clock. | `redactText`, `maskLocalPaths`, `selectProcessTree`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, `createStallWatchdog` |
 | `@jini-ai/diagnostics/observability` | Relay renderer faults to a host-admitted versioned ingress and return receipts for accepted incidents. | `createRendererFaultRelay`, `acceptRendererFault`, `handleRendererFaultV1`, `RendererFault`, `IngressReceipt`, `InvalidRendererFaultError`, `RendererFaultIngressPorts` |
 | `@jini-ai/diagnostics/observability` | Correlate renderer faults to an operation within the admitted owner and window, then acknowledge the stored incident. | `createRendererFaultRelay`, `handleRendererFaultV1`, `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts` |
-| `@jini-ai/diagnostics/log-file` | Flush rotating incident records before acknowledging writes and report storage failures to the caller. | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentWriteError` |
+| `@jini-ai/diagnostics/log-file` | Flush rotating incident records before acknowledging writes and report storage failures to the caller. | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError` |
 | `@jini-ai/diagnostics/redaction/secrets-only` | Apply the strict secret redaction policy inside a page with JSON-safe rule data. | `pageSecretRedactionRules`, `redactPageSecretText` |
 
 | Prefix | Subpaths |

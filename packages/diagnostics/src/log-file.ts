@@ -4,6 +4,8 @@ import {
 } from "node:fs";
 import { appendFile, mkdir, open } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
+import type { ServerLogMetadata } from "@jini-ai/core/contracts/site/platform-server-logs";
+import type { IngressReceipt } from "./observability/renderer-fault.js";
 import { installConsoleTee, type InstallConsoleTeeOptional } from "./console-tee.js";
 import {
   createLogBufferCapture, encodeLogEntry, redactLogInput, redactLogText, validateLogLimit,
@@ -141,9 +143,23 @@ export class IncidentWriteError extends Error {
   }
 }
 
+/** Structured correlation fields supplied by the host that issued the incident. */
+export type IncidentLogMetadata = ServerLogMetadata & Partial<IngressReceipt>;
+
+function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata): EncodedLogEntry {
+  const { ingressId, errorId, traceId, spanId, release, environment } = metadata ?? {};
+  const record = {
+    seq: entry.seq, at: redactLogText(entry.at), ...redactLogInput(entry),
+    ingressId, errorId, traceId, spanId,
+    release: release === undefined ? undefined : redactLogText(release),
+    environment: environment === undefined ? undefined : redactLogText(environment),
+  };
+  return encodeLogEntry(record);
+}
+
 export interface DurableIncidentFileSink {
   /** Resolves only after the record has been flushed. Rejects with IncidentWriteError on failure. */
-  write(input: { entry: LogEntry }): Promise<void>;
+  write(input: { entry: LogEntry; metadata?: IncidentLogMetadata }): Promise<void>;
 }
 
 async function syncIncidentDirectories(directory: string, firstCreated: string | undefined): Promise<void> {
@@ -193,8 +209,8 @@ export function createDurableIncidentFileSink(
   }
 
   return {
-    async write({ entry }) {
-      const encoded = encodeRedactedEntry(entry);
+    async write({ entry, metadata }) {
+      const encoded = encodeIncidentEntry(entry, metadata);
       const result = queue.then(() => persist(encoded));
       // The caller receives the rejection, while subsequent queued writes still settle.
       queue = result.catch(() => {});
