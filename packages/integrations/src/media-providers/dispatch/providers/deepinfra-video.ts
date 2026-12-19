@@ -1,9 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { trimCharsEnd } from '@jini-ai/core/primitives';
-import type { StreamingGuardedHttpClient } from '@jini-ai/platform/http/guarded';
 import { VENDOR_API_BASE_URLS } from '../../providers.js';
 import { readProviderJson } from '../image-batch.js';
 import { withRequestInit } from '../openai-compatible.js';
+import type { MediaStreamingHttpClient } from '../outbound.js';
 import { fetchMediaOutbound, requireMediaGuardedFetch, requireMediaHttpClient } from '../outbound.js';
 import { MediaProviderError, mediaTransportError } from '../provider-error.js';
 import type { RenderContext, RenderResult, VendorAdapter } from '../types.js';
@@ -84,13 +84,13 @@ async function pollJob(ctx: RenderContext, url: string, first: Job, submission: 
   }
 }
 
-function requireStreamingClient(ctx: RenderContext): StreamingGuardedHttpClient {
+function requireStreamingClient(ctx: RenderContext): MediaStreamingHttpClient {
   const client = requireMediaHttpClient(ctx);
   // Refuse before submitting a paid job if its eventual content cannot be streamed.
   if (!('withBody' in client) || typeof client.withBody !== 'function') {
     throw new MediaProviderError('invalid_request', 'DeepInfra video requires a streaming guarded HTTP client.');
   }
-  return client as StreamingGuardedHttpClient;
+  return client as MediaStreamingHttpClient;
 }
 
 async function collectVideo(body: AsyncIterable<Uint8Array>): Promise<Buffer> {

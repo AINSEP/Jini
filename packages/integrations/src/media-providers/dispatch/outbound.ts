@@ -24,6 +24,14 @@ export type MediaGuardedFetch = (
   options?: MediaGuardedFetchOptions,
 ) => Promise<Response>;
 
+/** Streaming extension supplied by the host's existing guarded client. */
+export interface MediaStreamingHttpClient extends HttpClientPort {
+  withBody<T>(input: {
+    request: HttpRequest;
+    consume: (response: { status: number; body: AsyncIterable<Uint8Array> }) => Promise<T>;
+  }, options?: { redirect?: RequestRedirect }): Promise<T>;
+}
+
 /** The host supplies a policy-enforcing client, never a raw fetch implementation. */
 export interface MediaOutboundOptions {
   /** Override caller-facing transport diagnostics without changing policy. */
