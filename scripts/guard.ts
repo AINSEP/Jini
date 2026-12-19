@@ -76,6 +76,7 @@ import { checkRuntimeCycles } from './check-runtime-cycles.js';
 import { checkVendorNeutral } from './check-vendor-neutral.js';
 import { checkSourceNeutrality } from './lib/source-neutrality.js';
 import { checkPackageLayers } from './check-package-layers.js';
+import { checkPackageVariants } from './check-package-variants.js';
 import { checkPluginPackages } from './check-plugin-packages.js';
 import { REPO_ROOT } from './lib/walk-imports.js';
 import { checkSubpathIsolation } from './check-subpath-isolation.js';
@@ -107,6 +108,7 @@ async function main() {
     await checkEngineBoundaries(),
     checkSourceNeutrality(),
     checkPackageLayers(),
+    checkPackageVariants({ repoRoot: REPO_ROOT }),
     checkPluginPackages({ repoRoot: REPO_ROOT }),
     checkSubpathIsolation(),
     await checkProtocolPurity(),
