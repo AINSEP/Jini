@@ -80,7 +80,7 @@ export interface McpStdioChannel {
   onMessage({ listener }: { listener: (required: { message: string }) => void }): void;
   /** Registers the sink for "this channel is gone" — process exit, stream error, explicit close. */
   onClose({ listener }: { listener: (required: { reason: string }) => void }): void;
-  close(required: Record<string, never>): void;
+  close(required: Record<string, never>): void | Promise<void>;
 }
 
 /**

@@ -3169,29 +3169,31 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `CsvDelimiter`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
+| `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `CsvDelimiter`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
 | `@jini-ai/file-processor/captions` | `parseCaptions`, `writeCaptions`, `CaptionFormat`, `CaptionCue` | universal | — |
 | `@jini-ai/file-processor/isolated` | `createIsolatedFileReader`, `IsolatedFileReaderError`, `IsolatedFileResult`, `IsolatedFileReaderOptions`, `IsolatedFileReader` | node | unscanned |
-| `@jini-ai/file-processor/read/docx` | `docxExtractor` | node | — |
+| `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml` | node | — |
 | `@jini-ai/file-processor/read/pdf` | `pdfExtractor`, `PdfTextRun`, `PdfPageLayout` | node | OM |
-| `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | node | OM |
-| `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock` | node | — |
+| `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | OM |
+| `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock`, `DocxHtmlDocument` | node | — |
 | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `flattenPdf`, `mergePdfs`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput` | node | — |
-| `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument` | node | — |
+| `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
+| `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | — |
 
 </details>
 
 | Entry point | Capability |
 |---|---|
-| `@jini-ai/file-processor` | Model-independent reads of approved paths and conversation attachments, including CSV delimiter detection and override, plus opt-in document extraction and export. |
+| `@jini-ai/file-processor` | Model-independent scoped file reads with CSV delimiter detection and override, Office ZIP validation, and formula-safe CSV export. |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. |
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. |
-| `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. |
+| `@jini-ai/file-processor/read/docx` | Read bounded Word text from .doc and .docx, and sanitized rich DOCX HTML. |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. |
-| `@jini-ai/file-processor/read/xlsx` | Opt-in Excel (.xlsx) extractor. |
-| `@jini-ai/file-processor/write/docx` | Export content to Word (.docx). |
+| `@jini-ai/file-processor/read/xlsx` | Read paged Excel display values or typed cells and formulas. |
+| `@jini-ai/file-processor/write/docx` | Export rich Word documents from typed blocks or sanitized HTML. |
 | `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. |
-| `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with styled, editable graphics, notes, and image alt text. |
+| `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with metadata, styled editable text, shapes and graphics, notes, and image alt text. |
+| `@jini-ai/file-processor/write/xlsx` | Export typed Excel cells and formulas. |
 
 ## `@jini-ai/http-kit`
 

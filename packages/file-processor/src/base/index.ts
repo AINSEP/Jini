@@ -14,6 +14,8 @@ export type {
   FileReader, FileReadLimits, FileReadRequest, FileReadResult, FileReadRefusal, FileWriteLimits, FileRefusalCode, WrittenFile,
 } from './contracts.js';
 export { FileProcessingError } from './contracts.js';
+export { csvExporter } from './csv.js';
+export { guardOfficeArchive } from './office-archive.js';
 export { readGuardedText, type GuardedTextHost, type OpenGuardedRoot } from './guards.js';
 export { buildFileReadTool, fileReadToolDescriptor } from './tool.js';
 
@@ -53,11 +55,49 @@ const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['A PDF page exceeds the text output limit.', 'too_large'],
   ['The PDF exceeds the input byte limit.', 'too_large'],
   ['An Excel row has too many columns.', 'too_large'],
+  ['The Excel workbook contains invalid worksheet or formula data.', 'denied'],
+  ['An Excel cell address exceeds the format row limit.', 'too_large'],
+  ['An Excel cell address exceeds the format column limit.', 'too_large'],
+  ['An Excel row address exceeds the format row limit.', 'too_large'],
+  ['The Excel worksheets contain too many cells.', 'too_large'],
+  ['An Excel worksheet contains too many merged ranges.', 'too_large'],
+  ['The Excel worksheets contain too many merged cells.', 'too_large'],
+  ['An Excel worksheet contains an invalid cell address.', 'denied'],
+  ['An Excel worksheet contains an invalid row address.', 'denied'],
+  ['An Excel worksheet contains an invalid merged-cell range.', 'denied'],
+  ['Excel workbook and worksheet XML must not declare a document type.', 'denied'],
+  ['The Excel workbook contains malformed worksheet or workbook XML.', 'denied'],
+  ['The docx archive is missing [Content_Types].xml.', 'denied'],
+  ['The docx archive is missing _rels/.rels.', 'denied'],
+  ['The docx archive is missing word/document.xml.', 'denied'],
+  ['The xlsx archive is missing [Content_Types].xml.', 'denied'],
+  ['The xlsx archive is missing _rels/.rels.', 'denied'],
+  ['The xlsx archive is missing xl/workbook.xml.', 'denied'],
+  ['The pptx archive is missing [Content_Types].xml.', 'denied'],
+  ['The pptx archive is missing _rels/.rels.', 'denied'],
+  ['The pptx archive is missing ppt/presentation.xml.', 'denied'],
   ['These Excel rows exceed the output byte limit.', 'too_large'],
   ['An Office archive entry expanded past its declared size.', 'too_large'],
   ['The Office file exceeds the input byte limit.', 'too_large'],
   ['The Office archive has too many parts.', 'too_large'],
   ['The Office archive exceeds the expanded byte limit.', 'too_large'],
+  ['The Office archive contains an unsafe path.', 'denied'],
+  ['The Office archive contains duplicate parts.', 'denied'],
+  ['The Office ZIP end of central directory is incomplete.', 'denied'],
+  ['The Office ZIP directory or compressed data is corrupt.', 'denied'],
+  ['An Office part ended before its declared size.', 'denied'],
+  ['An Office part does not match its declared size.', 'denied'],
+  ['An Office part exceeds the 100:1 expansion ratio.', 'too_large'],
+  ['The Office archive exceeds the 100:1 expansion ratio.', 'too_large'],
+  ['The Word file exceeds the input byte limit.', 'too_large'],
+  ['Word text exceeds the output byte limit.', 'too_large'],
+  ['Legacy Word text exceeds the output byte limit.', 'too_large'],
+  ['The legacy Word file has an invalid OLE header or sector count.', 'denied'],
+  ['Legacy Word extraction exceeded its time limit.', 'too_large'],
+  ['Legacy Word extraction exceeded its memory limit.', 'too_large'],
+  ['Legacy Word extraction stopped before returning text.', 'denied'],
+  ['Could not decode the docx Word document body.', 'denied'],
+  ['Could not decode the doc Word document body.', 'denied'],
 ]);
 
 function refused(code: FileRefusalCode, { candidate }: { candidate?: string } = {}): FileReadRefusal {

@@ -14,7 +14,7 @@ export function serve(tools) {
         return reply(id, {
           protocolVersion: params?.protocolVersion ?? protocolVersion,
           capabilities: { tools: {} },
-          serverInfo: { name: 'higgsfield-media', version: '1.2.1' },
+          serverInfo: { name: 'higgsfield-media', version: '1.2.2' },
         });
       case 'ping':
         return reply(id, {});

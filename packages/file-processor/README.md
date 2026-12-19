@@ -58,11 +58,12 @@ subpath**. Installing only the base package does not install any of these option
 | Import from `@jini-ai/file-processor` | Install in your app | What it does |
 | --- | --- | --- |
 | `/read/pdf` | `npm install unpdf` | `pdfExtractor` reads selected PDF pages with optional text boxes and scan detection |
-| `/read/docx` | `npm install mammoth` | `docxExtractor` reads paged Word text |
-| `/read/xlsx` | `npm install exceljs` | `xlsxExtractor` reads named sheets, headers and rows |
+| `/read/docx` | `npm install mammoth` | `docxExtractor` reads paged Word text, `readWordText` reads bounded whole .doc or .docx bodies, and `readDocxHtml` imports rich DOCX as sanitized HTML |
+| `/read/xlsx` | `npm install exceljs` | `xlsxExtractor` reads named sheets, headers and paged display values, and `readXlsx` returns typed cells, formulas, and cached values |
 | `/write/pdf` | `npm install pdf-lib` | `pdfExporter` writes graphics and selectable Unicode text. `flattenPdf` flattens form fields, and `mergePdfs` combines selected and scaled pages in order |
-| `/write/pptx` | `npm install pptxgenjs` | `pptxExporter` writes slides with editable text and graphics, image alt text, and speaker notes |
-| `/write/docx` | `npm install docx` | `docxExporter` writes headings, paragraphs, bullet lists, tables and images |
+| `/write/pptx` | `npm install pptxgenjs` | `pptxExporter` writes metadata, editable styled text, shapes and graphics, images with alt text, and speaker notes |
+| `/write/docx` | `npm install docx` | `docxExporter` writes headings, paragraphs, bullet lists, tables and images from typed blocks or sanitized rich HTML |
+| `/write/xlsx` | `npm install exceljs` | `xlsxExporter` writes typed cells and explicit formulas |
 
 ```ts
 import { createFileReader } from '@jini-ai/file-processor';
@@ -74,7 +75,12 @@ const reader = createFileReader({ roots: {} }, { extractors: [pdfExtractor] });
 Add an app-owned `FileExtractor` the same way, for example one that performs OCR on PDFs.
 Without an extractor, a recognized PDF, DOCX or XLSX returns `unsupported_type` with copy
 explaining that the format is not enabled. Built-in Office extractors verify ZIP expansion
-with a small shared ZIP library before opening the documents.
+with `guardOfficeArchive` before opening the documents. The guard validates required parts, paths, duplicate names, entry counts, and expansion limits.
+
+Use `csvExporter` from the base entry point to export scalar spreadsheet rows. It
+prefixes formula-looking strings with an apostrophe in every row, including headers, and preserves typed
+negative numbers as numbers. Read formulas remain data until a spreadsheet application
+opens a workbook containing them.
 
 The exporters are host APIs. There is no agent write tool. Each subpath exports its own
 document type. Pass `{ document, limits: {} }` for the default budgets or override the relevant
