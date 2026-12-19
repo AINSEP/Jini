@@ -93,7 +93,6 @@ function failureDetail({ run, detail }: { run: DurableRun; detail: string | unde
   if (!exit || detail?.includes(exit)) return detail;
   return [detail, exit].filter(Boolean).join("\n");
 }
-}
 
 /**
  * Where this attempt's events start when no recovery marker says so: after the base. A legacy
