@@ -4,6 +4,7 @@
  * list, namespace and validate a tool without running plugin code; only `module` points at code.
  * Pure: no I/O. A file that fails any rule is refused whole, so a plugin never ships half its tools.
  */
+import type { ToolMetadata } from '@jini-ai/core';
 import type { PluginContributionParseResult } from '../contribution-loader.js';
 
 export type AgentPluginToolEffect = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AgentPluginToolEffect;
@@ -12,6 +13,8 @@ export type AgentPluginToolEffect = import("@jini-ai/core/contracts/site/agent-p
 export interface AgentPluginToolDescriptor {
   readonly name: string;
   readonly description: string;
+  readonly purpose?: string;
+  readonly metadata?: Pick<ToolMetadata, 'title' | 'search'>;
   readonly effect: AgentPluginToolEffect;
   /** Plain-JS module inside the plugin root (`.mjs`); containment is checked on disk at import. */
   readonly module: string;
@@ -53,6 +56,16 @@ function fieldProblem(entry: Record<string, unknown>): string | undefined {
   return descriptionProblem(name, entry.description) ?? effectProblem ?? moduleProblem(name, entry.module);
 }
 
+function searchMetadata(value: unknown): AgentPluginToolDescriptor['metadata'] {
+  // Plugin-authored metadata can describe the tool, but cannot set host approval or authorization.
+  if (!isRecord(value) || !isRecord(value.search)) return undefined;
+  const { title } = value;
+  const { keywords, queries } = value.search;
+  // Older manifests can omit discovery metadata entirely.
+  if (typeof title !== 'string' || typeof keywords !== 'string' || !Array.isArray(queries)) return undefined;
+  return { title, search: { keywords, queries: queries.filter((query): query is string => typeof query === 'string') } };
+}
+
 /** One declaration, or why it is refused. Unknown keys are ignored. @complexity O(1). */
 function parseEntry(entry: unknown): AgentPluginToolDescriptor | string {
   if (!isRecord(entry)) return 'every tool declaration must be an object';
@@ -61,7 +74,10 @@ function parseEntry(entry: unknown): AgentPluginToolDescriptor | string {
   const name = entry.name as string;
   const inputSchema = checkedManifestSchema(entry.inputSchema);
   if (typeof inputSchema === 'string') return inputSchema;
+  const metadata = searchMetadata(entry.metadata);
   return Object.freeze({
+    ...(typeof entry.purpose === 'string' ? { purpose: entry.purpose } : {}),
+    ...(metadata === undefined ? {} : { metadata }),
     name, description: entry.description as string, effect: entry.effect as AgentPluginToolEffect,
     module: entry.module as string, inputSchema,
   });
