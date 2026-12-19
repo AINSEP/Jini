@@ -2,8 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorError } from '../../core/errors.js';
-import type { ConnectorListing } from '../../ports/index.js';
-import { ConnectorsPage } from '../ConnectorsPage.js';
+import type { ConnectorListing, InstalledConnector } from '../../ports/index.js';
+import { connectorAuthCard, ConnectorsPage, settledConnectorCard } from '../ConnectorsPage.js';
 import { ConnectorUiProvider } from '../context.js';
 import { copy, fakeCatalog, fakeInstaller, listing } from './fixtures.js';
 
@@ -206,5 +206,23 @@ describe('ConnectorsPage', () => {
   it('names the missing copy', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} />)).toThrow(/pass copy/);
+  });
+});
+
+describe('connector card resolution', () => {
+  const row: InstalledConnector = { id: 'saved', title: 'Docs', url: null, transport: 'remote', auth: 'oauth', status: 'needs_auth' };
+  const result = { status: 'needs_auth', serverId: 'saved', authUrl: 'https://auth.example/login' } as const;
+
+  it('attaches a sign-in URL only if the result belongs to the stored row or no row exists', () => {
+    expect(connectorAuthCard(row, result)).toStrictEqual({ state: 'needs_auth', installedId: 'saved', authUrl: result.authUrl });
+    expect(connectorAuthCard(row, { ...result, serverId: 'different' })).toStrictEqual({ state: 'needs_auth', installedId: 'saved' });
+    expect(connectorAuthCard(undefined, result)).toStrictEqual({ state: 'needs_auth', authUrl: result.authUrl });
+  });
+
+  it('prioritizes the stored connection and preserves the success before the list refreshes', () => {
+    expect(settledConnectorCard({ ...row, status: 'connected' }, result)).toStrictEqual({ state: 'connected', installedId: 'saved' });
+    expect(settledConnectorCard(undefined, undefined)).toStrictEqual({ state: 'idle' });
+    expect(settledConnectorCard(undefined, { status: 'connected', serverId: 'saved' })).toStrictEqual({ state: 'connected' });
+    expect(settledConnectorCard(row, undefined)).toStrictEqual({ state: 'needs_auth', installedId: 'saved' });
   });
 });

@@ -27,6 +27,8 @@ import { connectorListingFromUrl } from '../core/listing-from-url.js';
 import { connectorServerId } from '../core/server-id.js';
 import type { ConnectResult, ConnectorInstaller, ConnectorListing, InstalledConnector } from '../ports/index.js';
 
+type LocalConnectorLaunch = { command: string; args?: readonly string[] };
+
 export interface McpFederationInstallerDeps {
   readonly workspaceId: UUID;
   /** The authenticated principal making the connection change. */
@@ -43,7 +45,7 @@ export interface McpFederationInstallerDeps {
   /** Enable local (stdio) listings; refused by default. */
   readonly allowLocal?: boolean;
   /** Launch command for an allowed local listing. Without one the listing is refused. */
-  readonly localLaunch?: (input: { listing: ConnectorListing }) => { command: string; args?: readonly string[] } | undefined;
+  readonly localLaunch?: (input: { listing: ConnectorListing }) => LocalConnectorLaunch | undefined;
   /** Token for a header-authenticated remote, stored as the row's static credential. */
   readonly headerToken?: (input: { listing: ConnectorListing }) => string | undefined;
   /** Remote tool names admitted for a newly saved connection. Empty keeps the default deny. */
@@ -79,6 +81,55 @@ function authUrlOf({ start }: { start: OAuthStart }): string {
     : start.verificationUriComplete ?? start.verificationUri;
 }
 
+// An existing row can be resumed only for the same canonical endpoint or local command and arguments.
+export function matchesConnectorTarget({ existing, listing, launch }: {
+  existing: Pick<ExternalMcpServerRecord, 'transport' | 'url' | 'command' | 'args'>;
+  listing: Pick<ConnectorListing, 'transport' | 'remoteUrl'>;
+  launch: LocalConnectorLaunch | undefined;
+}): boolean {
+  return listing.transport === 'remote'
+    ? existing.transport === 'streamable_http' && listing.remoteUrl !== undefined &&
+      URL.canParse(listing.remoteUrl) && existing.url === new URL(listing.remoteUrl).href
+    : existing.transport === 'stdio' && launch !== undefined &&
+      existing.command === launch.command && existing.args === JSON.stringify(launch.args ?? []);
+}
+
+// Translate the listing's authentication choice into the hosted store's credential fields.
+export function connectorStoreAuthFields(auth: ConnectorListing['auth'], headerToken: string | undefined) {
+  const authMode: SaveExternalMcpServerInput['authMode'] = auth === 'oauth' ? 'oauth' : auth === 'headers' ? 'static_env' : 'none';
+  return {
+    authMode,
+    ...(headerToken === undefined ? {} : { accessToken: headerToken }),
+    ...(auth === 'oauth' ? { oauth: {} } : {}),
+  };
+}
+
+// Shape the shared store input without coupling it to transport launch or authentication callbacks.
+export function connectorStoreInput({ listing, serverId, launch, headerToken, deps }: {
+  listing: ConnectorListing;
+  serverId: string;
+  launch: LocalConnectorLaunch | undefined;
+  headerToken: string | undefined;
+  deps: Pick<McpFederationInstallerDeps, 'workspaceId' | 'principalId' | 'allowedToolNames'>;
+}): SaveExternalMcpServerInput {
+  const { authMode, ...credentials } = connectorStoreAuthFields(listing.auth, headerToken);
+  return {
+    workspaceId: deps.workspaceId,
+    serverId,
+    label: listing.title,
+    transport: listing.transport === 'remote' ? 'streamable_http' : 'stdio',
+    authMode,
+    enabled: true,
+    command: launch?.command ?? '',
+    url: listing.remoteUrl ?? '',
+    args: launch?.args?.join(' ') ?? '',
+    allowedToolNames: (deps.allowedToolNames ?? []).join(','),
+    writeAllowedToolNames: '',
+    principalId: deps.principalId,
+    ...credentials,
+  };
+}
+
 /**
  * Creates the installer.
  *
@@ -109,12 +160,7 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     listing: ConnectorListing;
   }): Promise<ConnectResult> {
     const launch = listing.transport === 'local' ? deps.localLaunch?.({ listing }) : undefined;
-    const sameTarget = listing.transport === 'remote'
-      ? existing.transport === 'streamable_http' && listing.remoteUrl !== undefined &&
-        URL.canParse(listing.remoteUrl) && existing.url === new URL(listing.remoteUrl).href
-      : existing.transport === 'stdio' && launch !== undefined &&
-        existing.command === launch.command && existing.args === JSON.stringify(launch.args ?? []);
-    if (!sameTarget) {
+    if (!matchesConnectorTarget({ existing, listing, launch })) {
       throw new ConnectorError({
         code: 'CONNECTOR_ID_CONFLICT',
         message: `connector '${listing.id}' conflicts with a different target stored as '${serverId}'`,
@@ -139,22 +185,7 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     // The hosted store refuses a remote static credential without a token, so
     // do not write a half-configured row: report the missing credential instead.
     if (listing.auth === 'headers' && headerToken === undefined) return { status: 'needs_auth', serverId };
-    const input: SaveExternalMcpServerInput = {
-      workspaceId: deps.workspaceId,
-      serverId,
-      label: listing.title,
-      transport: listing.transport === 'remote' ? 'streamable_http' : 'stdio',
-      authMode: listing.auth === 'oauth' ? 'oauth' : listing.auth === 'headers' ? 'static_env' : 'none',
-      enabled: true,
-      command: launch?.command ?? '',
-      url: listing.remoteUrl ?? '',
-      args: launch?.args?.join(' ') ?? '',
-      allowedToolNames: (deps.allowedToolNames ?? []).join(','),
-      writeAllowedToolNames: '',
-      principalId: deps.principalId,
-      ...(headerToken === undefined ? {} : { accessToken: headerToken }),
-      ...(listing.auth === 'oauth' ? { oauth: {} } : {}),
-    };
+    const input = connectorStoreInput({ listing, serverId, launch, headerToken, deps });
     await saveExternalMcpServer(storeDeps(), input);
     if (listing.auth === 'oauth') return beginOAuth({ serverId });
     return { status: 'connected', serverId };

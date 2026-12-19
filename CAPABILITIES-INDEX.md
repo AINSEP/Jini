@@ -1679,7 +1679,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/cms/admin-http/routes/taxonomy/merge-execute` | `taxonomyMergeExecuteRoute`, `TaxonomyMergeExecuteRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/taxonomy/merge-plan` | `taxonomyMergePlanRoute`, `TaxonomyMergePlanRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/taxonomy/rename-term` | `taxonomyRenameTermRoute` | universal | Tovu |
-| `@jini-ai/cms/admin-http/routes/themes/duplicate` | `themeDuplicateRoute`, `THEME_DUPLICATE_ERROR_STATUS`, `ThemeDuplicateRefusalCode`, `ThemeDuplicateRouteDeps` | universal | Tovu |
+| `@jini-ai/cms/admin-http/routes/themes/duplicate` | `themeDuplicateRoute`, `THEME_DUPLICATE_ERROR_STATUS`, `ThemeDuplicateRefusalCode`, `ThemeDuplicateRouteDeps`, `ThemeDuplicateMode` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/themes/explore-detail` | `themeDetailRoute`, `ExploreThemeDetailSource`, `ThemeExploreFileEntry`, `ThemeExploreDetail`, `ThemeDetailRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/themes/explore-file-copy` | `themeFileCopyRoute`, `ThemeFileCopyRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/themes/explore-file-delete` | `themeFileDeleteRoute`, `ThemeFileIdentityLockRefusal`, `ThemeFileIdentityLockDeps`, `ThemeFileDeleteRouteDeps` | universal | Tovu |
@@ -2391,6 +2391,20 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 |---|---|
 | `@jini-ai/cookie-consent` | Consent cookies, region and state events |
 | `@jini-ai/cookie-consent/site/runtime` | Shared publication, document assets, public consent routes, receipts and collectors through injected host ports. |
+
+## `@jini-ai/connectors`
+
+<details><summary>Show entries</summary>
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/connectors/catalog` | `RegistryClient`, `RegistryClientDeps`, `RegistryListInput`, `RegistryPage`, `isReverseDnsNamespace`, `isVerifiedPublisher`, `RegistryResponseSchema`, `RegistryServerEntrySchema`, `RegistryServerRowSchema`, `RegistryResponse`, `RegistryServerEntry`, `compareVersions`, `ListingPolicy` | universal | — |
+| `@jini-ai/connectors/mcp` | `McpFederationInstallerDeps` | node | — |
+| `@jini-ai/connectors/ports` | `InstalledConnector`, `ConnectResult`, `RegistryFetchResponse`, `ConnectorCatalogQuery`, `ConnectorCatalogResult` | universal | — |
+| `@jini-ai/connectors/react` | `useConnectorUiPorts`, `useOptionalConnectorUiPorts`, `ConnectorUiPorts`, `LastConnect`, `UseConnectorCatalogProps`, `UseConnectorCatalogResult`, `UseConnectorInstallerProps`, `UseConnectorInstallerResult`, `ConnectorCardProps`, `ConnectorCardState`, `ConnectorsPageHookInjection`, `ConnectorsPageProps` | browser | — |
+| `@jini-ai/connectors/tools` | `CONNECTORS_MANAGE_PERMISSION`, `ConnectorsToolDefinition`, `connectConnectorHandler`, `findConnectorHandler`, `toConnectorToolView`, `ConnectorToolDeps`, `ConnectorToolView`, `summarizeConnectorConnect`, `ConnectorApprovalPreview` | universal | — |
+
+</details>
 
 ## `@jini-ai/core`
 

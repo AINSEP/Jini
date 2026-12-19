@@ -5,7 +5,7 @@ import { InMemoryExternalMcpServerRepo } from '@jini-ai/mcp/federation/hosted';
 import type { HostedMcpStorePorts } from '@jini-ai/mcp/federation/hosted';
 import { ConnectorError } from '../../core/errors.js';
 import type { ConnectorListing } from '../../ports/index.js';
-import { createMcpFederationInstaller } from '../installer.js';
+import { connectorStoreAuthFields, connectorStoreInput, createMcpFederationInstaller, matchesConnectorTarget } from '../installer.js';
 import type { McpFederationInstallerDeps } from '../installer.js';
 
 const WORKSPACE = 'ws-connectors';
@@ -442,5 +442,41 @@ describe('createMcpFederationInstaller list and disconnect', () => {
     vi.spyOn(repo, 'deleteByServerId').mockResolvedValueOnce(false);
     const error = await captureError(installer.disconnect(DOCS_ID));
     expect(error.code).toBe('CONNECTOR_NOT_FOUND');
+  });
+});
+
+describe('matchesConnectorTarget', () => {
+  it('matches canonical remote URLs and rejects invalid URLs or local rows', () => {
+    const existing = { transport: 'streamable_http', url: 'https://mcp.example/', command: null, args: null };
+    const remote = listing({ remoteUrl: 'https://MCP.EXAMPLE:443' });
+    expect(matchesConnectorTarget({ existing, listing: remote, launch: undefined })).toBe(true);
+    expect(matchesConnectorTarget({ existing, listing: listing({ remoteUrl: 'bad url' }), launch: undefined })).toBe(false);
+    expect(matchesConnectorTarget({ existing: { ...existing, transport: 'stdio' }, listing: remote, launch: undefined })).toBe(false);
+  });
+
+  it('matches local commands and exact stored argument arrays', () => {
+    const existing = { transport: 'stdio', url: null, command: 'connector', args: '[]' };
+    const local = localListing();
+    expect(matchesConnectorTarget({ existing, listing: local, launch: { command: 'connector' } })).toBe(true);
+    expect(matchesConnectorTarget({ existing, listing: local, launch: { command: 'connector', args: ['--other'] } })).toBe(false);
+    expect(matchesConnectorTarget({ existing, listing: local, launch: { command: 'other' } })).toBe(false);
+    expect(matchesConnectorTarget({ existing, listing: local, launch: undefined })).toBe(false);
+  });
+});
+
+it('projects the hosted credential fields for each listing authentication mode', () => {
+  expect(connectorStoreAuthFields('none', undefined)).toStrictEqual({ authMode: 'none' });
+  expect(connectorStoreAuthFields('headers', 'test-token')).toStrictEqual({ authMode: 'static_env', accessToken: 'test-token' });
+  expect(connectorStoreAuthFields('oauth', undefined)).toStrictEqual({ authMode: 'oauth', oauth: {} });
+});
+
+it('builds a local hosted store input with wire arguments and connection grants', () => {
+  expect(connectorStoreInput({
+    listing: localListing(), serverId: 'local-store', launch: { command: 'connector', args: ['--mode', 'local'] },
+    headerToken: undefined, deps: { workspaceId: WORKSPACE, principalId: 'principal-1', allowedToolNames: ['list', 'read'] },
+  })).toStrictEqual({
+    workspaceId: WORKSPACE, serverId: 'local-store', label: 'Docs', transport: 'stdio', authMode: 'none', enabled: true,
+    command: 'connector', url: '', args: '--mode local', allowedToolNames: 'list,read', writeAllowedToolNames: '',
+    principalId: 'principal-1',
   });
 });

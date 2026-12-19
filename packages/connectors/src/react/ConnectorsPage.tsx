@@ -11,6 +11,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { connectorServerId } from '../core/server-id.js';
 import { ConnectorError } from '../core/errors.js';
 import type {
+  ConnectResult,
   ConnectorCatalogPort,
   ConnectorInstaller,
   ConnectorListing,
@@ -79,6 +80,26 @@ function matchesLastConnect({ listing, lastConnect }: { listing: ConnectorListin
   return lastConnect !== undefined && (lastConnect.targetId === listing.id || lastConnect.targetId === listing.remoteUrl);
 }
 
+// A sign-in URL belongs only to the request that created or resumed the matching connection.
+export function connectorAuthCard(match: InstalledConnector | undefined, result: ConnectResult | undefined): CardResolution {
+  const authUrl = result?.status === 'needs_auth' && (match === undefined || match.id === result.serverId)
+    ? result.authUrl
+    : undefined;
+  return {
+    state: 'needs_auth',
+    ...(match === undefined ? {} : { installedId: match.id }),
+    ...(authUrl === undefined ? {} : { authUrl }),
+  };
+}
+
+// Prefer the persisted connection, while keeping a successful new connection visible before refresh.
+export function settledConnectorCard(match: InstalledConnector | undefined, result: ConnectResult | undefined): CardResolution {
+  if (match?.status === 'connected') return { state: 'connected', installedId: match.id };
+  if (match === undefined && result === undefined) return { state: 'idle' };
+  if (match === undefined && result?.status === 'connected') return { state: 'connected' };
+  return connectorAuthCard(match, result);
+}
+
 /**
  * Which row (if any) an installed connector or the last connect belongs to.
  * A stored connection is matched by endpoint or local connection id; the last
@@ -100,17 +121,7 @@ function resolveCard({
   if (isPending({ listing, pendingId })) return { state: 'connecting' };
   const result = matchesLastConnect({ listing, lastConnect }) ? lastConnect?.result : undefined;
   const match = findInstalled({ listing, installed, serverId: result?.serverId });
-  if (match?.status === 'connected') return { state: 'connected', installedId: match.id };
-  if (match === undefined && result === undefined) return { state: 'idle' };
-  if (match === undefined && result?.status === 'connected') return { state: 'connected' };
-  const authUrl = result?.status === 'needs_auth' && (match === undefined || match.id === result.serverId)
-    ? result.authUrl
-    : undefined;
-  return {
-    state: 'needs_auth',
-    ...(match === undefined ? {} : { installedId: match.id }),
-    ...(authUrl === undefined ? {} : { authUrl }),
-  };
+  return settledConnectorCard(match, result);
 }
 
 function ConnectorsHeader({ copy }: { copy: ConnectorsCopy }) {
