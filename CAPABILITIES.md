@@ -835,7 +835,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`core` `e2b` `node-worker/per-call-runner`|
+|`.`|`browser-worker` `core` `e2b` `node-worker/per-call-runner`|
 
 ## capability · `@jini-ai/search`
 
@@ -1106,7 +1106,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`browser-diagnostics` `console-tee` `domain-dns` `local-text` `observability` `web-evidence`|
+|`.`|`browser-diagnostics` `console-tee` `domain-dns` `local-text` `log-file` `observability` `web-evidence`|
 |`observability`|`node` `tool-registrations`|
 |`redaction`|`repo-secret-scan` `repo-secret-scan.node` `secrets-only`|
 |`server-logs`|`agent-tools` `read-server-logs` `tool-registrations`|
