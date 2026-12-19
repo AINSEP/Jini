@@ -1,0 +1,53 @@
+name: Pack first publish
+
+# Builds and packs @jini-ai packages that have never been on npm, for a one-time manual first
+# publish. npm trusted publishing (publish.yml) can only be set up on a package that already
+# exists, so the first version goes up by hand from the downloaded tarball; afterwards the
+# package gets its Trusted Publisher setting and publish.yml takes over.
+# pnpm pack rewrites workspace: ranges to real versions, which npm pack would not.
+
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: 'Short package names, comma-separated (e.g. connectors,voice-macos).'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build and pack
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/packs"
+          filters=()
+          IFS=',' read -ra names <<< "$PACKAGES"
+          for n in "${names[@]}"; do
+            n="$(echo "$n" | tr -d ' ')"
+            [[ -f "packages/$n/package.json" ]] || { echo "::error::No package at packages/$n"; exit 1; }
+            filters+=(--filter "@jini-ai/$n...")
+          done
+          pnpm "${filters[@]}" run build
+          find packages/*/dist -name '*.map' -delete
+          for n in "${names[@]}"; do
+            n="$(echo "$n" | tr -d ' ')"
+            (cd "packages/$n" && pnpm pack --pack-destination "$RUNNER_TEMP/packs")
+          done
+          ls -la "$RUNNER_TEMP/packs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: first-publish-packs
+          path: ${{ runner.temp }}/packs/*.tgz
+          retention-days: 3
