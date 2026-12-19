@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -122,6 +123,24 @@ describe('pull request and hook inputs', () => {
 
   it('ignores shell text that is an argument to another command', () => {
     expect(hook({ tool_name: 'Bash', tool_input: { command: 'echo "npm add papaparse"' } }, root, matcher)).toEqual([]);
+  });
+
+  it('warns before a new file with a matching export and allows the write', () => {
+    const input = JSON.stringify({ tool_name: 'Write', tool_input: {
+      file_path: 'src/capture.ts', content: 'export function usePushToTalk() {}',
+    } });
+    const output = execFileSync(process.execPath, [
+      '--import', createRequire(import.meta.url).resolve('tsx'), new URL('../cli.ts', import.meta.url).pathname, 'hook', '--warn',
+    ], { cwd: root, encoding: 'utf8', input });
+    const warning = JSON.parse(output).hookSpecificOutput;
+    expect(warning).toEqual({
+      hookEventName: 'PreToolUse',
+      additionalContext: expect.stringContaining("import { usePushToTalk } from '@jini-ai/voice/react'"),
+    });
+    write('src/capture.ts', '');
+    expect(execFileSync(process.execPath, [
+      '--import', createRequire(import.meta.url).resolve('tsx'), new URL('../cli.ts', import.meta.url).pathname, 'hook', '--warn',
+    ], { cwd: root, encoding: 'utf8', input })).toBe('');
   });
 
   it.each(['Edit', 'MultiEdit', 'MultiWrite', 'NotebookEdit'])('checks %s new files and exempts existing files', tool => {
