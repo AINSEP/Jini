@@ -7,6 +7,7 @@
  * sandboxOverlay. The engine must not import a product's config/sandbox subsystems or env names.
  */
 import os from 'node:os';
+import { join } from 'node:path';
 import { mergeProxyAwareEnv, resolveSystemProxyEnv } from '@jini-ai/platform/proxy-env';
 import { expandConfiguredEnv } from './paths.js';
 import { resolveAmrOpenCodeExecutable } from './executables.js';
@@ -63,7 +64,7 @@ function isolateProjectConfig({ env, identityKeys, disableKey }: { env: NodeJS.P
 }
 
 /** Built-in per-agent housekeeping, applied before the host's `perAgentEnv` hook. */
-function applyAgentHousekeeping({ env, agentId }: { env: NodeJS.ProcessEnv; agentId: string }): void {
+export function applyAgentHousekeeping({ env, agentId }: { env: NodeJS.ProcessEnv; agentId: string }): void {
   switch (agentId) {
     case 'amr':
       backfillAmrEnv({ env });
@@ -87,6 +88,29 @@ function applyAgentHousekeeping({ env, agentId }: { env: NodeJS.ProcessEnv; agen
       isolateProjectConfig({ env, identityKeys: ['MIMOCODE', 'MIMOCODE_PID', 'MIMOCODE_RUN_ID', 'MIMOCODE_SERVER_PASSWORD'], disableKey: 'MIMOCODE_DISABLE_PROJECT_CONFIG' });
       return;
   }
+}
+
+/** Isolate all OpenCode configuration sources that belong to the current user. */
+export function isolatedOpenCodeEnv({ env, home, providers }: {
+  env: NodeJS.ProcessEnv; home: string; providers: Readonly<Record<string, unknown>>;
+}, _options = {}): NodeJS.ProcessEnv {
+  const ownedKeys = new Set(['HOME', 'USERPROFILE', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']);
+  const isolated = Object.fromEntries(Object.entries(env).filter(([key]) => {
+    const upper = key.toUpperCase();
+    return !ownedKeys.has(upper) && upper !== 'OPENCODE' && !upper.startsWith('OPENCODE_');
+  }));
+  return {
+    ...isolated,
+    HOME: home,
+    USERPROFILE: home,
+    XDG_CONFIG_HOME: join(home, 'config'),
+    XDG_DATA_HOME: join(home, 'data'),
+    XDG_STATE_HOME: join(home, 'state'),
+    XDG_CACHE_HOME: join(home, 'cache'),
+    OPENCODE_DISABLE_PROJECT_CONFIG: 'true',
+    OPENCODE_PURE: 'true',
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: providers, enabled_providers: Object.keys(providers) }),
+  };
 }
 
 export function spawnEnvForAgent({ agentId, baseEnv }: { agentId: string; baseEnv: RuntimeEnvMap }, { configuredEnv = {}, systemProxyEnv = resolveSystemProxyEnv(), hooks = {} }: { configuredEnv?: unknown; systemProxyEnv?: RuntimeEnvMap; hooks?: SpawnEnvHooks } = {}

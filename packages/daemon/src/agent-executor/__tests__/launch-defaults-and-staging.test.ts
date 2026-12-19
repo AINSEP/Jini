@@ -94,6 +94,50 @@ describe('launch defaults (no launch seams injected)', () => {
   });
 });
 
+it.each([false, true])('applies OpenCode housekeeping on the child launch (isolated: %s)', async isolated => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const child = createFakeChild(4305);
+  const calls: SpawnRecord[] = [];
+  const def = getAgentDef({ id: 'opencode' })!;
+  const select = vi.fn(fixtureLaunchModel);
+  const executor = createAgentExecutor({
+    lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: recordingSpawn(child, calls) }),
+    agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, ensureAgentCapabilities: async () => {},
+      resolveAgentLaunch: fixedLaunch, resolveModelForLaunch: select }),
+  }, { mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://daemon.invalid', credential: () => 'scoped-token' } });
+  const { run } = await lifecycle.start({ contextRef: 'opencode-housekeeping' });
+  const providers = { admitted: { name: 'Admitted provider' } };
+  await executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: scratch }, {
+    model: 'admitted/free-model',
+    env: { HOME: scratch, OPENCODE_PID: '123', OPENCODE_SERVER_PASSWORD: 'inherited',
+      OPENCODE_CONFIG: join(scratch, 'user.json'), OPENCODE_CONFIG_CONTENT: JSON.stringify({ mcp: { personal: { type: 'local' } } }) },
+    ...(isolated ? { openCodeIsolatedProviders: providers } : {}),
+  });
+
+  const launchEnv = calls[0]!.env;
+  expect(launchEnv.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('true');
+  expect(launchEnv.OPENCODE_PID).toBeUndefined();
+  expect(launchEnv.OPENCODE_SERVER_PASSWORD).toBeUndefined();
+  const config = JSON.parse(launchEnv.OPENCODE_CONFIG_CONTENT!);
+  expect(config.mcp.jini).toMatchObject({ type: 'local', command: ['jini-mcp'], environment: { JINI_DAEMON_TOKEN: 'scoped-token' } });
+  if (isolated) {
+    expect(config.provider).toEqual(providers);
+    expect(config.enabled_providers).toEqual(['admitted']);
+    expect(Object.keys(config.mcp)).toEqual(['jini']);
+    expect(launchEnv.OPENCODE_CONFIG).toBeUndefined();
+    expect(launchEnv.HOME).not.toBe(scratch);
+    expect(existsSync(launchEnv.HOME!)).toBe(true);
+    expect(select.mock.calls[0]?.[0].context.env.XDG_CONFIG_HOME).toBe(launchEnv.XDG_CONFIG_HOME);
+  } else {
+    expect(launchEnv.OPENCODE_CONFIG).toBe(join(scratch, 'user.json'));
+    expect(config.mcp.personal).toEqual({ type: 'local' });
+    expect(launchEnv.HOME).toBe(scratch);
+  }
+  child.emit('close', 0, null);
+  await lifecycle.waitForTerminal({ runId: run.id });
+  if (isolated) await vi.waitFor(() => expect(existsSync(launchEnv.HOME!)).toBe(false));
+});
+
 it('refuses a permission mode other than restricted or bypass before anything is spawned', async () => {
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const calls: SpawnRecord[] = [];

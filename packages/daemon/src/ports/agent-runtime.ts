@@ -187,7 +187,7 @@ export interface AgentRuntimePort {
   };
   readonly launch: {
     resolve(required: { def: RuntimeAgentDef }, optional?: { configuredEnv?: Record<string, string>; env?: RuntimeEnv }): AgentLaunchResolution;
-    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'> }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
+    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>> } }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
     toolchainBinDirs(required: Record<string, never>, optional?: { env?: RuntimeEnv }): string[];
     /** Names of the host-configured env variables the runtime reads; the launcher copies only allowlisted names. */
     hostEnvNames(): readonly string[];

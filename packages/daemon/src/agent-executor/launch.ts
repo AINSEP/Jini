@@ -12,6 +12,7 @@ import {
 } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { traceAgentLaunch } from './startup-timing.js';
+import { stageOpenCodeConfigHome } from './opencode-config-home.js';
 import { selectRunModel } from './launch-model.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
@@ -297,8 +298,16 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   const launch = await resolveLaunch({ input: { runId: input.runId, def, resolvedEnv }, deps: { resolveAgentLaunch: (required, optional) => scope.agentRuntime.launch.resolve(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
 
-  const spawnEnv = scope.agentRuntime.launch.applyEnv({ env: { ...resolvedEnv }, launch });
-  return { launch, spawnEnv };
+  const openCodeIsolation = await stageOpenCodeConfigHome({ scope, input, def });
+  try {
+    const spawnEnv = scope.agentRuntime.launch.applyEnv({
+      env: { ...resolvedEnv }, launch, agentId: def.id, ...(openCodeIsolation ? { openCodeIsolation } : {}),
+    });
+    return { launch, spawnEnv };
+  } catch {
+    // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'Could not prepare the agent launch environment.' });
+  }
 }
 
 async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch> {
