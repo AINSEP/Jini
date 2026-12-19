@@ -21,12 +21,19 @@ export function compressedBodyError(_required: Record<string, never>, _optional 
   return { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'This address does not accept compressed request bodies. Send the body uncompressed (no Content-Encoding).' };
 }
 
+export interface ReadBodyOptions {
+  readonly maxBytes?: number;
+  /** Cancel the underlying stream on streamed overflow, even if this closes the transport. */
+  readonly cancelOnOverflow?: boolean;
+}
+
 /**
  * Reads the whole body as bytes, refusing (413, `PAYLOAD_TOO_LARGE`) as soon as it passes
  * `maxBytes` — a declared `content-length` above the limit is refused before reading anything.
- * A request with no body gives zero bytes.
+ * By default, stops reading without cancelling so the host can send the 413 and dispose of
+ * the unread body. A request with no body gives zero bytes.
  */
-export async function readBodyBytes({ request }: { readonly request: Request }, { maxBytes = DEFAULT_JSON_BODY_MAX_BYTES }: { readonly maxBytes?: number } = {}): Promise<Result<Uint8Array>> {
+export async function readBodyBytes({ request }: { readonly request: Request }, { maxBytes = DEFAULT_JSON_BODY_MAX_BYTES, cancelOnOverflow = false }: ReadBodyOptions = {}): Promise<Result<Uint8Array>> {
   const encoding = (request.headers.get('content-encoding') ?? 'identity').trim().toLowerCase();
   // Owner decision 2026-11-14: refuse compressed bodies, never unzip. (1) Zip bombs: a small compressed
   // body can inflate to gigabytes and freeze or crash the server before any size limit sees it.
@@ -37,11 +44,23 @@ export async function readBodyBytes({ request }: { readonly request: Request }, 
   const declared = Number(request.headers.get('content-length') ?? '0');
   if (declared > maxBytes) return err({ error: payloadTooLargeError({ maxBytes }) });
   if (!request.body) return ok({ value: new Uint8Array(0) });
-  return collectBody({ body: request.body, maxBytes });
+  return collectBody({ body: request.body, maxBytes, cancelOnOverflow });
 }
 
-async function collectBody({ body, maxBytes }: { readonly body: ReadableStream<Uint8Array>; readonly maxBytes: number }): Promise<Result<Uint8Array>> {
+async function collectBody({ body, maxBytes, cancelOnOverflow }: {
+  body: ReadableStream<Uint8Array>; maxBytes: number; cancelOnOverflow: boolean;
+}): Promise<Result<Uint8Array>> {
   const reader = body.getReader();
+  try {
+    return await readChunks({ reader, maxBytes, cancelOnOverflow });
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function readChunks({ reader, maxBytes, cancelOnOverflow }: {
+  reader: ReadableStreamDefaultReader<Uint8Array>; maxBytes: number; cancelOnOverflow: boolean;
+}): Promise<Result<Uint8Array>> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
@@ -49,8 +68,8 @@ async function collectBody({ body, maxBytes }: { readonly body: ReadableStream<U
     if (done) break;
     total += value.byteLength;
     if (total > maxBytes) {
-      // Stop pulling from the socket at once: an oversized upload must not be buffered to the end.
-      await reader.cancel();
+      // Cancellation can destroy the response socket. Reserve it for hosts opting into a hard stop.
+      if (cancelOnOverflow) await reader.cancel();
       return err({ error: payloadTooLargeError({ maxBytes }) });
     }
     chunks.push(value);
@@ -76,8 +95,8 @@ function isJsonContentType(contentType: string | null): boolean {
  * `express.json()`, the encoding refusal (415) and the `maxBytes` ceiling (413 `PAYLOAD_TOO_LARGE`)
  * apply to every content type, so a mislabelled body cannot slip past either check.
  */
-export async function readJsonBody({ request }: { readonly request: Request }, { maxBytes = DEFAULT_JSON_BODY_MAX_BYTES }: { readonly maxBytes?: number } = {}): Promise<Result<unknown>> {
-  const bytes = await readBodyBytes({ request }, { maxBytes });
+export async function readJsonBody({ request }: { readonly request: Request }, options: ReadBodyOptions = {}): Promise<Result<unknown>> {
+  const bytes = await readBodyBytes({ request }, options);
   if (!bytes.ok) return bytes;
   if (!isJsonContentType(request.headers.get('content-type'))) return ok({ value: {} });
   const text = new TextDecoder().decode(bytes.value).trim();
