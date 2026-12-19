@@ -10,7 +10,7 @@ interface ContentCardProps {
 
 export function ContentCard({ title, description, content }: ContentCardProps) {
   return (
-    <div className={cn({ inputs: ['rounded-xl border bg-card text-card-foreground shadow'] })}>
+    <div className={cn({ inputs: ['jini-ui-content-card rounded-xl border bg-card text-card-foreground shadow'] })}>
       {title || description ? (
         <div className={cn({ inputs: ['flex flex-col space-y-1.5 p-6'] })}>
           {title ? <div className={cn({ inputs: ['font-semibold leading-none tracking-tight'] })}>{title}</div> : null}

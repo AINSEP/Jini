@@ -10,6 +10,14 @@
       "reason": "PR #189 removes the legacy verification exception to redirect refusal and total deadlines. The replacement helper comment preserves value-free transport failure handling and documents the shared policy for both GETs."
     },
     {
+      "id": "bbfed6a7336d",
+      "reason": "Catalog refresh now accepts host composite revisions alongside registry revisions. The updated comment documents both revision sources and retains the rationale for reusing the backend."
+    },
+    {
+      "id": "316310dcde21",
+      "reason": "Independent snapshots now share one SQLite connection and activate before use. The updated comment retains connection ownership and explains the new indexing behavior."
+    },
+    {
       "id": "8ef891aad093",
       "reason": "Valid top-level examples now belong in tools/list as well as command discovery. The replacement comment explains why only schema compilation excludes all examples."
     },

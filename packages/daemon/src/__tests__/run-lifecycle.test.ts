@@ -445,6 +445,32 @@ describe('RunLifecycle — finish', () => {
     }
   });
 
+  it('carries a specific terminal reason onto the durable end payload', async () => {
+    const { lifecycle, eventLog } = makeLifecycle();
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false }, { reason: 'max_tool_turns' });
+
+    const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+    expect(replay.kind).toBe('ok');
+    if (replay.kind === 'ok') {
+      expect(replay.entries.find((e) => e.event === 'end')?.data).toMatchObject({ reason: 'max_tool_turns' });
+    }
+  });
+
+  it('omits the reason for an ordinary ending', async () => {
+    const { lifecycle, eventLog } = makeLifecycle();
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+
+    const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+    expect(replay.kind).toBe('ok');
+    if (replay.kind === 'ok') {
+      expect(replay.entries.find((e) => e.event === 'end')?.data).not.toHaveProperty('reason');
+    }
+  });
+
   it('is idempotent — a second finish() call while already terminal is a no-op, no duplicate end event', async () => {
     const { lifecycle, eventLog } = makeLifecycle();
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });

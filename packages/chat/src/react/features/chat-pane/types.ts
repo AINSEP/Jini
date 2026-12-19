@@ -61,6 +61,8 @@ export interface ChatPaneAgent {
     coverage: 'account' | 'provider' | 'configured' | 'observed';
     launchFingerprint: string;
   };
+  /** Require the person to pick a model when the host has no concrete default. */
+  requireExplicitModelChoice?: boolean;
   defaultModelResolution?:
     | { status: 'resolved'; id: string; selectionId?: string; source: string; resolvedAt: string; launchFingerprint: string }
     | { status: 'unresolved'; selectionId?: string; reason: string };

@@ -1,7 +1,7 @@
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
-import { createRunEventQueue, createRawChannelListener } from './event-io.js';
+import { childFinishOptions, createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createRpcAgentEventSender } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -64,6 +64,8 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
     capturedSessionId: undefined as string | undefined,
     // Real `FailureClassificationContext.sideEffects` signals — see that interface's own doc.
     userVisibleOutputSeen: false, toolCallSeen: false,
+    // The parser's terminal reason (e.g. `max_tool_turns`), carried onto `finish()`.
+    terminalReason: undefined as string | undefined,
   };
   const { enqueueEmit, getTail } = createRunEventQueue({});
   if (ctx.model) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.model! } } }));
@@ -94,7 +96,7 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
 
 async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getSession }: {
   ctx: WirePiRpcLifecycleContext;
-  state: { cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
+  state: { cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; terminalReason?: string | undefined };
   getTail: ReturnType<typeof createRunEventQueue>['getTail']; unsubscribeCancel: () => void;
   output: ReturnType<typeof observeRunOutput>; code: number | null; signal: NodeJS.Signals | null;
   getSession: () => ReturnType<WirePiRpcLifecycleContext['attachPiRpcSession']> | null;
@@ -117,7 +119,7 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
           sideEffects: { userVisibleOutputSeen: state.userVisibleOutputSeen, toolCallSeen: state.toolCallSeen },
         } })
       : false;
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(state.capturedSessionId !== undefined ? { sessionRef: state.capturedSessionId } : {}) });
+  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(state.capturedSessionId, state.terminalReason));
 }
 
 type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,
