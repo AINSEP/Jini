@@ -3,8 +3,9 @@ import type { CanvasBoardItem, CanvasScreen, CanvasSnapshot } from './contracts.
 import type { CanvasSignal, CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { arrangeBoard } from './commands/board.js';
 import { assertRevision, readBoard } from './commands/export.js';
-import { choice, id, invalid, number, only, record, revision, string, type Input } from './commands/input.js';
+import { choice, id, invalid, number, only, record, rejectInput, revision, string, type Input } from './commands/input.js';
 import { screenById } from './commands/screen.js';
+import { asScreen, planAddScreen, planDuplicateScreen, planRemoveScreen, planUpdateScreen, position, reserveCanvasId } from './commands/screen-plans.js';
 
 export interface ScreenFields {
   title: string;
@@ -38,106 +39,8 @@ export interface CanvasDesignCommandPorts {
   authorize(input: BoardRef & { operation: 'read' | DesignMutation['command'] }, options: Options): Promise<CanvasTurn>;
 }
 
-const position = { min: -100_000, max: 100_000 };
-const screenKeys = ['title', 'frame', 'html', 'x', 'y'];
-const sizes = { phone: [390, 844], tablet: [768, 1024], desktop: [1440, 900] } as const;
-
-function frameFields(input: Input): Pick<CanvasScreen, 'frame' | 'width' | 'height' | 'viewportWidth'> {
-  const frame = choice(input, 'frame', ['phone', 'tablet', 'desktop']);
-  const [width, height] = sizes[frame];
-  return { frame, width, height, viewportWidth: width };
-}
-
-const readFields: Record<string, (input: Input) => Partial<CanvasScreen>> = {
-  title: input => ({ title: string(input, 'title') }),
-  frame: frameFields,
-  html: input => ({ html: string(input, 'html') }),
-  x: input => ({ x: number(input, 'x', position) }),
-  y: input => ({ y: number(input, 'y', position) }),
-};
-
-function patchFields(input: Input): Partial<CanvasScreen> {
-  only(input, screenKeys);
-  return Object.assign({}, ...Object.keys(input).map(key => readFields[key]!(input)));
-}
-
-function asScreen(screen: CanvasScreen): Screen {
-  return { ...screen, revision: screen.revision ?? 0 };
-}
-
-function selectScreen(board: CanvasSnapshot, input: Input): Screen {
-  const selected = asScreen(screenById({ board, screenId: id(input, 'screenId') }));
-  // The board CAS covers interleaving writes; screen revisions also fence earlier reads.
-  if (revision({ expectedRevision: input.revision }) !== selected.revision) invalid('The design screen changed. Read it again before editing.');
-  return selected;
-}
-
-function nextId(board: CanvasSnapshot, ids: IdGenerator): string {
-  const key = id({ key: ids.newId() }, 'key');
-  const occupied = [...board.screens, ...board.items, ...board.drawing, ...(board.screenTrash ?? [])];
-  // A collision cannot silently replace another item, including a screen in Trash.
-  if (occupied.some(row => row.id === key)) invalid('The host allocated an existing canvas ID.');
-  return key;
-}
-
 type Change = { board: CanvasSnapshot; value: CommandValue };
 type MutationContext = { board: CanvasSnapshot; input: Input; ids: IdGenerator; now: () => number };
-
-function appendScreen(board: CanvasSnapshot, screen: Screen): Change {
-  return { board: { ...board, screens: [...board.screens, screen] }, value: screen };
-}
-
-function screenRoom(board: CanvasSnapshot): void {
-  if (board.screens.length >= 50) invalid('This board already has 50 active screens.');
-}
-
-function addScreen({ board, input, ids }: MutationContext): Change {
-  screenRoom(board);
-  only(input, ['command', ...screenKeys]);
-  const value = {
-    title: string(input, 'title'), html: string(input, 'html'), ...frameFields(input),
-    x: input.x === undefined ? 0 : number(input, 'x', position),
-    y: input.y === undefined ? 0 : number(input, 'y', position),
-  };
-  return appendScreen(board, { ...value, id: nextId(board, ids), revision: 0 });
-}
-
-function updateScreen({ board, input }: MutationContext): Change {
-  only(input, ['command', 'screenId', 'revision', 'patch']);
-  const screen = selectScreen(board, input);
-  const patch = patchFields(record(input.patch));
-  // Empty or identical patches leave both revision counters unchanged.
-  if (Object.entries(patch).every(([key, value]) => record(screen)[key] === value)) return { board, value: screen };
-  const updated = { ...screen, ...patch, revision: screen.revision + 1 };
-  return { board: { ...board, screens: board.screens.map(row => row.id === screen.id ? updated : row) }, value: updated };
-}
-
-function duplicateScreen({ board, input, ids }: MutationContext): Change {
-  screenRoom(board);
-  only(input, ['command', 'screenId', 'revision']);
-  const screen = selectScreen(board, input);
-  const right = screen.x + screen.width + 32;
-  const left = screen.x - screen.width - 32;
-  const x = right <= position.max ? right : Math.max(position.min, left);
-  return appendScreen(board, { ...screen, id: nextId(board, ids), revision: 0, title: `${screen.title ?? 'Screen'} copy`, x });
-}
-
-function removeScreen({ board, input, now }: MutationContext): Change {
-  only(input, ['command', 'screenId', 'revision']);
-  const value = { ...selectScreen(board, input) };
-  value.revision++;
-  const keep = (id: string | undefined) => id !== value.id;
-  const trash = { id: value.id, screen: value, deletedAt: now() };
-  const { startScreenId, ...rest } = board;
-  return {
-    board: { ...rest, screens: board.screens.filter(row => keep(row.id)),
-      hotspots: board.hotspots.filter(row => keep(row.screenId) && keep(row.targetId)),
-      instances: board.instances.filter(row => keep(row.screenId)),
-      ...(startScreenId && keep(startScreenId) ? { startScreenId } : {}),
-      screenTrash: [...(board.screenTrash ?? []), trash] },
-    value,
-  };
-}
 
 function addSketch({ board, input, ids }: MutationContext): Change {
   only(input, ['command', 'kind', 'x', 'y', 'text']);
@@ -147,7 +50,7 @@ function addSketch({ board, input, ids }: MutationContext): Change {
   const text = input.text === undefined ? undefined : string(input, 'text');
   if (text !== undefined && Array.from(text).length > 240) invalid('Sketch text is limited to 240 characters.');
   const x = number(input, 'x', position), y = number(input, 'y', position);
-  const value: SketchMark = { id: nextId(board, ids), kind, x, y, width: 160, height: 96, ...(text === undefined ? {} : { text }) };
+  const value: SketchMark = { id: reserveCanvasId(board, ids.newId()), kind, x, y, width: 160, height: 96, ...(text === undefined ? {} : { text }) };
   return { board: { ...board, items: [...board.items, value] }, value };
 }
 
@@ -167,8 +70,12 @@ function arrange({ board, input }: MutationContext): Change {
 }
 
 const mutations = {
-  'screen.add': addScreen, 'screen.update': updateScreen, 'screen.duplicate': duplicateScreen,
-  'screen.remove': removeScreen, 'sketch.add': addSketch, 'board.arrange': arrange,
+  'screen.add': ({ board, input, ids }: MutationContext) => planAddScreen({ board, input })(ids.newId()),
+  'screen.update': planUpdateScreen,
+  'screen.duplicate': ({ board, input, ids }: MutationContext) => planDuplicateScreen({ board, input })(ids.newId()),
+  'screen.remove': ({ board, input, now }: MutationContext) => planRemoveScreen({ board, input })(now()),
+  'sketch.add': addSketch,
+  'board.arrange': arrange,
 };
 
 export function bindCanvasDesignCommands(dependencies: DesignCanvasDependencies, ports: CanvasDesignCommandPorts): CanvasDesignCommands {
@@ -195,7 +102,11 @@ export function bindCanvasDesignCommands(dependencies: DesignCanvasDependencies,
       const next = { ...change.board, revision: board.revision + 1 };
       // The store accepts this revision atomically or rejects it. Never replay a command on a miss.
       const committed = await dependencies.store.commit({ ...turn, expectedRevision, next }, options);
-      if (!committed) invalid('The design revision or turn changed. Read the board again before making a new edit.');
+      if (!committed) {
+        // A store may decline the write after cancellation without throwing.
+        options.signal?.throwIfAborted();
+        rejectInput('canvas.commit.conflict', 'The design revision or turn changed. Read the board again before making a new edit.');
+      }
       return { boardRevision: next.revision, value: change.value };
     },
   };

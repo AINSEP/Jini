@@ -1,0 +1,118 @@
+import type { CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import { choice, diagnosticLabel, id, number, only, record, rejectInput, revision, string, type Input } from './input.js';
+import { replaceScreen, screenById } from './screen.js';
+
+export const position = { min: -100_000, max: 100_000 };
+const screenKeys = ['title', 'frame', 'html', 'x', 'y'];
+const sizes = { phone: [390, 844], tablet: [768, 1024], desktop: [1440, 900] } as const;
+
+function frameFields(input: Input): Pick<CanvasScreen, 'frame' | 'width' | 'height' | 'viewportWidth'> {
+  const frame = choice(input, 'frame', ['phone', 'tablet', 'desktop']);
+  const [width, height] = sizes[frame];
+  return { frame, width, height, viewportWidth: width };
+}
+
+const readFields: Record<string, (input: Input) => Partial<CanvasScreen>> = {
+  title: input => ({ title: string(input, 'title') }),
+  frame: frameFields,
+  html: input => ({ html: string(input, 'html') }),
+  x: input => ({ x: number(input, 'x', position) }),
+  y: input => ({ y: number(input, 'y', position) }),
+};
+
+function patchFields(input: Input): Partial<CanvasScreen> {
+  only(input, screenKeys);
+  return Object.assign({}, ...Object.keys(input).map(key => readFields[key]!(input)));
+}
+
+export function asScreen(screen: CanvasScreen): RevisionedScreen {
+  return { ...screen, revision: screen.revision ?? 0 };
+}
+
+function selectScreen(board: CanvasSnapshot, input: Input): RevisionedScreen {
+  const selected = asScreen(screenById({ board, screenId: id(input, 'screenId') }));
+  // The board CAS covers interleaving writes; screen revisions also fence earlier reads.
+  if (revision({ expectedRevision: input.revision }) !== selected.revision) {
+    rejectInput('canvas.screen.stale', `The design screen changed. Read it again before editing. Screen ${diagnosticLabel(selected.id)} changed. Reload it before editing.`);
+  }
+  return selected;
+}
+
+export function reserveCanvasId(board: CanvasSnapshot, candidate: string): string {
+  const key = id({ key: candidate }, 'key');
+  const occupied = [...board.screens, ...board.items, ...board.drawing, ...(board.screenTrash ?? [])];
+  // A collision cannot silently replace another item, including a screen in Trash.
+  if (occupied.some(row => row.id === key)) {
+    rejectInput('canvas.screen.id', `The host allocated an existing canvas ID. Allocated ID ${diagnosticLabel(key)} is already reserved.`);
+  }
+  return key;
+}
+
+type RevisionedScreen = CanvasScreen & { revision: number };
+type ScreenPlan = { board: CanvasSnapshot; value: RevisionedScreen };
+type ScreenInput = { board: CanvasSnapshot; input: Input };
+
+function appendScreen(board: CanvasSnapshot, screen: RevisionedScreen): ScreenPlan {
+  return { board: { ...board, screens: [...board.screens, screen] }, value: screen };
+}
+
+function screenRoom(board: CanvasSnapshot): void {
+  // Only active screens spend this board's screen capacity.
+  if (board.screens.length >= 50) {
+    rejectInput('canvas.screen.capacity', 'This board already has 50 active screens. Adding a screen would exceed that limit.');
+  }
+}
+
+// Validate before the host consumes an ID. Applying the plan uses only the supplied candidate.
+export function planAddScreen({ board, input }: ScreenInput): (candidate: string) => ScreenPlan {
+  screenRoom(board);
+  only(input, ['command', ...screenKeys]);
+  const value = {
+    title: string(input, 'title'), html: string(input, 'html'), ...frameFields(input),
+    x: input.x === undefined ? 0 : number(input, 'x', position),
+    y: input.y === undefined ? 0 : number(input, 'y', position),
+  };
+  return candidate => appendScreen(board, { ...value, id: reserveCanvasId(board, candidate), revision: 0 });
+}
+
+export function planUpdateScreen({ board, input }: ScreenInput): ScreenPlan {
+  only(input, ['command', 'screenId', 'revision', 'patch']);
+  const screen = selectScreen(board, input);
+  // TODO(row 04): Guard referenced handles and linked content on host HTML patches.
+  const patch = patchFields(record(input.patch, 'patch'));
+  // Empty or identical patches leave both revision counters unchanged.
+  if (Object.entries(patch).every(([key, value]) => record(screen)[key] === value)) return { board, value: screen };
+  const updated = { ...screen, ...patch, revision: screen.revision + 1 };
+  return { board: replaceScreen({ board, replacement: updated }), value: updated };
+}
+
+export function planDuplicateScreen({ board, input }: ScreenInput): (candidate: string) => ScreenPlan {
+  screenRoom(board);
+  only(input, ['command', 'screenId', 'revision']);
+  const screen = selectScreen(board, input);
+  // TODO(row 09): Tool copies need scaled, collision-aware placement, handle checks, and link modes.
+  const right = screen.x + screen.width + 32;
+  const left = screen.x - screen.width - 32;
+  // Fall back to the left near the board boundary.
+  const x = right <= position.max ? right : Math.max(position.min, left);
+  return candidate => appendScreen(board, {
+    ...screen, id: reserveCanvasId(board, candidate), revision: 0, title: `${screen.title ?? 'Screen'} copy`, x,
+  });
+}
+
+export function planRemoveScreen({ board, input }: ScreenInput): (deletedAt: number) => ScreenPlan {
+  only(input, ['command', 'screenId', 'revision']);
+  const screen = selectScreen(board, input);
+  const value = { ...screen, revision: screen.revision + 1 };
+  const keep = (id: string | undefined) => id !== value.id;
+  const { startScreenId, ...rest } = board;
+  // Clear a removed start so callers can choose a replacement explicitly.
+  return deletedAt => ({
+    board: { ...rest, screens: board.screens.filter(row => keep(row.id)),
+      hotspots: board.hotspots.filter(row => keep(row.screenId) && keep(row.targetId)),
+      instances: board.instances.filter(row => keep(row.screenId)),
+      ...(startScreenId && keep(startScreenId) ? { startScreenId } : {}),
+      screenTrash: [...(board.screenTrash ?? []), { id: value.id, screen: value, deletedAt }] },
+    value,
+  });
+}
