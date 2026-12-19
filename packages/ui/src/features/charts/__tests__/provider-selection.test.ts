@@ -137,3 +137,16 @@ it('preserves fallback recovery when a host diagnostic callback fails', async ()
   expect(element.querySelector<HTMLElement>('[data-chart-fallback]')?.hidden).toBe(false);
   chart.destroy({});
 });
+
+it('preserves labels and ranks eligible manifest defaults below explicit preferences', () => {
+  const registry = createChartProviderRegistry({ providers: [
+    provider('ordinary'),
+    { ...provider('preferred'), label: 'Preferred renderer', default: true },
+    { ...provider('other'), label: 'Other renderer' },
+    { ...provider('disabled', ['bar'], false), default: true },
+  ] });
+  expect(registry.resolveById({ id: 'preferred' })?.label).toBe('Preferred renderer');
+  expect(selectChartProviders({ registry, spec }).map(({ id }) => id)).toEqual(['preferred', 'ordinary', 'other']);
+  expect(selectChartProviders({ registry, spec: { ...spec, provider: 'other' } }, { siteProvider: 'ordinary' })
+    .map(({ id }) => id)).toEqual(['other', 'ordinary', 'preferred']);
+});

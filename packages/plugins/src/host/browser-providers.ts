@@ -32,11 +32,21 @@ function validateBrowserProviderDeclaration(
   _options: Record<string, never> = {},
 ): string[] {
   const errors: string[] = [];
-  if (Object.keys(provider).some((key) => !['id', 'kind', 'contractVersion', 'kinds', 'javascript', 'stylesheet'].includes(key))) errors.push('Unknown browser provider field.');
+  if (Object.keys(provider).some((key) => !['id', 'kind', 'contractVersion', 'kinds', 'javascript', 'stylesheet', 'label', 'default'].includes(key))) errors.push('Unknown browser provider field.');
   if (typeof provider.id !== 'string' || !/^[a-z0-9][a-z0-9.-]*$/.test(provider.id) || ids.has(provider.id)) errors.push('Browser provider id must be unique and non-empty.');
   if (typeof provider.id === 'string') ids.add(provider.id);
   if (provider.kind !== 'chart' || provider.contractVersion !== 1) errors.push('Only chart contractVersion 1 is supported.');
   if (!validChartKinds({ kinds: provider.kinds })) errors.push('Chart kinds must be unique non-empty strings.');
+  return errors;
+}
+
+function validatePresentation({ label, default: preferred }: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  // Keep display metadata suitable for a single label and require explicit boolean preference.
+  if (label !== undefined && (typeof label !== 'string' || !label.trim() || label.length > 128 || /[\x00-\x1f\x7f]/.test(label))) {
+    errors.push('Browser provider label must be a non-empty single line of at most 128 characters.');
+  }
+  if (preferred !== undefined && typeof preferred !== 'boolean') errors.push('Browser provider default must be a boolean.');
   return errors;
 }
 
@@ -79,6 +89,7 @@ export function validateBrowserProviders(
     const provider = value as Record<string, unknown>;
     validateBrowserProviderDeclaration({ provider, ids }).forEach(invalid);
     validateBrowserProviderAssets({ provider, integrity }).forEach(invalid);
+    validatePresentation(provider).forEach(invalid);
   }
   return errors;
 }

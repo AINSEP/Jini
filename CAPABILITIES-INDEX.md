@@ -4215,6 +4215,7 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | Keep original text in owner-selected metadata files | `@jini-ai/file-processor` | `createFileReader` |
 | Discover browser drivers by their declared plugin capability | `@jini-ai/agent-plugins/lifecycle` | `providesBrowserDriver` |
 | Read bounded indexed resources from an installed agent plugin | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Read chart labels and preferred defaults declared in plugin manifests | `@jini-ai/plugins/host/node`, `@jini-ai/ui/charts` | `admitBrowserProviderAssets`, `selectChartProviders` |
 | Align before-and-after file lines for side-by-side display | `@jini-ai/ui/file-diff` | `fileDiff` |
 | Page heading with optional context, description and actions | `@jini-ai/admin/react/shell` | `PageHeader` |
 | Admin shell and navigation | `@jini-ai/admin/react/shell` | `AdminShell` |

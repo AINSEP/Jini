@@ -15,6 +15,8 @@ export type { PluginIdentityExtension };
 export interface BrowserProviderDeclaration {
   readonly id: string;
   readonly kind: 'chart';
+  readonly label?: string;
+  readonly default?: boolean;
   readonly contractVersion: 1;
   readonly kinds: readonly string[];
   readonly javascript: string;

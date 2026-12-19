@@ -44,6 +44,8 @@ export interface ChartProvider<E = unknown> {
   mount(input: ChartRenderInput & { readonly element: E; readonly applyTheme: ChartThemeApplier<E> }, options?: ChartMountOptions): ChartInstance;
 }
 export interface ChartProviderEntry<E = unknown> {
+  readonly label?: string;
+  readonly default?: boolean;
   readonly id: string;
   readonly kinds: readonly ChartKind[];
   readonly enabled: boolean;
