@@ -113,7 +113,7 @@ async function validateCandidate({ validator, candidate, signal, timeoutMs }: {
   }
 }
 
-/** Open real local files with process-crash roll-forward and durable restore points and session-local undo/redo.
+/** Open real local files with process-crash roll-forward, durable revision pins and session-local undo/redo.
  * @throws ProjectError for conflicts, unsafe paths, corruption, limits or I/O failure.
  * @complexity O(files + bytes) opening/capture; each turn is bounded by configured tree limits.
  */
@@ -219,8 +219,7 @@ async function record(context: ProjectContext, { revisionId, captured, label }: 
 
 async function collect(context: ProjectContext): Promise<void> {
   const { store, rawHistory } = context;
-  const current = selected(context);
-  const revisions = new Set([current.revision, ...current.priorRevisions ?? []]);
+  const revisions = new Set<string>();
   for (const entry of rawHistory.retainedEntries()) {
     for (const change of entry.changes) { revisions.add(change.before); revisions.add(change.after); }
   }
