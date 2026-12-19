@@ -1,7 +1,8 @@
 import { createTurnChangeReceipt, type TurnChangeReceipt, type TurnContentChange } from './turn-change-receipts.js';
 
 export type NativeEvidence =
-  | { kind: 'verified' | 'unverified'; path: string; after: string | null }
+  | { kind: 'verified'; path: string; after: string | null }
+  | { kind: 'unverified'; path: string; after: string | null }
   | { kind: 'untracked' };
 export type TurnTreeRevision = { files: Readonly<Record<string, string>>; generation: number };
 type Checkpoint = { source: TurnTreeRevision; canAttribute: boolean; pendingShell: boolean };
