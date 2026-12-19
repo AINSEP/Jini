@@ -133,6 +133,7 @@ describe("createTransport", () => {
   it.each([
     [{ status: "failed", message: "run failed" }, "run failed"],
     [{ reason: "cancelled" }, "chat error"],
+    [{ status: "canceled" }, "chat error"],
   ])("reports an unsuccessful terminal frame before finishing: %j", async (end, message) => {
     fetchPort = async () => streamResponse([sseFrame("end", end), sseFrame("text", { delta: "late" })]);
     const calls: string[] = [];

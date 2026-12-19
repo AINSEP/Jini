@@ -55,10 +55,12 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError }: 
     default: return frame.event === directiveEventName ? { event: { kind: 'ext', name: directiveEventName, data } } : {};
   }
 }
+const UNSUCCESSFUL_ENDS = new Set<unknown>(['failed', 'cancelled', 'canceled']);
+
 function mapEndFrame(frame: Record<string, unknown>, streamError: string): FetchSseFrameResult {
   const outcome = frame.status ?? frame.reason;
   // A terminal frame can be the only indication that the server stopped unsuccessfully.
-  if (outcome === 'failed' || outcome === 'cancelled') {
+  if (UNSUCCESSFUL_ENDS.has(outcome)) {
     return { done: true, error: new Error(nonEmptyString(frame.message) ?? streamError) };
   }
   return { done: true };
