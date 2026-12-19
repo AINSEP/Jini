@@ -50,6 +50,7 @@ function schemaError(pluginId: string, name: string, step: string, cause?: unkno
 
 function serializePluginToolSchema(schema: unknown, pluginId: string, name: string): string {
   if (!isObjectSchema(schema)) throw schemaError(pluginId, name, 'plugin tool input schema must describe an object');
+  // Detach the JSON schema so later plugin mutations cannot alter the assistant contract.
   let json: string | undefined;
   try {
     json = JSON.stringify(schema);
