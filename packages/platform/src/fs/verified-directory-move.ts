@@ -115,6 +115,7 @@ function stageDirectoryMove({ from, to }: { from: string; to: string }, options:
   }
   // If deletion fails after commit, the verified target and registry remain usable; old DB live
   // names were already retired before commit. Never roll back a registry whose commit succeeded.
+  // Keep the retired EXDEV recovery folder; it is never a registered/live site path.
   return {
     rollback: () => rollbackMove({ source, target, copied, ...progress }, resolved),
     finalize: () => progress.staged?.finalize(),

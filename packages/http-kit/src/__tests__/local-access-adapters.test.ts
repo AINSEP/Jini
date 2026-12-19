@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { Socket } from 'node:net';
 import { once } from 'node:events';
 import { createServer, IncomingMessage, request, ServerResponse } from 'node:http';
@@ -114,12 +115,13 @@ it('admits the trusted owner but refuses a local child even in compatibility mod
   const { server, origin, secret } = await fixture(true, true);
   try {
     // Keep the owner credential in the host closure and hand the agent only its scoped environment.
-    const child = execFileSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.env))'], {
-      env: { PATH: '/scoped/bin' }, encoding: 'utf8',
-    });
-    expect(JSON.parse(child)).toEqual({ PATH: '/scoped/bin' });
-    expect(child).not.toContain(secret.token());
-    expect((await fetch(origin)).status).toBe(401);
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      '-e',
+      'fetch(process.argv[1]).then(response => process.stdout.write(JSON.stringify({ status: response.status, env: process.env })))',
+      origin,
+    ], { env: { PATH: '/scoped/bin' }, encoding: 'utf8' });
+    expect(JSON.parse(stdout)).toEqual({ status: 401, env: { PATH: '/scoped/bin' } });
+    expect(stdout).not.toContain(secret.token());
     expect((await fetch(origin, { headers: { Authorization: 'Bearer ' + secret.token() } })).status).toBe(204);
     expect(await upgrade({ origin, from: origin })).toBe(401);
   } finally {
