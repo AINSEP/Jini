@@ -1,43 +1,89 @@
 import yauzl from 'yauzl';
+import JSZip from 'jszip';
 import { FileProcessingError, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
-import { requireWithin } from '../base/limits.js';
+import { requireWithin, resolveLimits } from '../base/limits.js';
 
 type Zip = Awaited<ReturnType<typeof yauzl.fromBufferPromise>>;
 type Entry = Parameters<Zip['openReadStreamPromise']>[0];
+const mainParts = { docx: 'word/document.xml', xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' };
+type OfficeInput = { bytes: Uint8Array; limits?: Partial<FileReadLimits>; format?: keyof typeof mainParts };
 
-function checkEntry(entry: Entry): void {
-  if ((entry.generalPurposeBitFlag & 0x41) !== 0) {
-    throw new FileProcessingError({ code: 'denied', message: 'Password-protected Office documents are not supported.' });
-  }
+function deny(message: string): never {
+  throw new FileProcessingError({ code: 'denied', message });
 }
 
-async function verifyStream({ zip, entry }: { zip: Zip; entry: Entry }, { signal }: FileOperationOptions = {}): Promise<void> {
+function checkEntry(entry: Entry, names: Set<string>): void {
+  if ((entry.generalPurposeBitFlag & 0x41) !== 0) {
+    deny('Password-protected Office documents are not supported.');
+  }
+  // Reject aliases before any ZIP library can normalize or overwrite them.
+  const path = entry.fileName.replace(/\/$/, '');
+  if (/[\\:\x00-\x1f\x7f]|%(?:2e|2f|5c)/iu.test(path) || path.split('/').some(part => !part || part === '.' || part === '..')) {
+    deny('The Office archive contains an unsafe path.');
+  }
+  const key = path.toLowerCase();
+  if (names.has(key)) deny('The Office archive contains duplicate parts.');
+  names.add(key);
+  requireWithin({ count: entry.uncompressedSize, max: entry.compressedSize * 100, message: 'An Office part exceeds the 100:1 expansion ratio.' });
+}
+
+async function verifyStream({ zip, entry }: { zip: Zip; entry: Entry }, { signal }: FileOperationOptions): Promise<Buffer> {
   const stream = await zip.openReadStreamPromise(entry);
+  const chunks: Buffer[] = [];
   let bytes = 0;
-  // This verifies actual inflate size, not just the attacker-controlled central directory.
+  // Verify actual inflation before handing any content to a format parser.
   for await (const chunk of stream) {
     signal?.throwIfAborted();
     bytes += chunk.byteLength;
     requireWithin({ count: bytes, max: entry.uncompressedSize, message: 'An Office archive entry expanded past its declared size.' });
+    chunks.push(chunk);
   }
+  if (bytes !== entry.uncompressedSize) deny('An Office part ended before its declared size.');
+  return Buffer.concat(chunks);
 }
 
-export async function guardOfficeArchive(
-  { bytes, limits }: { bytes: Uint8Array; limits: FileReadLimits }, options: FileOperationOptions = {},
-): Promise<void> {
-  options.signal?.throwIfAborted();
-  requireWithin({ count: bytes.byteLength, max: limits.maxInputBytes, message: 'The Office file exceeds the input byte limit.' });
-  const zip = await yauzl.fromBufferPromise(Buffer.from(bytes), { lazyEntries: true, validateEntrySizes: true, strictFileNames: true });
-  try {
-    requireWithin({ count: zip.entryCount, max: 2048, message: 'The Office archive has too many parts.' });
-    let expanded = 0;
-    for await (const entry of zip.eachEntry()) {
-      checkEntry(entry);
-      expanded += entry.uncompressedSize;
-      requireWithin({ count: expanded, max: limits.maxExpandedBytes, message: 'The Office archive exceeds the expanded byte limit.' });
-      await verifyStream({ zip, entry }, options);
+async function scan(zip: Zip, input: OfficeInput, limits: FileReadLimits, options: FileOperationOptions): Promise<Buffer> {
+  requireWithin({ count: zip.entryCount, max: 2048, message: 'The Office archive has too many parts.' });
+  const names = new Set<string>();
+  const clean = new JSZip();
+  let expanded = 0;
+  for await (const entry of zip.eachEntry()) {
+    checkEntry(entry, names);
+    expanded += entry.uncompressedSize;
+    requireWithin({ count: expanded, max: limits.maxExpandedBytes, message: 'The Office archive exceeds the expanded byte limit.' });
+    // Overlapping compressed ranges can defeat a per-entry ratio alone.
+    requireWithin({ count: expanded, max: input.bytes.length * 100, message: 'The Office archive exceeds the 100:1 expansion ratio.' });
+    const data = await verifyStream({ zip, entry }, options);
+    clean.file(entry.fileName, data, { createFolders: false });
+  }
+  if (input.format) {
+    for (const path of ['[Content_Types].xml', '_rels/.rels', mainParts[input.format]]) {
+      if (!clean.file(path)) deny(`The ${input.format} archive is missing ${path}.`);
     }
-  } finally {
-    zip.close();
+  }
+  // Downstream parsers must see exactly the checked entries even with conflicting local headers.
+  return clean.generateAsync({ type: 'nodebuffer' });
+}
+
+/** Return a verified copy for parsing. Supply format to enforce its required package parts. */
+export async function guardOfficeArchive(input: OfficeInput, options: FileOperationOptions = {}): Promise<Buffer> {
+  const limits = resolveLimits(input.limits ?? {});
+  options.signal?.throwIfAborted();
+  requireWithin({ count: input.bytes.byteLength, max: limits.maxInputBytes, message: 'The Office file exceeds the input byte limit.' });
+  try {
+    const zip = await yauzl.fromBufferPromise(Buffer.from(input.bytes), { lazyEntries: true, validateEntrySizes: true, strictFileNames: true });
+    try {
+      return await scan(zip, input, limits, options);
+    } finally {
+      zip.close();
+    }
+  } catch (cause) {
+    options.signal?.throwIfAborted();
+    if (cause instanceof FileProcessingError) throw cause;
+    // yauzl rejects some traversal attempts before yielding an entry.
+    if (/invalid relative path|absolute path|invalid characters in fileName/.test(String(cause))) deny('The Office archive contains an unsafe path.');
+    const message = /end of central directory/i.test(String(cause))
+      ? 'The Office ZIP end of central directory is incomplete.' : 'The Office ZIP directory or compressed data is corrupt.';
+    throw new FileProcessingError({ code: 'denied', message, cause });
   }
 }

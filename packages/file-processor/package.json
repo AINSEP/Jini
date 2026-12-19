@@ -122,7 +122,9 @@
     "@jini-ai/core": "workspace:^",
     "file-type": "22.3.0",
     "image-size": "2.3.0",
+    "jszip": "3.10.2",
     "papaparse": "5.7.1",
+    "word-extractor": "1.0.4",
     "yauzl": "^3.4.0"
   },
   "devDependencies": {

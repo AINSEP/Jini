@@ -14,6 +14,7 @@ export type {
   FileReader, FileReadLimits, FileReadRequest, FileReadResult, FileReadRefusal, FileWriteLimits, FileRefusalCode, WrittenFile,
 } from './contracts.js';
 export { FileProcessingError } from './contracts.js';
+export { guardOfficeArchive } from '../read/archive.js';
 export { readGuardedText, type GuardedTextHost, type OpenGuardedRoot } from './guards.js';
 export { buildFileReadTool, fileReadToolDescriptor } from './tool.js';
 

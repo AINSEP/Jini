@@ -29,10 +29,10 @@ function readSheet({ worksheet, offset, limits }: { worksheet: Worksheet; offset
 export const xlsxExtractor: FileExtractor = {
   types: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   async extract({ bytes, limits }, { cursor = 0, sheet, signal } = {}): Promise<ExtractedContent> {
-    await guardOfficeArchive({ bytes, limits }, signal === undefined ? {} : { signal });
+    const buffer = await guardOfficeArchive({ bytes, limits, format: 'xlsx' }, signal === undefined ? {} : { signal });
     const workbook = new ExcelJS.Workbook();
     // Workbook loading preserves sparse rows and names even when archive parts are out of order.
-    await workbook.xlsx.load(Uint8Array.from(bytes).buffer, { ignoreNodes: ['drawing', 'picture', 'hyperlinks', 'extLst'] });
+    await workbook.xlsx.load(Uint8Array.from(buffer).buffer, { ignoreNodes: ['drawing', 'picture', 'hyperlinks', 'extLst'] });
     signal?.throwIfAborted();
     const allSheets = workbook.worksheets;
     const worksheets = sheet === undefined ? allSheets.slice(0, limits.maxSheets) : allSheets.slice(sheet, sheet + 1);
