@@ -59,11 +59,11 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
       const limit = replayLimit(options);
       return run(db => replayInKernel({ db, runId, afterCursor, limit }));
     },
-    getEvent({ runId, eventId }) {
-      assertValidReplayCursor({ afterCursor: eventId });
+    getEvent({ runId, eventId }, { by = 'cursor' } = {}) {
+      const lookup = eventLookup({ eventId, by });
       return run(async db => {
         const row = await db.selectFrom('jini_event_log_entries').selectAll()
-          .where('run_id', '=', runId).where('cursor', '=', Number(eventId)).executeTakeFirst();
+          .where('run_id', '=', runId).where(lookup.column, '=', lookup.value).executeTakeFirst();
         return row && rowToEntry(row);
       });
     },
@@ -167,4 +167,11 @@ async function replayInKernel({ db, runId, afterCursor, limit }: {
     return missing || data === null || recorded_at === null ? [] : [rowToEntry({ cursor, event, data, recorded_at })];
   });
   return { ...result, entries };
+}
+
+function eventLookup({ eventId, by }: { eventId: string; by: 'cursor' | 'dedupe-key' }) {
+  // A host-assigned id may be opaque. Only the generated cursor has numeric validation.
+  if (by === 'dedupe-key') return { column: 'dedupe_key' as const, value: eventId };
+  assertValidReplayCursor({ afterCursor: eventId });
+  return { column: 'cursor' as const, value: Number(eventId) };
 }

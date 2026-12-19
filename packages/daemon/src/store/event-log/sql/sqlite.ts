@@ -218,7 +218,12 @@ function bindSqliteEventLog(db: SqliteDb, clock: Clock, options: SqliteEventLogO
     async replay({ runId, afterCursor }: { runId: string; afterCursor: string | null }, options: SqliteEventLogReplayOptions = {}): Promise<EventLogReplayResult> {
       return replayTxn(runId, afterCursor, replayLimit(options));
     },
-    async getEvent({ runId, eventId }) {
+    async getEvent({ runId, eventId }, { by = 'cursor' } = {}) {
+      // Host-assigned ids share the indexed dedupe key, including its retention lifecycle.
+      if (by === 'dedupe-key') {
+        const row = statements.getByDedupeStmt.get(runId, eventId);
+        return row && rowToEntry(row);
+      }
       assertValidReplayCursor({ afterCursor: eventId });
       const row = statements.selectEventStmt.get(runId, Number(eventId));
       return row && rowToEntry(row);

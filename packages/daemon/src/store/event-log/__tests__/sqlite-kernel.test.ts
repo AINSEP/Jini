@@ -209,7 +209,7 @@ it.each(['kernel', 'synchronous'])('pages retained events and looks up run-scope
       ? await createKernelSqliteEventLog({ kernel: sqliteKernel<SqliteEventLogDatabase>({ source: db }), clock }, options)
       : createSqliteEventLog({ db, clock }, options);
     const entries = [];
-    for (const n of [1, 2, 3, 4]) entries.push(await log.append({ runId: 'r', event: 'test', data: n }));
+    for (const n of [1, 2, 3, 4]) entries.push(await log.append({ runId: 'r', event: 'test', data: n }, { dedupeKey: 'host-' + n }));
     const page = { runId: 'r', afterCursor: null };
     expect(await log.replay(page, { limit: 2 })).toEqual({ kind: 'ok', truncated: true, entries: entries.slice(1, 3) });
     expect(await log.replay({ ...page, afterCursor: '3' }, { limit: 2 })).toEqual({ kind: 'ok', entries: entries.slice(3) });
@@ -220,5 +220,7 @@ it.each(['kernel', 'synchronous'])('pages retained events and looks up run-scope
     expect(await log.getEvent({ runId: 'r', eventId: '3' })).toEqual(entries[2]);
     expect(await log.getEvent({ runId: 's', eventId: '3' })).toBeUndefined();
     expect(await log.getEvent({ runId: 'r', eventId: '1' })).toBeUndefined();
+    expect(await log.getEvent({ runId: 'r', eventId: 'host-3' }, { by: 'dedupe-key' })).toEqual(entries[2]);
+    expect(await log.getEvent({ runId: 'r', eventId: 'host-1' }, { by: 'dedupe-key' })).toBeUndefined();
   } finally { db.close(); }
 });
