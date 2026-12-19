@@ -1,9 +1,10 @@
 import type { ResourceSampleRecord, SpanEnd, SpanStart, SqliteTraceTags, TraceErrorRecord } from './contract.js';
-import { attributeJson, mask } from './redaction.js';
+import { attributeJson, isTracePseudonym, mask } from './redaction.js';
 import { ERROR_KEY, SPAN_KEY, update, upsert, type Statement } from './statements.js';
 
 /** Evidence text is bounded like a stack: a guard's samples must fit one row, not grow the file. */
 const MAX_DETAILS_CHARS = 16_384;
+const GUARD_ID_FIELDS = new Set(['traceId', 'runId', 'turnId', 'openChatId']);
 
 interface RowSettings {
   tags: SqliteTraceTags;
@@ -36,8 +37,12 @@ export function spanEndStatement({ input, settings }: { input: SpanEnd; settings
 function errorDetails({ details, secrets }: { details: TraceErrorRecord['details']; secrets: readonly string[] }): string | null {
   if (details === undefined) return null;
   if (typeof details === 'string') return mask({ text: details, secrets }).slice(0, MAX_DETAILS_CHARS);
-  const json = JSON.stringify(details, (_key, value: unknown) =>
-    typeof value === 'string' ? mask({ text: value, secrets }) : value);
+  const json = JSON.stringify(details, (key, value: unknown) => {
+    if (typeof value !== 'string') return value;
+    // Structured guard identifiers have already passed admission. Preserve their joins.
+    if (GUARD_ID_FIELDS.has(key) && isTracePseudonym(value)) return value;
+    return mask({ text: value, secrets });
+  });
   return json.length <= MAX_DETAILS_CHARS ? json : '{"truncated":true}';
 }
 

@@ -360,3 +360,7 @@ ORDER BY time_ms IS NULL, time_ms, kind_order, id;
 ## Packaging
 
 The provider distribution builds the plugin and generates the artifact integrity digests.
+
+SQLite validates opaque identifiers and pseudonymizes sensitive values in newly recorded evidence.
+Use stored identifiers when querying that evidence. Configure the same redaction secrets on
+related writers in a tag scope so their pseudonyms join.
