@@ -234,6 +234,6 @@ it('preserves workbook cells for trusted imports through the file reader', async
     ok: true, content: { kind: 'workbook', sheets: [{ name: 'Data', header: ['Contact'], rows: [['ada@example.com']] }] },
   });
   expect(await redacted.read(source, options)).toMatchObject({
-    ok: true, content: { kind: 'workbook', sheets: [{ name: 'Data', header: ['Contact'], rows: [['[REDACTED_EMAIL]']] }] },
+    ok: true, content: { kind: 'workbook', sheets: [{ name: 'Data', header: ['Contact'], rows: [['[REDACTED:email]']] }] },
   });
 });
