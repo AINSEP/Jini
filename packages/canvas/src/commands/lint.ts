@@ -231,12 +231,27 @@ function brokenHotspot(hotspot: CanvasHotspot, screenIds: ReadonlySet<string>, c
   return undefined;
 }
 
-function lintHotspot(hotspot: CanvasHotspot, screenIds: ReadonlySet<string>, count: number | undefined, report: Report): void {
+function hotspotFinding(hotspot: CanvasHotspot, screenIds: ReadonlySet<string>, count: number | undefined): Finding | undefined {
   const reason = brokenHotspot(hotspot, screenIds, count);
-  if (!reason) return;
+  if (!reason) return undefined;
   const hotspotId = diagnosticLabel(hotspot.id);
-  report({ code: 'canvas.lint.dangling-hotspot', severity: 'error', hotspotId: hotspot.id,
-    message: `Hotspot "${hotspotId}" has a broken reference: ${reason}. Repair or remove the hotspot.` });
+  return { code: 'canvas.lint.dangling-hotspot', severity: 'error', hotspotId: hotspot.id,
+    message: `Hotspot "${hotspotId}" has a broken reference: ${reason}. Repair or remove the hotspot.` };
+}
+
+function groupHotspots<K extends 'screenId' | 'handle'>(hotspots: readonly CanvasHotspot[], by: K): Map<string, CanvasHotspot[]> {
+  const groups = new Map<string, CanvasHotspot[]>();
+  for (const hotspot of hotspots) {
+    const key = hotspot[by];
+    const group = groups.get(key) ?? [];
+    group.push(hotspot);
+    groups.set(key, group);
+  }
+  return groups;
+}
+
+function hotspotFindings(hotspots: readonly CanvasHotspot[], screenIds: ReadonlySet<string>, count: number | undefined): Finding[] {
+  return hotspots.map(hotspot => hotspotFinding(hotspot, screenIds, count)).filter(finding => finding !== undefined);
 }
 
 function handleCounts(elements: readonly Element[]): Map<string, number> {
@@ -247,16 +262,24 @@ function handleCounts(elements: readonly Element[]): Map<string, number> {
   return counts;
 }
 
-function lintElements(elements: readonly Element[], counts: ReadonlyMap<string, number>, tokens: readonly CanvasToken[], report: Report): void {
+function lintElements({ elements, tokens, report, linksAt }: {
+  elements: readonly Element[];
+  tokens: readonly CanvasToken[];
+  report: Report;
+  linksAt: (handle: string, count: number) => Finding[];
+}): void {
+  const counts = handleCounts(elements);
   const seen = new Set<string>();
   for (const element of [...elements].sort((a, b) => a.start - b.start)) {
     const { handle } = element;
-    const key = handle ?? '';
-    const count = counts.get(key) ?? 0;
-    // Report a collision at its first authored occurrence, even when other rules apply later.
-    const duplicate = count > 1 && !seen.has(key) && handle !== undefined;
-    if (handle !== undefined) seen.add(handle);
-    const findings = elementFindings(element, count, duplicate);
+    const count = counts.get(handle ?? '') ?? 0;
+    // Report a collision and its links at the first authored occurrence of the handle.
+    const first = handle !== undefined && !seen.has(handle);
+    const findings = elementFindings(element, count, first && count > 1);
+    if (first) {
+      seen.add(handle);
+      findings.push(...linksAt(handle, count));
+    }
     // A unique, valid handle makes the suggested token replacement addressable.
     if (handle !== undefined && count === 1 && !findings.some(finding => finding.code.endsWith('-handle'))) {
       findings.push(...driftFindings(element.style, tokens, handle));
@@ -265,13 +288,23 @@ function lintElements(elements: readonly Element[], counts: ReadonlyMap<string, 
   }
 }
 
-function lintSource(screen: CanvasScreen, html: CanvasHtmlPort, tokens: readonly CanvasToken[], report: Report, signal: Invocation['context']['signal']) {
+function lintSource({ screen, html, tokens, report, signal, hotspots, screenIds }: {
+  screen: CanvasScreen; html: CanvasHtmlPort; tokens: readonly CanvasToken[]; report: Report;
+  signal: Invocation['context']['signal']; hotspots: readonly CanvasHotspot[]; screenIds: ReadonlySet<string>;
+}): CanvasLintCoverage['source'] {
   const { elements, coverage } = sourceFor(html, screen.html, signal);
-  const counts = handleCounts(elements);
-  lintElements(elements, counts, tokens, report);
-  // A failed scan cannot prove absence. Other unsafe sources still retain their parsed nodes.
-  const countFor = (handle: string) => counts.get(handle) ?? (coverage === 'unsafe' && !elements.length ? undefined : 0);
-  return { countFor, coverage };
+  const links = groupHotspots(hotspots, 'handle');
+  lintElements({ elements, tokens, report, linksAt: (handle, count) => {
+    const matching = links.get(handle) ?? [];
+    links.delete(handle);
+    return hotspotFindings(matching, screenIds, count);
+  } });
+  // Links without a source position follow authored findings. A failed scan cannot prove absence.
+  const missing = coverage === 'unsafe' && !elements.length ? undefined : 0;
+  for (const handle of [...links.keys()].sort()) {
+    hotspotFindings(links.get(handle)!, screenIds, missing).forEach(report);
+  }
+  return coverage;
 }
 
 export function lintScreen({ board, dependencies, input, context }: Invocation): CanvasScreenLint {
@@ -279,6 +312,7 @@ export function lintScreen({ board, dependencies, input, context }: Invocation):
   signal.throwIfAborted();
   const screens = input.screenId === undefined ? board.screens : [screenById({ board, screenId: id(input, 'screenId') })];
   const screenIds = new Set(board.screens.map(screen => screen.id));
+  const hotspots = groupHotspots(board.hotspots, 'screenId');
   const findings: CanvasLintFinding[] = [];
   let truncated = false;
   const at = (screenId: string): Report => finding => {
@@ -288,18 +322,16 @@ export function lintScreen({ board, dependencies, input, context }: Invocation):
   };
   const coverage = screens.map(screen => {
     signal.throwIfAborted();
-    const report = at(screen.id);
-    const result = lintSource(screen, dependencies.html, board.tokens, report, signal);
-    for (const hotspot of board.hotspots.filter(row => row.screenId === screen.id)) {
-      lintHotspot(hotspot, screenIds, result.countFor(hotspot.handle), report);
-    }
+    const source = lintSource({ screen, html: dependencies.html, tokens: board.tokens, report: at(screen.id),
+      signal, hotspots: hotspots.get(screen.id) ?? [], screenIds });
     // TODO(job 16): Add revision-bound contrast checks. TODO(job 17): Add optional browser audit.
-    return { screenId: screen.id, source: result.coverage, contrast: false, audit: false };
+    return { screenId: screen.id, source, contrast: false, audit: false };
   });
   // A whole-board read can also find links whose source screen no longer exists.
   if (input.screenId === undefined) {
     for (const hotspot of board.hotspots.filter(row => !screenIds.has(row.screenId))) {
-      lintHotspot(hotspot, screenIds, 0, at(hotspot.screenId));
+      const finding = hotspotFinding(hotspot, screenIds, 0);
+      if (finding) at(hotspot.screenId)(finding);
     }
   }
   return { revision: board.revision, findings, coverage, truncated };

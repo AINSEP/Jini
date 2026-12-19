@@ -65,10 +65,10 @@ describe('design.screen.lint', () => {
       findings: [
         { code: 'canvas.lint.duplicate-handle', severity: 'error', handle: 'same', message: 'Handle "same" occurs more than once. Give each element a unique handle.' },
         { code: 'canvas.lint.missing-alt', severity: 'warning', message: 'Image is missing alt. Add a description or alt="" for decoration.' },
+        { code: 'canvas.lint.dangling-hotspot', severity: 'error', hotspotId: 'broken-target', message: 'Hotspot "broken-target" has a broken reference: target screen "removed" is missing. Repair or remove the hotspot.' },
         { code: 'canvas.lint.missing-name', severity: 'warning', handle: 'open', message: 'button is missing an accessible name. Add visible label text or a valid ARIA label.' },
         { code: 'canvas.lint.missing-name', severity: 'warning', message: 'input is missing an accessible name. Add visible label text or a valid ARIA label.' },
         { code: 'canvas.lint.token-drift', severity: 'warning', handle: 'card', message: 'padding uses 8px. Consider var(--space).' },
-        { code: 'canvas.lint.dangling-hotspot', severity: 'error', hotspotId: 'broken-target', message: 'Hotspot "broken-target" has a broken reference: target screen "removed" is missing. Repair or remove the hotspot.' },
         { code: 'canvas.lint.dangling-hotspot', severity: 'error', hotspotId: 'broken-handle', message: 'Hotspot "broken-handle" has a broken reference: source handle "removed" is missing or ambiguous. Repair or remove the hotspot.' },
         { code: 'canvas.lint.dangling-hotspot', severity: 'error', hotspotId: 'broken-source', screenId: 'removed', message: 'Hotspot "broken-source" has a broken reference: source screen "removed" is missing. Repair or remove the hotspot.' },
       ].map(finding => ({ screenId: 'start', ...finding })),
