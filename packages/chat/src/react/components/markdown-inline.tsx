@@ -32,20 +32,20 @@ function renderMarkdownLink(source: string, key: number): ReactNode {
   return <MarkdownLink key={key} href={href!}>{renderInline(label!)}</MarkdownLink>;
 }
 
-// Scan from the scheme to keep nested parentheses in URLs and leave an enclosing
-// sentence's closing parenthesis and punctuation in the text stream.
-function bareLinkEnd(text: string, start: number): number {
-  let end = start;
+// Keep nested parentheses in the URL, stopping at an enclosing sentence's closing parenthesis.
+function scanBareLink(text: string, start: number): number {
   let openParens = 0;
-  for (; end < text.length; end += 1) {
+  for (let end = start; end < text.length; end += 1) {
     const char = text.charAt(end);
-    if (/\s/u.test(char)) break;
+    if (/\s/u.test(char) || (char === ')' && openParens === 0)) return end;
     if (char === '(') openParens += 1;
-    if (char === ')') {
-      if (openParens === 0) break;
-      openParens -= 1;
-    }
+    if (char === ')') openParens -= 1;
   }
+  return text.length;
+}
+
+function bareLinkEnd(text: string, start: number): number {
+  let end = scanBareLink(text, start);
   while (end > start && '.,;:!?'.includes(text.charAt(end - 1))) end -= 1;
   return end;
 }
