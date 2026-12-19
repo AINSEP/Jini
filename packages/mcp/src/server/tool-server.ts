@@ -96,7 +96,7 @@ export interface McpDelegatedToolsOptions extends CreateExecuteDelegatedToolTool
   readonly runId: string;
   /** Resolve these through the authenticated daemon before running a client without refresh. */
   readonly initialTools?: readonly ToolDescriptor[];
-  /** Delegated tools/list count budget. Defaults to 64. Startup skips are logged; skipped tools remain available through the gateway. */
+  /** Defaults to F0's 64 tools and 256 KiB of schemas; new entries are skipped at the cap. */
   readonly maxTools?: number;
   readonly maxSchemaBytes?: number;
 }
@@ -342,7 +342,7 @@ function guardUnavailableCommandTools({ index, startupReasons, reasons }: {
 }
 
 function reportStartupPublicationSkips({ skipped, logger }: {
-  skipped: ReturnType<ReturnType<typeof createToolExposure>['promote']>['skipped'];
+  skipped: ToolExposurePromotion['skipped'];
   logger: Pick<Logger, 'warn'>;
 }): void {
   const counts = {
