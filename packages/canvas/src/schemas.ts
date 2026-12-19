@@ -52,6 +52,7 @@ export const designCommandSchemas = {
   'design.export.png': write({ screenId: identifier }, []),
   'design.export.pdf': write({ screenId: identifier }, []),
   'design.markup.capture': write({ screenId: identifier }, ['screenId']),
+  'design.screen.inspect': schema(element, ['screenId', 'handle']),
 } as const;
 
 export type DesignCommandId = keyof typeof designCommandSchemas;

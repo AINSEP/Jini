@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CapturePageScreenshot } from '@jini-ai/core/contracts/site/agentic-dom';
-import { createBrowserCapture, createBrowserCaptureScreenshot } from '../index.js';
+import { createBrowserCapture, createBrowserCaptureScreenshot, createBrowserInspect } from '../index.js';
 
 const { rasterize } = vi.hoisted(() => ({ rasterize: vi.fn() }));
 vi.mock('html2canvas-pro', () => ({ default: rasterize }));
@@ -140,5 +140,55 @@ describe('browser capture', () => {
     await result;
     expect(rasterize).not.toHaveBeenCalled();
     expect(document.querySelector('iframe')).toBeNull();
+  });
+});
+
+describe('browser inspect', () => {
+  function target(doc: Document, rect = { left: 12, top: 20, width: 120, height: 40 }): void {
+    const node = doc.createElement('div');
+    node.setAttribute('data-agent-element', 'target');
+    node.setAttribute('style', 'padding-top: 4px; margin-left: 8px');
+    node.getBoundingClientRect = () => rect as DOMRect;
+    doc.body.append(node);
+  }
+
+  it('measures the unique handled element in the offline frame and reports only allowed styles', async () => {
+    frameHarness(doc => target(doc));
+    const resolveSource = vi.fn(async () => source());
+    const inspect = createBrowserInspect({ document, resolveSource }, { styleProperties: ['padding-top', 'margin-left'] });
+    await expect(inspect.computed({ screenId: 'start', handle: 'target' })).resolves.toEqual({
+      box: { x: 12, y: 20, width: 120, height: 40 },
+      styles: { 'padding-top': '4px', 'margin-left': '8px' },
+    });
+    expect(resolveSource).toHaveBeenCalledWith({ screenId: 'start' }, { signal: expect.anything() });
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('refuses ambiguous handles and removes the frame', async () => {
+    frameHarness(doc => { doc.body.innerHTML = '<div data-agent-element="same"></div><div data-agent-element="same"></div>'; });
+    const inspect = createBrowserInspect({ document, resolveSource: async () => source() });
+    await expect(inspect.computed({ screenId: 'start', handle: 'same' })).rejects.toThrow('Details: canvas.inspect.handle-count');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('rejects a stale revision and an unusable viewport before mounting', async () => {
+    frameHarness();
+    const pinned = source();
+    pinned.assertCurrent.mockResolvedValue(false);
+    await expect(createBrowserInspect({ document, resolveSource: async () => pinned }).computed({ screenId: 'start', handle: 'target' }))
+      .rejects.toThrow('Details: canvas.inspect.stale');
+    const narrow = { ...source(), viewport: { width: 0, height: 100 } };
+    await expect(createBrowserInspect({ document, resolveSource: async () => narrow }).computed({ screenId: 'start', handle: 'target' }))
+      .rejects.toThrow('Details: canvas.inspect.viewport');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('validates its own budget and handle for direct adapter callers', async () => {
+    expect(() => createBrowserInspect({ document, resolveSource: async () => source() }, { timeoutMs: 0 }))
+      .toThrow('Details: canvas.inspect.timeout');
+    expect(() => createBrowserInspect({ document, resolveSource: async () => source() }, { styleProperties: [] }))
+      .toThrow('Details: canvas.inspect.style-properties');
+    await expect(createBrowserInspect({ document, resolveSource: async () => source() }).computed({ screenId: 'start', handle: '' }))
+      .rejects.toThrow('Details: canvas.inspect.handle');
   });
 });
