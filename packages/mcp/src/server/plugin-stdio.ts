@@ -1,12 +1,13 @@
 import type { Readable, Writable } from 'node:stream';
+import { parseMcpToolInputSchema } from './adapters/sdk-wire.js';
 import type { McpToolDef } from './tool-protocol.js';
 import { createMcpToolServer, type McpToolServerOptions } from './tool-server.js';
 
 export interface StdioPluginTool {
   readonly description?: string;
-  readonly inputSchema: McpToolDef['inputSchema'];
+  readonly inputSchema: Record<string, unknown>;
   readonly annotations?: McpToolDef['annotations'];
-  readonly run: (args: Record<string, unknown>, signal: AbortSignal) => Record<string, unknown> | Promise<Record<string, unknown>>;
+  readonly run: (args: Record<string, unknown>, signal: AbortSignal) => object | Promise<object>;
 }
 
 export interface StdioPluginOptions {
@@ -21,7 +22,7 @@ function adaptTool(name: string, tool: StdioPluginTool): McpToolDef {
   return {
     name,
     description: tool.description ?? name,
-    inputSchema: tool.inputSchema,
+    inputSchema: parseMcpToolInputSchema({ toolId: name, inputSchema: tool.inputSchema }),
     ...(tool.annotations === undefined ? {} : { annotations: tool.annotations }),
     async handler({ args, ctx }) {
       const result = await tool.run(args, ctx.signal ?? new AbortController().signal);

@@ -8,6 +8,10 @@ test('serves a plugin tool with real MCP stdio framing and closes its resources'
   const stdout = new PassThrough();
   const lines = createInterface({ input: stdout })[Symbol.asyncIterator]();
   let closed = false;
+  let started!: () => void;
+  let aborted!: (reason: unknown) => void;
+  const startedCall = new Promise<void>(resolve => { started = resolve; });
+  const abortedCall = new Promise<unknown>(resolve => { aborted = resolve; });
   const running = servePluginStdio({
     serverInfo: { name: 'fixture-plugin', version: '1.0.0' },
     tools: {
@@ -15,6 +19,16 @@ test('serves a plugin tool with real MCP stdio framing and closes its resources'
         description: 'Echo an input value.',
         inputSchema: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'] },
         run: ({ value }) => ({ value }),
+      },
+      wait: {
+        inputSchema: { type: 'object' },
+        run: (_args, signal) => new Promise(resolve => {
+          signal.addEventListener('abort', () => {
+            aborted(signal.reason);
+            resolve({ cancelled: true });
+          }, { once: true });
+          started();
+        }),
       },
     },
   }, { stdin, stdout, onClose: () => { closed = true; } });
@@ -33,13 +47,17 @@ test('serves a plugin tool with real MCP stdio framing and closes its resources'
     expect(await receive()).toMatchObject({ id: 1, result: { serverInfo: { name: 'fixture-plugin', version: '1.0.0' } } });
     send({ method: 'notifications/initialized' });
     send({ id: 2, method: 'tools/list' });
-    expect(await receive()).toMatchObject({ id: 2, result: { tools: [{ name: 'echo', description: 'Echo an input value.' }] } });
+    expect(await receive()).toMatchObject({ id: 2, result: { tools: [{ name: 'echo', description: 'Echo an input value.' }, { name: 'wait', description: 'wait' }] } });
     send({ id: 3, method: 'tools/call', params: { name: 'echo', arguments: { value: 'hello' } } });
     expect(await receive()).toEqual({
       jsonrpc: '2.0', id: 3, result: { content: [{ type: 'text', text: '{"value":"hello"}' }], structuredContent: { value: 'hello' } },
     });
     send({ id: 4, method: 'tools/call', params: { name: 'echo', arguments: { value: {} } } });
     expect(await receive()).toMatchObject({ id: 4, result: { isError: true } });
+    send({ id: 5, method: 'tools/call', params: { name: 'wait' } });
+    await startedCall;
+    send({ method: 'notifications/cancelled', params: { requestId: 5, reason: 'client cancelled' } });
+    expect(await abortedCall).toBe('client cancelled');
   } finally {
     stdin.end();
     await running;
