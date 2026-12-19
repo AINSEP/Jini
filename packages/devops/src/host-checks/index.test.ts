@@ -156,16 +156,16 @@ it('keeps CLI usage diagnostics on stderr in JSON mode', () => {
   ])
 })
 
-it('reports a complexity finding with its fixed code in text mode', () => {
+it('reports a removed rationale with its fixed finding code in text mode', () => {
   const { root, write, commit } = repository()
-  write('src/a.ts', 'export const value = 1')
-  write('complexity.json', '[]')
+  write('src/a.ts', '// ' + comment + '\nexport const value = 1\n')
+  write('why.json', '{"version":1,"allow":[]}')
   const base = commit('base')
-  write('src/a.ts', 'export function run(a: boolean) { if (a) return 1; return 2 }')
+  write('src/a.ts', 'export const value = 1\n')
   const head = commit('head')
-  write('profile.json', JSON.stringify(complexity))
+  write('profile.json', JSON.stringify(why))
   const finding = runCli('--root', root, '--profile', join(root, 'profile.json'), '--base', base, '--head', head)
   expect([finding.status, finding.stdout, finding.stderr]).toEqual([
-    1, '[complexity] src/a.ts:1 new ["src/a.ts","run","complexity"]\n', '',
+    1, '[why-comments] src/a.ts:1 removed 037bb4c142bc\n', '',
   ])
 })
