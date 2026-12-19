@@ -7,6 +7,13 @@ export interface AcceptedRunRequest {
   readonly contextRef: string;
 }
 
+export interface DurableLaunch {
+  readonly run: DurableRun;
+  readonly request: AcceptedRunRequest;
+  /** Derived from committed ownership, never from the request envelope. */
+  readonly liveChat?: { workspaceId: string; principalId: string; chatId: string };
+}
+
 export interface DurableRun extends RunRef {
   readonly workspaceId: string;
   readonly principalId: string | null;
@@ -64,7 +71,7 @@ export interface RecoveryPorts {
   readonly mintRunId: () => string;
   readonly probe: (required: DurableRun, optional: {}) => Promise<RunProbe>;
   readonly attach: (required: DurableRun, optional: {}) => void;
-  readonly launch: (required: { run: DurableRun; request: AcceptedRunRequest }, optional: {}) => Promise<void>;
+  readonly launch: (required: DurableLaunch, optional: {}) => Promise<void>;
   /** Save a launch-response diagnostic without declaring the uncertain attempt dead. Uses the
    * host's existing fenced ledger checkpoint; no new storage format or polling is required. */
   readonly checkpoint?: (required: RunProgress, optional: {}) => Promise<boolean>;

@@ -1,3 +1,6 @@
+import type { PeerTurnStore } from '../agent-executor/live-chat/ports.js';
+import { applicationPeerTurns } from '../agent-executor/live-chat/storage.js';
+import { liveChatBinding } from '../agent-executor/launch.js';
 import type { AgentExecutor, createAgentExecutor } from '../agent-executor/index.js';
 import { randomUUID } from 'node:crypto';
 import { createRunScopedCredentials, type RunScopedCredentials } from '../run-credentials.js';
@@ -25,7 +28,8 @@ export type { ConversationStorePort, ConversationSummary } from './conversation-
 export type { ApprovedAttachments, AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, ScopeLookup, TurnInput, TurnOptions, TurnPlan } from './ports.js';
 
 function bindExecutor(
-  { services, run, launch, daemonUrl, credentials, componentCatalog, helpers }: {
+  { services, run, launch, daemonUrl, credentials, componentCatalog, helpers, peerTurns }: {
+    peerTurns: PeerTurnStore;
     services: DaemonRunServices;
     run: AssistantHostRequired<unknown, unknown, unknown>['run'];
     launch: AssistantHostRequired<unknown, unknown, unknown>['mcp']['launch'];
@@ -39,6 +43,7 @@ function bindExecutor(
   const { hostEnv, runtime, agentRuntime, executorOptions } = run;
   return services.bindAgentExecutor({ hostEnv, runtime, agentRuntime }, {
     ...executorOptions,
+    ...liveChatBinding(executorOptions, input => credentials.revoke(input), peerTurns),
     mcpJsonInjection: {
       ...launch,
       daemonUrl, toolApprovalOwner: 'host', componentCatalog, batchToolDescriptors: true,
@@ -148,12 +153,30 @@ export async function createAssistantHost<Scope, Signals, Message>(
   const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalogFor, toolViews,
     correlation: run.executorOptions.delegatedResultCorrelation, helpers,
     ...(required.componentCatalog === undefined ? {} : { componentCatalog: required.componentCatalog }) });
-  const resources = { state, listener, shutdown, reporter };
+  const ownedStore = applicationPeerTurns({ workDir: run.workDir });
+  const peerTurns = run.executorOptions.liveChats?.peerTurns ?? ownedStore;
+  let unsubscribe: (() => void) | undefined;
+  const resources = { state, listener, shutdown, reporter, closeChats: async () => {
+    try {
+      unsubscribe?.();
+      await executor?.closeLiveChats?.({ shutdown: true });
+    } finally { ownedStore.close(); }
+  } };
   try {
     const daemonUrl = validateBridgeUrl(listener);
-    executor = bindExecutor({ services, run, launch: mcp.launch, daemonUrl, credentials, helpers, componentCatalog: required.componentCatalog !== undefined });
+    executor = bindExecutor({ services, run, peerTurns, launch: mcp.launch, daemonUrl, credentials, helpers, componentCatalog: required.componentCatalog !== undefined });
+    const closeConversation = async ({ id }: { id: string }) => {
+      const chat = { chatId: id, principalId: identity.principal.id };
+      try { await executor?.closeLiveChats?.(chat); }
+      finally { await peerTurns.remove?.({ ...chat, workspaceId: identity.auditWorkspaceId }); }
+    };
+    unsubscribe = required.conversations.onRemoved?.(closeConversation);
     return {
       daemonUrl, scopeOf,
+      async deleteConversation(input) {
+        await required.conversations.remove(input);
+        if (!unsubscribe) await closeConversation(input);
+      },
       lifecycle: { get: lifecycle.get, cancel: lifecycle.cancel, stream: lifecycle.stream, waitForTerminal: lifecycle.waitForTerminal },
       toolIds: (_required, _optional = {}) => services.registry.list({}).map(({ id }) => id),
       capabilities: bindEngineCapabilities({ state, runtime: run.agentRuntime, toolViews,

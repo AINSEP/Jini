@@ -43,9 +43,23 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
       { owner: 'integrations', target: 'platform', specGlob: '@jini-ai/platform', kind: 'manifest-dependencies' },
       { owner: 'user-management', target: 'ui-kit', specGlob: '@jini-ai/ui-kit', kind: 'manifest-peer' },
       { owner: 'server', target: 'chat', specGlob: '@jini-ai/chat', kind: 'manifest-peer' },
+      { owner: 'mcp', target: 'daemon', specGlob: '@jini-ai/daemon', kind: 'manifest-peer' },
+      { owner: 'mcp', target: 'daemon', specGlob: '@jini-ai/daemon/live-chat/node', kind: 'export-from' },
     ]);
     const text = readFileSync(join(REPO_ROOT, 'scripts', 'injection-exceptions.json'), 'utf8');
     expect(text).toContain('never add one to silence the gate');
+  });
+
+  it('allows the MCP mailbox re-export without granting general daemon access', () => {
+    const leaf: Edge = { owner: 'mcp', target: 'daemon', spec: '@jini-ai/daemon/live-chat/node',
+      kind: 'export-from', file: 'packages/mcp/src/server/mailbox.ts' };
+    const peer = { ...leaf, spec: '@jini-ai/daemon', kind: 'manifest-peer', file: 'packages/mcp/package.json' };
+    const findings = injectedEdgeFindings({
+      edges: [leaf, peer, { ...peer, kind: 'manifest-dependencies' }, { ...leaf, kind: 'import' },
+        { ...leaf, spec: '@jini-ai/daemon/host' }],
+      exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
+    });
+    expect(findings.map(({ spec }) => spec)).toEqual(['@jini-ai/daemon', leaf.spec, '@jini-ai/daemon/host']);
   });
 
   it('allows only the health runtime entry for the daemon HTTP Kit dependency', () => {

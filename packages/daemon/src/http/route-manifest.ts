@@ -13,9 +13,9 @@
  *
  * **Why this file cannot itself drift.** It declares no method or path literals. Every entry is derived
  * from the very `JsonRouteSpec` constant the family's `register*Routes` function mounts, so a spec's
- * path change moves the manifest with it, automatically. The single exception is the SSE run-event
- * route, which is registered with a bare `app.get` rather than a spec — and it contributes the
- * already-exported `RUN_EVENTS_ROUTE_PATH` constant rather than a copy of it.
+ * path change moves the manifest with it, automatically. The exceptions are the SSE run-event route
+ * and the run media route, which are registered as plain routes rather than specs — and they contribute
+ * the already-exported `RUN_EVENTS_ROUTE_PATH` and `RUN_MEDIA_ROUTE_PATH` constants rather than copies.
  *
  * That leaves exactly one failure mode: a family gains a route and nobody adds it *here*. The paired
  * test (`__tests__/route-manifest.test.ts`) closes that by mounting each declared family's real
@@ -40,6 +40,7 @@ import {
 } from './health.js';
 import {
   RUN_EVENTS_ROUTE_PATH,
+  RUN_MEDIA_ROUTE_PATH,
   runCancelRoute,
   runMessageRoute,
   runListRoute,
@@ -91,6 +92,8 @@ export const JINI_ROUTE_MANIFEST: Readonly<Record<string, readonly RouteRegistra
     // Built as a plain route rather than a route spec (by `runRoutes` itself), so
     // it contributes its exported path constant instead of a copied literal.
     { method: 'GET', path: RUN_EVENTS_ROUTE_PATH },
+    // Also a plain route: the stored tool-result screenshots the event stream references.
+    { method: 'GET', path: RUN_MEDIA_ROUTE_PATH },
   ],
   agents: fromSpecs({ specs: [agentListRoute, agentRescanRoute] }),
   toolCatalog: fromSpecs({ specs: [toolCatalogSearchRoute, toolCatalogDescribeRoute, toolCatalogDescribeBatchRoute] }),

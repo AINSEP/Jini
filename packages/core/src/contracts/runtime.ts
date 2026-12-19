@@ -7,3 +7,4 @@ export * from "./runtime/fs.js";
 export * from "./runtime/terminal.js";
 export * from "./runtime/http.js";
 export * from "./runtime/startup-timing.js";
+export * from "./runtime/door-registry.js";

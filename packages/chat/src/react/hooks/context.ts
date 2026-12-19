@@ -1,3 +1,4 @@
+import type { ChatObserver } from '@jini-ai/core/contracts/site/chat-core';
 /**
  * @module context
  *
@@ -77,3 +78,8 @@ export function useArtifactRegistry(): RendererRegistry | undefined {
 export function useToolRendererRegistry(): ToolRendererRegistry { return useContext(ToolRendererRegistryContext); }
 /** Renderer lookup and grouping must read the same provider binding. */
 export function useExtEventRendererRegistry(): ExtEventRendererRegistry { return useContext(ExtEventRendererRegistryContext); }
+
+export const ChatObserverContext = createContext<ChatObserver | undefined>(undefined);
+export function useChatObserver(): ChatObserver | undefined {
+  return useContext(ChatObserverContext);
+}
