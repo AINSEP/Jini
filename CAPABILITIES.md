@@ -47,6 +47,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
+| Make filled PDF fields permanent on the page | `@jini-ai/file-processor/write/pdf` | `flattenPdf` |
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
 | Full-text search over app content | `@jini-ai/search` | `createSearchService`, `createSearchIndexer` |
 | Push-to-talk voice input | `@jini-ai/voice/react` | `PushToTalkMicButton`, `usePushToTalk`, `useComposerVoiceInput` |

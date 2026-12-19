@@ -8,6 +8,8 @@ The **Static imports** column records direct TypeScript and JavaScript import an
 
 Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx scripts/check-capabilities.ts --suggest` before adding a new path for a suggested index row. Replace “unscanned” after inspecting the apps. Add any missing names to the matching entry here. The guard checks names in both files.
 
+For PDF forms, `@jini-ai/file-processor/write/pdf` provides `flattenPdf` to make field values permanent on the page and remove interactive widgets.
+
 ## `@jini-ai/admin`
 
 <details><summary>Show entries</summary>
