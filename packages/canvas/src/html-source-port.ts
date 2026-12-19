@@ -44,12 +44,16 @@ function textRange({ html, region }: { html: string; region: ScannedRegion }): C
   return { start: innerStart, end: innerEnd };
 }
 
+// Keep inspection metadata available even when the region cannot be edited.
+export function inspectionMetadata(tag: string, attributes: CanvasElement['attributes'], innerEnd: number) {
+  return { tag, ...(attributes ? { attributes } : {}), ...(innerEnd >= 0 ? { innerEnd } : {}) };
+}
+
 function range({ region, html }: { region: ScannedRegion; html: string }): CanvasElement {
   const { start, innerStart: openEnd, innerEnd, handle, tag, problem } = region;
   const located = start >= 0 && openEnd > start;
   const attributes = located ? openingAttributes({ html, start, end: openEnd }) : [];
-  const mapped = attributeMap(attributes);
-  const inspect = { tag, ...(mapped ? { attributes: mapped } : {}), ...(innerEnd >= 0 ? { innerEnd } : {}) };
+  const inspect = inspectionMetadata(tag, attributeMap(attributes), innerEnd);
   if (!located || rawTags.has(tag)) return { handle, start: -1, openEnd: -1, ...inspect };
   const text = textRange({ html, region });
   const style = existingStyle(attributes);
