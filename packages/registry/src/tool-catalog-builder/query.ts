@@ -112,26 +112,34 @@ export function buildToolCatalogQuery(
 }
 
 export interface RefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }> extends ToolCatalogQuery {
-  /** The snapshot current requests must use, reseeded first if the registry revision advanced.
+  /** The snapshot current requests must use, reseeded first if either revision changed.
    * Hosts that answer from more than `query` (a namespace overview built from the same entries)
    * read it here so both halves come from one seed and cannot disagree. */
   current(): S;
 }
 
 /** Revocable host scopes advance a registry revision (`@jini-ai/core`'s `toolRegistryRevision`);
- * every search/describe compares it and reseeds through the host's `seed` only when it changed.
+ * every read compares it and the optional host revision, then reseeds if either changed.
  * The host's seed decides what a reseed reuses: reseeding the SAME backend connection keeps one
  * snapshot owner and avoids leaking a replacement connection per revision. A static registry
- * without a revision (`undefined`) never reseeds, so it stays a plain snapshot.
- * @complexity O(1) per request when the revision is unchanged; one `seed()` when it moved. */
+ * without a revision stays a plain snapshot unless the host supplies a changing revision.
+ * The host callback should be cheap and return a stable value until its seed inputs change. */
 export function createRefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }>(
-  required: { seed: () => S; registry: object }, _optional: Record<string, never> = {},
+  required: { seed: () => S; registry: object; revision?: () => string | number | undefined },
+  _optional: Record<string, never> = {},
 ): RefreshingToolCatalogQuery<S> {
-  let snapshot = required.seed();
   let revision = toolRegistryRevision({ registry: required.registry });
+  let hostRevision = required.revision?.();
+  let snapshot = required.seed();
   const current = (): S => {
     const next = toolRegistryRevision({ registry: required.registry });
-    if (next !== revision) { snapshot = required.seed(); revision = next; }
+    const nextHost = required.revision?.();
+    // Sample before seeding and publish revisions only after success so a failed seed is retried.
+    if (next !== revision || !Object.is(nextHost, hostRevision)) {
+      snapshot = required.seed();
+      revision = next;
+      hostRevision = nextHost;
+    }
     return snapshot;
   };
   return {

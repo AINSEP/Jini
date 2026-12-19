@@ -44,7 +44,8 @@ The unused content-marketplace backends were retired in w2-137; see
   `ToolRegistry` whose revocable scopes advance `toolRegistryRevision`) and a `seed()` returning
   `{ query, ...anythingElse }` built from ONE `registry.list({})` snapshot — typically
   `buildToolCatalogQuery` over a store factory bound to the same backend connection, so reseeding
-  never leaks a connection. Search/describe reseed only when the revision moved; hosts that answer
+  never leaks a connection. Pass an optional `revision: () => string | number | undefined` for
+  inputs such as plugins and vocabulary. Reads reseed when either revision changes; hosts that answer
   extra describe fallbacks (renamed ids, namespace overviews) read `current()` so both come from the
   same seed. The host keeps the backend connection, its disposal, and its enricher/classifier.
 - **Declared search keywords** (`@jini-ai/registry/tool-catalog-builder`'s
