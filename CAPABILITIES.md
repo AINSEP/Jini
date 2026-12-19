@@ -367,6 +367,10 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` |
 | `@jini-ai/chat/core/run-events` | Translate daemon wire events to chat events and terminal notices. | `asString`, `parseUsageEvent`, `translateRunAgentPayload` |
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. | `ChatPane`, `useRunStream`, `registerToolRenderer` |
+| `@jini-ai/chat/react` | Require an explicit composer model choice for a runtime with no concrete default. | `ChatPaneAgent.requireExplicitModelChoice` |
+| `@jini-ai/chat/react` | Admit a resolved A2UI image URL before chat loads it. | `ChatSurfaces.a2ui.allowImageUrl` |
+| `@jini-ai/chat/react/conversations` | Restore or create a stored conversation at startup and serialize edits with partial batch-delete results. | `createConversationController`, `initialize`, `removeMany`, `serializeEdits` |
+| `@jini-ai/chat/core` | Verify that a claimed rendered surface has both a successful tool result and a placement acknowledged for the same run. | `assessClaimedSurface`, `RunSettlement.surfacePlacements`, `CLAIMED_SURFACE_INCOMPLETE` |
 | `@jini-ai/chat/react/conversations` | Store, select and delete conversations | `createConversationController`, `useStoredConversations`, `useConversationDeleteConfirmation` |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` |
 | `@jini-ai/chat/react/styles/reference.css` | Optional reference stylesheet. | stylesheet |

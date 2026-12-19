@@ -21,6 +21,20 @@ describe('durable run hooks', () => {
     expect(result.current.messages[0]!.content).toBe(partial);
     expect(result.current.messages[0]!.runStatus).toBe('failed');
   });
+  it('restores the saved completion time from the terminal checkpoint', async () => {
+    const transport = createFakeChatTransport();
+    const initialMessages = [{
+      id: 'm', role: 'assistant' as const, content: partial, runId: 'old',
+      runStatus: 'running' as const, startedAt: 1000,
+    }];
+    const { result } = renderHook(() => useConversation({ transport, initialMessages }));
+    await act(async () => {});
+    act(() => transport.reattachCalls[0]!.handlers.onCheckpoint!({
+      ...initialMessages[0]!, runStatus: 'succeeded', endedAt: 5000,
+    }));
+    expect(result.current.messages[0]).toMatchObject({ endedAt: 5000, startedAt: 1000, runStatus: 'succeeded' });
+  });
+
   it('follows a new attempt and preserves user cancellation on completion', async () => {
     const transport = createFakeChatTransport();
     const { result } = renderHook(() => useRunStream({ transport }));
