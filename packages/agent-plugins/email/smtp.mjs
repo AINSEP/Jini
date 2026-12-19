@@ -20,7 +20,9 @@ function smtpConnection(createTransport, config) {
 }
 
 async function whileConnected({ createTransport, config, signal }, work) {
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(18_000)]);
+  const timeout = AbortSignal.timeout(18_000);
+  // Keep a bound even in hosts that omit a per-call cancellation signal.
+  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
   deadline.throwIfAborted();
   const native = smtpConnection(createTransport, config);
   const close = () => native.close();

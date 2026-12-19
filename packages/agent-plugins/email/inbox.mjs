@@ -3,7 +3,9 @@ import { readInboundMessage } from './message.mjs';
 const maxBytes = 128 * 1024;
 
 export async function withInbox({ createClient, config, signal }, work) {
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+  const timeout = AbortSignal.timeout(15_000);
+  // Keep a bound even in hosts that omit a per-call cancellation signal.
+  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
   deadline.throwIfAborted();
   const client = createClient({
     ...config.imap,

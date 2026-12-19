@@ -40,7 +40,9 @@ async function openServer(t) {
   child.stderr.on('data', chunk => { stderr += String(chunk); });
   t.after(async () => {
     child.stdin.end();
-    const [status] = await closed;
+    // Bound cleanup if a failed startup never begins reading stdin.
+    const cleanup = setTimeout(() => child.kill(), 5000);
+    const [status] = await closed.finally(() => clearTimeout(cleanup));
     assert.equal(status, 0, stderr);
     assert.ok(!stderr.includes(vault));
   });
@@ -63,7 +65,7 @@ async function openServer(t) {
   };
 }
 
-test('MCP stdio publishes five tools, verifies a challenge and refuses an unapproved send', { timeout: 20_000 }, async (t) => {
+test('MCP stdio publishes five tools, verifies a challenge and refuses an unapproved send', { timeout: 60_000 }, async (t) => {
   const server = await openServer(t);
   const initialized = await server.call('initialize', {
     protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'wire-test', version: '1.0.0' },

@@ -250,3 +250,19 @@ test('MCP send needs a host-approved grant and refuses model-provided credential
   assert.equal(state.mail.headers['Auto-Submitted'], 'auto-generated');
   assert.equal(state.mail.text, 'hello');
 });
+
+test('bounds mailbox and SMTP operations when the host supplies no cancellation signal', async () => {
+  const imap = imapDriver([]);
+  const smtp = smtpDriver();
+  const tools = createEmailTools({
+    env: { EMAIL_INBOX_CREDENTIAL: credential, EMAIL_APPROVED_SEND_CREDENTIAL: credential },
+    drivers: { createClient: imap.createClient, createTransport: smtp.createTransport, parseMime: simpleParser },
+  });
+  const [inspect, , deliver] = tools;
+  assert.deepEqual(await inspect.handler({ args: {}, ctx: {} }), { id: 'owner@example.net', label: 'owner@example.net' });
+  assert.equal(smtp.state.verified, true);
+  const result = await deliver.handler({ args: { peer, text: 'reviewed' }, ctx: {} });
+  assert.equal(result.kind, 'delivered');
+  assert.equal(smtp.state.mail.text, 'reviewed');
+  assert.equal(smtp.state.mail.signal.aborted, false);
+});

@@ -9,8 +9,15 @@ const [{ ImapFlow }, { simpleParser }, { default: nodemailer }] = await Promise.
   load('imapflow'), load('mailparser'), load('nodemailer'),
 ]);
 
+const env = {
+  EMAIL_INBOX_CREDENTIAL: process.env.EMAIL_INBOX_CREDENTIAL,
+  EMAIL_APPROVED_SEND_CREDENTIAL: process.env.EMAIL_APPROVED_SEND_CREDENTIAL,
+};
+delete process.env.EMAIL_INBOX_CREDENTIAL;
+delete process.env.EMAIL_APPROVED_SEND_CREDENTIAL;
+
 const server = await createEmailServer({
-  env: process.env,
+  env,
   drivers: {
     createClient: options => new ImapFlow(options),
     createTransport: options => nodemailer.createTransport(options),
