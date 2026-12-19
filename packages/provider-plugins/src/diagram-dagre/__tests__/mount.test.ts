@@ -164,7 +164,7 @@ it('reports a coded, specific invalid diagram error', () => {
   const next = { ...spec, edges: [{ from: 'orders', to: 'missing' }] };
   expect(() => mount({ element, spec: next, theme: { mode: 'light' } })).toThrow(expect.objectContaining({
     code: 'DIAGRAM_PROVIDER_UNSUPPORTED_SPEC',
-    path: 'edges.orders->missing',
+    path: 'edges.0',
     message: 'Unsupported diagram specification: Edge "orders->missing" references unknown node "missing".',
   }));
   expect(element.children).toHaveLength(0);
