@@ -29,6 +29,7 @@ const element = { screenId: identifier, handle: identifier };
 const property = { type: 'string', enum: ['text', 'boolean'], description: 'Slot type: text is escaped into the element content; boolean shows the element when true by toggling its hidden attribute.' } as const;
 const properties = { type: 'object', maxProperties: 64, additionalProperties: property, description: 'Declared data-prop slot types for the component HTML.' } as const;
 const props = { type: 'object', maxProperties: 64, additionalProperties: { type: ['string', 'boolean'] }, description: 'Per-instance values for the declared component properties.' } as const;
+const names = { type: 'array', items: guideId, minItems: 1, maxItems: 64, uniqueItems: true } as const;
 const component = { componentId: identifier, text, html: text, properties };
 const binding = { componentId: identifier, ...element, override: text, props };
 const move = {
@@ -108,6 +109,7 @@ export const designCommandSchemas = {
   'design.component.bind': write(binding, ['componentId', 'screenId', 'handle']),
   'design.component.detach': write(element, ['screenId', 'handle']),
   'design.component.setProps': write({ ...element, props }, ['screenId', 'handle', 'props']),
+  'design.component.resetProps': schema({ boardId: guideId, expectedRevision: guideRevision, screenId: guideId, handle: guideId, names }, ['expectedRevision', 'screenId', 'handle', 'names']),
   'design.component.list': schema({}, []),
   'design.token.list': schema({}, []),
   'design.token.set': write({ name: identifier, type: { type: 'string', enum: ['color', 'length', 'number'] }, value: text }, ['name', 'type', 'value']),
@@ -131,6 +133,7 @@ type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } 
   : Field extends typeof transition ? CanvasFlowTransition
   : Field extends typeof grids ? readonly CanvasGrid[]
   : Field extends typeof guides ? readonly CanvasGuide[]
+  : Field extends typeof names ? readonly string[]
   : Field extends typeof items ? readonly BoardArrangement[]
   : Field extends typeof properties ? Readonly<Record<string, CanvasComponentPropertyType>>
   : Field extends typeof props ? Readonly<Record<string, string | boolean>>
