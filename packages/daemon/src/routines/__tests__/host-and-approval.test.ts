@@ -46,7 +46,7 @@ it('bounds draining, interrupts only owned runs and releases the lease', async (
   const calls: unknown[] = [];
   const service = {
     quiesce: vi.fn(() => { calls.push('quiesce'); }),
-    drainActive: vi.fn(() => new Promise<void>(() => { calls.push('drain'); })),
+    drainActive: vi.fn(() => new Promise<never>(() => { calls.push('drain'); })),
     stop: vi.fn(() => { calls.push('stop'); }),
   };
   const persistence = {

@@ -1,3 +1,4 @@
+import { DEFAULT_ROUTINE_GRACE_MS } from './missed-slots.js';
 import type { SchedulerPort } from '../scheduler.js';
 import { nextRunAtForSchedule, validateSchedule } from './schedule.js';
 
@@ -70,7 +71,7 @@ export function createDailyJob(
       return;
     }
     // The first start only seeds the schedule. There is no prior slot to recover.
-    if (slot !== null) await required.run({ slotAt: slot, catchUp: slot < now });
+    if (slot !== null) await required.run({ slotAt: slot, catchUp: now - slot > DEFAULT_ROUTINE_GRACE_MS });
     arm(next - required.now());
   }
 

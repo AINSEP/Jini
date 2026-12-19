@@ -57,3 +57,13 @@ it('runs one missed slot across restart and competing workers', async () => {
   left.stop();
   right.stop();
 });
+
+it('treats small timer delays as ordinary work', async () => {
+  const { create, run } = fixture();
+  const job = create();
+  await job.reconcile();
+  vi.setSystemTime(first + 500);
+  await job.reconcile();
+  expect(run.mock.calls).toEqual([[{ slotAt: first, catchUp: false }]]);
+  job.stop();
+});
