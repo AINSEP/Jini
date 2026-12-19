@@ -59,15 +59,15 @@ export async function acceptRendererFault(
   const { fault } = input;
   if (!isRendererFault(fault) || !ports.isAllowedRoute(fault.route)) throw new InvalidRendererFaultError();
   const hint = parentIds(input.traceparent);
-  const correlation = correlateHint(hint, ports.isLiveParent);
+  const correlation = correlateHint(hint, ports);
   const { ingressId, errorId } = await ports.record({ route: fault.route, ...correlation });
   return { ingressId, errorId };
 }
 
-function correlateHint(hint: TraceIds | undefined, isLiveParent?: RendererFaultIngressPorts['isLiveParent']) {
+function correlateHint(hint: TraceIds | undefined, ports: Pick<RendererFaultIngressPorts, 'isLiveParent'>) {
   if (!hint) return {};
   // A syntactically valid but unbound hint remains a link and cannot select the server trace.
-  return isLiveParent?.(hint) ? { remoteParent: hint } : { untrustedLink: hint };
+  return ports.isLiveParent?.(hint) ? { remoteParent: hint } : { untrustedLink: hint };
 }
 
 /** Mount on an opt-in versioned POST route alongside the host's legacy endpoint. */
