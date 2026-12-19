@@ -1,5 +1,6 @@
-import { readCommandInputRecovery, ToolInputError } from '@jini-ai/core';
+import { readCommandInputRecovery } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
+import { CommandRefusal } from './command-refusal.js';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { McpToolContext, McpToolDef } from './tool-protocol.js';
 
@@ -67,7 +68,7 @@ function countChars(texts: Iterable<string>): number {
 const READ_TOOL_RESULT_INPUT_SCHEMA: McpToolDef['inputSchema'] = {
   type: 'object', required: ['resultId'], additionalProperties: false, properties: {
     resultId: { type: 'string', minLength: 1, description: 'The saved result ID from the oversized tool response.' },
-    offset: { type: 'integer', minimum: 0, description: 'Zero-based character offset. Start at 0 and continue from the previous page’s nextOffset.' },
+    offset: { type: 'integer', description: 'Zero-based UTF-16 offset. Start at 0 and continue from the previous page’s nextOffset.' },
     limit: { type: 'integer', minimum: 1, maximum: 8000, clamp: true },
   },
 };
@@ -107,14 +108,40 @@ function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => s
     handler({ args, ctx }) {
       const resultId = args['resultId'] as string;
       const text = read(resultId, ctx);
-      if (text === undefined) throw new ToolInputError({ message: `Saved result is unavailable in this run. ${READ_INSTEAD}` });
+      // Missing and out-of-scope IDs intentionally receive the same response.
+      if (text === undefined) throw new CommandRefusal({
+        code: 'TOOL_RESULT_UNAVAILABLE', message: 'Saved result is unavailable in this run.', userAction: READ_INSTEAD,
+      });
       const offset = (args['offset'] as number | undefined) ?? 0;
-      if (offset > text.length) throw new RangeError('offset exceeds the saved result length.');
-      const end = Math.min(text.length, offset + ((args['limit'] as number | undefined) ?? 4000));
+      const limit = (args['limit'] as number | undefined) ?? 4000;
+      const end = pageEnd(text, offset, limit);
       const cursor = { resultId, offset, nextOffset: end < text.length ? end : null, totalChars: text.length };
       return { content: [{ type: 'text', text: `${JSON.stringify(cursor)}\n${text.slice(offset, end)}` }] };
     },
   };
+}
+
+function pageEnd(text: string, offset: number, limit: number): number {
+  // EOF is a valid cursor and returns an empty final page.
+  if (offset < 0 || offset > text.length) throw new CommandRefusal({
+    code: 'TOOL_RESULT_OFFSET_INVALID',
+    message: `Saved-result offset ${offset} is outside the valid range 0 to ${text.length}.`,
+    userAction: 'Start at offset 0 or use nextOffset from the previous page.',
+  });
+  // Rounding the caller's offset silently could duplicate or discard a character.
+  if (splitsSurrogatePair(text, offset)) throw new CommandRefusal({
+    code: 'TOOL_RESULT_OFFSET_INVALID',
+    message: `Saved-result offset ${offset} splits a Unicode character.`,
+    userAction: `Resume at offset ${offset - 1} to read the full character.`,
+  });
+  const end = Math.min(text.length, offset + limit);
+  // End before the pair unless that would stall a one-unit read at a supplementary character.
+  if (splitsSurrogatePair(text, end)) return end === offset + 1 ? end + 1 : end - 1;
+  return end;
+}
+
+function splitsSurrogatePair(text: string, offset: number): boolean {
+  return (text.codePointAt(offset - 1) ?? 0) > 0xffff;
 }
 
 function projectToolResult(result: CallToolResult, save: (texts: string[], chars: number) => string[], delegated: boolean,

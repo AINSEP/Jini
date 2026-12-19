@@ -834,3 +834,63 @@ it('binds all four tool/resource verbs and propagates adapted closure', async ()
   // The SDK's linked InMemoryTransport pair closes its peer, which closes this side back once more.
   expect(close).toHaveBeenCalled();
 });
+
+function resultText(result: Awaited<ReturnType<Client['callTool']>>): string {
+  const [block] = result.content as { type: string; text?: string }[];
+  expect(block?.type).toBe('text');
+  return block!.text!;
+}
+
+async function savedTextClient(original: string) {
+  const { client } = await bootWireServer({ resultPaging: true, tools: [echoTool({ handler: () => original })] });
+  const save = () => client.callTool({ name: 'echo' });
+  const pointer = resultText(await save());
+  const resultId = pointer.match(/"resultId":"([^"]+)"/u)?.[1];
+  expect(resultId).toEqual(expect.any(String));
+  const read = (offset: number, limit?: number) => client.callTool({
+    name: 'read_tool_result', arguments: { resultId, offset, ...(limit === undefined ? {} : { limit }) },
+  });
+  return { resultId, read, save };
+}
+
+it('reports saved-result ranges and evictions with actionable wire codes', async () => {
+  const original = 'x'.repeat(15_000);
+  const { resultId, read, save } = await savedTextClient(original);
+  for (const offset of [-1, original.length + 1]) {
+    const failed = await read(offset);
+    const message = `Saved-result offset ${offset} is outside the valid range 0 to ${original.length}.`;
+    expect(failed).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_OFFSET_INVALID', message } });
+    expect(resultText(failed)).toContain(message);
+  }
+  const eof = await read(original.length);
+  expect(eof.isError).toBeUndefined();
+  expect(resultText(eof)).toBe(`${JSON.stringify({ resultId, offset: original.length, nextOffset: null, totalChars: original.length })}\n`);
+  for (let index = 0; index < 32; index++) await save();
+  const unavailable = await read(0);
+  expect(unavailable).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_UNAVAILABLE' } });
+  expect(resultText(unavailable)).toContain('Saved result is unavailable in this run.');
+});
+
+it('keeps each saved-result page independently UTF-8 encodable and repairs split offsets', async () => {
+  const original = 'x'.repeat(3999) + '🚀' + 'z'.repeat(12_000);
+  const { resultId, read } = await savedTextClient(original);
+  const one = await read(3999, 1);
+  expect(one.isError).toBeUndefined();
+  expect(resultText(one)).toBe(`${JSON.stringify({ resultId, offset: 3999, nextOffset: 4001, totalChars: original.length })}\n🚀`);
+  const split = await read(4000);
+  expect(split).toMatchObject({ isError: true, structuredContent: {
+    code: 'TOOL_RESULT_OFFSET_INVALID', userAction: 'Resume at offset 3999 to read the full character.',
+  } });
+  expect(resultText(split)).toContain('offset 4000 splits a Unicode character');
+  let recovered = '';
+  let offset: number | null = 0;
+  for (let index = 0; offset !== null && index < 6; index++) {
+    const result = await read(offset);
+    expect(result.isError).toBeUndefined();
+    const [metadata, ...lines] = resultText(result).split('\n');
+    offset = (JSON.parse(metadata!) as { nextOffset: number | null }).nextOffset;
+    recovered += Buffer.from(lines.join('\n'), 'utf8').toString('utf8');
+  }
+  expect(offset).toBeNull();
+  expect(recovered).toBe(original);
+});
