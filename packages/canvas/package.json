@@ -21,6 +21,7 @@
       "./adapters/grapesjs": "browser",
       "./board": "browser",
       "./adapters/browser-capture": "browser",
+      "./adapters/axe": "browser",
       "./sql": "node",
       "./views": "browser",
       "./views/core": "universal"
@@ -66,7 +67,8 @@
     "isolation": {
       "entries": {
         "./adapters/excalidraw": "sketch-editor",
-        "./adapters/grapesjs": "html-editor"
+        "./adapters/grapesjs": "html-editor",
+        "./adapters/axe": "adapters"
       },
       "forbidden": {
         ".": [
@@ -175,6 +177,11 @@
       "types": "./dist/adapters/browser-capture/index.d.ts",
       "import": "./dist/adapters/browser-capture/index.js",
       "default": "./dist/adapters/browser-capture/index.js"
+    },
+    "./adapters/axe": {
+      "types": "./dist/adapters/axe/index.d.ts",
+      "import": "./dist/adapters/axe/index.js",
+      "default": "./dist/adapters/axe/index.js"
     },
     "./sql": {
       "types": "./dist/sql/index.d.ts",

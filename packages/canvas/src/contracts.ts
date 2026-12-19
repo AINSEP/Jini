@@ -65,6 +65,12 @@ export interface CanvasToken {
   readonly value: string;
 }
 
+export interface CanvasInlineDeclaration {
+  readonly property: string;
+  readonly value: string;
+  readonly important: boolean;
+}
+
 export interface CanvasSnapshot {
   readonly id: string;
   readonly revision: number;
@@ -112,4 +118,38 @@ export interface CanvasArtifact {
   readonly revision: number;
   readonly mime: CanvasMime;
   readonly geometry?: CanvasMarkupGeometry;
+}
+
+export type CanvasLintRule =
+  | 'token-drift'
+  | 'image-alt'
+  | 'interactive-name'
+  | 'unstable-handle'
+  | 'duplicate-handle'
+  | 'dangling-hotspot'
+  | 'contrast'
+  | 'a11y';
+
+/** A patchElement payload that resolves the finding when merged into its input. */
+export interface CanvasLintFix {
+  readonly text?: string;
+  readonly style?: Readonly<Record<string, string>>;
+}
+
+export interface CanvasLintFinding {
+  readonly rule: CanvasLintRule;
+  readonly severity: 'error' | 'warning';
+  readonly message: string;
+  readonly screenId?: string;
+  /** Stable handle to pass to design.screen.patchElement, when the finding targets one element. */
+  readonly handle?: string;
+  readonly hotspotId?: string;
+  readonly details?: Readonly<Record<string, string | number | boolean>>;
+  readonly fix?: CanvasLintFix;
+}
+
+/** Findings are valid only for the board revision they were computed from. */
+export interface CanvasLintReport {
+  readonly revision: number;
+  readonly findings: readonly CanvasLintFinding[];
 }

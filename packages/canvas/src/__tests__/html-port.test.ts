@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
+import { inspectionMetadata } from '../html-source-port.js';
 import { designFixture } from './design-fixture.js';
 
 describe('HTML composition', () => {
@@ -23,6 +24,15 @@ describe('HTML composition', () => {
     expect(port.elements({ html: '<script data-agent-element="x">hello</script><div data-agent-element="y"><span>child</span></div>' }))
       .toEqual([expect.not.objectContaining({ text: expect.anything() }), expect.not.objectContaining({ text: expect.anything() })]);
   });
+
+  it('exposes the exact inner range only for safe, explicitly closed regions', () => {
+    const port = createCanvasHtmlPort({ scan: scanHtmlRegions });
+    const opening = '<div data-agent-element="x">';
+    const html = `${opening}<span>child</span></div>`;
+    expect(port.elements({ html })[0]).toMatchObject({ inner: { start: opening.length, end: html.length - '</div>'.length } });
+    expect(port.elements({ html: '<script data-agent-element="raw">code</script>' })[0]).not.toHaveProperty('inner');
+    expect(port.elements({ html: '<div data-agent-element="y">open' })[0]).not.toHaveProperty('inner');
+  });
 });
 
 
@@ -36,4 +46,11 @@ it('replaces a targeted important declaration without moving or damaging neighbo
   await call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { padding: '12px' }, expectedRevision: 1 }, canvas);
   const saved = (await store.read({ boardId: seed.id }))?.screens[0]?.html;
   expect(saved).toBe('<h1 data-agent-element="title" style="color: red; /* keep */ PADDING: 12px !important; content: &quot;a;b&quot;; padding:12px">Title</h1>');
+});
+
+it('retains known inspection fields independently of editable ranges', () => {
+  expect(inspectionMetadata('script', { title: 'source' }, 0)).toStrictEqual({
+    tag: 'script', attributes: { title: 'source' }, innerEnd: 0,
+  });
+  expect(inspectionMetadata('div', undefined, -1)).toStrictEqual({ tag: 'div' });
 });

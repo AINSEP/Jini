@@ -29,6 +29,8 @@ export function elementByHandle({ screen, html, handle }: {
 
 // Restrict values as well as keys: custom functions, URL loads and declaration breaks are never edits.
 const length = /^(?:0|-?\d{1,4}(?:\.\d{1,3})?(?:px|rem|em|%))$/u;
+// A token reference is the one function a lint fix needs: no URL and no declaration break.
+const tokenReference = /^var\(\s*--[a-z][a-z0-9-]{0,63}\s*\)$/u;
 const layout: ReadonlyMap<string, RegExp> = new Map([
   ...['width', 'min-width', 'max-width', 'height', 'min-height', 'max-height', 'gap', 'row-gap', 'column-gap',
     'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
@@ -40,6 +42,12 @@ const layout: ReadonlyMap<string, RegExp> = new Map([
   ['justify-content', /^(start|center|end|space-between|space-around|space-evenly|flex-start|flex-end)$/u],
 ]);
 
+/** Whether patchElement accepts this exact declaration, so a lint fix can name it. */
+export function patchableStyle({ property, value }: { property: string; value: string }): boolean {
+  const allowed = layout.get(property);
+  return allowed !== undefined && (allowed.test(value) || tokenReference.test(value));
+}
+
 export function escapeText(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
@@ -48,7 +56,7 @@ function styleUpdates(value: unknown): ReadonlyMap<string, string> {
   const styles = Object.entries(record(value));
   if (styles.length === 0) invalid('Supply at least one supported layout declaration.');
   return new Map(styles.map(([key, item]) => {
-    if (typeof item !== 'string' || !layout.get(key)?.test(item)) invalid('Unsupported layout property or value.');
+    if (typeof item !== 'string' || !patchableStyle({ property: key, value: item })) invalid('Unsupported layout property or value.');
     return [key, item] as const;
   }));
 }
