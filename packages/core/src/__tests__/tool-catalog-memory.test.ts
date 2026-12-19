@@ -5,7 +5,9 @@ import { createMemoryCatalog } from '../tool-catalog-memory.js';
 const idf = (rows: number, df: number) => Math.log(1 + (rows - df + 0.5) / (df + 0.5));
 
 /** Same rows and order as `expected`, each score equal to its expected value to float precision. */
-function expectScored(actual: readonly { score: number }[], expected: readonly { score: number }[]) {
+// `expected` rows are the whole hit (id, description, ...), so the type admits more than `score`.
+type ScoredRow = Readonly<Record<string, unknown>> & { readonly score: number };
+function expectScored(actual: readonly ScoredRow[], expected: readonly ScoredRow[]) {
   expect(actual.map(({ score: _score, ...rest }) => rest)).toEqual(expected.map(({ score: _score, ...rest }) => rest));
   actual.forEach((hit, index) => expect(hit.score).toBeCloseTo(expected[index]?.score ?? Number.NaN, 12));
 }
