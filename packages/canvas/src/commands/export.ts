@@ -33,30 +33,21 @@ function positive(values: readonly number[]): boolean {
   return values.every(value => Number.isFinite(value) && value > 0);
 }
 
-type RenderFormat = 'png' | 'pdf' | 'svg';
-
-const RENDER_MIME: Readonly<Record<RenderFormat, CanvasMime>> = {
-  png: 'image/png',
-  pdf: 'application/pdf',
-  svg: 'image/svg+xml',
-};
-
 type RenderArgs = {
   dependencies: DesignCanvasDependencies;
   board: CanvasSnapshot;
   turn: CanvasTurn;
   input: Input;
   signal: CanvasSignal;
-  format: RenderFormat;
+  format: 'png' | 'pdf';
   fullPage: boolean;
 };
 
 function formatResult({ format, fullPage, result }: {
   format: RenderArgs['format']; fullPage: boolean; result: Awaited<ReturnType<NonNullable<DesignCanvasDependencies['render']>['render']>>;
 }): Pick<CanvasArtifact, 'mime' | 'geometry'> {
-  const mime = RENDER_MIME[format];
-  if (result.mime !== mime) invalid(`The host returned ${result.mime} for the ${format.toUpperCase()} export. Expected ${mime}.`);
-  if (!result.bytes.length) invalid(`The host returned empty ${mime} bytes for the ${format.toUpperCase()} export.`);
+  const mime: CanvasMime = format === 'png' ? 'image/png' : 'application/pdf';
+  if (result.mime !== mime || !result.bytes.length) invalid('The host returned no valid artifact in the requested format.');
   if (fullPage && (!result.geometry || !validGeometry(result.geometry))) invalid('The host did not report valid full-page capture geometry.');
   return { mime, ...(result.geometry ? { geometry: result.geometry } : {}) };
 }
