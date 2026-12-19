@@ -1,7 +1,7 @@
-import { createToolRegistry } from "@jini-ai/core";
-import { createToolExecutor } from "@jini-ai/daemon";
-import type { DesignCommandInput } from "../index.js";
-import { createMemoryCanvasStore } from "../test-support/memory-store.js";
+import { createToolRegistry } from '@jini-ai/core';
+import { createToolExecutor } from '@jini-ai/daemon';
+import type { DesignCommandInput } from '../index.js';
+import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { describe, expect, it } from 'vitest';
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
@@ -165,13 +165,13 @@ async function inspectFixture({ scanOnly = false, deny = false, source }: {
 } = {}) {
   const { createSourceAnalysis } = await import('../adapters/parse5/index.js');
   const { seed, dependencies } = designFixture();
-  const html = source ?? `<main data-agent-element="outer"><article data-agent-element="middle"><div><button data-agent-element="target" style='content: &quot;a;b var(--Fake)&quot;; --Size: 8px; WIDTH: 8px ! /* keep */ important; padding: 8px; opacity: 0; margin: var(--Size, var(/* note */ --size, var(--unknown))); height: myvar(--Fake); top: v/**/ar(--Fake); color: red /* var(--Fake) */; width: 4px'>Button</button></div></article></main>`;
+  const html = source ?? `<main data-agent-element="outer"><article data-agent-element="middle"><div><button data-agent-element="target" style='content: &quot;a;b var(--Fake)&quot;; --Size: 8px; WIDTH: 8px ! /* keep */ important; padding: 8px; opacity: 0; margin: var(--Size, var(/* note */ --size, var(--unknown))); height: myvar(--Fake); top: v/**/ar(--Fake); color: red /* var(--Fake) */; width: 4px; border-width: 0'>Button</button></div></article></main>`;
   const board = {
     ...seed, revision: 7, screens: [{ ...seed.screens[0]!, html }],
     instances: [{ screenId: 'start', handle: 'target', componentId: 'button', props: { shown: false, title: '' } }],
     tokens: [
       { name: '--Size', type: 'length', value: '8px' }, { name: '--size', type: 'length', value: '8px' },
-      { name: '--zero', type: 'length', value: '0' },
+      { name: '--zero-number', type: 'number', value: '0' },
     ] as const,
   };
   const store = createMemoryCanvasStore({ boards: [board] });
@@ -185,7 +185,12 @@ async function inspectFixture({ scanOnly = false, deny = false, source }: {
   const execute = (overrides: Record<string, unknown> = {}) => executor.execute({
     principal: dependencies.principal, run: { id: 'inspect' }, toolId, input: { ...input, ...overrides },
   });
-  return { board, store, execute, descriptor: canvas.registrations.find(row => row.descriptor.id === toolId)?.descriptor };
+  const registration = canvas.registrations.find(row => row.descriptor.id === toolId);
+  const invoke = (overrides: Record<string, unknown>) => registration!.handler({
+    principal: dependencies.principal, run: { id: 'inspect' }, executionId: 'inspect',
+    signal: new AbortController().signal, input: { ...input, ...overrides },
+  });
+  return { board, store, execute, invoke, descriptor: registration?.descriptor };
 }
 
 describe('screen inspection through ToolExecutor', () => {
@@ -198,15 +203,19 @@ describe('screen inspection through ToolExecutor', () => {
     const declarations = [
       ['content', '"a;b var(--Fake)"'], ['--Size', '8px'], ['width', '8px', true], ['padding', '8px'],
       ['opacity', '0'], ['margin', 'var(--Size, var(/* note */ --size, var(--unknown)))'],
-      ['height', 'myvar(--Fake)'], ['top', 'v/**/ar(--Fake)'], ['color', 'red /* var(--Fake) */'], ['width', '4px'],
+      ['height', 'myvar(--Fake)'], ['top', 'v/**/ar(--Fake)'], ['color', 'red /* var(--Fake) */'], ['width', '4px'], ['border-width', '0'],
     ].map(([property, value, important]) => ({ property, value, important: important ?? false }));
-    expect(await execute()).toMatchObject({ status: 'completed' });
-    expect((await execute()).output).toEqual({
+    const result = await execute();
+    expect(result.status).toBe('completed');
+    expect(result.output).toEqual({
       revision: 7, screenId: 'start', handle: 'target', ancestors: ['outer', 'middle'], ancestryComplete: true,
       declarations, instance: board.instances[0],
       references: [{ property: 'margin', name: '--Size', value: '8px' }, { property: 'margin', name: '--size', value: '8px' },
         { property: 'margin', name: '--unknown' }],
-      matches: ['width', 'padding'].flatMap(property => board.tokens.slice(0, 2).map(token => ({ property, ...token }))),
+      matches: [
+        ...['width', 'padding'].flatMap(property => board.tokens.slice(0, 2).map(token => ({ property, ...token }))),
+        { property: 'opacity', ...board.tokens[2] },
+      ],
     });
     expect(await store.read({ boardId: board.id })).toEqual(board);
     expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
@@ -223,16 +232,47 @@ describe('screen inspection through ToolExecutor', () => {
   it.each([
     [{ handle: 5 }, 'canvas.input.field', 'bounded text for handle'],
     [{ handle: 'x'.repeat(301) }, 'canvas.input.field', '1–300 characters'],
-    [{ extra: true }, 'canvas.input.field', 'extra must be a declared field'],
     [{ handle: 'absent' }, 'canvas.handle.missing', 'Screen start has no handle absent'],
   ])('reports coded input failures for %j', async (overrides, code, message) => {
     const { execute, board, store } = await inspectFixture();
     const result = await execute(overrides);
     expect(result.status).toBe('failed');
-    expect(JSON.stringify(result)).toContain(message);
-    expect(JSON.stringify(result)).toContain(`Details: ${code}`);
+    expect(result.error).toContain(message);
+    expect(result.error?.split(' Details: ').at(-1)).toBe(code);
     expect(await store.read({ boardId: board.id })).toEqual(board);
     expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
+
+  it('rejects extra fields at the executor and preserves the coded runtime guard', async () => {
+    const { execute, invoke, board, store } = await inspectFixture();
+    expect(await execute({ extra: true })).toMatchObject({
+      status: 'failed', errorKind: 'validation',
+      error: "Unknown input 'extra'. Declared inputs: boardId (required), screenId (required), handle (required). Resend with the declared name.",
+    });
+    await expect(invoke({ extra: true })).rejects.toMatchObject({
+      code: 'canvas.input.field',
+      message: 'Unexpected field in the canvas command. extra must be a declared field. Details: canvas.input.field',
+    });
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
+
+  it('uses the recovered tree for nested list ancestry and accepts the maximum identifier length', async () => {
+    const handle = 'x'.repeat(300);
+    const source = '<ul data-agent-element="outer"><li data-agent-element="middle"><ul><li data-agent-element="' + handle
+      + '">nested</ul><li>peer</ul>';
+    const { execute } = await inspectFixture({ source });
+    expect(await execute({ handle })).toMatchObject({ status: 'completed', output: {
+      handle, ancestors: ['outer', 'middle'], ancestryComplete: true, declarations: [], references: [], matches: [],
+    } });
+  });
+
+  it('rejects ambiguous element handles in the parsed tree', async () => {
+    const source = '<div data-agent-element="target"></div><span data-agent-element="target"></span>';
+    const { execute } = await inspectFixture({ source });
+    expect(await execute()).toMatchObject({ status: 'failed',
+      error: 'Handle target occurs twice or more on start. Details: canvas.handle.duplicate',
+    });
   });
 
   it('denies inspection through the host policy without writing the board', async () => {
