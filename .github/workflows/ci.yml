@@ -209,8 +209,11 @@ jobs:
           echo "agent-plugin content tests: ${{ steps.agent_plugin_content.outcome }}"
           exit 1
 
+  # Heavy: a full `pnpm -r build` plus tarball installs. Runs on main pushes and manual
+  # dispatch only (CI waste rule 3, 2026-12-19); a packaging break shows on main before the
+  # release candidate, which gates every publish.
   packed-install:
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -236,8 +239,9 @@ jobs:
   # The native entry cannot run in Node (it loads React Native). This lane bundles a fresh
   # synthetic screen from the INSTALLED tarball in the pinned Expo consumer and asserts Metro
   # resolved the native entry to that installed dist target for Android and iOS.
+  # Heavy: clones the pinned Expo consumer and bundles it. Main pushes and dispatch only (rule 3).
   metro-smoke:
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
