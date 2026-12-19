@@ -51,6 +51,7 @@ export interface McpToolServerRequiredArgs {
 
 /** Opt-in stdio guards; omitting all three keeps SDK limits, concurrency and immediate EOF closure. */
 export interface McpToolServerOptions extends StdioHostingOptions {
+  readonly deleteApproval?: NonNullable<McpToolContext['deleteApproval']>;
   /** Observe the SDK stdio initialize and first list requests without sending anything on stdout. */
   readonly startupTrace?: StartupTrace;
   readonly reporter?: Pick<ErrorReporter, 'record'>;
@@ -470,6 +471,15 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   const toolIndex = buildToolIndex({ tools: [...requiredArgs.tools, ...(resultPages ? [resultPages.tool] : [])] });
   let ctx = buildToolContext({ resolvedBaseUrl: await requiredArgs.resolveBaseUrl() }, options);
 
+  const lifetime = new AbortController();
+  const hook = options.deleteApproval;
+  if (hook) {
+    ctx = { ...ctx, deleteApproval: (call, execute) => {
+      // SDK cancellation covers one request. Transport closure withdraws all open cards.
+      const signal = call.signal ? AbortSignal.any([call.signal, lifetime.signal]) : lifetime.signal;
+      return hook({ ...call, signal }, execute);
+    } };
+  }
   const server = cfg.createServer({
     info: { name: requiredArgs.name, version: requiredArgs.version },
     options: {
@@ -492,9 +502,11 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   try {
     await server.connect({ transport });
     const onclose = transport.onclose;
-    transport.onclose = () => { onclose?.(); resultPages?.clear({}); };
-    return () => resultPages?.clear({});
+    const dispose = () => { lifetime.abort(); resultPages?.clear({}); };
+    transport.onclose = () => { dispose(); onclose?.(); };
+    return dispose;
   } catch (error) {
+    lifetime.abort();
     resultPages?.clear({});
     throw error;
   }

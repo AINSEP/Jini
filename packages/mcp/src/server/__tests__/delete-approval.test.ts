@@ -1,0 +1,35 @@
+import { expect, it } from 'vitest';
+import { handleToolCall, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+
+const inputSchema = { type: 'object', required: ['path'], properties: { path: { type: 'string' } } } as const;
+
+function fixture(deleteApproval: NonNullable<McpToolContext['deleteApproval']>) {
+  const seen: unknown[] = [];
+  const tool: McpToolDef = { name: 'remove', description: 'Delete', inputSchema,
+    handler: ({ args }) => { seen.push(args.path); return {}; } };
+  const ctx = { baseUrl: 'http://localhost', fetchImpl: fetch, deleteApproval };
+  return { seen, call: (path: unknown) => handleToolCall({ name: tool.name, tools: new Map([[tool.name, tool]]), ctx }, { rawArgs: { path } }) };
+}
+
+it('refuses before the handler and carries typed cancellation to the model', async () => {
+  const { seen, call } = fixture(async () => [{ path: 'a', status: 'cancelled', code: 'CANCELLED' }]);
+  const result = await call('a');
+  expect(result.isError).toBe(true);
+  expect(JSON.stringify(result.content)).toContain('CANCELLED');
+  expect(seen).toEqual([]);
+});
+
+it('validates before approval and revalidates each approved single input', async () => {
+  const requests: unknown[] = [];
+  const { seen, call } = fixture(async (request, execute) => {
+    requests.push(request.input);
+    await expect(execute({ path: 1 })).rejects.toThrow();
+    await execute({ path: '/workspace/a' });
+    return [{ path: 'a', status: 'deleted' }];
+  });
+  expect((await call({})).isError).toBe(true);
+  expect(requests).toEqual([]);
+  expect((await call('a')).isError).toBeFalsy();
+  expect(requests).toEqual([{ path: 'a' }]);
+  expect(seen).toEqual(['/workspace/a']);
+});

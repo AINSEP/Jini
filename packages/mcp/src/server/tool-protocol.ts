@@ -77,6 +77,11 @@ export type ToolPublication = { readonly wireName: string } | { readonly skipped
 
 /** What every tool handler receives alongside its parsed arguments. */
 export interface McpToolContext {
+  /** Only explicit null delegates to normal dispatch. The hook owns single-target execution. */
+  readonly deleteApproval?: (
+    call: { name: string; input: unknown; signal?: AbortSignal },
+    execute: (input: Record<string, unknown>) => Promise<void>,
+  ) => Promise<readonly { status: string; path: string }[] | null>;
   readonly reporter?: Pick<ErrorReporter, 'record'>;
 
   /** Resolve MCP-local names through the hosting server; undefined leaves daemon dispatch intact. */
@@ -440,13 +445,32 @@ async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
     return normalizationErrorResult({ tool, error: err, diagnosticToolIds });
   }
   try {
-    const result = await tool.handler({ args: validatedArgs, ctx: ctx });
+    const result = await dispatchValidated(tool, ctx, validatedArgs);
     const wrapped = okResult({ payload: result });
     // callLocalTool can return an already-normalized result. Keep its inner repairs before ours.
     return appendNormalizationNotes(wrapped, normalizationNotes);
   } catch (err) {
     return toolCallFailure({ error: reclassifyToolError({ err, rules: tool.modelFacingErrors ?? [] }), ctx });
   }
+}
+
+async function dispatchValidated(tool: McpToolDef, ctx: McpToolContext, args: Record<string, unknown>) {
+  if (ctx.deleteApproval) {
+    const outcomes = await ctx.deleteApproval({
+      name: tool.name, input: args, ...(ctx.signal ? { signal: ctx.signal } : {}),
+    }, async single => {
+      // A split batch must still satisfy the original tool's schema and request lifetime.
+      const validation = compileToolSchema({ schema: tool.inputSchema }).validate(single);
+      if (!validation.valid || ctx.signal?.aborted) throw new Error('Invalid or cancelled delete');
+      const payload = await tool.handler({ args: single, ctx });
+      if (isErrorPayload({ payload })) throw new Error('Delete failed');
+    });
+    if (outcomes !== null) {
+      const isError = !outcomes.length || outcomes.some(item => item.status !== 'deleted' && item.status !== 'missing');
+      return { outcomes, isError };
+    }
+  }
+  return tool.handler({ args, ctx });
 }
 
 export function mcpFailureReference(
