@@ -13,6 +13,7 @@
  */
 import type { JsonValue } from '@jini-ai/core/primitives';
 import { ignoredInputExample } from '@jini-ai/core/tool-command-validation';
+import { readToolSearchMetadata, type AgentPluginToolDescriptor } from '../lifecycle/tools/manifest.js';
 import type { PluginContributionParseResult } from '../lifecycle/contribution-types.js';
 import { checkAdminSurfaceActionSchema, validateAdminSurfaceActionValue, type AdminSurfaceActionSchema } from './action-schema.js';
 import { parseAdminSurfaceCapabilityDeclarations, type AdminSurfaceCapabilityDeclarations } from './capability-declarations.js';
@@ -21,7 +22,9 @@ import { parseAdminSurfaceCapabilityDeclarations, type AdminSurfaceCapabilityDec
 export const ADMIN_SURFACE_CSP_DIRECTIVES = ['script-src', 'style-src', 'img-src', 'font-src', 'connect-src', 'frame-src'] as const;
 export type AdminSurfaceCspDirective = (typeof ADMIN_SURFACE_CSP_DIRECTIVES)[number];
 
-export type AdminSurfaceAction = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceAction;
+export type AdminSurfaceAction = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceAction & {
+  readonly tool?: Pick<AgentPluginToolDescriptor, 'purpose' | 'description' | 'metadata'>;
+};
 
 export interface AdminSurfaceDescriptor extends AdminSurfaceCapabilityDeclarations {
   readonly id: string;
@@ -210,11 +213,24 @@ function parseAction(action: unknown, at: string, diagnostics: string[]): Parsed
 }
 
 function parseActionMetadata(action: Entry, contract: AdminSurfaceAction, at: string, diagnostics: string[]): Parsed<AdminSurfaceAction> {
-  const parsed = withCheckedActionExample(action.inputExample, contract, at, diagnostics);
+  const tool = readActionToolCopy(action.tool);
+  const parsed = withCheckedActionExample(action.inputExample,
+    tool === undefined ? contract : { ...contract, tool }, at, diagnostics);
   if (action.result === undefined) return parsed;
   const result = checkAdminSurfaceActionSchema({ schema: action.result });
   if (result !== null) return `${at}.result ${result}`;
   return { ...parsed, result: action.result as AdminSurfaceActionSchema };
+}
+
+function readActionToolCopy(value: unknown): AdminSurfaceAction['tool'] {
+  // Optional discovery copy does not participate in the screen action's admission or permissions.
+  if (!isPlainObject(value) || typeof value.description !== 'string' || !value.description.trim()) return undefined;
+  const metadata = readToolSearchMetadata(value.metadata);
+  return {
+    description: value.description,
+    ...(typeof value.purpose === 'string' ? { purpose: value.purpose } : {}),
+    ...(metadata === undefined ? {} : { metadata }),
+  };
 }
 
 function withCheckedActionExample(value: unknown, contract: AdminSurfaceAction, at: string, diagnostics: string[]): AdminSurfaceAction {
