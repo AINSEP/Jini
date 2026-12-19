@@ -1,6 +1,6 @@
 import { createReadStream, read } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
-import { validateHeaderValue, type IncomingMessage, type ServerResponse } from 'node:http';
+import { validateHeaderValue, type OutgoingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream/promises';
 import { bindNodeResponseLifetime } from './node-response-lifetime.js';
 import { parseRangeHeader } from './core/range.js';
@@ -50,10 +50,35 @@ async function streamFile(input: {
   }
 }
 
-async function respond(input: {
-  request: IncomingMessage; response: ServerResponse; file: FileHandle;
-  contentType: string; contentSecurityPolicy: string; disposition: 'inline' | 'attachment';
-}, invalidRange: 'ignore' | 'reject', signal: AbortSignal): Promise<void> {
+interface FileResponseInput {
+  request: IncomingMessage;
+  response: ServerResponse;
+  file: FileHandle;
+  contentType: string;
+  contentSecurityPolicy: string;
+  disposition?: 'inline' | 'attachment' | undefined;
+  /** Byte length of the regular file already admitted by the host. */
+  admittedByteLength?: number;
+}
+
+interface FileResponseOptions {
+  invalidRange?: 'ignore' | 'reject';
+  signal?: AbortSignal;
+  /** Replaces the default representation headers on 416. Range and zero body length are always set. */
+  rangeRefusalHeaders?: OutgoingHttpHeaders;
+}
+
+async function regularFileSize({ file, admittedByteLength }: FileResponseInput): Promise<number> {
+  // A host that already admitted the descriptor supplies the representation length directly.
+  const metadata = admittedByteLength === undefined ? await file.stat() : undefined;
+  const size = admittedByteLength ?? metadata!.size;
+  if (metadata?.isFile() === false || !Number.isSafeInteger(size) || size < 0) {
+    throw new TypeError('Expected a regular file with a safe byte length');
+  }
+  return size;
+}
+
+async function respond(input: FileResponseInput, options: FileResponseOptions, signal: AbortSignal): Promise<void> {
   const { request, response, file, contentType, contentSecurityPolicy, disposition } = input;
   signal.throwIfAborted();
 
@@ -65,27 +90,26 @@ async function respond(input: {
 
   validateFileHeader('content-type', contentType);
   validateFileHeader('content-security-policy', contentSecurityPolicy);
-  // Guard JS callers too: the host supplies one of two dispositions, with no parameters.
-  if (disposition !== 'inline' && disposition !== 'attachment') throw new TypeError('Invalid file disposition');
-  const stat = await file.stat();
-  const { size } = stat;
-  // Only regular files have a meaningful and safely representable byte range here.
-  if (!stat.isFile() || !Number.isSafeInteger(size) || size < 0) {
-    throw new TypeError('Expected a regular file with a safe byte length');
+  // Guard JS callers too: a supplied disposition has no parameters.
+  if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
+    throw new TypeError('Invalid file disposition');
   }
+  const size = await regularFileSize(input);
   signal.throwIfAborted();
 
   const headers: Record<string, string | number> = {
     'accept-ranges': 'bytes',
     'content-type': contentType,
     'content-security-policy': contentSecurityPolicy,
-    'content-disposition': disposition,
+    ...(disposition !== undefined && { 'content-disposition': disposition }),
     'x-content-type-options': 'nosniff',
   };
-  const range = fileRange(request.headers.range, size, invalidRange);
+  const range = fileRange(request.headers.range, size, options.invalidRange ?? 'ignore');
   // 416 reports the complete length without streaming any of the representation.
   if (range.kind === 'unsatisfiable') {
-    response.writeHead(416, { ...headers, 'content-range': `bytes */${size}`, 'content-length': 0 }).end();
+    const refusalHeaders = Object.fromEntries(Object.entries(options.rangeRefusalHeaders ?? headers)
+      .map(([name, value]) => [name.toLowerCase(), value]));
+    response.writeHead(416, { ...refusalHeaders, 'content-range': `bytes */${size}`, 'content-length': 0 }).end();
     return;
   }
 
@@ -118,19 +142,13 @@ async function sendRepresentation(input: {
  * Sends an admitted file and takes ownership of its read-only handle on entry.
  * The host chooses the MIME type, CSP and disposition, and handles failures before headers.
  */
-export async function sendFileResponse(input: {
-  request: IncomingMessage;
-  response: ServerResponse;
-  file: FileHandle;
-  contentType: string;
-  contentSecurityPolicy: string;
-  disposition: 'inline' | 'attachment';
-}, { invalidRange = 'ignore', signal }: { invalidRange?: 'ignore' | 'reject'; signal?: AbortSignal } = {}): Promise<void> {
+export async function sendFileResponse(input: FileResponseInput, options: FileResponseOptions = {}): Promise<void> {
+  const { signal } = options;
   try {
     const lifetime = bindNodeResponseLifetime({ out: input.response });
     try {
       const combined = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
-      await respond(input, invalidRange, combined);
+      await respond(input, options, combined);
     } finally {
       lifetime.dispose();
     }
