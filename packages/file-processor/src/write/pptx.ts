@@ -1,5 +1,5 @@
 import PptxGenJS from 'pptxgenjs';
-import { type FileExporter, type FileOperationOptions, type WrittenFile } from '../base/contracts.js';
+import { FileProcessingError, type FileExporter, type FileOperationOptions, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { checkInputs, writeBounded, writeBudget, type EmbeddedImage } from './limits.js';
 
@@ -70,18 +70,67 @@ function* pageInputs(slide: PptxSlide): Iterable<string | Uint8Array> {
   }
 }
 
+const shapesAllowed = ['rect', 'roundRect', 'ellipse', 'line'] as const;
+
+function rgb(value: string): string {
+  // The serializer writes color values into XML attributes.
+  if (!/^#?[0-9a-f]{6}$/i.test(value)) {
+    throw new FileProcessingError({ code: 'denied', message: 'PowerPoint colors must be six-digit RGB hex values.' });
+  }
+  return value.replace(/^#/, '');
+}
+
+function fontName(value: string): string {
+  // The slide serializer interpolates font names directly into double-quoted XML attributes.
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+function position({ x, y, w, h }: Frame): Frame {
+  if (![x, y, w, h].every(Number.isFinite)) {
+    throw new FileProcessingError({ code: 'denied', message: 'PowerPoint positions and dimensions must be finite numbers.' });
+  }
+  return { x, y, w, h };
+}
+
+function textOptions({ fontFace, fontSize, bold, italic, color, align, wrap, ...frame }: SlideText) {
+  return {
+    ...position(frame),
+    ...(fontSize === undefined ? {} : { fontSize }),
+    ...(bold === undefined ? {} : { bold }),
+    ...(italic === undefined ? {} : { italic }),
+    ...(align === undefined ? {} : { align }),
+    ...(wrap === undefined ? {} : { wrap }),
+    ...(fontFace === undefined ? {} : { fontFace: fontName(fontFace) }),
+    ...(color === undefined ? {} : { color: rgb(color) }),
+  };
+}
+
+function shapeLine(shape: SlideShape['shape'], stroke: string | undefined) {
+  if (stroke !== undefined) return { color: rgb(stroke) };
+  // A fill-only shape should have no visible border. Lines need a visible default.
+  return shape === 'line' ? { color: '000000' } : { transparency: 100 };
+}
+
 function addShapes({ deck, page, shapes }: {
   deck: PptxGenJS;
   page: ReturnType<PptxGenJS['addSlide']>;
   shapes: NonNullable<PptxSlide['shapes']>;
 }): void {
   for (const { shape, fill, stroke, ...frame } of shapes) {
+    if (!shapesAllowed.includes(shape)) throw new FileProcessingError({ code: 'denied', message: 'The PowerPoint shape type is unsupported.' });
     page.addShape(deck.ShapeType[shape], {
-      ...frame,
-      ...(fill === undefined ? {} : { fill: { color: fill } }),
-      // A fill-only shape should have no visible border. Lines need a visible default.
-      line: shape === 'line' ? { color: stroke ?? '000000' } : { color: stroke ?? '000000', transparency: stroke === undefined ? 100 : 0 },
+      ...position(frame),
+      ...(fill === undefined ? {} : { fill: { color: rgb(fill) } }),
+      line: shapeLine(shape, stroke),
     });
+  }
+}
+
+function addImages(page: ReturnType<PptxGenJS['addSlide']>, images: NonNullable<PptxSlide['images']>): void {
+  for (const { bytes, type, altText, ...frame } of images) {
+    const data = `data:image/${type === 'jpeg' ? 'jpeg' : 'png'};base64,${Buffer.from(bytes).toString('base64')}`;
+    // Forward only supported properties so callers cannot trigger the SDK’s path-based image loader.
+    page.addImage({ ...position(frame), data, ...(altText === undefined ? {} : { altText }) });
   }
 }
 
@@ -89,13 +138,10 @@ function addSlide({ deck, slide }: { deck: PptxGenJS; slide: PptxSlide }): void 
   const page = deck.addSlide();
   // Draw shapes first so they can serve as backgrounds behind the editable text.
   addShapes({ deck, page, shapes: slide.shapes ?? [] });
-  if (slide.background !== undefined) page.background = { color: slide.background };
+  if (slide.background !== undefined) page.background = { color: rgb(slide.background) };
   if (slide.title !== undefined) page.addText(slide.title, { x: 0.5, y: 0.3, w: 12.3, h: 0.8, bold: true, fontSize: 28 });
-  for (const { text, ...options } of slide.text ?? []) page.addText(text, options);
-  for (const { bytes, type, ...options } of slide.images ?? []) {
-    const data = `data:image/${type};base64,${Buffer.from(bytes).toString('base64')}`;
-    page.addImage({ ...options, data });
-  }
+  for (const block of slide.text ?? []) page.addText(block.text, textOptions(block));
+  addImages(page, slide.images ?? []);
   if (slide.notes !== undefined) page.addNotes(slide.notes);
 }
 

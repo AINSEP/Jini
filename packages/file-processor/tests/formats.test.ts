@@ -185,6 +185,16 @@ describe('opt-in format adapters', () => {
     expect(xml).toContain('descr="Revenue chart"');
   });
 
+  it('escapes PowerPoint font attributes and rejects non-RGB style values', async () => {
+    const { bytes } = await pptxExporter.write({
+      document: [{ text: [{ x: 1, y: 1, w: 1, h: 1, text: 'Editable', fontFace: 'A" & B' }] }], limits: {},
+    });
+    expect(await archivePart(bytes, 'ppt/slides/slide1.xml')).toContain('typeface="A&quot; &amp; B"');
+    await expect(pptxExporter.write({
+      document: [{ background: 'invalid" style="value' }], limits: {},
+    })).rejects.toMatchObject({ code: 'denied', message: 'PowerPoint colors must be six-digit RGB hex values.' });
+  });
+
   it('bounds oversized slide metadata and shape work', async () => {
     await expect(pptxExporter.write({
       document: { title: 'x'.repeat(51), slides: [] }, limits: { maxInputBytes: 50 },
