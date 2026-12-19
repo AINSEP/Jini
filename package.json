@@ -86,7 +86,8 @@
       "vitest>vite": "^6.4.4",
       "vite-node>vite": "^6.4.4",
       "@vitest/mocker>vite": "^6.4.4",
-      "@jini-ai/rn-app-modules>react-native": "-"
+      "@jini-ai/rn-app-modules>react-native": "-",
+      "minimatch@^11": "11.0.10"
     }
   }
 }
