@@ -6,7 +6,9 @@ import { isTerminalRunStatus, type ChatRunStatus } from "../../core/messages.js"
 import { sql, type ExpressionBuilder } from "kysely";
 import { messageReadVersion } from "../sql/read-version.js";
 import { spliceEventsJson } from "./events-json.js";
-import { checkpointDelta, checkpointState, hasNewToolProgress, toolKey } from "./checkpoint-delta.js";
+import { persistedEvents } from "../../core/persisted-events.js";
+import { checkpointDelta, checkpointState, codePoints, hasNewToolKey, keepToolCheckpoints, mergedCheckpointEvents } from "./checkpoint-delta.js";
+import { savedToolReader, type SavedTools } from "./saved-tool-entries.js";
 
 import type { ChatDatabase, ChatKernel } from "./kernel.js";
 import { chatKernelTables } from "../sql/boundary.js";
@@ -67,44 +69,42 @@ function retainSavedEvents(saved: readonly AgentEvent[], incoming: readonly Agen
   return dedupeToolUsesById({ events: [...saved, ...additions] });
 }
 
-/** The saved columns a checkpoint compares against. */
-interface SavedProgress { readonly content: string; readonly events_json: string | null; readonly run_status: string | null }
+/** The saved columns a checkpoint compares against: never the events themselves. */
+interface SavedProgress { readonly content: string; readonly run_status: string | null; readonly length: unknown }
 
 /**
- * The row a checkpoint writes, whether it is progress, and whether it changes anything.
+ * The row a checkpoint writes and whether it is progress.
  *
- * The saved `events_json` is parsed ONCE and reused by both the merge and the progress check:
- * a long turn's column is many MB, and a host checkpoints every second (memory cause 3).
+ * The saved `events_json` is never loaded here: the merge needs only the saved tool barriers the
+ * replay lacks, and the progress check only the saved tool keys ({@link savedToolReader}).
  * Blindly appending only new events is NOT equivalent: storage coalesces text deltas (the last
  * text event grows in place) and the merge puts saved-only tool barriers after replay events.
- * The watch-owned delta may replace that text tail only after an exact incoming write; saved-only
- * barriers disable it. Native versions, SQL lengths and bounded suffix CAS detect concurrent
- * appends and equal-length replacements; any miss uses this authoritative merge, never a ledger cache or freshness stamp.
- * @complexity O(b + n) time and space for b serialized bytes across n events; one parse, one stringify.
+ * The watch-owned delta computes this same merge from its receipt. Native versions, SQL lengths
+ * and bounded suffix CAS detect concurrent appends and equal-length replacements; any miss uses
+ * this authoritative merge, never a ledger cache or freshness stamp.
+ * @complexity O(n) time and space for the n incoming and retained events; one stringify.
  */
-function planCheckpoint({ current, progress }: { current: SavedProgress; progress: RunProgress }, _optional = {}) {
-  const saved = savedRunEvents({ json: current.events_json });
-  const events = keepToolCheckpoints(saved, progress.events);
-  const eventsJson = JSON.stringify(events);
+function planCheckpoint({ current, progress, savedTools }: { current: SavedProgress; progress: RunProgress; savedTools: SavedTools }, _optional = {}) {
+  const events = mergedCheckpointEvents({ saved: savedTools.retained, incoming: progress.events });
   // A checkpoint is the run producing output, so an accepted (`queued`) row is now `running`;
   // nothing else moves it there, and a streaming answer must not read as still waiting.
   const runStatus = current.run_status === "queued" ? "running" : current.run_status;
   return {
-    eventsJson,
-    exact: events.length === progress.events.length && events.every((event, index) => event === progress.events[index]),
+    events,
+    eventsJson: JSON.stringify(events),
     runStatus,
-    grown: progress.content.length > current.content.length || hasNewToolProgress({ saved, incoming: events }),
-    unchanged: runStatus === current.run_status && progress.content === current.content && eventsJson === current.events_json,
+    grown: progress.content.length > current.content.length || hasNewToolKey({ savedKeys: savedTools.keys, incoming: events }),
+    sameColumns: runStatus === current.run_status && progress.content === current.content,
   };
 }
 
-/** Preserve tool barriers absent from a replay, with one persisted use per tool ID.
- * @complexity O(n) time and space in the combined saved and incoming event count. */
-function keepToolCheckpoints(saved: readonly AgentEvent[], incoming: readonly AgentEvent[]): AgentEvent[] {
-  const seen = new Set(incoming.map(event => toolKey({ event })));
-  // Deduplicate after merging: a legacy checkpoint or replay can repeat an ID with different
-  // serialized input. The shared ID rule owns identity; JSON equality does not.
-  return dedupeToolUsesById({ events: [...incoming, ...saved.filter((event) => { const id = toolKey({ event }); return id !== "" && !seen.has(id); })] });
+/** Whether the stored events equal `eventsJson`, compared in SQL after a free length check. */
+async function storedEventsEqual({ ctx, progress, eventsJson, length }: { ctx: Ctx; progress: RunProgress; eventsJson: string; length: unknown }): Promise<boolean> {
+  if (length === null || Number(length) !== codePoints(eventsJson)) return false;
+  const row = await ctx.kernel.run((db) => db.selectFrom("ai_chat_messages")
+    .select(sql<number | boolean>`events_json = ${eventsJson}`.as("same"))
+    .where(activeRunPredicate({ run: progress })).executeTakeFirst());
+  return Boolean(row?.same);
 }
 
 type LedgerKernel = ChatKernel<ChatDatabase>;
@@ -123,7 +123,7 @@ function ledgerLog(): LedgerLog {
 function ledgerContext({ kernel, now, log }: { kernel: LedgerKernel; now: () => number; log: LedgerLog }) {
   const version = messageReadVersion({ kernel });
   const returnedVersion = kernel.dialect === 'sqlite' ? sql<string | null>`null` : version;
-  return { kernel, now, log, version, returnedVersion };
+  return { kernel, now, log, version, returnedVersion, savedTools: savedToolReader({ kernel }) };
 }
 type Ctx = ReturnType<typeof ledgerContext>;
 
@@ -161,44 +161,49 @@ async function writeDelta({ ctx, progress, optional }: { ctx: Ctx; progress: Run
     .executeTakeFirst());
   if (!result) return false;
   if (delta.grown) await resetRecoveryProgress({ kernel: ctx.kernel, messageId: progress.messageId, now: ctx.now });
-  await notifyPersisted({ ctx, progress, optional, length: Number(result.length), contentLength: Number(result.contentLength), nativeVersion: result.version, exact: true });
+  await notifyPersisted({ ctx, progress: { ...progress, events: delta.events }, optional, length: Number(result.length), contentLength: Number(result.contentLength), nativeVersion: result.version });
   return true;
 }
 
-/** A saved-only barrier invalidates the receipt. SQLite samples its connection/external-commit
- * generation after ALL writes, while still under the transaction lock. Never capture a later
- * writer's version beside this projection. PG returns the updated row's own MVCC version.
+/** The receipt holds the STORED events (`progress.events` is the merged projection), including
+ * saved-only barriers, so the next delta merges from exactly what the row holds. SQLite samples
+ * its connection/external-commit generation after ALL writes, while still under the transaction
+ * lock. Never capture a later writer's version beside this projection. PG returns the updated
+ * row's own MVCC version.
  * @complexity O(1) scalar SQLite read per requested receipt; no payload query or PG extra read.
  */
-async function notifyPersisted({ ctx, progress, optional, length, contentLength, nativeVersion, exact }: {
+async function notifyPersisted({ ctx, progress, optional, length, contentLength, nativeVersion }: {
   ctx: Ctx; progress: RunProgress; optional: CheckpointOptions; length: number; contentLength: number;
-  nativeVersion: string | null; exact: boolean;
+  nativeVersion: string | null;
 }, _options = {}): Promise<void> {
   if (!optional.onPersisted) return;
-  if (!exact) { optional.onPersisted(undefined); return; }
   // `run` keeps this read on the open transaction, under the write lock.
   const receiptVersion = ctx.kernel.dialect === 'sqlite' ? (await ctx.kernel.run((db) => sql<{ version: string }>`select ${ctx.version} as version`.execute(db))).rows[0]!.version : nativeVersion!;
   optional.onPersisted(checkpointState({ progress, length, contentLength, version: receiptVersion }));
 }
 
-/** The saved columns a full checkpoint compares against, with their SQL lengths and native version. */
+/** The saved columns a full checkpoint compares against, with their SQL lengths and native version.
+ * Never `events_json`: its length is all the identical-checkpoint check needs up front. */
 async function selectCheckpointRow({ ctx, progress }: { ctx: Ctx; progress: RunProgress }) {
   return ctx.kernel.run((db) => db.selectFrom("ai_chat_messages")
-    .select(["content", "events_json", "run_status", sql<number>`length(events_json)`.as("length"), sql<number>`length(content)`.as("contentLength"), ctx.returnedVersion.as("version")])
+    .select(["content", "run_status", sql<number>`length(events_json)`.as("length"), sql<number>`length(content)`.as("contentLength"), ctx.returnedVersion.as("version")])
     .where(activeRunPredicate({ run: progress })).executeTakeFirst());
 }
 
-/** Full merge fallback, including identical-checkpoint write elision. One parse/stringify only. */
+/** Full merge fallback, including identical-checkpoint write elision. The saved prefix is never
+ * loaded or parsed; one stringify of the merged events. */
 async function writeFullCheckpoint({ ctx, progress, optional }: { ctx: Ctx; progress: RunProgress; optional: CheckpointOptions }, _options = {}): Promise<boolean> {
   const current = await selectCheckpointRow({ ctx, progress });
   if (!current || progress.content.length < current.content.length) return false;
-  const plan = planCheckpoint({ current, progress });
+  const savedTools = await ctx.savedTools.read({ messageId: progress.messageId, incoming: progress.events });
+  const plan = planCheckpoint({ current, progress, savedTools });
+  const stored = { ...progress, events: plan.events };
   // Identical content/events are not progress; accepting without rewriting leaves both the
   // multi-MB column and recovery budget exactly as the guarded UPDATE would have.
   // Under this lock the row was just matched by the update's own predicate, so the update
   // would match (true); returning true without writing preserves that contract.
-  if (plan.unchanged) {
-    await notifyPersisted({ ctx, progress, optional, length: Number(current.length), contentLength: Number(current.contentLength), nativeVersion: current.version, exact: plan.exact });
+  if (plan.sameColumns && await storedEventsEqual({ ctx, progress, eventsJson: plan.eventsJson, length: current.length })) {
+    await notifyPersisted({ ctx, progress: stored, optional, length: Number(current.length), contentLength: Number(current.contentLength), nativeVersion: current.version });
     return true;
   }
   const result = await ctx.kernel.run((db) => db.updateTable("ai_chat_messages")
@@ -207,11 +212,14 @@ async function writeFullCheckpoint({ ctx, progress, optional }: { ctx: Ctx; prog
     .returning([sql<number>`length(events_json)`.as("length"), sql<number>`length(content)`.as("contentLength"), ctx.returnedVersion.as("version")]).executeTakeFirst());
   if (!result) return false;
   if (plan.grown) await resetRecoveryProgress({ kernel: ctx.kernel, messageId: progress.messageId, now: ctx.now });
-  await notifyPersisted({ ctx, progress, optional, length: Number(result.length), contentLength: Number(result.contentLength), nativeVersion: result.version, exact: plan.exact });
+  await notifyPersisted({ ctx, progress: stored, optional, length: Number(result.length), contentLength: Number(result.contentLength), nativeVersion: result.version });
   return true;
 }
 
-async function checkpointRun({ ctx, progress, optional }: { ctx: Ctx; progress: RunProgress; optional: CheckpointOptions }): Promise<boolean> {
+async function checkpointRun({ ctx, progress: streamed, optional }: { ctx: Ctx; progress: RunProgress; optional: CheckpointOptions }): Promise<boolean> {
+  // Both write paths and the receipt use the persisted projection. It is reference-stable per
+  // event, so the next checkpoint's delta still matches this one's receipt.
+  const progress = { ...streamed, events: persistedEvents(streamed.events) };
   let persisted = false;
   let receipt: CheckpointState | undefined;
   // Publish the watch receipt only after COMMIT. A rollback must not advance its CAS base.
@@ -245,10 +253,13 @@ function settledProjection(
   { saved, settlement }: { saved: { content: string; events_json: string | null }; settlement: Settlement }, _optional = {},
 ): { content: string; events: AgentEvent[] } {
   const content = settlement.content.length >= saved.content.length ? settlement.content : saved.content;
-  const persistedEvents = savedRunEvents({ json: saved.events_json });
+  const savedEvents = savedRunEvents({ json: saved.events_json });
+  // The saved row is already in persisted form; project the settlement too before merging, or the
+  // JSON dedupe sees every cut raw line (and every cut tool input) as new and stores it twice.
+  const incoming = persistedEvents(settlement.events);
   const events = content === settlement.content
-    ? keepToolCheckpoints(persistedEvents, settlement.events)
-    : retainSavedEvents(persistedEvents, settlement.events);
+    ? keepToolCheckpoints(savedEvents, incoming)
+    : retainSavedEvents(savedEvents, incoming);
   if (content !== settlement.content) {
     if (!events.some((event) => event.kind === "text")) events.unshift({ kind: "text", text: saved.content });
   }
@@ -264,7 +275,7 @@ async function writeTerminal(
       .updateTable("ai_chat_messages")
       .set({
         content: projection.content,
-        events_json: JSON.stringify(projection.events),
+        events_json: JSON.stringify(persistedEvents(projection.events)),
         run_status: settlement.status,
         ended_at: settlement.endedAt,
       })
@@ -344,9 +355,9 @@ async function cancelStuckRun({ ctx, row, required }: { ctx: Ctx; row: StuckRow;
       .where(matches).executeTakeFirst());
     if (!current) return false;
     const endedAt = required.now ?? ctx.now();
-    const events = [...savedRunEvents({ json: current.events_json }), { kind: "status", label: "Stopped. Saved work is above." }];
+    const events: AgentEvent[] = [...savedRunEvents({ json: current.events_json }), { kind: "status", label: "Stopped. Saved work is above." }];
     const result = await kernel.run((db) => db.updateTable("ai_chat_messages")
-      .set({ run_status: "canceled", ended_at: endedAt, events_json: JSON.stringify(events) })
+      .set({ run_status: "canceled", ended_at: endedAt, events_json: JSON.stringify(persistedEvents(events)) })
       .where(matches).executeTakeFirst());
     if (Number(result.numUpdatedRows) === 0) return false;
     await touchChat({ kernel, conversationId: row.conversation_id, at: endedAt });

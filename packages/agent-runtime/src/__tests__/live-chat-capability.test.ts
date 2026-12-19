@@ -39,3 +39,24 @@ describe('live-chat capability for every registered def', () => {
     expect(resolveLiveChatCapability({ def: { liveChat: declared } })).toBe(declared);
   });
 });
+
+describe('warm launch settings', () => {
+  const launch = (argv: string[]) => warmClaudeLaunch({ argv, command: 'claude', runtimeTemp: '/var/tmp/jini-Abcd12',
+    capabilities: { sessionName: true, replayUserMessages: true }, name: 'chat', mcpPath: undefined });
+
+  it('injects guarded inline settings when the CLI received none', () => {
+    const { args } = launch(['--print'])!;
+    expect(args.slice(0, 2)).toEqual(['--print', '--settings']);
+    expect(JSON.parse(args[2]!)).toEqual({ crossSessionInbound: 'accept', hooks: { PreToolUse: [
+      { hooks: [{ type: 'command', command: 'test -f /var/tmp/jini-Abcd12/owner-turn || exit 2', timeout: 5 }] },
+    ] } });
+    expect(args.slice(3)).toEqual(['--name', 'chat', '--replay-user-messages']);
+  });
+
+  it.each(['settings.json', '{broken', '{"hooks":{"PreToolUse":42}}', '{"hooks":"invalid"}'])(
+    'leaves %s unchanged for a one-shot launch', settings => {
+      const argv = ['--settings', settings];
+      expect(launch(argv)).toBeUndefined();
+      expect(argv).toEqual(['--settings', settings]);
+    });
+});

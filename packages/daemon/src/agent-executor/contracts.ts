@@ -281,7 +281,7 @@ export interface AgentExecutor {
   /**
    * Stop live chats matching `chatId`/`principalId` (all when both are absent). `idleOnly` stops only
    * chats with no owner turn running and keeps their peer addresses; otherwise the addresses are released.
-   * `shutdown` also refuses new live chats. Present when the executor was given `liveChats` or `warmClaude`.
+   * `shutdown` also refuses new live chats. Provided by the default executor.
    */
   closeLiveChats?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
   /** @deprecated One-release alias of `closeLiveChats`. */

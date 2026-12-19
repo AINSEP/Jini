@@ -1,3 +1,7 @@
+## 0.7.24
+
+- The Agent Plugin tools file parser (`parseAgentPluginToolsFile`) no longer limits the number of declarations (was 128), the description length (was 8000 characters) or the input schema size (was 64 KiB). Oversized schema `examples` are kept instead of being dropped with a diagnostic. The name pattern, the `.mjs` module rule, the object-schema rule, the non-empty description and the at-least-one-declaration rule still apply. The refusal texts changed to `tools must list at least one declaration` and `tool '<name>' needs a non-empty description`.
+
 ## 0.7.21
 
 - Publish the react, expo-rn, design-taste, database, operations and ai-engineering guide plugins, each as its own subpath (`@jini-ai/agent-plugins/<name>` resolves to its `plugin.json`, and `<name>/*` to its files). Update software-engineering from 0.2.1 to 0.4.3; its system-design skill no longer ships the two references adapted from the unlicensed yennanliu/CS_basics. Each plugin carries its own LICENSE, NOTICE and THIRD_PARTY_NOTICES.md for the skills it vendors. The React bindings keep their `./react/...` entries; the new `./react/*` pattern only adds the guide's files.

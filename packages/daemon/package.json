@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/daemon",
-  "version": "0.7.23",
+  "version": "0.7.28",
   "description": "The stateful agent daemon runtime: run lifecycle, durable event-log port, the tool-execution boundary, agent executor, terminal sessions, and routines.",
   "license": "Apache-2.0",
   "repository": {
@@ -21,6 +21,7 @@
       "./ports/runtime": "node",
       "./routines/sqlite": "node",
       "./routines/sql": "node",
+      "./live-chat/node": "node",
       "./host": "node",
       "./conversation-references": "universal",
       "./host/store/json": "node",
@@ -52,6 +53,7 @@
     },
     "isolation": {
       "entries": {
+        "./live-chat/node": "http",
         "./host": "http"
       },
       "domains": {
@@ -124,6 +126,11 @@
       "types": "./dist/routines/sql/routine-store.sqlite.d.ts",
       "import": "./dist/routines/sql/routine-store.sqlite.js",
       "default": "./dist/routines/sql/routine-store.sqlite.js"
+    },
+    "./live-chat/node": {
+      "types": "./dist/agent-executor/live-chat/node.d.ts",
+      "import": "./dist/agent-executor/live-chat/node.js",
+      "default": "./dist/agent-executor/live-chat/node.js"
     },
     "./host": {
       "types": "./dist/host/index.d.ts",

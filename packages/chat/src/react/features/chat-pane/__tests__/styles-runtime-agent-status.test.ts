@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CHAT_PANE_STYLES } from '../styles.js';
 
@@ -6,7 +7,7 @@ import { CHAT_PANE_STYLES } from '../styles.js';
  * Hermes's whole `--version` line sat in the runtime picker's status cell, which could not shrink,
  * so it ran over the agent name. The cell must stay one line, give way, and ellipsize.
  */
-const reference = readFileSync(new URL('../../../styles/reference.css', import.meta.url), 'utf8');
+const reference = readFileSync(path.resolve(__dirname, '../../../styles/reference.css'), 'utf8');
 
 /** Declarations of every rule whose selector list names `.jini-runtime-agent__status` on its own. */
 function statusDeclarations({ css }: { css: string }): string {
