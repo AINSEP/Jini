@@ -96,15 +96,15 @@ const EXTERNAL_MCP_LIST_TOOL: AgentToolDefinition = {
 const EXTERNAL_MCP_TEST_CONNECTION_TOOL: AgentToolDefinition = {
   name: "external_mcp_test_connection",
   description: [
-    "Tests a saved, enabled hosted external MCP server live (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing. It does not invoke remote tools or change the assistant's live roster.",
-    "Requires a live-probe service in this session. Refuses a missing service, unknown or disabled server, local-command transport, expired authorization or an unreachable endpoint; a saved configuration alone cannot pass.",
-    "Only works on a server that has already been saved via external_mcp_save — it takes an id, not a draft configuration, and never launches a local command.",
+    "Tests a saved, enabled external MCP server live (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing. It does not invoke remote tools or change the assistant's live roster.",
+    "Requires a live-probe service in this session. Refuses a missing service, unknown or disabled server, unapproved local command, expired authorization or an unreachable endpoint; a saved configuration alone cannot pass.",
+    "Only works on a server that has already been saved via external_mcp_save — it takes an id, not a draft configuration, and launches a local command only when the host has approved the saved launch.",
     "Returns { ok: true, body: { tools, probedAt } } after a successful live probe; refusals return { ok: false, reason } or { ok: false, status, body }. OAuth token resolution may contact the authorization provider and persist a refreshed grant. Review the server in settings to resolve a refusal, or use external_mcp_get_admissions to read the assistant's current tool roster.",
   ].join(" "),
   sideEffects: "mutates-durable-state",
   authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
   inputExample: EXAMPLE_SERVER,
-  usageNotes: "Use the ID of a saved hosted server from the current workspace's external MCP list.",
+  usageNotes: "Use the ID of a saved server from the current workspace's external MCP list.",
   inputSchema: SERVER_ID_INPUT_SCHEMA,
 };
 
