@@ -136,11 +136,12 @@ describe('createStallWatchdog', () => {
 
   it('returns a promise unchanged and ignores time spent awaiting it', async () => {
     const { measure, setTime, report } = setup();
-    const pending = Promise.withResolvers<string>();
-    const result = measure({ operation: 'promise', work: () => pending.promise });
-    expect(result).toBe(pending.promise);
-    setTime(1_000);
-    pending.resolve('done');
+    const pending = Promise.resolve().then(() => {
+      setTime(1_000);
+      return 'done';
+    });
+    const result = measure({ operation: 'promise', work: () => pending });
+    expect(result).toBe(pending);
     await expect(result).resolves.toBe('done');
     expect(report).not.toHaveBeenCalled();
   });

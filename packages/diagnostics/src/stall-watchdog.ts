@@ -32,17 +32,6 @@ export function createStallWatchdog({ now, intervalMs, thresholdMs, report }: {
     }
   }
 
-  function finishSpan({ operation, startedAt, epoch }: {
-    operation: string; startedAt: number; epoch: number;
-  }): void {
-    const endedAt = readClock();
-    const durationMs = endedAt - startedAt;
-    // The inner qualifying span finishes first and owns this overlapping stall.
-    if (epoch !== clockEpoch || latestAttributedEnd > startedAt || durationMs <= thresholdMs) return;
-    latestAttributedEnd = endedAt;
-    emit({ operation, durationMs: Math.ceil(durationMs) });
-  }
-
   return {
     sample() {
       const at = readClock();
@@ -59,7 +48,13 @@ export function createStallWatchdog({ now, intervalMs, thresholdMs, report }: {
       try {
         return work();
       } finally {
-        finishSpan({ operation, startedAt, epoch });
+        const endedAt = readClock();
+        const durationMs = endedAt - startedAt;
+        // The inner qualifying span finishes first and owns this overlapping stall.
+        if (epoch === clockEpoch && latestAttributedEnd <= startedAt && durationMs > thresholdMs) {
+          latestAttributedEnd = endedAt;
+          emit({ operation, durationMs: Math.ceil(durationMs) });
+        }
       }
     },
   };
