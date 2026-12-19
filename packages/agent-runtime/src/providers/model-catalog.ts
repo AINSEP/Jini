@@ -1,3 +1,4 @@
+import type { Dispatcher } from 'undici-types';
 import { createProviderDeadline, providerStatusKind, providerNetworkErrorKind, extractParsedProviderErrorDetail } from './response-text.js';
 import { redactSecrets } from '@jini-ai/core';
 /**
@@ -24,7 +25,7 @@ import { googleProviderModelsUrl, normalizeGoogleModelId } from './google.js';
 
 /** The core query plus this runtime's transport-only field (an undici dispatcher), which a universal contract cannot name. */
 export interface ProviderModelsInput extends ProviderModelsQuery {
-  requestInit?: Pick<RequestInit, 'dispatcher'>;
+  requestInit?: { dispatcher?: Dispatcher | undefined };
 }
 
 const PROVIDER_MODELS_TIMEOUT_MS = 12_000;

@@ -551,6 +551,9 @@ importers:
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
+      undici-types:
+        specifier: ^7.18.2
+        version: 7.18.2
     devDependencies:
       '@vitest/coverage-v8':
         specifier: ^3.2.6
@@ -9931,7 +9934,7 @@ snapshots:
       pkce-challenge: 5.0.1
       raw-body: 3.0.2
       zod: 4.6.7
-      zod-to-json-schema: 3.25.2(zod@4.6.7)
+      zod-to-json-schema: 3.25.2(zod@3.25.76)
     optionalDependencies:
       '@cfworker/json-schema': 4.1.1
     transitivePeerDependencies:

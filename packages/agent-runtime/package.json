@@ -186,17 +186,18 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@jini-ai/core": "workspace:^",
     "@jini-ai/integrations": "workspace:^",
-    "@vitest/coverage-v8": "^3.2.6",
     "@jini-ai/platform": "workspace:^",
-    "@jini-ai/core": "workspace:^"
+    "@vitest/coverage-v8": "^3.2.6"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "@jini-ai/oauth": "workspace:^",
-    "@jini-ai/protocol": "workspace:^",
     "@jini-ai/integrations": "workspace:^",
+    "@jini-ai/oauth": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "smol-toml": "1.9.1"
+    "@jini-ai/protocol": "workspace:^",
+    "smol-toml": "1.9.1",
+    "undici-types": "^7.18.2"
   }
 }

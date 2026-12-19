@@ -1,3 +1,4 @@
+import type { Dispatcher } from 'undici-types';
 import { createProviderDeadline, providerStatusKind, providerNetworkErrorKind, extractParsedProviderErrorDetail } from './response-text.js';
 import { redactSecrets } from '@jini-ai/core';
 /**
@@ -43,7 +44,7 @@ export interface ProviderConnectionTestRequest {
 
 export type ProviderConnectionTestInput = ProviderConnectionTestRequest & {
   signal?: AbortSignal;
-  requestInit?: Pick<RequestInit, 'dispatcher'>;
+  requestInit?: { dispatcher?: Dispatcher | undefined };
   /** Injectable DNS resolver for the base-URL SSRF guard; defaults to `node:dns`. */
   dnsLookup?: DnsLookupFn;
   /** Injectable HTTP transport (same port `listProviderModels` takes); defaults to the global `fetch`. */
