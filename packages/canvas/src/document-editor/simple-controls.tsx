@@ -144,7 +144,7 @@ function TableMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { edi
 function ColorTools({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   const palette = (mark: 'typeface' | 'highlight', label: string, colors: string[]) => <div className="document-color-swatches">
     {colors.map((color) => <button key={color} type="button" title={color} aria-label={label + ' ' + color}
-      style={{ '--swatch': color } as React.CSSProperties} onMouseDown={(event) => event.preventDefault()}
+      style={{ '--jini-canvas-document-swatch': color } as React.CSSProperties} onMouseDown={(event) => event.preventDefault()}
       onClick={() => editor.chain().focus().setMark(mark, { color }).run()} />)}
   </div>;
   return <ToolMenu label="Text color and highlight" icon={<Glyph name="font-color" />}>
