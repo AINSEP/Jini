@@ -70,8 +70,7 @@ it('applies the host title, initial revision, scale and gap to persisted screen 
       policy: {
         duplicateTitle: title => title.slice(0, 93) + ' (copy)',
         startingRevision: 1,
-        scaleDuplicateWidth: true,
-        duplicateGapPx: 48,
+        duplicateOffsetPx: screen => screen.width * (screen.scale ?? 1) + 48,
         bumpRevisionOnNoOpPatch: true,
       },
     },
@@ -91,13 +90,13 @@ it('applies the host title, initial revision, scale and gap to persisted screen 
     .toMatchObject({ title: 'A'.repeat(93) + ' (copy)', revision: 1, x: 268, html: '<h1>Screen</h1>' });
 });
 
-it.each([false, true])('keeps a no-op patch unchanged and places a copy with a custom gap (scale width: %s)', async scaleDuplicateWidth => {
+it.each([false, true])('keeps a no-op patch unchanged and places a copy with a custom offset (scale width: %s)', async scaleWidth => {
   const { dependencies } = designFixture();
   const { commands } = createDesignCanvas(dependencies, {
     designCommands: {
       ids: { newId: () => 'copy' },
       authorize: async ({ boardId }) => ({ boardId, principal: dependencies.principal, run: { id: 'layout-turn' } }),
-      policy: { duplicateGapPx: 12.5, scaleDuplicateWidth },
+      policy: { duplicateOffsetPx: scaleWidth ? screen => screen.width * (screen.scale ?? 1) + 12.5 : 812.5 },
     },
   });
   const board = { appId: 'app', boardId: 'demo' };
@@ -105,5 +104,5 @@ it.each([false, true])('keeps a no-op patch unchanged and places a copy with a c
   expect(await commands.mutate({ ...board, mutation: { command: 'screen.update', screenId: 'start', revision: 1, patch: {} } }))
     .toMatchObject({ boardRevision: 1, value: { revision: 1 } });
   expect(await commands.mutate({ ...board, mutation: { command: 'screen.duplicate', screenId: 'start', revision: 1 } }))
-    .toMatchObject({ boardRevision: 2, value: { x: scaleDuplicateWidth ? 412.5 : 812.5, revision: 0 } });
+    .toMatchObject({ boardRevision: 2, value: { x: scaleWidth ? 412.5 : 812.5, revision: 0 } });
 });

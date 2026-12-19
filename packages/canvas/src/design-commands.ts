@@ -36,10 +36,8 @@ export interface CanvasDesignCommandPolicy {
   duplicateTitle?: (sourceTitle: string) => string;
   /** Initial revision of both added and duplicated screens. */
   startingRevision?: number;
-  /** Horizontal gap in canvas pixels, independent of the source scale. */
-  duplicateGapPx?: number;
-  /** Use the source's rendered width when placing its duplicate. */
-  scaleDuplicateWidth?: boolean;
+  /** Horizontal distance from the source, in canvas pixels. A function can account for frame and scale. */
+  duplicateOffsetPx?: number | ((source: Readonly<Screen>) => number);
   bumpRevisionOnNoOpPatch?: boolean;
 }
 
@@ -128,8 +126,10 @@ function updateScreen({ board, input, policy }: MutationContext): Change {
   return { board: { ...board, screens: board.screens.map(row => row.id === screen.id ? updated : row) }, value: updated };
 }
 
-function duplicateX(screen: Screen, { duplicateGapPx = 32, scaleDuplicateWidth = false }: CanvasDesignCommandPolicy): number {
-  const offset = screen.width * (scaleDuplicateWidth ? (screen.scale ?? 1) : 1) + duplicateGapPx;
+function duplicateX(screen: Screen, { duplicateOffsetPx = screen.width + 32 }: CanvasDesignCommandPolicy): number {
+  const offset = typeof duplicateOffsetPx === 'function' ? duplicateOffsetPx(screen) : duplicateOffsetPx;
+  // Host callbacks also have to return a persistable coordinate.
+  if (!Number.isFinite(offset)) invalid('The duplicate offset must be finite.');
   const right = screen.x + offset;
   // Prefer the right side, then the left, while preserving position bounds for signed gaps.
   const target = right <= position.max ? right : screen.x - offset;
@@ -200,8 +200,6 @@ const mutations = {
 export function bindCanvasDesignCommands(dependencies: DesignCanvasDependencies, ports: CanvasDesignCommandPorts): CanvasDesignCommands {
   const policy = { ...ports.policy };
   revision({ expectedRevision: policy.startingRevision ?? 0 });
-  // A non-finite gap cannot produce a persistable canvas coordinate.
-  if (!Number.isFinite(policy.duplicateGapPx ?? 32)) invalid('The duplicate gap must be finite.');
 
   async function load(input: BoardRef, operation: Parameters<typeof ports.authorize>[0]['operation'], options: Options) {
     options.signal?.throwIfAborted();
