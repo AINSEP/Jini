@@ -124,7 +124,7 @@ it("launches without a supervisor or parent IPC when the host opts out", async (
   expect(spawn.mock.calls[0]).toEqual([{ command: "tool", args: [] }, {
     detached: true, cwd: undefined, env, stdio: "pipe", windowsVerbatimArguments: undefined,
   }]);
-  signalProcess.mockReturnValue(false);
+  signalProcess.mockImplementation(() => { throw Object.assign(new Error("gone"), { code: "ESRCH" }); });
   emitter.emit("exit", 0, null);
   await expect(child.exited).resolves.toEqual({ code: 0, signal: null });
   expect(signalProcess.mock.calls).toEqual([[-8100, 0]]);
