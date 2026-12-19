@@ -140,7 +140,7 @@ function renderTabs({ tabs, activeId, onChange }: Pick<TabBarProps, 'tabs' | 'on
   return groups.flatMap(group => {
     const buttons = group.tabs.map(tab => (
       <TabBarButton
-        key={tab.id}
+        key={`tab:${tab.id}`}
         tab={tab}
         active={activeId === tab.id}
         tabIndex={resolveTabBarTabIndex({ tabs, activeId: activeId ?? "", tab })}
@@ -220,6 +220,6 @@ export function TabBar({
     </div>
   );
   const panels = renderPanel ? renderPanels(linkedTabs, selection, renderPanel) : null;
-  if (layout) return layout({ list, panels });
+  if (layout) return <>{layout({ list, panels })}</>;
   return <>{list}{panels}</>;
 }
