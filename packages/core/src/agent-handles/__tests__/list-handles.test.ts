@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildAgentListHandles } from '../index.js';
+import { buildAgentListHandleMap, buildAgentListHandles } from '../index.js';
 
 /**
  * @file Ported from a host app's own per-feature test suite for its `buildExternalMcpCardHandles`
@@ -31,6 +31,11 @@ describe('buildAgentListHandles', () => {
       { emptySlugFallback: 'item' },
     );
     expect(handles).toEqual(['entry-item', 'entry-item-2', 'entry-item-3', 'entry-item-4', 'entry-valid']);
+  });
+
+  it('passes the shared fallback through the id map', () => {
+    const handles = buildAgentListHandleMap({ prefix: 'entry', ids: ['…', '***'] }, { emptySlugFallback: 'item' });
+    expect([...handles]).toEqual([['…', 'entry-item'], ['***', 'entry-item-2']]);
   });
 
   it('keeps two ids that slugify identically apart', () => {

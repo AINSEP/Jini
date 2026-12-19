@@ -60,7 +60,7 @@ export { canonicalJson };
 export function fingerprintPlan(required: { readonly plan: Omit<DnsChangePlan, 'fingerprint'> & { readonly fingerprint?: string } }, _optional = {}): string {
   const body = { ...required.plan };
   delete body.fingerprint;
-  return createHash('sha256').update(canonicalJson({ value: body })).digest('hex');
+  return createHash('sha256').update(canonicalJson({ value: body }, { keyOrder: 'legacy-code-point' })).digest('hex');
 }
 
 function finalize(plan: Omit<DnsChangePlan, 'fingerprint'>): DnsChangePlan {

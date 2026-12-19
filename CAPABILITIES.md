@@ -1242,3 +1242,9 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Capability | Entry point | Use |
 |---|---|---|
 | Read a complete empty HTTP 204 as JSON null | `@jini-ai/integrations/credentialed-http` | `makeCredentialedRequest` in JSON mode |
+
+### Canonical JSON
+
+| Capability | Entry point | Use |
+|---|---|---|
+| Sort JSON keys in RFC 8785 order or reproduce legacy bytes | `@jini-ai/core/records` | `canonicalJson` with optional `keyOrder` |

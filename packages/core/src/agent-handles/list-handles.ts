@@ -63,7 +63,7 @@ export function buildAgentListHandles({ prefix, ids }: { prefix: string; ids: re
 
 /** Index the canonical handles by id for tables whose cell callback has no row index. */
 export function buildAgentListHandleMap({ prefix, ids }: { prefix: string; ids: readonly string[] }, optional: { emptySlugFallback?: 'position' | 'item' } = {}): Map<string, string> {
-  const handles = buildAgentListHandles({ prefix, ids });
+  const handles = buildAgentListHandles({ prefix, ids }, optional);
   // The generator returns one handle per input id in the same order, including collision fallbacks.
   return new Map(ids.map((id, index) => [id, handles[index]!]));
 }
