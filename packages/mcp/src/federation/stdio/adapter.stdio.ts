@@ -204,7 +204,7 @@ class McpStdioSession implements McpSessionPort {
    * @complexity O(s*b) beyond the remote round-trip for s credentials and b bounded result bytes.
    */
   async callTool(request: McpToolCallRequiredArgs, options: McpToolCallOptions = {}): Promise<RemoteToolResult> {
-    const result = await this.request("tools/call", { name: request.name, arguments: request.arguments }, options.signal);
+    const result = await this.request("tools/call", request, options.signal);
     return parseCallToolResult({ result: scrubFederatedResponseValue({ value: result, secrets: this.secretValues }) });
   }
 

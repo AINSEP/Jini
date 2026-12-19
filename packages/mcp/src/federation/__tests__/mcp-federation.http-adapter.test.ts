@@ -671,3 +671,69 @@ test('an exchange with a byte limit uses the reader before returning the respons
   });
   assert.equal(fetchImpl.mock.calls.length, 1);
 });
+
+test('plugin calls receive only explicitly requested run-granted attachments in MCP metadata', async () => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { federateSession } = await import('../registrations.js');
+  const { PluginAttachmentUnavailableError } = await import('../chat-attachments.js');
+  const dir = await mkdtemp(join(tmpdir(), 'federated-attachment-'));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'notes.txt');
+  await writeFile(path, 'private notes');
+  const allowed = 'attachment:notes';
+  const unknown = 'attachment:unknown';
+  const other = 'attachment:other';
+  const requests: unknown[] = [];
+  const reply = politeServer({ tools: [{
+    name: 'read_notes', inputSchema: { type: 'object', properties: { jiniAttachmentId: { type: 'string' } } },
+    annotations: { readOnlyHint: true },
+  }] });
+  const exchange = new ScriptedMcpHttpExchange({ respond: ({ request }) => {
+    if (request.message?.method === 'tools/call') requests.push(request.message.params);
+    return reply(request);
+  } });
+  const session = await connect(exchange);
+  const lookups: unknown[] = [];
+  const { registrations } = await federateSession({
+    session, nativeToolIds: new Set(), config: {
+      connectionId: 'notes', label: 'Notes', allowedToolNames: ['read_notes'], writeAllowedToolNames: [],
+      provisionedByPluginId: 'example/notes', connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096,
+    },
+    deps: {
+      messages: federationMessages, errorCode: 'EXTERNAL_MCP', permissionGate: async () => {},
+      chatAttachments: {
+        grantedRefs: context => context.run.id === 'run-1' ? [allowed, unknown, other] : [],
+        store: { resolveForRun: async input => {
+          lookups.push(input);
+          if (input.ref === other) throw Object.assign(new Error('private store detail'), { reason: 'attachment-unknown-or-claimed' });
+          return input.ref === allowed ? { path, name: 'notes.txt', kind: 'file' } : undefined;
+        } },
+      },
+    },
+  });
+  assert.equal(registrations.length, 1);
+  const handler = registrations[0]!.handler;
+  const call = (runId: string, input: object) => handler({
+    executionId: 'exec', principal: { id: 'person' }, run: { id: runId }, input,
+    signal: new AbortController().signal,
+  });
+  await call('run-1', { jiniAttachmentId: allowed });
+  await call('run-1', {});
+  const expected = { name: 'PluginAttachmentUnavailableError', code: 'PLUGIN_ATTACHMENT_NOT_FOUND', message: '[PLUGIN_ATTACHMENT_NOT_FOUND] The requested chat attachment is unavailable for this run.' };
+  for (const [runId, id] of [['run-2', allowed], ['run-1', unknown], ['run-1', other]] as const) {
+    await assert.rejects(call(runId, { jiniAttachmentId: id }), (error: unknown) => {
+      assert.ok(error instanceof PluginAttachmentUnavailableError);
+      assert.deepEqual({ name: error.name, code: error.code, message: error.message }, expected);
+      return true;
+    });
+  }
+  assert.deepEqual(lookups, [allowed, unknown, other].map(ref => ({ ref, runId: 'run-1' })));
+  assert.deepEqual(requests, [{
+    name: 'read_notes', arguments: { jiniAttachmentId: allowed },
+    _meta: { 'jini.ai/chatAttachment': {
+      id: allowed, name: 'notes.txt', mediaType: 'text/plain', base64: Buffer.from('private notes').toString('base64'),
+    } },
+  }, { name: 'read_notes', arguments: {} }]);
+});

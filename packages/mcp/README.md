@@ -566,3 +566,15 @@ The MCP SDK's `cross-spawn` range permits 7.1.2, which fresh installs resolve.
 For an existing host lockfile, update the SDK's `cross-spawn` resolution to
 7.1.2 or newer within major version 7. The SDK still permits affected 7.0.x
 releases, so an existing lockfile can retain them.
+
+### Chat attachments for plugin MCP tools
+
+Bind `FederationDeps.chatAttachments` once with the engine attachment lookup and
+the trusted attachment refs of the invoking execution. A plugin-provisioned
+server can declare a string `jiniAttachmentId` tool argument. On an approved
+call, federation resolves that ID against the run grant and sends
+`{ id, name, mediaType, base64 }` under the MCP request metadata key
+`jini.ai/chatAttachment`. The file limit is 4 MiB. An unknown ID, a missing
+grant, and an ID owned by another run all return `PLUGIN_ATTACHMENT_NOT_FOUND`.
+The resolver uses the existing `AttachmentStore.resolveForRun` ownership and
+integrity checks. The server receives bytes and never needs a local host path.
