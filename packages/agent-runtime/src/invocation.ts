@@ -12,6 +12,7 @@
  */
 import { execFile } from 'node:child_process';
 import { scheduleProbeProcess } from './probe-scheduler.js';
+import { discoverySignal } from './discovery-policy.js';
 import os from 'node:os';
 import { promisify } from 'node:util';
 import { planCommandInvocation, type RuntimePlatform } from '@jini-ai/core/contracts/runtime';
@@ -52,9 +53,10 @@ export function execAgentFile({ command, args }: { command: string; args: string
     { command, platform: commandShell.platform, env: options.env ?? {} },
     { args, fallbackComSpec: commandShell.fallbackComSpec },
   );
+  const signal = discoverySignal(options.signal);
   return scheduleProbeProcess({ work: async () => {
     const pending = execute({ command: invocation.command, args: invocation.args, options: {
-      killSignal: 'SIGKILL', ...options, cwd: options.cwd ?? os.tmpdir(),
+      killSignal: 'SIGKILL', ...options, ...(signal && { signal }), cwd: options.cwd ?? os.tmpdir(),
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     } }, {});
     try { return await pending; }
@@ -65,5 +67,5 @@ export function execAgentFile({ command, args }: { command: string; args: string
         await new Promise<void>(resolve => { child.once('close', () => resolve()); });
       }
     }
-  } }, { priority: args.includes('--version') ? 'version' : 'metadata', signal: options.signal });
+  } }, { priority: args.includes('--version') ? 'version' : 'metadata', signal });
 }
