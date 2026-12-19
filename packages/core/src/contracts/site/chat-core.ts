@@ -52,6 +52,7 @@ export interface ToolResultImageReference {
 export type AgentEvent =
   | {
       kind: 'status';
+      failure?: import('../../failure-record.js').FailureRecord;
       label: string;
       detail?: string;
       code?: string;

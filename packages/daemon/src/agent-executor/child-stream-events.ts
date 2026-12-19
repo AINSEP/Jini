@@ -1,3 +1,4 @@
+import { fromChildExit } from '@jini-ai/core/redaction';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { orFallback } from '@jini-ai/core/errors/idioms';
@@ -183,6 +184,7 @@ function stopForUnavailableBridge({ ctx, bridge, enqueueEmit, initStatus, bridge
       exitCode: probe.exitCode, signal: probe.signal, stderrTail: probe.stderrTail, elapsedMs: probe.elapsedMs,
     } : undefined;
     await lifecycle.emit({ runId, input: { event: 'error', data: {
+      failure: fromChildExit({ ...probe, vendorMessage: message }, { code: MCP_BRIDGE_UNAVAILABLE, runId }),
       message, error: { code: MCP_BRIDGE_UNAVAILABLE, message, ...(details ? { details } : {}) },
     } } });
   });

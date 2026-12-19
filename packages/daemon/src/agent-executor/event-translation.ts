@@ -1,3 +1,4 @@
+import { fromThrown } from '@jini-ai/core/redaction';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
    RunAgentPayload,
@@ -14,6 +15,12 @@ import {
   asString,
   asOptionalString,
 } from './values.js';
+
+function streamFailure(event: Record<string, unknown>): Pick<RunErrorPayload, 'failure'> {
+  const fields = ['failure', 'status', 'stderrTail', 'vendorMessage', 'exitCode', 'signal'];
+  if (!fields.some(key => event[key] != null)) return {};
+  return { failure: fromThrown({ error: event }, { code: 'AGENT_EXECUTION_FAILED' }) };
+}
 
 function asOptionalNumber(value: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined;
@@ -170,7 +177,7 @@ export function translateErrorEvent({ rawEvent }: { readonly rawEvent: Record<st
   const message = asString({ value: rawEvent.message }, { fallback: 'Unknown agent error' });
   return {
     kind: 'error',
-    payload: { message, ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}) },
+    payload: { message, ...streamFailure(rawEvent), ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}) },
   };
 }
 
@@ -249,6 +256,7 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   const retryable = error && typeof error.retryable === 'boolean' ? error.retryable : undefined;
   return {
     message,
+    ...streamFailure({ ...candidate.value, ...error }),
     ...(code !== undefined
       ? {
           error: {

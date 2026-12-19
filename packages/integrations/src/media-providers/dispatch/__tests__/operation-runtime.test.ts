@@ -163,6 +163,23 @@ describe('startOperation', () => {
         expect((unsignedInit?.headers as Record<string, string> | undefined)?.authorization).toBeUndefined();
         expect(seenAuth).toBe('Bearer sk-test-secret');
     });
+    it('retries a failed submission write without repeating the submit or saving a secret', async () => {
+        const store = createInMemoryAsyncOperationStore();
+        const fetchImpl = vi.fn(async () => json({}));
+        const adapter = fastAdapter({ parseSubmitResponse: async () => {
+            throw Object.assign(new Error('Refused Bearer abcdefghijklmnop'), { code: 'DENIED', status: 403 });
+        } });
+        const result = await startOperation({ store: withFlakyUpdate(store, 1), signer, adapter, ctx: CTX,
+            providerId: 'imagerouter', routeKey: 'video', ownerRef: 'run-1' }, {
+            httpClient: testHttpClient(fetchImpl), guardedFetch: nodeMediaGuardedFetch, persistRetryDelaysMs: [1], graceMs: 500,
+        });
+        const row = await store.get({ id: result.operationId });
+        expect(row?.status).toBe('failed');
+        expect(row?.error?.failure).toMatchObject({ code: 'DENIED', status: 403, vendorMessage: expect.stringContaining('Refused') });
+        expect(JSON.stringify(row)).not.toContain('abcdefghijklmnop');
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
     it('retries a transient persistence failure after a successful submit instead of losing the job handle to a "failed" label', async () => {
         // Regression: the vendor accepted and (presumably) billed the submit, returning `job-77`. The
         // very next write — persisting that handle as `polling` — fails once, transiently. The old
@@ -413,7 +430,7 @@ describe('pollDueOperations — per-row verdicts and bookkeeping', () => {
         expect(stats).toEqual({ claimed: 1, completed: 0, failed: 1, pending: 0, unknown: 0 });
         expect(row?.status).toBe('failed');
         expect(row?.attempts).toBe(1);
-        expect(row?.error).toEqual({ message: 'content policy', code: 'POLICY' });
+        expect(row?.error).toEqual({ failure: { code: 'POLICY', vendorMessage: 'content policy' }, message: 'content policy', code: 'POLICY' });
     });
 
     it('records a vendor "failed" verdict without a code key when the adapter gives none', async () => {
@@ -422,7 +439,7 @@ describe('pollDueOperations — per-row verdicts and bookkeeping', () => {
         const fetchImpl = vi.fn(async () => json({ status: 'failed', message: 'boom' }));
         await poll(store, fetchImpl);
         const row = await store.get({ id: 'op-1' });
-        expect(row?.error).toEqual({ message: 'boom' });
+        expect(row?.error).toEqual({ failure: { code: 'MEDIA_OPERATION_FAILED', vendorMessage: 'boom' }, message: 'boom' });
     });
 
     it('schedules a pending row at the adapter retryAfterMs from the tick time', async () => {
@@ -472,7 +489,7 @@ describe('pollDueOperations — per-row verdicts and bookkeeping', () => {
             },
         });
         await poll(store, vi.fn(async () => json({ status: 'pending' })), { adapters: () => adapter });
-        expect((await store.get({ id: 'op-1' }))?.error).toEqual({ message: 'plain string failure' });
+        expect((await store.get({ id: 'op-1' }))?.error).toEqual({ failure: { code: 'MEDIA_OPERATION_FAILED', vendorMessage: 'plain string failure' }, message: 'plain string failure' });
     });
 
     it('treats deadlineAt equal to the tick time as expired', async () => {
@@ -575,7 +592,7 @@ describe('pollDueOperations — per-row verdicts and bookkeeping', () => {
         const row = await store.get({ id: 'op-1' });
         expect(stats).toEqual({ claimed: 1, completed: 0, failed: 0, pending: 1, unknown: 0 });
         expect(row?.status).toBe('polling');
-        expect(row?.error).toEqual({ message: 'transient store outage' });
+        expect(row?.error).toEqual({ failure: { code: 'MEDIA_OPERATION_FAILED', vendorMessage: 'transient store outage' }, message: 'transient store outage' });
     });
 
     it('propagates a releaseLease failure out of the tick', async () => {
