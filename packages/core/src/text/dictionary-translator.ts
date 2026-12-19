@@ -1,3 +1,5 @@
+import { interpolateTranslation } from './translation-interpolation.js';
+
 /** A dictionary indexed by caller-defined locale and English source key. */
 export type LocaleDictionary = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
@@ -28,3 +30,20 @@ export function createDictionaryTranslator({ featureDictionary }: { featureDicti
   );
 }
 
+
+/** Create a translator that reads the host's current locale on each call. */
+export function createStandaloneTranslate({
+  dictionaries,
+  fallbackLocale = 'en',
+  getLocale,
+}: {
+  dictionaries: LocaleDictionary;
+  fallbackLocale?: string;
+  getLocale: () => string;
+}): (key: string, values?: Record<string, string | number>) => string {
+  return (key, values) => {
+    // Fall back per key so partially translated locales still inherit missing copy.
+    const template = lookup(dictionaries, getLocale(), key) ?? lookup(dictionaries, fallbackLocale, key) ?? key;
+    return interpolateTranslation({ template, vars: values });
+  };
+}
