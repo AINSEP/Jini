@@ -60,12 +60,12 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
     WHERE workspace_id = ? AND id = ? AND etag = ? AND deleted_at IS NULL RETURNING etag
   `);
   const getTombstone = db.prepare(`
-    SELECT etag FROM agent_plugin_calendar_events
+    SELECT * FROM agent_plugin_calendar_events
     WHERE workspace_id = ? AND id = ? AND deleted_at IS NOT NULL
   `);
   const restore = db.prepare(`
     UPDATE agent_plugin_calendar_events SET deleted_at = NULL, updated_at = ?, etag = etag + 1
-    WHERE workspace_id = ? AND id = ? AND etag = ? AND deleted_at IS NOT NULL RETURNING *
+    WHERE workspace_id = ? AND id = ? AND etag = ? AND deleted_at IS NOT NULL RETURNING etag
   `);
   // Date-only values float in the query zone. The instant predicate must compare
   // offsets, while a recurring master can outlive its stored end indefinitely.
@@ -94,7 +94,8 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
       signal?.throwIfAborted();
       const current = get.get(workspaceId, id);
       check(current, 'NOT_FOUND');
-      check(String(current.etag) === etag, 'CHANGED');
+      // Preserve the store's refusal to mutate an event it cannot decode.
+      check(decode(current).etag === etag, 'CHANGED');
       const deletedAt = timestamp();
       const tombstone = remove.get(deletedAt, deletedAt, workspaceId, id, current.etag);
       // Use the returned revision as the restore token so it cannot restore a later deletion.
@@ -106,10 +107,13 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
       const tombstone = getTombstone.get(workspaceId, id);
       check(tombstone, 'NOT_FOUND');
       check(String(tombstone.etag) === etag, 'CHANGED');
-      const row = restore.get(timestamp(), workspaceId, id, tombstone.etag);
+      // Validate the saved event before making it visible again.
+      const event = decode(tombstone);
+      const updatedAt = timestamp();
+      const row = restore.get(updatedAt, workspaceId, id, tombstone.etag);
       // The restore must still target the same tombstone after a competing write.
       check(row, 'CHANGED');
-      return decode(row);
+      return { ...event, etag: String(row.etag), updatedAt };
     },
   };
 }
