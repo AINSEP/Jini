@@ -1,12 +1,33 @@
-import { EncryptedPDFError, PDFDict, PDFDocument, PDFForm, PDFName, type PDFObject, type PDFPage } from 'pdf-lib';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { EncryptedPDFError, PDFDict, PDFDocument, PDFForm, PDFName, rgb, type PDFFont, type PDFObject, type PDFPage } from 'pdf-lib';
 import { FileProcessingError, type FileExporter, type FileOperationOptions, type FileWriteLimits, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { checkInputs, writeBounded, writeBudget, type EmbeddedImage } from './limits.js';
+
+export interface PdfText {
+  readonly text: string;
+  readonly x: number;
+  /** Baseline in points from the bottom edge. */
+  readonly y: number;
+  readonly size?: number;
+  readonly maxWidth?: number;
+  readonly color?: string;
+}
 
 export interface PdfPage {
   readonly width: number;
   readonly height: number;
   readonly image?: EmbeddedImage;
+  readonly text?: readonly PdfText[];
+  readonly background?: string;
+}
+
+export interface PdfExportDocument {
+  readonly pages: readonly PdfPage[];
+  readonly title?: string;
+  /** Optional TrueType or OpenType font for scripts outside the default font. */
+  readonly font?: Uint8Array;
 }
 
 const mime = 'application/pdf';
@@ -16,35 +37,118 @@ function savePdf({ pdf, emptyMessage }: { pdf: PDFDocument; emptyMessage: string
   return pdf.save({ addDefaultPage: false, updateFieldAppearances: false });
 }
 
-async function addPage({ pdf, model }: { pdf: PDFDocument; model: PdfPage }): Promise<void> {
-  const { width, height, image } = model;
-  if (![width, height].every(value => Number.isFinite(value) && value > 0 && value <= 14400)) {
-    throw new FileProcessingError({ code: 'denied', message: 'PDF page dimensions must be positive and at most 14,400 points.' });
+function pdfColor(value: string) {
+  if (!/^#?[\da-f]{6}$/iu.test(value)) {
+    throw new FileProcessingError({ code: 'denied', message: 'PDF colors must use six hexadecimal digits.' });
   }
-  const page = pdf.addPage([width, height]);
-  if (image === undefined) return;
+  const number = Number.parseInt(value.replace(/^#/u, ''), 16);
+  return rgb((number >> 16) / 255, ((number >> 8) & 255) / 255, (number & 255) / 255);
+}
+
+async function embedTextFont(pdf: PDFDocument, bytes?: Uint8Array): Promise<PDFFont> {
+  try {
+    const { default: fontkit } = await import('@pdf-lib/fontkit');
+    const require = createRequire(import.meta.url);
+    const fontBytes = bytes ?? await readFile(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'));
+    pdf.registerFontkit(fontkit);
+    return await pdf.embedFont(fontBytes, { subset: true });
+  } catch (cause) {
+    throw new FileProcessingError({ code: 'denied', message: 'The PDF text font could not be embedded.', cause });
+  }
+}
+
+function wrapLine(line: string, width: number, measure: (text: string) => number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of line.split(/(\s+)/u)) {
+    if (measure(current + word) <= width) {
+      current += word;
+      continue;
+    }
+    // Split overlong tokens at Unicode code point boundaries.
+    if (current.trimEnd()) lines.push(current.trimEnd());
+    current = '';
+    for (const char of word.trimStart()) {
+      if (current && measure(current + char) > width) {
+        lines.push(current);
+        current = '';
+      }
+      current += char;
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+function drawText(page: PDFPage, block: PdfText, font: PDFFont, codes: ReadonlySet<number>): void {
+  const { text, x, y, size = 11, maxWidth = page.getWidth() - x, color = '000000' } = block;
+  if (![x, y, size, maxWidth].every(Number.isFinite) || size <= 0 || maxWidth <= 0) {
+    throw new FileProcessingError({ code: 'denied', message: 'PDF text requires finite coordinates and positive size and width.' });
+  }
+  const normalized = text.replace(/\t/gu, '    ');
+  for (const char of normalized.replace(/[\r\n]/gu, '')) {
+    if (!codes.has(char.codePointAt(0)!)) {
+      throw new FileProcessingError({ code: 'denied', message: `The PDF font does not cover U+${char.codePointAt(0)!.toString(16).toUpperCase()}.` });
+    }
+  }
+  const lines = normalized.split(/\r\n?|\n/u).flatMap(line => wrapLine(line, maxWidth, value => font.widthOfTextAtSize(value, size)));
+  const fill = pdfColor(color);
+  for (const [index, line] of lines.entries()) page.drawText(line, { x, y: y - index * size * 1.45, size, font, color: fill });
+}
+
+async function drawPageImage(pdf: PDFDocument, page: PDFPage, image: EmbeddedImage): Promise<void> {
+  const { width, height } = page.getSize();
   const embedded = image.type === 'png' ? await pdf.embedPng(image.bytes) : await pdf.embedJpg(image.bytes);
   const size = embedded.scaleToFit(width, height);
   page.drawImage(embedded, { ...size, x: (width - size.width) / 2, y: (height - size.height) / 2 });
 }
 
-async function encodePdf({ document }: { document: readonly PdfPage[] }, { signal }: FileOperationOptions = {}): Promise<Uint8Array> {
+async function addPage(pdf: PDFDocument, model: PdfPage, font?: { face: PDFFont; codes: ReadonlySet<number> }): Promise<void> {
+  const { width, height, image, background } = model;
+  if (![width, height].every(value => Number.isFinite(value) && value > 0 && value <= 14400)) {
+    throw new FileProcessingError({ code: 'denied', message: 'PDF page dimensions must be positive and at most 14,400 points.' });
+  }
+  const page = pdf.addPage([width, height]);
+  if (background !== undefined) page.drawRectangle({ width, height, color: pdfColor(background) });
+  if (image !== undefined) await drawPageImage(pdf, page, image);
+  if (font) {
+    for (const block of model.text ?? []) drawText(page, block, font.face, font.codes);
+  }
+}
+
+async function encodePdf(document: PdfExportDocument, { signal }: FileOperationOptions): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  for (const model of document) {
+  if (document.title !== undefined) pdf.setTitle(document.title);
+  const face = document.pages.some(page => page.text?.length) ? await embedTextFont(pdf, document.font) : undefined;
+  const font = face ? { face, codes: new Set(face.getCharacterSet()) } : undefined;
+  for (const model of document.pages) {
     signal?.throwIfAborted();
-    await addPage({ pdf, model });
+    await addPage(pdf, model, font);
   }
   return savePdf({ pdf, emptyMessage: 'The PDF must contain at least one page.' });
 }
 
-export const pdfExporter: FileExporter<readonly PdfPage[]> = {
+function isPageList(document: readonly PdfPage[] | PdfExportDocument): document is readonly PdfPage[] {
+  return Array.isArray(document);
+}
+
+function* pdfInputs({ pages, title, font }: PdfExportDocument): Iterable<string | Uint8Array> {
+  if (title !== undefined) yield title;
+  if (font !== undefined) yield font;
+  for (const page of pages) {
+    if (page.image) yield page.image.bytes;
+    for (const block of page.text ?? []) yield block.text;
+  }
+}
+
+export const pdfExporter: FileExporter<readonly PdfPage[] | PdfExportDocument> = {
   types: [mime],
   async write({ document, limits }, options = {}): Promise<WrittenFile> {
+    const model = isPageList(document) ? { pages: document } : document;
     const budget = writeBudget(limits);
-    requireWithin({ count: document.length, max: budget.maxPages, message: 'The PDF contains too many pages.' });
-    checkInputs({ inputs: document.flatMap(page => page.image ? [page.image.bytes] : []), budget });
-    return writeBounded({ mime, format: 'PDF', budget,
-      encode: () => encodePdf({ document }, options) }, options);
+    requireWithin({ count: model.pages.length, max: budget.maxPages, message: 'The PDF contains too many pages.' });
+    checkInputs({ inputs: pdfInputs(model), budget });
+    return writeBounded({ mime, format: 'PDF', budget, encode: () => encodePdf(model, options) }, options);
   },
 };
 

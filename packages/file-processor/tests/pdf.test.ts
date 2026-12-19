@@ -2,7 +2,7 @@ import { PDFDocument, PDFName, degrees } from 'pdf-lib';
 import { expect, it } from 'vitest';
 import { resolveLimits } from '../src/base/limits.js';
 import { pdfExtractor } from '../src/read/pdf.js';
-import { flattenPdf, mergePdfs } from '../src/write/pdf.js';
+import { flattenPdf, mergePdfs, pdfExporter } from '../src/write/pdf.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
 const name = 'sample.pdf';
@@ -90,4 +90,26 @@ it('merges titled, selected, scaled inputs in order while preserving flattened t
   ]);
   expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages)
     .toEqual(['Flattened label', 'First source page', 'First source page']);
+});
+
+it('embeds selectable non-Latin text with measured wrapping and PDF metadata', async () => {
+  const { bytes } = await pdfExporter.write({ document: {
+    title: 'Text export',
+    pages: [{ width: 200, height: 300, background: '#EEEEEE', text: [
+      { text: 'Καλημέρα\r\nПривет мир', x: 20, y: 260, size: 12, maxWidth: 55 },
+    ] }],
+  }, limits: {} });
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.getTitle()).toBe('Text export');
+  expect(Buffer.from(await pdf.save({ useObjectStreams: false })).toString('latin1')).toContain('/FontFile2');
+  const output = await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) }, { layout: true });
+  expect(output.pages).toEqual(['Καλημέρα\nПривет\nмир']);
+  expect(output.layout?.[0]?.runs.map(run => run.text)).toEqual(['Καλημέρα', 'Привет', 'мир']);
+});
+
+it('reports the unsupported code point instead of writing a missing glyph', async () => {
+  await expect(pdfExporter.write({ document: [{ width: 200, height: 300,
+    text: [{ text: '界', x: 20, y: 260 }] }], limits: {} })).rejects.toMatchObject({
+    code: 'denied', message: 'The PDF font does not cover U+754C.',
+  });
 });
