@@ -1,5 +1,6 @@
 import { CHECK_MESSAGES_INSTRUCTION } from './tool-target.js';
 import { isReadOnlyTool, toolDiscoveryMetadata, type Principal, type ToolRegistry } from '@jini-ai/core';
+import { DEFAULT_TOOL_SEARCH_LIMIT } from '@jini-ai/core/tool-call-text';
 import type { ToolExecutor } from "../tool-executor-types.js";
 import type { IdGenerator } from '@jini-ai/core/primitives';
 import { toolCandidates } from './tool-candidates.js';
@@ -111,7 +112,7 @@ export function filterReadOnlyToolCatalog(
   const allowedTools = () => new Map(required.registry.list({})
     .filter(descriptor => isReadOnlyTool({ descriptor })).map(descriptor => [descriptor.id, descriptor]));
   return {
-    search(input, { limit = 10 } = {}) {
+    search(input, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) {
       const allowed = allowedTools();
       // The index can also hold ids the live registry no longer has (retired aliases, guidance),
       // so widen the page until enough permitted hits survive or the catalog is exhausted.

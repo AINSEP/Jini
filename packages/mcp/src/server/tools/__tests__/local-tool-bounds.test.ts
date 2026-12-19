@@ -58,9 +58,9 @@ describe('MCP-local tools opt in to clamp: out-of-range page controls are repair
       // The missing-argument refusal quotes the published schema, so its `limit` now also shows `clamp`.
       // The quoted schema also carries descriptions, so it is derived here and its shape pinned below.
       [pages.tool, { limit: 5 }, `invalid arguments for read_tool_result: supply required argument \`resultId\`; Input schema: ${JSON.stringify(pages.tool.inputSchema)}`],
-      [pages.tool, { resultId: 'saved-a', limit: 1.5 }, 'invalid arguments for read_tool_result: change `limit`: Instance type "number" is invalid. Expected "integer".'],
-      [searchToolsTool, { query: 'q', limit: 1.5 }, 'invalid arguments for search_tools: change `limit`: Instance type "number" is invalid. Expected "integer".'],
-      [searchToolsTool, { query: 'q', limit: 'eight' }, 'invalid arguments for search_tools: change `limit`: Instance type "string" is invalid. Expected "integer".'],
+      [pages.tool, { resultId: 'saved-a', limit: 1.5 }, 'invalid arguments for read_tool_result: change `limit`: expected type integer'],
+      [searchToolsTool, { query: 'q', limit: 1.5 }, 'invalid arguments for search_tools: change `limit`: expected type integer'],
+      [searchToolsTool, { query: 'q', limit: 'eight' }, 'invalid arguments for search_tools: change `limit`: expected type integer'],
     ];
     for (const [tool, args, expected] of refusals) {
       const result = await call({ tool, args });

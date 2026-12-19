@@ -1,0 +1,18 @@
+.sheets-page {
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 3rem);
+  color: inherit;
+  font: inherit;
+}
+.sheets-page header { border-block-end: 1px solid currentColor; margin-block-end: 1.5rem; }
+.sheets-page h1 { margin-block: 0; font-size: clamp(1.9rem, 4vw, 2.8rem); }
+.sheets-page form { display: grid; gap: .8rem; max-inline-size: 48rem; }
+.sheets-page label { display: grid; gap: .35rem; font-weight: 600; }
+.sheets-page textarea { min-block-size: 6rem; resize: vertical; font-family: monospace; }
+.sheets-page :is(button, select, textarea) { color: inherit; background: transparent; border: 1px solid currentColor; border-radius: .35rem; padding: .55rem; }
+.sheets-page button { inline-size: fit-content; cursor: pointer; }
+.sheets-page button:disabled { opacity: .55; cursor: default; }
+.sheets-grid { overflow: auto; max-block-size: 34rem; }
+.sheets-grid table { border-collapse: collapse; inline-size: 100%; }
+.sheets-grid :is(th, td) { padding: .55rem .75rem; border-block-end: 1px solid currentColor; text-align: start; white-space: nowrap; }

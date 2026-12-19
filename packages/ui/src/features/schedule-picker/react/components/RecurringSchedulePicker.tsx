@@ -27,17 +27,19 @@ export interface RecurringSchedulePickerProps {
 }
 
 /**
- * A self-contained "cron-lite" recurring-schedule picker: a labeled trigger
- * pill showing the current schedule's summary, expanding into a popover with
- * kind tabs, a weekday grid (weekly only), and time/timezone (or hourly
- * minute) fields, with a "Done" action that commits the edit.
+ * A self-contained recurring-schedule picker: a labeled trigger pill showing
+ * the current schedule's summary, expanding into a popover with kind tabs, a
+ * weekday grid (weekly only), time/timezone (or hourly minute) fields, a date
+ * and time pair for `once`, and an expression with a next-runs preview for
+ * `cron`, with a "Done" action that commits the edit (or refuses an invalid
+ * once/cron input, leaving the last valid value in place).
  *
  * Origin: `SchedulePopover` from the vendored schedule/mention god-component
- * (recon r6 §1.19) — a generic schedule builder; only the original's
- * `RoutineSchedule` type was product-specific, replaced here by the
- * standalone `ScheduleValue` union (see `types.ts`). The form-building/
- * REST-submission wiring the original component sat inside stays behind in
- * the host (per r6 §1.19's own "OD-specific" list).
+ * (recon r6 §1.19) — a generic schedule builder. Its product-specific
+ * `RoutineSchedule` type is now the neutral contract `ScheduleValue` aliases
+ * (see `types.ts`). The form-building/REST-submission wiring the original
+ * component sat inside stays behind in the host (per r6 §1.19's own
+ * "OD-specific" list).
  */
 export function RecurringSchedulePicker({
   value,
@@ -88,6 +90,8 @@ function RecurringScheduleFields({ picker, kinds, weekdays, t }: {
         onMinuteChange={picker.setMinute}
         onTimeChange={picker.setTime}
         onTimezoneChange={picker.setTimezone}
+        onOnceAtChange={picker.setOnceAt}
+        onCronExpressionChange={picker.setCronExpression}
       />
 
       <div className="jini-schedule-picker__done">

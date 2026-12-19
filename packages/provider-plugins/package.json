@@ -18,6 +18,7 @@
       "./catalog": "node",
       "./charts-recharts/*": "node",
       "./charts-recharts/runtime": "node",
+      "./diagram-dagre/*": "node",
       "./plugins/*": "node",
       "./ai-trace-langfuse": "node",
       "./ai-trace-langfuse/*": "node",
@@ -32,6 +33,7 @@
       "./observability-sentry/*": "node",
       "./observability-sqlite-trace": "node",
       "./observability-sqlite-trace/reader": "node",
+      "./observability-sqlite-trace/load": "node",
       "./observability-sqlite-trace/*": "node",
       "./payments-stripe": "node",
       "./payments-stripe/*": "node",
@@ -55,6 +57,7 @@
       "types": "./dist/charts-recharts-runtime/index.d.ts",
       "import": "./dist/charts-recharts-runtime/index.js"
     },
+    "./diagram-dagre/*": "./plugins/diagram-dagre/*",
     "./plugins/*": "./plugins/*",
     "./ai-trace-langfuse": "./plugins/ai-trace-langfuse/0.7.29/jini.plugin.json",
     "./ai-trace-langfuse/*": "./plugins/ai-trace-langfuse/*",
@@ -80,6 +83,10 @@
     "./observability-sqlite-trace/reader": {
       "types": "./dist/observability-sqlite-trace/reader.d.ts",
       "import": "./dist/observability-sqlite-trace/reader.js"
+    },
+    "./observability-sqlite-trace/load": {
+      "types": "./dist/observability-sqlite-trace/load.d.ts",
+      "import": "./dist/observability-sqlite-trace/load.js"
     },
     "./observability-sqlite-trace/*": "./plugins/observability-sqlite-trace/*",
     "./payments-stripe": "./plugins/payments-stripe/0.7.29/jini.plugin.json",
@@ -123,6 +130,7 @@
     "plugins/analytics-posthog",
     "plugins/charts-echarts",
     "plugins/charts-recharts",
+    "plugins/diagram-dagre",
     "plugins/formspree",
     "plugins/google-forms",
     "plugins/observability-opentelemetry",
@@ -132,7 +140,7 @@
     "plugins/xai"
   ],
   "scripts": {
-    "build": "pnpm run typecheck && tsc -p tsconfig.lib.json && node --import tsx scripts/build.ts charts-recharts . && node --import tsx scripts/build.ts charts-echarts . && node --import tsx scripts/build.ts ai-trace-langfuse . && node --import tsx scripts/build.ts analytics-posthog . && node --import tsx scripts/build.ts observability-opentelemetry . && node --import tsx scripts/build.ts observability-sentry . && node --import tsx scripts/build.ts observability-sqlite-trace . && node --import tsx scripts/build.ts payments-stripe . && node --import tsx scripts/build.ts formspree . && node --import tsx scripts/build.ts google-forms . && node --import tsx scripts/build.ts xai . && node --import tsx scripts/release-metadata.ts",
+    "build": "pnpm run typecheck && tsc -p tsconfig.lib.json && node --import tsx scripts/build.ts charts-recharts . && node --import tsx scripts/build.ts charts-echarts . && node --import tsx scripts/build.ts diagram-dagre . && node --import tsx scripts/build.ts ai-trace-langfuse . && node --import tsx scripts/build.ts analytics-posthog . && node --import tsx scripts/build.ts observability-opentelemetry . && node --import tsx scripts/build.ts observability-sentry . && node --import tsx scripts/build.ts observability-sqlite-trace . && node --import tsx scripts/build.ts payments-stripe . && node --import tsx scripts/build.ts formspree . && node --import tsx scripts/build.ts google-forms . && node --import tsx scripts/build.ts xai . && node --import tsx scripts/release-metadata.ts",
     "prepack": "pnpm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.charts.json --noEmit",
     "test": "vitest run",

@@ -9,14 +9,14 @@ const inputSchema = { type: 'object' };
 const echo: PluginStdioTool = { description, inputSchema, run: args => args };
 const sessions: (ReturnType<typeof servePluginStdio> & { lines: ReturnType<typeof createInterface> })[] = [];
 
-function setup(tools: Record<string, PluginStdioTool> = { echo }, onClose?: () => void | Promise<void>, output?: Writable) {
+function setup(tools: Record<string, PluginStdioTool> = { echo }, onClose?: () => void | Promise<void>, output?: Writable, legacyErrors = false) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const received: unknown[] = [];
   const lines = createInterface({ input: stdout });
   const cursor = lines[Symbol.asyncIterator]();
   lines.on('line', line => { received.push(JSON.parse(line)); });
-  const server = servePluginStdio({ tools, serverInfo }, { stdin, stdout: output ?? stdout, ...(onClose && { onClose }) });
+  const server = servePluginStdio({ tools, serverInfo }, { stdin, legacyErrors, stdout: output ?? stdout, ...(onClose && { onClose }) });
   const session = {
     ...server, stdin, received, lines,
     send: (value: object) => stdin.write(JSON.stringify({ jsonrpc: '2.0', ...value }) + '\n'),
@@ -198,4 +198,25 @@ test('keeps queued output attached through EOF and reports a late write failure'
   await new Promise<void>(resolve => setImmediate(resolve));
   finishWrite(cause);
   await expected;
+});
+
+test('opts into the exact legacy lookup and thrown-tool error frames', async () => {
+  const session = setup({
+    echo,
+    broken: { ...echo, run: () => { throw new Error(''); } },
+    rejected: { ...echo, run: () => Promise.reject('failure') },
+  }, undefined, undefined, true);
+  for (const [id, method, params] of [
+    [1, 'unregistered', undefined],
+    [2, 'tools/call', { name: 'missing' }],
+  ] as const) {
+    session.request(id, method, params);
+    expect(await session.next()).toEqual(response(id, { error: { code: -32601, message: 'Unknown method or tool.' } }));
+  }
+  session.request(3, 'tools/call', { name: 'broken' });
+  expect(await session.next()).toEqual(success(3, { isError: true, content: [{ type: 'text', text: '' }] }));
+  session.request(4, 'tools/call', { name: 'rejected' });
+  expect(await session.next()).toEqual(success(4, { isError: true, content: [{ type: 'text', text: 'The request failed.' }] }));
+  session.request(5, 'tools/call', { name: 'echo' });
+  expect(await session.next()).toEqual(success(5, { content: [{ type: 'text', text: '{}' }], structuredContent: {} }));
 });

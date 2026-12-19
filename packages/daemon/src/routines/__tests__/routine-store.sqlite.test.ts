@@ -46,6 +46,14 @@ describe('durable routine storage', () => {
     f.db.close(); const g = fixture('a', file);
     expect(await g.store.get({ id: row.id }, {})).toEqual(row); expect(row.nextRunAt).toBe(clock + 3_600_000);
   });
+  it('preserves the extended cron dialect and calculates its first slot on save', async () => {
+    const f = fixture();
+    const schedule = { kind: 'cron', expression: '45 5 9 * * *', timezone: 'America/Los_Angeles', dialect: 'extended' } as const;
+    const created = await f.store.create({ ...draft, schedule }, { creatorId: 'owner' });
+    expect(await f.store.get({ id: created.id })).toMatchObject({
+      schedule, nextRunAt: Date.parse('2026-11-24T17:05:45.000Z'),
+    });
+  });
   it('claim and advance roll back together', async () => {
     const f = fixture(); const row = await f.store.create(draft, { creatorId: 'owner' });
     f.db.exec("CREATE TRIGGER reject_run BEFORE INSERT ON jini_routine_runs BEGIN SELECT RAISE(ABORT, 'reject'); END");

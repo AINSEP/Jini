@@ -1,0 +1,157 @@
+import { createRef } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RichTextEditor, WordProcessor, type WordProcessorHandle } from './index.js';
+
+beforeEach(() => {
+  // jsdom has no geometry for ProseMirror's selection scrolling.
+  Object.defineProperties(Range.prototype, {
+    getClientRects: { configurable: true, value: () => [] },
+    getBoundingClientRect: { configurable: true, value: () => new DOMRect() },
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+// jsdom has no layout observer for the editor's floating toolbar.
+function stubResizeObserver() {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+}
+
+describe('document editor', () => {
+  it('round-trips Markdown source edits into the rich text view without emitting twice', async () => {
+    const onChange = vi.fn();
+    render(<RichTextEditor initialMarkdown="# Original" onChange={onChange} />);
+    expect(await screen.findByRole('heading', { name: 'Original' })).toBeVisible();
+    const source = screen.getByRole('button', { name: 'Markdown source' });
+    fireEvent.click(source);
+    const input = screen.getByRole('textbox', { name: 'Document content (Markdown)' });
+    expect(input).toHaveValue('# Original');
+    fireEvent.change(input, { target: { value: '## Revised\n\n**Important**' } });
+    fireEvent.click(source);
+    expect(screen.getByRole('heading', { name: 'Revised', level: 2 })).toBeVisible();
+    expect(screen.getByText('Important').tagName).toBe('STRONG');
+    expect(onChange.mock.calls).toEqual([[{ markdown: '## Revised\n\n**Important**' }]]);
+  });
+
+  it('undoes and redoes a heading change and emits Markdown for each change', async () => {
+    const onChange = vi.fn();
+    render(<RichTextEditor initialMarkdown={'Original\n\nBody text'} onChange={onChange} />);
+    const heading = await screen.findByRole('combobox', { name: 'Heading style' });
+    fireEvent.change(heading, { target: { value: '2' } });
+    expect(await screen.findByRole('heading', { name: 'Original', level: 2 })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Original' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(await screen.findByRole('heading', { name: 'Original', level: 2 })).toBeVisible();
+    expect(onChange.mock.calls).toEqual([
+      [{ markdown: '## Original\n\nBody text' }],
+      [{ markdown: 'Original\n\nBody text' }],
+      [{ markdown: '## Original\n\nBody text' }],
+    ]);
+  });
+
+  it('resolves a persisted asset reference through the host', async () => {
+    const resolve = vi.fn(async () => 'blob:document-image');
+    render(<RichTextEditor initialMarkdown="![Diagram](library-image:chart_1)" onChange={vi.fn()}
+      imageSource={{ images: [], resolve }} />);
+    expect(await screen.findByRole('img', { name: 'Diagram' })).toHaveAttribute('src', 'blob:document-image');
+    expect(resolve.mock.calls).toEqual([[{ id: 'chart_1' }]]);
+  });
+
+  it('refuses external references and renders failed asset lookups as text', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const resolve = vi.fn(async () => { throw new Error('missing'); });
+    render(<RichTextEditor initialMarkdown={'![Remote](https://example.invalid/map.png)\n\n![Missing](library-image:missing)'}
+      onChange={vi.fn()} imageSource={{ images: [], resolve }} />);
+    expect(await screen.findByText('Missing is unavailable.')).toBeVisible();
+    expect(screen.getByText('Remote is unavailable.')).toBeVisible();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(resolve.mock.calls).toEqual([[{ id: 'missing' }]]);
+  });
+
+  it('ignores an earlier asset lookup when the host replaces the document content', async () => {
+    stubResizeObserver();
+    let resolveFirst!: (url: string) => void;
+    const pending = new Promise<string>(resolve => { resolveFirst = resolve; });
+    const resolve = vi.fn(({ id }: { id: string }) => id === 'first' ? pending : Promise.resolve('blob:second'));
+    const props = { label: 'Draft', Glyph: () => null, onChange: vi.fn(), onSelection: vi.fn(),
+      imageSource: { images: [], resolve }, readOnly: true };
+    const view = render(<WordProcessor {...props} html='<span data-library-image="library-image:first" aria-label="First map"></span>' />);
+    expect(await screen.findByText('Loading First map…')).toBeVisible();
+    view.rerender(<WordProcessor {...props} html='<span data-library-image="library-image:second" aria-label="Second map"></span>' />);
+    await act(async () => resolveFirst('blob:first'));
+    expect(await screen.findByRole('img', { name: 'Second map' })).toHaveAttribute('src', 'blob:second');
+    expect(screen.queryByRole('img', { name: 'First map' })).toBeNull();
+    expect(resolve.mock.calls).toEqual([[{ id: 'first' }], [{ id: 'second' }]]);
+  });
+
+  it.each(['http://example.invalid/map.png', 'https://user@example.invalid/map.png'])(
+    'rejects an unsupported image URL before any request (%s)', async url => {
+      stubResizeObserver();
+      const fetch = vi.fn();
+      render(<WordProcessor html="<p>Draft</p>" label="Draft" Glyph={() => null}
+        fetchImage={fetch} onChange={vi.fn()} onSelection={vi.fn()} />);
+      fireEvent.click(await screen.findByRole('button', { name: /^Image$/ }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Image URL' }), { target: { value: url } });
+      fireEvent.submit(screen.getByRole('button', { name: 'Fetch and insert image' }).closest('form')!);
+      expect(await screen.findByText('Choose a public HTTPS image URL.')).toBeVisible();
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('renders a Markdown checklist and inserts a three-column table', async () => {
+    const onChange = vi.fn();
+    render(<RichTextEditor initialMarkdown={'- [x] Reviewed\n\n| Item | Status |\n| --- | --- |\n| Draft | Open |'}
+      onChange={onChange} />);
+    expect(await screen.findByRole('checkbox')).toBeChecked();
+    const table = await screen.findByRole('table');
+    expect(table.querySelectorAll('tr')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Insert table' }));
+    const tables = await screen.findAllByRole('table');
+    expect(tables).toHaveLength(2);
+    expect(tables[0]!.querySelectorAll('tr')).toHaveLength(3);
+    expect(tables[0]!.querySelectorAll('thead th, tr:first-child th')).toHaveLength(3);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]?.[0].markdown).toContain('| Draft | Open   |');
+  });
+
+  it('fetches an HTTPS image through the host without credentials and embeds the raster', async () => {
+    stubResizeObserver();
+    const fetchImage = vi.fn<typeof fetch>(async () => new Response(Uint8Array.from([137, 80, 78, 71]), {
+      headers: { 'content-type': 'image/png; charset=binary' },
+    }));
+    const onChange = vi.fn();
+    render(<WordProcessor html="<p>Draft</p>" label="Draft" Glyph={() => null}
+      fetchImage={fetchImage} onChange={onChange} onSelection={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Image$/ }));
+    const url = 'https://example.invalid/map.png';
+    fireEvent.change(screen.getByRole('textbox', { name: 'Image URL' }), { target: { value: url } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Fetch and insert image' }).closest('form')!);
+    expect(await screen.findByRole('img', { name: 'Image' })).toHaveAttribute('src', 'data:image/png;base64,iVBORw==');
+    expect(fetchImage).toHaveBeenCalledTimes(1);
+    const [address, options] = fetchImage.mock.calls[0]!;
+    expect(String(address)).toBe(url);
+    expect(options?.credentials).toBe('omit');
+    expect(options?.referrerPolicy).toBe('no-referrer');
+    expect(onChange.mock.calls[0]?.[0]).toContain('src="data:image/png;base64,iVBORw=="');
+  });
+
+  it('applies the current HTML revision and refuses stale and read-only writes', async () => {
+    stubResizeObserver();
+    const handle = createRef<WordProcessorHandle>();
+    const onChange = vi.fn();
+    const props = { html: '<p>First</p>', label: 'Draft', handle, Glyph: () => null, onChange, onSelection: vi.fn() };
+    const view = render(<WordProcessor {...props} />);
+    await waitFor(() => expect(handle.current?.read().html).toBe('<p>First</p>'));
+    const initial = handle.current!.read();
+    act(() => expect(handle.current!.update(initial.revision, '<p>Second</p>')).toBe(true));
+    expect(handle.current!.update(initial.revision, '<p>Stale</p>')).toBe(false);
+    expect(onChange.mock.calls).toEqual([['<p>Second</p>']]);
+    view.rerender(<WordProcessor {...props} html="<p>Second</p>" readOnly />);
+    expect(handle.current!.update(handle.current!.read().revision, '<p>Blocked</p>')).toBe(false);
+    expect(handle.current!.read().html).toBe('<p>Second</p>');
+  });
+});

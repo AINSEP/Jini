@@ -26,6 +26,7 @@
  * not attempted here, out of this port's scope.
  */
 import { randomUUID } from 'node:crypto';
+import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { pageFromArray, type ListPage } from '@jini-ai/core/list-page';
 import type { Routine, RoutineContextSelection, RoutineMissedRun, RoutineProjectTarget, RoutineRun, RoutineSchedule, RoutineCreatorKind } from './types.js';
 
@@ -176,6 +177,7 @@ function buildRoutine(
     lastRun: null,
     createdAt: createdAt,
     updatedAt: createdAt,
+    revision: 1,
   };
 }
 
@@ -185,7 +187,17 @@ function applyRoutinePatch({ existing, patch, updatedAt }: { readonly existing: 
     ...existing,
     ...definedOnly(pickPatchFields(patch)),
     updatedAt,
+    revision: (existing.revision ?? 0) + 1,
   };
+}
+
+/** Reject a stale edit before it can change the definition approved by the owner. */
+export function assertRoutineRevision(row: Pick<Routine, 'revision'>, expectedRevision: number | undefined): void {
+  if (expectedRevision !== undefined && row.revision !== expectedRevision) {
+    throw new ClientFacingError({ apiError: {
+      code: 'CONFLICT', message: 'Routine changed', details: { reason: 'ROUTINE_CHANGED' },
+    } });
+  }
 }
 
 const PATCH_KEYS = ['name', 'prompt', 'schedule', 'target', 'skillId', 'agentId', 'model', 'context', 'enabled', 'missedRun'] as const;
@@ -280,15 +292,19 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
       return withLastRun(routine);
     },
 
-    async update({ id, patch }: { readonly id: string; readonly patch: RoutineUpdateInput }): Promise<Routine | null> {
+    async update({ id, patch }, { expectedRevision } = {}): Promise<Routine | null> {
       const existing = routines.get(id);
       if (!existing) return null;
+      assertRoutineRevision(existing, expectedRevision);
       const updated = applyRoutinePatch({ existing, patch, updatedAt: now() });
       routines.set(id, updated);
       return withLastRun(updated);
     },
 
-    async delete({ id }: { readonly id: string }): Promise<boolean> {
+    async delete({ id }, { expectedRevision } = {}): Promise<boolean> {
+      const existing = routines.get(id);
+      if (existing === undefined) return false;
+      assertRoutineRevision(existing, expectedRevision);
       return routines.delete(id);
     },
 

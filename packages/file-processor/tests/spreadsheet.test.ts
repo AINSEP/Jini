@@ -2,7 +2,7 @@ import ExcelJS, { type Worksheet } from 'exceljs';
 import JSZip from 'jszip';
 import Papa from 'papaparse';
 import { describe, expect, it } from 'vitest';
-import { csvExporter } from '../src/base/index.js';
+import { createFileReader, csvExporter } from '../src/base/index.js';
 import { resolveLimits } from '../src/base/limits.js';
 import { readXlsx, xlsxExtractor, type XlsxSheet } from '../src/read/xlsx.js';
 import { xlsxExporter } from '../src/write/xlsx.js';
@@ -218,5 +218,22 @@ describe('formula-safe CSV export', () => {
     { document: [['='.repeat(32_768)]], limits: {}, message: 'A spreadsheet cell exceeds the text length limit.' },
   ])('checks source and encoded CSV limits when $message', async ({ document, limits, message }) => {
     await expect(csvExporter.write({ document, limits })).rejects.toMatchObject({ code: 'too_large', message });
+  });
+});
+
+it('preserves workbook cells for trusted imports through the file reader', async () => {
+  const bytes = await fixture(sheet => {
+    sheet.addRow(['Contact']);
+    sheet.addRow(['ada@example.com']);
+  });
+  const options = { attachments: { resolveAttachment: () => ({ name: 'data.xlsx', bytes }) } };
+  const source = { attachmentId: 'workbook' };
+  const raw = createFileReader({ roots: {} }, { extractors: [xlsxExtractor], cellMode: 'raw' });
+  const redacted = createFileReader({ roots: {} }, { extractors: [xlsxExtractor] });
+  expect(await raw.read(source, options)).toMatchObject({
+    ok: true, content: { kind: 'workbook', sheets: [{ name: 'Data', header: ['Contact'], rows: [['ada@example.com']] }] },
+  });
+  expect(await redacted.read(source, options)).toMatchObject({
+    ok: true, content: { kind: 'workbook', sheets: [{ name: 'Data', header: ['Contact'], rows: [['[REDACTED:email]']] }] },
   });
 });

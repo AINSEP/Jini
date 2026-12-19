@@ -111,6 +111,8 @@ export type RunAgentPayload =
       retryOf?: string;
       /** Display correlation only; never authorizes a call. CLI dialects are decoded by the executor. */
       bridgeCall?: { name: string; input: unknown; buffered?: boolean };
+      /** Server-verified identity of the bridge execution echoed by this CLI wrapper. */
+      delegatedToolUseId?: string;
       /** Only the daemon's delegated bridge stamps a canonical execution. */
       toolOrigin?: 'bridge' }
   | { type: 'tool_input_delta'; id: string; name: string; delta: string }
@@ -255,7 +257,16 @@ export type RunAgentPayload =
   /** CLI task outcomes, including unconfirmed loss of externally hosted work. */
   | { type: 'background_task'; id: string; status: 'running' | 'completed' | 'failed' | 'stopped' | 'unknown'; taskRunId?: string; description?: string; detail?: string };
 
+/** Monotonic timing relative to the start of this run in the emitting process. */
+export interface RunStartupTimingPayload {
+  readonly name: string;
+  readonly phase: 'start' | 'end' | 'point';
+  readonly elapsedMs: number;
+  readonly count?: number;
+}
+
 export type RunProtocolEvent =
+  | RunEvent<'startup-timing', RunStartupTimingPayload>
   | RunEvent<'start', RunStartPayload>
   | RunEvent<'agent', RunAgentPayload>
   | RunEvent<'stdout', RunChunkPayload>

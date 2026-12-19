@@ -1,4 +1,4 @@
-import type { ModelBinding } from './model-broker-types.js';
+import type { ModelBinding, NativeModelProtocol } from './model-broker-types.js';
 
 export type WireRecord = Record<string, unknown>;
 export interface WireInput { readonly body: unknown; readonly binding: ModelBinding }
@@ -44,12 +44,14 @@ function googleTools(value: unknown): boolean {
   return tool.functionDeclarations.every(functionTool);
 }
 
-function nativeOutputLimit({ value, binding }: { value: unknown; binding: ModelBinding }): boolean {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= binding.maxOutputTokens;
+function nativeOutputLimit(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-function commonChatBody({ body, binding }: { body: WireRecord; binding: ModelBinding }): boolean {
-  return body.stream === true && body.model === binding.model && records(body.messages);
+type ChatBody = WireRecord & { stream: true; model: string; messages: WireRecord[] };
+
+function commonChatBody(body: WireRecord): body is ChatBody {
+  return body.stream === true && typeof body.model === 'string' && records(body.messages);
 }
 
 function anthropicMessage(message: WireRecord): boolean {
@@ -81,30 +83,39 @@ function inlineAnthropicSource(source: WireRecord | undefined): boolean {
   return source?.type === 'base64' || source?.type === 'text';
 }
 
-export function validateAnthropic({ body, binding }: WireInput): boolean {
-  const input = record(body);
-  if (!input || !commonChatBody({ body: input, binding })) return false;
+type ParsedChat = { readonly body: ChatBody; readonly model: string; readonly maxOutputTokens: number };
+export type ParsedModelBrokerRequest =
+  | (ParsedChat & { readonly protocol: 'anthropic' | 'openai' })
+  | { readonly protocol: 'google'; readonly body: WireRecord; readonly maxOutputTokens: number };
+
+function parseAnthropic(input: WireRecord): ParsedChat | undefined {
+  if (!commonChatBody(input)) return undefined;
   if (!only(input, ['model', 'stream', 'max_tokens', 'messages', 'system', 'tools', 'tool_choice', 'temperature',
-    'top_p', 'top_k', 'stop_sequences', 'thinking', 'cache_control'])) return false;
-  if (!nativeOutputLimit({ value: input.max_tokens, binding })) return false;
-  if (!(input.messages as WireRecord[]).every(anthropicMessage)) return false;
-  return input.tools === undefined || (records(input.tools, { max: 100 }) && input.tools.every(anthropicTool));
+    'top_p', 'top_k', 'stop_sequences', 'thinking', 'cache_control'])) return undefined;
+  if (!nativeOutputLimit(input.max_tokens) || !input.messages.every(anthropicMessage)) return undefined;
+  if (!validTools(input.tools, anthropicTool)) return undefined;
+  return { body: input, model: input.model, maxOutputTokens: input.max_tokens };
 }
 
-export function validateOpenAi({ body, binding }: WireInput): boolean {
-  const input = record(body);
-  if (!input || !openAiBody({ input, binding })) return false;
-  if (!openAiLimit({ input, binding }) || !includeUsage(input.stream_options)) return false;
-  if (input.n !== undefined && input.n !== 1) return false;
-  return input.tools === undefined || (records(input.tools, { max: 100 }) && input.tools.every(openAiTool));
+function validTools(value: unknown, validate: (tool: WireRecord) => boolean): boolean {
+  return value === undefined || (records(value, { max: 100 }) && value.every(validate));
 }
 
-function openAiBody({ input, binding }: { input: WireRecord; binding: ModelBinding }): boolean {
-  if (!commonChatBody({ body: input, binding })) return false;
+function parseOpenAi(input: WireRecord): ParsedChat | undefined {
+  if (!openAiBody(input)) return undefined;
+  const limit = openAiLimit(input);
+  if (limit === undefined || !includeUsage(input.stream_options)) return undefined;
+  if (input.n !== undefined && input.n !== 1) return undefined;
+  if (!validTools(input.tools, openAiTool)) return undefined;
+  return { body: input, model: input.model, maxOutputTokens: limit };
+}
+
+function openAiBody(input: WireRecord): input is ChatBody {
+  if (!commonChatBody(input)) return false;
   if (!only(input, ['model', 'stream', 'max_completion_tokens', 'max_tokens', 'stream_options', 'messages',
     'tools', 'tool_choice', 'parallel_tool_calls', 'n', 'temperature', 'top_p', 'stop', 'reasoning_effort',
     'response_format', 'frequency_penalty', 'presence_penalty', 'seed', 'logit_bias', 'logprobs', 'top_logprobs'])) return false;
-  return (input.messages as WireRecord[]).every(openAiMessage);
+  return input.messages.every(openAiMessage);
 }
 
 function openAiMessage(message: WireRecord): boolean {
@@ -122,10 +133,11 @@ function openAiPart(part: WireRecord): boolean {
   return part.type === 'image_url' && typeof url === 'string' && url.startsWith('data:image/');
 }
 
-function openAiLimit({ input, binding }: { input: WireRecord; binding: ModelBinding }): boolean {
-  if (input.max_tokens !== undefined && input.max_completion_tokens !== undefined) return false;
-  const value = input.max_completion_tokens === undefined ? input.max_tokens : input.max_completion_tokens;
-  return nativeOutputLimit({ value, binding });
+function openAiLimit(input: WireRecord): number | undefined {
+  // Conflicting limit fields leave the actual upstream cap ambiguous.
+  if (input.max_tokens !== undefined && input.max_completion_tokens !== undefined) return undefined;
+  const value = input.max_completion_tokens ?? input.max_tokens;
+  return nativeOutputLimit(value) ? value : undefined;
 }
 
 function includeUsage(value: unknown): boolean {
@@ -133,21 +145,43 @@ function includeUsage(value: unknown): boolean {
   return options?.include_usage === true && only(options, ['include_usage']);
 }
 
-function googleConfig({ value, binding }: { value: unknown; binding: ModelBinding }): boolean {
+function googleConfig(value: unknown): number | undefined {
   const config = record(value);
-  if (!config || !nativeOutputLimit({ value: config.maxOutputTokens, binding })) return false;
-  if (config.candidateCount !== undefined && config.candidateCount !== 1) return false;
-  return only(config, ['maxOutputTokens', 'candidateCount', 'temperature', 'topP', 'topK', 'stopSequences',
-    'responseMimeType', 'responseSchema', 'responseJsonSchema', 'seed', 'presencePenalty', 'frequencyPenalty']);
+  if (!config || !nativeOutputLimit(config.maxOutputTokens)) return undefined;
+  if (config.candidateCount !== undefined && config.candidateCount !== 1) return undefined;
+  if (!only(config, ['maxOutputTokens', 'candidateCount', 'temperature', 'topP', 'topK', 'stopSequences',
+    'responseMimeType', 'responseSchema', 'responseJsonSchema', 'seed', 'presencePenalty', 'frequencyPenalty'])) return undefined;
+  return config.maxOutputTokens;
 }
 
-export function validateGoogle({ body, binding }: WireInput): boolean {
-  const input = record(body);
-  if (!input || !records(input.contents) || !input.contents.every(googleContent)) return false;
-  if (!only(input, ['contents', 'systemInstruction', 'tools', 'toolConfig', 'generationConfig', 'safetySettings'])) return false;
-  if (input.systemInstruction !== undefined && !googleContent(input.systemInstruction)) return false;
-  return googleTools(input.tools) && googleConfig({ value: input.generationConfig, binding });
+function parseGoogle(input: WireRecord): ParsedModelBrokerRequest | undefined {
+  if (!records(input.contents) || !input.contents.every(googleContent)) return undefined;
+  if (!only(input, ['contents', 'systemInstruction', 'tools', 'toolConfig', 'generationConfig', 'safetySettings'])) return undefined;
+  if (input.systemInstruction !== undefined && !googleContent(input.systemInstruction)) return undefined;
+  const limit = googleConfig(input.generationConfig);
+  if (limit === undefined || !googleTools(input.tools)) return undefined;
+  return { protocol: 'google', body: input, maxOutputTokens: limit };
 }
+
+/** Parse a decoded request body for routing. Grant admission and bound validation still run before dispatch. */
+export function parseModelBrokerRequest({ protocol, body }: { protocol: NativeModelProtocol; body: unknown }): ParsedModelBrokerRequest | undefined {
+  const input = record(body);
+  if (!input) return undefined;
+  // Google puts the model in the URL; its body carries only the output limit.
+  if (protocol === 'google') return parseGoogle(input);
+  const chat = protocol === 'anthropic' ? parseAnthropic(input) : parseOpenAi(input);
+  return chat ? { protocol, ...chat } : undefined;
+}
+
+function validateBound(protocol: NativeModelProtocol, { body, binding }: WireInput): boolean {
+  const parsed = parseModelBrokerRequest({ protocol, body });
+  return parsed !== undefined && parsed.maxOutputTokens <= binding.maxOutputTokens
+    && (parsed.protocol === 'google' || parsed.model === binding.model);
+}
+
+export function validateAnthropic(input: WireInput): boolean { return validateBound('anthropic', input); }
+export function validateOpenAi(input: WireInput): boolean { return validateBound('openai', input); }
+export function validateGoogle(input: WireInput): boolean { return validateBound('google', input); }
 
 function googleContent(value: unknown): boolean {
   const content = record(value);

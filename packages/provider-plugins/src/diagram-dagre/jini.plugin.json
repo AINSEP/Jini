@@ -1,0 +1,27 @@
+{
+  "id": "diagram-dagre",
+  "name": "Layered diagrams",
+  "version": "0.6.20",
+  "sdkRange": "^0.1.0 || ^1.0.0",
+  "engine": 1,
+  "tier": "tier-3",
+  "extensions": {
+    "jini": {
+      "id": "jini/diagram-dagre"
+    }
+  },
+  "capabilities": [],
+  "hooks": [],
+  "fields": [],
+  "browserProviders": [
+    {
+      "id": "plugin.dagre",
+      "kind": "diagram",
+      "contractVersion": 1,
+      "kinds": ["graph", "er", "flowchart", "journey"],
+      "javascript": "client/provider.js",
+      "stylesheet": "client/styles.css"
+    }
+  ],
+  "integrity": {}
+}

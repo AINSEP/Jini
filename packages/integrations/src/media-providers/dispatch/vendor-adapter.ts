@@ -28,6 +28,7 @@
  */
 import { fromThrown } from '@jini-ai/core/redaction';
 import { FETCH_TIMEOUT_MS } from '@jini-ai/core/net';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { fetchMediaOutbound, requireMediaGuardedFetch, requireMediaHttpClient } from './outbound.js';
 import type { ProviderCredentials, RenderContext, RenderResult, VendorAdapter, VendorCredentialGuard } from './types.js';
 export type { VendorRequest, VendorRequestBuilder, VendorResponseParser, VendorCredentialGuard, VendorAdapter } from './types.js';
@@ -66,7 +67,7 @@ export async function dispatchVendorRequest<Meta = undefined>({ adapter, ctx, cr
     // The adapter can recognize its vendor envelope. Only dispatch knows the exact credential.
     const options = { exactSecrets: [credentials.apiKey] };
     const failure = fromThrown({ error }, options);
-    const message = fromThrown({ error: error instanceof Error ? error.message : error }, options).vendorMessage;
+    const message = fromThrown({ error: error instanceof Error ? errorMessageOf({ error }) : error }, options).vendorMessage;
     throw Object.assign(new Error(message ?? failure.code), { code: failure.code, failure });
   }
 }

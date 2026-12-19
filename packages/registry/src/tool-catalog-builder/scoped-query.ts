@@ -1,5 +1,5 @@
 import { isNonArrayRecord } from '@jini-ai/core/records';
-import { discoveryInputSignature, inputSignature } from '@jini-ai/core/tool-call-text';
+import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, inputSignature } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogEntry, ToolCatalogHit, ToolCatalogQuery } from './ports.js';
 import type { VersionedToolCatalog } from './versioned.js';
 
@@ -172,8 +172,13 @@ function scopedView({ view, cache, catalogRevision }: { view: ViewArgs; cache: S
   const read = ({ key }: { key: string | undefined }, _optional: Record<string, never> = {}) => (key === undefined ? undefined : cache?.get({ key }));
   const write = ({ key, value }: { key: string | undefined; value: ScopedToolCatalogResult }, _optional: Record<string, never> = {}) => { if (key !== undefined) cache?.set({ key, value }); };
   return {
-    search({ query }, { limit = 10 } = {}) {
-      if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');
+    search({ query }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) {
+      // Validate at the query boundary so storage backends receive the same valid limits.
+      if (!Number.isSafeInteger(limit) || limit < 0) {
+        throw Object.assign(new RangeError('catalog limit must be a nonnegative integer'), {
+          code: 'TOOL_CATALOG_INVALID_LIMIT' as const,
+        });
+      }
       const normalized = normalizeQuery({ query });
       const key = keyFor?.({ parts: ['search', normalized, limit] });
       const stored = read({ key });

@@ -42,6 +42,8 @@ export interface AgentPluginOutboundGuardPort {
   assertAllowed(required: { readonly url: string }): Promise<void>;
 }
 export interface AgentPluginLifecyclePorts {
+  /** Revoke live approval leases under the same lock as uninstall. */
+  readonly approvalScopes?: { revoke(required: { pluginId: string; workspaceId: string }): void } | undefined;
   /** Observe a real activation transition after the serialized durable write. No config is exposed. */
   readonly onActivationChanged?: ((required: { pluginId: string; workspaceId: string; enabled: boolean; actor: string }, optional: Record<string, never>) => void) | undefined;
   /** Optional host admission serializes cross-kind identity checking and publication. */
@@ -85,5 +87,5 @@ export interface AgentPluginLifecyclePorts {
 }
 
 /** Application policy/effects are required; observers and metadata translators are optional. */
-export type AgentPluginLifecycleRequired = Omit<AgentPluginLifecyclePorts, 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission'>;
-export type AgentPluginLifecycleOptional = Pick<AgentPluginLifecyclePorts, 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission'>;
+export type AgentPluginLifecycleRequired = Omit<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission'>;
+export type AgentPluginLifecycleOptional = Pick<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission'>;
