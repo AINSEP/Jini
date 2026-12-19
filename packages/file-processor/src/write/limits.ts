@@ -1,29 +1,13 @@
-import { FileProcessingError, type FileOperationOptions, type FileWriteLimits, type WrittenFile } from '../base/contracts.js';
+import { FileProcessingError, type FileOperationOptions, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 
-type Budget = Required<FileWriteLimits>;
-export type InputBlock = string | Uint8Array | readonly string[];
+import type { WriteBudget } from '../base/write-budget.js';
+export { writeBudget } from '../base/write-budget.js';
 
-const defaults: Budget = {
-  maxInputBytes: 16 * 1024 * 1024,
-  maxOutputBytes: 24 * 1024 * 1024,
-  maxPages: 100,
-  maxSlides: 100,
-  maxBlocks: 1000,
-};
+export type InputBlock = string | Uint8Array | readonly string[];
 const maxTableCells = 10_000;
 
-export function writeBudget(limits: FileWriteLimits): Budget {
-  const budget = { ...defaults, ...limits };
-  for (const value of Object.values(budget)) {
-    if (!Number.isSafeInteger(value) || value < 1) {
-      throw new FileProcessingError({ code: 'denied', message: 'File write limits must be positive integers.' });
-    }
-  }
-  return budget;
-}
-
-export function checkInputs({ inputs, budget }: { inputs: Iterable<InputBlock>; budget: Budget }): void {
+export function checkInputs({ inputs, budget }: { inputs: Iterable<InputBlock>; budget: WriteBudget }): void {
   let count = 0;
   let cells = 0;
   let bytes = 0;
@@ -45,7 +29,7 @@ export function checkInputs({ inputs, budget }: { inputs: Iterable<InputBlock>; 
 }
 
 export async function writeBounded(
-  { mime, format, budget, encode }: { mime: string; format: string; budget: Budget; encode: () => Promise<Uint8Array> },
+  { mime, format, budget, encode }: { mime: string; format: string; budget: WriteBudget; encode: () => Promise<Uint8Array> },
   { signal }: FileOperationOptions = {},
 ): Promise<WrittenFile> {
   signal?.throwIfAborted();

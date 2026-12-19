@@ -2,6 +2,7 @@ declare module 'yauzl' {
   interface Entry {
     readonly fileName: string;
     readonly generalPurposeBitFlag: number;
+    readonly compressedSize: number;
     readonly uncompressedSize: number;
   }
   interface Zip {

@@ -8,7 +8,8 @@
  * Uses `command` for invocation construction and a bounded shared probe for usage samples.
  */
 import { errorCodeOf } from "@jini-ai/core/primitives";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type ChildProcessByStdio, type StdioOptions } from "node:child_process";
+import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { windowsPowerShell } from "./windows-system-tools.js";
 
@@ -182,20 +183,42 @@ async function waitForChildSpawn(child: ChildProcess): Promise<void> {
   });
 }
 
+/** Shared invocation and spawn options for logged, detached and piped children. */
+function prepareProcess(request: SpawnProcessRequest, detached: boolean) {
+  const invocation = createCommandInvocation(request);
+  return {
+    ...invocation,
+    options: {
+      cwd: request.cwd,
+      detached: request.detached ?? detached,
+      env: request.env,
+      windowsHide: process.platform === "win32",
+      windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+    },
+  };
+}
+
 /** Shared spawn setup; the public wrappers own their PID errors and unref behavior. */
 async function spawnPreparedProcess({ request, detached }: { request: SpawnProcessRequest; detached: boolean }): Promise<{ child: ChildProcess; command: string }> {
-  const invocation = createCommandInvocation(request);
+  const { command, args, options } = prepareProcess(request, detached);
   const { logFd } = request;
-  const child = spawn(invocation.command, invocation.args, {
-    cwd: request.cwd,
-    detached: request.detached ?? detached,
-    env: request.env,
-    stdio: logFd == null ? ["ignore", "ignore", "ignore"] : ["ignore", logFd, logFd],
-    windowsHide: process.platform === "win32",
-    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
-  });
+  const stdio: StdioOptions = logFd == null ? ["ignore", "ignore", "ignore"] : ["ignore", logFd, logFd];
+  const child = spawn(command, args, { ...options, stdio });
   await waitForChildSpawn(child);
-  return { child, command: invocation.command };
+  return { child, command };
+}
+
+/**
+ * Launch a child with separate stdout and stderr pipes, available in the same
+ * turn so the caller can attach readiness, exit and error handlers immediately.
+ * The caller owns stream consumption and the child's lifetime.
+ */
+export function spawnPipedProcess(
+  request: Omit<SpawnProcessRequest, "logFd">,
+  _optional: Record<string, never> = {},
+): ChildProcessByStdio<null, Readable, Readable> {
+  const { command, args, options } = prepareProcess(request, false);
+  return spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /**
@@ -269,12 +292,26 @@ export async function listProcessSnapshots(
   input: ProcessUsagePorts = {},
   options: ProcessUsageOptions & { commandLines?: boolean } = {},
 ): Promise<ProcessSnapshot[]> {
+  const census = await readProcessCensus(input, options);
+  return census.ok ? census.snapshots : [];
+}
+
+/**
+ * Enumerate process snapshots with explicit failure evidence for cleanup callers.
+ * The command and parse failure reasons intentionally contain no raw process output.
+ */
+export async function readProcessCensus(
+  input: ProcessUsagePorts = {},
+  options: ProcessUsageOptions & { commandLines?: boolean } = {},
+): Promise<{ ok: true; snapshots: ProcessSnapshot[] } | { ok: false; reason: "probe-failed" | "invalid-output" }> {
   try {
-    return (input.platform ?? process.platform) === "win32"
+    const snapshots = (input.platform ?? process.platform) === "win32"
       ? await listWindowsProcessSnapshots(input, options)
       : await listPosixProcessSnapshots(input, options);
+    // A completed census can legitimately return zero rows.
+    return snapshots === null ? { ok: false, reason: "probe-failed" } : { ok: true, snapshots };
   } catch {
-    return [];
+    return { ok: false, reason: "invalid-output" };
   }
 }
 
@@ -344,15 +381,18 @@ export async function sampleProcessPrivateMemory(
   return { metric: "private-working-set", readings: pids.map((pid) => ({ pid, bytes: byPid.get(pid) ?? null })) };
 }
 
-/** @internal Send a signal to each PID, ignoring `ESRCH` (already-dead) but rethrowing other errors. */
-function signalProcesses(pids: number[], signal: NodeJS.Signals): void {
+/** @internal Send a signal to every PID even if some targets cannot be signalled. */
+function signalProcesses(pids: number[], signal: "SIGTERM" | "SIGKILL"): NonNullable<StopProcessesResult["signalFailures"]> {
+  const failures: NonNullable<StopProcessesResult["signalFailures"]> = [];
   for (const pid of pids) {
     try {
       process.kill(pid, signal);
     } catch (error) {
-      if (errorCodeOf({ error }) !== "ESRCH") throw error;
+      // A process can exit before delivery. An already absent PID needs no failure entry.
+      if (errorCodeOf({ error }) !== "ESRCH") failures.push({ pid, signal, error });
     }
   }
+  return failures;
 }
 
 /** @internal Poll until all PIDs exit or the timeout elapses; returns the PIDs still alive. */
@@ -361,7 +401,7 @@ async function waitForProcessesToExit<Pid extends number | null | undefined>({ p
   while (Date.now() - startedAt < timeoutMs) {
     const remaining = pids.filter(isProcessAlive);
     if (remaining.length === 0) return [];
-    await sleep(100);
+    await sleep(Math.min(100, Math.max(0, timeoutMs - (Date.now() - startedAt))));
   }
   return pids.filter(isProcessAlive);
 }
@@ -371,24 +411,31 @@ async function waitForProcessesToExit<Pid extends number | null | undefined>({ p
  * survivors. Excludes the current process and de-duplicates the input.
  *
  * @param pids - The PIDs to stop (non-numbers and the current PID are ignored).
- * @returns A result describing matched, stopped, force-killed, and remaining PIDs.
+ * @param options - Grace before escalation (default 5000ms).
+ * @returns Matched, stopped, forced and remaining PIDs, plus any signal failures.
  */
-export async function stopProcesses(pids: Array<number | null | undefined>): Promise<StopProcessesResult> {
+export async function stopProcesses(
+  pids: Array<number | null | undefined>,
+  { gracePeriodMs = 5000 }: { gracePeriodMs?: number } = {},
+): Promise<StopProcessesResult> {
+  // A non-finite grace period could stall cleanup indefinitely.
+  if (!Number.isFinite(gracePeriodMs) || gracePeriodMs < 0) throw new RangeError('Invalid process stop grace period');
   const uniquePids = [...new Set(pids)]
     .filter((pid): pid is number => typeof pid === "number" && pid !== process.pid)
     .sort((left, right) => right - left);
   if (uniquePids.length === 0) {
     return { alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] };
   }
-  signalProcesses(uniquePids, "SIGTERM");
-  const remainingAfterTerm = await waitForProcessesToExit({ pids: uniquePids });
-  if (remainingAfterTerm.length === 0) {
-    return { alreadyStopped: false, forcedPids: [], matchedPids: uniquePids, remainingPids: [], stoppedPids: uniquePids };
-  }
-  signalProcesses(remainingAfterTerm, "SIGKILL");
-  const remainingAfterKill = await waitForProcessesToExit({ pids: remainingAfterTerm });
-  const stoppedPids = uniquePids.filter((pid) => !remainingAfterKill.includes(pid));
-  return { alreadyStopped: false, forcedPids: remainingAfterTerm, matchedPids: uniquePids, remainingPids: remainingAfterKill, stoppedPids };
+  const signalFailures = signalProcesses(uniquePids, "SIGTERM");
+  const forcedPids = await waitForProcessesToExit({ pids: uniquePids }, { timeoutMs: gracePeriodMs });
+  signalFailures.push(...signalProcesses(forcedPids, "SIGKILL"));
+  const remainingPids = await waitForProcessesToExit({ pids: forcedPids });
+  const stoppedPids = uniquePids.filter((pid) => !remainingPids.includes(pid));
+  return {
+    alreadyStopped: false, forcedPids, matchedPids: uniquePids, remainingPids, stoppedPids,
+    // Preserve the result shape for callers that saw every signal succeed.
+    ...(signalFailures.length ? { signalFailures } : {}),
+  };
 }
 
 type FatalEvent = 'uncaughtException' | 'unhandledRejection';
@@ -436,3 +483,11 @@ export function installProcessFatalHandlers(
   });
   return { fatal, uninstall };
 }
+
+export { startOwnParentWatchdog, type ParentWatchdogEvent, type ParentWatchdogPorts } from "./process/parent-watchdog.js";
+export { stopSpawnedChild, type StoppableChild, type ChildStopFailure, type ChildStopRequired, type ChildStopOptions } from "./process/child-stop.js";
+export { stopDetachedProcessTree, stopProcessTree, type TreeStopOptions } from "./process/tree.js";
+export { launchChild, type LaunchedChild, type LaunchOptions, type ChildSpec } from "./process/launch.js";
+export { watchParentAndExit, watchParentDeath, type WatchParentDeathOptions } from "./process/parent-watchdog.js";
+export { QUIT_SIGNALS, stopAll, stopLaunchedChild, type StopOptions } from "./process/registry.js";
+export { ProgramFailure, ProgramRefusal, runProgram, type ProgramInput, type ProgramRequest } from "./process/bounded.js";

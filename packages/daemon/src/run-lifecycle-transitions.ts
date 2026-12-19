@@ -1,3 +1,4 @@
+import { terminalEvidence } from './run-failure.js';
 import { isTerminalRunState } from '@jini-ai/protocol';
 import type { RunCancelRequest, RunEndPayload, RunStatus } from '@jini-ai/protocol';
 import type { TerminalRunOutcome } from './close-status.js';
@@ -104,6 +105,7 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
   const unseal = sealEmits === undefined ? undefined : await sealEmits(record);
   try {
     const endPayload: RunEndPayload = {
+      ...terminalEvidence(record, finishInput),
       code: finishInput.code,
       signal: finishInput.signal,
       status: TERMINAL_OUTCOME_TO_END_STATUS[finishInput.status],
@@ -122,6 +124,8 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
     record.status.endedAt = endEntry.recordedAt;
     record.resumable = finishInput.resumable;
     record.terminalEndEntry = endEntry;
+    delete record.lastFailure;
+    delete record.stderrTail;
     trackTerminalRun(finishInput.runId, record, endEntry.recordedAt);
     const endEvent = toRunEvent({ runId: finishInput.runId, entry: endEntry });
     notifySubscribers(record, endEvent);
@@ -172,6 +176,7 @@ export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunT
     record.resumable = false;
     record.lastCancelRequest = undefined;
     record.terminalEndEntry = undefined;
+    delete record.failureTrace;
     // Mirrors `start()`'s own arm call: a resumed run gets exactly the same fresh slow-run window a
     // freshly-started one does. Without this, `finish()`'s `record.slowRunWatchdog?.cancel()` (which
     // never fires again on its own — the underlying timer is one-shot) left the notice permanently

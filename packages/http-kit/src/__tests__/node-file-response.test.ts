@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 async function serve(file: FileHandle, options?: Parameters<typeof sendFileResponse>[1],
-  headers: Partial<Pick<Parameters<typeof sendFileResponse>[0], 'contentType' | 'contentSecurityPolicy' | 'disposition'>> = {}) {
+  headers: Partial<Pick<Parameters<typeof sendFileResponse>[0], 'contentType' | 'contentSecurityPolicy' | 'disposition' | 'admittedByteLength'>> = {}) {
   const close = vi.spyOn(file, 'close');
   let complete!: (result: { error: unknown; sent: boolean }) => void;
   const completed = new Promise<{ error: unknown; sent: boolean }>((resolve) => { complete = resolve; });
@@ -246,4 +246,29 @@ it('closes the file on a pre-aborted signal before sending headers', async () =>
   const response = await fetch(url);
   expect(response.status).toBe(500);
   expect(await finished()).toEqual({ error: reason, sent: false });
+});
+
+it('bounds the response to the admitted length and preserves CSP without a disposition', async () => {
+  const { url, finished } = await serve(await open(path, 'r'), undefined, { admittedByteLength: 5, disposition: undefined });
+  const response = await fetch(url, { headers: { range: 'bytes=2-' } });
+  expect(response.status).toBe(206);
+  expect(response.headers.get('content-range')).toBe('bytes 2-4/5');
+  expect(response.headers.get('content-security-policy')).toBe(sandboxCsp);
+  expect(response.headers.get('content-disposition')).toBeNull();
+  expect(await response.text()).toBe('234');
+  expect(await finished()).toEqual({ error: undefined, sent: true });
+});
+
+it('uses custom 416 headers while preserving the admitted length and empty body', async () => {
+  const { url, finished } = await serve(await open(path, 'r'), {
+    rangeRefusalHeaders: { 'Cache-Control': 'no-store', 'Content-Length': 99 },
+  }, { admittedByteLength: 5 });
+  const response = await fetch(url, { headers: { range: 'bytes=5-' } });
+  expect(response.status).toBe(416);
+  expect(response.headers.get('content-range')).toBe('bytes */5');
+  expect(response.headers.get('content-length')).toBe('0');
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('content-disposition')).toBeNull();
+  expect(await response.text()).toBe('');
+  expect(await finished()).toEqual({ error: undefined, sent: true });
 });

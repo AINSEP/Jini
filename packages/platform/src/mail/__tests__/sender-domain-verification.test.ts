@@ -35,25 +35,30 @@ test("the provider's answer is passed through, for the lower-cased sender domain
   assert.deepEqual(asked, [{ ctx: { workspaceId: "ws", mode: "live", credential: { token: "k" }, httpClient: fixed.httpClient }, domain: "example.com" }]);
 });
 
+function lookupFailure(message: string, providerId: string | null = "mailer", domain = "example.com") {
+  return { state: "unknown", providerId, ...(domain && { domain }), reason: `DOMAIN_CHECK_FAILED\n${message}`,
+    failure: { code: "DOMAIN_CHECK_FAILED", vendorMessage: message } };
+}
+
 test("no sender, no provider and an unsupported provider are named apart", async () => {
   assert.deepEqual(await createSenderDomainVerification(deps({ readSenderEmail: async () => undefined }))(), { state: "no_sender", providerId: "mailer" });
-  assert.deepEqual(await createSenderDomainVerification(deps({ readSenderEmail: async () => { throw new Error("db"); } }))(), { state: "no_sender", providerId: "mailer" });
+  assert.deepEqual(await createSenderDomainVerification(deps({ readSenderEmail: async () => { throw new Error("db"); } }))(), lookupFailure("db", "mailer", ""));
   assert.deepEqual(await createSenderDomainVerification(deps({ readSenderEmail: async () => "no-at-sign" }))(), { state: "no_sender", providerId: "mailer" });
   assert.deepEqual(await createSenderDomainVerification(deps({ readProviderId: async () => null }))(), { state: "no_provider", domain: "example.com", providerId: null });
-  assert.deepEqual(await createSenderDomainVerification(deps({ readProviderId: async () => { throw new Error("db"); } }))(), { state: "no_provider", domain: "example.com", providerId: null });
+  assert.deepEqual(await createSenderDomainVerification(deps({ readProviderId: async () => { throw new Error("db"); } }))(), lookupFailure("db", null));
   assert.deepEqual(await createSenderDomainVerification(deps({ findProvider: async () => undefined }))(), { state: "no_provider", domain: "example.com", providerId: "mailer" });
-  assert.deepEqual(await createSenderDomainVerification(deps({ findProvider: async () => { throw new Error("catalog"); } }))(), { state: "no_provider", domain: "example.com", providerId: "mailer" });
+  assert.deepEqual(await createSenderDomainVerification(deps({ findProvider: async () => { throw new Error("catalog"); } }))(), lookupFailure("catalog"));
   assert.deepEqual(await createSenderDomainVerification(deps({ findProvider: async () => provider() }))(), { state: "unsupported", domain: "example.com", providerId: "mailer" });
 });
 
 test("a missing key, a provider error and a thrown call are Unknown, never failed", async () => {
   const unknown = (reason: string) => ({ state: "unknown", domain: "example.com", providerId: "mailer", reason });
   assert.deepEqual(await createSenderDomainVerification(deps({ resolveCredential: async () => null }))(), unknown("the provider's key is not saved"));
-  assert.deepEqual(await createSenderDomainVerification(deps({ resolveCredential: async () => { throw new Error("vault"); } }))(), unknown("the provider's key is not saved"));
+  assert.deepEqual(await createSenderDomainVerification(deps({ resolveCredential: async () => { throw new Error("vault"); } }))(), lookupFailure("vault"));
   const rejecting = provider(async () => providerRejected({ code: "forbidden", message: "no" }));
-  assert.deepEqual(await createSenderDomainVerification(deps({ findProvider: async () => rejecting }))(), unknown("the sending key can't check domains, and no connected account could check it either"));
+  assert.deepEqual(await createSenderDomainVerification(deps({ findProvider: async () => rejecting }))(), { ...unknown("the sending key can't check domains, and no connected account could check it either"), failure: { code: "forbidden", vendorMessage: "no" } });
   const throwing = provider(async () => { throw new Error("socket"); });
-  assert.deepEqual(await createSenderDomainVerification(deps({ findProvider: async () => throwing }))(), unknown("the provider did not answer the domain check"));
+  assert.deepEqual(await createSenderDomainVerification(deps({ findProvider: async () => throwing }))(), lookupFailure("socket"));
 });
 
 test("provider failure details keep code and useful copy while scrubbing the resolved key before capping", async () => {
@@ -89,7 +94,7 @@ test("an unrelated provider refusal never opens the account credential", async (
     findProvider: async () => provider(async () => providerRejected({ code: "rate_limited", message: "wait" })),
     resolveDomainReadCredential: async () => { lookups += 1; return { token: "account" }; },
   }));
-  assert.deepEqual(await check(), { state: "unknown", domain: "example.com", providerId: "mailer", reason: "rate_limited: wait" });
+  assert.deepEqual(await check(), { state: "unknown", domain: "example.com", providerId: "mailer", reason: "rate_limited: wait", failure: { code: "rate_limited", vendorMessage: "wait" } });
   assert.equal(lookups, 0);
 });
 
@@ -103,11 +108,12 @@ test("retains the frozen sign-in redaction text byte for byte", async () => {
   const refusing = provider(async () => providerRejected({ code: "unauthorized", message: "Use saved-value at https://mail.example/?session_code=abc#fragment&view=1" }));
   assert.deepEqual(await createSenderDomainVerification(deps({ findProvider: async () => refusing, resolveCredential: async () => ({ token: "saved-value" }) }))(), {
     state: "unknown", domain: "example.com", providerId: "mailer",
+    failure: { code: "unauthorized", vendorMessage: "Use [REDACTED:exact_secret] at https://mail.example/[REDACTED:url_secret_param]&view=1" },
     reason: "unauthorized: Use [REDACTED:exact_secret] at https://mail.example/[REDACTED:url_secret_param]&view=1",
   });
 });
 
-test.each(["missing", "failed", "refused", "throws"] as const)("reports the legacy reason when the account is %s", async outcome => {
+test.each(["missing", "failed", "refused", "throws"] as const)("distinguishes lookup and provider errors when the account is %s", async outcome => {
   let reads = 0;
   const refusing = provider(async () => {
     reads++;
@@ -120,9 +126,10 @@ test.each(["missing", "failed", "refused", "throws"] as const)("reports the lega
       if (outcome === "failed") throw new Error("vault offline");
       return outcome === "missing" ? null : { token: "account" };
     },
-  }))(), {
+  }))(), outcome === "throws" ? lookupFailure("offline") : outcome === "failed" ? lookupFailure("vault offline") : {
     state: "unknown", domain: "example.com", providerId: "mailer",
-    reason: outcome === "throws" ? "the provider did not answer the domain check" : "the sending key can't check domains, and no connected account could check it either",
+    failure: { code: "forbidden", vendorMessage: "read access required" },
+    reason: "the sending key can't check domains, and no connected account could check it either",
   });
   assert.equal(reads, outcome === "missing" || outcome === "failed" ? 1 : 2);
 });
@@ -212,6 +219,6 @@ test("an unknown provider outcome retains its code and message without opening a
     resolveCredential: async () => ({ token: "sending-key-value" }),
     resolveDomainReadCredential: async () => { lookups++; return { token: "account" }; },
   }));
-  assert.deepEqual(await check(), { state: "unknown", domain: "example.com", providerId: "mailer", reason: "network: offline" });
+  assert.deepEqual(await check(), { state: "unknown", domain: "example.com", providerId: "mailer", reason: "network: offline", failure: { code: "network", vendorMessage: "offline" } });
   assert.equal(lookups, 0);
 });

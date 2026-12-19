@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRotatingLogFileSink, installConsoleLogFile, readLogFileTail, type LogEntry } from "../log-file.js";
+import { createDurableIncidentFileSink, IncidentWriteError, createRotatingLogFileSink, installConsoleLogFile, readLogFileTail, type LogEntry } from "../log-file.js";
 
 const entry = (seq: number, message = "🦊"): LogEntry => ({
   seq,
@@ -103,6 +103,19 @@ describe("readLogFileTail", () => {
     expect(readLogFileTail({ filePath: join(dir, "absent") })).toEqual([]);
   });
 
+  it("shares the byte budget across generations and omits a truncated line", () => {
+    writeFileSync(filePath, "new\n");
+    writeFileSync(filePath + ".1", "old🦊\nlast\n");
+    writeFileSync(filePath + ".2", "older\n");
+    expect(readLogFileTail({ filePath }, { maxBytes: 13 })).toEqual(["last", "new"]);
+    expect(readLogFileTail({ filePath }, { maxBytes: 0 })).toEqual([]);
+  });
+
+  it("does not return a suffix of an over-budget unterminated line", () => {
+    writeFileSync(filePath, "older\n" + "x".repeat(128 * 1024));
+    expect(readLogFileTail({ filePath }, { maxLines: 1, maxBytes: 64 * 1024 })).toEqual([]);
+  });
+
   it("rebuilds an unterminated line with split UTF-8 characters at two chunk boundaries", () => {
     const chunkBytes = 64 * 1024;
     // The reader starts at EOF. Both boundaries fall halfway through a four-byte character.
@@ -155,4 +168,20 @@ describe("installConsoleLogFile", () => {
     expect(capture.file.isHealthy()).toBe(false);
     capture.uninstall();
   });
+});
+
+it("acknowledges each queued incident after writing it and reports oversized records", async () => {
+  const sink = createDurableIncidentFileSink({ filePath }, { maxBytes: recordBytes });
+  await expect(sink.write({ entry: entry(0, "oversized record") })).rejects.toMatchObject({ reason: "record-too-large" });
+  await Promise.all([sink.write({ entry: entry(1) }), sink.write({ entry: entry(2) })]);
+  expect(readFileSync(filePath, "utf8")).toBe(jsonl(entry(2)));
+  expect(readFileSync(filePath + ".1", "utf8")).toBe(jsonl(entry(1)));
+});
+
+it("rejects failed incident writes with a typed storage failure", async () => {
+  writeFileSync(filePath, "not a directory");
+  const sink = createDurableIncidentFileSink({ filePath: join(filePath, "incidents.log") });
+  await expect(sink.write({ entry: entry(1) })).rejects.toBeInstanceOf(IncidentWriteError);
+  await expect(sink.write({ entry: entry(2) })).rejects.toMatchObject({ reason: "storage-failure" });
+  expect(readFileSync(filePath, "utf8")).toBe("not a directory");
 });

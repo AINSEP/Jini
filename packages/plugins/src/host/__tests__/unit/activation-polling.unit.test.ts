@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
 import { reconcilePluginActivationsOnce, startPluginActivationPolling, type PluginActivationPollDeps } from "../../activation-polling.js";
+import { PluginDiscoveryFault } from "../../boot-failure.js";
 import { InMemoryPluginActivationRepo } from "../../repo.memory.js";
 
 /**
@@ -289,18 +290,22 @@ test("a pass in flight across stop() does not detach either", async () => {
   assert.deepEqual(calls, ["on:kept"], "the held pass saw 'kept' gone but must not detach after stop()");
 });
 
-test("a failed readiness or read is logged as a poll failure on each tick, with the error in the bag", async () => {
+test("a boot discovery fault emits one correlated incident and blocks reconciliation", async () => {
   vi.useFakeTimers();
   const { warnings, logger } = recordingLogger();
+  const error = new PluginDiscoveryFault({ phase: "Read installed plugin manifest", pluginId: "calendar", message: "unreadable" });
+  const record = vi.fn(() => ({ kind: "incident" as const, errorId: "ERR-1111-2222-3333-4444" }));
+  const listAll = vi.fn(async () => []);
   const polling = startPluginActivationPolling({
-    logger, workspaceId: WORKSPACE, pluginActivationRepo: { listAll: () => Promise.resolve([]) },
-    pluginRuntimeReady: Promise.reject(new Error("runtime never came up")),
+    logger, workspaceId: WORKSPACE, pluginActivationRepo: { listAll }, reporter: { record },
+    pluginRuntimeReady: Promise.reject(error),
     onPluginEnabled: async () => assert.fail("no attach"), onPluginDisabled: () => assert.fail("no detach"),
   }, { intervalMs: 50 });
-  await vi.advanceTimersByTimeAsync(100);
+  await vi.advanceTimersByTimeAsync(250);
+  assert.equal(record.mock.calls.length, 1);
+  assert.equal(listAll.mock.calls.length, 0);
   assert.deepEqual(warnings, [
-    "[plugin-runtime] plugin activation poll failed: runtime never came up",
-    "[plugin-runtime] plugin activation poll failed: runtime never came up",
+    "[plugin-runtime] Read installed plugin manifest for plugin 'calendar' failed (error ERR-1111-2222-3333-4444)",
   ]);
   polling.stop();
 });

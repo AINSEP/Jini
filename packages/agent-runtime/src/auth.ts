@@ -18,6 +18,7 @@
  * `classifyAgentAuthFailure`/`probeAgentAuthStatus` thread `hostName`
  * through to whichever guidance function they call. See `archived provenance ledger`.
  */
+import { fromChildExit } from '@jini-ai/core/redaction';
 import { execAgentFile } from './invocation.js';
 import type { AgentServiceFailureCode, RuntimeAgentDef, RuntimeEnv } from '@jini-ai/core/contracts/agents';
 
@@ -136,9 +137,7 @@ const PROBE_TAIL_BYTES = 400;
 // code for every real caller. Narrowed to `string` to remove the
 // unreachable branch instead of padding a test around it.
 function tailString(value: string): string | undefined {
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  return trimmed.length > PROBE_TAIL_BYTES ? trimmed.slice(-PROBE_TAIL_BYTES) : trimmed;
+  return fromChildExit({ stderrTail: value }).stderrTail?.slice(-PROBE_TAIL_BYTES);
 }
 
 function withProbeTails(base: AgentAuthProbeResult, stdoutText: string, stderrText: string): AgentAuthProbeResult {

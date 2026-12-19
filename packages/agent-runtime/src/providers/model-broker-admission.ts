@@ -82,7 +82,7 @@ export async function admitGrant({ grant, protocol }: { grant: GrantInput; proto
   return snapshot;
 }
 
-const GRANT_KEYS = ['scope', 'grantId', 'providerId', 'model', 'protocol', 'origin', 'maxOutputTokens', 'expiresAt'] as const;
+const GRANT_KEYS = ['scope', 'grantId', 'providerId', 'model', 'protocol', 'origin', 'endpoint', 'requireUsageEvidence', 'maxOutputTokens', 'expiresAt'] as const;
 
 export async function recheckGrant({ grant, snapshot }: { grant: GrantInput; snapshot: ModelBinding }): Promise<void> {
   const current = await authorize(grant);
@@ -101,10 +101,23 @@ function trustedOrigin(origin: string): URL {
   return url;
 }
 
+function validateDeclaredEndpoint(endpoint: string | undefined, origin: URL): void {
+  // The default native path remains in effect unless the authorizing host declares an endpoint.
+  if (endpoint === undefined) return;
+  if (!URL.canParse(endpoint)) throw new BrokerRefusal({ reason: 'endpoint' });
+  const url = new URL(endpoint);
+  // Keep DNS pinning and credential delivery on the exact same admitted origin.
+  if (url.origin !== origin.origin || url.username || url.password || url.hash) {
+    throw new BrokerRefusal({ reason: 'endpoint' });
+  }
+}
+
 export async function pinOrigin({ binding, lookup, lifetime }: {
   binding: ModelBinding; lookup: DnsLookupFn; lifetime: Lifetime;
 }): Promise<DnsLookupAddress | undefined> {
-  const { origin } = trustedOrigin(binding.origin);
+  const originUrl = trustedOrigin(binding.origin);
+  validateDeclaredEndpoint(binding.endpoint, originUrl);
+  const { origin } = originUrl;
   const result = await lifetime.run(() => validateBaseUrlResolved({ baseUrl: origin, lookup: async input => {
     const addresses = await lookup(input);
     // The shared BYOK guard allows loopback. Hosted credentials require every DNS answer public.

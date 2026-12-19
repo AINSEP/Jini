@@ -1,3 +1,4 @@
+import { legacyWarmOption, type LegacyWarmOptions } from '@jini-ai/core/contracts/agents/live-chat-session';
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Logger } from "@jini-ai/core/primitives";
 import type { RunHomeSeams } from '../ports/agent-runtime.js';
@@ -96,13 +97,12 @@ export type AgentExecutorCompatibility =
  * side channel for lifecycle wiring to capture the locator and thread it into
  * its terminal `finish()` call. The `'status'` wire payload also carries
  * `sessionId` so durable hosts can persist it immediately, before a process
- * crash can prevent the terminal `end` event from arriving. OpenCode's
- * `sessionID`/Codex's `thread_id`/Qoder's and Claude's `session_id` are normalized
- * by their stream parsers into this shared locator.
+ * crash can prevent the terminal `end` event from arriving. Runtime stream parsers normalize
+ * the provider's session or thread identifier into this shared locator.
  *
  * `'turn-end'`'s optional `stopReason` (gap 3, capability-routed
  * continuation transport) is the same kind of internal side channel: the
- * claude-stream parser deliberately emits `stopReason` *after* every
+ * stream parser emits `stopReason` after every
  * `tool_use` block in the same assistant message has already been
  * translated (so a caller can decide whether to keep stdin open before
  * closing it), but v1 (pre-gap-3) discarded it and closed stdin
@@ -131,6 +131,7 @@ export type AgentExecutorErrorCode =
   | 'NATIVE_TOOL_POLICY_UNSUPPORTED'
   | 'AGENT_MODEL_UNRESOLVED'
   | 'AGENT_PERMISSION_MODE_INVALID'
+  | 'EXTERNAL_DRIVER_DISABLED'
   | 'AGENT_NOT_FOUND'
   | 'AGENT_RUNTIME_UNSUPPORTED'
   | 'AGENT_BINARY_NOT_RESOLVED'
@@ -183,7 +184,7 @@ export interface AgentExecutorRunInput {
   readonly cwd: string;
   /** Trusted host instructions for this run. Omission uses the prompt augmenter; an empty string disables that fallback. */
   readonly systemPromptOverlay?: string;
-  /** Reply length for a native Claude or Codex run with an explicit systemPromptOverlay. Defaults to Short. */
+  /** Reply length for supported native runs with an explicit system prompt overlay. Defaults to Short. */
   readonly replyLength?: ReplyLength;
   /** Optional host-selected model id, forwarded to every runtime transport. */
   readonly model?: string;
@@ -275,6 +276,10 @@ export interface AgentExecutorRunInput {
   readonly disallowedTools?: readonly string[];
   /** Same mechanism as {@link disallowedTools}, forwarded to `RuntimeBuildOptions.allowedTools`. */
   readonly allowedTools?: readonly string[];
+  /** Claude Code only. Disable all built-in tools for an MCP-only launch. */
+  readonly disableNativeBuiltins?: boolean;
+  /** OpenCode only. Explicit, host-admitted provider map for a new restricted run with a private config home. */
+  readonly openCodeIsolatedProviders?: Readonly<Record<string, unknown>>;
   /** Forwarded verbatim to `RuntimeBuildOptions.settingSources` (an empty list = load none of the CLI's settings layers). */
   readonly settingSources?: readonly string[];
   /** Forwarded verbatim to `RuntimeBuildOptions.settings` (extra settings JSON or file path for this run). */
@@ -301,7 +306,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "openCodeIsolatedProviders" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -610,7 +615,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
   readonly liveChats?: import('./live-chat/options.js').LiveChatsOptions;
   /** @deprecated One-release alias of `liveChats` (one-hour idle, legacy `persist` record shape). Ignored when `liveChats` is set. */
-  readonly warmClaude?: import('./live-chat/options.js').WarmClaudeOptions;
+  readonly [legacyWarmOption]?: LegacyWarmOptions;
   /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** Required with correlation + byte journal: exact stdout blobs and durable reference records. */

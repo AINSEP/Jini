@@ -54,7 +54,7 @@ it('audits authenticated catalog hits and misses with each run identity, never p
     const visible = await f.fetch(new Request('http://host/api/tools/search?q=scope_probe&limit=2', { headers: b.headers }));
     expect(await visible.json()).toMatchObject({ hits: [{ id: 'scope_probe' }] });
     expect(f.events.map(({ runId, toolId, detail }) => ({ runId, toolId, detail: JSON.parse(detail!) }))).toEqual([
-      { runId: a.runId, toolId: 'search_tools', detail: { queryLength: query.length, limit: 10, resultIds: [], resultCount: 0 } },
+      { runId: a.runId, toolId: 'search_tools', detail: { queryLength: query.length, limit: 5, resultIds: [], resultCount: 0 } },
       { runId: a.runId, toolId: 'describe_tool', detail: { id: 'scope_probe', found: false } },
       { runId: b.runId, toolId: 'describe_tool', detail: { id: 'scope_probe', found: true } },
       { runId: b.runId, toolId: 'search_tools', detail: { queryLength: 11, limit: 2, resultIds: ['scope_probe'], resultCount: 1 } },

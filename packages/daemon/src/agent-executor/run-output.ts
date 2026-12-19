@@ -88,7 +88,7 @@ export function observeRunOutput(
       observer.unsubscribe();
       if (keepsOutcome(status, seen)) return status;
       // The parser already emitted the redacted reason. A second error could mask it in clients.
-      if (seen.noReply) return 'failed';
+      if (seen.noReply || (seen.error && !seen.diagnostic)) return 'failed';
       const message = redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) });
       // A watchdog can already have settled the run; its terminal state must still win.
       await afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'error', data: { message } } }) });

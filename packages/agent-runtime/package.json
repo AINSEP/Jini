@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-runtime",
-  "version": "0.7.28",
+  "version": "0.7.31",
   "description": "Coding-agent runtime adapters: runtime registry, detection, launch, stream parsers, and the ACP/pi-rpc subprocess transport.",
   "license": "Apache-2.0",
   "repository": {
@@ -169,6 +169,9 @@
       ]
     }
   },
+  "bin": {
+    "jini-driver": "./dist/bin/jini-driver.js"
+  },
   "files": [
     "dist",
     "README.md",
@@ -203,6 +206,7 @@
     "@jini-ai/protocol": "workspace:^",
     "@jini-ai/integrations": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "smol-toml": "1.9.1"
+    "smol-toml": "1.9.1",
+    "undici-types": "^7.18.2"
   }
 }

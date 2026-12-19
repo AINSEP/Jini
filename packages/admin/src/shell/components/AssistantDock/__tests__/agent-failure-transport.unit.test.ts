@@ -183,3 +183,25 @@ it("reports no failure for a run that has not recorded any events yet", () => {
   // `events` is undefined until the transcript has loaded; that is "nothing failed", not a crash.
   expect(extractAgentFailure({ events: undefined, agentId: "cli" })).toBeNull();
 });
+
+it('prefers a typed vendor refusal over a generic trailing status and includes issue details', () => {
+  const failure = { code: 'BUDGET', vendorMessage: 'No remaining credits', exitCode: 9, status: 429, runId: 'run-a' };
+  const result = extractAgentFailure({ events: [
+    { kind: 'status', label: 'Provider', failure },
+    { kind: 'status', label: GENERIC_AGENT_FAILURE },
+  ] });
+  expect(result).toMatchObject({ reason: 'No remaining credits', failure });
+  expect(result?.details).toContain('HTTP 429');
+  expect(result?.details).toContain('exit 9');
+  expect(result?.details).toContain('run-a');
+});
+
+it('keeps the typed extension cause ahead of later generic status text', () => {
+  const result = extractAgentFailure({ events: [
+    { kind: 'ext', name: 'error', data: { code: 'BLOCKED', status: 403, message: 'Denied Bearer private-key' } },
+    { kind: 'status', label: 'Stopped.' },
+  ] });
+  expect(result?.failure).toMatchObject({ code: 'BLOCKED', status: 403 });
+  expect(result?.reason).toContain('Denied');
+  expect(JSON.stringify(result)).not.toContain('private-key');
+});

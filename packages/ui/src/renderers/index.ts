@@ -62,6 +62,13 @@ export {
   type ArtifactViewSlotProps,
   type ArtifactViewSlots,
 } from './react/components/ArtifactView.js';
+export {
+  createDiagramArtifactRenderer,
+  diagramArtifactRenderer,
+  parseDiagramArtifact,
+  type DiagramArtifactParse,
+  type DiagramArtifactRendererOptions,
+} from './diagram.js';
 
 
 /**

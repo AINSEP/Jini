@@ -1,0 +1,133 @@
+{
+  "name": "@jini-ai/connectors",
+  "version": "0.1.0",
+  "description": "Connector discovery and installation: registry catalog rules, an MCP federation adapter, agent tools and a React browser, each on its own subpath.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/connectors"
+  },
+  "jini": {
+    "domain": "integration",
+    "kind": "connector-catalog",
+    "runtime": "universal",
+    "entries": {
+      "./ports": "universal",
+      "./catalog": "universal",
+      "./mcp": "node",
+      "./tools": "universal",
+      "./react": "browser"
+    },
+    "optionalPeerEntries": {
+      "@jini-ai/mcp": ["./mcp"],
+      "react": ["./react"]
+    },
+    "optionalPeers": {
+      "@jini-ai/mcp": "opt-in: federation-backed connector installs; import @jini-ai/connectors/mcp — @jini-ai/mcp is needed to connect listings to the hosted federation store. Install @jini-ai/mcp to enable this feature.",
+      "react": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load react. Install react to enable this feature, or check its installed version."
+    }
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./ports": {
+      "types": "./dist/ports/index.d.ts",
+      "import": "./dist/ports/index.js",
+      "default": "./dist/ports/index.js"
+    },
+    "./catalog": {
+      "types": "./dist/catalog/index.d.ts",
+      "import": "./dist/catalog/index.js",
+      "default": "./dist/catalog/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/index.d.ts",
+      "import": "./dist/mcp/index.js",
+      "default": "./dist/mcp/index.js"
+    },
+    "./tools": {
+      "types": "./dist/tools/index.d.ts",
+      "import": "./dist/tools/index.js",
+      "default": "./dist/tools/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js",
+      "default": "./dist/react/index.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "ports": [
+        "./dist/ports/index.d.ts"
+      ],
+      "catalog": [
+        "./dist/catalog/index.d.ts"
+      ],
+      "mcp": [
+        "./dist/mcp/index.d.ts"
+      ],
+      "tools": [
+        "./dist/tools/index.d.ts"
+      ],
+      "react": [
+        "./dist/react/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "skills",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE",
+    "!dist/**/*.test.js",
+    "!dist/**/*.test.d.ts",
+    "!dist/**/*.test.js.map",
+    "!dist/**/*.test.d.ts.map",
+    "!dist/**/__tests__/**",
+    "!dist/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.react.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.react.json --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@jini-ai/mcp": "workspace:^",
+    "react": "^18.3.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@jini-ai/mcp": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/mcp": "workspace:^",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitest/coverage-v8": "^3.2.6",
+    "jsdom": "^26.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.2.6",
+    "zod": "^4.6.7"
+  }
+}

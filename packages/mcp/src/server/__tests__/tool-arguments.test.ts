@@ -14,16 +14,16 @@ describe('argumentShapeMessage', () => {
   });
 
   it('falls back to a change instruction when a required error quotes no property name', () => {
-    expect(argumentShapeMessage({ errors: [unit({ keyword: 'required', error: 'missing something' })] })).toBe('change `arguments`: missing something');
+    expect(argumentShapeMessage({ errors: [unit({ keyword: 'required', error: 'missing something' })] })).toBe('change `arguments`: supply all required fields');
   });
 
   it('prefers a nested-location error over an earlier root-level one', () => {
     const errors = [unit({ error: 'root' }), unit({ instanceLocation: '#/a', error: 'nested' })];
-    expect(argumentShapeMessage({ errors })).toBe('change `a`: nested');
+    expect(argumentShapeMessage({ errors })).toBe('change `a`: match the declared input schema');
   });
 
   it('uses the first error when every error is a root-level non-field error', () => {
-    expect(argumentShapeMessage({ errors: [unit({ error: 'first' }), unit({ error: 'second' })] })).toBe('change `arguments`: first');
+    expect(argumentShapeMessage({ errors: [unit({ keyword: 'enum', error: 'first' }), unit({ error: 'second' })] })).toBe('change `arguments`: choose a value allowed by the input schema');
   });
 });
 
@@ -57,4 +57,13 @@ it('does not suggest recovery tools for similarly named required fields inside a
   const inputSchema = { type: 'object' as const, properties: { sourceId: { type: 'string' as const, obtainFrom: 'sources_list' } }, required: ['sourceId'] };
   const message = argumentShapeMessage({ errors, inputSchema }, { isKnownTool: id => id === 'sources_list' });
   expect(message).toBe(`supply required argument \`items.0.sourceId\`; Input schema: ${JSON.stringify(inputSchema)}`);
+});
+
+it('keeps a declared field and repair hint without echoing validator message contents', () => {
+  const inputSchema = { properties: { label: { type: 'string' } } };
+  const issue = unit({
+    keywordLocation: '#/properties/label/type', instanceLocation: '#/label',
+    error: 'Invalid value: private-validation-canary',
+  });
+  expect(argumentShapeMessage({ errors: [issue], inputSchema })).toBe('change `label`: expected type string');
 });

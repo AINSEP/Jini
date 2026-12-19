@@ -1,16 +1,15 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { unzipSync, zipSync } from 'fflate';
 import { maxThemeCssBytes, decodeUtf8, type ThemeCssOptions } from '../css.js';
-import { asRecord, fail, maxManifestBytes, maxPackageFontBytes, maxPackageFonts, type PackageResult } from '../manifest.js';
+import { asRecord, fail, isThemeFontPath, maxManifestBytes, maxPackageFontBytes, maxPackageFonts, maxPackageTotalFontBytes, totalFontSizeError, type PackageResult } from '../manifest.js';
 import { checkThemePackage, toBase64, type ExportedTheme, type ThemePackageUpload } from '../package.js';
 
-const maxZipBytes = maxManifestBytes + maxThemeCssBytes + maxPackageFonts * maxPackageFontBytes + 65_536;
-const fontPath = /^fonts\/[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.woff2$/;
+const maxZipBytes = maxManifestBytes + maxThemeCssBytes + maxPackageTotalFontBytes + 65_536;
 
 function entryName(path: string): string | undefined {
   // A zip may wrap its package in one directory, as a folder picker does.
   const name = path.replace(/^[^/]+\/(?=(?:manifest\.json|theme\.css|fonts\/))/, '');
-  return name === 'manifest.json' || name === 'theme.css' || fontPath.test(name) ? name : undefined;
+  return name === 'manifest.json' || name === 'theme.css' || isThemeFontPath(name) ? name : undefined;
 }
 
 function fileLimit(name: string): number {
@@ -21,12 +20,16 @@ function fileLimit(name: string): number {
 function readZip(bytes: Uint8Array): PackageResult<[string, Uint8Array][]> {
   const names = new Set<string>();
   let invalid = false;
+  let fontBytes = 0;
   // Inspect the central directory before inflating, and inflate only the bounded package entries.
   const files = orFallbackSync({
     work: () => unzipSync(bytes, { filter: ({ name: path, originalSize }) => {
       const name = entryName(path);
       if (!name) return false;
-      if (names.has(name) || names.size >= maxPackageFonts + 2 || originalSize > fileLimit(name)) {
+      // Check the aggregate of declared font sizes before inflating entries.
+      if (isThemeFontPath(name)) fontBytes += originalSize;
+      const exceedsFontBudget = fontBytes > maxPackageTotalFontBytes;
+      if (names.has(name) || names.size >= maxPackageFonts + 2 || originalSize > fileLimit(name) || exceedsFontBudget) {
         invalid = true;
         return false;
       }
@@ -52,6 +55,9 @@ async function readFolder(files: readonly File[]): Promise<PackageResult<[string
   });
   if (wanted.length > maxPackageFonts + 2) return fail('A design system can bring up to 8 font files.');
   if (wanted.some(({ item, name }) => item.size > fileLimit(name))) return fail('The folder exceeds the design-system file size limits.');
+  // The aggregate budget also applies when picking files without an archive.
+  const fontBytes = wanted.reduce((total, { item, name }) => total + (isThemeFontPath(name) ? item.size : 0), 0);
+  if (fontBytes > maxPackageTotalFontBytes) return fail(totalFontSizeError);
   return { ok: true, value: await Promise.all(wanted.map(({ item, name }) => fileArray(item, name))) };
 }
 
