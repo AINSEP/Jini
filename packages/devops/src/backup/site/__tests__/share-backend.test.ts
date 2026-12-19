@@ -108,7 +108,8 @@ const captureContext: NonNullable<SiteShareBackendRequired["staticSite"]> = {
 };
 
 it("captures selected themes in order, shares media and returns README findings with the download", async () => {
-  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
   const capture = vi.fn<SiteShareHost["captureStaticSite"]>(async (ports, { themeId, publicUrl }) => {
     await held;
     const snapshot = await ports.context();
