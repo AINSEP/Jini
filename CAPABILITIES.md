@@ -404,11 +404,11 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/file-processor` | Model-independent reads of approved paths and conversation attachments, plus opt-in document extraction and export. | `createFileReader`, `buildFileReadTool`, `FileExtractor`, `FileExporter` |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. | `parseCaptions`, `writeCaptions` |
 | `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. | `docxExtractor` |
-| `@jini-ai/file-processor/read/pdf` | Opt-in PDF text extractor for the file reader. | `pdfExtractor` |
+| `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. | `pdfExtractor` |
 | `@jini-ai/file-processor/read/xlsx` | Opt-in Excel (.xlsx) extractor. | `xlsxExtractor` |
 | `@jini-ai/file-processor/write/docx` | Export content to Word (.docx). | `docxExporter` |
-| `@jini-ai/file-processor/write/pdf` | Export content to PDF and merge PDFs. | `pdfExporter`, `mergePdfs` |
-| `@jini-ai/file-processor/write/pptx` | Export content to PowerPoint (.pptx). | `pptxExporter` |
+| `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. | `pdfExporter`, `flattenPdf`, `mergePdfs` |
+| `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with styled, editable graphics, notes, and image alt text. | `pptxExporter` |
 
 ## platform · `@jini-ai/sidecar`
 

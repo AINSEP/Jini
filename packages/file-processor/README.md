@@ -53,11 +53,11 @@ subpath**. Installing only the base package does not install any of these option
 
 | Import from `@jini-ai/file-processor` | Install in your app | What it does |
 | --- | --- | --- |
-| `/read/pdf` | `npm install unpdf` | `pdfExtractor` reads bounded pages of embedded text, with no OCR |
+| `/read/pdf` | `npm install unpdf` | `pdfExtractor` reads selected PDF pages with optional text boxes and scan detection |
 | `/read/docx` | `npm install mammoth` | `docxExtractor` reads paged Word text |
 | `/read/xlsx` | `npm install exceljs` | `xlsxExtractor` reads named sheets, headers and rows |
-| `/write/pdf` | `npm install pdf-lib` | `pdfExporter` writes blank or image pages, and `mergePdfs` combines inputs in order |
-| `/write/pptx` | `npm install pptxgenjs` | `pptxExporter` writes slides with titles, positioned text and images, and speaker notes |
+| `/write/pdf` | `npm install pdf-lib` | `pdfExporter` writes graphics and selectable Unicode text. `flattenPdf` flattens form fields, and `mergePdfs` combines selected and scaled pages in order |
+| `/write/pptx` | `npm install pptxgenjs` | `pptxExporter` writes slides with editable text and graphics, image alt text, and speaker notes |
 | `/write/docx` | `npm install docx` | `docxExporter` writes headings, paragraphs, bullet lists, tables and images |
 
 ```ts
@@ -75,7 +75,9 @@ with a small shared ZIP library before opening the documents.
 The exporters are host APIs. There is no agent write tool. Each subpath exports its own
 document type. Pass `{ document, limits: {} }` for the default budgets or override the relevant
 input bytes, output bytes and item caps. Output is `{ mime, bytes }` and is never written to disk
-by the exporter. PDF sizes are points, PowerPoint positions are inches, and Word image sizes
+by the exporter. Pass one-based `pages` to `pdfExtractor.extract` and set `layout: true` for normalized boxes and scan detection. Pass `{ bytes, pages, scale }` entries to `mergePdfs` when an input needs selection or scaling. Both exporters accept a document title. PDF text uses an embedded DejaVu Sans font by default, and the PDF document can supply font bytes for other glyphs.
+
+PDF sizes are points, PowerPoint positions are inches, and Word image sizes
 are pixels. Supply image bytes directly as PNG or JPEG. This package does not resize images.
 
 <!--
