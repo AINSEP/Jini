@@ -4,4 +4,3 @@ export type * from './contracts.js';
 export type { DeviceAuthorizationStore, ExternalMcpOAuthDeps, ExternalMcpOAuthService } from "@jini-ai/core/contracts/site/api-connections-hosted-mcp";
 export { createHostedMcpSignInService, createDeviceAuthorizationStore } from './sign-in.js';
 export { createSharedExternalMcpOAuth, type SharedExternalMcpOwner, type SharedSignInOwner, type SharedSignInBindings, type SharedSignInAttachments, type SharedSignInTransaction, type SharedSignInIssuingContext, type SharedMcpConfiguration } from './shared-sign-in.js';
-export { createSqlDeviceAuthorizationStore, deviceAad, type SqlDeviceAuthorizationStoreRequired } from './device-authorization-sql.js';

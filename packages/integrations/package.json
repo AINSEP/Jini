@@ -29,6 +29,7 @@
       "./webhooks": "node",
       "./api-connections": "node",
       "./api-connections/hosted-mcp": "node",
+      "./api-connections/hosted-mcp/sql": "node",
       "./media-providers/node": "node",
       "./credentialed-http/tools": "node",
       "./webhooks/tools": "node",
@@ -206,6 +207,11 @@
       "types": "./dist/api-connections/index.d.ts",
       "import": "./dist/api-connections/index.js",
       "default": "./dist/api-connections/index.js"
+    },
+    "./api-connections/hosted-mcp/sql": {
+      "types": "./dist/api-connections/hosted-mcp/sql/index.d.ts",
+      "import": "./dist/api-connections/hosted-mcp/sql/index.js",
+      "default": "./dist/api-connections/hosted-mcp/sql/index.js"
     },
     "./api-connections/hosted-mcp": {
       "types": "./dist/api-connections/hosted-mcp/index.d.ts",

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { AesGcmSecretSealer, FixedSiteKeyKeyring } from '@jini-ai/platform/secrets';
 import type { UUID } from '@jini-ai/core/primitives';
-import { createSqlDeviceAuthorizationStore, deviceAad } from '../index.js';
+import { createSqlDeviceAuthorizationStore, deviceAad } from '../sql/index.js';
 import { AUTHORIZATION } from './sign-in-service-harness.js';
 
 const table = 'oauth_device_authorizations';

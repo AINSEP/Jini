@@ -1047,7 +1047,7 @@ connector-catalog · [README](packages/connectors/README.md)
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/integrations/api-connections/hosted-mcp` | Persist pending device sign-ins across processes with a sealed device code. | `createSqlDeviceAuthorizationStore`, `deviceAad`, `SqlDeviceAuthorizationStoreRequired` |
+| `@jini-ai/integrations/api-connections/hosted-mcp/sql` | Persist pending device sign-ins across processes with a sealed device code. | `createSqlDeviceAuthorizationStore`, `deviceAad`, `SqlDeviceAuthorizationStoreRequired` |
 | `@jini-ai/integrations/api-connections` | Vault-backed OAuth tokens with refresh leases and owner checks (vault-token-store) | `createVaultOAuthTokenStore`, `createApiConnectionService` |
 | `@jini-ai/integrations/api-connections/vault-stores` | Vault records and tokens for API connections | `createApiConnectionVaultRecordStore`, `createApiConnectionVaultTokenStore` |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins and send audited/redacted guarded requests. | `makeCredentialedRequest`, `buildAuthorizationHeader`, `resolveRequestTarget` |
