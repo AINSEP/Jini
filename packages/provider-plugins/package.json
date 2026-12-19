@@ -138,7 +138,7 @@
   },
   "peerDependencies": {
     "@jini-ai/core": "^0.7.30",
-    "@jini-ai/protocol": "^0.7.20"
+    "@jini-ai/protocol": "^0.7.30"
   },
   "devDependencies": {
     "@jini-ai/agent-runtime": "workspace:^",
@@ -151,7 +151,7 @@
     "@jini-ai/diagnostics": "workspace:^",
     "@jini-ai/integrations": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
-    "@jini-ai/protocol": "^0.7.20",
+    "@jini-ai/protocol": "^0.7.30",
     "@jini-ai/ui": "workspace:^",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/otlp-exporter-base": "^0.221.0",

@@ -1666,7 +1666,7 @@ importers:
         specifier: workspace:^
         version: link:../plugins
       '@jini-ai/protocol':
-        specifier: ^0.7.20
+        specifier: ^0.7.30
         version: link:../protocol
       '@jini-ai/ui':
         specifier: workspace:^
