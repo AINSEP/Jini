@@ -1906,7 +1906,7 @@
       "skills/implementation-guardrails/SKILL.md": "sha256-4057a87f2ba58f8ef5bb0b1a7f4ce4d81c49411f6fdbacbe6f93c2b4f720f5f0",
       "skills/implementation-guardrails/references/complexity-comments.md": "sha256-e5f5c86d577fafbb855cf3907b12ecd337c63402b23dd7be12a6afcb5a4abdcb",
       "skills/implementation-guardrails/references/defaults-checklist.md": "sha256-2c8a426addff2d2ef1381cf8a8e588a672b965eaaf9205033a3c220829c825e2",
-      "skills/implementation-guardrails/references/generated-app-checks.md": "sha256-835fc45966a6569489f5c2dcb91fa8328bc17916e88c1ecef7e9461eb4f31ec7",
+      "skills/implementation-guardrails/references/generated-app-checks.md": "sha256-16b78dc7672e0947cf1601f52974a3e1a41a2942fc97131038ffb905ce604271",
       "skills/improve-codebase-architecture/HTML-REPORT.md": "sha256-581e8bb5a521e46bbda8ca7e19b15948bed882187108092ebb90c62513b77528",
       "skills/improve-codebase-architecture/SKILL.md": "sha256-94c7082a62baa44c612e007c2f33d5a2b71a450ee80fe5d137c2bc69ef95fa26",
       "skills/improve-codebase-architecture/agents/openai.yaml": "sha256-c8cb20f68ebf0edb4e497bc11ae5fcaa196004e661cd189015b04f4109ced7f1",
@@ -2004,7 +2004,7 @@
       "skills/testable-design-patterns/references/testability-patterns-example.md": "sha256-b5243fd28c0e579c93baa93651cb3ec9777c195aab3a6389964f4813e8aba72e",
       "skills/vibe-coding/SKILL.md": "sha256-1ac26120cb480fda96613be239d787a8b24c5ddeab771873e1e7b5840b995a66",
       "skills/vibe-coding/references/product-validation.md": "sha256-896fb9173b1d0d631946a7712709bc7e03dac1acf4f31b70a14c4547a337d5bc",
-      "sources.json": "sha256-c27b252b8ac1f0014953651d01956079e2563444c4cf8afba7dbba284fec473f"
+      "sources.json": "sha256-1833646eb4f0ece1bc50be270f9425d37adbc0a205a1fde31f3fd2b125e9d7e0"
     }
   },
   {
