@@ -55,7 +55,7 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError }: 
     default: return frame.event === directiveEventName ? { event: { kind: 'ext', name: directiveEventName, data } } : {};
   }
 }
-const UNSUCCESSFUL_ENDS = new Set<unknown>(['failed', 'cancelled', 'canceled']);
+const UNSUCCESSFUL_ENDS: ReadonlySet<unknown> = new Set(['failed', 'cancelled', 'canceled']);
 
 /** An unsuccessful terminal frame can be the only failure notice a transport receives. */
 export function resolveChatEndError({ status, message }: { status: unknown; message: string }): Error | undefined {
