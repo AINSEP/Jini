@@ -1,23 +1,39 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import express from 'express';
 import { registerAgentPluginPageRoutes } from '@jini-ai/http-kit/agent-plugin-pages';
+import { createAgentPluginLayout, createAgentPluginLifecycle } from '@jini-ai/agent-plugins/lifecycle';
+import { forceRemove } from '../../dist/lifecycle/__tests__/fixtures/force-remove.js';
+import { ports } from '../../dist/lifecycle/__tests__/test-support.js';
 import { readAgentPluginAsset, readAgentPluginHtmlFragment } from '@jini-ai/agent-plugins/html-fragment';
 
 test('serves the shipped Calendar declaration and assets only in the active authorized workspace', async t => {
-  let active = true;
+  const root = await mkdtemp(join(tmpdir(), 'calendar-page-'));
+  t.after(() => forceRemove(root));
+  const layout = createAgentPluginLayout({ root });
+  const lifecycle = createAgentPluginLifecycle({ ...ports, layout });
+  const workspaceId = 'workspace';
+  const pluginId = 'jini/calendar';
+  const sourceDir = fileURLToPath(new URL('../', import.meta.url));
+  const packed = await lifecycle.packAgentPluginDirectory({ sourceDir });
+  await lifecycle.installAgentPlugin({
+    layout, workspaceId, archive: packed.bytes, expectedSha256: packed.sha256,
+    archiveReader: lifecycle.createBundledSourceArchiveReader({}),
+  });
+  await lifecycle.recordBundledAgentPluginDigests({
+    workspaceRoot: layout.forWorkspace({ workspaceId }).root,
+    seeded: [{ pluginId, archiveDigest: packed.sha256 }],
+  });
+  await lifecycle.setAgentPluginEnabled({ workspaceId, pluginId, enabled: true, actor: 'owner' });
   const app = express();
   registerAgentPluginPageRoutes({ app, ports: {
     resolveWorkspace: async req => req.headers.authorization === 'owner' ? 'workspace' : undefined,
-    findTrustedPluginPackages: async query => {
-      assert.deepEqual(query, { workspaceId: 'workspace', filename: 'plugin.json', contribution: 'plugin pages', requireActive: true });
-      return active ? [{ trusted: {
-        pluginId: 'jini/calendar',
-        readPageText: ({ filename }) => readFile(new URL('../' + filename, import.meta.url), 'utf8'),
-      } }] : [];
-    },
+    findTrustedPluginPackages: lifecycle.findTrustedPluginPackages,
     readFragment: readAgentPluginHtmlFragment,
     readAsset: readAgentPluginAsset,
   } });
@@ -46,7 +62,7 @@ test('serves the shipped Calendar declaration and assets only in the active auth
   assert.equal(unlisted.status, 404);
   const error = await unlisted.json();
   assert.equal(error.error.code, 'PLUGIN_PAGE_NOT_FOUND');
-  active = false;
+  await lifecycle.setAgentPluginEnabled({ workspaceId, pluginId, enabled: false, actor: 'owner' });
   const disabled = await fetch(origin + body.value.assets[0], owner);
   assert.equal(disabled.status, 404);
   assert.deepEqual(await disabled.json(), error);
