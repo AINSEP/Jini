@@ -17,6 +17,7 @@ export {
   type BrowserLayoutEnvironment, type BrowserLayoutLimits, type BrowserLayoutSource,
 } from './layout.js';
 export { serializeCaptureSvg, type SerializeCaptureSvgInput };
+export { createBrowserLint, contrastRatio, type BrowserLintEnvironment, type BrowserLintLimits, type BrowserLintScreen } from './contrast.js';
 
 interface CaptureOptions {
   readonly signal?: AbortSignal;

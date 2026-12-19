@@ -39,6 +39,12 @@ export interface CanvasElement {
   readonly handle: string;
   readonly start: number;
   readonly openEnd: number;
+  /** Lowercase tag name when the host parser identified it, including unsafe regions. */
+  readonly tag?: string;
+  /** Opening-tag attributes with lowercase names. Boolean attributes map to an empty string. */
+  readonly attributes?: Readonly<Record<string, string>>;
+  /** Index one past the inner content, for read-only inspection even when the region is unsafe to edit. */
+  readonly innerEnd?: number;
   /** Absent unless the element has only text content and an explicit closing tag. */
   readonly text?: CanvasSourceRange;
   /** Offsets of the entire style attribute, including the name and quotes. Value is the raw content. */
@@ -91,6 +97,34 @@ export interface CanvasLayoutPort {
   }, optional?: { readonly signal?: CanvasSignal }): readonly CanvasLayoutMeasurement[] | Promise<readonly CanvasLayoutMeasurement[]>;
 }
 
+export interface CanvasContrastResult {
+  /** WCAG contrast ratio between the text and its effective background, from 0 to 21. */
+  readonly ratio: number;
+  /** True when WCAG treats the text as large: at least 24px, or 18.66px bold. */
+  readonly largeText?: boolean;
+}
+
+export interface CanvasA11yViolation {
+  /** Stable rule identifier, for example an axe-core rule id. */
+  readonly id: string;
+  readonly impact?: 'minor' | 'moderate' | 'serious' | 'critical';
+  readonly message: string;
+  readonly handle?: string;
+  readonly helpUrl?: string;
+}
+
+/** Optional browser-measured design lint. The headless checks run without it. */
+export interface CanvasLintPort {
+  contrast?(
+    required: { readonly screenId: string; readonly handle: string },
+    optional?: { readonly signal?: CanvasSignal },
+  ): CanvasContrastResult | undefined | Promise<CanvasContrastResult | undefined>;
+  audit?(
+    required: { readonly screenId: string },
+    optional?: { readonly signal?: CanvasSignal },
+  ): readonly CanvasA11yViolation[] | Promise<readonly CanvasA11yViolation[]>;
+}
+
 export interface DesignCanvasDependencies {
   readonly store: CanvasStore;
   readonly policy: ToolPolicy;
@@ -101,6 +135,7 @@ export interface DesignCanvasDependencies {
   readonly layout?: CanvasLayoutPort;
   /** Vector geometry for `design.vector.boolean`. Without it that command reports a specific error. */
   readonly pathOps?: CanvasPathOpsPort;
+  readonly lint?: CanvasLintPort;
   readonly now?: () => number;
 }
 

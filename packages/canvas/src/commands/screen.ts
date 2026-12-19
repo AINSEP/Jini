@@ -41,6 +41,9 @@ const tracks = new RegExp(
 );
 const translateSource = String.raw`(?:0|-?\d{1,3}(?:\.\d{1,3})?%|-?\d{1,4}(?:\.\d{1,3})?(?:px|rem|em))`;
 const translate = new RegExp(`^${translateSource}(?:\\s+${translateSource})?$`, 'u');
+
+// A token reference is the one function a lint fix needs: no URL and no declaration break.
+const tokenReference = /^var\(\s*--[a-z][a-z0-9-]{0,63}\s*\)$/u;
 const layout: ReadonlyMap<string, RegExp> = new Map([
   ...['width', 'min-width', 'max-width', 'height', 'min-height', 'max-height'].map((key): [string, RegExp] => [key, size]),
   ...['gap', 'row-gap', 'column-gap',
@@ -72,6 +75,16 @@ export function isCanvasLength(value: string): boolean {
   return length.test(value);
 }
 
+function acceptsStyle(rule: RegExp, value: string): boolean {
+  return rule.test(value) || tokenReference.test(value);
+}
+
+/** Whether patchElement accepts this exact declaration, so a lint fix can name it. */
+export function patchableStyle({ property, value }: { property: string; value: string }): boolean {
+  const allowed = layout.get(property);
+  return allowed !== undefined && acceptsStyle(allowed, value);
+}
+
 export function escapeText(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
@@ -83,7 +96,7 @@ function styleUpdates(value: unknown): ReadonlyMap<string, string> {
     const rule = layout.get(key);
     if (rule === undefined) invalid(`The ${key} property is not an allowlisted layout property. Details: canvas.style.property`);
     if (typeof item !== 'string') invalid(`The ${key} layout value must be a string. Details: canvas.style.type`);
-    if (!rule.test(item)) invalid(`The ${key} layout value is not allowed. Details: canvas.style.value`);
+    if (!acceptsStyle(rule, item)) invalid(`The ${key} layout value is not allowed. Details: canvas.style.value`);
     return [key, item] as const;
   }));
 }

@@ -124,6 +124,7 @@ export const designCommandSchemas = {
     operation: { type: 'string', enum: ['union', 'subtract', 'intersect', 'exclude'] },
     itemId: identifier, fill: text, stroke: text,
   }, ['itemIds', 'operation', 'itemId']),
+  'design.screen.lint': schema({ screenId: identifier }, []),
 } as const;
 
 export type DesignCommandId = keyof typeof designCommandSchemas;

@@ -8,6 +8,7 @@ import { inspectScreen } from './commands/inspect.js';
 import { setGrid, setGuides } from './commands/guides.js';
 import { id, invalid, revision, type Input } from './commands/input.js';
 import { applyConstraints, applyLayout, readLayout } from './commands/layout.js';
+import { lintBoard } from './commands/lint.js';
 import { captureMarkup } from './commands/markup.js';
 import {
   applyComponentBind, applyComponentDetach, applyComponentSetProps, applyComponentUpdate, applyToken,
@@ -94,6 +95,7 @@ export const commands: Record<DesignCommandId, Command> = {
   },
   'design.screen.inspect': ({ dependencies, board, input, context }) =>
     inspectScreen({ dependencies, board, input, signal: context.signal }),
+  'design.screen.lint': ({ dependencies, board, input, context }) => lintBoard({ dependencies, board, input, signal: context.signal }),
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
   'design.screen.setLayout': mutation(applyLayout),

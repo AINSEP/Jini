@@ -43,12 +43,14 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.export.svg': 'Render a pinned screen or host-composed board to a vector SVG artifact reference.',
   'design.vector.create': 'Create a vector board item from SVG path data with an optional fill and stroke.',
   'design.vector.boolean': 'Combine vector items with union, subtract, intersect or exclude, replacing the operands with the result.',
+  'design.screen.lint': 'Lint screens for token drift, missing alt text, unnamed controls, unstable or duplicate handles, dangling hotspots, contrast and accessibility violations.',
 };
 
 const readOnly: ReadonlySet<DesignCommandId> = new Set([
   'design.checkpoint.list', 'design.checkpoint.diff', 'design.flow.read',
   'design.screen.elements', 'design.component.list', 'design.token.list',
   'design.screen.inspect', 'design.screen.layout',
+  'design.screen.lint',
 ]);
 
 function commandInput({ toolId, raw }: { toolId: DesignCommandId; raw: unknown }): Input {

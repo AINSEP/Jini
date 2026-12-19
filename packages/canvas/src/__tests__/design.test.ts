@@ -25,6 +25,16 @@ describe('design commands', () => {
     await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { background: 'url(x)' }, expectedRevision: 1 })).rejects.toThrow();
   });
 
+  it('accepts a token reference for a layout property and still rejects arbitrary CSS', async () => {
+    const { call } = designFixture();
+    await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { padding: 'var(--space)' }, expectedRevision: 0 }))
+      .resolves.toBeDefined();
+    await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { padding: 'var(--space); color:red' }, expectedRevision: 1 }))
+      .rejects.toThrow('Unsupported');
+    await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { color: 'var(--space)' }, expectedRevision: 1 }))
+      .rejects.toThrow('Unsupported');
+  });
+
   it('links by stable hotspot and models an overlay independently from history', async () => {
     const { call, store } = designFixture();
     await call('design.flow.link', { screenId: 'start', handle: 'title', hotspotId: 'open', action: 'overlay', targetId: 'detail', expectedRevision: 0 });
