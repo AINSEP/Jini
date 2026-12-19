@@ -114,7 +114,13 @@ it('applies an opt-in Node listener limit and replays valid JSON to the mounted 
     const declared = await send('["é"]   ');
     expect([declared.status, declared.headers.get('connection'), await declared.json()])
       .toEqual([422, 'close', { reason: 'too_large', limitBytes: 8 }]);
-    const streamed = await send(ReadableStream.from([Buffer.from('["é"]'), Buffer.from('   ')]));
+    const streamed = await send(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Buffer.from('["é"]'));
+        controller.enqueue(Buffer.from('   '));
+        controller.close();
+      },
+    }));
     expect([streamed.status, await streamed.json()]).toEqual([422, { reason: 'too_large', limitBytes: 8 }]);
     expect(handled).toHaveBeenCalledTimes(1);
     expect(rejectRequestBody.mock.calls).toEqual([

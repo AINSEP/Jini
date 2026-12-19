@@ -88,14 +88,14 @@ it('opens both providers from the sealed artifact and flushes them on close', as
     try {
       trace.aiTrace.record({ kind: 'run_started', traceId: 'trace-2', runId: 'run-2', at: 123,
         agentId: 'agent', provider: 'provider', model: 'model', sessionId: null, input: null, tags: [] });
-      trace.observability.trackRequest({ method: 'GET', path: '/health' }).end({ statusCode: 200 });
+      trace.observability.trackRequest({ method: 'GET', path: '/health' }).end({ statusCode: 200, routePattern: '/health' });
     } finally {
       await trace.close();
       await trace.close();
     }
     const db = new DatabaseSync(settings.path, { readOnly: true });
     try {
-      expect(db.prepare('SELECT run_id, app FROM ai_runs').all()).toEqual([{ run_id: 'run-2', app: 'host-fixture' }]);
+      expect(db.prepare('SELECT run_id, app FROM runs').all()).toEqual([{ run_id: 'run-2', app: 'host-fixture' }]);
       expect(db.prepare('SELECT kind, name FROM spans').all()).toEqual([{ kind: 'http.request', name: 'GET /health' }]);
     } finally {
       db.close();
