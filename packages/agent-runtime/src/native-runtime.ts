@@ -33,6 +33,10 @@ export interface NativeAgentRuntime {
   dispose(required: Record<string, never>, optional?: Record<string, never>): Promise<void>;
 }
 
+function hostDriver(env: RuntimeEnv, options: ExternalDriverOptions) {
+  return driverEnabled(env, options) ? createDriver(env, options.externalDriverTimeoutMs) : undefined;
+}
+
 /** Bind existing runtime owners to a host; copies env without performing I/O.
  * @param required - The host's selected environment, used instead of ambient process configuration.
  * @param optional - An existing state, ACP transport, or explicit policies overriding env defaults.
@@ -50,8 +54,7 @@ export function createNativeAgentRuntime(
     codex: codexOptions = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }), appDataDir, codexSessionStoreDir,
   } = options;
   const hostEnv = { ...env };
-  const enabled = driverEnabled(hostEnv, options);
-  const driver = enabled ? createDriver(hostEnv, options.externalDriverTimeoutMs) : undefined;
+  const driver = hostDriver(hostEnv, options);
   const codex = codexOptionsWithAppStore({ codex: codexOptions }, { appDataDir, codexSessionStoreDir });
   if (state.discoveryDeps && state.acpModelProbe !== acpModelProbe) {
     state.discoveryDeps = { ...state.discoveryDeps, acp: createAcpDiscoveryAdapter({ probe: acpModelProbe }) };
@@ -71,7 +74,7 @@ export function createNativeAgentRuntime(
   async function* trackStream(required: Parameters<typeof detectAgents>[0], open: () => ReturnType<typeof detectAgentsStream>): ReturnType<typeof detectAgentsStream> {
     if (disposal) throw new DOMException('Agent runtime is disposed', 'InvalidStateError');
     const stream = open();
-    if (enabled) yield* driverInventory(required);
+    if (driver) yield* driverInventory(required);
     yield* stream;
   }
   return {
@@ -79,7 +82,7 @@ export function createNativeAgentRuntime(
     ...(driver ? { externalDriver: { run: (turn: Parameters<ExternalDriverPort['run']>[0]) => track(() => driver.run(turn)) } } : {}),
     detectAgents: (required, optional = {}) => track(async () => {
       const agents = await detectAgents(required, { ...optional, state, env: hostEnv });
-      return enabled ? [...agents, ...driverInventory(required)] : agents;
+      return driver ? [...agents, ...driverInventory(required)] : agents;
     }),
     detectAgentsStream: (required, optional = {}) => trackStream(required, () => {
       optional.signal?.throwIfAborted();
@@ -88,7 +91,7 @@ export function createNativeAgentRuntime(
     probeAgentModels: (required, optional = {}) => track(() => probeAgentModels(required, { ...optional, state, env: hostEnv })),
     resolveAgentLaunch: (required, optional = {}) => resolveAgentLaunch(required, { ...optional, state, env: hostEnv }),
     getAgentDef: (required, optional = {}) => {
-      if (enabled && required.id === 'external-driver') return driverDefinition();
+      if (driver && required.id === 'external-driver') return driverDefinition();
       const def = getAgentDef(required);
       return def ? bindRuntimeAgentDef({ def, state }, { codex: optional.codex ?? codex }) : def;
     },

@@ -17,7 +17,11 @@ function validReply(value: unknown): value is Reply {
   if (!record(value) || typeof value.step !== 'string') return false;
   if (value.text !== undefined && typeof value.text !== 'string') return false;
   if (value.calls === undefined) return Boolean(value.text?.trim());
-  return Array.isArray(value.calls) && value.calls.length > 0 && value.calls.length <= 32 && value.calls.every(validCall);
+  return validBatch(value.calls);
+}
+
+function validBatch(calls: unknown): calls is Call[] {
+  return Array.isArray(calls) && calls.length > 0 && calls.length <= 32 && calls.every(validCall);
 }
 
 async function readReply(req: IncomingMessage): Promise<Reply> {
