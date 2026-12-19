@@ -45,13 +45,14 @@ function authoredValue(body: string, priority: number | undefined, keyword: RegE
   return (body.slice(0, priority) + body.slice(priority + 1, start).trim() + body.slice(start + keyword[0].length)).trim();
 }
 
-export function readInlineStyle(source: string): readonly CanvasInlineDeclaration[] {
-  return declarations(source, tokens).flatMap(declaration => {
+export function readInlineStyle(source: string, { rawAttribute = false } = {}): readonly CanvasInlineDeclaration[] {
+  const lexer = rawAttribute ? rawTokens : tokens;
+  return declarations(source, lexer).flatMap(declaration => {
     const match = property.exec(declaration);
     if (!match) return [];
     const end = declaration.endsWith(';') ? -1 : declaration.length;
     const body = declaration.slice(match[0].length, end);
-    const parts = styleTokens(body, tokens);
+    const parts = styleTokens(body, lexer);
     const priority = priorityAt(parts);
     return [{ property: propertyName(match[2]!), value: authoredValue(body, priority, parts.at(-1)), important: priority !== undefined }];
   });
@@ -107,7 +108,8 @@ function replaced({ declaration, updates, seen }: {
   if (next === undefined) return declaration;
   seen.add(key);
   // Remove every obsolete declaration, including duplicates with a higher priority.
-  if (next === null) return match[0].replace(/([\w\u0080-\uFFFF-]+)(?:\s|\/\*[\s\S]*?\*\/)*:\s*$/u, '');
+  if (next === null) return [...declaration.matchAll(rawTokens)]
+    .map(([token]) => token).filter(token => token.startsWith('/*')).join('');
   const end = declaration.endsWith(';') ? ';' : '';
   const body = declaration.slice(match[0].length, declaration.length - end.length);
   // Keep the old priority, including a duplicate declaration that wins via !important.

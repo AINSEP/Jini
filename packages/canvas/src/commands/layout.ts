@@ -38,7 +38,7 @@ const containerKeys = [
   'gap', 'row-gap', 'column-gap', 'grid-gap', 'grid-row-gap', 'grid-column-gap',
   'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
   'padding-inline', 'padding-block', 'padding-inline-start', 'padding-inline-end',
-  'padding-block-start', 'padding-block-end', 'place-items', 'place-content', 'align-items', 'justify-content',
+  'padding-block-start', 'padding-block-end', 'align-items', 'justify-content',
 ] as const;
 const spacingKeys = ['mode', 'gap', 'padding', 'align', 'justify'] as const;
 
@@ -86,12 +86,13 @@ function childUpdates(value: unknown): Updates {
   fields(input, 'child', fixed ? ['sizing', 'width', 'height'] : ['sizing']);
   const fill = sizing === 'fill';
   const intrinsic = fill ? 'auto' : 'fit-content';
+  const alignment = fixed ? 'auto' : 'start';
   return new Map([
     ['width', fixed ? px(input.width, 'child.width') : intrinsic],
     ['height', fixed ? px(input.height, 'child.height') : intrinsic],
     ['flex-grow', null], ['flex-shrink', null], ['flex-basis', null],
     ['flex', fill ? '1 1 0' : 'none'],
-    ['align-self', fill ? 'stretch' : fixed ? 'auto' : 'start'],
+    ['align-self', fill ? 'stretch' : alignment],
     ['min-width', fill ? '0' : null], ['min-height', fill ? '0' : null],
   ]);
 }
@@ -107,10 +108,32 @@ function parseUpdates(input: Input): Updates {
 
 const dimensionConflicts = ['inline-size', 'block-size', 'min-inline-size', 'min-block-size', 'place-self'];
 
-function checkConflicts(declarations: readonly CanvasInlineDeclaration[], handle: string, child: boolean): void {
-  const conflict = declarations.find(({ property }) => property === 'all' || (child && dimensionConflicts.includes(property)));
+function checkConflicts(declarations: readonly CanvasInlineDeclaration[], handle: string, input: Input): void {
+  const conflicts = [
+    'all',
+    ...(input.child === undefined ? [] : dimensionConflicts),
+    ...(input.container === undefined ? [] : ['place-items', 'place-content']),
+  ];
+  const conflict = declarations.find(({ property }) => conflicts.includes(property));
   // These declarations can override generated values and also express unrelated author intent.
-  if (conflict) rejectInput('canvas.layout.conflict', `Resolve ${conflict.property} on ${diagnosticLabel(handle)} before applying layout.`);
+  if (conflict) layoutConflict(conflict.property, handle);
+}
+
+function layoutConflict(property: string, handle: string): never {
+  return rejectInput('canvas.layout.conflict', `Resolve ${property} on ${diagnosticLabel(handle)} before applying layout.`);
+}
+
+function checkedStyle(source: string, handle: string, updates: Updates): readonly CanvasInlineDeclaration[] {
+  const decoded = decodeStyleAttribute(source);
+  const declarations = readInlineStyle(decoded);
+  if (source === decoded) return declarations;
+  const managed = (rows: readonly CanvasInlineDeclaration[]) => rows.map(row => row.property).filter(key => updates.has(key));
+  const original = managed(readInlineStyle(source, { rawAttribute: true }));
+  const effective = managed(declarations);
+  const mismatched = effective.find((key, index) => key !== original[index]) ?? original[effective.length];
+  // Encoded names or delimiters can hide declarations from the raw source patcher.
+  if (mismatched) layoutConflict(mismatched, handle);
+  return declarations;
 }
 
 export function setLayout({ board, input, html }: Mutation) {
@@ -120,8 +143,8 @@ export function setLayout({ board, input, html }: Mutation) {
   const elements = elementsFor({ screen, html });
   const element = elementByHandle({ screen, html, handle, elements });
   assertComponentEdit({ board, screen, elements, element, includeDescendants: false });
-  const declarations = readInlineStyle(decodeStyleAttribute(element.style?.value ?? ''));
-  checkConflicts(declarations, handle, input.child !== undefined);
+  const declarations = checkedStyle(element.style?.value ?? '', handle, updates);
+  checkConflicts(declarations, handle, input);
   const replacement = patchGeneratedStyle({ screen, element, updates });
   return replacement === screen ? board : replaceScreen({ board, replacement });
 }
@@ -143,20 +166,31 @@ function mode(values: ReadonlyMap<string, string>): CanvasLayoutEntry['mode'] {
   if (display === 'block') return 'none';
   if (display === 'flex') return 'stack';
   if (display !== 'grid' || values.has('grid') || values.has('grid-template')) return 'unknown';
+  return canonicalGrid(values) ? 'grid' : 'unknown';
+}
+
+function canonicalGrid(values: ReadonlyMap<string, string>): boolean {
   const columns = values.get('grid-template-columns') ?? '';
   const rows = values.get('grid-template-rows') ?? 'none';
-  return repeatedTracks.test(columns) && (rows === 'none' || repeatedTracks.test(rows)) ? 'grid' : 'unknown';
+  return repeatedTracks.test(columns) && (rows === 'none' || repeatedTracks.test(rows));
 }
 
 function sizing(values: ReadonlyMap<string, string>): CanvasLayoutEntry['sizing'] {
-  const width = values.get('width') ?? '';
-  const height = values.get('height') ?? '';
+  const width = values.get('width');
+  const height = values.get('height');
   const flex = values.get('flex');
   const align = values.get('align-self');
-  if (flex === 'none' && width === 'fit-content' && height === width && align === 'start') return 'hug';
-  if (flex === '1 1 0' && width === 'auto' && height === width && align === 'stretch') return 'fill';
-  if (fixedPx.test(width) && fixedPx.test(height) && flex === 'none' && align === 'auto') return 'fixed';
-  return 'unknown';
+  // Match the emitted values as a group so partially authored sizing stays unknown.
+  if (flex !== 'none') return fillSizing(values) ? 'fill' : 'unknown';
+  if (align === 'start' && width === 'fit-content' && height === width) return 'hug';
+  return align === 'auto' && [width, height].every(value => fixedPx.test(value ?? '')) ? 'fixed' : 'unknown';
+}
+
+function fillSizing(values: ReadonlyMap<string, string>): boolean {
+  // Fill requires the zero minima that let the item shrink below its intrinsic size.
+  const expected = [['width', 'auto'], ['height', 'auto'], ['align-self', 'stretch'], ['flex', '1 1 0']] as const;
+  return expected.every(([key, value]) => values.get(key) === value)
+    && ['min-width', 'min-height'].every(key => /^(?:0|0px)$/u.test(values.get(key) ?? ''));
 }
 
 function layoutEntry(handle: string, style: string): CanvasLayoutEntry {
