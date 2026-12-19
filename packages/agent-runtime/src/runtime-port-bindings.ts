@@ -10,7 +10,7 @@ import { attachAcpSession } from './agent-protocol/acp/session.js';
 import { type AttachAcpSessionOptions } from './agent-protocol/acp/session-types.js';
 import { attachPiRpcSession, type PiRpcSessionOptions } from './agent-protocol/pi-rpc/session.js';
 import {
-  claudeFilesystemRuntimePaths, claudeFilesystemSettings, createClaudeFilesystemSupportProbe, validateFilesystemLaunch, validateReadOnlyExtraDirs,
+  claudeFilesystemRuntimePaths, claudeFilesystemSettings, createClaudeFilesystemSupportProbe, isOpenClaudeExecutable, validateFilesystemLaunch, validateReadOnlyExtraDirs,
 } from './claude-filesystem-policy.js';
 import { createClaudeStreamHandler } from './claude-stream-handler.js';
 import { modelIdentityKind } from './core/model-discovery-shared.js';
@@ -86,7 +86,9 @@ function bindFilesystem(_required: Record<string, never> = {}, _optional: Record
     validateLaunch: (required: Parameters<typeof validateFilesystemLaunch>[0]) => validateFilesystemLaunch(required),
     validateReadOnlyExtraDirs: (required: { filesystemRoot: string; dirs: readonly string[] }, optional: { homeDir?: string } = {}) => validateReadOnlyExtraDirs(required, optional),
     assertSupport: (required: LaunchProbe) => assertFilesystemSupport(required),
-    localFullSupport: async (required: LaunchProbe): Promise<'protected' | 'unsupported' | 'unknown'> => {
+    localFullSupport: async (required: LaunchProbe): Promise<'protected' | 'unsupported' | 'unsupported-implementation' | 'unknown'> => {
+      // The Claude definition can select this fallback, whose version cannot establish protection.
+      if (required.agentId === 'claude' && isOpenClaudeExecutable(required)) return 'unsupported-implementation';
       const support = await assertFilesystemSupport(required);
       return support === true ? 'protected' : support === false ? 'unsupported' : 'unknown';
     },

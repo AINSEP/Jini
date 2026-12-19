@@ -87,6 +87,7 @@ export function agentRuntimeFixture(script: AgentRuntimeScript = {}, optional: {
   const real = createAgentRuntimeBindings({ runtime: native }, storeDir === undefined ? {} : { codexSessionStoreDir: storeDir }) satisfies AgentRuntimePort;
   const lookup = script.getAgentDef;
   const bindScripted = script.runtimeState !== undefined || native.codex.disablePlugins === true || storeDir !== undefined;
+  const probe = script.assertClaudeFilesystemSupport;
   return {
     ...real,
     defs: {
@@ -107,7 +108,14 @@ export function agentRuntimeFixture(script: AgentRuntimeScript = {}, optional: {
       ...(script.prepareAgentLogFile ? { prepareLogFile: script.prepareAgentLogFile } : {}),
       ...(script.planRun ? { planRun: script.planRun } : {}),
     },
-    filesystem: { ...real.filesystem, ...(script.assertClaudeFilesystemSupport ? { assertSupport: script.assertClaudeFilesystemSupport } : {}) },
+    filesystem: {
+      ...real.filesystem,
+      // A scripted boolean probe represents the same evidence at both port entry points.
+      ...(probe ? { assertSupport: probe, localFullSupport: async (required) => {
+        const support = await probe(required);
+        return support === true ? 'protected' : support === false ? 'unsupported' : 'unknown';
+      } } : {}),
+    },
     models: { ...real.models, ...(script.resolveModelForLaunch ? { resolveForLaunch: script.resolveModelForLaunch } : {}) },
     sessions: {
       ...real.sessions,
