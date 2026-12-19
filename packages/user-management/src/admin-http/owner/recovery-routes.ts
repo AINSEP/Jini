@@ -59,15 +59,20 @@ type Action = 'issue' | 'recover' | 'reset';
 type Scope = { readonly raw: RawRouteInputContext; readonly deps: OwnerRecoveryRouteDeps; readonly header: string };
 const ROOT = '/api/admin/v1/auth';
 
+/** Only catalogued recovery errors can provide a public code or operational guidance. */
+function publicRecoveryError(error: unknown): OwnerRecoveryStoreMissingError | OwnerRecoveryFailureError | undefined {
+  return error instanceof OwnerRecoveryStoreMissingError || error instanceof OwnerRecoveryFailureError ? error : undefined;
+}
+
 /** Map only known safe validation messages from the recovery catalog; raw exception details may contain SQL or credentials.
  * @complexity O(1), one response; never logs request input.
  */
 function recoveryFailure({ error, action }: { error: unknown; action: Action }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Response {
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   const status = error instanceof OwnerRequiredError ? 403 : expected ? 400 : 503;
-  // These classes carry safe, catalogued codes and copy. Other operational errors can contain secrets.
-  const recoveryError = error instanceof OwnerRecoveryStoreMissingError || error instanceof OwnerRecoveryFailureError ? error : undefined;
-  // Refusals record nothing. Operational failures still record an incident when a reporter is configured.
+  const recoveryError = publicRecoveryError(error);
+  // A typed refusal answers with its own message and records nothing; only the unexpected 503 gets fixed copy and an id.
+  // A catalogued operational failure supplies the fixed copy for its 503.
   const message = expected ? error.message : recordFailureCopy({ error, step: `Recover owner (${action})`, operation: "owner.recovery",
     message: recoveryError?.message ?? "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database." }, { reporter });
   return jsonReply({ status, body: {
