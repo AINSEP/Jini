@@ -264,6 +264,7 @@ function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...
   const verify = vi.fn(async () => 'verify' in scenario ? scenario.verify : true);
   const actualDef = getAgentDef({ id })!;
   let buildOptions: RuntimeBuildOptions | undefined;
+  // Claude carries its own verified per-run isolation claim (2026-12-10); no fixture claim is needed.
   const def: RuntimeAgentDef = { ...actualDef, buildArgs: (required, optional) => {
     buildOptions = optional?.options;
     return actualDef.buildArgs(required, optional);
@@ -274,7 +275,7 @@ function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...
     throw new Error('stop after policy capture');
   });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-  // The daemon's ambient CLAUDE_CODE_TMPDIR must not reach the child or widen its policy.
+  // The daemon's own CLAUDE_CODE_TMPDIR must neither reach the child nor widen its policy (SEC-001).
   const executor = createAgentExecutor({ lifecycle, hostEnv: { ...childEnv, CLAUDE_CODE_TMPDIR: '/ambient/claude-temp' },
     runtime: runtimeFixture({ spawn: spawnChild }),
     agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
@@ -335,7 +336,7 @@ function expectStagedScratch(h: PolicyFixture) {
   expect(scratchExisted).toBe(true);
   expect(env.TMP).toBe(temp);
   expect(env.TEMP).toBe(temp);
-  expect(existsSync(temp)).toBe(false);
+  expect(existsSync(temp)).toBe(false); // Startup failure cleans only this run's temp.
   // Unix Claude also makes a separate private socket directory, removed on launch failure.
   if (h.id === 'claude' && process.platform !== 'win32') expectUnixRuntimeScratch(env.CLAUDE_CODE_TMPDIR!, runtimeScratch);
   expect(JSON.stringify(h.warnings.mock.calls)).not.toContain('OUTSIDE_CANARY');
@@ -386,7 +387,7 @@ function expectStagedClaudePolicy(h: PolicyFixture) {
   expect(args).toContain('bypassPermissions');
   expect(args).toContain('--strict-mcp-config');
   expect(args).not.toContain('--add-dir');
-  // Inspect the final settings after both merges.
+  // Assert the final --settings after both merges, not just the options handed to buildArgs.
   const settings = JSON.parse(args[args.indexOf('--settings') + 1]!);
   expect(settings.permissions.blockReadsOutsideWorkingDirectories).toBe(true);
   expectSandboxPaths(h, settings.sandbox.filesystem, env, runtimeScratch.canonical);

@@ -68,7 +68,7 @@ function localFullRefusal({ supported, hasFilesystemSlot, protection }: {
   if (protection === undefined) return 'AGENT_NOT_SUPPORTED';
   // Updating a fallback implementation cannot supply the official CLI's protection.
   if (supported === 'unsupported-implementation') return 'IMPLEMENTATION_UNSUPPORTED';
-  // The declared minimum is actionable once the probe identifies the CLI as outdated.
+  // A negative probe for a declared capability means the installed CLI does not meet its requirements.
   if (supported === 'unsupported') return { detail: 'VERSION_UNSUPPORTED', ...protection };
   if (supported === 'unknown') return 'VERSION_UNKNOWN';
   return hasFilesystemSlot ? null : 'NO_FILESYSTEM_SLOT';
