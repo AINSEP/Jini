@@ -48,8 +48,7 @@ function scoreQuery(item: CommandPaletteItem, query: string): number {
 
 /** Ranks literal matches ahead of accent-insensitive multi-term and abbreviated matches. */
 export function scoreItemMatch({ item, query }: { item: CommandPaletteItem; query: string }, _optional: Record<string, never> = {}): number {
-  const normalized = normalizeSearch(query);
-  return normalized ? scoreQuery(item, normalized) : 0;
+  return scoreQuery(item, normalizeSearch(query));
 }
 
 /**

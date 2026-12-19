@@ -1,4 +1,4 @@
-import type { ISODateTime, UUID } from "../../primitives/index.js";
+import type { ISODateTime, JsonValue, UUID } from "../../primitives/index.js";
 
 /**
  * @file Media repo, transform-parameter and image-codec port contracts. Types only.
@@ -35,7 +35,7 @@ export interface MediaSource {
 
 export type MediaProvenance =
   | { kind: 'url'; url: string }
-  | { kind: 'derived'; operation: string; sourceIds: readonly string[]; params: import('../../primitives/json.js').JsonValue }
+  | { kind: 'derived'; operation: string; sourceIds: readonly string[]; params: JsonValue }
   | { kind: 'picked-folder'; path: string }
   | { kind: 'upload'; path?: string | undefined }
   /** `model`/`provider` name the exact image model id and vendor id that produced the bytes, so the

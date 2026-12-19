@@ -24,7 +24,9 @@ describe('generated application checks', () => {
 
   it('rejects traversal and preserves diagnostics with source suppressions', async () => {
     await expect(checkGeneratedApp({ sources: { '../escape.ts': '' } })).rejects.toThrow('safe relative');
+    await expect(checkGeneratedApp({ sources: { 'src/node_modules/hidden.ts': 'debugger;' } })).rejects.toThrow('Dependency files');
     const { findings } = await checkGeneratedApp({ sources: {
+      'src/overrides.d.ts': 'declare const n: string;',
       'src/index.ts': '// @ts-nocheck\n// eslint-disable-next-line no-debugger\ndebugger;\nconst n: number = "bad";',
     } });
     expect(findings.map(item => item.rule)).toEqual(expect.arrayContaining(['no-debugger', 'TS2322']));
