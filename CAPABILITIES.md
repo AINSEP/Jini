@@ -33,6 +33,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Drop in a chat pane with an agent/model picker | `@jini-ai/chat/react/chat-pane` | `ChatPane`, `AgentRuntimePicker`, `useChatPane` |
 | Save chat conversations | `@jini-ai/chat/store/sqlite` | `createSqliteChatStore` |
 | Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
+| Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
 | Keep owner chat sessions on a local host | `@jini-ai/daemon/host` | `createAssistantHost` |
 | Let outside agents drive your app, with approvals | `@jini-ai/agent-door` | `mountAgentDoor`, `createApprovalRegistry`, `createRunObserver` |
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
@@ -51,6 +52,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
 | Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
+
+| Connector discovery and install | `@jini-ai/connectors/tools` | `find_connector`, `connect_connector`; catalog and installer ports come from `@jini-ai/connectors/ports` |
 
 ## Looking for X?
 
@@ -231,6 +234,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |---|---|---|
 | `@jini-ai/http-kit` | Mount Express JSON routes and guards on an existing listener. | `defineJsonRoute`, `mountJsonRoute`, `mountPackHttp` |
 | `@jini-ai/http-kit/range` | Parse one HTTP byte range | `parseRangeHeader` |
+| `@jini-ai/http-kit/node-bridge` | Serve GET and HEAD byte ranges from an admitted file handle. | `sendFileResponse` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -960,6 +964,18 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |---|---|
 |`.`|`browser` `contracts` `phone`|
 
+## integration · `@jini-ai/connectors`
+
+connector-catalog · [README](packages/connectors/README.md)
+
+| Entry point | What it does | Key exports / assets | Runtime | Used by |
+|---|---|---|---|---|
+| `@jini-ai/connectors/ports` | Declare the host-bound connector interfaces and data types; no runtime code. | `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, `ConnectorListing` | universal | none yet |
+| `@jini-ai/connectors/catalog` | Read and validate the MCP registry, normalize entries, apply trust policy, merge curated rows and accept a URL. | `createRegistryClient`, `normalizeEntry`, `filterListings`, `mergeCurated`, `listingFromUrl` | universal | none yet |
+| `@jini-ai/connectors/mcp` | Adapt `ConnectorInstaller` to the hosted MCP federation store and the host's OAuth sign-in service. | `createMcpFederationInstaller` | node | none yet |
+| `@jini-ai/connectors/tools` | Agent tools for finding and connecting a connector, with an independent risk map and approval preview. | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers`, `connectorsDerivedRisk`, `previewConnectorConnect` | universal | none yet |
+| `@jini-ai/connectors/react` | Browser connector page and card over host-supplied ports and copy. | `ConnectorsPage`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller`, `ConnectorUiProvider` | browser | none yet |
+
 ## integration · `@jini-ai/integrations`
 
 [README](packages/integrations/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiintegrations)
@@ -1123,7 +1139,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/diagnostics` | Redact paths and text, summarize process memory and detect growth. | `redactText`, `maskLocalPaths`, `aggregateProcessMemory`, `createMemoryGrowthDetector` |
+| `@jini-ai/diagnostics` | Redact paths and text, select process descendants from a snapshot, summarize process memory, detect growth, and attribute event-loop stalls with a host clock. | `redactText`, `maskLocalPaths`, `selectProcessTree`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, `createStallWatchdog` |
 
 | Prefix | Subpaths |
 |---|---|
