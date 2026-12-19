@@ -138,11 +138,16 @@ function fileType(raw: RawEntry, directory: boolean): number {
   return mode;
 }
 
-async function admit(zip: RawZip, raw: RawEntry, maxNameBytes: number): Promise<AdmittedEntry> {
-  // An adapter without raw names or a local-header API cannot prove name equivalence.
-  if (!Buffer.isBuffer(raw.fileNameRaw) || !Number.isInteger(raw.generalPurposeBitFlag) || !Array.isArray(raw.extraFields)) {
+function checkRawMetadata(raw: RawEntry): void {
+  // Raw names prove spelling, and external attributes are needed to rule out links.
+  const numeric = [raw.generalPurposeBitFlag, raw.versionMadeBy, raw.externalFileAttributes];
+  if (!Buffer.isBuffer(raw.fileNameRaw) || !numeric.every(Number.isInteger) || !Array.isArray(raw.extraFields)) {
     fail('invalid-archive', 'ZIP parser did not provide original entry metadata');
   }
+}
+
+async function admit(zip: RawZip, raw: RawEntry, maxNameBytes: number): Promise<AdmittedEntry> {
+  checkRawMetadata(raw);
   const local = await zip.readLocalFileHeaderPromise(raw);
   if (Math.max(raw.fileNameRaw.length, local.fileName.length) > maxNameBytes) fail('limit-exceeded', 'ZIP filename is too long');
   if (!raw.fileNameRaw.equals(local.fileName) || raw.generalPurposeBitFlag !== local.generalPurposeBitFlag) {
