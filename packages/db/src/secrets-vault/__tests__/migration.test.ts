@@ -7,7 +7,7 @@ import { openPgliteKernel } from "../../kernel/pglite/index.js";
 import { openMemorySqliteKernel } from "../../kernel/sqlite/index.js";
 import type { KyselyKernel } from "../../kernel/port.js";
 import { runMigrations, sourceChecksum } from "../../migrate/index.js";
-import { secretsVaultMigrations, SqlSecretsVaultRepo, type SecretsVaultDatabase } from "../index.js";
+import { createSecretsVaultMigrations, secretsVaultMigrations, SqlSecretsVaultRepo, type SecretsVaultDatabase } from "../index.js";
 
 const ledger = { ledgerTable: "vault_migrations" };
 const migrationId = "0000_secrets_vault_schema";
@@ -156,6 +156,30 @@ it.each([
     const nullProvider = { ...record, id: "without-provider", provider: null };
     expect(await repo.put({ record: nullProvider, expectedRevision: null }))
       .toEqual({ ...nullProvider, isDefault: true });
+  } finally {
+    await kernel.close();
+  }
+});
+
+it("installs host-selected foreign keys and preserves the base migration ledger", async () => {
+  const kernel = openMemorySqliteKernel<SecretsVaultDatabase>({ open: openSqlite });
+  const repo = new SqlSecretsVaultRepo({ kernel });
+  try {
+    await kernel.execute(sql`CREATE TABLE host_scope (key TEXT PRIMARY KEY)`);
+    await kernel.execute(sql`CREATE TABLE host_user (key TEXT PRIMARY KEY)`);
+    await kernel.execute(sql`INSERT INTO host_scope VALUES ('ws')`);
+    await kernel.execute(sql`INSERT INTO host_user VALUES ('person')`);
+    const steps = createSecretsVaultMigrations({ foreignKeys: [
+      { column: "workspace_id", targetTable: "host_scope", targetColumn: "key", onDelete: "cascade" },
+      { column: "principal_id", targetTable: "host_user", targetColumn: "key", onDelete: "cascade" },
+    ] });
+    expect((await runMigrations(kernel, steps, ledger)).applied).toEqual([migrationId]);
+    await expect(repo.put({ record: { ...record, principalId: "missing" }, expectedRevision: null })).rejects.toThrow(/FOREIGN KEY/);
+    await expect(repo.put({ record: { ...record, workspaceId: "missing" }, expectedRevision: null })).rejects.toThrow(/FOREIGN KEY/);
+    await repo.put({ record, expectedRevision: null });
+    await kernel.execute(sql`DELETE FROM host_user WHERE key = 'person'`);
+    expect(await kernel.query(sql`SELECT id FROM secrets_vault`)).toEqual([]);
+    expect((await runMigrations(kernel, secretsVaultMigrations, ledger)).alreadyApplied).toEqual([migrationId]);
   } finally {
     await kernel.close();
   }
