@@ -51,7 +51,9 @@ it('F2 extra-key refusal names the supplied credential tool id', async () => {
   const tools = createCredentialSaveTools(saveInputs);
   expect(tools.credentialSaveCatalog[0]?.name).toBe('studio_secret');
   const registration = tools.buildCredentialSaveRegistrations({ adapters })[0]!;
-  await expect(registration.handler(context({ kind: 'api', token: 'not-model-input' }), {})).rejects.toThrow('studio_secret accepts only non-secret metadata for the selected kind; enter secrets in the human form.');
+  await expect(registration.handler(context({ kind: 'api', token: 'not-model-input' }), {})).rejects.toMatchObject({
+    message: 'studio_secret rejects field "token" for api. Allowed fields: label, baseUrl, category, worksFor. Enter secrets in the human form.',
+  });
 });
 
 it('F2 OAuth plugin cards use the second host navigation refusal after authorization', async () => {
@@ -88,8 +90,8 @@ it.each([
   [{ kind: 'api', target: 'old' }, 'api-rotate', { label: 'old' }],
   [{ kind: 'publish-host', target: 'cloud', prefill: { account: 'north' } }, 'publish', { target: 'cloud', account: 'north' }],
   [{ kind: 'publish-host', target: 'cloud' }, 'publish', { target: 'cloud' }],
-  [{ kind: 'source-control', target: 'git' }, 'source', { provider: 'git' }],
-  [{ kind: 'media-provider', target: 'images' }, 'media', { provider: 'images' }],
+  [{ kind: 'source-control', target: 'git', label: 'work' }, 'source', { provider: 'git', label: 'work' }],
+  [{ kind: 'media-provider', target: 'images', reason: 'generate images' }, 'media', { provider: 'images', reason: 'generate images' }],
   [{ kind: 'agent-plugin-token', target: 'sync' }, 'token', { pluginId: 'sync' }],
   [{ kind: 'provider-settings', target: 'sync' }, 'settings', { pluginId: 'sync' }],
 ] as const)('routes %j to the owning handler and attaches the saved result', async (input, owner, forwarded) => {
@@ -102,9 +104,11 @@ it.each([
 
 it.each([
   [{ kind: 'no-such-kind' }, 'Unknown credential kind.'],
-  [{ kind: 'agent-plugin-token', target: 'allowed', pluginId: 'override' }, 'Use target for the installed plugin id.'],
-  [{ kind: 'source-control', target: 'allowed', provider: 'override' }, 'Use target for the credential provider.'],
-  [{ kind: 'api', target: 'old', label: 'override' }, 'API token rotation accepts target rather than a creation label.'],
+  [{ kind: 'agent-plugin-token', target: 'allowed', pluginId: 'override' }, 'rejects field "pluginId" for agent-plugin-token'],
+  [{ kind: 'source-control', target: 'allowed', provider: 'override' }, 'rejects field "provider" for source-control'],
+  [{ kind: 'api', target: 'old', label: 'override' }, 'rejects field "label" for api rotation'],
+  [{ kind: 'media-provider', target: 'images', label: 'unused' }, 'rejects field "label" for media-provider'],
+  [{ kind: 'api', target: 'old', baseUrl: 'https://example.test' }, 'rejects field "baseUrl" for api rotation'],
   [{ kind: 'publish-host', target: 'cloud', prefill: [] }, 'Credential prefill must be an object.'],
   [{ kind: 'publish-host', target: 'cloud', prefill: { target: 'override' } }, 'Credential prefill cannot replace target.'],
   [{ kind: 'provider-settings', target: 'sync' }, 'Provider settings are not available here.'],

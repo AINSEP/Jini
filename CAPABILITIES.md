@@ -1119,6 +1119,7 @@ connector-catalog · [README](packages/connectors/README.md)
 |---|---|---|
 | `@jini-ai/integrations/api-connections` | Vault-backed OAuth tokens with refresh leases and owner checks (vault-token-store) | `createVaultOAuthTokenStore`, `createApiConnectionService` |
 | `@jini-ai/integrations/api-connections/vault-stores` | Vault records and tokens for API connections | `createApiConnectionVaultRecordStore`, `createApiConnectionVaultTokenStore` |
+| `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins, send audited guarded requests, and verify against an endpoint that requires authentication. | `makeCredentialedRequest`, `verifyCustomCredential`, `buildAuthorizationHeader`, `resolveRequestTarget` |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins, send audited/redacted guarded requests and bounded signed uploads, and verify against an endpoint that requires authentication. | `makeCredentialedRequest`, `sendCredentialedOnce`, `verifyCustomCredential`, `buildAuthorizationHeader`, `resolveRequestTarget` |
 | `@jini-ai/integrations/media-providers` | Generate images/video/audio through vendor dispatch and durable task storage. | `createMediaDispatchEngine`, `createMediaProviderRegistry`, `createSqliteMediaTaskStore` |
 | `@jini-ai/integrations/media-providers/catalog` | Browser-safe provider/model capability catalog with no vendor dispatch. | `findProvider`, `findMediaModel`, `modelsForSurface` |

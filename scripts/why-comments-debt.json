@@ -2532,6 +2532,22 @@
     {
       "id": "ce2a97c2aa68",
       "reason": "Tavily is no longer the only supported provider. In research.ts, parseResearchSearch can pass an explicit provider ID to searchResearch, which uses selectWebSearchProvider against the host registry."
+    },
+    {
+      "id": "6efacca74a47",
+      "reason": "All kinds now enforce the shared metadata contract before dispatch. Domain owners still validate values."
+    },
+    {
+      "id": "3b85158ec1ab",
+      "reason": "Kept the domain forwarding explanation. Shared field validation now refuses provider target overrides before this function."
+    },
+    {
+      "id": "8d434ba9db1e",
+      "reason": "A terminal submit verdict now retries the storage write on transient failure. The new comment preserves the reason no vendor submit is retried."
+    },
+    {
+      "id": "eaccd80c7c8f",
+      "reason": "The initialization promise still handles rejection immediately. Its handler now reports the incident once and settles false so later ticks skip reconciliation."
     }
   ]
 }
