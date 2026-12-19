@@ -11,6 +11,9 @@ import { SecretInput, useOverlayContainer, useSecretReveal } from '../../../pack
 // bind the real ui-kit implementations, as a host does, so the hit-test sees the real overlay.
 const uiKit = { components: { SecretInput }, hooks: { useOverlayContainer, useSecretReveal } } satisfies UiKit;
 
+const longEffort = 'Extended reasoning with exhaustive verification and a second independent review';
+const reasoning = new URLSearchParams(location.search).get('effort') === 'long' ? 'xhigh' : 'high';
+
 function Harness({ running }: { running: boolean }) {
   const composer = useComposer({ initialDraft: 'Create a new theme' });
   const record = (action: string) => {
@@ -24,8 +27,8 @@ function Harness({ running }: { running: boolean }) {
       footerAccessories: <AgentRuntimePicker agents={[{
         id: 'agent', name: 'Agent', available: true,
         models: [{ id: 'long', label: 'A long discovered model name' }],
-        reasoningOptions: [{ id: 'default', label: 'Default' }, { id: 'high', label: 'High' }],
-      }]} value={{ agentId: 'agent', model: 'long' }} onChange={() => {}} />,
+        reasoningOptions: [{ id: 'default', label: 'Default' }, { id: 'high', label: 'High' }, { id: 'xhigh', label: longEffort }],
+      }]} value={{ agentId: 'agent', model: 'long', reasoning }} onChange={() => {}} />,
     }} />
     {running && <output id="follow-up">0</output>}
     <output id={running ? 'stopped' : 'sent'}>0</output>

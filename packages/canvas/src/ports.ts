@@ -45,7 +45,48 @@ export interface CanvasElement {
   readonly inner?: CanvasSourceRange;
 }
 
+export interface CanvasSourceAttribute {
+  readonly name: string;
+  readonly value: string;
+  readonly namespace?: string;
+  readonly prefix?: string;
+  readonly range?: CanvasSourceRange;
+}
+
+/** Elements in parsed tree pre-order. All ranges index the original UTF-16 source. */
+export interface CanvasSourceNode {
+  readonly parent: number | null;
+  readonly namespace: string;
+  readonly tag: string;
+  readonly attributes: readonly CanvasSourceAttribute[];
+  readonly directText: string;
+  readonly handle?: string;
+  readonly opening?: CanvasSourceRange;
+  /** Explicit boundaries for ordinary HTML containers. Inspection alone cannot authorize an edit. */
+  readonly inner?: CanvasSourceRange;
+  readonly outer?: CanvasSourceRange;
+  readonly recovered: boolean;
+  readonly raw: boolean;
+}
+
+export interface CanvasSourceProblem {
+  readonly code: `canvas.source.${string}`;
+  readonly message: string;
+  readonly range?: CanvasSourceRange;
+}
+
+export interface CanvasSourceAnalysis {
+  readonly nodes: readonly CanvasSourceNode[];
+  readonly problems: readonly CanvasSourceProblem[];
+}
+
+export type CanvasSourceAnalyzer = (required: {
+  readonly html: string;
+  readonly contextTag?: string;
+}) => CanvasSourceAnalysis;
+
 export interface CanvasHtmlPort {
+  readonly analyze?: CanvasSourceAnalyzer;
   elements(required: { readonly html: string }): readonly CanvasElement[];
 }
 

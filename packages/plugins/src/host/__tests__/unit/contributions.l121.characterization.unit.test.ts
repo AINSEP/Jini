@@ -73,13 +73,19 @@ describe('tool contribution capture before L121', () => {
     const capture = createPluginContributionCapture({ manifest });
     const schema: Record<string, unknown> = { type: 'object' };
     schema.self = schema;
-    expect(() => capture.tools.add({ ...tool, inputSchema: schema })).toThrow(TypeError);
+    expect(() => capture.tools.add({ ...tool, inputSchema: schema })).toThrow(expect.objectContaining({
+      code: 'PLUGIN_TOOL_SCHEMA_INVALID',
+      message: expect.stringContaining("plugin 'sample' tool 'hello': JSON serialization failed"),
+    }));
     capture.tools.add(tool);
     expect(capture.seal({ sdk }).tools).toEqual([tool]);
   });
   it.each([null, [], {}, { type: 'array' }])('refuses a serialized schema that no longer describes an object: %j', serialized => {
     const capture = createPluginContributionCapture({ manifest });
-    expect(() => capture.tools.add({ ...tool, inputSchema: { type: 'object', toJSON: () => serialized } })).toThrow('plugin tool input schema must describe an object');
+    expect(() => capture.tools.add({ ...tool, inputSchema: { type: 'object', toJSON: () => serialized } })).toThrow(expect.objectContaining({
+      code: 'PLUGIN_TOOL_SCHEMA_INVALID',
+      message: expect.stringContaining('plugin tool input schema must describe an object after JSON parsing'),
+    }));
     expect(capture.seal({ sdk }).tools).toEqual([]);
   });
   it('spreads tool properties before parsing the serialized schema', () => {
@@ -87,7 +93,7 @@ describe('tool contribution capture before L121', () => {
     const failure = new Error('spread getter failed');
     let handlerReads = 0;
     const value: PluginToolContribution = {
-      ...tool, inputSchema: { type: 'object', toJSON: () => undefined },
+      ...tool, inputSchema: { type: 'object', toJSON: () => null },
       get handler() {
         handlerReads += 1;
         if (handlerReads === 2) throw failure;
@@ -100,9 +106,46 @@ describe('tool contribution capture before L121', () => {
   });
   it('propagates JSON parsing failures without capturing a tool', () => {
     const capture = createPluginContributionCapture({ manifest });
-    expect(() => capture.tools.add({ ...tool, inputSchema: { type: 'object', toJSON: () => undefined } })).toThrow(SyntaxError);
+    expect(() => capture.tools.add({ ...tool, inputSchema: { type: 'object', toJSON: () => undefined } })).toThrow(expect.objectContaining({
+      code: 'PLUGIN_TOOL_SCHEMA_INVALID',
+      message: expect.stringContaining("plugin 'sample' tool 'hello': JSON serialization returned no string"),
+    }));
     expect(capture.seal({ sdk }).tools).toEqual([]);
   });
+  it('indexes declarations once and checks duplicates without scanning accepted contributions', () => {
+    const count = 100;
+    const names = Array.from({ length: count }, (_, index) => `tool_${index}`);
+    let declarationReads = 0;
+    const declarations = new Proxy(names, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) declarationReads += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const capture = createPluginContributionCapture({ manifest: { ...manifest, contributes: { tools: declarations } } });
+    const some = vi.spyOn(Array.prototype, 'some');
+    let scans: number;
+    try {
+      for (const name of names) capture.tools.add({ ...tool, name });
+      scans = some.mock.calls.length;
+    } finally {
+      some.mockRestore();
+    }
+    expect(declarationReads).toBe(count);
+    expect(scans).toBe(0);
+    expect(() => capture.tools.add({ ...tool, name: names[0]! })).toThrow('duplicate plugin tool');
+    expect(capture.seal({ sdk }).tools.map(({ name }) => name)).toEqual(names);
+  });
+
+  it('does not reserve a contribution slot or name when schema capture fails', () => {
+    const capture = createPluginContributionCapture({ manifest }, { maxContributions: 1 });
+    expect(() => capture.tools.add({ ...tool, inputSchema: { type: 'object', toJSON: () => null } }))
+      .toThrow(expect.objectContaining({ code: 'PLUGIN_TOOL_SCHEMA_INVALID' }));
+    capture.tools.add(tool);
+    expect(() => capture.tools.add({ ...tool, name: 'other' })).toThrow('plugin contribution limit reached');
+    expect(capture.seal({ sdk }).tools).toEqual([tool]);
+  });
+
   it('checks duplicates before reading handler, description or schema', () => {
     const capture = createPluginContributionCapture({ manifest });
     capture.tools.add(tool);

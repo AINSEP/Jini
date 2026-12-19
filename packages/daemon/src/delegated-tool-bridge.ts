@@ -9,7 +9,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
  * audit trail before any registered handler runs.
  */
 import { errorMessageOf } from '@jini-ai/core/primitives';
-import { type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
+import { CommandInvocationError, type InvocationKey, type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { readDelegatedOperationReceipt, type RunAgentPayload } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
@@ -39,6 +39,8 @@ export interface DelegatedToolInvocation {
   readonly toolUseId: string;
   /** Host identity is kept separate from the attempt's event correlation id. */
   readonly operationId?: string;
+  /** Identity supplied by the authenticated host binding, outside protocol arguments. */
+  readonly commandInvocation?: Omit<InvocationKey, 'tool'>;
   /** Jini registry id — never an agent-vendor-specific tool name. */
   readonly toolId: string;
   readonly principal: Principal;
@@ -54,7 +56,7 @@ export interface DelegatedToolBridge {
    * from `ToolExecutor` and are rethrown after their error
    * result is recorded.
    */
-  execute(requiredArgs: Pick<DelegatedToolInvocation, "runId" | "toolUseId" | "toolId" | "principal" | "input" | "operationId">, optionalArgs?: Pick<DelegatedToolInvocation, "signal">): Promise<ToolExecutionResult>;
+  execute(requiredArgs: Pick<DelegatedToolInvocation, "runId" | "toolUseId" | "toolId" | "principal" | "input" | "operationId" | "commandInvocation">, optionalArgs?: Pick<DelegatedToolInvocation, "signal">): Promise<ToolExecutionResult>;
 }
 
 export interface CreateDelegatedToolBridgeOptions {
@@ -260,6 +262,17 @@ function isContentEnvelope(output: unknown): output is { content: readonly unkno
  * concrete protocol calls this bridge after it has decoded and authenticated a
  * delegated tool request.
  */
+function executorIdentity({ commandInvocation, principal, runId, operationId }: DelegatedToolInvocation) {
+  // Legacy operation IDs continue to work without acquiring reversible-command authority.
+  if (!commandInvocation) return operationId === undefined ? {} : { operationId };
+  const { actor, invocationId } = commandInvocation;
+  // A retained or misrouted binding cannot cross the run or principal boundary.
+  if (actor.run !== runId || actor.principal !== principal.id) {
+    throw new CommandInvocationError('INVOCATION_CONFLICT');
+  }
+  return { commandScope: actor.scope, operationId: invocationId };
+}
+
 export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedToolBridgeOptions, 'lifecycle' | 'toolExecutor'>, optionalArgs: Pick<CreateDelegatedToolBridgeOptions, 'delegatedResultCorrelation'> = {}): DelegatedToolBridge {
   // A route may pass its broader deps as options; its wrapped executor remains authoritative.
   const { lifecycle, toolExecutor } = requiredArgs;
@@ -270,8 +283,9 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
     // object (the delegated-tools HTTP route does), and it must still be honoured.
     const invocation: DelegatedToolInvocation = { ...requiredArgs, ...optionalArgs };
     const { runId, toolUseId, toolId, principal, input, operationId } = invocation;
-    const identity = operationId === undefined ? {} : { operationId };
-    const call: DelegatedCall = { lifecycle, runId, toolUseId, ...identity, ...(delegatedResultCorrelation ? { delegatedResultCorrelation } : {}) };
+    const identity = executorIdentity(invocation);
+    const legacyOperation = operationId === undefined ? {} : { operationId };
+    const call: DelegatedCall = { lifecycle, runId, toolUseId, ...legacyOperation, ...(delegatedResultCorrelation ? { delegatedResultCorrelation } : {}) };
     await lifecycle.emit({ runId: runId, input: {
       event: 'agent',
       data: { type: 'tool_use', id: toolUseId, name: toolId, input, ...{ toolOrigin: 'bridge' as const } },
