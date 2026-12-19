@@ -162,7 +162,7 @@ class CanvasLintSourceError extends Error {
   }
 }
 
-function sourceFor(html: CanvasHtmlPort, source: string, signal: AbortSignal): Source {
+function sourceFor(html: CanvasHtmlPort, source: string, signal: Invocation['context']['signal']): Source {
   try {
     if (!html.analyze) return scannedSource(html, source);
     const { nodes, problems } = html.analyze({ html: source });
@@ -265,7 +265,7 @@ function lintElements(elements: readonly Element[], counts: ReadonlyMap<string, 
   }
 }
 
-function lintSource(screen: CanvasScreen, html: CanvasHtmlPort, tokens: readonly CanvasToken[], report: Report, signal: AbortSignal) {
+function lintSource(screen: CanvasScreen, html: CanvasHtmlPort, tokens: readonly CanvasToken[], report: Report, signal: Invocation['context']['signal']) {
   const { elements, coverage } = sourceFor(html, screen.html, signal);
   const counts = handleCounts(elements);
   lintElements(elements, counts, tokens, report);
