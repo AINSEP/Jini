@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { ConsoleTeeBuffer } from "./console-tee.js";
-import { redactSecretShapes } from "./redaction/secrets-only.js";
+import { redactSecretShapes } from "./core/secrets-only.js";
 
 export type LogInput = Parameters<ConsoleTeeBuffer["append"]>[0];
 

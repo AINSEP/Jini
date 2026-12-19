@@ -45,6 +45,12 @@
       "./redaction/repo-secret-scan.node": "node"
     },
     "runtime": "node",
+    "isolation": {
+      "entries": {
+        "./console-tee": "logging",
+        "./log-file": "logging"
+      }
+    },
     "optionalPeerEntries": {
       "kysely": ["./tool-audit/repo"]
     },
