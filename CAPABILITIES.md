@@ -1248,3 +1248,9 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Capability | Entry point | Use |
 |---|---|---|
 | Sort JSON keys in RFC 8785 order or reproduce legacy bytes | `@jini-ai/core/records` | `canonicalJson` with optional `keyOrder` |
+
+### Erasure progress
+
+| Capability | Entry point | Use |
+|---|---|---|
+| Track each erasure participant’s status, removal count and retained evidence | `@jini-ai/infra/subject-erasure` | `createSubjectErasure` with a progress-capable repository |

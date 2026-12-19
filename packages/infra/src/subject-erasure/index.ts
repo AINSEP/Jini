@@ -16,10 +16,30 @@ export interface ErasureStep {
   readonly version: number;
 }
 
-export interface ErasureParticipant extends ErasureStep {
-  /** Complete only after verification. Replaying this key must be safe, including after a lost checkpoint. */
-  run(input: ErasureLocator & { readonly idempotencyKey: string }): Promise<'completed' | 'pending'>;
+export interface ErasureSuppressionEvidence {
+  readonly identifierDigest: string;
+  readonly keyVersion: string;
+  readonly purpose: string;
+  readonly topic: string;
+  readonly reason: string;
 }
+
+export interface ErasureProgress {
+  readonly status: 'pending' | 'completed' | 'failed';
+  readonly removedCount: number;
+  readonly keptSuppression?: readonly ErasureSuppressionEvidence[];
+}
+
+export interface ErasureParticipantCheckpoint extends ErasureProgress, ErasureStep {}
+
+type ParticipantInput = ErasureLocator & { readonly idempotencyKey: string };
+
+/** Both participant forms must make effects safe to replay with the same key. */
+export type ErasureParticipant = ErasureStep & (
+  | { run(input: ParticipantInput): Promise<'completed' | 'pending'> }
+  | { runWithProgress(input: ParticipantInput): Promise<ErasureProgress>;
+      readonly allowSuppressionEvidence?: boolean }
+);
 
 export interface ErasureReceipt {
   readonly requestId: string;
@@ -27,10 +47,10 @@ export interface ErasureReceipt {
   readonly completedStepIds: readonly string[];
 }
 
-export type ErasureStatus =
+export type ErasureStatus = { readonly checkpoints?: readonly ErasureParticipantCheckpoint[] } & (
   | { readonly state: 'pending' | 'blocked'; readonly requestId: string;
       readonly completedStepIds: readonly string[]; readonly nextStep: ErasureStep }
-  | { readonly state: 'completed'; readonly receipt: ErasureReceipt };
+  | { readonly state: 'completed'; readonly receipt: ErasureReceipt });
 
 /** Starts at revision zero. Each committed revision accounts for exactly one completed step. */
 export interface ErasureRecord {
@@ -38,6 +58,7 @@ export interface ErasureRecord {
   readonly steps: readonly ErasureStep[];
   readonly revision: number;
   readonly receipt: ErasureReceipt | null;
+  readonly checkpoints?: readonly ErasureParticipantCheckpoint[];
 }
 
 export interface ErasureRepo {
@@ -52,6 +73,15 @@ export interface ErasureRepo {
   /** Atomically match locator and revision on a nonterminal row, advance one revision, and store
    * the receipt on the final advance. Return null if the write lost the comparison. */
   checkpoint(input: { locator: ErasureLocator; expectedRevision: number; receipt: ErasureReceipt | null }): Promise<ErasureRecord | null>;
+  /** Atomically compare the revision and replace the current step's progress. Advance the
+   * revision only for completed progress and commit the terminal receipt on that same write.
+   * The coordinator calls this while holding the subject lane. */
+  checkpointParticipant?(input: {
+    locator: ErasureLocator;
+    expectedRevision: number;
+    progress: ErasureParticipantCheckpoint;
+    receipt: ErasureReceipt | null;
+  }): Promise<ErasureRecord | null>;
 }
 
 export interface SubjectErasure {
@@ -69,6 +99,7 @@ interface SubjectErasureDeps {
 }
 
 const errorCopy = {
+  'progress-repo-required': 'Participant progress requires a repository that persists participant checkpoints.',
   'empty-participants': 'Register at least one subject erasure participant.',
   'invalid-participant': 'Erasure participants need a nonblank ID and a positive integer version.',
   'duplicate-participant': 'Register each subject erasure participant ID only once.',
@@ -94,9 +125,19 @@ function compileParticipants(participants: readonly ErasureParticipant[]): Reado
     const { id, version } = participant;
     if (!id.trim() || !Number.isSafeInteger(version) || version < 1) throw new SubjectErasureError('invalid-participant');
     if (byId.has(id)) throw new SubjectErasureError('duplicate-participant');
-    byId.set(id, { id, version, run: participant.run.bind(participant) });
+    byId.set(id, bindParticipant(participant));
   }
   return byId;
+}
+
+function bindParticipant(participant: ErasureParticipant): ErasureParticipant {
+  // Bind methods before storing them so participant instances retain their receiver.
+  if ('runWithProgress' in participant) return {
+    ...copyStep(participant),
+    runWithProgress: participant.runWithProgress.bind(participant),
+    ...(participant.allowSuppressionEvidence === undefined ? {} : { allowSuppressionEvidence: participant.allowSuppressionEvidence }),
+  };
+  return { ...copyStep(participant), run: participant.run.bind(participant) };
 }
 
 type ProgressDeps = Pick<SubjectErasureDeps, 'repo' | 'clock'> & {
@@ -115,12 +156,14 @@ function findParticipant(byId: ProgressDeps['byId'], step: ErasureStep): Erasure
 }
 
 function toStatus(record: ErasureRecord, byId: ProgressDeps['byId']): ErasureStatus {
+  const progress = record.checkpoints ? { checkpoints: structuredClone(record.checkpoints) } : {};
   if (record.receipt) {
     const { requestId, completedAtMs, completedStepIds } = record.receipt;
-    return { state: 'completed', receipt: { requestId, completedAtMs, completedStepIds: [...completedStepIds] } };
+    return { ...progress, state: 'completed', receipt: { requestId, completedAtMs, completedStepIds: [...completedStepIds] } };
   }
   const step = nextStep(record);
   return {
+    ...progress,
     state: findParticipant(byId, step) ? 'pending' : 'blocked',
     requestId: record.locator.requestId,
     completedStepIds: record.steps.slice(0, record.revision).map(({ id }) => id),
@@ -153,7 +196,10 @@ async function resumeOne(deps: ProgressDeps, locator: ErasureLocator): Promise<E
   // Tuple encoding avoids delimiter collisions and preserves the key across process restarts.
   const { requestId, subject: { scope, id } } = locator;
   const idempotencyKey = JSON.stringify([scope, requestId, step.id, step.version]);
-  const result = await participant.run({ requestId, subject: { scope, id }, idempotencyKey });
+  const input = { requestId, subject: { scope, id }, idempotencyKey };
+  // Existing participants keep their completed-only checkpoint contract.
+  if ('runWithProgress' in participant) return resumeWithProgress({ deps, record, participant, input });
+  const result = await participant.run(input);
   if (result !== 'completed') return toStatus(record, deps.byId);
 
   const updated = await deps.repo.checkpoint({
@@ -161,6 +207,55 @@ async function resumeOne(deps: ProgressDeps, locator: ErasureLocator): Promise<E
   });
   // Never expose a speculative receipt when a competing checkpoint won.
   return updated ? toStatus(updated, deps.byId) : readStatus(deps, locator);
+}
+
+function validProgress(result: ErasureProgress, priorCount: number): boolean {
+  return ['pending', 'completed', 'failed'].includes(result.status)
+    && Number.isSafeInteger(result.removedCount) && result.removedCount >= priorCount;
+}
+
+function evidenceKey({ identifierDigest, keyVersion, purpose, topic, reason }: ErasureSuppressionEvidence): string {
+  return JSON.stringify([identifierDigest, keyVersion, purpose, topic, reason]);
+}
+
+async function collectProgress(
+  participant: Extract<ErasureParticipant, { runWithProgress: unknown }>,
+  input: ParticipantInput,
+  previous: ErasureParticipantCheckpoint | undefined,
+): Promise<ErasureParticipantCheckpoint> {
+  const step = copyStep(participant);
+  const removedCount = previous?.removedCount ?? 0;
+  const keptSuppression = previous?.keptSuppression ?? [];
+  const failed = { ...step, status: 'failed', removedCount, keptSuppression } as const;
+  try {
+    const result = await participant.runWithProgress(input);
+    const supplied = result.keptSuppression ?? [];
+    // Losing counts or admitting new evidence in a closed phase can invalidate an attestation.
+    if (!validProgress(result, removedCount) || result.status === 'failed') return failed;
+    if (participant.allowSuppressionEvidence === false && supplied.length > 0) return failed;
+    const kept = new Map([...keptSuppression, ...supplied].map(evidence => [evidenceKey(evidence), evidence]));
+    return { ...step, status: result.status, removedCount: result.removedCount, keptSuppression: [...kept.values()] };
+  } catch {
+    // Record a retryable failure without persisting the participant's error or any subject data.
+    return failed;
+  }
+}
+
+async function resumeWithProgress({ deps, record, participant, input }: {
+  deps: ProgressDeps;
+  record: ErasureRecord;
+  participant: Extract<ErasureParticipant, { runWithProgress: unknown }>;
+  input: ParticipantInput;
+}): Promise<ErasureStatus | null> {
+  // Refuse before effects if the host cannot atomically retain the participant's evidence.
+  if (!deps.repo.checkpointParticipant) throw new SubjectErasureError('progress-repo-required');
+  const previous = record.checkpoints?.find(entry => entry.id === participant.id);
+  const progress = await collectProgress(participant, input, previous);
+  const updated = await deps.repo.checkpointParticipant({
+    locator: record.locator, expectedRevision: record.revision, progress,
+    receipt: progress.status === 'completed' ? makeReceipt(record, deps.clock) : null,
+  });
+  return updated ? toStatus(updated, deps.byId) : readStatus(deps, record.locator);
 }
 
 /** Coordinate authorized, scoped requests over host-owned persistence and effects. Starts no background work. */
