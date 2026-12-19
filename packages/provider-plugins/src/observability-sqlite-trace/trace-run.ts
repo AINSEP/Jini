@@ -202,7 +202,7 @@ function cleanLine(text: string): string {
   return text.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ');
 }
 
-/** Interleave the five ordered sources, keeping one pending line from each. */
+/** Every memory row on one clock: samples and payload sizes interleaved with the events they explain. */
 async function printMemoryRows(sections: ReturnType<typeof memorySections>): Promise<void> {
   const sources = [
     toMemoryLines(sections.samples, sampleLine), toMemoryLines(sections.turns, turnLine),
@@ -221,6 +221,7 @@ class TraceOutputError extends Error {
   constructor(cause: Error) { super('Could not write the SQLite trace to stdout.', { cause }); }
 }
 
+/** The CLI's own output channels: a CLI writes to its streams, not to a logger. */
 function writeOutput(text: string): Promise<void> {
   // Await the write callback so stdout cannot queue the remaining history behind a slow consumer.
   return new Promise((resolve, reject) => {

@@ -120,6 +120,8 @@ const TRACE_LINKS = `
     SELECT child, parent FROM edges UNION ALL SELECT parent, child FROM edges
   )`;
 
+// The previous reader had to bind the id list as one value so long resume chains cannot hit SQLite's placeholder limit.
+// Keeping the chain in SQLite now uses the same number of bindings regardless of chain length.
 function traceChain(traceId: string, tags: readonly SqlValue[]): TraceScopeQuery {
   // UNION visits each id once, including when a broken parent link forms a cycle.
   return {
@@ -190,6 +192,7 @@ const RUN_EVIDENCE = `
     ORDER BY e.started_at IS NULL, e.started_at, e.turn_id LIMIT 1) AS _evidence_model,
   EXISTS (SELECT 1 FROM tool_calls e WHERE ${FROM_SAME_TRACE} AND e.is_error = 1) AS _evidence_tool_error`;
 
+/** Also covers older trace files and in-progress runs with no terminal totals yet. */
 function projectRun({ _evidence_model, _evidence_tool_error, ...row }: SqliteTraceRow): SqliteTraceRow {
   return summarizeRun(row, { model: _evidence_model as string, toolError: _evidence_tool_error === 1 });
 }
@@ -214,7 +217,8 @@ async function hasResourceSamples(db: TraceQuery): Promise<boolean> {
 const identity = (row: SqliteTraceRow) => row;
 
 function memorySources(hasSamples: boolean, errorColumns: string) {
-  // Keep the v1 projection and select metrics only, without pulling captured payloads into JS.
+  // Project metrics in SQLite so a large captured prompt or tool result never enters JS.
+  // Keep the v1 projection for files without the newer metrics columns.
   const turnMetrics = hasSamples ? ', raw_frames, raw_bytes, events_json_bytes' : '';
   const toolMetrics = hasSamples ? ', input_bytes, output_bytes, image_count, image_bytes' : '';
   return {
@@ -230,6 +234,8 @@ function memorySources(hasSamples: boolean, errorColumns: string) {
   };
 }
 
+/** Reads the memory evidence of one run alongside its timeline: samples, payload sizes, budget cuts
+ * and guard incidents, all scoped to the same resumed trace chain. */
 export async function readTraceMemory(
   input: ReaderInput, filter: TagFilter = {}, options: TracePageOptions<MemorySection> = {},
 ): Promise<TraceMemoryView> {
@@ -302,7 +308,8 @@ async function timelineEvents(db: TraceQuery, scope: TraceScopeQuery, after?: re
   return mergePages(pages);
 }
 
-/** Reads a bounded page of a conversation. Pass its continuation with the same selector and tags. */
+/** Reads one conversation using only the database's query port. Tags narrow the lookup and scope every resumed segment.
+ * Pass the continuation with the same selector and tags to read the next page. */
 export async function readTraceTimeline(
   input: ReaderInput, filter: TagFilter = {}, options: TracePageOptions<TimelineSection> = {},
 ): Promise<TraceTimeline> {
