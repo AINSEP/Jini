@@ -33,48 +33,23 @@
     "isolation": {
       "entries": {
         ".": "core",
-        "./desktop/preload": "macos",
-        "./desktop": "macos"
+        "./desktop/preload": "preload",
+        "./macos/desktop": "desktop",
+        "./macos/desktop/preload": "preload"
       },
-      "shared": [
-        "src/macos/desktop/preload/channels.ts"
-      ],
+      "shared": ["src/macos/desktop/preload/channels.ts"],
       "forbidden": {
-        ".": [
-          "react",
-          "electron",
-          "node:"
-        ],
-        "./desktop/preload": [
-          "react",
-          "node:"
-        ],
-        "./desktop": [
-          "react",
-          "electron"
-        ],
-        "./macos/desktop": [
-          "react",
-          "electron"
-        ],
-        "./macos/desktop/preload": [
-          "react",
-          "node:"
-        ],
-        "./macos": [
-          "react",
-          "electron"
-        ]
+        ".": ["react", "electron", "node:"],
+        "./desktop/preload": ["react", "node:"],
+        "./desktop": ["react", "electron"],
+        "./macos/desktop": ["react", "electron"],
+        "./macos/desktop/preload": ["react", "node:"],
+        "./macos": ["react", "electron"]
       }
     },
     "optionalPeerEntries": {
-      "react": [
-        "./react"
-      ],
-      "electron": [
-        "./desktop/preload",
-        "./macos/desktop/preload"
-      ]
+      "react": ["./react"],
+      "electron": ["./desktop/preload", "./macos/desktop/preload"]
     },
     "optionalPeers": {
       "react": "opt-in: push-to-talk UI; import @jini-ai/voice/react — Install react to use the Voice controls.",
@@ -82,9 +57,7 @@
     }
   },
   "type": "module",
-  "sideEffects": [
-    "./dist/react/styles.css"
-  ],
+  "sideEffects": ["./dist/react/styles.css"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
