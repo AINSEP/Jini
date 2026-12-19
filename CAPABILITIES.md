@@ -58,6 +58,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Read a bounded plugin archive and reject special entries | `@jini-ai/plugins/host/node/archive-reader` | `createPluginArchiveReader` |
 | Read a document ZIP | `@jini-ai/cms/media/site/document-archive` | `createDocumentArchiveReader` |
 | Exit a child process on parent death or reparenting | `@jini-ai/sidecar` | `startOwnParentWatchdog` |
+| Run graceful child shutdown on parent death, reparenting or lifetime-pipe EOF | `@jini-ai/sidecar` | `watchParentDeath` |
 | Route desktop quit signals and decide when to quit | `@jini-ai/desktop-host/shutdown` | `routeQuitSignals`, `decideBeforeQuit` |
 | Stop the supervised child process tree | `@jini-ai/sidecar/supervisor` | Call `createDaemonSupervisor(...).shutdown()` with the Node adapter’s `.terminateProcess` |
 | Supply tree teardown on Node | `@jini-ai/sidecar/supervisor/node` | `createNodeDaemonProcessAdapter` |
@@ -340,7 +341,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/sidecar` | Ports, daemon discovery and parent-death monitoring | `allocatePort`, `discoverDoor`, `startOwnParentWatchdog` |
+| `@jini-ai/sidecar` | Ports, daemon discovery and parent-death monitoring | `allocatePort`, `discoverDoor`, `startOwnParentWatchdog`, `watchParentDeath` |
 | `@jini-ai/sidecar/respawn-policy` | Decide bounded backoff, restart or refusal after a helper-process failure. | `createRespawnPolicy` |
 | `@jini-ai/sidecar/supervisor` | Supervise a daemon via explicit process, clock, scheduler and reporting ports. | `createDaemonSupervisor` |
 | `@jini-ai/sidecar/supervisor/node` | Native process, registry and scheduler adapters for the supervisor. | `createSupervisorRegistry`, `createNodeDaemonProcessAdapter`, `createNodeSupervisorScheduler` |

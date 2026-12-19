@@ -111,7 +111,7 @@ process, clock, scheduler and reporting ports and starts no work on import.
 
 Use the child-side watcher with the daemon's existing shutdown function.
 
-\`\`\`ts
+```ts
 import { watchParentDeath } from '@jini-ai/sidecar';
 
 const disposeParentWatch = watchParentDeath({
@@ -124,21 +124,21 @@ const disposeParentWatch = watchParentDeath({
     });
   },
 });
-\`\`\`
+```
 
 The watcher reads the current parent PID by default. Pass the direct parent's original PID
-as \`parentPid\` if the launcher supplies it, so a reparent that happened before initialization
-is detectable. On macOS, Linux and Windows it checks every \`intervalMs\` milliseconds (default
-3000). A changed PPID or an \`ESRCH\` from a signal-zero probe confirms loss of the parent.
+as `parentPid` if the launcher supplies it, so a reparent that happened before initialization
+is detectable. On macOS, Linux and Windows it checks every `intervalMs` milliseconds (default
+3000). A changed PPID or an `ESRCH` from a signal-zero probe confirms loss of the parent.
 On Windows the PPID can remain unchanged after exit. Permission errors are inconclusive.
 PID reuse can hide a death from a PID-only probe, so a dedicated stdin pipe provides an
 independent signal.
 
 Keep the parent's write end open for its lifetime. Closing it intentionally also triggers
-shutdown. The watcher resumes the supplied stream to receive EOF, so omit \`stdin\` for
+shutdown. The watcher resumes the supplied stream to receive EOF, so omit `stdin` for
 interactive input, inherited input or a pipe used for application data. The callback runs
 at most once and can run during setup if the parent is already gone or the stream has ended.
-Call \`disposeParentWatch()\` during ordinary shutdown to cancel the timer and detach from
+Call `disposeParentWatch()` during ordinary shutdown to cancel the timer and detach from
 the pipe. The polling timer alone allows an idle process to exit.
 
 ## Development typechecking
