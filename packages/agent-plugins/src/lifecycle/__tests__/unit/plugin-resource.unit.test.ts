@@ -27,6 +27,10 @@ it('reads indexed binary resources with a byte cap and refuses unindexed and rep
     const binary = join(packageRoot, 'data.bin');
     await writeFile(binary, Uint8Array.of(0, 255, 17));
     const lifecycle = createAgentPluginLifecycle(ports);
+    const manifest = await lifecycle.readPluginResource({ plugin: { packageRoot }, path: 'plugin.json', maxBytes: 64 });
+    expect(new TextDecoder().decode(manifest)).toBe('{"name":"sample"}');
+    await expect(lifecycle.readPluginResource({ plugin: { packageRoot }, path: '../outside.bin', maxBytes: 3 }))
+      .rejects.toThrow('package entry');
     const plugin = await lifecycle.indexInstalledRoot({ packageRoot, archiveDigest: 'test' });
     expect(Array.from(await lifecycle.readPluginResource({ plugin, path: 'data.bin', maxBytes: 3 }))).toEqual([0, 255, 17]);
     await expect(lifecycle.readPluginResource({ plugin, path: 'data.bin', maxBytes: 2 })).rejects.toThrow('exceeds');

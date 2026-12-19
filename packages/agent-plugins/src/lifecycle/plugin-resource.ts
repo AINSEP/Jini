@@ -5,8 +5,8 @@ import type { AgentPluginLifecyclePorts } from './ports.js';
 const maxResourceBytes = 8 * 1024 * 1024;
 
 export interface PluginResourceRequest {
-  /** Host-selected installed package and its indexed files. */
-  readonly plugin: { readonly packageRoot: string; readonly files: readonly string[] };
+  /** Host-selected installed package. Supply its file index when one is available. */
+  readonly plugin: { readonly packageRoot: string; readonly files?: readonly string[] };
   readonly path: string;
   readonly maxBytes: number;
 }
@@ -14,15 +14,16 @@ export interface PluginResourceRequest {
 export function createPluginResourceReader({ filesystem }: Pick<AgentPluginLifecyclePorts, 'filesystem'>) {
   const paths = createPackagePathsModule({ filesystem });
 
-  /** Read a regular indexed package file as bytes without executing it. */
+  /** Read a regular package resource as bytes without executing it. */
   return async function readPluginResource({ plugin, path, maxBytes }: PluginResourceRequest): Promise<Uint8Array> {
     // Keep the allocation bounded even if the caller passes an invalid or unusually large limit.
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 || maxBytes > maxResourceBytes) {
       throw new RangeError('Plugin resource byte limit is invalid.');
     }
-    // An installed package contains regular files only. Refuse links added after indexing.
-    if (!plugin.files.includes(path)) throw new Error('Plugin resource is unavailable.');
+    // Enforce the index when supplied. Manifest and declaration reads can precede indexing.
+    if (plugin.files !== undefined && !plugin.files.includes(path)) throw new Error('Plugin resource is unavailable.');
     const absolute = await paths.assertContainedOnDisk(plugin.packageRoot, path);
+    // An installed package contains regular files only. Refuse links added after installation.
     if (await filesystem.realpath(absolute) !== absolute) throw new Error('Plugin resource links are refused.');
     const handle = await filesystem.open(absolute, TEXT_OPEN_FLAGS);
     try {
