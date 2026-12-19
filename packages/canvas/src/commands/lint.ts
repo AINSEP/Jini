@@ -68,7 +68,8 @@ function nameNodes(nodes: readonly CanvasSourceNode[]): NameNode[] {
     const parent = rows[row.node.parent ?? -1];
     // A parent can take its name from visible descendants, excluding hidden subtrees.
     if (parent && !inertTags.has(parent.node.tag)) {
-      parent.visibleText ||= row.visibleText;
+      // Selected options and authored control values cannot name a surrounding label.
+      parent.visibleText ||= row.visibleText && !controls.has(row.node.tag);
       parent.anyText ||= row.anyText;
     }
   }
@@ -153,11 +154,26 @@ function scannedSource(html: CanvasHtmlPort, source: string): Source {
   }
 }
 
-function sourceFor(html: CanvasHtmlPort, source: string): Source {
-  if (!html.analyze) return scannedSource(html, source);
-  const { nodes, problems } = html.analyze({ html: source });
-  // Implied wrappers lack a source range and do not hide authored nodes from inspection.
-  return analyzedSource(nodes, problems.some(problem => problem.code !== 'canvas.source.recovered' || !!problem.range));
+class CanvasLintSourceError extends Error {
+  readonly code = 'canvas.port.failed';
+
+  constructor(cause: unknown) {
+    super('html could not complete screen lint. Details: canvas.port.failed', { cause });
+  }
+}
+
+function sourceFor(html: CanvasHtmlPort, source: string, signal: AbortSignal): Source {
+  try {
+    if (!html.analyze) return scannedSource(html, source);
+    const { nodes, problems } = html.analyze({ html: source });
+    // Implied wrappers lack a source range and do not hide authored nodes from inspection.
+    return analyzedSource(nodes, problems.some(problem => problem.code !== 'canvas.source.recovered' || !!problem.range));
+  } catch (error) {
+    // Keep native cancellation and leave adapter details out of the tool result.
+    signal.throwIfAborted();
+    if (error instanceof Error && error.name === 'AbortError') throw error;
+    throw new CanvasLintSourceError(error);
+  }
 }
 
 function handleFindings(element: Element, duplicate: boolean): Finding[] {
@@ -168,7 +184,7 @@ function handleFindings(element: Element, duplicate: boolean): Finding[] {
   if (duplicate) findings.push({ code: 'canvas.lint.duplicate-handle', severity: 'error', message: `Handle "${handle}" occurs more than once. Give each element a unique handle.` });
   if (element.unsafe) findings.push({ code: 'canvas.lint.unsafe-handle', severity: 'error', message: `Handle "${handle}" has an unsafe source range. Repair the element markup.` });
   if (unstable) findings.push({ code: 'canvas.lint.unstable-handle', severity: 'warning', message: `Handle "${handle}" must be nonblank and at most 300 characters without controls. Rename the handle.` });
-  return findings.map(finding => ({ ...finding, handle }));
+  return findings.map(finding => ({ ...finding, handle: unstable ? handle : element.handle! }));
 }
 
 function markupFinding({ missing, tag }: Element, address: { handle?: string }): Finding | undefined {
@@ -180,6 +196,7 @@ function markupFinding({ missing, tag }: Element, address: { handle?: string }):
 }
 
 function driftFindings(style: string, tokens: readonly CanvasToken[], handle: string): Finding[] {
+  if (!style || !tokens.length) return [];
   const { matches } = tokenReadback(readInlineStyle(style), tokens);
   const byProperty = new Map<string, typeof matches[number][]>();
   for (const match of matches) {
@@ -200,7 +217,7 @@ function elementFindings(element: Element, count: number, duplicate: boolean): F
   const findings = handleFindings(element, duplicate);
   // Ambiguous or unsafe handles must not be used to address a suggested edit.
   const handle = count === 1 && !findings.length ? element.handle : undefined;
-  const finding = markupFinding(element, handle === undefined ? {} : { handle: diagnosticLabel(handle) });
+  const finding = markupFinding(element, handle === undefined ? {} : { handle });
   if (finding) findings.push(finding);
   return findings;
 }
@@ -218,7 +235,7 @@ function lintHotspot(hotspot: CanvasHotspot, screenIds: ReadonlySet<string>, cou
   const reason = brokenHotspot(hotspot, screenIds, count);
   if (!reason) return;
   const hotspotId = diagnosticLabel(hotspot.id);
-  report({ code: 'canvas.lint.dangling-hotspot', severity: 'error', hotspotId,
+  report({ code: 'canvas.lint.dangling-hotspot', severity: 'error', hotspotId: hotspot.id,
     message: `Hotspot "${hotspotId}" has a broken reference: ${reason}. Repair or remove the hotspot.` });
 }
 
@@ -242,14 +259,14 @@ function lintElements(elements: readonly Element[], counts: ReadonlyMap<string, 
     const findings = elementFindings(element, count, duplicate);
     // A unique, valid handle makes the suggested token replacement addressable.
     if (handle !== undefined && count === 1 && !findings.some(finding => finding.code.endsWith('-handle'))) {
-      findings.push(...driftFindings(element.style, tokens, diagnosticLabel(handle)));
+      findings.push(...driftFindings(element.style, tokens, handle));
     }
     findings.sort((a, b) => a.code.localeCompare(b.code)).forEach(report);
   }
 }
 
-function lintSource(screen: CanvasScreen, html: CanvasHtmlPort, tokens: readonly CanvasToken[], report: Report) {
-  const { elements, coverage } = sourceFor(html, screen.html);
+function lintSource(screen: CanvasScreen, html: CanvasHtmlPort, tokens: readonly CanvasToken[], report: Report, signal: AbortSignal) {
+  const { elements, coverage } = sourceFor(html, screen.html, signal);
   const counts = handleCounts(elements);
   lintElements(elements, counts, tokens, report);
   // A failed scan cannot prove absence. Other unsafe sources still retain their parsed nodes.
@@ -267,12 +284,12 @@ export function lintScreen({ board, dependencies, input, context }: Invocation):
   const at = (screenId: string): Report => finding => {
     // Reserve no extra result slot. Set truncated only once another finding actually exists.
     if (findings.length === maxFindings) truncated = true;
-    else findings.push({ ...finding, screenId: diagnosticLabel(screenId) });
+    else findings.push({ ...finding, screenId });
   };
   const coverage = screens.map(screen => {
     signal.throwIfAborted();
     const report = at(screen.id);
-    const result = lintSource(screen, dependencies.html, board.tokens, report);
+    const result = lintSource(screen, dependencies.html, board.tokens, report, signal);
     for (const hotspot of board.hotspots.filter(row => row.screenId === screen.id)) {
       lintHotspot(hotspot, screenIds, result.countFor(hotspot.handle), report);
     }

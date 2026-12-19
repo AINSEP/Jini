@@ -1,7 +1,7 @@
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSourceAnalysis } from '../adapters/parse5/index.js';
 import { createCanvasHtmlPort, createDesignCanvas, type CanvasHotspot, type CanvasScreenLint, type DesignCommandInput } from '../index.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
@@ -16,6 +16,7 @@ function fixture(html: string, { scanOnly = false, deny = false, hotspots = [] }
   const board = { ...seed, revision: 7, screens: [{ ...seed.screens[0]!, html }, seed.screens[1]!], hotspots,
     tokens: [{ name: '--space', type: 'length', value: '8px' }] as const };
   const store = createMemoryCanvasStore({ boards: [board] });
+  const commit = vi.spyOn(store, 'commit');
   const port = createCanvasHtmlPort({ scan: scanHtmlRegions, ...(scanOnly ? {} : { analyze: createSourceAnalysis() }) });
   const canvas = createDesignCanvas({ store, html: port, policy: { authorize: () => deny ? 'deny' : 'allow' } });
   const registry = createToolRegistry({});
@@ -30,7 +31,7 @@ function fixture(html: string, { scanOnly = false, deny = false, hotspots = [] }
     principal: dependencies.principal, run: { id: 'lint' }, executionId: 'lint',
     signal: new AbortController().signal, input: { ...input, ...overrides },
   });
-  return { board, store, execute, invoke, descriptor: registration.descriptor };
+  return { board, store, commit, execute, invoke, descriptor: registration.descriptor };
 }
 
 describe('design.screen.lint', () => {
@@ -46,7 +47,7 @@ describe('design.screen.lint', () => {
       '<button style="display: none !important; display: block"></button>',
       '<div data-agent-element="card" style="padding: 8px"></div>',
     ].join('');
-    const { board, store, execute, descriptor } = fixture(html, { hotspots: [
+    const { board, store, commit, execute, descriptor } = fixture(html, { hotspots: [
       { id: 'broken-target', screenId: 'start', handle: 'open', action: 'navigate', targetId: 'removed' },
       { id: 'broken-handle', screenId: 'start', handle: 'removed', action: 'back' },
       { id: 'valid-back', screenId: 'start', handle: 'open', action: 'back' },
@@ -72,7 +73,8 @@ describe('design.screen.lint', () => {
         { code: 'canvas.lint.dangling-hotspot', severity: 'error', hotspotId: 'broken-source', screenId: 'removed', message: 'Hotspot "broken-source" has a broken reference: source screen "removed" is missing. Repair or remove the hotspot.' },
       ].map(finding => ({ screenId: 'start', ...finding })),
     });
-    expect(await store.read({ boardId: board.id })).toBe(board);
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(commit).not.toHaveBeenCalled();
     expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
   });
 
@@ -83,9 +85,10 @@ describe('design.screen.lint', () => {
       status: 'completed', output: { revision: 7, findings: [], truncated: false, coverage },
     });
     for (const count of [500, 501]) {
-      const { invoke } = fixture('<img>'.repeat(count));
-      // Read the full result at the command boundary because executor transport also limits output.
-      const result = await invoke({ screenId: 'start' }) as CanvasScreenLint;
+      const { execute } = fixture('<img>'.repeat(count));
+      const response = await execute({ screenId: 'start' });
+      expect(response.status).toBe('completed');
+      const result = response.output as CanvasScreenLint;
       expect(result.truncated).toBe(count === 501);
       expect(result.findings).toHaveLength(500);
       expect(result.findings.every(row => row.code === 'canvas.lint.missing-alt')).toBe(true);
