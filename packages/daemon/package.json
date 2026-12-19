@@ -319,7 +319,7 @@
     "@jini-ai/protocol": "workspace:^",
     "@jini-ai/agent-runtime": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "croner": "9.1.0",
+    "croner": "11.0.1",
     "kysely": "^0.29.6",
     "zod": "^4.6.6"
   },
