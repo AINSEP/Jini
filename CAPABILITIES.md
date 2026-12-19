@@ -66,8 +66,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 Run `jini-first search "<words>"` before planning reusable app code. Install the
 guard from `@jini-ai/devops/jini-first` to catch duplicate capabilities in PRs
-and Claude Code. For a real gap, link it in the app allowlist and send the Jini
-steward a one-line spec.
+and Claude Code. Ask the Jini steward to register a genuine gap on the app base
+branch and approve the PR with the gap label.
 
 | I want to… | Entry point | Use | Guard keywords | Guard dependencies | Guard signals |
 |---|---|---|---|---|---|
@@ -84,6 +84,8 @@ steward a one-line spec.
 | Load Jini's Recharts chart provider | `@jini-ai/agent-plugins/charts-recharts` | | charts recharts, recharts source |
 | Load Jini's ECharts chart provider | `@jini-ai/agent-plugins/charts-echarts` | | charts echarts |
 | Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |
+| Check copied source for new generic exports and verify owner-approved gaps and import claims | `@jini-ai/devops/jini-first` | `jini-first check --base <ref>` |
+| Warn before an agent writes a file matching a shared capability | `@jini-ai/devops/jini-first` | `jini-first hook --warn` |
 
 ## Looking for X?
 

@@ -2916,6 +2916,11 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 ## `@jini-ai/devops`
 
+| Capability | Entry point | Use |
+|---|---|---|
+| Check copied source for new generic exports and verify owner-approved gaps and import claims | `@jini-ai/devops/jini-first` | `jini-first check --base <ref>` |
+| Warn before an agent writes a file matching a shared capability | `@jini-ai/devops/jini-first` | `jini-first hook --warn` |
+
 <details><summary>Show entries</summary>
 
 | Entry point | Key exports / assets | Runtime | Static imports |

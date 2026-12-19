@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { basename } from 'node:path';
+import { actualExports } from './imports.js';
 import type { Capability, CapabilityMatcher } from './index.js';
 
 export interface Finding {
@@ -10,7 +11,7 @@ export interface Finding {
   message: string;
 }
 
-const GUIDANCE = 'If Jini lacks this, add an allowlist entry with a jiniGap link and send the Jini steward a one-line spec.';
+const GUIDANCE = 'If the capability is missing, ask the Jini steward to register a gap and approve it with the jini-gap PR label.';
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const TEST = /(?:^|\/)(?:tests|__tests__|test|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const EXPORT = /\bexport\s+(?:default\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\*?|class|const|let|var|enum|interface|type)\s+([\w$]+)|\b(?:module\.)?exports\.([\w$]+)/g;
@@ -47,8 +48,8 @@ function exportedIdentifiers(content: string): string[] {
 
 export function baselineFindings(path: string, before: string, after: string, matcher: CapabilityMatcher): Finding[] {
   if (isTestFile(path)) return [];
-  const previous = new Set(exportedIdentifiers(before));
-  return [...new Set(exportedIdentifiers(after))].flatMap(name => {
+  const previous = new Set(actualExports(path, before));
+  return [...new Set(actualExports(path, after))].flatMap(name => {
     // Match the new export alone, so other names in a copied file cannot mask it.
     const capability = previous.has(name) ? undefined : matcher.strong(name);
     return capability ? [finding(path, 'baseline', `new export ${name} in grandfathered source`, capability)] : [];

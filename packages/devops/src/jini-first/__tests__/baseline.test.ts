@@ -34,12 +34,13 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 it('rejects a new generic export in a copied file while allowing old exports and local edits', () => {
   write('capture.ts', 'export function createNoteStore() {}');
-  write('jini-first.guard.json', JSON.stringify({ baseline: ['capture.ts'] }));
+  write('jini-first.guard.json', JSON.stringify({ copies: ['capture.ts'] }));
   const base = commit('establish copy list');
   write('capture.ts', 'export function createNoteStore() { return 1; }\nexport const localValue = 2;');
   commit('edit old export');
   expect(check(root, base, matcher)).toEqual([]);
-  write('capture.ts', 'export function createNoteStore() { return 1; }\n' + source);
+  write('capture.ts', 'export function createNoteStore() { return 1; }\n// ' + source
+    + '\nexport const localValue = 2, usePushToTalk = () => {};');
   commit('grow copied source');
   expect(check(root, base, matcher).map(item => [item.rule, item.entryPoint])).toEqual([['baseline', entryPoint]]);
 });

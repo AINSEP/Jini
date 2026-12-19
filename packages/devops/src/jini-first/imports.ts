@@ -20,3 +20,47 @@ export function actualImports(path: string, content: string): Set<string> {
   visit(ts.createSourceFile(path, content, ts.ScriptTarget.Latest));
   return imports;
 }
+
+
+function bindingNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  // Exported destructuring declares each leaf binding.
+  return name.elements.flatMap(element => ts.isBindingElement(element) ? bindingNames(element.name) : []);
+}
+
+function declaredExports(node: ts.Statement): string[] {
+  const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
+  if (!modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) return [];
+  if (ts.isVariableStatement(node)) {
+    return node.declarationList.declarations.flatMap(declaration => bindingNames(declaration.name));
+  }
+  const name = (node as ts.DeclarationStatement).name;
+  return name && ts.isIdentifier(name) ? [name.text] : [];
+}
+
+function statementExports(node: ts.Statement): string[] {
+  if (ts.isExportDeclaration(node)) {
+    const clause = node.exportClause;
+    if (!clause) return [];
+    return ts.isNamedExports(clause) ? clause.elements.map(element => element.name.text) : [clause.name.text];
+  }
+  if (ts.isExportAssignment(node) && ts.isIdentifier(node.expression)) return [node.expression.text];
+  return declaredExports(node);
+}
+
+function commonJsExports(node: ts.Statement): string[] {
+  if (!ts.isExpressionStatement(node) || !ts.isBinaryExpression(node.expression)) return [];
+  const { left, operatorToken, right } = node.expression;
+  if (operatorToken.kind !== ts.SyntaxKind.EqualsToken) return [];
+  const target = left.getText();
+  const property = /^(?:module\.)?exports\.([\w$]+)$/.exec(target)?.[1];
+  if (property) return [property];
+  // CommonJS can publish all named members by assigning an object at once.
+  if (target !== 'module.exports' || !ts.isObjectLiteralExpression(right)) return [];
+  return right.properties.flatMap(({ name }) => name && ts.isIdentifier(name) ? [name.text] : []);
+}
+
+export function actualExports(path: string, content: string): string[] {
+  const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
+  return source.statements.flatMap(statement => [...statementExports(statement), ...commonJsExports(statement)]);
+}

@@ -49,9 +49,11 @@ it('requires a base-registered gap and a label applied by an owner', () => {
   const approvedBase = commit('register missing feature');
   git('checkout', 'main');
   expect(check(root, approvedBase, matcher).map(item => item.rule)).toEqual(['capability']);
-  expect(check(root, approvedBase, matcher, [{ ...labelEvents[0]!, actor: { login: 'contributor', id: 7 } }]).map(item => item.rule))
+  expect(check(root, approvedBase, matcher, [{ ...labelEvents[0]!, actor: { id: 7 } }]).map(item => item.rule))
     .toEqual(['capability']);
   expect(check(root, approvedBase, matcher, labelEvents)).toEqual([]);
+  expect(check(root, approvedBase, matcher, [...labelEvents, { ...labelEvents[0]!, event: 'unlabeled' }])
+    .map(item => item.rule)).toEqual(['capability']);
 });
 
 it('uses base guard data and requires real added imports for trailers', () => {
