@@ -13,7 +13,6 @@ const COPY: ExternalMcpDriftCopy = {
     "missing-or-invalid-input-schema": { kind: "server-side-defect", key: "k:schema" },
     "invalid-remote-tool-name": { kind: "server-side-defect", key: "k:name" },
     "duplicate-remote-tool-name": { kind: "server-side-defect", key: "k:dup" },
-    "connection-tool-cap-reached": { kind: "server-side-defect", key: "k:cap" },
   },
   refusedFallback: "k:refused",
   notOffered: "k:not-offered",

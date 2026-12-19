@@ -240,6 +240,7 @@ export {
   useAnalytics,
   useProjectContext,
   useChatTransport,
+  useChatObserver,
   useArtifactRegistry,
 } from './hooks/context.js';
 

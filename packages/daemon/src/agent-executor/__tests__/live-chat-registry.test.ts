@@ -155,7 +155,7 @@ describe('live chat registry', () => {
     expect(await withInbox.acquire('r1', chatA, resumeDef)).toBeUndefined();
     expect(withInbox.statuses('r1')).toEqual([{ type: 'live_chat_status', state: 'asleep', peerTurns: 'record-only',
       address: expect.stringMatching(/^chat-[0-9a-f]{10}$/),
-      reason: 'This agent does not stay up between turns. Peer messages are saved and read on your next message.' }]);
+      reason: 'This agent runs one turn at a time and does not receive local peer mail.' }]);
     const without = harness();
     expect(await without.acquire('r1', chatA, resumeDef)).toBeUndefined();
     expect(without.statuses('r1')).toEqual([]);
@@ -232,15 +232,26 @@ describe('live chat registry', () => {
     expect(toWarmChatError(unmapped)).toBe(unmapped);
   });
 
-  it('warns once when Always on serves a second principal, and at startup when the host says it serves several', () => {
-    const multiPrincipalWarning = expect.stringContaining('A hosted multi-tenant host must set liveChats.allow to false.');
-    const h = harness();
-    void h.acquire('r1', chatA);
-    void h.acquire('r2', { ...chatB, principalId: 'ben' });
-    void h.acquire('r3', { ...chatB, chatId: 'c', principalId: 'cy' });
-    expect(h.warnings).toEqual([multiPrincipalWarning]);
-    expect(harness({ multiPrincipal: true }).warnings).toEqual([multiPrincipalWarning]);
-    expect(harness({ multiPrincipal: true, allow: false }).warnings).toEqual([]);
+  it('drains and locks before another principal can touch the mailbox', async () => {
+    const { inbox, held } = mailInbox();
+    const h = harness({ inbox });
+    await h.acquire('r1', chatA);
+    const addresses = [...held];
+    expect(addresses).toContain('addr-a');
+    const input = { runId: 'r2', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: { ...chatB, principalId: 'ben' } };
+    expect(await h.registry.preparePrompt({ def: LIVE_DEF, input })).toBe('hi');
+    expect(h.sessions[0]!.stopped).toBe(true);
+    expect(inbox.release).toHaveBeenCalledWith({ address: 'addr-a' });
+    expect(held).toEqual(addresses);
+    expect(await h.acquire('r3', chatA)).toBeUndefined();
+    expect(h.warnings).toEqual([expect.stringContaining('second principal')]);
+    for (const policy of [{ multiPrincipal: true }, { allow: false }]) {
+      const locked = harness({ ...policy, inbox });
+      expect(await locked.registry.preparePrompt({ def: LIVE_DEF, input })).toBe('hi');
+      expect(await locked.acquire('r4', chatA)).toBeUndefined();
+      expect(held).toEqual(addresses);
+      expect(locked.warnings).toEqual([]);
+    }
   });
 });
 
@@ -260,7 +271,23 @@ function mailInbox() {
 describe('live chat peer mail', () => {
   const address = chatPeerIdentity({ cwd: '/w', chat: chatA, agentId: 'claude' });
   const prompt = (h: ReturnType<typeof harness>, runId: string) =>
-    h.registry.preparePrompt({ input: { runId, agentId: 'claude', cwd: '/w', prompt: 'owner text', liveChat: chatA } });
+    h.registry.preparePrompt({ def: LIVE_DEF, input: { runId, agentId: 'claude', cwd: '/w', prompt: 'owner text', liveChat: chatA } });
+
+  it('never registers a one-shot agent and releases an existing lease on an agent switch', async () => {
+    const box = mailInbox();
+    const h = harness({ inbox: box.inbox });
+    const def = { id: 'gemini', resumesSessionViaCli: true };
+    const input = { runId: 'other', agentId: def.id, cwd: '/w', prompt: 'owner', liveChat: chatA };
+    expect(await h.registry.preparePrompt({ input, def })).toBe('owner');
+    expect(box.held).toEqual([]);
+    await prompt(h, 'live');
+    expect(box.held).toContain(address.name);
+    box.deliver({ recipient: address.name, id: 'private', text: 'not for gemini' });
+    expect(await h.registry.preparePrompt({ input, def })).toBe('owner');
+    expect(box.inbox.release).toHaveBeenCalledWith({ address: address.name });
+    expect(await h.acquire('other', chatA, def)).toBeUndefined();
+    expect(h.spawn).not.toHaveBeenCalled();
+  });
 
   it('gives mail back to the queue when a turn fails before dispatch, and delivers it once on the next good turn', async () => {
     const box = mailInbox();

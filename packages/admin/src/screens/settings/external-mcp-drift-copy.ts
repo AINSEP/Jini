@@ -3,7 +3,7 @@ import type { ExternalMcpDriftCopy, ExternalMcpRefusalCopy } from "./external-mc
 /**
  * Refusal reason to operator copy.
  *
- * The first two keys are verbatim from `external-mcp-i18n.ts` and are translated. The last four are
+ * The first two keys are verbatim from `external-mcp-i18n.ts` and are translated. The last three are
  * new English-only strings for refusals that describe a defect in the EXTERNAL server rather than
  * anything the operator can change — deliberately not invented in 21 locales for a case that
  * should be rare, since `createDictionaryTranslator` falls back to the English key.
@@ -25,10 +25,6 @@ const REFUSAL_COPY: ExternalMcpRefusalCopy = {
   "duplicate-remote-tool-name": {
     kind: "server-side-defect",
     key: "This server advertised the same tool name twice, so {productName} kept only the first.",
-  },
-  "connection-tool-cap-reached": {
-    kind: "server-side-defect",
-    key: "This connection has already reached its maximum number of tools, so this one was left out.",
   },
 };
 

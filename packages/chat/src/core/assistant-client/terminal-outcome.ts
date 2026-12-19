@@ -29,3 +29,12 @@ export function guardTerminalOutcome(
     },
   };
 }
+
+/** An ordinary AG-UI finish succeeds unless the result records failure or cancellation. */
+export function segmentResult(value: unknown) {
+  const result = value as { reason?: unknown; status?: unknown } | undefined;
+  const reason = result?.status ?? result?.reason;
+  if (reason === "failed" || reason === "error") return "failed";
+  if (reason === "cancelled" || reason === "canceled") return "canceled";
+  return "succeeded";
+}

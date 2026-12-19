@@ -1,3 +1,4 @@
+import { resolveAlwaysOn } from '../agent-executor/live-chat/setting.js';
 import { observed, orFallback } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { pickDefined } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
@@ -163,8 +164,14 @@ async function dispatchTurn<Scope, Signals, Message>(
   { deps, run, input, plan }: { deps: TurnDependencies<Scope, Signals, Message>; run: HostRun<Scope>; input: TurnInput; plan: TurnPlan },
   { model, reasoning, attachments = {} }: TurnOptions<Scope> = {},
 ): Promise<void> {
+  const { identity, run: { executorOptions: { liveChats } } } = deps.required;
+  const hostAllow = liveChats?.allow !== false && !liveChats?.multiPrincipal;
   const options: RunOptions = {
     ...plan.runOptions,
+    ...(run.conversationId ? { liveChat: {
+      workspaceId: identity.auditWorkspaceId, principalId: identity.principal.id, chatId: run.conversationId,
+      alwaysOn: resolveAlwaysOn({ hostAllow }).value,
+    } } : {}),
     ...(model === undefined ? {} : { model }),
     ...(reasoning === undefined ? {} : { reasoning }),
     ...pickDefined({ source: attachments, keys: ['imagePaths', 'imageContents', 'extraAllowedDirs', 'readOnlyExtraDirs', 'uploadRoot'] }),
