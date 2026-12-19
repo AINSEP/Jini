@@ -20,6 +20,26 @@ describe("interpolate", () => {
     expect(interpolate({ template: "Hello {missing}", vars: {} })).toBe("Hello {missing}");
   });
 
+  it("returns the template unchanged when the variable map is omitted or undefined", () => {
+    const template = "Hello {name} and {constructor}";
+    expect(interpolate({ template })).toBe(template);
+    expect(interpolate({ template, vars: undefined })).toBe(template);
+  });
+
+  it("keeps nullish tokens and substitutes explicit empty strings and zeroes", () => {
+    expect(interpolate({
+      template: "{none}, {unset}, {blank}, {count}",
+      vars: { none: null, unset: undefined, blank: "", count: 0 },
+    })).toBe("{none}, {unset}, , 0");
+  });
+
+  it("only replaces prototype-named tokens when the map owns the key", () => {
+    expect(interpolate({
+      template: "{constructor} {toString}",
+      vars: { toString: "own value" },
+    })).toBe("{constructor} own value");
+  });
+
   it("returns the template unchanged when it has no tokens", () => {
     expect(interpolate({ template: "Created", vars: { unused: "value" } })).toBe("Created");
   });
