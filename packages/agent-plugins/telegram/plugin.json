@@ -9,16 +9,7 @@
     "jini": {
       "id": "jini/telegram",
       "displayName": "Telegram",
-      "provides": ["messaging"],
-      "mcpServers": {
-        "telegram": {
-          "defaultTools": {
-            "allow": ["channel_inspect", "channel_receive", "channel_audio", "channel_deliver", "channel_attach"],
-            "read": ["channel_inspect", "channel_receive", "channel_audio"],
-            "write": ["channel_deliver", "channel_attach"]
-          }
-        }
-      }
+      "provides": ["messaging"]
     }
   }
 }

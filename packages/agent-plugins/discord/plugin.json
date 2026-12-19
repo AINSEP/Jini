@@ -9,16 +9,7 @@
     "jini": {
       "id": "jini/discord",
       "displayName": "Discord",
-      "provides": ["messaging.channel"],
-      "mcpServers": {
-        "discord": {
-          "defaultTools": {
-            "allow": ["channel_inspect", "channel_receive", "channel_deliver"],
-            "read": ["channel_inspect", "channel_receive"],
-            "write": ["channel_deliver"]
-          }
-        }
-      }
+      "provides": ["messaging.channel"]
     }
   }
 }

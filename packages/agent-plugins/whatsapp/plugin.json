@@ -10,16 +10,7 @@
     "jini": {
       "id": "jini/whatsapp",
       "displayName": "WhatsApp",
-      "provides": ["messaging.channel"],
-      "mcpServers": {
-        "whatsapp": {
-          "defaultTools": {
-            "allow": ["channel_inspect", "channel_deliver", "channel_attach", "channel_audio", "channel_webhook"],
-            "read": ["channel_inspect", "channel_audio", "channel_webhook"],
-            "write": ["channel_deliver", "channel_attach"]
-          }
-        }
-      }
+      "provides": ["messaging.channel"]
     }
   }
 }

@@ -10,16 +10,7 @@
     "jini": {
       "id": "jini/email",
       "displayName": "Email",
-      "provides": ["messaging.channel"],
-      "mcpServers": {
-        "email": {
-          "defaultTools": {
-            "allow": ["channel_inspect", "channel_receive", "channel_deliver"],
-            "read": ["channel_inspect", "channel_receive"],
-            "write": ["channel_deliver"]
-          }
-        }
-      }
+      "provides": ["messaging.channel"]
     }
   }
 }

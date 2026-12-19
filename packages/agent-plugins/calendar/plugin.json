@@ -12,28 +12,6 @@
       "displayName": "Calendar",
       "summary": "Keep events in this workspace and expand recurring ones.",
       "provides": ["calendar", "calendar.event-source"],
-      "mcpServers": {
-        "remote-calendar": {
-          "defaultTools": {
-            "allow": [
-              "calendar_list_remote_events",
-              "calendar_remote_free_busy",
-              "calendar_propose_remote_event",
-              "calendar_create_remote_event",
-              "calendar_update_remote_event"
-            ],
-            "read": [
-              "calendar_list_remote_events",
-              "calendar_remote_free_busy",
-              "calendar_propose_remote_event"
-            ],
-            "write": [
-              "calendar_create_remote_event",
-              "calendar_update_remote_event"
-            ]
-          }
-        }
-      },
       "page": { "html": "ui/calendar.html" },
       "exports": {
         "events-calendar": {

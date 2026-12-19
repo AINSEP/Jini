@@ -10,15 +10,7 @@
     "jini": {
       "id": "jini/gmail",
       "displayName": "Gmail",
-      "provides": ["email-inbox"],
-      "mcpServers": {
-        "gmail": {
-          "defaultTools": {
-            "allow": ["mail.search", "mail.list_unread", "mail.read_thread", "mail.create_draft", "mail.update_draft", "mail.send_draft"],
-            "write": ["mail.create_draft", "mail.update_draft", "mail.send_draft"]
-          }
-        }
-      }
+      "provides": ["email-inbox"]
     }
   }
 }
