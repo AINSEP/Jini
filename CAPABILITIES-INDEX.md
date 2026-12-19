@@ -3752,9 +3752,9 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/theming` | `themeTokens`, `requiredTokens`, `defaultTheme`, `defaultAppearance`, `ThemeToken`, `ThemeTokenGroup`, `accentInk`, `isAccent`, `isMode`, `maxImportedThemes`, `modes`, `AppearanceRefusalCode`, `AppearanceSettings`, `AppearanceState`, `BuiltInTheme`, `ColorMode`, `FontChoice`, `ImportedTheme`, `ThemeCard`, `maxThemeCssBytes`, `splitThemeCss`, `validateThemeCss`, `ThemeCssOptions`, `Validation`, `maxManifestBytes`, `maxPackageFontBytes`, `maxPackageFonts`, `PackageManifest`, `PackageResult`, `Preview`, `Scheme`, `Swatch`, `ThemeFont`, `checkThemePackage`, `composeThemeCss`, `effectiveTokens`, `exportPackage`, `previewFromCss`, `readThemeTokens`, `resolveToken`, `CheckedPackage`, `ExportedTheme`, `LookOptions`, `ThemePackage`, `ThemePackageUpload` | universal | Jenzi, Sanaa |
+| `@jini-ai/theming` | `themeTokens`, `requiredTokens`, `defaultTheme`, `defaultAppearance`, `ThemeToken`, `ThemeTokenGroup`, `accentInk`, `isAccent`, `isMode`, `maxImportedThemes`, `modes`, `AppearanceRefusalCode`, `AppearanceSettings`, `AppearanceState`, `BuiltInTheme`, `ColorMode`, `FontChoice`, `ImportedTheme`, `ThemeCard`, `maxThemeCssBytes`, `splitThemeCss`, `validateThemeCss`, `ThemeCssOptions`, `Validation`, `maxManifestBytes`, `maxPackageFontBytes`, `maxPackageFonts`, `PackageManifest`, `PackageResult`, `Preview`, `Scheme`, `Swatch`, `ThemeFont`, `checkThemePackage`, `composeThemeCss`, `effectiveTokens`, `exportPackage`, `previewFromCss`, `readThemeTokens`, `resolveToken`, `CheckedPackage`, `ExportedTheme`, `LookOptions`, `ThemePackage`, `ThemePackageUpload`, `toBase64` | universal | Jenzi, Sanaa |
 | `@jini-ai/theming/fallback` | `createJiniFallbackCss`, `themeBridgeCss`, `createThemeSheet`, `FallbackTheme` | universal | Jenzi, Sanaa |
-| `@jini-ai/theming/react` | `Appearance`, `AppearanceClient`, `AppearanceProps` | browser | — |
+| `@jini-ai/theming/react` | `Appearance`, `AppearanceClient`, `AppearanceProps`, `readThemeUpload` | browser | — |
 | `@jini-ai/theming/react.css` | CSS asset | browser | — |
 | `@jini-ai/theming/server` | `createAppearance`, `createAppearanceToolRegistrations`, `AppearanceStore`, `AppearanceOptions`, `AppearanceService` | node | — |
 
