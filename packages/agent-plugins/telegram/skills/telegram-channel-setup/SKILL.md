@@ -1,5 +1,5 @@
 ---
-name: channel-setup
+name: telegram-channel-setup
 description: Connect a dedicated Telegram polling bot for private messages and notifications.
 ---
 

@@ -1,5 +1,5 @@
 ---
-name: channel-setup
+name: whatsapp-channel-setup
 description: Connect a WhatsApp Business account and accept signed messages and delivery receipts.
 ---
 
