@@ -3238,16 +3238,20 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `CsvDelimiter`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
+| `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `CsvDelimiter`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor`, `CsvReadOptions`, `FileReaderOptions` | node | OM, DIFM |
 | `@jini-ai/file-processor/captions` | `parseCaptions`, `writeCaptions`, `CaptionFormat`, `CaptionCue` | universal | — |
 | `@jini-ai/file-processor/isolated` | `createIsolatedFileReader`, `IsolatedFileReaderError`, `IsolatedFileResult`, `IsolatedFileReaderOptions`, `IsolatedFileReader` | node | unscanned |
-| `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml` | node | — |
+| `@jini-ai/file-processor/metadata/image` | `stripImageMetadata` | node | unscanned |
+| `@jini-ai/file-processor/metadata/pdf` | `stripPdfMetadata` | node | unscanned |
+| `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml`, `DocxHtmlReadOptions` | node | — |
 | `@jini-ai/file-processor/read/pdf` | `pdfExtractor`, `PdfTextRun`, `PdfPageLayout` | node | OM |
-| `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | OM |
-| `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock`, `DocxHtmlDocument` | node | — |
+| `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet`, `XlsxArchiveBudget` | node | OM |
+| `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock`, `DocxHtmlDocument`, `RichPageSetup` | node | — |
 | `@jini-ai/file-processor/write/pdf` | `flattenPdf` makes field values permanent on each page and removes interactive widgets. `pdfExporter`, `mergePdfs`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput` | node | — |
+| `@jini-ai/file-processor/write/pdf/browser` | `pdfExporter`, `PdfExportDocument`, `PdfGraphic`, `PdfPage`, `PdfText` | browser | unscanned |
+| `@jini-ai/file-processor/write/pdf/html` | `pdfHtmlExporter`, `RichPageSetup`, `PdfHtmlDocument` | node | unscanned |
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
-| `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | — |
+| `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet`, `XlsxExportDocument`, `XlsxWriteOptions` | node | — |
 
 </details>
 
