@@ -1115,6 +1115,10 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |`tool-audit`|`repo` `repo.memory` `tool-gaps.repo`|
 |`web-evidence`|`agent-tools` `capture-budget` `capture-clock` `live-url` `page-body` `playwright` `playwright-page-capture` `published-page` `site-path-policy` `testing` `web-screenshot/agent-tools` `web-screenshot/tool-registrations`|
 
+| Entry point | Capability | Primary exports | Runtime | Known consumers |
+| --- | --- | --- | --- | --- |
+| `@jini-ai/diagnostics/observability` | Relay renderer faults to a host-admitted versioned ingress and return receipts for accepted incidents. | `createRendererFaultRelay`, `acceptRendererFault`, `handleRendererFaultV1` | universal | none yet |
+
 ## tooling · `@jini-ai/plugins`
 
 [README](packages/plugins/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiplugins)
