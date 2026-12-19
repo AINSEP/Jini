@@ -1,7 +1,8 @@
+import type { MediaWireRequestInit } from '@jini-ai/core/contracts/site/media-provider-contribution';
 import type { HttpClientPort, HttpRequest, RequestRedirect } from '@jini-ai/core/primitives';
 
 /** Untrusted wire input: dispatchers are only carried to the guard, which refuses every value. */
-export type MediaOutboundRequestInit = Omit<RequestInit, 'dispatcher'> & { dispatcher?: unknown };
+export type MediaOutboundRequestInit = MediaWireRequestInit;
 
 /** The wire options media outbound hands the injected guarded fetch. */
 export interface MediaGuardedFetchOptions {

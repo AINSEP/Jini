@@ -198,9 +198,57 @@ unknown.
 
 ## Schema
 
-Five tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, each carrying `app`,
-`scenario` and `commit`. AI trace events fill the first three and the run half of `runs`;
-observability signals fill `spans`, `errors` and correlation columns.
+Six tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, `resource_samples`, each
+carrying `app`, `scenario` and `commit`. AI trace events fill the first three and the run
+half of `runs`; observability signals fill `spans`, `errors` and correlation columns;
+`resource_samples` holds the memory timeline. `user_version` versions the file: v1 is the
+five-table layout, v2 adds `resource_samples`, the payload-size columns, and
+`errors.code`/`errors.details`. A v1 file migrates in place on first open.
+
+## Memory and payload observability
+
+A memory incident is read back from the same file as a failing run.
+
+- **`resource_samples`** — one row per reading: `ts`, `role` (`site-server`, `daemon`,
+  `renderer`, `main`, `cli-child`), `pid`, `rss`, `heap_used`, `external`, `array_buffers`,
+  `sqlite_memory_used`, `event_log_retained_bytes`, and `trace_id`/`run_id`/`turn_id` while a
+  run is active. Pass `resourceSampling` to the provider options to sample every 10 s during
+  a run, every 60 s idle, and at each run/turn boundary:
+
+  ```ts
+  const factoryOptions = {
+    open,
+    resourceSampling: {
+      role: 'daemon',
+      readEventLogRetainedBytes: () => eventLog.retainedBytes(), // the host's own meter
+      readSqliteMemory: () => sqlite3MemoryUsed(),               // the host's own meter
+    },
+  };
+  ```
+
+  `readMemory` defaults to `process.memoryUsage()` where a Node process exists; a renderer
+  injects its own. `schedule` is a timer port for tests. Enable it on one provider per
+  process, or samples double. When runs overlap, each active trace gets a row from
+  the same timer reading. A completed turn clears only its own trace's turn ID.
+
+- **Payload sizes** — `tool_calls.input_bytes`/`output_bytes` come from the captured text's
+  UTF-8 size (kept even in `metadata` capture), and `image_count`/`image_bytes` summarize
+  image media on the result. Inline images contribute their encoded size and offloaded
+  images contribute the saved file's `byteLength`. `turns.raw_frames`, `raw_bytes` and `events_json_bytes` are
+  host-measured: call `sink.recordPayload({ traceId, turnId, rawFrames, rawBytes, eventsJsonBytes })`
+  after a checkpoint. Unknown columns stay null.
+
+- **Budget events** — `port.recordBudget({ budget, originalBytes, keptBytes })` writes a
+  `budget.<budget>` span with `budget.original_bytes`/`budget.kept_bytes`. Wire every cap
+  that cuts data to it: for the in-memory event log, pass `onBudget` when creating it and
+  forward the report. A cut is then a span, never an invisible trim.
+
+- **Guard incidents** — `port.recordGuardIncident({ code, message, samples, holders })`
+  writes one `errors` row (`operation = 'memory.guard'`) with the code, the specific
+  message, the bounded last samples in `details`, and the top holders
+  (`guard.open_chat_id`, `guard.largest_message_bytes`, `guard.event_log_bytes`) in
+  `attributes`. Omit `message` to get a specific line built from the samples and holders.
+  "Why did it restart" is one query: `SELECT * FROM errors WHERE code = 'rss_guard_restart'`.
 
 ## Reading a failing run back (5 Whys)
 
@@ -213,6 +261,7 @@ plugin_dir='node_modules/@jini-ai/provider-plugins/plugins/observability-sqlite-
 node "$plugin_dir/trace-run.mjs" trace.sqlite --incident ERR-0123-4567-89AB-CDEF
 node "$plugin_dir/trace-run.mjs" trace.sqlite --run run-id
 node "$plugin_dir/trace-run.mjs" trace.sqlite --trace trace-id --json
+node "$plugin_dir/trace-run.mjs" trace.sqlite --run run-id --memory
 ```
 
 Replace `<version>` with the installed package version. The default output has one
@@ -226,10 +275,15 @@ narrow the lookup by any of `app`, `scenario`, or `commit`. It can disambiguate 
 reused across tag sets.
 
 ```ts
-import { readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+import { readTraceMemory, readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
 const timeline = await readTraceTimeline({ db, by: { incidentId } }, { app: 'jini', scenario: 'dev', commit });
+const memory = await readTraceMemory({ db, by: { runId } }, { app: 'jini', scenario: 'dev', commit });
 ```
+
+`--memory` (or `readTraceMemory`) prints one clock for the run: RSS/heap samples,
+turn payload sizes, tool input/output and image bytes, `budget.*` cuts and guard rows, so
+a peak lines up with the tool call that caused it. `--json` returns the raw rows.
 
 Events carry their original row fields. A span's stored kind is `span_kind` so
 `kind` can identify the event as a span. Equal timestamps sort by turn, tool call,

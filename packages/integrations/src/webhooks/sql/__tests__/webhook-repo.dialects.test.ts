@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { afterAll, beforeAll, describe, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 import { assertVersionedWrite, RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
+import { sql } from "kysely";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { WebhookDeliveryRecord, WebhookEventEnvelope, WebhookSubscriptionRecord } from "../../types.js";
 import { SqlWebhookDeliveryRepo, SqlWebhookSubscriptionRepo } from "../webhook-repo.js";
@@ -21,18 +22,22 @@ const delivery = (id: string, nextAttemptAt = T0): WebhookDeliveryRecord => ({ i
   topic: "post.created", status: "pending", attempts: 0, nextAttemptAt, lastResponseStatus: null, lastError: null, signedWithVersion: 1,
   createdAt: T0, deliveredAt: null, deadAt: null });
 
-const opened: KyselyKernel<unknown>[] = [];
-afterAll(async () => { for (const kernel of opened) await kernel.close(); });
-
 describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dialect) => {
+  let kernel: KyselyKernel<unknown>;
   // PGlite is embedded (no server), but its first instance pays the WASM compile (~1.3 s). Paying it
   // here, under the hook timeout, keeps that one-off cost out of whichever test happens to run first;
   // on a loaded host it pushed the stale-save test past the 5 s test timeout while its assertions held.
-  beforeAll(async () => { opened.push(await openWebhookKernel({ dialect })); });
+  beforeAll(async () => { kernel = await openWebhookKernel({ dialect }); }, 30_000);
+  afterAll(async () => { await kernel?.close(); });
 
-  async function make() {
-    const kernel = await openWebhookKernel({ dialect });
-    opened.push(kernel);
+  // Reuse the booted engine while giving each case empty tables. Reopening PGlite was spending
+  // the individual test budget starting Postgres even after WASM compilation had warmed up.
+  beforeEach(async () => {
+    await kernel.execute(sql`DELETE FROM webhook_deliveries`);
+    await kernel.execute(sql`DELETE FROM webhook_subscriptions`);
+  });
+
+  function make() {
     return {
       subscriptions: new SqlWebhookSubscriptionRepo({ kernel, tables: TABLES, assertVersionedWrite }, {}),
       deliveries: new SqlWebhookDeliveryRepo({ kernel, tables: TABLES }, {}),
@@ -40,7 +45,7 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
   }
 
   test("a stale save is refused and the first editor's change survives", async () => {
-    const { subscriptions } = await make();
+    const { subscriptions } = make();
     await subscriptions.save(subscription);
     await subscriptions.save({ ...subscription, label: "First", version: 2 }, { expectedVersion: 1 });
     await assert.rejects(subscriptions.save({ ...subscription, label: "Second", version: 2 }, { expectedVersion: 1 }),
@@ -51,8 +56,6 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
   });
 
   test("the conditional save finishes through the injected versioned-write collaborator", async () => {
-    const kernel = await openWebhookKernel({ dialect });
-    opened.push(kernel);
     const calls: { changedRows: number | bigint; recordKind: string; recordId: string; expectedVersion: number }[] = [];
     const subscriptions = new SqlWebhookSubscriptionRepo({ kernel, tables: TABLES, assertVersionedWrite: async (required) => {
       const { readCurrentVersion: _read, ...facts } = required;
@@ -69,14 +72,14 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
   });
 
   test("a conditional save cannot create a missing subscription", async () => {
-    const { subscriptions } = await make();
+    const { subscriptions } = make();
     await assert.rejects(subscriptions.save({ ...subscription, version: 2 }, { expectedVersion: 1 }),
       (error: unknown) => error instanceof RecordVersionConflictError && error.currentVersion === null);
     assert.equal(await subscriptions.findById({ workspaceId: "ws", id: "sub" }), null);
   });
 
   test("a record round-trips, is workspace-scoped, and findMatching follows wildcard topics on active rows only", async () => {
-    const { subscriptions } = await make();
+    const { subscriptions } = make();
     await subscriptions.insert({ ...subscription, topics: ["post.*"] });
     await subscriptions.insert({ ...subscription, id: "all", topics: ["*"] });
     await subscriptions.insert({ ...subscription, id: "paused", topics: ["*"], status: "paused" });
@@ -89,7 +92,7 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
   });
 
   test("creator attribution persists, so the agent switch can tell agent-made subscriptions apart after a restart", async () => {
-    const { subscriptions } = await make();
+    const { subscriptions } = make();
     await subscriptions.insert({ ...subscription, id: "by-agent", createdByKind: "agent" });
     await subscriptions.insert({ ...subscription, id: "by-person", createdByKind: "person" });
     await subscriptions.insert({ ...subscription, id: "legacy" });
@@ -100,7 +103,7 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
   });
 
   test("enqueue is idempotent, stores the envelope on the same row, and a claim takes each due row once", async () => {
-    const { deliveries } = await make();
+    const { deliveries } = make();
     const envelope: WebhookEventEnvelope = { deliveryId: "d1", eventId: "evt-d1", topic: "post.created", workspaceId: "ws", occurredAt: T0, data: { id: "p1" } };
     await deliveries.enqueue({ record: delivery("d1") }, { envelope });
     await deliveries.enqueue({ record: delivery("d1") });
@@ -113,7 +116,7 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
   });
 
   test("with claimLeaseMs an expired lease is claimable again, and a stale claimer's outcome is fenced", async () => {
-    const { deliveries } = await make();
+    const { deliveries } = make();
     await deliveries.enqueue({ record: delivery("d1") });
     const [first] = await deliveries.claimPending({ batchSize: 1, nowIso: T0 }, { claimLeaseMs: 60_000 });
     assert.equal(first?.nextAttemptAt, "2026-11-22T00:01:00.000Z");
@@ -128,7 +131,7 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
   });
 
   test("releaseClaim returns an untouched claim to pending; listBySubscription is newest first", async () => {
-    const { deliveries } = await make();
+    const { deliveries } = make();
     await deliveries.enqueue({ record: delivery("d1") });
     await deliveries.enqueue({ record: { ...delivery("d2"), createdAt: "2026-11-22T00:00:01.000Z" } });
     await deliveries.claimPending({ batchSize: 1, nowIso: T0 });
@@ -138,7 +141,7 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
     assert.deepEqual((await deliveries.listBySubscription({ workspaceId: "ws", subscriptionId: "sub", limit: 5 })).map((row) => row.id), ["d2", "d1"]);
   });
   test("a subscription to a different exact topic does not match, and an envelope saved later replaces the row's payload", async () => {
-    const { subscriptions, deliveries } = await make();
+    const { subscriptions, deliveries } = make();
     await subscriptions.insert({ ...subscription, id: "pages", topics: ["page.created", "post.updated"] });
     await subscriptions.insert({ ...subscription, id: "posts", topics: ["page.created", "post.created"] });
     assert.deepEqual((await subscriptions.findMatching({ workspaceId: "ws", topic: "post.created" })).map((row) => row.id), ["posts"]);
@@ -152,7 +155,7 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
     assert.equal(await deliveries.find({ deliveryId: "missing" }), null, "saving an envelope never creates a delivery row");
   });
   test("an unfenced failure re-enters pending without a dead stamp, a dead outcome without one keeps the stored stamp, and an unknown delivery reads as null", async () => {
-    const { deliveries } = await make();
+    const { deliveries } = make();
     await deliveries.enqueue({ record: delivery("d1") });
     await deliveries.enqueue({ record: { ...delivery("d2"), deadAt: "2026-11-21T00:00:00.000Z" } });
     await deliveries.claimPending({ batchSize: 5, nowIso: T0 });

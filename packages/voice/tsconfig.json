@@ -4,7 +4,8 @@
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM"],
     "outDir": "dist",
-    "rootDir": "src"
+    "rootDir": "src",
+    "paths": { "@jini-ai/voice": ["./src/index.ts"] }
   },
   "include": ["src"]
 }

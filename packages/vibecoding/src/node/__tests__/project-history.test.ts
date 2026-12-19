@@ -164,3 +164,45 @@ test('injected session shares pointer history and invalidates caches across dele
   expect(await session.readPart({ id: 'index.ts' })).toBe('editor');
   expect(session.getSnapshot().canUndo).toBe(true);
 });
+
+test('reopening retains the bounded set of prior revisions for snapshot restore', async () => {
+  const { input, project: initial } = await fixture();
+  await initial.close();
+  const project = await openFileTreeProject(input, { historyLimit: 2 });
+  const snapshots = [];
+  for (const content of ['B', 'C', 'D']) {
+    snapshots.push(await project.snapshot());
+    await project.applyTurn({ expectedRevision: await project.getRevision(),
+      changes: [{ op: 'replace', id: 'index.ts', content }] });
+  }
+  await project.close();
+
+  const reopened = await openFileTreeProject(input, { historyLimit: 2 });
+  await expect(reopened.restore({ snapshot: snapshots[0]! })).rejects.toMatchObject({ code: 'SNAPSHOT_EXPIRED' });
+  expect(reopened.history.entries()).toEqual([]);
+  expect((await reopened.restore({ snapshot: snapshots[1]! })).revisionId).toBe(snapshots[1]!.revisionId);
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('B');
+  await reopened.close();
+});
+
+test('reopening preserves main-format pins within a smaller retention limit', async () => {
+  const { input, project } = await fixture();
+  const oldest = await project.snapshot();
+  await project.applyTurn({ expectedRevision: await project.getRevision(),
+    changes: [{ op: 'replace', id: 'index.ts', content: 'B' }] });
+  const recent = await project.snapshot();
+  await project.applyTurn({ expectedRevision: await project.getRevision(),
+    changes: [{ op: 'replace', id: 'index.ts', content: 'C' }] });
+  await project.close();
+
+  // Main wrote the same pins under a different key.
+  const pointerPath = join(input.stateDir, 'current.json');
+  const { retained, ...pointer } = JSON.parse(await fs.readFile(pointerPath, 'utf8'));
+  await fs.writeFile(pointerPath, JSON.stringify({ ...pointer, priorRevisions: retained }, null, 2));
+
+  const reopened = await openFileTreeProject(input, { historyLimit: 1 });
+  await expect(reopened.restore({ snapshot: oldest })).rejects.toMatchObject({ code: 'SNAPSHOT_EXPIRED' });
+  expect((await reopened.restore({ snapshot: recent })).revisionId).toBe(recent.revisionId);
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('B');
+  await reopened.close();
+});

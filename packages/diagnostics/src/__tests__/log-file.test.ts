@@ -103,6 +103,19 @@ describe("readLogFileTail", () => {
     expect(readLogFileTail({ filePath: join(dir, "absent") })).toEqual([]);
   });
 
+  it("shares the byte budget across generations and omits a truncated line", () => {
+    writeFileSync(filePath, "new\n");
+    writeFileSync(filePath + ".1", "old🦊\nlast\n");
+    writeFileSync(filePath + ".2", "older\n");
+    expect(readLogFileTail({ filePath }, { maxBytes: 13 })).toEqual(["last", "new"]);
+    expect(readLogFileTail({ filePath }, { maxBytes: 0 })).toEqual([]);
+  });
+
+  it("does not return a suffix of an over-budget unterminated line", () => {
+    writeFileSync(filePath, "older\n" + "x".repeat(128 * 1024));
+    expect(readLogFileTail({ filePath }, { maxLines: 1, maxBytes: 64 * 1024 })).toEqual([]);
+  });
+
   it("rebuilds an unterminated line with split UTF-8 characters at two chunk boundaries", () => {
     const chunkBytes = 64 * 1024;
     // The reader starts at EOF. Both boundaries fall halfway through a four-byte character.

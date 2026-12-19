@@ -20,7 +20,7 @@ export interface OpenFileTreeProjectInput {
 }
 export interface OpenFileTreeProjectOptions {
   readonly limits?: Partial<ProjectLimits>;
-  /** Undo entries and previous revision pins to retain. Durable pins are capped at 1024. */
+  /** Undo/redo limit and durable prior revision limit. Durable retention is capped at 10,000. Defaults to 50. */
   readonly historyLimit?: number;
 }
 const POINTER = 'revision';
@@ -113,7 +113,7 @@ async function validateCandidate({ validator, candidate, signal, timeoutMs }: {
   }
 }
 
-/** Open real local files with process-crash roll-forward, durable revision pins and session-local undo history.
+/** Open real local files with process-crash roll-forward, durable revision pins and session-local undo/redo.
  * @throws ProjectError for conflicts, unsafe paths, corruption, limits or I/O failure.
  * @complexity O(files + bytes) opening/capture; each turn is bounded by configured tree limits.
  */

@@ -42,7 +42,7 @@ export interface StoreOptions {
 }
 const HASH = /^[a-f0-9]{64}$/;
 // Keep the disk metadata read bounded independently of the host's in-memory undo limit.
-const MAX_RETAINED_REVISIONS = 1024;
+const MAX_RETAINED_REVISIONS = 10_000;
 // The atomic JSON writer pretty-prints: allow indentation, quotes, comma and newline per ID.
 const RETAINED_METADATA_BYTES = MAX_RETAINED_REVISIONS * 72 + 32;
 
@@ -146,10 +146,17 @@ function checkCurrent({ value, root }: { value: unknown; root: string }): Curren
   if (current?.version !== 1 || current.root !== root) corrupt('stateDir belongs to another root or schema');
   assertHash(current.revision);
   if (!Number.isSafeInteger(current.generation) || current.generation < 1) corrupt('invalid generation');
-  checkRetained(current.retained);
   checkPending(current.pending);
   checkObserved(current.observed);
-  return current;
+  return normalizeRetention(current);
+}
+function normalizeRetention(current: Current & { priorRevisions?: readonly string[] }): Current {
+  const { priorRevisions, ...pointer } = current;
+  checkRetained(pointer.retained);
+  // Main previously wrote this field as priorRevisions. Keep those pins when reading its pointers.
+  if (priorRevisions === undefined) return pointer;
+  checkRetained(priorRevisions);
+  return { ...pointer, retained: pointer.retained ?? priorRevisions };
 }
 function checkRetained(retained: unknown): void {
   // Existing v1 pointers predate durable retention and have no previous revisions to pin.
@@ -483,8 +490,11 @@ function retainedRevisions(current: Current | null, revisionId: string, limit: n
 /** Refresh a same-content capture's fingerprints without inventing a new revision/generation. */
 async function observe(context: StoreContext, { current, observed }: { current: Current; observed: Current['observed'] }): Promise<Current> {
   const { filesystem, currentPath } = context;
-  if (JSON.stringify(current.observed) === JSON.stringify(observed)) return current;
-  const next = { ...current, observed };
+  const retained = current.retained?.slice(0, context.retainLimit) ?? [];
+  // Reopening with a smaller limit must update the durable pins before collection.
+  if (retained.length === (current.retained?.length ?? 0)
+    && JSON.stringify(current.observed) === JSON.stringify(observed)) return current;
+  const next = { ...current, observed, retained };
   await filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: next });
   return next;
 }
