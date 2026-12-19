@@ -210,7 +210,7 @@ async function resumeOne(deps: ProgressDeps, locator: ErasureLocator): Promise<E
 }
 
 function validProgress(result: ErasureProgress, priorCount: number): boolean {
-  return ['pending', 'completed', 'failed'].includes(result.status)
+  return ['pending', 'completed'].includes(result.status)
     && Number.isSafeInteger(result.removedCount) && result.removedCount >= priorCount;
 }
 
@@ -231,7 +231,7 @@ async function collectProgress(
     const result = await participant.runWithProgress(input);
     const supplied = result.keptSuppression ?? [];
     // Losing counts or admitting new evidence in a closed phase can invalidate an attestation.
-    if (!validProgress(result, removedCount) || result.status === 'failed') return failed;
+    if (!validProgress(result, removedCount)) return failed;
     if (participant.allowSuppressionEvidence === false && supplied.length > 0) return failed;
     const kept = new Map([...keptSuppression, ...supplied].map(evidence => [evidenceKey(evidence), evidence]));
     return { ...step, status: result.status, removedCount: result.removedCount, keptSuppression: [...kept.values()] };

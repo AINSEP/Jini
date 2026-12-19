@@ -17,7 +17,7 @@ export function createSqliteOwnerSettings(
   { table = 'owner_settings' }: { table?: string } = {},
 ): OwnerSettingsStore {
   // Only bound values reach SQL, except for the explicitly validated table identifier.
-  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(table)) throw new TypeError('Invalid owner settings table name.');
+  if (!/^[a-zA-Z_]\w*$/.test(table)) throw new TypeError('Invalid owner settings table name.');
   const name = '"' + table + '"';
   db.exec(`CREATE TABLE IF NOT EXISTS ${name} (
     owner_id TEXT NOT NULL, workspace_id TEXT NOT NULL, key TEXT NOT NULL, value_json TEXT NOT NULL,

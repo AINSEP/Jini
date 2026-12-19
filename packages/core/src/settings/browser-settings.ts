@@ -77,17 +77,21 @@ function parseInput<T>(schema: z.ZodType<T>, value: unknown): T {
   return checked.data;
 }
 
+function backendFieldValue(field: BrowserBackendField, raw: Record<string, string>): string | undefined {
+  // Treat empty text as unset so a declared default can take effect.
+  const value = (Object.hasOwn(raw, field.name) ? raw[field.name] : undefined) || field.default;
+  if (value === undefined && field.required) throw new BrowserSettingsAccessError('invalid_input');
+  if (value !== undefined && field.values && !field.values.includes(value)) {
+    throw new BrowserSettingsAccessError('invalid_input');
+  }
+  return value;
+}
+
 function applyBackendFields(fields: readonly BrowserBackendField[], raw: Record<string, string>): Record<string, string> {
   const entries: [string, string][] = [];
   for (const field of fields) {
-    // Treat empty text as unset so a declared default can take effect.
-    const value = (Object.hasOwn(raw, field.name) ? raw[field.name] : undefined) || field.default;
-    if (value === undefined) {
-      if (field.required) throw new BrowserSettingsAccessError('invalid_input');
-      continue;
-    }
-    if (field.values && !field.values.includes(value)) throw new BrowserSettingsAccessError('invalid_input');
-    entries.push([field.name, value]);
+    const value = backendFieldValue(field, raw);
+    if (value !== undefined) entries.push([field.name, value]);
   }
   return Object.fromEntries(entries);
 }
