@@ -7,19 +7,25 @@ import { ensureHelperCompiled } from '../index.js';
 
 it('publishes speech subpaths with explicit runtime metadata and copies the native asset', () => {
   const manifest = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+  const legacy = JSON.parse(readFileSync(new URL('../../../../voice/package.json', import.meta.url), 'utf8'));
   const entries: Record<string, [string, string]> = {
     './desktop': ['desktop/index', 'desktop'],
     './desktop/preload': ['desktop/preload/index', 'desktop'],
-    './macos': ['macos/index', 'node'],
+    '.': ['macos/index', 'node'],
   };
   for (const [subpath, [entry, runtime]] of Object.entries(entries)) {
     const expected = { types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js` };
     // The Electron condition lets the packed guard verify the preload file without running it in Node.
     expect(manifest.exports[subpath]).toEqual(subpath === './desktop/preload' ? { ...expected, electron: expected.import } : expected);
     expect(manifest.jini.entries[subpath]).toBe(runtime);
+    const legacySubpath = subpath === '.' ? './macos' : subpath;
+    expect(legacy.exports[legacySubpath]).toEqual(manifest.exports[subpath]);
+    expect(legacy.jini.entries[legacySubpath]).toBe(runtime);
   }
-  expect(manifest.exports['./macos/speech-helper.swift']).toBe('./dist/macos/speech-helper.swift');
-  expect(manifest.jini.entries['./macos/speech-helper.swift']).toBe('node');
+  expect(manifest.exports['./speech-helper.swift']).toBe('./dist/macos/speech-helper.swift');
+  expect(legacy.exports['./macos/speech-helper.swift']).toBe(manifest.exports['./speech-helper.swift']);
+  expect(manifest.jini.entries['./speech-helper.swift']).toBe('node');
+  expect(legacy.jini.entries['./macos/speech-helper.swift']).toBe('node');
   expect(manifest.scripts.build).toContain('cp src/macos/speech-helper.swift dist/macos/speech-helper.swift');
   expect(fileURLToPath(new URL('../speech-helper.swift', import.meta.url))).toMatch(/speech-helper\.swift$/);
 });

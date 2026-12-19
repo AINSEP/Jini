@@ -5,4 +5,4 @@ export { registerNativeSpeechIpc } from "./native-speech-ipc.js";
 export { speechChannels } from "./preload/channels.js";
 export type { NativeSpeechHost, NativeSpeechIpcMain } from "./native-speech-ipc.js";
 export type { SpeechIpcErrorOptions } from "./speech-ipc-errors.js";
-export type { TranscriptionPort } from "../contracts/wav-transcription.js";
+export type { TranscriptionPort } from "@jini-ai/voice";

@@ -1,0 +1,110 @@
+{
+  "name": "@jini-ai/voice-macos",
+  "version": "0.7.20",
+  "description": "On-device macOS speech recognition and Electron speech IPC for Jini voice.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/voice-macos"
+  },
+  "jini": {
+    "domain": "capability",
+    "kind": "voice-platform",
+    "runtime": "node",
+    "entries": {
+      ".": "node",
+      "./desktop": "desktop",
+      "./desktop/preload": "desktop",
+      "./speech-helper.swift": "node"
+    },
+    "isolation": {
+      "entries": {
+        ".": "macos",
+        "./desktop/preload": "preload"
+      },
+      "shared": [
+        "src/desktop/preload/channels.ts"
+      ],
+      "forbidden": {
+        ".": [
+          "react",
+          "electron"
+        ],
+        "./desktop": [
+          "react",
+          "electron"
+        ],
+        "./desktop/preload": [
+          "react",
+          "node:"
+        ]
+      }
+    },
+    "optionalPeerEntries": {
+      "electron": [
+        "./desktop/preload"
+      ]
+    },
+    "optionalPeers": {
+      "electron": "opt-in: import @jini-ai/voice-macos/desktop/preload inside Electron."
+    }
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/macos/index.js",
+  "types": "./dist/macos/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/macos/index.d.ts",
+      "import": "./dist/macos/index.js",
+      "default": "./dist/macos/index.js"
+    },
+    "./desktop": {
+      "types": "./dist/desktop/index.d.ts",
+      "import": "./dist/desktop/index.js",
+      "default": "./dist/desktop/index.js"
+    },
+    "./desktop/preload": {
+      "types": "./dist/desktop/preload/index.d.ts",
+      "electron": "./dist/desktop/preload/index.js",
+      "import": "./dist/desktop/preload/index.js",
+      "default": "./dist/desktop/preload/index.js"
+    },
+    "./speech-helper.swift": "./dist/macos/speech-helper.swift"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE",
+    "!dist/**/__tests__/**",
+    "!dist/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && cp src/macos/speech-helper.swift dist/macos/speech-helper.swift",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/voice": "workspace:^"
+  },
+  "peerDependencies": {
+    "electron": ">=30.0.0"
+  },
+  "peerDependenciesMeta": {
+    "electron": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^43.8.1",
+    "esbuild": "^0.28.1"
+  }
+}

@@ -1,6 +1,6 @@
 # @jini-ai/voice
 
-Voice owns the push-to-talk state machine, microphone capture, and desktop speech IPC. Hosts choose
+Voice owns the push-to-talk state machine and browser microphone capture. Hosts choose
 whether voice input is available and where transcription runs. Nothing in the browser entries
 selects a provider or sends audio over the network on its own.
 
@@ -26,7 +26,7 @@ keyed by the bridge) so rendering does not cancel a hold. With no configured sou
 unavailability. Import the stylesheet explicitly where the mic is used, and provide the shared
 Jini control theme tokens for its hover and recording states.
 
-In Electron main, compose `buildDefaultTranscriptionPort({ platform, host })` with
+In Electron main, use [the macOS package](../voice-macos/README.md) to compose `buildDefaultTranscriptionPort({ platform, host })` with
 `registerNativeSpeechIpc({ ipcMain, isTrustedSender, host, port })`. If bundling moves the Node
 binding away from its sibling Swift file, pass `sourcePath` as the port factory's second-argument
 override and point it to the packaged asset. In each host preload, call
@@ -45,12 +45,10 @@ a nonempty draft or during IME composition.
 - Import the speech bridge contract from the Voice root. Bind `/browser` capture to an existing
   desktop bridge or an explicit browser transcription port. Pass `null` and show the disabled
   reason when neither is configured.
-- In desktop main, use `/desktop` for speech IPC and `/macos` for the on-device port and helper
-  asset. Use `/desktop/preload` for the bridge in each preload. Keep the sender policy, bridge name,
+- In desktop main, use `@jini-ai/voice-macos/desktop` for speech IPC and `@jini-ai/voice-macos` for the on-device port. Use its `/speech-helper.swift` asset and `/desktop/preload` bridge. Keep the sender policy, bridge name,
   and other preload capabilities in the host.
 
-These moves have no compatibility shims. Publish and verify the matching Jini release set before
-updating host pins and imports together. OpenAI speech synthesis and ElevenLabs TTS/SFX remain
+The core `/macos`, `/macos/speech-helper.swift`, `/desktop` and `/desktop/preload` exports are deprecated and available for one release. OpenAI speech synthesis and ElevenLabs TTS/SFX remain
 in Integrations' guarded media dispatch.
 
 ## Provider conformance

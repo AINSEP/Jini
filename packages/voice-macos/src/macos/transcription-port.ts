@@ -1,4 +1,4 @@
-import type { TranscriptionPort } from "../contracts/wav-transcription.js";
+import type { TranscriptionPort } from "@jini-ai/voice";
 
 export interface TranscriptionMessages {
   unsupportedPlatform(args: { platform: string }): string;

@@ -1,6 +1,6 @@
 import { runSpeechIpc, type SpeechIpcErrorOptions } from "./speech-ipc-errors.js";
 import { speechChannels } from "./preload/channels.js";
-import type { TranscriptionPort } from "../contracts/wav-transcription.js";
+import type { TranscriptionPort } from "@jini-ai/voice";
 import { encodeMonoWav } from "./pcm-wav-encoder.js";
 export const MAX_TRANSCRIBE_SAMPLES = 48_000 * 60 * 5;
 // Five minutes at 48 kHz is 57.6 MB of float32 samples: generous for an utterance while bounding

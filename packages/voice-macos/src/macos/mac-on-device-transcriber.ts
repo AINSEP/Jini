@@ -6,8 +6,8 @@
  * checkout without swiftc can report unavailable instead of failing installation.
  */
 import path from "node:path";
-import type { TranscriptionAvailability, TranscriptionResult } from "../contracts/speech-transcription.js";
-import type { TranscriptionPort } from "../contracts/wav-transcription.js";
+import type { TranscriptionAvailability, TranscriptionResult } from "@jini-ai/voice";
+import type { TranscriptionPort } from "@jini-ai/voice";
 export interface MacTranscriberMessages {
   compilerMissing: string;
   compilerFailed(args: { stderr: string }): string;

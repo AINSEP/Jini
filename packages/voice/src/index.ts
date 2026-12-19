@@ -1,3 +1,4 @@
+export type { TranscriptionPort } from "./contracts/wav-transcription.js";
 export type { PushToTalkCapture, VoiceInputSource } from "./contracts/capture.js";
 export type {
   EncodedAudioTranscriber,

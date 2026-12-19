@@ -38,7 +38,7 @@ import {
   createMacOnDeviceTranscriptionPort as createMacPort,
   type MacTranscriberDeps, type MacTranscriberMessages,
 } from "./mac-on-device-transcriber.js";
-import type { TranscriptionPort } from "../contracts/wav-transcription.js";
+import type { TranscriptionPort } from "@jini-ai/voice";
 import { unavailablePort } from "./transcription-port.js";
 // ESM has no synchronous import; createRequire preserves lazy loading of the native Node adapters.
 const require = createRequire(import.meta.url);
