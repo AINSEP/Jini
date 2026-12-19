@@ -19,6 +19,10 @@ export interface TurnChangeReceipt {
 }
 
 type ReplayOptions = { readonly signal?: AbortSignal };
+
+function replayOptions(signal: AbortSignal | undefined): ReplayOptions {
+  return signal === undefined ? {} : { signal };
+}
 type ApprovalActor = { readonly principalId: string; readonly principalKind: PrincipalKind };
 
 export interface TurnDeleteUndoGate {
@@ -166,7 +170,8 @@ export function createTurnDeleteUndoApproval(
   { signal }: ReplayOptions = {},
 ) {
   const snapshot = snapshotReceipt(receipt);
-  const { hooks, ids } = deleteUndoHooks({ receipt: snapshot, port }, gate, { signal });
+  const options = replayOptions(signal);
+  const { hooks, ids } = deleteUndoHooks({ receipt: snapshot, port }, gate, options);
   const scoped = { deps: gate.deps, hooks };
   return {
     async plan(actor: ApprovalActor) {
@@ -182,7 +187,7 @@ export function createTurnDeleteUndoApproval(
       const current = await plan({ ...args, ...scoped });
       // Refuse approval if the batch is no longer the one the user reviewed.
       if (current.planHash !== args.planHash) throw new PlanStaleError({ message: 'Review the changed undo plan again.' });
-      return confirm({ ...args, ...scoped, signal });
+      return confirm({ ...args, ...scoped, ...options });
     },
   };
 }
@@ -193,15 +198,16 @@ async function restoreDeleted(
   // The whole batch waits for approval, including any ordinary edits in the same turn.
   if (!approval) return { status: 'approval-required', deletedIds: ids };
   const { gate, ...actor } = approval;
-  const { hooks } = deleteUndoHooks(input, gate, { signal });
-  return execute({ ...actor, deps: gate.deps, hooks, signal });
+  const options = replayOptions(signal);
+  const { hooks } = deleteUndoHooks(input, gate, options);
+  return execute({ ...actor, deps: gate.deps, hooks, ...options });
 }
 
 async function replay(
   input: ReplayInput, ids: readonly string[], options: TurnChangeUndoOptions,
 ): Promise<TurnChangeUndoResult> {
   const { receipt, port } = input;
-  const readOptions = options.signal === undefined ? {} : { signal: options.signal };
+  const readOptions = replayOptions(options.signal);
   const verification = await verifyReplay(input, readOptions);
   // Keep the existing typed refusal ahead of approval and skip writes for an empty receipt.
   if (verification.status !== 'verified' || !receipt.changes.length) return verification;
