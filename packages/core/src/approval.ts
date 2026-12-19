@@ -4,7 +4,7 @@ import type { ToolExecutionContext, ToolExecutionOptions, ToolHandler, ToolRegis
 import { describeErrorForLog } from './model-facing-tool-errors.js';
 import type { IdGenerator } from './primitives/ids.js';
 import { isNonArrayRecord } from './records.js';
-import type { ApprovalPrecondition, ApprovalPreconditionPort } from './approval-precondition.js';
+import { revalidateApprovalPrecondition, type ApprovalPrecondition, type ApprovalPreconditionPort } from './approval-precondition.js';
 
 /** Host-supplied timer port so the approval wait never touches ambient timers. */
 export interface ApprovalSchedulerPort {
@@ -384,17 +384,21 @@ export function applyApprovalPolicy<TDescription>(
     askHuman: ApprovalSteps<string, TDescription>['askHuman'];
     notConfirmed: ApprovalSteps<string, TDescription>['notConfirmed'];
   },
-  optional: { remembered?: RememberedApprovalPort; context?: ApprovalContextPort; precondition?: ApprovalPreconditionPort } = {},
+  optional: { remembered?: RememberedApprovalPort; context?: ApprovalContextPort; precondition: ApprovalPreconditionPort | 'stateless' },
 ): ToolRegistration {
   type PreparedPolicy = { actionClass: string; ask: boolean; snapshot?: unknown; precondition?: ApprovalPrecondition | undefined };
-  const preconditionPort = optional.precondition;
+  const preconditionPort = optional?.precondition;
   return { ...registration, handler: createApprovalHandler({
     prepare: async ({ ctx }): Promise<PreparedPolicy> => {
       const actionClass = classify({ input: ctx.input });
       const ask = asks({ class: actionClass });
       if (!ask) return { actionClass, ask };
-      const precondition = preconditionPort && await preconditionPort.capturePrecondition({ input: ctx.input, ctx });
-      if (preconditionPort && !precondition) throw new ToolInputError({ message: 'The action target could not be verified.' });
+      // Runtime callers must make the same declaration as typed registrations.
+      if (!preconditionPort) throw new ToolInputError({ message: 'An approval policy must declare a revision reader or opt out for a stateless action.' });
+      const precondition = preconditionPort === 'stateless' ? undefined
+        : await preconditionPort.capturePrecondition({ input: ctx.input, ctx });
+      // A missing binding cannot support review when a reader was declared.
+      if (preconditionPort !== 'stateless' && !precondition) throw new ToolInputError({ message: 'The action target could not be verified.' });
       // A preview formatter may expose the binding but must not change what apply checks.
       const binding = precondition && Object.freeze({ ...precondition });
       if (!optional.context) return { actionClass, ask, precondition: binding };
@@ -411,9 +415,12 @@ export function applyApprovalPolicy<TDescription>(
     },
     askHuman,
     notConfirmed: ({ reason, prepared }) => notConfirmed({ reason, prepared: prepared?.actionClass }),
-    run: ({ ctx, prepared }, options) => {
+    run: async ({ ctx, prepared }, options) => {
       const executionContext = prepared.ask && optional.context ? optional.context.prepare({ ctx, snapshot: prepared.snapshot }) : ctx;
-      if (prepared.precondition && preconditionPort) {
+      if (prepared.precondition && preconditionPort && preconditionPort !== 'stateless') {
+        await revalidateApprovalPrecondition({ ctx: executionContext, precondition: prepared.precondition, port: preconditionPort });
+        // Revalidation can outlive cancellation. Keep that refusal without applying the action.
+        if (ctx.signal.aborted) return notConfirmed({ reason: 'abandoned', prepared: prepared.actionClass });
         return preconditionPort.execute({ ctx: executionContext, precondition: prepared.precondition, run: registration.handler }, options);
       }
       return registration.handler(executionContext, options);
