@@ -20,6 +20,7 @@ describe('window exchange binding', () => {
   it('recovers the registered surface for a live exchange without a window claim', async () => {
     const { binding, first } = await fixture();
     expect(first.expiresAt).toBe(1500);
+    expect(first.surface.windowId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     const answers: unknown[] = [];
     const delivery = createWindowExchangeDelivery<string, string>({
       isActive: surface => surface.windowId === first.surface.windowId,
