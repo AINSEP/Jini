@@ -20,22 +20,31 @@ export async function inventory(request) {
   const devices = index(deviceRows, 'id');
   const entries = index(registryRows, 'entity_id');
   const states = index(stateRows, 'entity_id');
-  const entities = [...new Set([...entries.keys(), ...states.keys()])].filter(id => entityId.test(id)).sort().map(id => {
-    const entry = entries.get(id);
-    const reading = states.get(id);
-    const device = devices.get(entry?.device_id);
-    const attributes = reading?.attributes ?? {};
-    return {
-      id, entry, attributes, reading,
-      name: label(entry?.name ?? attributes.friendly_name ?? entry?.original_name, id),
-      state: label(reading?.state, 'unknown'),
-      domain: id.split('.')[0],
-      deviceId: device?.id ?? null,
-      areaId: entry?.area_id ?? device?.area_id ?? null,
-      disabled: Boolean(entry?.disabled_by || device?.disabled_by),
-    };
-  });
+  const entities = [...new Set([...entries.keys(), ...states.keys()])].filter(id => entityId.test(id)).sort()
+    .map(id => entityRecord(id, entries.get(id), states.get(id), devices));
   return { areas, devices, entities };
+}
+
+function entityRecord(id, entry = {}, reading, devices) {
+  const device = devices.get(entry.device_id) ?? {};
+  const { attributes = {}, state = 'unknown' } = reading ?? {};
+  return {
+    id, entry, attributes, reading,
+    name: label(entityName(entry, attributes), id),
+    state: label(state, 'unknown'),
+    domain: id.split('.')[0],
+    deviceId: device.id ?? null,
+    areaId: entry.area_id ?? device.area_id ?? null,
+    disabled: Boolean(entry.disabled_by || device.disabled_by),
+  };
+}
+
+function entityName(entry, attributes) {
+  return entry.name ?? attributes.friendly_name ?? entry.original_name;
+}
+
+function isGroup(entry, attributes) {
+  return entry.platform === 'group' || Array.isArray(attributes.entity_id) || Array.isArray(attributes.entity_ids);
 }
 
 export function isAutomation(domain) {
@@ -45,11 +54,10 @@ export function isAutomation(domain) {
 export function controlScope(entity) {
   if (!entity?.reading || entity.disabled) return undefined;
   const { id, domain, entry, deviceId, areaId, attributes } = entity;
-  const resourceId = registryId.test(entry?.id ?? '') ? entry.id : id;
+  const resourceId = registryId.test(entry.id) ? entry.id : id;
   if (isAutomation(domain)) return { resource: `entity:${resourceId}`, collection: null };
   // Arrays in the membership attributes identify groups. Never power groups with a single-device grant.
-  if (!powerDomains.has(domain) || entry?.platform === 'group'
-      || Array.isArray(attributes.entity_id) || Array.isArray(attributes.entity_ids)) return undefined;
+  if (!powerDomains.has(domain) || isGroup(entry, attributes)) return undefined;
   return { resource: deviceId ? `device:${deviceId}` : `entity:${resourceId}`, collection: areaId };
 }
 

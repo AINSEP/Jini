@@ -10,10 +10,14 @@ function feedUrl(value) {
   return url;
 }
 
+function validPostingUrl(url) {
+  return typeof url === 'string' && url.length <= 600 && URL.parse(url)?.protocol === 'https:';
+}
+
 function jobRow({ id, title, updated_at: updated, absolute_url: source, location }) {
+  // A feed row without a stable ID, date or public posting link cannot be used for tracking.
   if (!Number.isSafeInteger(id) || id <= 0 || typeof title !== 'string'
-      || typeof updated !== 'string' || typeof source !== 'string' || source.length > 600
-      || URL.parse(source)?.protocol !== 'https:') {
+      || typeof updated !== 'string' || !validPostingUrl(source)) {
     throw new Error('The job board returned an invalid posting.');
   }
   const place = location?.name?.slice(0, 100) ?? 'location unspecified';

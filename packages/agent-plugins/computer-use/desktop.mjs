@@ -30,13 +30,14 @@ function element(row) {
 }
 
 function checkOutcome(result) {
-  const state = result?.structuredContent?.execution_state;
-  const effect = result?.structuredContent?.effect;
-  if (!result || result.isError || ['refused', 'unknown'].includes(state)
-      || ['refused', 'partial', 'unverifiable', 'no_effect'].includes(effect)) {
+  if (!result || result.isError) throw new Error('The desktop driver refused the operation.');
+  const { structuredContent: data = {}, content = [] } = result;
+  // A successful MCP envelope can still report an unverified driver action.
+  if (['refused', 'unknown'].includes(data.execution_state)
+      || ['refused', 'partial', 'unverifiable', 'no_effect'].includes(data.effect)) {
     throw new Error('The desktop driver could not verify the operation.');
   }
-  return { data: result.structuredContent ?? {}, content: result.content ?? [] };
+  return { data, content };
 }
 
 /** Use a host-owned native driver session. The host installs, authenticates, and closes it. */

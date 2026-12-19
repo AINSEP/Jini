@@ -10,10 +10,14 @@ export const actions = {
   run_script: { label: 'Run script', service: 'turn_on', domain: 'script' },
 };
 
+function supportsSingleTarget(state, features) {
+  return state !== 'heat_cool' && Number.isInteger(features) && (features & 1) !== 0;
+}
+
 async function temperatureValue(request, entity, { temperature, unit }) {
   const { attributes, state } = entity;
   // Multi-target HVAC modes need a different service contract.
-  if (state === 'heat_cool' || !Number.isInteger(attributes.supported_features) || !(attributes.supported_features & 1)) {
+  if (!supportsSingleTarget(state, attributes.supported_features)) {
     throw new Error('Select a thermostat mode that supports a single target.');
   }
   const nativeUnit = attributes.temperature_unit ?? (await request('get_config'))?.unit_system?.temperature;

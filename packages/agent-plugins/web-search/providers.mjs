@@ -56,13 +56,17 @@ function destination(raw) {
   return /^(?:https?:)?\/\//iu.test(href) ? url.href : undefined;
 }
 
+function linkCandidate(attributes, text) {
+  const href = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/iu.exec(attributes);
+  return { title: text, url: destination(href?.[1] ?? href?.[2]), snippet: '' };
+}
+
 function htmlCandidates(html) {
   const candidates = [];
   for (const [, attributes, text] of html.matchAll(/<a\b([^<>]{0,8192})>((?:[^<]|<(?!\/?a\b)){0,8192})<\/a\s*>/giu)) {
     const classes = /\sclass\s*=\s*["']([^"']*)["']/iu.exec(attributes)?.[1]?.split(/\s+/u) ?? [];
     if (classes.includes('result__a')) {
-      const href = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/iu.exec(attributes);
-      candidates.push({ title: text, url: destination(href?.[1] ?? href?.[2]), snippet: '' });
+      candidates.push(linkCandidate(attributes, text));
     } else if (candidates.length && classes.includes('result__snippet')) {
       candidates.at(-1).snippet = text;
     }

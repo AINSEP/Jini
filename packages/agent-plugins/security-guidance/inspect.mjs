@@ -8,6 +8,15 @@ function isRuleList(list) {
     && rule.text.length >= 3 && rule.text.length <= 100);
 }
 
+function validateRules({ disabledRules = [], literalRules = [] }) {
+  if (!Array.isArray(disabledRules) || !disabledRules.every(id => knownIds.has(id)) || !isRuleList(literalRules)) {
+    throw new Error('Invalid rule settings.');
+  }
+  // Duplicate IDs make it impossible to tell which configured rule matched.
+  if (new Set(literalRules.map(({ id }) => id)).size !== literalRules.length) throw new Error('Duplicate rule ID.');
+  return { disabled: new Set(disabledRules), custom: literalRules, configurationIssue: false };
+}
+
 function parseSettings(configuration) {
   const json = /(?:^|\n)```json\r?\n([\s\S]*?)\r?\n```(?:\r?\n|$)/u.exec(configuration)?.[1];
   const data = JSON.parse(json);
@@ -16,12 +25,7 @@ function parseSettings(configuration) {
   if (!Object.keys(data).every(key => key === 'disabledRules' || key === 'literalRules')) {
     throw new Error('Unknown rule setting.');
   }
-  const { disabledRules = [], literalRules = [] } = data;
-  if (!Array.isArray(disabledRules) || !disabledRules.every(id => knownIds.has(id)) || !isRuleList(literalRules)) {
-    throw new Error('Invalid rule settings.');
-  }
-  if (new Set(literalRules.map(({ id }) => id)).size !== literalRules.length) throw new Error('Duplicate rule ID.');
-  return { disabled: new Set(disabledRules), custom: literalRules, configurationIssue: false };
+  return validateRules(data);
 }
 
 function resolveSettings(configuration) {

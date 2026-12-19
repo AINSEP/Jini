@@ -29,13 +29,22 @@ export function domainFilters(allow = [], deny = []) {
   return { allow: parse(allow), deny: parse(deny) };
 }
 
-export function describeSource(value, snippet, observedAt, { allow, deny }) {
+function publicUrl(value) {
   if (typeof value !== 'string' || value.length > 2048) return undefined;
   const url = URL.parse(value);
   if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) return undefined;
+  return url;
+}
+
+function allowHost(host, { allow, deny }) {
+  return !deny.some(domain => matches(host, domain)) && (!allow.length || allow.some(domain => matches(host, domain)));
+}
+
+export function describeSource(value, snippet, observedAt, filters) {
+  const url = publicUrl(value);
+  if (!url) return undefined;
   const host = normalizeDomain(url.hostname);
-  if (!host || deny.some(domain => matches(host, domain))) return undefined;
-  if (allow.length && !allow.some(domain => matches(host, domain))) return undefined;
+  if (!host || !allowHost(host, filters)) return undefined;
   url.hash = '';
   for (const key of [...url.searchParams.keys()]) {
     if (trackingParameter.test(key)) url.searchParams.delete(key);
