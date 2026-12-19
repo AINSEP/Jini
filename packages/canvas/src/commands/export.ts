@@ -128,7 +128,7 @@ export async function exportSvg(required: ExportArgs): Promise<CanvasArtifact & 
   const { dependencies, board, turn, input, signal } = required;
   const { render, output } = dependencies;
   // Keep the handler fail-closed if a host withdraws a port after registration.
-  if (!render?.renderSvg) rejectInput('canvas.port.missing', 'Bind renderSvg to use screen snapshot SVG export.');
+  if (typeof render?.renderSvg !== 'function') rejectInput('canvas.port.missing', 'Bind renderSvg to use screen snapshot SVG export.');
   if (!output) rejectInput('canvas.port.missing', 'Bind output to use screen snapshot SVG export.');
   assertRevision({ board, expected: revision(input) });
   const screenId = id(input, 'screenId');

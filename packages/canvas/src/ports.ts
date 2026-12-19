@@ -67,7 +67,7 @@ export interface CanvasRenderPort {
     readonly fullPage: boolean;
   }, optional?: { readonly signal?: CanvasSignal }): Promise<{
     readonly bytes: Uint8Array;
-    readonly mime: Exclude<CanvasMime, 'image/svg+xml'>;
+    readonly mime: CanvasMime;
     readonly geometry?: CanvasMarkupGeometry;
   }>;
 }
