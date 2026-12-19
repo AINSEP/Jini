@@ -1,4 +1,4 @@
-import type { PDFPage } from 'pdf-lib';
+import type { PDFDocument, PDFPage, PDFWidgetAnnotation } from 'pdf-lib';
 import type { PdfViewerBounds } from '../read/pdf-viewer.js';
 
 type Point = [number, number];
@@ -48,4 +48,23 @@ export function signingViewerRect([ax, ay]: Point, [bx, by]: Point): PdfViewerBo
   const width = clamp(Math.max(ax, bx)) - x;
   const height = clamp(Math.max(ay, by)) - y;
   if (width > 0 && height > 0) return { x, y, width, height };
+}
+
+
+export function pdfWidgetPageIndex(pdf: PDFDocument) {
+  const pages = pdf.getPages().map((page, index) => ({ page, number: index + 1, geometry: signingPageGeometry(page) }));
+  const byRef = new Map(pages.map(entry => [entry.page.ref, entry]));
+  const byWidget = new Map(pages.flatMap(entry => (entry.page.node.Annots()?.asArray() ?? [])
+    .map(ref => [pdf.context.lookup(ref), entry] as const)));
+  return { pages, byRef, byWidget };
+}
+
+export function locatePdfWidget(widget: PDFWidgetAnnotation, index: ReturnType<typeof pdfWidgetPageIndex>) {
+  const ref = widget.P();
+  const entry = (ref && index.byRef.get(ref)) ?? index.byWidget.get(widget.dict);
+  if (!entry) return;
+  const { x, y, width, height } = widget.getRectangle();
+  const { toViewer } = entry.geometry;
+  const rect = signingViewerRect(toViewer(x, y), toViewer(x + width, y + height));
+  if (rect) return { ...rect, page: entry.number };
 }

@@ -32,8 +32,10 @@ it('fills hybrid fallback widgets with a supplied appearance font and saves choi
   const bytes = await hybridForm();
   const structure = await inspectPdfForm({ bytes });
   expect(structure).toMatchObject({ pageCount: 2, xfa: true, acroFormFallback: true });
+  expect(structure.pageSizes).toEqual([{ width: 200, height: 300 }, { width: 300, height: 400 }]);
   expect(structure.fields).toContainEqual(expect.objectContaining({
     name: 'region', type: 'dropdown', options: ['N', 'S'], optionLabels: ['North', 'South'],
+    widgets: [expect.objectContaining({ page: 2, x: expect.any(Number) })],
   }));
   const appearanceFont = await readFile(createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'));
   const values = { name: 'Ελληνικά', confirmed: true, region: 'S' };
@@ -59,5 +61,18 @@ it('splits overlapping inclusive ranges into separate PDFs and rejects dynamic X
   expect(outputs.map(output => output.getForm().getFields())).toEqual([[], []]);
   expect((await PDFDocument.load((await mergePdfs({ inputs: [bytes] })).bytes)).getPageCount()).toBe(2);
   await expect(splitPdf({ bytes, ranges: [{ start: 1, end: 3 }] })).rejects.toMatchObject({ code: 'denied' });
-  await expect(flattenPdf({ bytes: await hybridForm(true) })).rejects.toMatchObject({ code: 'denied', message: expect.stringContaining('XFA') });
+  await expect(flattenPdf({ bytes: await hybridForm(true) })).rejects.toMatchObject({ code: 'denied', reason: 'xfa', message: expect.stringContaining('XFA') });
+});
+
+
+it('inspects a certified document while refusing edits that would invalidate its restrictions', async () => {
+  const doc = await PDFDocument.create();
+  doc.setTitle('Restricted agreement');
+  doc.addPage();
+  doc.catalog.set(PDFName.of('Perms'), doc.context.obj({ DocMDP: doc.context.register(doc.context.obj({ Type: 'Sig' })) }));
+  const bytes = await doc.save();
+  expect(await inspectPdfForm({ bytes })).toMatchObject({
+    encrypted: false, signed: true, pageCount: 1, metadata: { title: 'Restricted agreement' },
+  });
+  await expect(flattenPdf({ bytes })).rejects.toMatchObject({ reason: 'signed', code: 'denied' });
 });

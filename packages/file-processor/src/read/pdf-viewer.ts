@@ -1,6 +1,8 @@
 import type { getDocumentProxy } from 'unpdf';
 import { FileProcessingError, type FileReadLimits } from '../base/contracts.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
+import { hasPdfEnvelope } from '../base/pdf-envelope.js';
+import { standardPdfTextMetrics } from './pdf-text-metrics.js';
 export { findPdfSignatureLines, type PdfSigningSuggestion } from './pdf-signature-lines.js';
 
 export type PdfViewerDocument = Awaited<ReturnType<typeof getDocumentProxy>>;
@@ -12,7 +14,8 @@ type Matrix = readonly [number, number, number, number, number, number];
 
 export interface PdfViewerFailure {
   readonly kind: 'unsupported';
-  readonly reason: 'encrypted' | 'permission-restricted' | 'malformed';
+  readonly reason: 'encrypted' | 'permission-restricted' | 'malformed' | 'no-text-layer';
+  readonly message: string;
 }
 
 export interface PdfViewerBounds {
@@ -114,12 +117,25 @@ async function pageRules(page: ViewerPage, viewport: ViewerViewport, ops: PdfVie
   return lines;
 }
 
-type ViewerRun = PdfViewerBounds & { text: string };
+type ViewerRun = PdfViewerBounds & { text: string; fontFamily: string | undefined };
+type Measure = Awaited<ReturnType<typeof standardPdfTextMetrics>>;
 
-function printedAndBlankRuns(run: ViewerRun) {
+function characterAdvance(run: ViewerRun, offset: number, measure: Measure): number {
+  if (measure) {
+    try {
+      const total = measure(run.text, run.fontFamily);
+      if (total) return run.width * measure(run.text.slice(0, offset), run.fontFamily) / total;
+    } catch {
+      // A standard font cannot measure every Unicode code point in the rendered run.
+    }
+  }
+  return run.width * offset / run.text.length;
+}
+
+function printedAndBlankRuns(run: ViewerRun, measure: Measure) {
   const bounds: PdfViewerBounds[] = [];
   const lines: PdfViewerLine[] = [];
-  const widthAt = (offset: number) => run.width * offset / run.text.length;
+  const widthAt = (offset: number) => characterAdvance(run, offset, measure);
   let start = 0;
   for (const match of [...run.text.matchAll(/_{3,}/gu), { 0: '', index: run.text.length }]) {
     const end = match.index;
@@ -130,7 +146,7 @@ function printedAndBlankRuns(run: ViewerRun) {
       bounds.push({ x: run.x + left, y: run.y, width: right - left, height: run.height });
     }
     if (match[0]) lines.push({ source: 'underscore', x: round(run.x + widthAt(end)),
-      y: round(run.y + run.height), width: round(widthAt(match[0].length)), blank: match[0], near: run.text.slice(0, 80) });
+      y: round(run.y + run.height), width: round(widthAt(end + match[0].length) - widthAt(end)), blank: match[0], near: run.text.slice(0, 80) });
     start = end + match[0].length;
   }
   return { bounds, lines };
@@ -138,48 +154,141 @@ function printedAndBlankRuns(run: ViewerRun) {
 
 export async function readPdfViewerLayout(page: ViewerPage, ops?: PdfViewerPathOperators, forSigning = false) {
   const viewport = page.getViewport({ scale: 1 });
-  const { items } = await page.getTextContent();
-  const runs = items.flatMap(item => 'str' in item ? viewerRun(item, viewport, page.userUnit) : []);
-  const text = runs.slice(0, 400);
-  const lines = text.flatMap(run => printedAndBlankRuns(run).lines);
+  const { items, styles } = await page.getTextContent();
+  const runs = items.flatMap(item => 'str' in item
+    ? viewerRun(item, viewport, page.userUnit).map(run => ({ ...run, fontFamily: styles[item.fontName]?.fontFamily })) : []);
+  const measure = await standardPdfTextMetrics();
+  const visible = runs.slice(0, 400);
+  const text = visible.map(({ fontFamily: _fontFamily, ...run }) => run);
+  const lines = visible.flatMap(run => printedAndBlankRuns(run, measure).lines);
   if (ops) lines.push(...await pageRules(page, viewport, ops));
   return { page: page.pageNumber, width: viewport.width, height: viewport.height, text,
     lines: lines.sort((a, b) => a.y - b.y || a.x - b.x),
-    ...(forSigning ? { placementText: runs.flatMap(run => printedAndBlankRuns(run).bounds) } : {}) };
+    ...(forSigning ? { placementText: runs.flatMap(run => printedAndBlankRuns(run, measure).bounds) } : {}) };
+}
+
+const failureMessage = {
+  encrypted: 'The PDF requires a password.',
+  'permission-restricted': 'The PDF restricts access to its contents.',
+  malformed: 'The PDF could not be opened or read.',
+  'no-text-layer': 'The PDF has no selectable text on the selected pages.',
+};
+
+function viewerFailure(reason: PdfViewerFailure['reason']): PdfViewerFailure {
+  return { kind: 'unsupported', reason, message: failureMessage[reason] };
 }
 
 export function pdfViewerFailure(error: unknown): PdfViewerFailure {
-  return { kind: 'unsupported', reason: error instanceof Error && error.name === 'PasswordException' ? 'encrypted' : 'malformed' };
+  return viewerFailure(error instanceof Error && error.name === 'PasswordException' ? 'encrypted' : 'malformed');
+}
+
+type ViewerCanvas = NonNullable<Parameters<ViewerPage['render']>[0]['canvas']>;
+
+function chooseViewerPages(pages: readonly number[] | undefined, total: number, limit: number) {
+  const count = pages?.length ?? total;
+  requireWithin({ count, max: limit, message: 'The PDF selection exceeds the page limit.' });
+  if (!count || (pages && new Set(pages).size !== count)) {
+    throw new FileProcessingError({ code: 'denied', message: 'Select one or more unique PDF pages.' });
+  }
+  return pages ?? Array.from({ length: total }, (_, index) => index + 1);
+}
+
+async function viewerPageText(doc: PdfViewerDocument, page: number) {
+  requirePdfViewerPage(page, doc.numPages);
+  const selected = await doc.getPage(page);
+  return { page, text: viewerPdfText((await selected.getTextContent()).items) };
+}
+
+async function extractViewerText(doc: PdfViewerDocument, limits: FileReadLimits, pages?: readonly number[]) {
+  const selection = chooseViewerPages(pages, doc.numPages, limits.maxPages);
+  const value = [];
+  let size = 0;
+  for (const page of selection) {
+    const output = await viewerPageText(doc, page);
+    size += new TextEncoder().encode(output.text).length;
+    requireWithin({ count: size, max: limits.maxOutputBytes, message: 'The PDF text exceeds the output byte limit.' });
+    value.push(output);
+  }
+  return value.some(page => page.text) ? { kind: 'ok' as const, value } : viewerFailure('no-text-layer');
+}
+
+async function viewProfile(doc: PdfViewerDocument, imageOperators: ReadonlySet<number>, maxPages: number) {
+  const pages = chooseViewerPages(undefined, doc.numPages, maxPages);
+  for (const page of pages) {
+    if ((await viewerPageText(doc, page)).text) return { hasTextLayer: true, scanned: false };
+  }
+  for (const page of pages) {
+    const ops = await (await doc.getPage(page)).getOperatorList();
+    if (ops.fnArray.some(op => imageOperators.has(op))) return { hasTextLayer: false, scanned: true };
+  }
+  return { hasTextLayer: false, scanned: false };
+}
+
+async function renderToViewerCanvas(page: ViewerPage, canvas: ViewerCanvas, maxWidth: number, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  if (!Number.isFinite(maxWidth) || maxWidth < 1) {
+    throw new FileProcessingError({ code: 'denied', message: 'PDF viewer width must be finite and positive.' });
+  }
+  const natural = page.getViewport({ scale: 1 });
+  const scale = Math.min(maxWidth / natural.width, 2500 / natural.width, 3600 / natural.height);
+  const viewport = page.getViewport({ scale });
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const task = page.render({ canvas, viewport });
+  const stop = () => task.cancel();
+  signal?.addEventListener('abort', stop, { once: true });
+  try {
+    await task.promise;
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
+}
+
+function viewerSession(doc: PdfViewerDocument, close: () => Promise<void>, limits: FileReadLimits, {
+  pathOperators, imageOperators,
+}: { pathOperators?: PdfViewerPathOperators; imageOperators: ReadonlySet<number> }) {
+  return {
+    pageCount: doc.numPages,
+    close,
+    text: ({ page }: { page: number }) => viewerPageText(doc, page),
+    extractText: ({ pages }: { pages?: readonly number[] } = {}) => extractViewerText(doc, limits, pages),
+    profile: () => viewProfile(doc, imageOperators, limits.maxPages),
+    async layout({ page, includeRules = true, forSigning = false }: { page: number; includeRules?: boolean; forSigning?: boolean }) {
+      requirePdfViewerPage(page, doc.numPages);
+      return readPdfViewerLayout(await doc.getPage(page), includeRules ? pathOperators : undefined, forSigning);
+    },
+    async render({ page, surface, maxWidth, signal }: {
+      page: number; surface: ViewerCanvas; maxWidth: number; signal?: AbortSignal;
+    }) {
+      requirePdfViewerPage(page, doc.numPages);
+      return renderToViewerCanvas(await doc.getPage(page), surface, maxWidth, signal);
+    },
+  };
 }
 
 /** Supply a PDF.js loading task backed by the browser host's worker and assets. */
-export function createPdfViewerReader(load: PdfViewerLoader, operators?: PdfViewerPathOperators) {
+export function createPdfViewerReader(
+  load: PdfViewerLoader, pathOperators?: PdfViewerPathOperators,
+  imageOperators: ReadonlySet<number> = new Set(),
+) {
   return {
-    async open({ bytes, limits }: { bytes: Uint8Array; limits?: Partial<FileReadLimits> }) {
-      requireWithin({ count: bytes.length, max: resolveLimits(limits ?? {}).maxInputBytes,
-        message: 'The PDF exceeds the input byte limit.' });
+    async open({ bytes, limits: overrides }: { bytes: Uint8Array; limits?: Partial<FileReadLimits> }) {
+      const limits = resolveLimits(overrides ?? {});
+      requireWithin({ count: bytes.length, max: limits.maxInputBytes, message: 'The PDF exceeds the input byte limit.' });
+      if (!hasPdfEnvelope(bytes)) return viewerFailure('malformed');
       let task: ReturnType<PdfViewerLoader> | undefined;
       try {
         // A worker can transfer its input. Keep the caller's byte view intact.
-        task = load(Uint8Array.from(bytes));
-        const doc = await task.promise;
+        const opened = load(Uint8Array.from(bytes));
+        task = opened;
+        const close = () => opened.destroy();
+        const doc = await opened.promise;
         if (await doc.getPermissions() !== null) {
-          await task.destroy();
-          return { kind: 'unsupported', reason: 'permission-restricted' } as const;
+          await close();
+          return viewerFailure('permission-restricted');
         }
-        return { kind: 'ok', value: {
-          pageCount: doc.numPages,
-          close: () => task!.destroy(),
-          async text({ page }: { page: number }) {
-            requirePdfViewerPage(page, doc.numPages);
-            const selected = await doc.getPage(page);
-            return { page, text: viewerPdfText((await selected.getTextContent()).items) };
-          },
-          async layout({ page, includeRules = true, forSigning = false }: { page: number; includeRules?: boolean; forSigning?: boolean }) {
-            requirePdfViewerPage(page, doc.numPages);
-            return readPdfViewerLayout(await doc.getPage(page), includeRules ? operators : undefined, forSigning);
-          },
-        } } as const;
+        return { kind: 'ok', value: viewerSession(doc, close, limits,
+          { imageOperators, ...(pathOperators ? { pathOperators } : {}) }) } as const;
       } catch (error) {
         // A broken worker can reject its close promise as well as its loading promise.
         await task?.destroy().catch(() => {});
@@ -189,7 +298,7 @@ export function createPdfViewerReader(load: PdfViewerLoader, operators?: PdfView
   };
 }
 
-export function requirePdfViewerPage(page: number, total: number): void {
+function requirePdfViewerPage(page: number, total: number): void {
   if (!Number.isSafeInteger(page) || page < 1 || page > total) {
     throw new FileProcessingError({ code: 'denied', message: 'Select a PDF page within the document.' });
   }

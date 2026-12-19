@@ -1,29 +1,54 @@
 import { EncryptedPDFError, PDFBool, PDFDict, PDFDocument, PDFDropdown, PDFForm, PDFName, PDFOptionList, PDFTextField, StandardFonts, type PDFField, type PDFFont, type PDFObject } from 'pdf-lib';
 import { FileProcessingError, type FileOperationOptions, type FileWriteLimits, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
+import { hasPdfEnvelope } from '../base/pdf-envelope.js';
 import { checkInputs, writeBounded, writeBudget } from './limits.js';
 import { embedTextFont, savePdf, mime } from './pdf-write-primitives.js';
-import { changeFormValues, describeField, type PdfFormValue } from './pdf-form-fields.js';
+import { changeFormValues, type PdfFormValue } from './pdf-form-fields.js';
+import { formWidgetDetails } from './pdf-form-widgets.js';
 
-export async function loadEditablePdf(bytes: Uint8Array): Promise<PDFDocument> {
-  let pdf: PDFDocument;
+export class PdfEditError extends FileProcessingError {
+  readonly reason: 'encrypted' | 'signed' | 'malformed' | 'xfa' | 'unsupported-glyph';
+
+  constructor(reason: PdfEditError['reason'], message: string, cause?: unknown) {
+    super({ code: 'denied', message, cause });
+    this.reason = reason;
+  }
+}
+
+async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
+  if (!hasPdfEnvelope(bytes)) throw new PdfEditError('malformed', 'The input PDF is malformed and could not be opened.');
   try {
-    pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
+    return await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
   } catch (cause) {
     // The published downlevel Error subclass loses its prototype in Node.
     if (cause instanceof Error && cause.message === new EncryptedPDFError().message) {
-      throw new FileProcessingError({ code: 'denied', message: 'Encrypted PDFs cannot be edited or merged.', cause });
+      throw new PdfEditError('encrypted', 'Encrypted PDFs cannot be edited or merged.', cause);
     }
-    throw new FileProcessingError({ code: 'denied', message: 'The input PDF is malformed and could not be opened.', cause });
+    throw new PdfEditError('malformed', 'The input PDF is malformed and could not be opened.', cause);
   }
+}
+
+function signatureProtection(pdf: PDFDocument): 'certified' | 'signed' | undefined {
   const permissions = pdf.catalog.lookup(PDFName.of('Perms'));
   if (permissions instanceof PDFDict && permissions.has(PDFName.of('DocMDP'))) {
-    throw new FileProcessingError({ code: 'denied', message: 'A certified PDF with document modification restrictions cannot be edited or merged.' });
+    return 'certified';
   }
   // Rewriting a signed PDF invalidates the signature byte ranges.
   if (pdf.context.enumerateIndirectObjects().some(([, object]) => object instanceof PDFDict
     && object.has(PDFName.of('ByteRange')) && object.has(PDFName.of('Contents')))) {
-    throw new FileProcessingError({ code: 'denied', message: 'Digitally signed PDFs cannot be edited or merged.' });
+    return 'signed';
+  }
+}
+
+export async function loadEditablePdf(bytes: Uint8Array): Promise<PDFDocument> {
+  const pdf = await loadPdf(bytes);
+  const protection = signatureProtection(pdf);
+  if (protection === 'certified') {
+    throw new PdfEditError('signed', 'A certified PDF with document modification restrictions cannot be edited or merged.');
+  }
+  if (protection === 'signed') {
+    throw new PdfEditError('signed', 'Digitally signed PDFs cannot be edited or merged.');
   }
   return pdf;
 }
@@ -71,7 +96,7 @@ async function updateFormAppearances(pdf: PDFDocument, form: PDFForm, fontBytes?
   // Preserve existing appearances and embed the Unicode font only when a dirty field needs it.
   const font = fontBytes || !fontCovers(standard, values) ? await embedTextFont(pdf, fontBytes) : standard;
   if (!fontCovers(font, values)) {
-    throw new FileProcessingError({ code: 'denied', message: 'The PDF form contains text outside the available appearance font.' });
+    throw new PdfEditError('unsupported-glyph', 'The PDF form contains text outside the available appearance font.');
   }
   form.updateFieldAppearances(font);
 }
@@ -120,7 +145,7 @@ export function prepareAcroForm(pdf: PDFDocument, form: PDFForm): void {
   if (!form.hasXFA()) return;
   // The editable fallback needs live widgets and must be the active rendering representation.
   if (!hasAcroFormFallback(pdf, form)) {
-    throw new FileProcessingError({ code: 'denied', message: 'XFA PDF forms without AcroForm fallback cannot be edited.' });
+    throw new PdfEditError('xfa', 'XFA PDF forms without AcroForm fallback cannot be edited.');
   }
   form.deleteXFA();
 }
@@ -128,19 +153,42 @@ export function prepareAcroForm(pdf: PDFDocument, form: PDFForm): void {
 type PdfEditOptions = FileOperationOptions & { limits?: FileWriteLimits };
 type PdfFormInput = { bytes: Uint8Array; appearanceFont?: Uint8Array };
 
+function readPdfDate(read: () => Date | undefined) {
+  try { return read()?.toISOString(); } catch { return undefined; }
+}
+
+function pdfMetadata(pdf: PDFDocument) {
+  return { title: pdf.getTitle(), author: pdf.getAuthor(), subject: pdf.getSubject(), keywords: pdf.getKeywords(),
+    producer: pdf.getProducer(), creator: pdf.getCreator(), createdAt: readPdfDate(() => pdf.getCreationDate()),
+    modifiedAt: readPdfDate(() => pdf.getModificationDate()) };
+}
+
 export async function inspectPdfForm({ bytes }: { bytes: Uint8Array }, options: PdfEditOptions = {}) {
   const budget = writeBudget(options.limits ?? {});
   checkInputs({ inputs: [bytes], budget });
   options.signal?.throwIfAborted();
-  const pdf = await loadEditablePdf(bytes);
-  const pageCount = pdf.getPageCount();
-  requireWithin({ count: pageCount, max: budget.maxPages, message: 'The PDF contains too many pages to inspect.' });
+  let pdf: PDFDocument;
+  try {
+    pdf = await loadPdf(bytes);
+  } catch (error) {
+    if (error instanceof PdfEditError && error.reason === 'encrypted') {
+      return { pageCount: null, encrypted: true, signed: null, xfa: null, acroFormFallback: null,
+        fields: [], pageSizes: [], metadata: {} };
+    }
+    throw error;
+  }
+  requireWithin({ count: pdf.getPageCount(), max: budget.maxPages, message: 'The PDF contains too many pages to inspect.' });
+  return describePdfForm(pdf);
+}
+
+function describePdfForm(pdf: PDFDocument) {
   const acro = pdf.catalog.getAcroForm();
   const form = acro ? PDFForm.of(acro, pdf) : undefined;
   const xfa = form?.hasXFA() ?? false;
   return {
-    pageCount, xfa, acroFormFallback: !!form && xfa && hasAcroFormFallback(pdf, form),
-    fields: form?.getFields().map(describeField) ?? [],
+    pageCount: pdf.getPageCount(), encrypted: false, signed: !!signatureProtection(pdf), xfa,
+    acroFormFallback: !!form && xfa && hasAcroFormFallback(pdf, form),
+    metadata: pdfMetadata(pdf), ...formWidgetDetails(pdf, form),
   };
 }
 

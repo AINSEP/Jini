@@ -23,9 +23,10 @@ function textFlowGeometry({
   const availableWidth = width - left - right;
   const firstBaseline = height - top;
   // The first baseline and the full line width must fit inside the requested margins.
+  const feasiblePage = [width, height].every(value => Number.isFinite(value) && value > 0 && value <= 14400);
+  const positive = (value: number) => Number.isFinite(value) && value > 0;
   if (![top, right, bottom, left].every(value => Number.isFinite(value) && value >= 0)
-    || ![width, height].every(value => Number.isFinite(value) && value > 0 && value <= 14400)
-    || ![leading, fontSize].every(value => Number.isFinite(value) && value > 0)
+    || !feasiblePage || ![leading, fontSize].every(positive)
     || availableWidth <= 0 || firstBaseline < bottom) {
     throw new FileProcessingError({ code: 'denied', message: 'Invalid PDF text flow dimensions, margins or leading.' });
   }

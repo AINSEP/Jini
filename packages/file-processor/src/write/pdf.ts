@@ -144,7 +144,7 @@ export const pdfExporter: FileExporter<readonly PdfPage[] | PdfExportDocument> =
   },
 };
 
-export { flattenPdf, inspectPdfForm, fillPdfForm, splitPdf, type PdfPageRange } from './pdf-forms.js';
+export { PdfEditError, flattenPdf, inspectPdfForm, fillPdfForm, splitPdf, type PdfPageRange } from './pdf-forms.js';
 export type { PdfFormValue } from './pdf-form-fields.js';
 export { mergePdfs, type PdfMergeInput } from './pdf-merge.js';
 export { createTextPdf, type TextPdfInput } from './pdf-text-flow.js';

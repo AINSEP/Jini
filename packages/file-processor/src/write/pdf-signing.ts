@@ -1,13 +1,13 @@
 import {
   PDFForm, PDFName, PDFRef, PDFSignature, StandardFonts, popGraphicsState, pushGraphicsState, rotateDegrees, translate,
-  type PDFDocument, type PDFFont, type PDFPage, type PDFWidgetAnnotation,
+  type PDFDocument, type PDFFont, type PDFPage, type PDFDict,
 } from 'pdf-lib';
 import { FileProcessingError, type FileOperationOptions, type FileWriteLimits, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import type { PdfViewerBounds } from '../read/pdf-viewer.js';
 import { checkInputs, writeBounded, writeBudget } from './limits.js';
 import { flattenForm, loadEditablePdf } from './pdf-forms.js';
-import { signingPageGeometry, signingViewerRect } from './pdf-signing-geometry.js';
+import { locatePdfWidget, pdfWidgetPageIndex, signingPageGeometry } from './pdf-signing-geometry.js';
 import { embedTextFont, mime, savePdf, wrapLine } from './pdf-write-primitives.js';
 
 type PdfSigningKind = 'signature' | 'initials' | 'date' | 'name' | 'text' | 'checkbox' | 'email';
@@ -47,50 +47,40 @@ function signatures(pdf: PDFDocument) {
   return acro ? PDFForm.of(acro, pdf).getFields().filter(field => field instanceof PDFSignature) : [];
 }
 
-function signingPageIndex(pdf: PDFDocument) {
-  const pages = pdf.getPages().map((page, index) => ({ page, number: index + 1 }));
-  const byRef = new Map(pages.map(entry => [entry.page.ref, entry]));
-  const byWidget = new Map(pages.flatMap(entry => (entry.page.node.Annots()?.asArray() ?? [])
-    .map(ref => [pdf.context.lookup(ref), entry] as const)));
-  return { byRef, byWidget };
-}
-
-function signaturePosition(widget: PDFWidgetAnnotation, index: ReturnType<typeof signingPageIndex>) {
-  const ref = widget.P();
-  const entry = (ref && index.byRef.get(ref)) ?? index.byWidget.get(widget.dict);
-  if (!entry) return [];
-  const { x, y, width, height } = widget.getRectangle();
-  const { toViewer } = signingPageGeometry(entry.page);
-  const rect = signingViewerRect(toViewer(x, y), toViewer(x + width, y + height));
-  return rect ? [{ ...rect, page: entry.number }] : [];
-}
-
 export async function findPdfSignatureWidgets({ bytes }: { bytes: Uint8Array }, options: SignOptions = {}) {
   const budget = writeBudget(options.limits ?? {});
   checkInputs({ inputs: [bytes], budget });
   options.signal?.throwIfAborted();
   const pdf = await loadEditablePdf(bytes);
   requireWithin({ count: pdf.getPageCount(), max: budget.maxPages, message: 'The PDF contains too many pages to inspect.' });
-  const index = signingPageIndex(pdf);
-  return signatures(pdf).flatMap(field => field.acroField.getWidgets().flatMap(widget =>
-    signaturePosition(widget, index).map(rect => ({ ...rect, source: 'widget' as const,
-      kind: 'signature' as const, label: field.getName().slice(0, 120) })))).slice(0, 200);
+  const index = pdfWidgetPageIndex(pdf);
+  return signatures(pdf).flatMap(field => field.acroField.getWidgets().flatMap(widget => {
+    // Hidden or invisible annotations have no interactive signing position.
+    if (widget.getFlags() & (1 | 2 | 32)) return [];
+    const rect = locatePdfWidget(widget, index);
+    return rect ? [{ ...rect, source: 'widget' as const,
+      kind: 'signature' as const, label: field.getName().slice(0, 120) }] : [];
+  })).slice(0, 200);
+}
+
+function removeWidgetAnnotations(pdf: PDFDocument, dictionaries: ReadonlySet<PDFDict>) {
+  for (const page of pdf.getPages()) {
+    const annots = page.node.Annots();
+    if (!annots) continue;
+    for (let index = annots.size() - 1; index >= 0; index--) {
+      if (dictionaries.has(annots.lookup(index) as PDFDict)) annots.remove(index);
+    }
+  }
 }
 
 function omitEmptySignatureWidgets(pdf: PDFDocument) {
   for (const field of signatures(pdf)) {
     const widgets = field.acroField.getWidgets();
     const blank = widgets.filter(widget => !(widget.AP()?.get(PDFName.of('N')) instanceof PDFRef));
-    const dictionaries = new Set(blank.map(widget => widget.dict));
-    for (const page of pdf.getPages()) {
-      const annots = page.node.Annots();
-      if (!annots) continue;
-      for (let index = annots.size() - 1; index >= 0; index--) {
-        if (dictionaries.has(annots.lookup(index) as typeof blank[number]['dict'])) annots.remove(index);
-      }
-    }
+    if (!blank.length) continue;
+    removeWidgetAnnotations(pdf, new Set(blank.map(widget => widget.dict)));
     // Widgets without an appearance have no printable content to flatten.
-    if (blank.length && blank.length === widgets.length) pdf.catalog.getAcroForm()?.removeField(field.acroField);
+    if (blank.length === widgets.length) pdf.catalog.getAcroForm()?.removeField(field.acroField);
     else for (const widget of blank.reverse()) field.acroField.removeWidget(widgets.indexOf(widget));
   }
   pdf.catalog.getAcroForm()?.dict.delete(PDFName.of('SigFlags'));
@@ -122,8 +112,8 @@ type Drawing = { page: PDFPage; width: number; height: number; fontFor: ReturnTy
 
 async function drawFieldText(drawing: Drawing, text: string, style?: string, blankSize?: number) {
   const { page, width, height, fontFor } = drawing;
-  const font = await fontFor(text, style);
   const inline = text.replace(/\s+/gu, ' ');
+  const font = await fontFor(inline, style);
   const unitWidth = font.widthOfTextAtSize(inline, 1) || 1;
   if (blankSize !== undefined) {
     page.drawText(inline, { x: 0, y: 1.5, size: Math.min(blankSize, width / unitWidth), font });
@@ -247,7 +237,8 @@ export async function signPdfCopy(input: PdfSignInput, { limits = {}, ...options
   checkInputs({ inputs: signingInputs(input), budget });
   return writeBounded({ mime, format: 'signed PDF copy', budget, encode: async () => {
     const pdf = await loadEditablePdf(input.bytes);
-    requireWithin({ count: pdf.getPageCount(), max: budget.maxPages, message: 'The PDF contains too many pages to sign.' });
+    requireWithin({ count: pdf.getPageCount() + Number(!!input.includeCertificate),
+      max: budget.maxPages, message: 'The signed copy exceeds the PDF page limit.' });
     requireWithin({ count: input.fields.length, max: budget.maxBlocks, message: 'The PDF contains too many signing fields.' });
     requireSigningFields(input, pdf.getPageCount());
     omitEmptySignatureWidgets(pdf);

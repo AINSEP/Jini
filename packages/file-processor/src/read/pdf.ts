@@ -80,11 +80,14 @@ function textRun(item: TextItem, viewport: Viewport, userUnit: number): PdfTextR
   }];
 }
 
-async function hasImage(page: PdfPage): Promise<boolean> {
-  const { OPS } = await getResolvedPDFJS();
-  const images = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject,
+function pdfImageOperators({ OPS }: Awaited<ReturnType<typeof getResolvedPDFJS>>): ReadonlySet<number> {
+  return new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject,
     OPS.paintInlineImageXObjectGroup, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObject,
     OPS.paintImageMaskXObjectGroup, OPS.paintImageMaskXObjectRepeat]);
+}
+
+async function hasImage(page: PdfPage): Promise<boolean> {
+  const images = pdfImageOperators(await getResolvedPDFJS());
   const { fnArray } = await page.getOperatorList();
   return fnArray.some(operator => images.has(operator));
 }
@@ -204,5 +207,5 @@ export async function openPdfViewer(input: Parameters<ReturnType<typeof createPd
   return createPdfViewerReader(bytes => pdfjs.getDocument({
     data: bytes, enableXfa: false, disableFontFace: true, useSystemFonts: false,
     verbosity: 0, useWorkerFetch: false, useWasm: false, maxImageSize: 16_777_216,
-  }), pdfjs.OPS).open(input);
+  }), pdfjs.OPS, pdfImageOperators(pdfjs)).open(input);
 }
