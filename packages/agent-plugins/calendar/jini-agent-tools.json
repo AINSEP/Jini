@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "calendar_list_events",
-      "description": "List occurrences in a half-open timestamp range up to 50 days, defaulting to today. Search titles, locations and notes. Supply timeZone for floating dates.",
+      "description": "Find calendar events and recurring dates in a time window.\nUse when: You want an agenda or need to search event titles, locations, and notes.\nDon't use when: You already have an event ID and need its full details. Use Get calendar event details.\nArguments: Today is the default. A custom window includes its start and excludes its end and uses timestamps with offsets.\nReturns: Matching events and individual repetitions, in start-time order.\nSide effects: Reads the workspace calendar.\nFails when: The window is invalid or longer than 50 days (INVALID_RANGE), or the time zone is unknown (INVALID_TIME_ZONE).",
       "effect": "read",
       "module": "tools/list-events.mjs",
       "inputSchema": {
@@ -15,31 +15,37 @@
               "start": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "The event start or the inclusive beginning of the search window."
               },
               "end": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "The event end or the exclusive end of the search window."
               },
               "timeZone": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "A time zone name such as America/Chicago."
               }
             },
             "required": ["start", "end"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "The time window to search, with an optional time zone for all-day dates."
           },
           "query": {
             "type": "string",
             "minLength": 0,
-            "maxLength": 8192
+            "maxLength": 8192,
+            "description": "Text to look for in titles, locations, and notes."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 200
+            "maximum": 200,
+            "description": "Maximum number of events to return. Defaults to 100."
           }
         },
         "required": [],
@@ -49,11 +55,19 @@
             "limit": 10
           }
         ]
+      },
+      "purpose": "Find calendar events and recurring dates in a time window.",
+      "metadata": {
+        "title": "List calendar events",
+        "search": {
+          "keywords": "agenda schedule appointments list search upcoming today week calendar events",
+          "queries": ["What's on my calendar today?", "Show me next week's agenda.", "Find the appointments at the library this month."]
+        }
       }
     },
     {
       "name": "calendar_get_event",
-      "description": "Get a master event or one occurrence by its original start.",
+      "description": "Open one calendar event, a repeating series, or one date in that series.\nUse when: You need details of a specific event or the latest version before making a change.\nDon't use when: You only have a date or search term. Use List calendar events.\nArguments: Copy the event ID and, for one repetition, its original start from the calendar listing.\nReturns: The event and its version marker (etag), which you can use to edit or delete it.\nSide effects: Reads the selected event.\nFails when: The event or repetition is missing (NOT_FOUND).",
       "effect": "read",
       "module": "tools/get-event.mjs",
       "inputSchema": {
@@ -62,12 +76,14 @@
           "eventId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Event ID from the calendar listing."
           },
           "occurrenceStart": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Original start time of the repetition, even if it was moved."
           }
         },
         "required": ["eventId"],
@@ -77,11 +93,19 @@
             "eventId": "event-12"
           }
         ]
+      },
+      "purpose": "Open one calendar event, a repeating series, or one date in that series.",
+      "metadata": {
+        "title": "Get calendar event details",
+        "search": {
+          "keywords": "open inspect details appointment occurrence series event version calendar",
+          "queries": ["Open the details for the calendar event I selected.", "Show me how this appointment is set up to repeat.", "Get the latest version of this calendar event so I can edit it."]
+        }
       }
     },
     {
       "name": "calendar_create_event",
-      "description": "Create a local event. Use dates with exclusive end for all-day, or wall times with a zone or offset timestamps. Defaults to one day or one hour.",
+      "description": "Add a timed, all-day, or repeating event to the workspace calendar.\nUse when: You want to put a new appointment, reminder, or recurring commitment on the calendar.\nDon't use when: You want to change an event that already exists. Use Edit a calendar event.\nArguments: For all-day events, use dates and exclude the end date. For timed events, use offsets or a local time with a zone. Duration defaults to one day or one hour.\nReturns: The saved event, its ID, and its current version marker.\nSide effects: Adds an event to the workspace calendar.\nFails when: A time, duration, or repeat schedule is invalid (INVALID_TIME, INVALID_SPAN, or INVALID_RECURRENCE).",
       "effect": "write",
       "module": "tools/create-event.mjs",
       "inputSchema": {
@@ -90,35 +114,42 @@
           "title": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 160
+            "maxLength": 160,
+            "description": "Name shown on the calendar."
           },
           "start": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "The event start or the inclusive beginning of the search window."
           },
           "end": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "The event end or the exclusive end of the search window."
           },
           "timeZone": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "A time zone name such as America/Chicago."
           },
           "allDay": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether this event uses whole dates."
           },
           "location": {
             "type": "string",
             "minLength": 0,
-            "maxLength": 1024
+            "maxLength": 1024,
+            "description": "Where the event takes place."
           },
           "notes": {
             "type": "string",
             "minLength": 0,
-            "maxLength": 8192
+            "maxLength": 8192,
+            "description": "Notes to display on the event."
           },
           "recurrence": {
             "type": "object",
@@ -126,7 +157,8 @@
               "timeZone": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "A time zone name such as America/Chicago."
               },
               "timing": {
                 "oneOf": [
@@ -134,12 +166,14 @@
                     "type": "object",
                     "properties": {
                       "kind": {
-                        "const": "once"
+                        "const": "once",
+                        "description": "The kind of repeat schedule."
                       },
                       "at": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 128
+                        "maxLength": 128,
+                        "description": "Exact date and time of a single occurrence."
                       }
                     },
                     "required": ["kind", "at"],
@@ -149,12 +183,14 @@
                     "type": "object",
                     "properties": {
                       "kind": {
-                        "const": "cron"
+                        "const": "cron",
+                        "description": "The kind of repeat schedule."
                       },
                       "expression": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 1024
+                        "maxLength": 1024,
+                        "description": "A five-field schedule expression for repeated dates and times."
                       }
                     },
                     "required": ["kind", "expression"],
@@ -164,12 +200,14 @@
                     "type": "object",
                     "properties": {
                       "kind": {
-                        "const": "hourly"
+                        "const": "hourly",
+                        "description": "The kind of repeat schedule."
                       },
                       "minute": {
                         "type": "integer",
                         "minimum": 0,
-                        "maximum": 59
+                        "maximum": 59,
+                        "description": "Minute within each hour at which the event starts."
                       }
                     },
                     "required": ["kind", "minute"],
@@ -179,11 +217,13 @@
                     "type": "object",
                     "properties": {
                       "kind": {
-                        "const": "daily"
+                        "const": "daily",
+                        "description": "The kind of repeat schedule."
                       },
                       "time": {
                         "type": "string",
-                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "Local clock time of each repetition."
                       }
                     },
                     "required": ["kind", "time"],
@@ -193,11 +233,13 @@
                     "type": "object",
                     "properties": {
                       "kind": {
-                        "const": "weekdays"
+                        "const": "weekdays",
+                        "description": "The kind of repeat schedule."
                       },
                       "time": {
                         "type": "string",
-                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "Local clock time of each repetition."
                       }
                     },
                     "required": ["kind", "time"],
@@ -207,26 +249,31 @@
                     "type": "object",
                     "properties": {
                       "kind": {
-                        "const": "weekly"
+                        "const": "weekly",
+                        "description": "The kind of repeat schedule."
                       },
                       "time": {
                         "type": "string",
-                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "Local clock time of each repetition."
                       },
                       "weekday": {
                         "type": "integer",
                         "minimum": 0,
-                        "maximum": 6
+                        "maximum": 6,
+                        "description": "Day of the week on which the event repeats."
                       }
                     },
                     "required": ["kind", "time", "weekday"],
                     "additionalProperties": false
                   }
-                ]
+                ],
+                "description": "The pattern that sets the repeat dates and times."
               }
             },
             "required": ["timeZone", "timing"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "The schedule on which the event repeats."
           }
         },
         "required": ["title", "start"],
@@ -238,11 +285,19 @@
             "timeZone": "Europe/London"
           }
         ]
+      },
+      "purpose": "Add a timed, all-day, or repeating event to the workspace calendar.",
+      "metadata": {
+        "title": "Create a calendar event",
+        "search": {
+          "keywords": "add create book schedule appointment reminder recurring repeat birthday calendar",
+          "queries": ["Add a dentist appointment for Friday at 2.", "Put an all-day birthday on my calendar for June 5.", "Schedule a new weekly team meeting every Monday at nine."]
+        }
       }
     },
     {
       "name": "calendar_update_event",
-      "description": "Edit an event or series using the current etag. For one occurrence use scope occurrence and occurrenceStart (original start). Start alone preserves duration. Set recurrence to null to remove it.",
+      "description": "Change an existing event, a repeating series, or one date in a series.\nUse when: You need to move an appointment or change its name, location, notes, or repeat schedule.\nDon't use when: You want to remove it from the calendar. Use Delete a calendar event.\nArguments: Get the latest version marker first. For a single date, select occurrence and supply its original start. Editing only the start preserves duration. Set recurrence to null to stop repeating.\nReturns: The saved event or revised repetition.\nSide effects: Updates the requested calendar event or repetition.\nFails when: The event changed since you read it (CHANGED), the repetition is missing (NOT_FOUND), or a change is invalid (INVALID_INPUT or INVALID_SPAN).",
       "effect": "write",
       "module": "tools/update-event.mjs",
       "inputSchema": {
@@ -251,47 +306,65 @@
           "eventId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Event ID from the calendar listing."
           },
-          "scope": { "type": "string", "enum": ["occurrence", "series"] },
-          "occurrenceStart": { "type": "string", "minLength": 10, "maxLength": 35 },
+          "scope": {
+            "type": "string",
+            "enum": ["occurrence", "series"],
+            "description": "Choose series for the entire event or occurrence for a single repetition."
+          },
+          "occurrenceStart": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 35,
+            "description": "Original start time of the repetition, even if it was moved."
+          },
           "etag": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Latest version marker returned with the event details."
           },
           "title": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 160
+            "maxLength": 160,
+            "description": "Name shown on the calendar."
           },
           "start": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "The event start or the inclusive beginning of the search window."
           },
           "end": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "The event end or the exclusive end of the search window."
           },
           "timeZone": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "A time zone name such as America/Chicago."
           },
           "allDay": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether this event uses whole dates."
           },
           "location": {
             "type": "string",
             "minLength": 0,
-            "maxLength": 1024
+            "maxLength": 1024,
+            "description": "Where the event takes place."
           },
           "notes": {
             "type": "string",
             "minLength": 0,
-            "maxLength": 8192
+            "maxLength": 8192,
+            "description": "Notes to display on the event."
           },
           "recurrence": {
             "anyOf": [
@@ -301,7 +374,8 @@
                   "timeZone": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 128
+                    "maxLength": 128,
+                    "description": "A time zone name such as America/Chicago."
                   },
                   "timing": {
                     "oneOf": [
@@ -309,12 +383,14 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "const": "once"
+                            "const": "once",
+                            "description": "The kind of repeat schedule."
                           },
                           "at": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 128
+                            "maxLength": 128,
+                            "description": "Exact date and time of a single occurrence."
                           }
                         },
                         "required": ["kind", "at"],
@@ -324,12 +400,14 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "const": "cron"
+                            "const": "cron",
+                            "description": "The kind of repeat schedule."
                           },
                           "expression": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 1024
+                            "maxLength": 1024,
+                            "description": "A five-field schedule expression for repeated dates and times."
                           }
                         },
                         "required": ["kind", "expression"],
@@ -339,12 +417,14 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "const": "hourly"
+                            "const": "hourly",
+                            "description": "The kind of repeat schedule."
                           },
                           "minute": {
                             "type": "integer",
                             "minimum": 0,
-                            "maximum": 59
+                            "maximum": 59,
+                            "description": "Minute within each hour at which the event starts."
                           }
                         },
                         "required": ["kind", "minute"],
@@ -354,11 +434,13 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "const": "daily"
+                            "const": "daily",
+                            "description": "The kind of repeat schedule."
                           },
                           "time": {
                             "type": "string",
-                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                            "description": "Local clock time of each repetition."
                           }
                         },
                         "required": ["kind", "time"],
@@ -368,11 +450,13 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "const": "weekdays"
+                            "const": "weekdays",
+                            "description": "The kind of repeat schedule."
                           },
                           "time": {
                             "type": "string",
-                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                            "description": "Local clock time of each repetition."
                           }
                         },
                         "required": ["kind", "time"],
@@ -382,22 +466,26 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "const": "weekly"
+                            "const": "weekly",
+                            "description": "The kind of repeat schedule."
                           },
                           "time": {
                             "type": "string",
-                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                            "description": "Local clock time of each repetition."
                           },
                           "weekday": {
                             "type": "integer",
                             "minimum": 0,
-                            "maximum": 6
+                            "maximum": 6,
+                            "description": "Day of the week on which the event repeats."
                           }
                         },
                         "required": ["kind", "time", "weekday"],
                         "additionalProperties": false
                       }
-                    ]
+                    ],
+                    "description": "The pattern that sets the repeat dates and times."
                   }
                 },
                 "required": ["timeZone", "timing"],
@@ -406,7 +494,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The schedule on which the event repeats."
           }
         },
         "required": ["eventId", "etag"],
@@ -419,11 +508,19 @@
             "title": "Revised meeting"
           }
         ]
+      },
+      "purpose": "Change an existing event, a repeating series, or one date in a series.",
+      "metadata": {
+        "title": "Edit a calendar event",
+        "search": {
+          "keywords": "edit change move reschedule rename update appointment location calendar recurrence",
+          "queries": ["Move my existing dentist appointment to 3 p.m.", "Change the location of just this week's staff meeting.", "Stop my Tuesday check-in from repeating."]
+        }
       }
     },
     {
       "name": "calendar_delete_event",
-      "description": "Confirm the etag and scope. Cancel one occurrence with scope occurrence and occurrenceStart (original start), or permanently delete the event or series.",
+      "description": "Remove a calendar event or a whole series, or cancel a single date in a series.\nUse when: You want an appointment removed or one upcoming repetition skipped.\nDon't use when: You want to keep the event and change its details. Use Edit a calendar event.\nArguments: Get the latest version marker first. Select occurrence and give the original start to cancel just one date. Otherwise the whole event or series is removed.\nReturns: A deleted flag confirming the removal or cancellation.\nSide effects: Removes the event or series, or records a cancellation for a single date.\nFails when: The event is missing (NOT_FOUND), its version changed (CHANGED), or the original start and scope do not match (INVALID_INPUT).",
       "effect": "destructive",
       "module": "tools/delete-event.mjs",
       "inputSchema": {
@@ -432,14 +529,25 @@
           "eventId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Event ID from the calendar listing."
           },
-          "scope": { "type": "string", "enum": ["occurrence", "series"] },
-          "occurrenceStart": { "type": "string", "minLength": 10, "maxLength": 35 },
+          "scope": {
+            "type": "string",
+            "enum": ["occurrence", "series"],
+            "description": "Choose series for the entire event or occurrence for a single repetition."
+          },
+          "occurrenceStart": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 35,
+            "description": "Original start time of the repetition, even if it was moved."
+          },
           "etag": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Latest version marker returned with the event details."
           }
         },
         "required": ["eventId", "etag"],
@@ -450,6 +558,14 @@
             "etag": "1"
           }
         ]
+      },
+      "purpose": "Remove a calendar event or a whole series, or cancel a single date in a series.",
+      "metadata": {
+        "title": "Delete a calendar event",
+        "search": {
+          "keywords": "delete remove cancel skip appointment calendar recurring series occurrence",
+          "queries": ["Delete my calendar appointment for tomorrow.", "Cancel just this Friday's occurrence of the weekly meeting.", "Remove the entire repeating standup series from my calendar."]
+        }
       }
     }
   ]

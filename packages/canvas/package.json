@@ -19,14 +19,19 @@
       "./html-editor": "browser",
       "./adapters/excalidraw": "browser",
       "./adapters/grapesjs": "browser",
+      "./adapters/grida-snap": "universal",
       "./board": "browser",
+      "./inspect": "browser",
       "./adapters/browser-capture": "browser",
+      "./adapters/paper": "node",
+      "./adapters/axe": "browser",
       "./sql": "node",
       "./views": "browser",
       "./views/core": "universal"
     },
     "optionalPeerEntries": {
       "@excalidraw/excalidraw": ["./adapters/excalidraw"],
+      "@grida/cmath": ["./adapters/grida-snap"],
       "@jini-ai/ui": [
         "./adapters/excalidraw",
         "./adapters/grapesjs",
@@ -40,21 +45,25 @@
         "./adapters/grapesjs",
         "./annotation-canvas",
         "./board",
+        "./inspect",
         "./html-editor",
         "./views",
         "./sketch-editor"
       ],
       "react-dom": ["./adapters/excalidraw", "./annotation-canvas"],
       "html2canvas-pro": ["./adapters/browser-capture"],
+      "paper": ["./adapters/paper"],
       "kysely": ["./sql"]
     },
     "optionalPeers": {
       "@excalidraw/excalidraw": "opt-in: sketch engine; import @jini-ai/canvas/adapters/excalidraw — Sketch engine could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this entry.",
+      "@grida/cmath": "opt-in: snap and measurement geometry; import @jini-ai/canvas/adapters/grida-snap — Canvas smart guides could not load @grida/cmath. Install @grida/cmath to enable snapping and measurement.",
       "@jini-ai/ui": "opt-in: canvas theme and translation helpers; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/grapesjs, import @jini-ai/canvas/sketch-editor, import @jini-ai/canvas/html-editor, import @jini-ai/canvas/annotation-canvas — Canvas theme and translation helpers could not load @jini-ai/ui. Install @jini-ai/ui to enable this entry.",
       "grapesjs": "opt-in: html editor engine; import @jini-ai/canvas/adapters/grapesjs — HTML editor engine could not load grapesjs. Install grapesjs to enable this entry.",
-      "react": "opt-in: react canvas editor; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/grapesjs, import @jini-ai/canvas/annotation-canvas, import @jini-ai/canvas/board, import @jini-ai/canvas/html-editor, import @jini-ai/canvas/views, import @jini-ai/canvas/sketch-editor — React Canvas editor could not load react. Install react to enable this entry.",
+      "react": "opt-in: react canvas editor; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/grapesjs, import @jini-ai/canvas/annotation-canvas, import @jini-ai/canvas/board, import @jini-ai/canvas/inspect, import @jini-ai/canvas/html-editor, import @jini-ai/canvas/views, import @jini-ai/canvas/sketch-editor — React Canvas editor could not load react. Install react to enable this entry.",
       "react-dom": "opt-in: annotation overlay portal and sketch engine; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/annotation-canvas — Install react-dom to render the annotation overlay.",
       "html2canvas-pro": "opt-in: browser screenshot rasterizer; import @jini-ai/canvas/adapters/browser-capture — Browser screenshot rasterizer could not load html2canvas-pro. Install html2canvas-pro to enable this entry.",
+      "paper": "opt-in: vector boolean path operations; import @jini-ai/canvas/adapters/paper — Vector path operations could not load paper. Install paper to enable this entry.",
       "kysely": "opt-in: SQL canvas storage; import @jini-ai/canvas/sql — SQL canvas storage could not load kysely. Install kysely to enable this entry."
     },
     "optionalPeerRanges": {
@@ -66,7 +75,9 @@
     "isolation": {
       "entries": {
         "./adapters/excalidraw": "sketch-editor",
-        "./adapters/grapesjs": "html-editor"
+        "./adapters/grapesjs": "html-editor",
+        "./adapters/paper": "vector",
+        "./adapters/axe": "adapters"
       },
       "forbidden": {
         ".": [
@@ -77,32 +88,57 @@
           "grapesjs",
           "parse5",
           "html2canvas-pro",
+          "paper",
           "@jini-ai/db",
-          "kysely"
+          "kysely",
+          "@grida/cmath"
         ],
         "./sketch-editor": [
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
-          "html2canvas-pro"
+          "html2canvas-pro",
+          "@grida/cmath",
+          "paper"
         ],
         "./annotation-canvas": [
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
-          "html2canvas-pro"
+          "html2canvas-pro",
+          "@grida/cmath",
+          "paper"
         ],
         "./html-editor": [
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
-          "html2canvas-pro"
+          "html2canvas-pro",
+          "@grida/cmath",
+          "paper"
         ],
         "./board": [
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
-          "html2canvas-pro"
+          "html2canvas-pro",
+          "@grida/cmath",
+          "paper"
+        ],
+        "./adapters/grida-snap": [
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "parse5",
+          "html2canvas-pro",
+          "kysely",
+          "@jini-ai/db"
+        ],
+        "./inspect": [
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "parse5",
+          "html2canvas-pro",
+          "paper"
         ],
         "./views/core": [
           "react",
@@ -112,16 +148,20 @@
           "grapesjs",
           "parse5",
           "html2canvas-pro",
+          "paper",
           "kysely",
-          "@jini-ai/db"
+          "@jini-ai/db",
+          "@grida/cmath"
         ],
         "./views": [
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
           "html2canvas-pro",
+          "paper",
           "kysely",
-          "@jini-ai/db"
+          "@jini-ai/db",
+          "@grida/cmath"
         ]
       }
     }
@@ -166,15 +206,35 @@
       "import": "./dist/adapters/grapesjs/index.js",
       "default": "./dist/adapters/grapesjs/index.js"
     },
+    "./adapters/grida-snap": {
+      "types": "./dist/adapters/grida-snap/index.d.ts",
+      "import": "./dist/adapters/grida-snap/index.js",
+      "default": "./dist/adapters/grida-snap/index.js"
+    },
     "./board": {
       "types": "./dist/board/index.d.ts",
       "import": "./dist/board/index.js",
       "default": "./dist/board/index.js"
     },
+    "./inspect": {
+      "types": "./dist/inspect/index.d.ts",
+      "import": "./dist/inspect/index.js",
+      "default": "./dist/inspect/index.js"
+    },
     "./adapters/browser-capture": {
       "types": "./dist/adapters/browser-capture/index.d.ts",
       "import": "./dist/adapters/browser-capture/index.js",
       "default": "./dist/adapters/browser-capture/index.js"
+    },
+    "./adapters/paper": {
+      "types": "./dist/adapters/paper/index.d.ts",
+      "import": "./dist/adapters/paper/index.js",
+      "default": "./dist/adapters/paper/index.js"
+    },
+    "./adapters/axe": {
+      "types": "./dist/adapters/axe/index.d.ts",
+      "import": "./dist/adapters/axe/index.js",
+      "default": "./dist/adapters/axe/index.js"
     },
     "./sql": {
       "types": "./dist/sql/index.d.ts",
@@ -223,10 +283,12 @@
     "@jini-ai/protocol": "workspace:^",
     "zod": "^4.6.7",
     "zod-to-json-schema": "^3.25.2",
-    "parse5": "^7.3.0 || ^8.0.1"
+    "parse5": "^7.3.0 || ^8.0.1",
+    "svg-pathdata": "8.0.0"
   },
   "devDependencies": {
     "@excalidraw/excalidraw": "0.18.1",
+    "@grida/cmath": "0.2.4",
     "@jini-ai/ui": "workspace:^",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
@@ -236,6 +298,7 @@
     "@vitest/coverage-v8": "^3.2.6",
     "grapesjs": "0.23.4",
     "jsdom": "^26.1.0",
+    "paper": "1.0.0-rc.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@jini-ai/db": "workspace:^",
@@ -249,15 +312,20 @@
   },
   "peerDependencies": {
     "@excalidraw/excalidraw": "0.18.1",
+    "@grida/cmath": "^0.2.4",
     "@jini-ai/ui": "workspace:^",
     "grapesjs": "0.23.4",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
     "html2canvas-pro": "^1.6.1 || ^2.0.0",
+    "paper": "1.0.0-rc.2",
     "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
     "@excalidraw/excalidraw": {
+      "optional": true
+    },
+    "@grida/cmath": {
       "optional": true
     },
     "@jini-ai/ui": {
@@ -273,6 +341,9 @@
       "optional": true
     },
     "html2canvas-pro": {
+      "optional": true
+    },
+    "paper": {
       "optional": true
     },
     "kysely": {

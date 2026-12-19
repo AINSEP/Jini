@@ -1,7 +1,7 @@
 # `@jini-ai/core`
 
 The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction,
-and origin/API-token auth primitives. It has zero runtime dependencies and is not lifted from
+and origin/API-token auth primitives. It has zero runtime dependencies except the pinned `stemmer` (Porter stemming for tool search) and is not lifted from
 Open Design — it's a from-scratch implementation of the typed composition contract described in
 the extraction plan (a deliberate rejection of the "structural dependency bag" pattern, e.g. OD's
 `ServerContext`, that decays into dozens of `any` fields). A `Pack` is the one composition unit:
@@ -92,6 +92,58 @@ Auth and origin helpers require `{ config, env }`, with `env` supplied by the ho
 Redaction takes `{ input }` and optional `{ exactSecrets, extraPatterns }`, and `ToolInputError` takes `{ message }` plus optional `{ cause }`.
 Tool handlers receive required execution context first and optional `{ emitSurface }` second.
 
+## Writing a tool
+
+Declare domain tools with `defineTool` and pass the result to the existing registration path.
+For a native registry tool, use `id` instead of `name` and pass the definition as the
+registration's `descriptor`. The handler and policy remain part of the registration.
+
+```ts
+import { arg, defineTool } from '@jini-ai/core';
+
+const readNote = defineTool({
+  name: 'read_note',
+  purpose: 'Read a saved note by ID.',
+  description: `Read the contents of one saved note.
+Use when: The user wants the body or version of a known note.
+Don't use when: The note ID is unknown. Use list_notes to find it.
+Arguments: Use the ID returned by list_notes.
+Returns: Read body for the text and version for a later edit.
+Side effects: Reads the saved note and leaves it unchanged.
+Fails when: The note is missing or the caller lacks read permission.`,
+  authorization: { permission: 'notes.read' },
+  sideEffects: 'none',
+  inputSchema: arg.object({
+    description: 'The note to read.',
+    properties: {
+      noteId: arg.string({ description: 'Saved note ID.' }, { minLength: 1 }),
+      includeHistory: arg.optional(arg.boolean({ description: 'Include past revisions.' })),
+    },
+  }),
+  inputExample: { noteId: 'note-123' },
+});
+```
+
+- Write a purpose in the user's words, up to 160 characters. Search indexes it and shows it in
+  each hit's `description`. Legacy tools use their existing description for hit text. Search
+  returns five hits by default, and `describe_tool` gives the full description and schema.
+- Write an opening sentence followed by the six headings in the example, in that order. Cite the
+  handler or operation when documenting return fields, side effects and refusals. Use the
+  agent-facing `ToolInputError` message or the actual result fields when describing failures.
+  Keep `metadata.summary` for approval consequences.
+- Describe every property, including nested properties, and give one usable `inputExample`.
+  The builders emit JSON Schema for strings, booleans, numbers (including integers), string
+  enums, arrays and objects. Object properties are required unless wrapped in `arg.optional`.
+  Keep sibling tools separate unless their arguments and risk are identical.
+- Use `checkToolDescription` to report issues on existing declarations. The repo guard tracks
+  legacy findings in `scripts/tool-description-debt.json`. Remove the corresponding allowances
+  as you migrate a declaration. Use `defineTool` for generated copy so it is checked at creation.
+
+For shipped examples, see the [domain DNS tools](../devops/src/dns/site/tools.ts),
+the [DNS change tools](../devops/src/dns/site/dns-tools.ts), the
+[mail DNS tools](../devops/src/dns/site/mail-dns-tools.ts), and the
+[source-control tools](../devops/src/source-control/site/agent-tools.ts).
+
 ## Entry points
 
 | subpath | what's behind it |
@@ -107,11 +159,13 @@ Tool handlers receive required execution context first and optional `{ emitSurfa
 | `./contracts/runtime/process` | Process snapshots, stop results and pure process-tree traversal. |
 | `./contracts/runtime/startup-timing` | Startup tracing and timing without loading other runtime contracts. |
 | `./contracts/runtime/testing` | Test-only in-memory fakes of the runtime ports (`fakeFileLock`, `fakeAtomicWriter`, `fakeProcessControl`, `fakeHttpFetch`, `fakeGuardedHttp`): each records the arguments it was given, in order, and does no I/O. For tests of other packages; never import from production code. |
+| `./tool-search-ranker` | The one tool-search ranker every catalog uses: `createToolSearchIndex({ rows }, { fields, engine })`, `parseToolSearchQuery`, the analyzer (`splitSearchWords`, `stemSearchWord`), and the `ToolSearchEngine` port with its built-in BM25F engine (`bm25fToolSearchEngine`). The ranker owns tokenizing, query stopwords, the phrase/NEAR bonus, `matchedTermCoverage` and registration-order ties; an engine only scores analyzed terms, so a library adapter can replace BM25F without changing those. Pure, no dependency. |
+| `./tool-catalog-memory` | `createMemoryCatalog(entries, { engine })`: an in-memory tool catalog ranked by `./tool-search-ranker`. |
 | `./records` | `canonicalJson({ value })`, async WebCrypto `canonicalArgumentDigest({ args, crypto })`, and `CanonicalJsonError`; RFC 8785 UTF-16 key order for canonical JSON, legacy Unicode code-point order for argument digests, strict JSON validation, and lowercase SHA-256 hex. |
 | `./contracts/storage` | Library-neutral storage kernel (`StorageKernel<Handle, Schema>`, generic over the host's query handle), row/value helpers, SQLite client shapes and the migration-step type. Kernels and drivers live in `@jini-ai/db`; the command/event vocabulary is `./contracts/events`. |
 | `./contracts/agents` | The agent-runtime vocabulary, types only: `RuntimeAgentDef` and its closure, the model catalog and provider-model shapes, native-tool policy and run-plan types, launch results, `PromptAugmenter`, plus the data-only `RuntimeSelectionError`. `@jini-ai/agent-runtime` implements it; `@jini-ai/daemon` consumes it through `AgentRuntimePort`. No Node imports. |
 | `./contracts/ai-trace` | The AI trace vocabulary and its pure helpers: `createAiTraceRecorder` (takes `now`), `normalizeAiUsage`, classification, capture with secret redaction, and the sinks. Used by the daemon, analytics and the provider plugins. No Node imports, no timers. |
-| `./contracts/forms`, `./contracts/charts`, `./contracts/plugin-sdk` | What form-collection, chart and plugin providers implement. Types and pure helpers only. |
+| `./contracts/forms`, `./contracts/charts`, `./contracts/diagrams`, `./contracts/plugin-sdk` | What form-collection, chart, diagram and plugin providers implement. Types and pure helpers only. |
 | `.` | The public surface above: tokens, packs, daemon composition, tool registry (descriptors only), principal, redact, auth primitives. |
 | `./composition` | **Not part of the public contract.** Exposes `authorizeToolInvocation` (resolves a registry's tool and runs its authorization gate — a security-sensitive value export, but one that only ever hands back a handler alongside an `'allow'` decision) plus type-only `AnyPack`/`RequiredTokenIds`/`MissingTokenIds` re-derivation helpers. Its sole intended consumers are `@jini-ai/daemon`'s `ToolExecutor` and `@jini-ai/server`'s `createLocalNodeDaemon`. Node's resolver will happily let any consumer import it — the boundary is enforced by `scripts/check-engine-boundaries.ts`, not by the exports map — so external adopters should treat it as off-limits regardless. |
 

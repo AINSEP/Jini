@@ -1,12 +1,13 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import type { CanvasSnapshot } from '../contracts.js';
+import type { CanvasGuide, CanvasSnapshot } from '../contracts.js';
 import { thumbnailSignature } from '../thumbnail-signature.js';
 import { createBoardSync, type BoardSync } from './board-sync.js';
 import { fitOnGrowth } from './grow.js';
 import { reconcileBoard } from './reconcile.js';
 import { createScreenStore } from './screen-store.js';
 import { projectBoard, screenPlacement } from './scene.js';
+import { snapDrag } from './snap-drag.js';
 import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneChange, BoardSceneController, BoardSceneElement, BoardViewport } from './ports.js';
 
 export function useBoardSnapshot({ board, store, onSaveFailure }: BoardCanvasProps): CanvasSnapshot {
@@ -73,6 +74,7 @@ interface BoardRuntime {
   readonly onConnect: (controller: BoardSceneController | null) => void;
   readonly onChange: (change: BoardSceneChange) => void;
   readonly selectedIds: readonly string[];
+  readonly guides: readonly CanvasGuide[];
   readonly layoutConflict: boolean;
   readonly handle: BoardLayoutHandle;
 }
@@ -91,6 +93,17 @@ function fixedScreens({ projected, scene }: {
   return changed ? resized : scene;
 }
 
+// Reconcile host geometry before snapping so drag targets use the projected screen sizes.
+export function sceneChangeGeometry({ change, projected, fixedScreenSize, screens, snap }: {
+  change: BoardSceneChange; projected: readonly BoardSceneElement[];
+  fixedScreenSize: BoardCanvasProps['fixedScreenSize']; screens: CanvasSnapshot['screens']; snap: BoardCanvasProps['snap'];
+}) {
+  const local = fixedScreenSize ? fixedScreens({ projected, scene: change.scene }) : change.scene;
+  const scene = reconcileBoard({ previous: projected, next: projected, local });
+  const drag = snap && change.dragging ? snapDrag({ ...change, scene, screens, snap }) : undefined;
+  return { scene, next: drag?.scene ?? scene, matches: drag?.guides ?? [] };
+}
+
 export function useBoardRuntime({
   props, useThumbnailsHook = useThumbnails, useSceneProjectionHook = useSceneProjection, useLayoutSaveHook = useLayoutSave,
 }: {
@@ -105,6 +118,8 @@ export function useBoardRuntime({
   notify.current = onSaveFailure;
   const [controller, onConnect] = useState<BoardSceneController | null>(null);
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
+  const [guides, setGuides] = useState<readonly CanvasGuide[]>([]);
+  const snap = mode === 'editable' && !layoutConflict ? props.snap : undefined;
   const projected = useMemo(() => projectBoard({ board }), [board]);
   const [initialScene] = useState(() => projected);
   const live = useRef(initialScene);
@@ -119,11 +134,14 @@ export function useBoardRuntime({
   const schedule = useLayoutSaveHook({ sync });
   const onChange = (change: BoardSceneChange): void => {
     viewport.current = change.viewport;
-    const local = props.fixedScreenSize ? fixedScreens({ projected, scene: change.scene }) : change.scene;
-    const next = reconcileBoard({ previous: projected, next: projected, local });
+    const { scene, next, matches } = sceneChangeGeometry({
+      change, projected, fixedScreenSize: props.fixedScreenSize, screens: board.screens, snap,
+    });
+    if (snap || guides.length) setGuides(previous =>
+      previous.length === matches.length && previous.every((guide, i) => guide.id === matches[i]!.id) ? previous : matches);
     const changed = JSON.stringify(live.current) !== JSON.stringify(next);
     live.current = next;
-    if (next !== change.scene) controller?.replaceScene({ scene: next });
+    if (next !== change.scene) controller?.replaceScene({ scene: next, ...(next !== scene ? { dragging: true } : {}) });
     if (onPlacement) next.forEach(element => { if (element.kind === 'screen') onPlacement(screenPlacement({ element, viewport: change.viewport })); });
     if (JSON.stringify(selectedIds) !== JSON.stringify(change.selectedIds)) {
       setSelectedIds(change.selectedIds);
@@ -145,5 +163,5 @@ export function useBoardRuntime({
       return true;
     },
   };
-  return { initialScene, viewport, onConnect, onChange, selectedIds, layoutConflict, handle };
+  return { initialScene, viewport, onConnect, onChange, selectedIds, guides: snap ? guides : [], layoutConflict, handle };
 }

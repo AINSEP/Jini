@@ -2,6 +2,7 @@
 export interface ToolCatalogEntry {
   readonly id: string;
   readonly description: string;
+  readonly purpose?: string;
   /** Search vocabulary and notes are indexed separately, never returned in search hits. */
   readonly keywords?: string;
   readonly usageNotes?: string;

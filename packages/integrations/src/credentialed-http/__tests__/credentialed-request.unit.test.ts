@@ -837,9 +837,9 @@ test("resolveRequestTarget: an off-allowlist url throws CredentialedRequestValid
   );
 });
 
-test("verifyCustomCredential: a 2xx response classifies as 'valid'", async () => {
+test("verifyCustomCredential: a 2xx response on an authenticated endpoint classifies as 'valid'", async () => {
   const writeDeps = await seedBasicAndBearer();
-  const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "secret account details" }]);
+  const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "secret account details" }, { status: 401, headers: {}, bodyText: "" }]);
   const deps = makeDeps({ httpClient }, writeDeps);
 
   const result = await verifyCustomCredential(deps, { workspaceId: WORKSPACE, label: "basic.example" });
@@ -1179,13 +1179,14 @@ for (const fixture of [
   test(`verifyCustomCredential sends the exact ${fixture.header.split(" ")[0]!} authentication header`, async () => {
     const writeDeps = makeWriteDeps();
     await createCustomCredential(writeDeps, { workspaceId: WORKSPACE, label: "probe", category: "ops", baseUrl: "https://api.token.example", connection: fixture.connection });
-    const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "{}" }]);
+    const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "{}" }, { status: 401, headers: {}, bodyText: "" }]);
     const result = await verifyCustomCredential(makeDeps({ httpClient }, writeDeps), { workspaceId: WORKSPACE, label: "probe" });
     assert.equal(result.status, "valid");
-    assert.equal(httpClient.calls.length, 1);
+    assert.equal(httpClient.calls.length, 2);
     assert.equal(httpClient.calls[0]!.url, "https://api.token.example/");
     assert.equal(httpClient.calls[0]!.method, "GET");
     assert.deepEqual(httpClient.calls[0]!.headers, { Authorization: fixture.header });
+    assert.deepEqual(httpClient.calls[1]!.headers, {});
   });
 }
 
