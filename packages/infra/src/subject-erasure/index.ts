@@ -34,8 +34,8 @@ export interface ErasureParticipantCheckpoint extends ErasureProgress, ErasureSt
 
 type ParticipantInput = ErasureLocator & { readonly idempotencyKey: string };
 
-/** Complete only after verification. Replaying the supplied key must be safe. */
 export interface ErasureParticipant extends ErasureStep {
+  /** Complete only after verification. Replaying this key must be safe, including after a lost checkpoint. */
   run(input: ParticipantInput): Promise<'completed' | 'pending'>;
 }
 

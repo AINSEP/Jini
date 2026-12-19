@@ -90,6 +90,7 @@ export class CanonicalJsonError extends TypeError {
  * @complexity O(l) time and space for the combined key length l.
  */
 function compareJsonKeys(left: string, right: string): number {
+  // Object keys are unique, so comparing their code points gives a total order here.
   const a = Array.from(left);
   const b = Array.from(right);
   for (let index = 0; index < Math.min(a.length, b.length); index++) {
