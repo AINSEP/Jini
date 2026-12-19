@@ -1,8 +1,8 @@
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { stripImageMetadata } from './image.js';
-import { stripPdfMetadata } from './pdf.js';
+import { stripImageMetadata } from '../src/metadata/image.js';
+import { stripPdfMetadata } from '../src/metadata/pdf.js';
 
 describe('metadata removal', () => {
   it('removes PDF information and XMP bytes while retaining page content', async () => {

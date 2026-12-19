@@ -1,3 +1,6 @@
+import { createApprovalScopes } from '@jini-ai/core/gated-mutations';
+import { createAgentPluginLifecycle } from '../../index.js';
+import { ports } from '../test-support.js';
 import { installLegacyRevision } from '../fixtures/install-legacy-revision.js';
 import assert from "node:assert/strict";
 import { readAgentPluginActivations, recordBundledAgentPluginIfAbsent, setAgentPluginActivation } from "../test-support.js";
@@ -437,6 +440,27 @@ test("a confirmed preview listing the same archives in another order uninstalls 
     const result = await uninstallAgentPlugin(req, { confirmedPreview: reversed });
 
     assert.deepEqual([...result.removedDigests].sort(), sorted);
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
+
+test('uninstall revokes the installed plugin approval scope without touching another plugin', async () => {
+  const { cwd, instanceLayout } = await freshLayout();
+  try {
+    const scope = { workspaceId: WORKSPACE_ID, pluginId: 'approval-test' };
+    await installTestPackage(instanceLayout, scope.pluginId, 'approval-test-archive');
+    let sequence = 0;
+    const approvalScopes = createApprovalScopes({ ids: { newId: () => String(++sequence) } });
+    const first = approvalScopes.activate(scope);
+    const other = approvalScopes.activate({ ...scope, pluginId: 'elsewhere' });
+    const lifecycle = createAgentPluginLifecycle(ports, { approvalScopes });
+
+    await lifecycle.uninstallAgentPlugin({ ...scope, layout: instanceLayout });
+    assert.equal(first.signal.aborted, true);
+    assert.equal(other.signal.aborted, false);
+    assert.notEqual(approvalScopes.activate(scope).id, first.id);
   } finally {
     await forceRemove(cwd);
   }
