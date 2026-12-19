@@ -7,14 +7,14 @@ import { defaultLimits, fail } from "./types.js";
 
 const nameShape = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,59}$/;
 
-function pick(required: { tables: Map<string, LoadedTable>; table?: string }): Result<LoadedTable> {
+function pick(required: { tables: Map<string, LoadedTable>; table?: string | undefined }): Result<LoadedTable> {
   const { tables } = required;
   if (required.table === undefined) {
-    if (tables.size === 1) return { ok: true, value: [...tables.values()][0]! };
+    if (tables.size === 1) return { ok: true as const, value: [...tables.values()][0]! };
     return fail({ code: "which_table", message: tables.size ? "Say which table: " + [...tables.keys()].join(", ") + "." : "No table is loaded. Load a spreadsheet first." });
   }
   const found = tables.get(required.table);
-  return found ? { ok: true, value: found } : fail({ code: "no_table", message: "No table named \"" + required.table + "\". Loaded: " + ([...tables.keys()].join(", ") || "none") + "." });
+  return found ? { ok: true as const, value: found } : fail({ code: "no_table", message: "No table named \"" + required.table + "\". Loaded: " + ([...tables.keys()].join(", ") || "none") + "." });
 }
 
 export function createSpreadsheetEngine(required: { limits?: Partial<Limits> }) {
@@ -30,17 +30,17 @@ export function createSpreadsheetEngine(required: { limits?: Partial<Limits> }) 
       if (!tables.has(name) && tables.size >= limits.maxTables) return fail({ code: "too_many_tables", message: "Reuse a table name to replace one." });
       tables.delete(name);
       tables.set(name, loaded.value);
-      return { ok: true, value: { table: name, rowCount: loaded.value.rowCount, columns: loaded.value.columns.map(column => ({ name: column.name, type: column.type })) } };
+      return { ok: true as const, value: { table: name, rowCount: loaded.value.rowCount, columns: loaded.value.columns.map(column => ({ name: column.name, type: column.type })) } };
     },
-    describe({ table }: { table?: string }) {
+    describe({ table }: { table?: string | undefined }) {
       const loaded = pick({ tables, table });
-      return loaded.ok ? { ok: true, value: describeTable({ loaded: loaded.value }) } : loaded;
+      return loaded.ok ? { ok: true as const, value: describeTable({ loaded: loaded.value }) } : loaded;
     },
-    query({ table, steps, resultRows = limits.resultRows }: { table?: string; steps: unknown; resultRows?: number }) {
+    query({ table, steps, resultRows = limits.resultRows }: { table?: string | undefined; steps: unknown; resultRows?: number }) {
       const loaded = pick({ tables, table });
       if (!loaded.ok) return loaded;
       const result = runQuery({ loaded: loaded.value, steps, resultRows, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns });
-      return result.ok ? { ok: true, value: { table: loaded.value.name, ...result.value } } : result;
+      return result.ok ? { ok: true as const, value: { table: loaded.value.name, ...result.value } } : result;
     },
     tables: () => [...tables.values()].map(loaded => ({ name: loaded.name, rowCount: loaded.rowCount })),
   };

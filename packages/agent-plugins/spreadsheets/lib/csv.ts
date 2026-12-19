@@ -35,7 +35,7 @@ export function parseDelimited(required: { text: string; delimiter: string; maxR
 }
 
 /** Comma, tab or semicolon: whichever appears most in the header line. */
-export function detectDelimiter(required: { text: string; name?: string }): string {
+export function detectDelimiter(required: { text: string; name?: string | undefined }): string {
   if (required.name && /\.tsv$/i.test(required.name)) return "\t";
   const header = required.text.slice(0, 4096).split(/\r?\n/, 1)[0] ?? "";
   const counts = [",", "\t", ";"].map(d => ({ d, n: header.split(d).length - 1 }));

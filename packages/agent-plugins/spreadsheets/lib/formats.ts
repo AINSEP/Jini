@@ -1,3 +1,4 @@
+import { fitsWorkbookBudget } from "./workbook-size.js";
 import ExcelJS from "exceljs";
 import { fail, type Limits, type Result } from "./types.js";
 
@@ -29,8 +30,10 @@ export function jsonRows(text: string, limits: Limits): Result<Matrix> {
 }
 
 export async function workbookRows(bytes: Buffer, limits: Limits): Promise<Result<Matrix>> {
+  // XLSX is a ZIP archive with XML expansion independent of attachment size.
+  if (!(await fitsWorkbookBudget(bytes, 16 * 1024 * 1024))) return fail({ code: "too_large", message: "The expanded workbook exceeds the XLSX limits." });
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(bytes as Parameters<typeof workbook.xlsx.load>[0]);
+  await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0]);
   const sheet = workbook.worksheets[0];
   // Bounds apply to the addressed grid, including sparse cells with large row or column indices.
   if (!sheet) return fail({ code: "empty", message: "The workbook has no worksheets." });
