@@ -1,6 +1,4 @@
-import { ownerKeyOf } from "./owner-key.js";
 export { ownerKeyOf } from "./owner-key.js";
-import type { UUID } from "@jini-ai/core/primitives";
 import type { OAuthClient, OAuthProviderDescriptor } from "@jini-ai/core/contracts/oauth";
 import type { ExternalMcpConnectStart, ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 import type { SignInDeps, ExternalMcpOAuthServiceDeps } from "./sign-in-provider.js";
