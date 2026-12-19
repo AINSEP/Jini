@@ -4,7 +4,7 @@ import type { OAuthFetch } from '../src/index.js';
 import { createOAuthDispatcherStub } from './dispatcher-stub.js';
 import {
   createDnsPinnedOAuthTransport, createIssuerBoundDiscoveryPolicy,
-  createOAuthUrlGuard, fetchAuthorizationServerMetadata,
+  createOAuthUrlGuard, fetchAuthorizationServerMetadata, OAuthError,
 } from '../src/index.js';
 
 const issuer = 'https://auth.example.com/tenant';
@@ -67,6 +67,71 @@ describe('issuer and endpoint policy retained from retired discovery', () => {
         : Response.json({ ...metadata, registration_endpoint: 'https://other.example.com/register' }));
     await expect(discoverAuthorizationServer({ resourceUrl: 'https://resource.example.com/api', fetchFn, guard }, { metadataPolicy: policy }))
       .rejects.toMatchObject({ code: 'OAUTH_UNSAFE_ENDPOINT' });
+  });
+});
+
+describe('issuer-bound discovery with a URL guard', () => {
+  const local = 'http://127.0.0.1:8080';
+  const document = { issuer: local, authorization_endpoint: `${local}/authorize`, token_endpoint: `${local}/token` };
+  const localGuard = createOAuthUrlGuard({ assertAllowed: () => {} }, { allowLoopbackHttp: true });
+  const localPolicy = createIssuerBoundDiscoveryPolicy({}, { guard: localGuard });
+
+  it('keeps same-origin loopback HTTP disabled by default', () => {
+    expect(() => policy.assertMetadata({ issuer: local, document })).toThrow(expect.objectContaining({
+      code: 'OAUTH_UNSAFE_ENDPOINT', message: "OAuth metadata authorization_endpoint does not share the issuer's HTTPS origin",
+    }));
+  });
+
+  it('refuses loopback HTTP with a default URL guard', () => {
+    expect(() => createIssuerBoundDiscoveryPolicy({}, { guard }).assertMetadata({ issuer: local, document }))
+      .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: expect.stringContaining('authorization_endpoint') }));
+  });
+
+  it('accepts same-origin loopback HTTP through discovery with an explicit development guard', async () => {
+    const fetchFn = async () => Response.json(document);
+    await expect(fetchAuthorizationServerMetadata({ issuer: local, fetchFn, guard: localGuard }, { metadataPolicy: localPolicy }))
+      .resolves.toMatchObject({ issuer: local, authorizationEndpoint: document.authorization_endpoint, tokenEndpoint: document.token_endpoint });
+  });
+
+  it('rejects same-origin HTTP outside loopback even with the development guard', () => {
+    const remote = 'http://auth.example.com';
+    expect(() => localPolicy.assertMetadata({ issuer: remote, document: { issuer: remote, token_endpoint: `${remote}/token` } }))
+      .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: expect.stringContaining('token_endpoint') }));
+  });
+
+  it('honors a host veto even when loopback HTTP is enabled', () => {
+    const restricted = createOAuthUrlGuard({
+      assertAllowed({ url }) {
+        if (url.pathname === '/device') throw new Error('blocked');
+      },
+    }, { allowLoopbackHttp: true });
+    const restrictedPolicy = createIssuerBoundDiscoveryPolicy({}, { guard: restricted });
+    expect(() => restrictedPolicy.assertMetadata({
+      issuer: local, document: { ...document, device_authorization_endpoint: `${local}/device` },
+    })).toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: expect.stringContaining('device_authorization_endpoint') }));
+  });
+
+  it('still compares the advertised issuer exactly', () => {
+    expect(() => localPolicy.assertMetadata({ issuer: local, document: { ...document, issuer: `${local}/` } }))
+      .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'OAuth metadata issuer does not equal the requested issuer' }));
+  });
+
+  it.each(['http://127.0.0.1:8081/token', 'http://user@127.0.0.1:8080/token', 'http://:secret@127.0.0.1:8080/token'])
+    ('rejects a different origin or userinfo even when the guard accepts %s', endpoint => {
+      expect(localGuard.assertSafeUrl({ raw: endpoint, label: 'token_endpoint' }).href).toBe(endpoint);
+      expect(() => localPolicy.assertMetadata({ issuer: local, document: { ...document, token_endpoint: endpoint } }))
+        .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: expect.stringContaining('token_endpoint') }));
+    });
+
+  it('identifies the metadata key when the host rejects a same-origin HTTPS endpoint', () => {
+    const denial = new OAuthError({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'blocked', operatorAction: 'Check host policy.' });
+    const restricted = createOAuthUrlGuard({ assertAllowed({ url }) {
+      if (url.pathname === '/register') throw denial;
+    } });
+    expect(() => createIssuerBoundDiscoveryPolicy({}, { guard: restricted }).assertMetadata({ issuer, document: metadata }))
+      .toThrow(expect.objectContaining({
+        code: 'OAUTH_UNSAFE_ENDPOINT', message: expect.stringContaining('registration_endpoint'), cause: denial,
+      }));
   });
 });
 

@@ -156,13 +156,15 @@ The DNS-pinned transport requires `OAuthDispatcherPort.dispatcher` to match Node
 
 | Subpath | Exports |
 |---|---|
-| `./discovery-policy` | `createIssuerBoundDiscoveryPolicy` and its metadata-policy port |
+| `./discovery-policy` | `createIssuerBoundDiscoveryPolicy({}, { guard })` and `OAuthDiscoveryPolicy`. The second argument is optional. |
 | `./dns-pinned-transport` | `createDnsPinnedOAuthTransport`, transport result and DNS/address/dispatcher ports |
 | `./callback-page` | `renderOAuthCallbackPage`, `OAuthCallbackPageCopy`, `OAuthCallbackPageInput`: the popup landing page; the host supplies all copy |
 
 `startLoopbackAuthorizationReceiver`, its receiver/result/options/timer types and field limits are root exports.
 
-Discovery defaults to `createIssuerBoundDiscoveryPolicy({})`: advertised issuers must match exactly and supplied endpoints must use HTTPS on that origin. Hosts may inject a custom `metadataPolicy`. Policy failures terminate discovery. Supply DNS, address policy, dispatcher construction, HTTP and URL guard ports to `createDnsPinnedOAuthTransport`, and call `close({})` at shutdown. Request inputs retain method/body/headers/cancellation; the adapter checks IP literals before fetch (Node skips DNS lookup for them) and forces its dispatcher and redirect refusal. Hosts own their native DNS and Undici dependencies.
+Discovery defaults to `createIssuerBoundDiscoveryPolicy({})`, which requires HTTPS endpoints. For local development, pass `metadataPolicy: createIssuerBoundDiscoveryPolicy({}, { guard })` with the same guard used for discovery. Only a guard configured with `allowLoopbackHttp: true` permits loopback HTTP. In both modes, an advertised issuer must match exactly and endpoints must share its origin and contain no userinfo. Policy failures terminate discovery.
+
+Supply DNS, address policy, dispatcher construction, HTTP and URL guard ports to `createDnsPinnedOAuthTransport`, and call `close({})` at shutdown. Request inputs retain method/body/headers/cancellation; the adapter checks IP literals before fetch (Node skips DNS lookup for them) and forces its dispatcher and redirect refusal. Hosts own their native DNS and Undici dependencies.
 
 The provider primitives preserve the existing fixed-issuer raw token and error contracts. Their HTTP, entropy, clock and scheduler dependencies are required ports. Their synchronous pending cache is distinct from the owner-bound async pending-authorization store. The complete contracts and those distinctions are in [API.md](https://github.com/AINSEP/Jini/blob/main/packages/oauth/API.md).
 

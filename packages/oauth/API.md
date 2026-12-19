@@ -29,6 +29,7 @@ The names in the argument columns are fields of their respective objects. `http`
 | `invalidPendingAuthorizationState` | `{}` | — |
 | `secureEqualsForOwnerBinding` | `a, b` | — |
 | `createOAuthUrlGuard` | `assertAllowed` | `allowLoopbackHttp` |
+| `createIssuerBoundDiscoveryPolicy` | `{}` | `guard` |
 | `assertSafeUserFacingUrl` | `raw, guard` | — |
 | `discoverAuthorizationServer` | `http, resourceUrl` | `wwwAuthenticate, timeoutMs, metadataPolicy` |
 | `discoverProtectedResourceMetadata` | `http, resourceUrl` | `wwwAuthenticate, timeoutMs` |
@@ -72,16 +73,16 @@ The names in the argument columns are fields of their respective objects. `http`
 
 ## Discovery policy and pinned transport
 
-`createIssuerBoundDiscoveryPolicy({})` returns `assertMetadata({ issuer, document })` and is the default discovery policy. An alternate policy port may replace the default. When the document supplies `issuer`, equality is exact; an omitted issuer retains the requested issuer fallback. Supplied authorization, token, registration and device endpoints must be absolute HTTPS URLs sharing the requested issuer's origin and containing no credentials. Missing endpoints retain discovery's existing handling. Policy rejection is terminal across fallback documents and advertised issuers.
+`createIssuerBoundDiscoveryPolicy({})` returns a policy with `assertMetadata({ issuer, document })`. Discovery uses this HTTPS-only policy by default. A supplied `issuer` must equal the requested string exactly. An omitted issuer retains the requested issuer fallback. Supplied authorization, token, registration and device endpoints must be absolute URLs on the requested issuer's origin without userinfo. Policy rejection is terminal across fallback documents and advertised issuers.
 
-Pass the policy in discovery's **second** object. It is opt-in, so prior discovery behavior remains until the host supplies it:
+To delegate endpoint scheme and host checks to an `OAuthUrlGuard`, pass it explicitly to the policy. This preserves issuer binding and allows local HTTP only when the guard permits it.
 
 ```ts
 import { fetchAuthorizationServerMetadata } from '@jini-ai/oauth';
 import { createIssuerBoundDiscoveryPolicy } from '@jini-ai/oauth/discovery-policy';
 const server = await fetchAuthorizationServerMetadata(
   { fetchFn: transport.fetchFn, guard: transport.guard, issuer },
-  { metadataPolicy: createIssuerBoundDiscoveryPolicy({}) },
+  { metadataPolicy: createIssuerBoundDiscoveryPolicy({}, { guard: transport.guard }) },
 );
 ```
 

@@ -92,14 +92,14 @@ These stores are independent process-local instances; no durable or encrypted st
 
 ## `/discovery-policy`
 
-`createIssuerBoundDiscoveryPolicy({}) => OAuthDiscoveryPolicy`. The port has `assertMetadata({issuer: string, document: Readonly<Record<string, unknown>>}) => void`. Authorization-server discovery enables this policy by default; pass an alternate policy in `metadataPolicy`.
+`createIssuerBoundDiscoveryPolicy({}, { guard?: OAuthUrlGuard } = {}) => OAuthDiscoveryPolicy`. The port has `assertMetadata({issuer: string, document: Readonly<Record<string, unknown>>}) => void`. Authorization-server discovery defaults to the HTTPS-only policy. Pass a policy with a guard in `metadataPolicy` to delegate endpoint scheme checks.
 
 ```ts
 import { fetchAuthorizationServerMetadata } from '@jini-ai/oauth';
 import { createIssuerBoundDiscoveryPolicy } from '@jini-ai/oauth/discovery-policy';
 const server = await fetchAuthorizationServerMetadata(
   { fetchFn, guard, issuer: 'https://auth.example.com' },
-  { metadataPolicy: createIssuerBoundDiscoveryPolicy({}) },
+  { metadataPolicy: createIssuerBoundDiscoveryPolicy({}, { guard }) },
 );
 ```
 
