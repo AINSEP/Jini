@@ -3179,7 +3179,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `flattenPdf`, `mergePdfs`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput` | node | — |
 | `@jini-ai/file-processor/write/pdf/browser` | `pdfExporter`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument` | browser | — |
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | universal | — |
-| `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | — |
+| `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `XlsxExportDocument`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | — |
 
 </details>
 
@@ -3199,6 +3199,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with metadata, styled editable text, shapes and graphics, notes, and image alt text. |
 | `@jini-ai/file-processor/write/xlsx` | Export typed Excel cells and formulas. |
+| `@jini-ai/file-processor/write/xlsx` | Update an original Excel workbook with typed cells, retaining supported number formats and cached formula values. |
 
 ## `@jini-ai/http-kit`
 
