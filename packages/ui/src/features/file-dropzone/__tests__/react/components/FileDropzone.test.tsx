@@ -10,7 +10,7 @@ function file(name: string, type = '', size = 10): File {
 }
 
 function dataTransfer(files: File[]): DataTransfer {
-  return { items: [], files } as unknown as DataTransfer;
+  return { items: [], files, types: ['Files'] } as unknown as DataTransfer;
 }
 
 /** A translator that is visibly not the key, so the assertion proves the injected hook ran. */
@@ -85,6 +85,64 @@ describe('FileDropzone', () => {
     const clickSpy = vi.spyOn(input, 'click');
     fireEvent.keyDown(screen.getByTestId('file-dropzone-zone'), { key: 'a' });
     expect(clickSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('disables browsing and file intake even with passive=%s', async (passive) => {
+    const onFiles = vi.fn();
+    const onZoneClick = vi.fn();
+    const onBrowseFolder = vi.fn();
+    render(<FileDropzone disabled passive={passive} enablePaste onFiles={onFiles} onZoneClick={onZoneClick} onBrowseFolder={onBrowseFolder} />);
+    const zone = screen.getByRole('button', { name: 'File uploads disabled' });
+    const input = document.querySelector<HTMLInputElement>('.jini-file-dropzone__input')!;
+    const clickSpy = vi.spyOn(input, 'click');
+    expect(zone).toHaveAttribute('aria-disabled', 'true');
+    expect(zone).not.toHaveAttribute('tabindex');
+    expect(zone.style.color).toBe('var(--jini-text-disabled)');
+    expect(input).toBeDisabled();
+    fireEvent.click(zone);
+    fireEvent.keyDown(zone, { key: 'Enter' });
+    fireEvent.keyDown(zone, { key: ' ' });
+    await userEvent.click(screen.getByRole('button', { name: 'Browse folder' }));
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect(onZoneClick).not.toHaveBeenCalled();
+    expect(onBrowseFolder).not.toHaveBeenCalled();
+
+    const transfer = dataTransfer([file('ignored.txt')]);
+    fireEvent.dragEnter(zone, { dataTransfer: transfer });
+    expect(zone).not.toHaveClass('is-drag-over');
+    expect(fireEvent.drop(zone, { dataTransfer: transfer })).toBe(false);
+    expect(transfer.dropEffect).toBe('none');
+    fireEvent.paste(document.body, { clipboardData: transfer });
+    // Flush directory expansion so an accidentally accepted drop fails this assertion.
+    await Promise.resolve();
+    expect(onFiles).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('accepts passive drops with enablePaste=%s and never opens a picker', async (enablePaste) => {
+    const onFiles = vi.fn();
+    const onZoneClick = vi.fn();
+    const onBrowseFolder = vi.fn();
+    render(<FileDropzone passive enablePaste={enablePaste} onFiles={onFiles} onZoneClick={onZoneClick} onBrowseFolder={onBrowseFolder} />);
+    const zone = screen.getByRole('group', { name: enablePaste ? 'Drag & drop or paste' : 'Drag & drop' });
+    const input = document.querySelector<HTMLInputElement>('.jini-file-dropzone__input')!;
+    const clickSpy = vi.spyOn(input, 'click');
+    expect(zone).not.toHaveAttribute('aria-disabled');
+    expect(zone).not.toHaveAttribute('tabindex');
+    expect(input).toBeDisabled();
+    fireEvent.click(zone);
+    fireEvent.keyDown(zone, { key: 'Enter' });
+    fireEvent.keyDown(zone, { key: ' ' });
+    await userEvent.click(screen.getByRole('button', { name: 'Browse folder' }));
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect(onZoneClick).not.toHaveBeenCalled();
+    expect(onBrowseFolder).not.toHaveBeenCalled();
+
+    const dropped = file('dropped.txt');
+    const transfer = dataTransfer([dropped]);
+    fireEvent.dragEnter(zone, { dataTransfer: transfer });
+    expect(zone).toHaveClass('is-drag-over');
+    fireEvent.drop(zone, { dataTransfer: transfer });
+    await vi.waitFor(() => expect(onFiles).toHaveBeenCalledExactlyOnceWith([dropped]));
   });
 
   it('drag enter/leave toggles the is-drag-over class on the zone', () => {
