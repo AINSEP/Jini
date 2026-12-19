@@ -1,5 +1,5 @@
-import { constants } from 'node:fs';
-import { lstat, mkdir, open, readdir, realpath, rename } from 'node:fs/promises';
+import { constants, renameSync } from 'node:fs';
+import { lstat, mkdir, open, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { writeJsonFileAtomicAsync } from './atomic-write.js';
@@ -53,6 +53,8 @@ async function realDirectory(target: string): Promise<string | undefined> {
 async function readMarker<T>(directory: string, id: string, input: Input<T>): Promise<T | undefined> {
   const file = path.join(directory, input.marker);
   if (!(await pathStat(file))?.isFile()) return undefined;
+  // A swapped link or FIFO must not redirect or block a marker read.
+  if (!constants.O_NOFOLLOW || !constants.O_NONBLOCK) throw new Error('No safe marker open flags');
   const descriptor = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     if (!(await descriptor.stat()).isFile()) return undefined;
@@ -119,7 +121,7 @@ export function createMarkedDirectoryStore<T>({ entityIdOf = defaultEntityId, ..
       await lock.assertHeld({});
       if (await pathStat(target)) return 'occupied';
       signal.throwIfAborted();
-      await rename(source, target);
+      renameSync(source, target);
       return 'restored';
     } });
   }
@@ -139,29 +141,38 @@ async function moveMarked<T>({ move, metadata, locations, input, assertHeld }: {
     throw new Error('Directory store target is occupied');
   }
   if (await realDirectory(source) !== source) throw new Error('Invalid live directory');
-  await assertHeld();
-  move.signal.throwIfAborted();
-  await writeJsonFileAtomicAsync({ filePath: path.join(source, input.marker), data: metadata }, { refuseSymlink: true });
-  await commitMove({ move, source, target, assertHeld });
+  const prepare = async () => {
+    await assertHeld();
+    move.signal.throwIfAborted();
+    if (await realDirectory(source) !== source) throw new Error('Invalid live directory');
+    await writeJsonFileAtomicAsync({ filePath: path.join(source, input.marker), data: metadata }, { refuseSymlink: true });
+  };
+  await commitMove({ move, source, target, assertHeld, prepare });
   return 'moved';
 }
 
-async function commitMove({ move, source, target, assertHeld }: {
-  move: Move<unknown>; source: string; target: string; assertHeld(): Promise<void>;
+async function commitMove({ move, source, target, assertHeld, prepare }: {
+  move: Move<unknown>; source: string; target: string; assertHeld(): Promise<void>; prepare(): Promise<void>;
 }): Promise<void> {
   let pending: Promise<void> | undefined;
   let open = true;
   let committed = false;
   const commit = () => {
     if (!open) return Promise.reject(new Error('Directory move gate already closed'));
-    return pending ??= (async () => {
+    if (pending) return pending;
+    pending = (async () => {
+      // Source draining belongs to the host gate and must happen before marker preparation.
+      await prepare();
       await assertHeld();
       if (await realDirectory(source) !== source || await pathStat(target)) throw new Error('Directory move changed');
+      // A fire-and-forget callback cannot commit after the enclosing host gate exits.
+      if (!open) throw new Error('Directory move gate already closed');
       move.signal.throwIfAborted();
       // Rename is the only commit point. EXDEV preserves the live app and its ignored marker.
-      await rename(source, target);
+      renameSync(source, target);
       committed = true;
     })();
+    return pending;
   };
   try {
     try { await move.withCommit(commit); }

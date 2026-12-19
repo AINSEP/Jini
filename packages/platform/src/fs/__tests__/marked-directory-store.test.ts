@@ -51,9 +51,14 @@ it('keeps legacy aliases and colocated markers through a failed move, retry and 
   ]);
 
   const move = { id: next.row.id, entityId: next.row.entityId, metadata: next, signal };
-  const interruption = new Error('removal cancelled before rename');
-  await expect(store().moveIn({ ...move, async withCommit() { throw interruption; } })).rejects.toBe(interruption);
+  const occupied = path.join(holdingRoot, next.row.id);
+  await expect(store().moveIn({ ...move, async withCommit(commit) {
+    // A competing process occupies the target after admission but before the rename.
+    await mkdir(occupied);
+    await commit();
+  } })).rejects.toThrow('Directory move changed');
   expect(JSON.parse(await readFile(path.join(live, markerName), 'utf8'))).toEqual(next);
+  await rm(occupied, { recursive: true });
   expect(await store().list()).toEqual([{ id: old.row.id, metadata: old }]);
 
   const withCommit = async (commit: () => Promise<void>) => { await commit(); throw new Error('preview cleanup failed'); };
