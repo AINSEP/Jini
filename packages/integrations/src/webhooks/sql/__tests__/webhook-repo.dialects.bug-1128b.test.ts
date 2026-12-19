@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { beforeAll, test } from "vitest";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { SqlWebhookDeliveryRepo } from "../webhook-repo.js";
 import { openWebhookKernel, TABLES } from "./support/webhook-tables.fixture.js";
 
+let kernel: KyselyKernel<unknown>;
+// Budget embedded Postgres startup separately so the test deadline still measures the reclaim.
+beforeAll(async () => { kernel = await openWebhookKernel({ dialect: "postgres" }); }, 30_000);
+
 test("BUG Q-JB04-12: a lease reclaim does not reopen a delivery settled after the due read", { timeout: 20_000 }, async () => {
-  const kernel = await openWebhookKernel({ dialect: "postgres" });
   const repo = new SqlWebhookDeliveryRepo({ kernel, tables: TABLES });
   const key = { workspaceId: "ws", id: "delivery" };
   const initial = "2026-11-28T00:00:00.000Z";
