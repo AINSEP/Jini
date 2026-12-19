@@ -1,4 +1,4 @@
-import type { AgentToolSideEffect } from "@jini-ai/core";
+import { arg, defineTool, type AgentToolSideEffect } from "@jini-ai/core";
 
 /** Host bindings for the permanent-delete catalog's model-facing guidance. */
 export interface PermanentDeleteSpecsArgs {
@@ -28,19 +28,25 @@ export type PermanentDeleteToolId = PermanentDeleteSpecs[number]["name"];
 
 /** Static catalog: no confirmation flag or redemption token can be supplied by the model. */
 export function createPermanentDeleteAgentToolCatalog({ specs }: { readonly specs: PermanentDeleteSpecs }, _optional: Record<string, never> = {}) {
-  return specs.map(spec => ({
+  return specs.map(spec => defineTool({
     name: spec.name,
-    description: `Permanently delete ${spec.subject}. ${spec.guidance} ` +
-      "This ONE call shows a human confirmation card and waits for a Confirm click; the agent cannot self-confirm. " +
-      "Returns {removed:true, ...resource result} after confirmation, or {removed:false, cancelled, reason?, note} if declined, expired or abandoned. " +
-      "Refuses without an interactive confirmation channel, on permission denial, a missing id, or a target changed while the card was open. There is no undo.",
+    purpose: `Permanently delete ${spec.subject}.`,
+    description: [
+      `Permanently delete ${spec.subject}.`,
+      `Use when: The user asks to permanently remove ${spec.subject}.`,
+      "Don't use when: The user wants a reversible removal or only wants to see what would be removed.",
+      `Arguments: ${spec.guidance}`,
+      "Returns: removed true with the result after confirmation, or removed false with a cancellation reason or note.",
+      "Side effects: Permanently removes the selected target only after the user presses Confirm on the card. There is no undo.",
+      "Fails when: There is no interactive confirmation channel, the user lacks permission, a required id is missing, or the target changes while the card is open.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state" as AgentToolSideEffect,
     authorization: { permission: spec.permission },
     inputExample: spec.key === null ? {} : { [spec.key]: `example-${spec.entityType}` },
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      properties: spec.key === null ? {} : { [spec.key]: { type: "string", minLength: 1, description: `The saved ${spec.entityType} id to permanently delete.` } },
+      properties: spec.key === null ? {} : { [spec.key]: arg.string({ description: `The saved id for ${spec.subject}.` }, { minLength: 1 }) },
       required: spec.key === null ? [] : [spec.key],
     },
   }));
