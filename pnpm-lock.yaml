@@ -2249,6 +2249,18 @@ importers:
         specifier: ^19.2.0
         version: 19.2.7(react@19.2.7)
 
+  packages/voice-android:
+    dependencies:
+      '@jini-ai/voice':
+        specifier: workspace:^
+        version: link:../voice
+
+  packages/voice-ios:
+    dependencies:
+      '@jini-ai/voice':
+        specifier: workspace:^
+        version: link:../voice
+
   packages/voice-macos:
     dependencies:
       '@jini-ai/core':
@@ -2266,6 +2278,12 @@ importers:
         version: 0.28.1
 
   packages/voice-whisper:
+    dependencies:
+      '@jini-ai/voice':
+        specifier: workspace:^
+        version: link:../voice
+
+  packages/voice-windows:
     dependencies:
       '@jini-ai/voice':
         specifier: workspace:^
