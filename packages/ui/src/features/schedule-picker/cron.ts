@@ -10,9 +10,12 @@ export type CronExpressionErrorCode = 'CRON_INVALID' | 'CRON_UNSUPPORTED' | 'CRO
 /** A cron expression that cannot be used. The message starts with the code: `CRON_INVALID: cron field "minute" has "61", outside 0-59, in "61 * * * *"`. */
 export class CronExpressionError extends Error {
   readonly code: CronExpressionErrorCode;
+  /** The problem itself, without the code prefix; the parser writes it, so it is safe to show. */
+  readonly detail: string;
   constructor({ code, detail }: { readonly code: CronExpressionErrorCode; readonly detail: string }) {
     super(`${code}: ${detail}`);
     this.code = code;
+    this.detail = detail;
     this.name = 'CronExpressionError';
   }
 }
@@ -59,7 +62,9 @@ export function cronPreview({ expression, timezone, now, count = 3 }: {
   try {
     return { error: null, runs: nextRunsForRule({ rule: parseCronExpression(expression), timezone, now, count }) };
   } catch (error) {
-    if (error instanceof CronExpressionError) return { error: error.message, runs: [] };
+    // Rebuilt from the typed fields rather than read from `.message`: the preview shows the
+    // parser's own copy, never a caught value's text.
+    if (error instanceof CronExpressionError) return { error: `${error.code}: ${error.detail}`, runs: [] };
     const detail = error instanceof RangeError ? `Invalid timezone: ${timezone}` : error instanceof Error ? error.message : String(error);
     return { error: `CRON_INVALID: ${detail}`, runs: [] };
   }
