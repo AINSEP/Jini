@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createSqliteObservabilityProvider } from '../index.js';
+import { serializeTraceAccess } from '../contract.js';
 import { migrate } from '../schema.js';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
@@ -62,10 +63,11 @@ it('continues after a bounded maintenance pass when the file still exceeds its b
     await store.flush({});
     expect(await db.query({ sql: 'SELECT count(*) AS count FROM errors' })).toEqual([{ count: 24 }]);
     await vi.advanceTimersByTimeAsync(1_000);
-    const [result] = await db.query({
+    // The timer starts the asynchronous pass; this read waits for its connection transaction.
+    const [result] = await serializeTraceAccess(db, () => db.query({
       sql: `SELECT (page_count - freelist_count) * page_size AS bytes
         FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`,
-    });
+    }));
     expect(result?.bytes).toBeLessThanOrEqual(192 * 1024);
     expect(await db.query({ sql: "SELECT message FROM errors WHERE error_id = 'recent'" })).toEqual([{ message: 'recent' }]);
   } finally {
