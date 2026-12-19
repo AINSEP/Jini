@@ -233,9 +233,30 @@ export async function readTraceMemory({ db, by }: { readonly db: TraceQuery; rea
   });
 }
 
+/** Archived files have no tag partitions, so only explicit, unscoped incident lookups apply. */
+async function archivedIncident(db: TraceQuery, by: TraceTimelineSelector, filter: TagFilter): Promise<TraceTimeline | undefined> {
+  // The current schema takes precedence even if an archive table also exists.
+  if (by.incidentId === undefined || Object.values(filter).some(value => value !== undefined)) return;
+  const tables = await db.query({
+    sql: "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('errors', 'trace_errors')",
+  });
+  if (tables.length !== 1 || tables[0]?.name !== 'trace_errors') return;
+  const rows = await db.query({
+    sql: `SELECT error_id, at AS occurred_at, operation, trace_id, span_id, level, label, message, stack, synthetic
+      FROM trace_errors WHERE error_id = ?`,
+    params: [by.incidentId],
+  });
+  return {
+    traces: [], run: [], events: rows.map(row => asEvent(row, 'error')),
+    notice: rows.length ? 'Archived incident cause. Conversation events are unavailable.' : 'No matching archived incident was found.',
+  };
+}
+
 /** Reads one conversation using only the database's query port. Tags narrow the lookup and scope every resumed segment. */
 export async function readTraceTimeline({ db, by }: { readonly db: TraceQuery; readonly by: TraceTimelineSelector }, filter: TagFilter = {}): Promise<TraceTimeline> {
   return serializeTraceAccess(db, async () => {
+    const archived = await archivedIncident(db, by, filter);
+    if (archived) return archived;
     const scope = await resolveScope({ db, by, filter });
     if ('notice' in scope) {
       return { traces: [], run: [], events: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };

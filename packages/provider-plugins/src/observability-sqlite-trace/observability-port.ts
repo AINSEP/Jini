@@ -110,13 +110,26 @@ function requestTracking({ span }: { span: StartSpan }): ObservabilityPort['trac
   };
 }
 
+function sqliteErrorAttributes(system: string, error: unknown): OperationAttributes {
+  // SQLite drivers expose either a symbolic code or a numeric extended result code (or both).
+  if (system.toLowerCase() !== 'sqlite' || typeof error !== 'object' || error === null) return {};
+  const { code, errcode } = error as { code?: unknown; errcode?: unknown };
+  return definedAttributes({ entries: {
+    'db.sqlite.error_code': typeof code === 'string' && /^(?:ERR_SQLITE_ERROR|SQLITE_[A-Z0-9_]{1,64})$/.test(code) ? code : undefined,
+    'db.sqlite.extended_error_code': typeof errcode === 'number' && Number.isSafeInteger(errcode) && errcode >= 0
+      ? errcode : undefined,
+  } });
+}
+
 function databaseTracking({ span }: { span: StartSpan }): ObservabilityPort['trackDbQuery'] {
   return ({ system }) => {
     const tracked = span({ kind: 'db.query', name: 'db', attributes: { 'db.system': system } });
     return {
       run: tracked.run,
       end: ({ operation, table, error }) => tracked.end({ outcome: operation, failed: error !== undefined,
-        attributes: definedAttributes({ entries: { 'db.operation': operation, 'db.table': table } }),
+        // The query outcome may carry SQL, binds, or an error message that echoes SQL.
+        attributes: { ...definedAttributes({ entries: { 'db.operation': operation, 'db.table': table } }),
+          ...sqliteErrorAttributes(system, error) },
         errorType: errorTypeOf({ error }) }),
     };
   };
