@@ -86,6 +86,7 @@ function list<T extends { id: string }>(
 }
 
 function sameList(previous: readonly (CanvasGuide | CanvasGrid)[] | undefined, next: readonly (CanvasGuide | CanvasGrid)[]): boolean {
+  // SQL JSON storage can reorder object keys. Compare fields to avoid history for an identical replacement.
   return (previous?.length ?? 0) === next.length && next.every((entry, index) => {
     const prior = previous?.[index];
     return prior !== undefined && Object.keys(prior).length === Object.keys(entry).length

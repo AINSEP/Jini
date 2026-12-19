@@ -37,8 +37,8 @@ describe('screen overlay commands', () => {
   });
 
   it.each([
-    [gridTool, { grids: [grid, grid] }, 'guides.duplicate', 'Guide or grid columns occurs twice.'],
-    [guideTool, { guides: [guide, guide] }, 'guides.duplicate', 'Guide or grid left occurs twice.'],
+    [gridTool, { grids: [grid, { ...grid, gutter: 12 }] }, 'guides.duplicate', 'Guide or grid columns occurs twice.'],
+    [guideTool, { guides: [guide, { ...guide, position: 24 }] }, 'guides.duplicate', 'Guide or grid left occurs twice.'],
     [guideTool, { guides: Array.from({ length: 201 }, (_, index) => ({ ...guide, id: String(index) })) }, 'input.field', 'guides must be an array of up to 200 entries.'],
     [gridTool, { grids: Array.from({ length: 9 }, (_, index) => ({ ...grid, id: String(index) })) }, 'input.field', 'grids must be an array of up to 8 entries.'],
     [gridTool, { grids: [{ ...grid, gutter: -1 }] }, 'input.field', 'grids[0].gutter must be a safe integer from 0 to 9999.'],
@@ -53,7 +53,7 @@ describe('screen overlay commands', () => {
     [guideTool, { guides: [{ ...guide, handle: 'title' }] }, 'input.field', 'guides[0].handle must be a declared field.'],
     [gridTool, { ...gridInput, expectedRevision: 1 }, 'revision.stale', 'Board demo changed.'],
     [guideTool, { ...guideInput, expectedRevision: 1 }, 'revision.stale', 'Board demo changed.'],
-  ] as const)('rejects %s with %s atomically', async (toolId, input, code, message) => {
+  ] as const)('rejects invalid %s request %# atomically', async (toolId, input, code, message) => {
     const { call, store, seed, canvas, dependencies } = designFixture();
     await expect(call(toolId, { ...base, ...input })).rejects.toMatchObject({
       code: `canvas.${code}`, message: expect.stringContaining(message),
