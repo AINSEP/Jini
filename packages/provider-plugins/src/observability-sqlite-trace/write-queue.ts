@@ -39,8 +39,33 @@ async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatem
   } }));
 }
 
+function createFlushBarrier() {
+  let admitted = 0;
+  let completed = 0;
+  const waiters = new Map<number, { promise: Promise<void>; resolve: () => void }>();
+  return {
+    admit() { admitted += 1; },
+    complete(count: number) {
+      completed += count;
+      for (const [target, waiter] of waiters) {
+        // Targets are inserted in admission order; later callers can share the same target.
+        if (target > completed) break;
+        waiters.delete(target);
+        waiter.resolve();
+      }
+    },
+    flush() {
+      if (completed === admitted) return Promise.resolve();
+      const waiter = waiters.get(admitted) ?? Promise.withResolvers<void>();
+      waiters.set(admitted, waiter);
+      return waiter.promise;
+    },
+  };
+}
+
 export function createWriteQueue(options: WriterOptions) {
   const pending: CreateStatements[] = [];
+  const barrier = createFlushBarrier();
   let db: SqliteTraceDatabase | undefined;
   let active: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
@@ -63,6 +88,7 @@ export function createWriteQueue(options: WriterOptions) {
       options.report({ error: new SqliteTraceBatchError(cause) });
     } finally {
       inFlight = 0;
+      barrier.complete(batch.length);
     }
   }
 
@@ -84,6 +110,7 @@ export function createWriteQueue(options: WriterOptions) {
       return;
     }
     pending.push(create);
+    barrier.admit();
     active ??= drain();
   }
 
@@ -91,7 +118,7 @@ export function createWriteQueue(options: WriterOptions) {
     write: (create: () => Statement, incident = false) => enqueue(() => [create()], incident),
     writeGroup: enqueue,
     droppedWrites: () => dropped,
-    flush: () => active ?? Promise.resolve(),
+    flush: barrier.flush,
     close: () => closing ??= Promise.resolve(active).then(async () => {
       if (db) await options.close(db);
       db = undefined;

@@ -45,3 +45,34 @@ it('rolls back the whole failed batch and commits a later batch', async () => {
   expect(await db.query({ sql: 'SELECT value FROM trace_counters' })).toEqual([{ value: 2 }]);
   await store.close({});
 });
+
+it('flush waits for the writes already admitted without waiting for all later batches', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  await migrate({ db });
+  const enteredLaterBatch = Promise.withResolvers<void>();
+  const releaseLaterBatch = Promise.withResolvers<void>();
+  const store = createSqliteTraceStore({
+    tags, path: ':memory:', open: () => ({
+      ...db,
+      async run(statement) {
+        if (statement.params?.includes(200)) {
+          enteredLaterBatch.resolve();
+          await releaseLaterBatch.promise;
+        }
+        return db.run(statement);
+      },
+    }),
+  });
+  try {
+    for (let i = 0; i < 128; i++) store.recordResourceSample(sample(i));
+    const firstFlush = store.flush({});
+    for (let i = 200; i < 203; i++) store.recordResourceSample(sample(i));
+    await enteredLaterBatch.promise;
+    await firstFlush;
+    expect(await db.query({ sql: 'SELECT count(*) AS count FROM resource_samples' })).toEqual([{ count: 128 }]);
+  } finally {
+    releaseLaterBatch.resolve();
+    await store.close({});
+  }
+});
