@@ -255,11 +255,11 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.6",
-    "@jini-ai/core": "workspace:^",
-    "@jini-ai/platform": "workspace:^"
+    "@jini-ai/core": "workspace:^"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/platform": "workspace:^"
   },
   "peerDependencies": {},
   "peerDependenciesMeta": {}

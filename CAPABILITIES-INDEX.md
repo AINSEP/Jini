@@ -1328,11 +1328,12 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | Entry point | Capability |
 |---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype triggers and transitions, screen alignment metadata, linked content, tokens and artifact output. |
+| `@jini-ai/canvas` | Export a revision-pinned screen snapshot SVG when the host binds SVG rendering and artifact output. |
 | `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions with `bindCanvasDesignCommands`. |
 | `@jini-ai/canvas/adapters/browser-capture` | Capture authorized offline pages with bounded CSS-pixel geometry. |
 | `@jini-ai/canvas/adapters/grida-snap` | Bind optional one-axis snapping and board-unit distance calculations. |
 | `@jini-ai/canvas/adapters/excalidraw` | Bind the stock sketch and board engines and their CSS. |
-| `@jini-ai/canvas/adapters/parse5` | Analyze HTML fragments with decoded attributes, source offsets and recovery diagnostics. |
+| `@jini-ai/canvas/adapters/parse5` | Analyze HTML fragments with decoded attributes, source offsets and recovery diagnostics for rich component writes and inspection. |
 | `@jini-ai/canvas/adapters/grapesjs` | Bind the stock HTML editor, source parser and editor CSS. |
 | `@jini-ai/canvas/annotation-canvas` | Mark and annotate host content; inject capture and submission. |
 | `@jini-ai/canvas/board` | Project editable screens, layout, free drawing, selection and offline document cards. Calculate guide anchors, snaps and equal gaps. |

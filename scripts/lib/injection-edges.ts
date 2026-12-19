@@ -1,5 +1,6 @@
 /** L5: the base rule. A Jini package imports only itself, `@jini-ai/core` and `@jini-ai/protocol`;
- * everything else reaches it through the host's composition root. Host presets (`server`, `cli`)
+ * Node process supervision is also shared through the exact platform/process entry.
+ * Other dependencies reach it through the host's composition root. Host presets (`server`, `cli`)
  * are wiring-only and may import anything, but nothing may import them.
  * Covers production source, manifests (dependencies and peers), and plugin payload scripts. */
 import { readFileSync } from 'node:fs';
@@ -91,6 +92,12 @@ function adapterReason(required: { edge: Edge; presets: ReadonlySet<string>; ada
 function l5Reason(required: { edge: Edge; exceptions: readonly InjectionException[]; presets: ReadonlySet<string>; adapters: ReadonlySet<string> }): string | undefined {
   const { edge, exceptions, presets, adapters } = required;
   if (BASE_PACKAGES.has(edge.target)) return undefined;
+  // Platform/process is the single owner of process supervision and environment reads.
+  // Sharing it is a layer dependency, independent of the host's composition.
+  if (edge.spec === '@jini-ai/platform/process') return undefined;
+  // Manifests name packages, while the source check still enforces the exact entry.
+  if (edge.spec === '@jini-ai/platform' && edge.kind === 'manifest-dependencies'
+    && (edge.owner === 'sidecar' || edge.owner === 'desktop-host')) return undefined;
   if (presets.has(edge.target)) return 'nothing may import a host-preset package';
   if (presets.has(edge.owner)) return undefined;
   const adapter = adapterReason({ edge, presets, adapters });

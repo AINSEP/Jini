@@ -1,4 +1,5 @@
-import type { ChildProcess, SpawnOptions } from 'node:child_process';
+import { launchChild } from '@jini-ai/platform/process';
+import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
@@ -6,7 +7,6 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
-import { rememberChildStop } from './managed-child-stop.js';
 import { armHandoffWatcher } from './handoff.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
@@ -59,21 +59,19 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
 ): SpawnAgentChildProcessResult {
   try {
     const { command, args, windowsVerbatimArguments } = input.invocation;
-    let stop: (() => Promise<void>) | undefined;
-    const spawnOptions: SpawnOptions = {
-      cwd: input.cwd, env: input.childEnv, detached: process.platform !== 'win32',
-      stdio: ['pipe', 'pipe', 'pipe'], windowsVerbatimArguments,
-    };
+    const stdio: StdioOptions = ['pipe', 'pipe', 'pipe'];
+    const settings = { cwd: input.cwd, env: input.childEnv, stdio, windowsVerbatimArguments };
     // An explicit opt-out launches the CLI without parent-death monitoring.
-    if (deps.processSupervisor?.wrapper === 'none') return { kind: 'ok', child: deps.spawn({ command, args }, spawnOptions) };
-    const supervisorPath = deps.processSupervisor?.supervisorPath;
+    if (deps.processSupervisor?.wrapper === 'none') {
+      return { kind: 'ok', child: deps.spawn({ command, args }, { ...settings, detached: process.platform !== 'win32' }) };
+    }
+    // Platform helpers register managed group shutdown for agent launches. A bundled host can name its own sibling guard script.
+
     // Keep native CLI argv, PID, stdio and spawn/error events. A sibling watches the
     // daemon's IPC channel because an opaque agent cannot run watchParentAndExit.
-    const child = deps.spawn({ command, args }, spawnOptions, {
-      onStop: managedStop => { stop = managedStop; },
-      ...(supervisorPath === undefined ? {} : { supervisorPath }),
+    const { child } = launchChild({ command, args, ...settings }, {
+      spawn: deps.spawn, wrapper: 'sibling', supervisorPath: deps.processSupervisor?.supervisorPath,
     });
-    if (stop) rememberChildStop(child, stop);
     return { kind: 'ok', child };
   } catch (error) {
     return { kind: 'error', error };
