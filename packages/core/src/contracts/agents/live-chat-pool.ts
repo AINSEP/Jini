@@ -27,4 +27,3 @@ export function createLiveChatPool({ limit = DEFAULT_LIVE_CHAT_LIMIT }: { limit?
 }
 
 export type LiveChatPool = ReturnType<typeof createLiveChatPool>;
-
