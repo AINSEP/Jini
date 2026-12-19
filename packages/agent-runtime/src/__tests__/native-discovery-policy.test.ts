@@ -132,3 +132,27 @@ it('uses the injected probe only for admitted agents and reuses equivalent stage
   expect(calls).toEqual(['crush', 'crush', 'crush', 'models', 'crush', 'models']);
   expect(catalogs.size).toBe(3);
 });
+
+it('starts no probe if policy evaluation cancels the scan while preparing another agent', async () => {
+  const controller = new AbortController();
+  const reason = new Error('stage policy cancelled the scan');
+  const probed: string[] = [];
+  const scan = detectAgentsStream({ agentIds: ['crush', 'opencode'] }, {
+    signal: controller.signal,
+    state: createAgentRuntimeState({}),
+    discoveryPolicy: {
+      admitAgent: () => true,
+      allowProbe({ def }) {
+        if (def.id === 'opencode') controller.abort(reason);
+        return true;
+      },
+      missingVersion: () => 'allow-invocable',
+    },
+    async probeAgent({ def }) {
+      probed.push(def.id);
+      return { ...def, available: true, models: [], modelsSource: 'fallback' };
+    },
+  });
+  await expect(scan.next()).rejects.toBe(reason);
+  expect(probed).toEqual([]);
+});

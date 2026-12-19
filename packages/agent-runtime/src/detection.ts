@@ -613,12 +613,17 @@ function policyJobs(defs: RuntimeAgentDef[], options: DetectAgentsOptions, base:
     return policy.admitAgent({ def });
   });
   signal?.throwIfAborted();
-  return admitted.map(def => {
+  // Snapshot all host policy decisions before starting work, so a callback
+  // failure cannot leave a probe running without an observer.
+  const scoped = admitted.map(def => {
+    signal?.throwIfAborted();
     const configuredEnv = options.configuredEnvByAgent?.[def.id] ?? {};
     const context = options.modelContextByAgent?.[def.id];
     const scope = policyProbeOptions({ def, configuredEnv, options: { ...base, context, signal } }, policy);
-    return safeProbe({ def, configuredEnv }, scope);
+    return { def, configuredEnv, scope };
   });
+  signal?.throwIfAborted();
+  return scoped.map(({ def, configuredEnv, scope }) => safeProbe({ def, configuredEnv }, scope));
 }
 
 function sortedEnv(env: NodeJS.ProcessEnv) {
