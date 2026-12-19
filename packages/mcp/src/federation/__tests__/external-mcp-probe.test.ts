@@ -100,9 +100,7 @@ test("host composition verifies and lists an approved saved stdio row without in
   const { probe, deps, log } = setup({
     row,
     stdioVerification: ({ deps: scope }) => createExternalMcpStdioVerification({
-      store: {
-        sealer: { seal: async () => { throw new Error("unexpected seal"); }, open: async () => { throw new Error("unexpected open"); } },
-      } as Parameters<typeof createExternalMcpStdioVerification>[0]["store"],
+      store: uncredentialedProbeStore(),
       async approve({ record }) { actions.push(`approve:${record.serverId}:${scope.workspaceId}`); return true; },
       async connect({ spec, signal }) {
         expect(signal.aborted).toBe(false);
@@ -118,3 +116,21 @@ test("host composition verifies and lists an approved saved stdio row without in
   expect(actions).toEqual([`approve:remote:${WS}`, "connect", "remember:read_thing", "close"]);
   expect(log).toEqual([]);
 });
+
+/** A saved auth:none row must resolve without touching any credential or vault port. */
+function uncredentialedProbeStore(): Parameters<typeof createExternalMcpStdioVerification>[0]["store"] {
+  const unexpected = (): never => { throw new Error("unexpected credential access"); };
+  return {
+    sealer: { open: unexpected },
+    vault: { createService: unexpected, createMemoryRepo: unexpected },
+    vaultErrors: { create: unexpected },
+    metaParsers: unexpected,
+    assertFreeField: unexpected,
+    credential: {
+      normalize: unexpected, assert: unexpected, hint: unexpected, InputError: class extends Error { field = "credential"; },
+      messages: { env: "env", ascii: "ascii", storage: "storage", blank: "blank", url: "url" }, limit: 1024,
+    },
+    settingsLink: "/settings/integrations",
+    reauthRequiredCode: "REAUTH_REQUIRED",
+  };
+}
