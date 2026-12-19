@@ -1159,6 +1159,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/supabase` | Set up storage for sign-ups and form entries (soon) | `@jini-ai/agent-plugins/supabase` |
 | `jini/ui-ux-design` | Design accessible interfaces | `@jini-ai/agent-plugins/ui-ux-design` |
 | `jini/vercel` | Preview and publish to Vercel | `@jini-ai/agent-plugins/vercel` |
+| `jini/weather` | Get a US city forecast with daily highs, lows, and precipitation | `@jini-ai/agent-plugins/weather` |
 | `jini/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) | `@jini-ai/agent-plugins/wordpress` |
 
 | Prefix | Subpaths |

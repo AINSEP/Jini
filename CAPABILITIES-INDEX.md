@@ -1060,6 +1060,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/ui-ux-design/*` | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` | universal | — |
 | `@jini-ai/agent-plugins/vercel` | asset | universal | — |
 | `@jini-ai/agent-plugins/vercel/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/weather` | asset | node | — |
+| `@jini-ai/agent-plugins/weather/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/wordpress` | asset | universal | — |
 | `@jini-ai/agent-plugins/wordpress/*` | files under this path | universal | — |
 
@@ -1119,6 +1121,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/ui-ux-design` | Design accessible interfaces |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Bundled installable plugin JSON/Markdown/static skill assets; no callable exports. |
 | `@jini-ai/agent-plugins/vercel` | Preview and publish to Vercel |
+| `@jini-ai/agent-plugins/weather` | Get a US city forecast with daily highs, lows, and precipitation |
 | `@jini-ai/agent-plugins/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) |
 
 ## `@jini-ai/agent-runtime`
