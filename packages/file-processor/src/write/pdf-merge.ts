@@ -42,7 +42,8 @@ function scalePage(page: PDFPage, target: { width: number; height: number }): vo
   if (![xScale, yScale].every(scale => Number.isFinite(scale) && scale > 0)) {
     throw new FileProcessingError({ code: 'denied', message: 'Source PDF dimensions must be positive and finite.' });
   }
-  // Scale every page box in the same coordinate system as the artwork.
+  // PDF-lib scales content and annotations, but setSize preserves custom box origins
+  // and dimensions. Scale every page box in the same coordinate system as the artwork.
   const scaleBox = (box: PdfFrame) => [
     box.x * xScale, box.y * yScale, box.width * xScale, box.height * yScale,
   ] as const;
