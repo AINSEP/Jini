@@ -239,7 +239,9 @@ guard checks that the checked-in manifest matches the generated one.
 
 ### Host guard building blocks
 
-Import these checks from `@jini-ai/devops/host-checks`. The host chooses
+Import rationale and debt checks from `@jini-ai/devops/host-checks`. Import
+the hook and error scanners from `@jini-ai/devops/host-checks/ast` with the
+optional TypeScript peer installed. The host chooses
 paths, refs, file contents, policy and when to write baseline updates.
 
 | Task | Entry point |

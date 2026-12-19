@@ -3092,8 +3092,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/devops/host-checks` | Find removed rationale comments and verify their exact text survives in maintained source. | `scanRationale`, `scanGitRationale`, `classifyBlock`, `extractComments`, `blockId`, `normalizeText`, `commentLines` |
-| `@jini-ai/devops/host-checks` | Find React components that call custom hooks without receiving them from the host. | `scanHookSource` |
-| `@jini-ai/devops/host-checks` | Check catch handlers and error copy against host policy, with adoption and committed allowance ceilings. | `scanErrorSource`, `defaultErrorCopyPolicy`, `checkErrorRatchet`, `parseErrorBaseline` |
+| `@jini-ai/devops/host-checks/ast` | Find React components that call custom hooks without receiving them from the host. | `scanHookSource` |
+| `@jini-ai/devops/host-checks/ast` | Check catch handlers and error copy against host policy, with adoption and committed allowance ceilings. | `scanErrorSource`, `defaultErrorCopyPolicy`, `checkErrorRatchet`, `parseErrorBaseline` |
 | `@jini-ai/devops/host-checks` | Read debt from a trusted Git commit and derive first-time allowances from that same commit. | `debtAtBase`, `resolveDebtBase`, `resolveTrustedDebtBase` |
 | `@jini-ai/devops/host-checks` | Compare weighted findings with saved allowances and carry debt across exact Git renames. | `compareDebt`, `readFindingRows`, `findingRows`, `exactRenames` |
 

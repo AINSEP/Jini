@@ -871,8 +871,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/devops` | Domain marker. Import the subpaths below. | none (domain marker) |
 | `@jini-ai/devops/host-checks` | Run opt-in complexity and why-comment ratchets against pinned Git commits using a versioned host profile. Also available as `jini-host-checks`. | `parseHostProfile`, `runHostChecks` |
 | `@jini-ai/devops/host-checks` | Find removed rationale comments and verify their exact text survives in maintained source. | `scanRationale`, `scanGitRationale`, `classifyBlock`, `extractComments`, `blockId`, `normalizeText`, `commentLines` |
-| `@jini-ai/devops/host-checks` | Find React components that call custom hooks without receiving them from the host. | `scanHookSource` |
-| `@jini-ai/devops/host-checks` | Check catch handlers and error copy against host policy, with adoption and committed allowance ceilings. | `scanErrorSource`, `defaultErrorCopyPolicy`, `checkErrorRatchet`, `parseErrorBaseline` |
+| `@jini-ai/devops/host-checks/ast` | Find React components that call custom hooks without receiving them from the host. | `scanHookSource` |
+| `@jini-ai/devops/host-checks/ast` | Check catch handlers and error copy against host policy, with adoption and committed allowance ceilings. | `scanErrorSource`, `defaultErrorCopyPolicy`, `checkErrorRatchet`, `parseErrorBaseline` |
 | `@jini-ai/devops/host-checks` | Read debt from a trusted Git commit and derive first-time allowances from that same commit. | `debtAtBase`, `resolveDebtBase`, `resolveTrustedDebtBase` |
 | `@jini-ai/devops/host-checks` | Compare weighted findings with saved allowances and carry debt across exact Git renames. | `compareDebt`, `readFindingRows`, `findingRows`, `exactRenames` |
 

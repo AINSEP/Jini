@@ -6,6 +6,8 @@ import { classifyBlock, type CorpusText } from './why-comments.js'
 import { extractComments } from './why-comments-lexer.js'
 import type { GuardFinding } from './finding-ratchet.js'
 
+const sourceExtension = /\.[cm]?[jt]s$|\.[jt]sx$/u
+
 function rationale(text: string) {
   return extractComments(text).flatMap(block => {
     const identity = classifyBlock(block.text)
@@ -21,8 +23,9 @@ export interface RationaleSources {
 }
 
 export function scanRationale({ changedBase, current }: RationaleSources): GuardFinding[] {
-  const surviving = new Set(current.flatMap(({ text }) => rationale(text).map(block => block.normalized)))
-  return changedBase.flatMap(({ path, text }) => rationale(text)
+  const surviving = new Set(current.filter(({ path }) => sourceExtension.test(path))
+    .flatMap(({ text }) => rationale(text).map(block => block.normalized)))
+  return changedBase.filter(({ path }) => sourceExtension.test(path)).flatMap(({ path, text }) => rationale(text)
     .filter(block => !surviving.has(block.normalized))
     .map(({ normalized, id, line }) => ({
       rule: 'why/lost-rationale', file: path, key: id, related: [], value: 1, line,
@@ -39,8 +42,6 @@ export interface GitRationaleOptions {
   /** Optional separate scope for base candidates. */
   includeBase?: (path: string) => boolean
 }
-
-const sourceExtension = /\.[cm]?[jt]s$|\.[jt]sx$/u
 
 function worktreeSource(root: string, path: string): CorpusText[] {
   const absolute = resolve(root, path)

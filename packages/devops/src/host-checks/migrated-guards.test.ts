@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  checkErrorRatchet, classifyBlock, compareDebt, debtAtBase, exactRenames, extractComments, readFindingRows,
-  resolveTrustedDebtBase, scanErrorSource, scanGitRationale, scanHookSource, type FindingRow,
+  classifyBlock, compareDebt, debtAtBase, exactRenames, extractComments, readFindingRows,
+  resolveTrustedDebtBase, scanGitRationale, scanRationale, type FindingRow,
 } from './index.js'
+import { checkErrorRatchet, scanErrorSource, scanHookSource } from './ast.js'
 
 const roots: string[] = []
 afterEach(() => {
@@ -38,9 +39,9 @@ describe('source-only rationale survival', () => {
     repo.put('a.ts', rationale + body)
     const base = repo.commit()
     repo.put('a.ts', body)
-    const identity = classifyBlock(rationale)
+    expect(classifyBlock(rationale)).toEqual({ normalized: 'preserve café accents from the original workspace label.', id: '49ae7a6171c3' })
     expect(scanWhy(repo.root, base)).toEqual([{
-      rule: 'why/lost-rationale', file: 'a.ts', key: 'id' in identity ? identity.id : '',
+      rule: 'why/lost-rationale', file: 'a.ts', key: '49ae7a6171c3',
       line: 1, related: [], value: 1, message: 'Preserve this rationale in maintained source: preserve café accents from the original workspace label.',
     }])
     expect(scanWhy(repo.root, base, 'HEAD')).toEqual([])
@@ -49,6 +50,12 @@ describe('source-only rationale survival', () => {
     expect(scanWhy(repo.root, base)).toHaveLength(1)
     repo.put('b.ts', '// Preserve café accents from\n// the original workspace label.\n')
     expect(scanWhy(repo.root, base)).toEqual([])
+  })
+
+  it('keeps the direct source scanner limited to maintained code', () => {
+    const changedBase = [{ path: 'worker.ts', text: rationale }]
+    const current = [{ path: 'notes.md', text: rationale }]
+    expect(scanRationale({ changedBase, current }).map(row => row.key)).toEqual(['49ae7a6171c3'])
   })
 
   it('exempts committed whole-file deletions and reports rationale lost in a rename', () => {
@@ -82,7 +89,7 @@ describe('hook injection', () => {
     const rows = scanHookSource('widget.tsx', source)
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ file: 'widget.tsx', rule: 'hooks/not-injected', line: 1 })
-    expect(JSON.parse(rows[0]!.key).slice(0, 2)).toEqual(['Widget', 'useData'])
+    expect(rows[0]!.key).toBe(JSON.stringify(['Widget', 'useData', 'eca66198378d6e43768c']))
     expect(scanHookSource('widget.tsx', '\n\n' + source)).toEqual([{ ...rows[0], line: 3 }])
   })
 
@@ -134,6 +141,7 @@ describe('error copy', () => {
     const adoption = repo.commit()
     const options = { root: repo.root, baselinePath: 'baseline.json', baseRef: adoption, adoptionRef: adoption,
       current: [{ path: 'worker.ts', text: old }], include: (file: string) => file.endsWith('.ts'), prepare: true }
+    expect(scanErrorSource('worker.ts', old)[0]?.key).toBe('<module>:2c10f662a2c4fb833005')
     const prepared = checkErrorRatchet(options)
     expect(prepared.regressions).toEqual([])
     expect(prepared.raised).toEqual([])
