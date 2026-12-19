@@ -170,3 +170,32 @@ it('matches a retry by numeric target zero without merging it with blank or stri
   expect([...retriedToolRowIds({ rows })]).toEqual(['numeric']);
   expect(summarizeToolGroup({ rows })).toEqual({ kind: 'done', count: 4, failed: 2 });
 });
+
+describe('explicit tool replacement', () => {
+  const source = { ...row('source', 'error'), use: { input: { id: 'original' } } };
+  const unrelated = { ...row('unrelated', 'error'), use: { input: { id: 'corrected' } } };
+  const replacement = { ...row('replacement'), use: { input: { id: 'corrected' }, retryOf: source.id } };
+
+  it('clears only the named failed predecessor, even if another failure matches the new target', () => {
+    const rows = [source, unrelated, replacement];
+    expect([...retriedToolRowIds({ rows })]).toEqual(['source']);
+    expect(summarizeToolGroup({ rows })).toEqual({ kind: 'done', count: 3, failed: 1 });
+    expect(toolRowsForDisplay({ rows, mode: 'hidden' })).toEqual([unrelated]);
+    expect(source.status).toBe('error');
+  });
+
+  it('projects the link across blocks and keeps unrelated failures in a failed reply', () => {
+    const blocks = [tools('attempts', source, unrelated), text('retrying'), tools('replacement', replacement)];
+    expect(shape(applyToolCallDisplay({ blocks, mode: 'hidden' }, { runFailed: true })))
+      .toEqual(['attempts:[unrelated]', 'retrying']);
+  });
+
+  it('requires a later success and does not carry links across replies', () => {
+    expect([...retriedToolRowIds({ rows: [replacement, source] })]).toEqual([]);
+    const executing: ToolDisplayRow = { ...replacement, status: 'executing' };
+    expect([...retriedToolRowIds({ rows: [source, executing] })]).toEqual([]);
+    expect(toolRowsForDisplay({ rows: [source, executing], mode: 'hidden' })).toEqual([source]);
+    const blocks = [tools('attempts', source), replyEnd(0), tools('next', replacement)];
+    expect(shape(applyToolCallDisplay({ blocks, mode: 'hidden' }))).toEqual(['attempts:[source]', '|']);
+  });
+});

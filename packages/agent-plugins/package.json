@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-plugins",
-  "version": "0.7.24",
+  "version": "0.7.31",
   "description": "Support for Agent Plugins: vendor-neutral manifest types and validators, installation, activation, digests and trusted contribution loading. Every Jini agent plugin ships here as its own subpath (@jini-ai/agent-plugins/<id>); resolving one never loads another plugin's files.",
   "license": "Apache-2.0",
   "repository": {
@@ -202,7 +202,9 @@
         "src/lifecycle/metadata.ts",
         "src/lifecycle/credential-card-metadata.ts",
         "src/lifecycle/compatibility-metadata.ts",
-        "src/lifecycle/exports.ts"
+        "src/lifecycle/exports.ts",
+        "src/lifecycle/package-paths.ts",
+        "src/lifecycle/bounded-read.ts"
       ]
     },
     "optionalPeerEntries": {
@@ -698,6 +700,8 @@
     "@cfworker/json-schema": "^4.1.1"
   },
   "devDependencies": {
+    "@jini-ai/http-kit": "workspace:^",
+    "express": "^4.21.0",
     "@vitest/coverage-v8": "^3.2.6",
     "yazl": "^3.3.1",
     "@jini-ai/core": "workspace:^",

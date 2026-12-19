@@ -469,3 +469,8 @@ adapters must preserve unique immutable grant IDs and revoked tombstones, and at
 reads/revocation by both principal and conversation. A changed revision requires a new user
 selection and grant. Host UI/routes, authenticated Library readers, storage adapters and review
 card rendering remain host wiring.
+
+Federated attachments can use the daemon's attachment lookup followed by
+`readResolvedAttachmentBytes` from `@jini-ai/daemon/http`. The reader accepts a
+path already resolved by the run's attachment store and reads at most one byte
+beyond the federation size limit so the caller can detect an oversized file.

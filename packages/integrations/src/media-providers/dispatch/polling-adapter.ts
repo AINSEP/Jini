@@ -18,6 +18,7 @@
  * *unsigned* request and a `RequestSigner` attaches auth beneath it, re-resolved on every tick —
  * which is also what makes a token that expires mid-poll a non-event.
  */
+import type { MediaOutboundRequestInit } from './outbound.js';
 import type { MediaGenerationRequestInit, ProviderCredentials, RenderContext, RenderResult } from './types.js';
 
 /**
@@ -30,7 +31,7 @@ export type ExpectedLatencyClass = 'fast' | 'slow';
 /** A vendor request with no auth applied. `init.headers` carries content negotiation only. */
 export interface UnsignedVendorRequest<Meta = undefined> {
   readonly url: string;
-  readonly init: RequestInit;
+  readonly init: MediaOutboundRequestInit;
   readonly meta: Meta;
 }
 
@@ -70,7 +71,7 @@ export type AnyPollingVendorAdapter = PollingVendorAdapter<unknown>;
 /** A signed request, ready to hand to `fetch`. */
 export interface SignedVendorRequest {
   readonly url: string;
-  readonly init: RequestInit;
+  readonly init: MediaOutboundRequestInit;
 }
 
 /**
@@ -108,6 +109,6 @@ export function createBearerSigner(
 }
 
 /** Carries a caller-supplied `dispatcher` onto an unsigned request, matching `withRequestInit`'s role on the sync tier. */
-export function withUnsignedRequestInit({ ctx, init }: { ctx: { readonly requestInit: MediaGenerationRequestInit }; init: RequestInit }): RequestInit {
+export function withUnsignedRequestInit({ ctx, init }: { ctx: { readonly requestInit: MediaGenerationRequestInit }; init: MediaOutboundRequestInit }): MediaOutboundRequestInit {
   return { ...init, ...(ctx.requestInit.dispatcher ? { dispatcher: ctx.requestInit.dispatcher } : {}) };
 }

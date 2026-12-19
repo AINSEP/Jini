@@ -1,4 +1,5 @@
-/** Tracks unfinished work and gates graceful shutdown without depending on a desktop backend. */
+import { QUIT_SIGNALS, stopAll } from "@jini-ai/platform/process";
+
 /**
  * Chromium's POSIX quit handler is one-shot: it resets the signal to its default disposition,
  * so a second copy can kill the process during the first copy's graceful drain. Launchers can
@@ -8,8 +9,6 @@
  * can replace listeners installed earlier. Absorbing repeats also removes their accidental escape
  * hatch for a hung drain, so the first signal must arm a bounded force-exit deadline.
  */
-const QUIT_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
-
 type QuitTimer = (args: { fn: () => void; ms: number }) => { unref?: () => void };
 
 interface QuitSignalInput {
@@ -32,6 +31,7 @@ function routeQuitSignals(input: QuitSignalInput, options: QuitSignalOptions = {
     if (requested) return;
     requested = true;
     setTimer({ fn: input.forceExit, ms: input.deadlineMs }).unref?.();
+    void stopAll();
     input.quit();
   };
 

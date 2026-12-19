@@ -116,8 +116,10 @@ it('serializes alias edits and clears using the live canonical map for queued sa
 });
 
 it('uses the same policy for rendered catalog IDs, pinned IDs and credential state', async () => {
+  let finishLoad!: (providers: MediaProviderMap) => void;
+  const load = new Promise<MediaProviderMap>(resolve => { finishLoad = resolve; });
   const port: MediaProvidersPort = {
-    fetchMediaProviders: async () => ({ 'nano-banana': { apiKeyConfigured: true, apiKeyTail: '4321' } }),
+    fetchMediaProviders: () => load,
     saveMediaProviders: async providers => providers,
   };
   render(createElement(MediaProvidersTab, {
@@ -125,7 +127,9 @@ it('uses the same policy for rendered catalog IDs, pinned IDs and credential sta
     catalog: [{ id: 'nano-banana', label: 'Banana' }, { id: 'extension', label: 'A Host Extension' }],
     pinnedProviderIds: ['nano-banana'], agentHandle: 'media',
   }));
-  await screen.findByText('Saved (••••4321)');
+  // Resolve the host read inside act so the assertion observes the committed credential state.
+  await act(async () => finishLoad({ 'nano-banana': { apiKeyConfigured: true, apiKeyTail: '4321' } }));
+  expect(screen.getByText('Saved (••••4321)')).toBeInTheDocument();
   for (const secretControl of [screen.getByLabelText('Banana API key'), screen.getByRole('button', { name: 'Show Banana API key' })]) {
     expect(secretControl).toHaveAttribute('data-agent-private', '');
     expect(secretControl.getAttributeNames().filter(name => name.startsWith('data-agent-'))).toEqual(['data-agent-private']);

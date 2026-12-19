@@ -82,7 +82,7 @@ describe('agent executor split parity', () => {
     expect(result).toEqual({ kind: 'ok', child });
     expect(spawnChild).toHaveBeenCalledTimes(1);
     expect(spawnChild).toHaveBeenCalledWith({ command: 'agent', args: ['--stdio'] }, {
-      cwd: '/workspace', env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsVerbatimArguments: false,
+      cwd: '/workspace', detached: process.platform !== 'win32', env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsVerbatimArguments: false,
     });
     if (result.kind !== 'ok') throw new Error('Expected synchronous spawn success');
     const onError = vi.fn();

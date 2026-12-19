@@ -43,11 +43,30 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
       { owner: 'integrations', target: 'platform', specGlob: '@jini-ai/platform', kind: 'manifest-dependencies' },
       { owner: 'user-management', target: 'ui-kit', specGlob: '@jini-ai/ui-kit', kind: 'manifest-peer' },
       { owner: 'server', target: 'chat', specGlob: '@jini-ai/chat', kind: 'manifest-peer' },
+      { owner: 'connectors', target: 'mcp', specGlob: '@jini-ai/mcp', kind: 'manifest-peer' },
+      { owner: 'connectors', target: 'mcp', specGlob: '@jini-ai/mcp/federation/hosted', kind: undefined },
       { owner: 'mcp', target: 'daemon', specGlob: '@jini-ai/daemon', kind: 'manifest-peer' },
       { owner: 'mcp', target: 'daemon', specGlob: '@jini-ai/daemon/live-chat/node', kind: 'export-from' },
     ]);
     const text = readFileSync(join(REPO_ROOT, 'scripts', 'injection-exceptions.json'), 'utf8');
     expect(text).toContain('never add one to silence the gate');
+  });
+
+  it('limits the approved connectors-to-MCP edges to the optional peer and hosted entry', () => {
+    const peer: Edge = { owner: 'connectors', target: 'mcp', spec: '@jini-ai/mcp',
+      kind: 'manifest-peer', file: 'packages/connectors/package.json' };
+    const hosted: Edge = { ...peer, spec: '@jini-ai/mcp/federation/hosted',
+      kind: 'import', file: 'packages/connectors/src/mcp/installer.ts' };
+    const findings = injectedEdgeFindings({
+      edges: [peer, hosted, { ...hosted, kind: 'type-import' }, { ...peer, kind: 'manifest-dependencies' },
+        { ...hosted, spec: peer.spec }, { ...hosted, spec: '@jini-ai/mcp/federation' }],
+      exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
+    });
+    expect(findings.map(({ spec, kind }) => ({ spec, kind }))).toEqual([
+      { spec: peer.spec, kind: 'manifest-dependencies' },
+      { spec: peer.spec, kind: 'import' },
+      { spec: '@jini-ai/mcp/federation', kind: 'import' },
+    ]);
   });
 
   it('allows the MCP mailbox re-export without granting general daemon access', () => {

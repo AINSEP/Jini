@@ -108,7 +108,7 @@ import type { DaemonRouteHost } from './route-host.js';
 import { AttachmentRejectedError, type AttachmentRejectionReason } from './attachment-types.js';
 import type { StoredAttachment, AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { detectAttachmentKind } from './attachment-signatures.js';
-import { writeBoundedAttachmentBody } from './attachment-body.js';
+import { attachmentBodyChunks, writeBoundedAttachmentBody } from './attachment-body.js';
 
 /** The subset of `AttachmentRejectionReason` a caller is allowed to see a real message for. */
 const REJECTION_STATUS: Readonly<Record<AttachmentRejectionReason, number>> = {
@@ -302,7 +302,7 @@ async function storeAttachmentUpload(
   const { path, handle } = await openAttachmentUpload({ store: deps.store, batchId, name });
   // Acquire the reader inside the writer's try so even a locked body closes/removes the file.
   // Early exit releases the lock without cancelling the host's request stream.
-  const chunks = { [Symbol.asyncIterator]: () => request.body.values({ preventCancel: true }) };
+  const chunks = attachmentBodyChunks({ body: request.body });
   const upload = await writeBoundedAttachmentBody({ request: chunks, filePath: path, maxBytes: maxAttachmentBytes }, { handle });
   if (upload.size === 0) {
     await rm(path, { force: true });

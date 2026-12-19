@@ -5,6 +5,7 @@ import type { UnknownRecord } from './types.js';
 import { rpcErrorData, rpcErrorRetryable, promotedOpenCodeSessionErrorPayload, formatUsage } from './rpc.js';
 import { findEffortConfigOption, findModelConfigOption, currentModelFromSessionResult } from './models.js';
 import { buildAcpSessionNewParams } from './session-params.js';
+import { cliTurnLimitVerdict } from '../../turn-limit.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
 
 function warnUnsupportedModel({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }): void {
@@ -263,6 +264,12 @@ export function handleSessionNewAck({
 
 function modelConfigIdOrNull({ modelConfig }: { modelConfig: ReturnType<typeof findModelConfigOption> }, _optional: Record<string, never> = {}): string | null { return modelConfig ? modelConfig.configId : null; }
 
+// Distinguish activity without visible output from an unavailable model.
+export function reportedPromptActivity(outputTokens: unknown, emittedToolCall: boolean, emittedTextChunk: boolean): boolean {
+  const hadCompletionTokens = typeof outputTokens === 'number' && outputTokens > 0;
+  return hadCompletionTokens || emittedToolCall || emittedTextChunk;
+}
+
 /** Handles the `session/prompt` ack: fails a turn that reported model activity but produced no visible output, otherwise flushes and finishes cleanly. */
 export function handlePromptResult({
   state,
@@ -273,11 +280,18 @@ export function handlePromptResult({
   effects: AcpSessionEffects;
   result: UnknownRecord;
 }, _optional: Record<string, never> = {}): void {
+  // A capped turn can legitimately end before any visible output. Preserve the
+  // explicit stop reason before inferring model failures from missing output.
+  const turnLimit = cliTurnLimitVerdict({ stopReason: asOptionalString(result.stopReason) });
+  if (turnLimit) {
+    effects.send({ event: 'agent', payload: { type: 'end', reason: turnLimit } });
+    effects.finishCleanPrompt(result.usage);
+    return;
+  }
   const usage = formatUsage({ usage: result.usage });
   if (!state.emittedVisibleTextChunk && !state.emittedConcreteToolEvent && effects.modelUnavailableErrorCode) {
     const outputTokens = usage?.output_tokens;
-    const hadCompletionTokens = typeof outputTokens === 'number' && outputTokens > 0;
-    if (hadCompletionTokens || state.emittedToolCall || state.emittedTextChunk) {
+    if (reportedPromptActivity(outputTokens, state.emittedToolCall, state.emittedTextChunk)) {
       effects.fail(
         'ACP session completed after reporting model activity, but did not produce visible assistant text, concrete tool results, or artifacts.',
         {

@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { resolveTabBarTabIndex, tabHandleProps, useActiveTabInView, useTabBarKeyboard } from "./TabBar.hooks.js";
 
 /**
  * @file Controlled tabs: id/label pairs, active id and change callback, with no routing,
- * persistence or panel lifecycle. SettingsDialogShell also owns a header/sidebar/dialog lifecycle;
+ * persistence, and with optional mounted panels. SettingsDialogShell also owns a header/sidebar/dialog lifecycle;
  * hosts needing only a tab row can use this standalone component.
  * Optional agent handles tag only elements whose handles are supplied.
  */
@@ -56,6 +56,8 @@ export interface TabBarProps {
   tabs: readonly TabBarTab[];
   activeId: string;
   orientation?: 'horizontal' | 'vertical';
+  renderPanel?: (id: string) => ReactNode;
+  layout?: (parts: { list: ReactNode; panels: ReactNode }) => ReactNode;
   onChange: (id: string) => void;
   ariaLabel: string;
   /** Publishes the tablist container itself as agent-addressable. Omit to leave it untagged. */
@@ -127,7 +129,7 @@ function TabBarButton({
   );
 }
 
-function renderTabs({ tabs, activeId, onChange }: Pick<TabBarProps, 'tabs' | 'activeId' | 'onChange'>) {
+function renderTabs({ tabs, activeId, onChange }: Pick<TabBarProps, 'tabs' | 'onChange'> & { activeId: string | undefined }) {
   const groups: { label: string | undefined; tabs: TabBarTab[] }[] = [];
   for (const tab of tabs) {
     const last = groups.at(-1);
@@ -138,10 +140,10 @@ function renderTabs({ tabs, activeId, onChange }: Pick<TabBarProps, 'tabs' | 'ac
   return groups.flatMap(group => {
     const buttons = group.tabs.map(tab => (
       <TabBarButton
-        key={tab.id}
+        key={`tab:${tab.id}`}
         tab={tab}
         active={activeId === tab.id}
-        tabIndex={resolveTabBarTabIndex({ tabs, activeId, tab })}
+        tabIndex={resolveTabBarTabIndex({ tabs, activeId: activeId ?? "", tab })}
         onChange={onChange}
       />
     ));
@@ -154,6 +156,39 @@ function renderTabs({ tabs, activeId, onChange }: Pick<TabBarProps, 'tabs' | 'ac
   });
 }
 
+function assertUniqueTabs(tabs: readonly TabBarTab[]) {
+  if (new Set(tabs.map(tab => tab.id)).size !== tabs.length) {
+    // Duplicate IDs would make selection, React keys, and panel associations ambiguous.
+    throw Object.assign(new Error('TabBar requires unique tab IDs'), { code: 'DUPLICATE_TAB_ID' as const });
+  }
+}
+
+function linkPanels(tabs: readonly TabBarTab[], prefix: string): TabBarTab[] {
+  return tabs.map(tab => {
+    // Encode code points separately to preserve identity through reorder and accept any string ID.
+    const suffix = Array.from(tab.id, char => char.codePointAt(0)!.toString(16)).join('-');
+    return {
+      ...tab,
+      tabId: tab.tabId ?? `${prefix}-tab-${suffix}`,
+      ariaControls: tab.ariaControls ?? `${prefix}-panel-${suffix}`,
+    };
+  });
+}
+
+function panelSelection(tabs: readonly TabBarTab[], activeId: string): string | undefined {
+  return tabs.find(tab => tab.id === activeId && !tab.disabled)?.id
+    ?? tabs.find(tab => !tab.disabled)?.id;
+}
+
+function renderPanels(tabs: readonly TabBarTab[], activeId: string | undefined, renderPanel: NonNullable<TabBarProps['renderPanel']>) {
+  return tabs.map(tab => (
+    <div key={tab.id} role="tabpanel" id={tab.ariaControls} aria-labelledby={tab.tabId}
+      hidden={tab.id !== activeId} tabIndex={tab.id === activeId ? 0 : undefined}>
+      {renderPanel(tab.id)}
+    </div>
+  ));
+}
+
 /** Controlled button-based selection strip, including roving focus and optional agent handles. */
 export function TabBar({
   tabs,
@@ -161,13 +196,22 @@ export function TabBar({
   onChange,
   ariaLabel,
   orientation = 'horizontal',
+  renderPanel,
+  layout,
   containerHandle,
   useTabBarKeyboardHook = useTabBarKeyboard,
   useActiveTabInViewHook = useActiveTabInView,
 }: TabBarProps) {
-  const { onKeyDown } = useTabBarKeyboardHook({ tabs: tabs, activeId: activeId, onChange: onChange }, { orientation });
-  const stripRef = useActiveTabInViewHook({ activeId: activeId });
-  return (
+  const prefix = useId();
+  assertUniqueTabs(tabs);
+  // Host-authored DOM associations are used when the host owns panel rendering.
+  // Generate only missing associations when the bar mounts the panels itself.
+  const linkedTabs = renderPanel ? linkPanels(tabs, prefix) : tabs;
+  const selection = renderPanel ? panelSelection(tabs, activeId) : activeId;
+  const keyboardActiveId = selection ?? activeId;
+  const { onKeyDown } = useTabBarKeyboardHook({ tabs, activeId: keyboardActiveId, onChange }, { orientation });
+  const stripRef = useActiveTabInViewHook({ activeId: keyboardActiveId });
+  const list = (
     <div
       ref={stripRef}
       className="jini-ui-tab-bar"
@@ -177,7 +221,10 @@ export function TabBar({
       onKeyDown={onKeyDown}
       {...(containerHandle ? agentHandle({ handle: containerHandle }, { role: "region", label: ariaLabel }) : {})}
     >
-      {renderTabs({ tabs, activeId, onChange })}
+      {renderTabs({ tabs: linkedTabs, activeId: selection, onChange })}
     </div>
   );
+  const panels = renderPanel ? renderPanels(linkedTabs, selection, renderPanel) : null;
+  if (layout) return <>{layout({ list, panels })}</>;
+  return <>{list}{panels}</>;
 }

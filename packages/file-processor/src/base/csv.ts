@@ -1,7 +1,9 @@
 import Papa, { type ParseStepResult, type Parser } from 'papaparse';
-import { FileProcessingError, type FileContent, type FileReadLimits } from './contracts.js';
+import { FileProcessingError, type FileContent, type FileExporter, type FileReadLimits } from './contracts.js';
 import { requireWithin } from './limits.js';
 import { jsonByteLength } from './content.js';
+import { checkCellLengths, spreadsheetLimits, type SpreadsheetValue } from './spreadsheet.js';
+import { writeBudget } from './write-budget.js';
 
 type CsvContent = Extract<FileContent, { kind: 'csv' }>;
 type CsvPage = { header?: string[]; rows: string[][]; index: number; bytes: number; hasNext: boolean; error?: FileProcessingError };
@@ -61,3 +63,50 @@ export function pageCsv({ text, offset, limits }: { text: string; offset: number
   requireWithin({ count: header.length, max: limits.maxColumns, message: 'The CSV header has too many columns.' });
   return { kind: 'csv', header, rows: page.rows, ...(page.hasNext ? { nextCursor: String(offset + page.rows.length) } : {}) };
 }
+
+
+const formulaPrefix = /^[\s\p{Cf}]*[=+\-@＝＋－＠\t\r\n]/u;
+
+function csvRowInputBytes(row: readonly SpreadsheetValue[]): number {
+  let bytes = 0;
+  for (const value of row) {
+    checkCellLengths({ value });
+    // Refuse values that CSV formatting would silently coerce to missing or non-portable data.
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+      throw new FileProcessingError({ code: 'denied', message: 'A CSV numeric cell must contain a finite number.' });
+    }
+    if (value instanceof Date && !Number.isFinite(value.getTime())) {
+      throw new FileProcessingError({ code: 'denied', message: 'A CSV date cell must contain a valid date.' });
+    }
+    bytes += jsonByteLength(value);
+  }
+  return bytes;
+}
+
+/** CSV export always neutralizes formula-looking strings, including in the header row. */
+export const csvExporter: FileExporter<readonly (readonly SpreadsheetValue[])[]> = {
+  types: ['text/csv'],
+  async write({ document, limits }, { signal } = {}) {
+    signal?.throwIfAborted();
+    const budget = writeBudget({ maxBlocks: spreadsheetLimits.maxCells, maxOutputBytes: spreadsheetLimits.maxOutputBytes, ...limits });
+    requireWithin({ count: document.length, max: spreadsheetLimits.maxRows, message: 'The CSV exceeds the row limit.' });
+    let cells = 0;
+    let sourceBytes = 0;
+    let outputBytes = 0;
+    const records: string[] = [];
+    for (const row of document) {
+      signal?.throwIfAborted();
+      requireWithin({ count: row.length, max: spreadsheetLimits.maxColumns, message: 'A CSV row exceeds the column limit.' });
+      // An empty record still consumes work and contributes a record separator.
+      cells += Math.max(1, row.length);
+      requireWithin({ count: cells, max: budget.maxBlocks, message: 'The CSV contains too many cells or empty records.' });
+      sourceBytes += csvRowInputBytes(row);
+      requireWithin({ count: sourceBytes, max: budget.maxInputBytes, message: 'The CSV source cells exceed the input byte limit.' });
+      const record = Papa.unparse([Array.from(row)], { escapeFormulae: formulaPrefix });
+      outputBytes += Buffer.byteLength(record) + (records.length === 0 ? 0 : 2);
+      requireWithin({ count: outputBytes, max: budget.maxOutputBytes, message: 'The encoded CSV exceeds the output byte limit.' });
+      records.push(record);
+    }
+    return { mime: 'text/csv', bytes: new TextEncoder().encode(records.join('\r\n')) };
+  },
+};

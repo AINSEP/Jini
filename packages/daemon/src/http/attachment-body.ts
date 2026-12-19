@@ -13,6 +13,21 @@ function chunkBuffer(chunk: unknown): Buffer {
   return Buffer.from(String(chunk));
 }
 
+/** Iterates with the reader API shared by DOM and Node streams. */
+export async function* attachmentBodyChunks({ body }: { readonly body: ReadableStream<Uint8Array> }): AsyncGenerator<Uint8Array> {
+  const reader = body.getReader();
+  try {
+    let chunk = await reader.read();
+    while (!chunk.done) {
+      yield chunk.value;
+      chunk = await reader.read();
+    }
+  } finally {
+    // The host owns cancellation. A size refusal must release our lock without cancelling its stream.
+    reader.releaseLock();
+  }
+}
+
 /**
  * Streams a request body straight to a private file under a hard byte cap, keeping only the
  * leading signature bytes in memory so an upload never costs memory proportional to its size.

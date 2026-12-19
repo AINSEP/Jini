@@ -29,6 +29,7 @@ function installOnFake(
   let openHandler: ((details: { url: string }) => WindowOpenResponse) | undefined;
   let navigateListener: ((args: { event: { preventDefault(): void }; url: string }) => void) | undefined;
   let redirectListener: ((details: { url: string; isMainFrame: boolean; preventDefault(): void }) => void) | undefined;
+  let frameListener: typeof redirectListener;
   const opened: string[] = [];
   const contents: NavigableContents = {
     setWindowOpenHandler({ handler }) {
@@ -37,6 +38,7 @@ function installOnFake(
     on({ event, listener }) {
       if (event === "will-navigate") navigateListener = listener as typeof navigateListener;
       if (event === "will-redirect") redirectListener = listener as typeof redirectListener;
+      if (event === "will-frame-navigate") frameListener = listener as typeof frameListener;
       return contents;
     },
   };
@@ -53,6 +55,13 @@ function installOnFake(
       assert.ok(navigateListener, "expected a will-navigate listener to be registered");
       let prevented = false;
       navigateListener({ event: { preventDefault: () => (prevented = true) }, url });
+      return prevented;
+    },
+
+    frameNavigate(url: string): boolean {
+      assert.ok(frameListener, "expected a will-frame-navigate listener to be registered");
+      let prevented = false;
+      frameListener({ url, isMainFrame: false, preventDefault: () => (prevented = true) });
       return prevented;
     },
 
@@ -159,12 +168,27 @@ test("a main-frame server redirect to another origin is prevented and handed to 
 });
 
 
-test("a same-origin main-frame redirect, and any subframe redirect, is left alone", () => {
-
-
+test("default policy allows preview frames to navigate and redirect without a browser handoff", () => {
   const fake = installOnFake();
   assert.equal(fake.redirect("http://127.0.0.1:4567/admin/login", true), false);
+  assert.equal(fake.redirect("http://127.0.0.1:4567/embed/123", false), false);
   assert.equal(fake.redirect("https://video.example/embed/123", false), false);
+  assert.equal(fake.frameNavigate("http://127.0.0.1:4567/embed/123"), false);
+  assert.equal(fake.frameNavigate("https://video.example/embed/123"), false);
+  assert.equal(fake.frameNavigate("about:srcdoc"), false);
+  assert.deepEqual(fake.opened, []);
+});
+
+test("deny mode blocks foreign subframes while allowing same-origin and inline frames", () => {
+  const fake = installOnFake((contents, openExternal) => installAppWindowNavigationPolicy({
+    contents, appOrigin: APP_ORIGIN, externalNavigation: "deny", openExternal: ({ url }) => openExternal(url),
+  }));
+  assert.equal(fake.frameNavigate("about:srcdoc"), false);
+  assert.equal(fake.frameNavigate("about:blank"), false);
+  assert.equal(fake.redirect("http://127.0.0.1:4567/embed/123", false), false);
+  assert.equal(fake.redirect("https://video.example/embed/123", false), true);
+  assert.equal(fake.frameNavigate("http://127.0.0.1:4567/embed/123"), false);
+  assert.equal(fake.frameNavigate("https://video.example/embed/123"), true);
   assert.deepEqual(fake.opened, []);
 });
 

@@ -31,7 +31,7 @@ it('rejects a 300 KB + 1 font with fixed copy and accepts padding at the exact l
   await expect(appearance.importTheme({ package: uploadWithFont('Too large', fontBytes(maxFont + 1)) }))
     .rejects.toThrow('Each font file can be up to 300 KB.');
   await expect(appearance.importTheme({ package: uploadWithFont('At limit', fontBytes(maxFont)) })).resolves.toMatchObject({ imported: [{ name: 'At limit' }] });
-  const small = await appearance.importTheme({ package: uploadWithFont('Padded', fontBytes(49)) });
+  const small = await appearance.importTheme({ package: uploadWithFont('Padded', fontBytes(52)) });
   expect((await appearance.fonts({ id: small.theme })).fonts[0]?.data.endsWith('==')).toBe(true);
 });
 
