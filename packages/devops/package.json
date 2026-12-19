@@ -179,7 +179,8 @@
       ".": "node",
       "./agent-jobs": "node",
       "./source-control/site/credential-bindings": "universal",
-      "./host-checks": "node"
+      "./host-checks": "node",
+      "./generated-app-checks": "node"
     },
     "isolation": {
       "shared": [
@@ -1040,6 +1041,10 @@
       "types": "./dist/source-control/site/credential-bindings.d.ts",
       "import": "./dist/source-control/site/credential-bindings.js",
       "default": "./dist/source-control/site/credential-bindings.js"
+    },
+    "./generated-app-checks": {
+      "types": "./dist/generated-app-checks/index.d.ts",
+      "node": "./dist/generated-app-checks/index.js"
     },
     "./host-checks": {
       "types": "./dist/host-checks/index.d.ts",
