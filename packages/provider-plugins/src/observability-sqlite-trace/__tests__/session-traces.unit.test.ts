@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SqliteTraceDatabase } from '../contract.js';
-import { listSessionTraces, pruneCompletedTraces } from '../reader.js';
+import { listSessionTraces, pruneCompletedTraces, readTraceMemory, readTraceTimeline } from '../reader.js';
 import { migrate } from '../schema.js';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
@@ -72,7 +72,10 @@ INSERT INTO tool_calls(app,scenario,"commit",trace_id,turn_id,tool_call_id,name,
 INSERT INTO spans(app,scenario,"commit",trace_id,span_id,kind,name,started_at,ended_at) VALUES
  ('a','s','c','old','1','k','n',0,1),('a','s','c','s','2','k','n',0,NULL);
 INSERT INTO errors(app,scenario,"commit",trace_id,error_id,operation,message,occurred_at) VALUES
- ('a','s','c','old','1','op','m',0),('a','s','c',NULL,'2','op','m',0),('a','s','c','orphan','3','op','m',0);`;
+ ('a','s','c','old','1','op','m',0),('a','s','c',NULL,'2','op','m',0),('a','s','c','orphan','3','op','m',0);
+INSERT INTO resource_samples(app,scenario,"commit",ts,role,pid,trace_id) VALUES
+ ('a','s','c',1,'app',1,'old'),('a','s','x',1,'app',1,'old'),
+ ('a','s','c',1,'app',1,NULL),('a','s','c',1,'app',1,'active');`;
 
 async function ids(table: string) {
   return (await db.query({ sql: `SELECT trace_id FROM ${table} ORDER BY trace_id` })).map(row => row.trace_id);
@@ -86,6 +89,7 @@ test('only deletes expired groups without open work, preserving other scopes and
   expect(await ids('tool_calls')).toEqual(['c']);
   expect(await ids('spans')).toEqual(['s']);
   expect(await ids('errors')).toEqual([null, 'orphan']);
+  expect(await ids('resource_samples')).toEqual([null, 'active', 'old']);
 });
 
 test('a mid-delete failure rolls back the whole group', async () => {
@@ -141,4 +145,23 @@ test('a queued writer on the same connection stays outside a failed maintenance 
   await store.flush({});
   expect(await db.query({ sql: 'SELECT error_id FROM errors ORDER BY error_id' })).toEqual([{ error_id: 'before' }, { error_id: 'during' }]);
   await store.close({});
+});
+
+test('timeline and memory queries wait for a same-connection retention rollback', async () => {
+  await db.exec({ sql: groups });
+  const by = { traceId: 'old' };
+  const read = () => Promise.all([readTraceTimeline({ db, by }, tags), readTraceMemory({ db, by }, tags)]);
+  const before = await read();
+  const run = db.run;
+  let during: ReturnType<typeof read> | undefined;
+  db.run = async statement => {
+    if (statement.sql.startsWith('DELETE FROM tool_calls')) {
+      during = read();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      throw new Error('rollback');
+    }
+    return run(statement);
+  };
+  await expect(pruneCompletedTraces(retention())).rejects.toThrow('rollback');
+  await expect(during).resolves.toEqual(before);
 });

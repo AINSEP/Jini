@@ -7,6 +7,8 @@ export function createSqliteAiTraceSink(required: { readonly store: SqliteTraceS
   return {
     capture: store.capture,
     record: (event) => store.recordAiTrace({ event }),
+    turnStarted: input => store.turnStarted(input),
+    recordPayload: (input) => store.recordTurnPayload(input),
     flush: () => store.flush({}),
     // The provider's dispose closes the same store; closing twice is a no-op.
     shutdown: () => store.close({}),
