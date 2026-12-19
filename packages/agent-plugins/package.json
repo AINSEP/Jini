@@ -42,7 +42,6 @@
       "./calendar/*": "universal",
       "./spreadsheets": "universal",
       "./spreadsheets/*": "universal",
-      "./spreadsheets/runtime/server.cjs": "node",
       "./ffmpeg-transcode": "universal",
       "./ffmpeg-transcode/adapter": "node",
       "./ffmpeg-transcode/*": "universal",
@@ -359,7 +358,6 @@
     "./calendar/*": "./calendar/*",
     "./spreadsheets": "./spreadsheets/plugin.json",
     "./spreadsheets/*": "./spreadsheets/*",
-    "./spreadsheets/runtime/server.cjs": "./spreadsheets/runtime/server.cjs",
     "./ffmpeg-transcode": "./ffmpeg-transcode/plugin.json",
     "./ffmpeg-transcode/adapter": {
       "types": "./dist/ffmpeg-transcode/adapter.d.ts",

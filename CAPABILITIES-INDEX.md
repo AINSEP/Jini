@@ -1054,7 +1054,6 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/software-engineering/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/spreadsheets` | asset | universal | — |
 | `@jini-ai/agent-plugins/spreadsheets/*` | files under this path | universal | — |
-| `@jini-ai/agent-plugins/spreadsheets/runtime/server.cjs` | bundled MCP stdio server | node | — |
 | `@jini-ai/agent-plugins/stripe` | asset | universal | — |
 | `@jini-ai/agent-plugins/stripe/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/supabase` | asset | universal | — |
