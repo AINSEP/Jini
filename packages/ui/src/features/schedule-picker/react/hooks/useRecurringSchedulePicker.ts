@@ -4,6 +4,7 @@ import type { RefObject, Dispatch, SetStateAction } from 'react';
 import { useDismissOnOutsideOrEscape } from '../../../../browser/index.js';
 import { detectLocalTimezone, listSupportedTimezones } from '../../../../utils/timezone.js';
 import {
+  boundedCronDraft,
   checkedScheduleValue,
   clampMinute,
   defaultScheduleEditorState,
@@ -41,7 +42,7 @@ export interface UseRecurringSchedulePickerResult {
   /** Updates the once wall-clock fields without changing the recurring time. */
   setOnceWall?: (wall: OnceWallDraft) => void;
   commitError?: string | undefined;
-  /** Sets the raw `cron` expression text exactly as typed. */
+  /** Sets the raw `cron` expression draft, subject to the editor length bound. */
   setCronExpression: (expression: string) => void;
   /** Commits the current editor state as a `ScheduleValue` via `onChange`
    *  and closes the popover — bound to the popover's "Done" action. Does
@@ -116,7 +117,7 @@ export function useRecurringSchedulePicker({
     })),
     // A refusal belongs to the exact draft that was submitted.
     commitError: refusal?.state === state ? refusal.message : undefined,
-    setCronExpression: (cronExpression) => setState((current) => ({ ...current, cronExpression })),
+    setCronExpression: (expression) => setState((current) => ({ ...current, cronExpression: boundedCronDraft(expression) })),
     commit,
   };
 }

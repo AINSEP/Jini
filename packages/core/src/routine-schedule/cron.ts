@@ -55,6 +55,8 @@ export interface CronRule {
  */
 export const CRON_SEARCH_DAYS = 8 * 366;
 
+/** Maximum length of the raw expression, including surrounding whitespace. */
+export const MAX_RAW_CRON_EXPRESSION_LENGTH = 1024;
 const MAX_EXPRESSION_LENGTH = 256;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -189,15 +191,25 @@ function refuseImpossibleDate(rule: CronRule): void {
   if (!reachable) throw new RoutineScheduleError({ code: 'ROUTINE_CRON_NEVER_FIRES', detail: `"${rule.expression}" never matches a real date` });
 }
 
+function normalizeCronExpression(expression: string): string {
+  if (typeof expression !== 'string') invalid('a cron expression must be a non-empty string');
+  // Raw and trimmed expressions have separate limits so callers can allow surrounding whitespace.
+  if (expression.length > MAX_RAW_CRON_EXPRESSION_LENGTH) {
+    invalid(`a raw cron expression must be at most ${MAX_RAW_CRON_EXPRESSION_LENGTH} characters; this one has ${expression.length}`);
+  }
+  const trimmed = expression.trim();
+  if (trimmed === '') invalid('a cron expression must be a non-empty string');
+  if (trimmed.length > MAX_EXPRESSION_LENGTH) invalid(`a cron expression must be at most ${MAX_EXPRESSION_LENGTH} characters; this one has ${trimmed.length}`);
+  return trimmed;
+}
+
 /**
  * Parses a 5-field cron expression. Throws {@link RoutineScheduleError} with
  * `ROUTINE_CRON_INVALID` (malformed or out of range), `ROUTINE_CRON_UNSUPPORTED` (valid in some
  * other cron dialect, not here) or `ROUTINE_CRON_NEVER_FIRES` (no real date matches).
  */
 export function parseCron(expression: string): CronRule {
-  if (typeof expression !== 'string' || expression.trim() === '') invalid('a cron expression must be a non-empty string');
-  const trimmed = expression.trim();
-  if (trimmed.length > MAX_EXPRESSION_LENGTH) invalid(`a cron expression must be at most ${MAX_EXPRESSION_LENGTH} characters; this one has ${trimmed.length}`);
+  const trimmed = normalizeCronExpression(expression);
   if (trimmed.startsWith('@')) unsupported(`"${trimmed.split(/\s+/)[0]}"`, trimmed);
   const texts = trimmed.split(/\s+/);
   if (texts.length === 6) unsupported('a 6th (seconds) field', trimmed);
@@ -297,6 +309,16 @@ function firstFireOnDay({ rule, timezone, day, nowMs }: { rule: CronRule; timezo
   return best;
 }
 
+/** A search can include today alone or up to the full cron search horizon. */
+export function validateCronSearchDays(searchDays: number): void {
+  if (!Number.isInteger(searchDays) || searchDays < 0 || searchDays > CRON_SEARCH_DAYS) {
+    throw new RoutineScheduleError({
+      code: 'ROUTINE_CRON_SEARCH_DAYS_INVALID',
+      detail: `Cron searchDays must be an integer from 0 to ${CRON_SEARCH_DAYS}; got ${searchDays}`,
+    });
+  }
+}
+
 /**
  * The next instant strictly after `now` at which `rule` fires in `timezone`, or `null` when none
  * falls within `searchDays` local days ({@link CRON_SEARCH_DAYS}, eight years, by default) or
@@ -305,6 +327,7 @@ function firstFireOnDay({ rule, timezone, day, nowMs }: { rule: CronRule; timezo
  */
 export function nextCronRunAt({ rule, timezone, now }: { readonly rule: CronRule; readonly timezone: string; readonly now: Date },
   { searchDays = CRON_SEARCH_DAYS }: { readonly searchDays?: number } = {}): Date | null {
+  validateCronSearchDays(searchDays);
   const nowMs = now.getTime();
   if (Number.isNaN(nowMs)) return null;
   validateRoutineTimezone(timezone);

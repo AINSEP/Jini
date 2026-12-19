@@ -1,3 +1,4 @@
+import { MAX_RAW_CRON_EXPRESSION_LENGTH } from '@jini-ai/core/routine-schedule';
 import { useT } from '../../../i18n/index.js';
 import { tzCityLabel } from '../../../../utils/timezone.js';
 import { cronPreview, formatCronRunTime } from '../../cron.js';
@@ -137,7 +138,7 @@ function CronFields({ state, timezones, onCronExpressionChange, onTimezoneChange
   onTimezoneChange: (timezone: string) => void; t: ReturnType<typeof useT>;
 }) {
   const expression = state.cronExpression ?? '';
-  const empty = expression.trim() === '';
+  const empty = expression.length <= MAX_RAW_CRON_EXPRESSION_LENGTH && expression.trim() === '';
   const { error: previewError, runs } = empty ? { error: null, runs: [] } : cronPreview({ expression, timezone: state.timezone, now: new Date(), count: 3 });
   const error = commitError ?? previewError;
   return (
@@ -147,7 +148,8 @@ function CronFields({ state, timezones, onCronExpressionChange, onTimezoneChange
           <span>{t('Cron expression')}</span>
           <input
             type="text"
-            value={expression}
+            value={expression.slice(0, MAX_RAW_CRON_EXPRESSION_LENGTH)}
+            maxLength={MAX_RAW_CRON_EXPRESSION_LENGTH}
             placeholder="0 9 * * MON-FRI"
             spellCheck={false}
             onChange={(e) => onCronExpressionChange?.(e.target.value)}

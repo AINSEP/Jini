@@ -6,7 +6,7 @@
  * React layer wraps the return value).
  */
 import {
-  isValidOnceInstant, isValidTimezone, RoutineScheduleError, validateFutureOnceInstant,
+  isValidOnceInstant, isValidTimezone, MAX_RAW_CRON_EXPRESSION_LENGTH, RoutineScheduleError, validateFutureOnceInstant,
   validateOnceInstant, validateRoutineTimezone,
 } from '@jini-ai/core/routine-schedule';
 import { dateTimeLocalToInstant, dateTimeLocalValue } from '../../utils/timezone.js';
@@ -123,12 +123,17 @@ export function scheduleEditorStateFromValue(
     return { ...rest, kind: 'once', onceAt: value.at, timezone: value.timezone };
   }
   if (value.kind === 'cron') {
-    return { ...base, kind: 'cron', cronExpression: value.expression, timezone: value.timezone };
+    return { ...base, kind: 'cron', cronExpression: boundedCronDraft(value.expression), timezone: value.timezone };
   }
   return { ...base, kind: value.kind, time: value.time, timezone: value.timezone };
 }
 
 export { isWholeScheduleInstant } from '@jini-ai/core/routine-schedule';
+
+export function boundedCronDraft(expression: string): string {
+  // Retain one extra character so an out-of-bounds draft still receives a validation error.
+  return expression.slice(0, MAX_RAW_CRON_EXPRESSION_LENGTH + 1);
+}
 
 export function onceEditorTimezone(state: ScheduleEditorState): string {
   return state.onceTimezone ?? state.timezone;
@@ -179,8 +184,7 @@ export function checkedScheduleValue(state: ScheduleEditorState, now: Date): Sch
   }
   if (state.kind === 'once') return checkedOnceSchedule(state, now);
   if (state.kind === 'cron') {
-    const expression = state.cronExpression ?? '';
-    parseCronExpression(expression);
+    const { expression } = parseCronExpression(state.cronExpression ?? '');
     validateRoutineTimezone(state.timezone);
     return { kind: 'cron', expression, timezone: state.timezone };
   }

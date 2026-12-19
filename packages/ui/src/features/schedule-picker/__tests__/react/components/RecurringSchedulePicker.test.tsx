@@ -400,4 +400,18 @@ describe('RecurringSchedulePicker all six kinds', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ kind: 'once', at: Date.parse(expected), timezone });
   });
 
+  it('limits the cron field and commits the canonical expression', async () => {
+    const onChange = await openPicker({ kind: 'cron', timezone: 'UTC', expression: '0 9 * * *' });
+    const input = screen.getByLabelText('Cron expression');
+    expect(input).toHaveAttribute('maxlength', '1024');
+    fireEvent.change(input, { target: { value: '0 9 * * *'.padEnd(1025) } });
+    expect(screen.getByRole('alert')).toHaveTextContent('CRON_INVALID: a raw cron expression must be at most 1024 characters');
+    expect((input as HTMLInputElement).value).toHaveLength(1024);
+    done();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '  0 9 * * *  ' } });
+    done();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ kind: 'cron', timezone: 'UTC', expression: '0 9 * * *' });
+  });
+
 });

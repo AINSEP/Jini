@@ -51,7 +51,7 @@ export interface ScheduleEditorState {
   onceAt?: number | null;
   onceWall?: OnceWallDraft;
   onceTimezone?: string;
-  /** The raw `cron` expression text, exactly as typed. */
+  /** The bounded raw `cron` expression draft. */
   cronExpression?: string;
 }
 

@@ -1,8 +1,10 @@
 import {
-  CRON_SEARCH_DAYS, nextCronRunAt, parseCron, RoutineScheduleError, type CronRule, type RoutineScheduleErrorCode,
+  CRON_SEARCH_DAYS, nextCronRunAt, parseCron, RoutineScheduleError, validateCronSearchDays, type CronRule, type RoutineScheduleErrorCode,
 } from '@jini-ai/core/routine-schedule';
 
 export { CRON_SEARCH_DAYS, type CronRule };
+
+export const CRON_PREVIEW_MAX_COUNT = 100;
 
 /** The machine codes a rejected expression carries; each is also the first word of the message. */
 export type CronExpressionErrorCode = 'CRON_INVALID' | 'CRON_UNSUPPORTED' | 'CRON_NEVER_FIRES';
@@ -73,12 +75,22 @@ export function cronPreview({ expression, timezone, now, count = 3 }: {
   }
 }
 
-/** Each run gets the scheduler's full search window, including across skipped leap years. */
+/**
+ * Return up to 100 runs. Each run gets the scheduler's full search window by default,
+ * including across skipped leap years. A custom window is an integer from 0 to CRON_SEARCH_DAYS.
+ */
 export function nextRunsForRule({ rule, timezone, now, count = 3 }: {
   readonly rule: CronRule; readonly timezone: string; readonly now: Date; readonly count?: number;
 }, { searchDays = CRON_SEARCH_DAYS }: { readonly searchDays?: number } = {}): Date[] {
+  if (!Number.isInteger(count) || count < 0 || count > CRON_PREVIEW_MAX_COUNT) {
+    throw new RoutineScheduleError({
+      code: 'ROUTINE_CRON_PREVIEW_COUNT_INVALID',
+      detail: `Cron preview count must be an integer from 0 to ${CRON_PREVIEW_MAX_COUNT}; got ${count}`,
+    });
+  }
+  // Validate the search horizon even when the caller requests zero runs.
+  validateCronSearchDays(searchDays);
   const runs: Date[] = [];
-  if (!Number.isFinite(count)) return runs;
   let cursor = now;
   while (runs.length < count) {
     const next = nextCronRunAt({ rule, timezone, now: cursor }, { searchDays });
