@@ -150,8 +150,10 @@ function resolveCommandInvocation(spec: ChildSpec) {
 function childSpawnOptions(
   spec: ChildSpec,
   options: LaunchOptions,
-  { user, channel, windowsVerbatimArguments }: { user: boolean; channel: boolean; windowsVerbatimArguments: boolean | undefined },
+  { user, windowsVerbatimArguments }: { user: boolean; windowsVerbatimArguments: boolean | undefined },
 ): SpawnOptions {
+  // The sibling owns its IPC channel. An explicit opt-out gives the CLI no channel.
+  const channel = !user && options.wrapper !== "sibling" && options.wrapper !== "none";
   return {
     cwd: spec.cwd, detached: user || (options.platform ?? process.platform) !== "win32",
     env: channel ? { ...(spec.env ?? process.env), JINI_WATCH_PARENT: "1" } : spec.env,
@@ -163,12 +165,11 @@ function childSpawnOptions(
 function spawnCommand(spec: ChildSpec, options: LaunchOptions): ChildProcess {
   const user = options.detached === "user";
   const wrapped = !user && options.wrapper === true;
-  const channel = !user && options.wrapper !== "sibling" && options.wrapper !== "none";
   const invocation = resolveCommandInvocation(spec);
   const verbatim = spec.windowsVerbatimArguments ?? invocation.windowsVerbatimArguments;
   const command = wrapped ? process.execPath : invocation.command;
   const args = wrapped ? supervisorArgs(options.supervisorPath ?? supervisorPath(), [verbatim ? "verbatim" : "wrap", invocation.command, ...invocation.args], options.supervisorPath === undefined) : invocation.args;
-  const settings = childSpawnOptions(spec, options, { user, channel, windowsVerbatimArguments: wrapped ? false : verbatim });
+  const settings = childSpawnOptions(spec, options, { user, windowsVerbatimArguments: wrapped ? false : verbatim });
   return options.spawn ? options.spawn({ command, args }, settings) : spawn(command, args, settings);
 }
 
