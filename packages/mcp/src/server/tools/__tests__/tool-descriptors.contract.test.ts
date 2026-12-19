@@ -92,8 +92,8 @@ describe('tool descriptor contracts (inline, exact)', () => {
     expect(tool.annotations).toEqual(annotations);
   });
 
-  it('describe_tool normalizes toolId/name aliases onto id', () => {
-    expect(describeToolTool.argumentNormalization).toEqual({ aliases: { toolId: 'id', name: 'id' } });
+  it('describe_tool normalizes toolId/tool_id/name aliases onto id', () => {
+    expect(describeToolTool.argumentNormalization).toEqual({ aliases: { toolId: 'id', tool_id: 'id', name: 'id' } });
   });
 });
 
