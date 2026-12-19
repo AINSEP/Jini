@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "parse_tracker",
+      "description": "Parse a CSV or Markdown application tracker into structured drafts.",
+      "effect": "read",
+      "module": "tracker.mjs",
+      "inputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "markdown": {
+                "type": "string",
+                "maxLength": 2000000
+              }
+            },
+            "required": [
+              "markdown"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "csvRows": {
+                "type": "array",
+                "maxItems": 501,
+                "items": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 16000
+                  }
+                }
+              }
+            },
+            "required": [
+              "csvRows"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "job_feed",
+      "description": "Read the latest posts from a public job board.",
+      "effect": "read",
+      "module": "feed.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,80}$"
+          }
+        },
+        "required": [
+          "board"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "parse_feed",
+      "description": "Normalize a previously retrieved public job feed.",
+      "effect": "read",
+      "module": "parse-feed.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000000
+          }
+        },
+        "required": [
+          "url",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { expect, it } from 'vitest';
 import { readBoundedBytes } from '../node-bridge.js';
 
@@ -59,4 +59,20 @@ it('never exposes partial data from a stream that closes before end', async () =
   const result = readBoundedBytes(local(stream), options);
   stream.destroy();
   expect(await result).toEqual({ ok: false, reason: 'interrupted' });
+});
+
+it('refuses overflow before EOF and leaves a borrowed stream under caller control', async () => {
+  const stream = new PassThrough();
+  try {
+    const reading = readBoundedBytes(local(stream), { ...options, leaveOpenOnOverflow: true });
+    stream.write(Buffer.alloc(options.maxBytes + 1));
+    expect(await reading).toEqual({ ok: false, reason: 'too-large' });
+    expect(stream.destroyed).toBe(false);
+    expect(stream.listenerCount('readable')).toBe(0);
+    const remaining = readBoundedBytes(local(stream), options);
+    stream.end(Buffer.of(0, 255));
+    expect(await remaining).toEqual({ ok: true, bytes: new Uint8Array([0, 255]) });
+  } finally {
+    stream.destroy();
+  }
 });

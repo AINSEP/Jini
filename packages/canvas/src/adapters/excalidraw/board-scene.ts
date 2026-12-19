@@ -1,4 +1,4 @@
-import { CaptureUpdateAction, convertToExcalidrawElements, restoreElements } from '@excalidraw/excalidraw';
+import { CaptureUpdateAction, convertToExcalidrawElements, newElementWith, restoreElements } from '@excalidraw/excalidraw';
 import type { BoardSceneElement, BoardViewport } from '../../board/ports.js';
 import { sceneLink } from './board-visual-links.js';
 import type { AppState, ExcalidrawImperativeAPI, OrderedExcalidrawElement } from './types.js';
@@ -63,8 +63,9 @@ function matches({ row, old, overlay }: { row: BoardSceneElement; old: Element; 
   return old.type === type && old.x === row.x && old.y === row.y && old.width === row.width && old.height === row.height;
 }
 
-export function replaceBoardElements({ api, scene, overlay = false }: {
+export function replaceBoardElements({ api, scene, overlay = false, dragging = false }: {
   overlay?: boolean;
+  dragging?: boolean;
   api: ExcalidrawImperativeAPI; scene: readonly BoardSceneElement[];
 }): void {
   const original = api.getSceneElementsIncludingDeleted();
@@ -72,6 +73,11 @@ export function replaceBoardElements({ api, scene, overlay = false }: {
   const elements = scene.map(row => {
     const old = current.get(row.id);
     if (old && !old.isDeleted && matches({ row, old, overlay })) return old;
+    // Keep native element metadata and let pointer-up commit the entire gesture.
+    if (dragging && old && !old.isDeleted) {
+      const { x, y, width, height } = row;
+      return newElementWith(old, { x, y, width, height });
+    }
     return updatedElement({ fresh: convert(row, overlay), old });
   });
   const nextIds = new Set(elements.map(row => row.id));
@@ -79,7 +85,7 @@ export function replaceBoardElements({ api, scene, overlay = false }: {
     .map(row => row.isDeleted ? row : { ...row, isDeleted: true, version: row.version + 1 });
   const next = [...elements, ...deleted];
   if (next.length === original.length && next.every((row, index) => row === original[index])) return;
-  api.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER });
+  api.updateScene({ elements: next, captureUpdate: dragging ? CaptureUpdateAction.EVENTUALLY : CaptureUpdateAction.NEVER });
 }
 
 export function boardViewport(state: Pick<AppState, 'scrollX' | 'scrollY' | 'zoom'>): BoardViewport {

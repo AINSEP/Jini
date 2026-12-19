@@ -7,7 +7,6 @@ import { id, invalid, only, record, revision, type Input } from './commands/inpu
 import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { designCommandSchemas, type DesignCommandId } from './schemas.js';
 
-const restoreId = 'design.checkpoint.restore';
 const descriptions: Record<DesignCommandId, string> = {
   'design.checkpoint.list': 'List durable design turn checkpoints and their before and after revision numbers.',
   'design.checkpoint.diff': 'Summarize added, removed and updated stable IDs in one design checkpoint.',
@@ -32,11 +31,27 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.export.png': 'Render a pinned screen or host-composed board to an opaque PNG artifact reference.',
   'design.export.pdf': 'Render a pinned screen or host-composed board to an opaque PDF artifact reference.',
   'design.markup.capture': 'Render a pinned screen to a full-page PNG reference with CSS-pixel geometry, scale and truncation.',
+  'design.screen.inspect': 'Inspect one handled element: inline declarations, token references, probable tokens, handled ancestors and its linked component instance.',
+  'design.screen.setLayout': 'Set stack or grid auto layout, direction, gap, padding, alignment, wrap and child hug, fill or fixed sizing by stable handle.',
+  'design.screen.setConstraints': 'Pin a child with absolute positioning and Figma-style left, right, top, bottom, center, stretch or scale constraints.',
+  'design.screen.layout': 'Read the derived layout mode, sizing and constraints for handled elements, with measured boxes when a layout port is bound.',
+  'design.screen.create': 'Create a screen from HTML and CSS at a board position, with a title and viewport width.',
+  'design.screen.duplicate': 'Deep copy a screen with a new ID, keeping element handles and optionally re-targeting its hotspots.',
+  'design.screen.remove': 'Remove a screen with its hotspots and instances, reassigning or clearing the start screen. Requires human approval of this board, screen and revision.',
+  'design.screen.explore': 'Duplicate a screen into one to six side-by-side design directions and return the new screen IDs.',
+  'design.screen.setGrid': "Replace a screen's layout grids: column, row or combined tracks with gutters, margins and optional colors.",
+  'design.screen.setGuides': "Replace a screen's ruler guides with stable IDs, axes and screen-pixel positions.",
+  'design.export.svg': 'Render a pinned screen or host-composed board to a vector SVG artifact reference.',
+  'design.vector.create': 'Create a vector board item from SVG path data with an optional fill and stroke.',
+  'design.vector.boolean': 'Combine vector items with union, subtract, intersect or exclude, replacing the operands with the result.',
+  'design.screen.lint': 'Lint screens for token drift, missing alt text, unnamed controls, unstable or duplicate handles, dangling hotspots, contrast and accessibility violations.',
 };
 
 const readOnly: ReadonlySet<DesignCommandId> = new Set([
   'design.checkpoint.list', 'design.checkpoint.diff', 'design.flow.read',
   'design.screen.elements', 'design.component.list', 'design.token.list',
+  'design.screen.inspect', 'design.screen.layout',
+  'design.screen.lint',
 ]);
 
 function commandInput({ toolId, raw }: { toolId: DesignCommandId; raw: unknown }): Input {
@@ -46,15 +61,42 @@ function commandInput({ toolId, raw }: { toolId: DesignCommandId; raw: unknown }
   return input;
 }
 
-function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () => number; approvalMs: number }): {
-  policy: ToolPolicy; verify: (context: ToolExecutionContext) => void;
-} {
+interface ApprovalMessages {
+  readonly mismatch: string;
+  readonly expired: string;
+}
+
+interface ApprovalBinding {
+  readonly fields: readonly string[];
+  readonly messages: ApprovalMessages;
+}
+
+const approvals: Partial<Record<DesignCommandId, ApprovalBinding>> = {
+  'design.checkpoint.restore': {
+    fields: ['checkpointId'],
+    messages: {
+      mismatch: 'The restore target does not match this approval principal.',
+      expired: 'The restore approval expired. Read the current revision and request approval again.',
+    },
+  },
+  'design.screen.remove': {
+    fields: ['screenId'],
+    messages: {
+      mismatch: 'The screen removal target does not match this approval principal. Details: canvas.screen.remove.approval-mismatch',
+      expired: 'The screen removal approval expired. Read the current revision and request approval again. Details: canvas.screen.remove.approval-expired',
+    },
+  },
+};
+
+function bindApproval({ toolId, binding, policy, now, approvalMs }: {
+  toolId: DesignCommandId; binding: ApprovalBinding; policy: ToolPolicy; now: () => number; approvalMs: number;
+}): { policy: ToolPolicy; verify: (context: ToolExecutionContext) => void } {
   const bindings = new WeakMap<object, { principalId: string; expiresAt: number }>();
   return {
     policy: {
       authorize: request => {
-        const input = commandInput({ toolId: restoreId, raw: request.input });
-        id(input, 'checkpointId');
+        const input = commandInput({ toolId, raw: request.input });
+        binding.fields.forEach(field => id(input, field));
         revision(input);
         // Executor gives the authorization, confirmation and handler the same normalized object.
         // Freeze its primitive target fields before approval so a pending dialog cannot retarget it.
@@ -64,10 +106,10 @@ function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
     },
     verify: context => {
       const input = record(context.input);
-      const binding = bindings.get(input);
+      const approved = bindings.get(input);
       bindings.delete(input);
-      if (binding?.principalId !== context.principal.id) invalid('The restore target does not match this approval principal.');
-      if (now() >= binding.expiresAt) invalid('The restore approval expired. Read the current revision and request approval again.');
+      if (!approved || approved.principalId !== context.principal.id) invalid(binding.messages.mismatch);
+      if (now() >= approved.expiresAt) invalid(binding.messages.expired);
     },
   };
 }
@@ -75,17 +117,20 @@ function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
 function registration({ toolId, dependencies, approvalMs, revisionedScreens }: {
   toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number; revisionedScreens: boolean;
 }): ToolRegistration {
-  const restoring = toolId === restoreId ? bindRestore({ policy: dependencies.policy, now: dependencies.now ?? Date.now, approvalMs }) : undefined;
+  const confirmed = approvals[toolId];
+  const approval = confirmed
+    ? bindApproval({ toolId, binding: confirmed, policy: dependencies.policy, now: dependencies.now ?? Date.now, approvalMs })
+    : undefined;
   const isRead = readOnly.has(toolId);
   return {
     descriptor: {
       id: toolId, description: descriptions[toolId], inputSchema: designCommandSchemas[toolId],
       readOnly: isRead, sideEffects: isRead ? 'none' : 'mutates-durable-state',
-      ...(restoring ? { requiresConfirmation: true } : {}),
+      ...(approval ? { requiresConfirmation: true } : {}),
     },
-    policy: restoring?.policy ?? dependencies.policy,
+    policy: approval?.policy ?? dependencies.policy,
     handler: async context => {
-      restoring?.verify(context);
+      approval?.verify(context);
       context.signal.throwIfAborted();
       const input = commandInput({ toolId, raw: context.input });
       const boardId = id(input, 'boardId');
