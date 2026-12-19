@@ -8,6 +8,10 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Bind approvals to exact inputs and revoke plugin grants on uninstall | `@jini-ai/core/gated-mutations` and `@jini-ai/agent-plugins/lifecycle` | `createApprovalScopes`, `plan`, `confirm`, `execute` |
+| Check generated applications for local types, lint, export signatures and dependency cycles | `@jini-ai/devops/generated-app-checks` | `checkGeneratedApp` |
+| Run the additional correctness rules on generated app source in a temporary directory | `@jini-ai/devops/generated-app-checks/oxlint` | `checkGeneratedAppWithOxlint` |
+| Record source asset IDs and operation settings when uploading derived media | `@jini-ai/cms/media` | `uploadMedia` |
 | Measure process CPU or memory for a process tree | `@jini-ai/platform/process` | `listProcessUsage` returns cumulative CPU and RSS by PID and parent PID. Follow parent IDs from the root to aggregate descendants and compare CPU readings across samples for utilization. Search for process metrics, CPU percent, RSS, PPID, child processes. |
 | Run something later with a cancellable timer | `@jini-ai/daemon/scheduler` | `createTimeoutScheduler`, `SchedulerPort`. Search for delay, timeout, timer, deferred callback. |
 | Schedule a daily job, run every N minutes, or run weekly | `@jini-ai/daemon` | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule`. Use a cron expression for minute intervals or a wall-clock schedule for daily, weekday and weekly jobs. Search for recurring jobs, timezone, DST, cron, automation. |
@@ -264,6 +268,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/agent-runtime/model-selection` | Build picker options and validate model and reasoning choices. | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
 | `@jini-ai/agent-runtime/native-permissions` | Fill, validate, project and patch layered native permission snapshots. | `fillNativePermissions`, `validateNativePermissionSnapshot`, `projectNativePermissions`, `patchNativePermissionLayer` |
 | `@jini-ai/agent-runtime/native-tool-policy` | Plan native CLI tool access. | `resolveNativeToolPolicy`, `assessNativeToolPolicy`, `planRun` |
+| `@jini-ai/agent-runtime/native-tool-policy` | Configure an MCP-only run with native tools and user configuration disabled. | `createMcpOnlyToolPolicy` |
 | `@jini-ai/agent-runtime/provider-env` | Hold credential-shaped env names out of CLI children and forward only each CLI's owner-opted names (login shell first, then a boot-held map). | `createProviderEnvResolver`, `holdProviderEnvironment`, `createProviderEnvPolicy`, `withoutCredentialEnv` |
 | `@jini-ai/agent-runtime/providers/credentials` | Execution-credential ports for a request-supplied key or a stored credential. | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
 | `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key, an optional admitted same-origin endpoint, and an optional strict usage evidence requirement. | `createModelBroker`, `providerWire`, `parseModelBrokerRequest` |
@@ -493,6 +498,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/file-processor` | Model-independent file reads with CSV delimiter detection and override, shared Office ZIP validation, and formula-safe CSV export. | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter` |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. | `parseCaptions`, `writeCaptions` |
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. | `createIsolatedFileReader`, `IsolatedFileReaderError` |
+| `@jini-ai/file-processor/metadata/image` | Strip raster image metadata and preserve visual orientation. | `stripImageMetadata` |
+| `@jini-ai/file-processor/metadata/pdf` | Remove PDF document information and XMP metadata. | `stripPdfMetadata` |
 | `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. | `docxExtractor` |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. | `pdfExtractor` |
 | `@jini-ai/file-processor/read/xlsx` | Opt-in Excel (.xlsx) extractor. | `xlsxExtractor` |
@@ -734,6 +741,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/ui` | Search a command palette by accent-folded text, multiple terms or abbreviations. | `CommandPalette` |
 | `@jini-ai/ui` | React boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `AssetTreeBrowser`, `VersionManagerModal`, `RevisionDiffCard`, `IframeKeepAliveProvider`, `TabbedDialog`, `CommandPalette` |
 | `@jini-ai/ui/app-shell` | Expanded mode, deletion prompts and stored preferences | `useExpandedMode`, `useDeleteConfirmation`, `readStoredPreference` |
 | `@jini-ai/ui/browser` | Browser interaction hooks, including disableable file drops with directory expansion or native files. | `useFileDropTarget` |
