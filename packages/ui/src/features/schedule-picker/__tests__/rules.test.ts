@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_WEEKDAYS } from '../constants.js';
 import {
   buildScheduleValue,
+  isWholeScheduleInstant,
   clampMinute,
   decomposeSchedule,
   defaultScheduleEditorState,
@@ -153,6 +154,16 @@ describe('scheduleEditorStateFromValue', () => {
     const result = scheduleEditorStateFromValue({ value, base });
     expect(result).toEqual({ ...base, kind: 'weekdays', time: '08:30', timezone: 'Europe/Berlin' });
     expect(result.weekday).toBe(base.weekday);
+  });
+});
+
+describe('isWholeScheduleInstant', () => {
+  it('accepts safe integers and rejects missing or fractional editor values', () => {
+    expect(isWholeScheduleInstant(0)).toBe(true);
+    expect(isWholeScheduleInstant(Number.MAX_SAFE_INTEGER)).toBe(true);
+    for (const at of [null, undefined, NaN, Infinity, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(isWholeScheduleInstant(at)).toBe(false);
+    }
   });
 });
 

@@ -122,6 +122,11 @@ export function scheduleEditorStateFromValue(
   return { ...base, kind: value.kind, time: value.time, timezone: value.timezone };
 }
 
+// Check the editor input before comparing it with the clock.
+export function isWholeScheduleInstant(at: number | null | undefined): at is number {
+  return at != null && Number.isSafeInteger(at);
+}
+
 /** Project an editor state down to the tagged-union `ScheduleValue` its
  *  active `kind` actually needs, or `null` when that kind's input is not
  *  usable yet (a `once` with no date-time, a `cron` whose expression does
@@ -133,7 +138,7 @@ export function buildScheduleValue(state: ScheduleEditorState): ScheduleValue | 
   }
   if (state.kind === 'once') {
     const at = state.onceAt;
-    if (at == null || !Number.isSafeInteger(at) || at <= Date.now() || at > 8_640_000_000_000_000) return null;
+    if (!isWholeScheduleInstant(at) || at <= Date.now() || at > 8_640_000_000_000_000) return null;
     return { kind: 'once', at, timezone: state.timezone };
   }
   if (state.kind === 'cron') {
