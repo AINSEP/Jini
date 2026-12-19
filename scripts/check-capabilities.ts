@@ -11,7 +11,7 @@
  *
  * - **CAP-package-missing**: the guide never names a public `@jini-ai/*` package.
  * - **CAP-subpath-missing**: a public entry has no Entry point or Prefix / Subpaths row in the guide.
- * - **CAP-index-subpath-missing**: a public entry has no table row in the full export index.
+ * - **CAP-index-subpath-missing**: a public entry has no Key exports table row in the full export index.
  *   Wildcard keys such as `./styles/*` must appear literally.
  * - **CAP-export-missing**: neither file lists a public name for its entry in Key exports or Use.
  * - **CAP-unknown-package** / **CAP-unknown-subpath**: either file names a package or subpath that
@@ -182,7 +182,12 @@ function workspaceResolver(packages: PackageInfo[]): ResolveSpecifier {
 // The document.
 
 export interface DocToken { specifier: string; line: number }
-export interface DocRow { line: number; entryTokens: string[]; keyIdentifiers: string[] }
+export interface DocRow {
+  line: number;
+  entryTokens: string[];
+  keyIdentifiers: string[];
+  isExportListing: boolean;
+}
 
 const TOKEN = /`(@jini-ai\/[^`\s]+)/g;
 
@@ -224,7 +229,7 @@ export function parseDoc(text: string): { tokens: DocToken[]; rows: DocRow[] } {
     if (packageName && header?.[0] === 'Prefix' && header[1] === 'Subpaths') {
       const entryTokens = compactEntries(packageName, cells);
       addTokens(entryTokens);
-      rows.push({ line: index + 1, entryTokens, keyIdentifiers: [] });
+      rows.push({ line: index + 1, entryTokens, keyIdentifiers: [], isExportListing: false });
       return;
     }
     addTokens(tokensIn(line));
@@ -235,6 +240,7 @@ export function parseDoc(text: string): { tokens: DocToken[]; rows: DocRow[] } {
       line: index + 1,
       entryTokens: tokensIn(cells[entryColumn] ?? ''),
       keyIdentifiers: identifiersIn(cells[keyColumn] ?? ''),
+      isExportListing: header[keyColumn]?.startsWith('Key exports') ?? false,
     });
   });
   return { tokens, rows };
@@ -290,8 +296,11 @@ function missingPackageViolations(packages: PackageInfo[], guide: CapabilityDoc)
 }
 
 function missingSubpathViolations(packages: PackageInfo[], doc: CapabilityDoc): Violation[] {
-  const rowEntries = new Set(doc.rows.flatMap(row => row.entryTokens));
-  const rule = doc.file === INDEX ? 'CAP-index-subpath-missing' : 'CAP-subpath-missing';
+  const isIndex = doc.file === INDEX;
+  // A task lookup in the index cannot stand in for its detailed export listing.
+  const rows = isIndex ? doc.rows.filter(row => row.isExportListing) : doc.rows;
+  const rowEntries = new Set(rows.flatMap(row => row.entryTokens));
+  const rule = isIndex ? 'CAP-index-subpath-missing' : 'CAP-subpath-missing';
   return packages.filter(pkg => !pkg.private)
     .flatMap(pkg => pkg.entries.filter(entry => !rowEntries.has(entry.specifier)))
     .map(entry => ({

@@ -63,7 +63,7 @@ describe('capabilities drift guard', () => {
 
   it('rejects an export missing from the index even when the guide has the row', () => {
     const index = goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, '')
-      + '\nSee `@jini-ai/sample/picker`.\n';
+      + '\n| Task | Entry point | Use |\n|---|---|---|\n| Pick | `@jini-ai/sample/picker` | `pickModel` |\n';
     write('CAPABILITIES-INDEX.md', index);
     expect(check(goodDoc)).toEqual([{
       rule: 'CAP-index-subpath-missing', file: 'packages/sample/package.json',
