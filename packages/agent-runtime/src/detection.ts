@@ -444,7 +444,8 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
  * Explicit force queues after the current scan, so a rescan cannot overlap its predecessor.
  * Hash credentials rather than retaining them in keys. @complexity O(e) launch-env hashing. */
 function safeProbe({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions): Promise<DetectedAgent> {
-  // Policy scopes already key the state by admission, stages and launch inputs.
+  // Policy scans isolate every mutable cache from discovery used for launches.
+  // The policy scope already keys the state by admission, stages and launch inputs.
   if (options.discoveryPolicy) return cachedPolicyProbe({ def, configuredEnv }, options);
   const { state } = options;
   let key: string;
@@ -637,6 +638,7 @@ function policyProbeOptions({ def, configuredEnv, options }: {
   })).digest('hex');
   const scopes = policyDetectionStates.get(host) ?? new Map<string, AgentRuntimeState>();
   policyDetectionStates.set(host, scopes);
+  // Host effect ports still apply, but their detection caches cannot be safely shared across policies.
   const state = scopes.get(key) ?? createAgentRuntimeState({});
   scopes.set(key, state);
   Object.assign(state.executable.envNames, host.executable.envNames);

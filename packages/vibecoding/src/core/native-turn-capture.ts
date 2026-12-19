@@ -26,6 +26,7 @@ function reconcile(path: string, checkpoint: Checkpoint, before: string | null, 
   const interleaved = !checkpoint.canAttribute || (last !== undefined && last.after !== current);
   // Preserve captured intent when a later read observes someone else's bytes, including deletion.
   const after = last ? last.after : current;
+  // A matching final read cannot disambiguate several writes observed against the same baseline.
   const unverified = evidence.length !== 1 || last?.kind !== 'verified';
   return { id: path, before, after, ...(unverified && { unverified: true }), ...(interleaved && { interleaved: true }) };
 }
@@ -87,6 +88,7 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
   function committed({ before, source, authorTurnId, canAttribute, pendingShell }: NativeTurnCommit) {
     // Reject late or replayed notifications before they can advance the snapshot.
     if (receipt || before.generation < baseline.generation || source.generation <= baseline.generation) return;
+    // A transaction cannot produce a revision older than its own input.
     if (source.generation < before.generation) return;
     checkpoint({ source: before, canAttribute, pendingShell });
     const authored = authorTurnId === turnId;
