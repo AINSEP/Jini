@@ -142,3 +142,33 @@ Atomically block processing and freeze nonempty groups with unique phase IDs and
 Deploy readers first and fence v1 writers. Under lock convert by compare-and-swap to one legacy phase preserving locator, block, revision, versions and receipt. Mark the completed prefix with one known attempt each and remaining steps waiting with zero recorded attempts. Reject inconsistent prefixes or receipts. Never downgrade.
 
 **Tests.** Upgrade initial, partial and terminal records twice. Race resumes, repeat pending, remove an adapter and retry explicitly. Crash after the owning store commits and reopen both stores. Verify one effect, durable attempts, phase order, scoped scans and one receipt.
+
+## Open Marketing 11 · Foreground supervision
+
+A fast child can exit before a listener attaches.<br>
+The leader can exit while descendants hold pipes, and a recycled PID can identify an unrelated process.
+
+**Evidence.** `packages/sidecar/src/supervision/supervisor-node.ts:115` separates pipes with optional IPC and `packages/sidecar/src/supervision/supervisor-node.ts:150` forwards future events. `packages/sidecar/src/supervision/child-exit-signal.ts:23` already replays exits. #158 (`ab0834d49`) adds synchronous launchChild at `packages/platform/src/process/launch.ts:154` and releases group registration on settlement at `packages/platform/src/process/launch.ts:168`.
+
+**Decision.** Add a synchronous foreground mode to the same `@jini-ai/platform/process` launcher and registry. For this mode retain registration through cleanup. Keep existing background behavior. Hosts supply absolute executable, controlled cwd, allowlisted environment, separate output sinks, IPC choice, parent-death strategy and bounded grace and kill waits.
+
+```ts
+type ForegroundExit =
+  | { kind: "spawn-error"; code: string }
+  | { kind: "exit"; code: number | null; signal: NodeJS.Signals | null }
+type TreeResult = "empty" | "unverified" | "timeout"
+interface ForegroundHandle {
+  readonly pid: number | undefined
+  readonly exited: Promise<Readonly<ForegroundExit>>
+  readonly closed: Promise<TreeResult>
+  onExit(listener: (value: Readonly<ForegroundExit>) => void): () => void
+  stop(): Promise<TreeResult>
+  send?(message: string): Promise<void>
+}
+```
+
+Attach error, exit, close and drain handlers before returning. Freeze the first spawn failure or leader exit, deliver once per subscription and replay synchronously to late listeners. Isolate listener errors and make unsubscribe idempotent. IPC failure cannot synthesize exit. Stop, natural exit, registry drain and parent loss share one cleanup and the same closed promise. Use the platform watchdog on a dedicated lifetime channel for cooperative children or a supervising wrapper for opaque executables.
+
+**Rejected alternatives and failure behavior.** A second registry could double-signal. PID snapshots cannot establish ownership. Require a private POSIX group and a launcher-controlled anchor with launch-specific OS identity that keeps group identity stable through signaling. Verify before TERM and again before KILL after grace. Never signal the parent group or an ambiguous target. Loss of proof returns unverified. Confirm group absence independently and drain pipes before reporting empty. Bound both waits and report timeout for survivors or stuck pipes. Reject unsupported containment before spawn, including escaping descendants and Windows until native Job Object support exists.
+
+**Tests.** Cover immediate failure, exit before subscription, repeated stop during shutdown, IPC failure and independent output drains. Run a TERM-resistant grandchild and kill its parent on POSIX. Exercise identity reuse, permission loss, anchor loss and stuck pipes. Assert one exit, no speculative signal and no false empty.
