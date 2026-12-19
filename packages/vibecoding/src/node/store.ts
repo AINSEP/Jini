@@ -159,7 +159,7 @@ function normalizeRetention(current: Current & { priorRevisions?: readonly strin
   return { ...pointer, retained: pointer.retained ?? priorRevisions };
 }
 function checkRetained(retained: unknown): void {
-  // Existing v1 pointers predate durable retention and have no previous revisions to pin.
+  // Version 1 pointers written before durable retention have no prior revisions.
   if (retained === undefined) return;
   if (!Array.isArray(retained) || retained.length > MAX_RETAINED_REVISIONS) corrupt('invalid retained revisions');
   for (const revisionId of retained) {
@@ -480,10 +480,12 @@ async function select(context: StoreContext, { current, revisionId, captured }: 
   await checkpoint('journal');
   return captured ? next : materialize(context, { current: next });
 }
+/** Keep distinct previous selections, most recent first, without pinning the current ID twice. */
 function retainedRevisions(current: Current | null, revisionId: string, limit: number): string[] {
-  // First publication has no previous selection. The selected revision already has its own root.
+  // The first selection has no predecessor.
   if (!current) return [];
   const previous = new Set([current.revision, ...(current.retained ?? [])]);
+  // The selected revision already has its own root.
   previous.delete(revisionId);
   return [...previous].slice(0, limit);
 }
