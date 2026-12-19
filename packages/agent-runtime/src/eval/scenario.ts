@@ -1,6 +1,6 @@
 export const TURN_CAP = 25;
 const POLL_MS = 1_000;
-const TERMINAL = new Set(["succeeded", "failed", "canceled", "cancelled", "error"]);
+const TERMINAL: ReadonlySet<string> = new Set(["succeeded", "failed", "canceled", "cancelled", "error"]);
 
 export interface EvalCard {
   readonly label: string;

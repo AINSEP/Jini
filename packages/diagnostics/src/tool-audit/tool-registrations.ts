@@ -4,7 +4,7 @@ import {
   requireNoInput,
   ToolInputError,
   type AgentToolDefinition,
-  type DerivedRiskByToolId,
+  type AgentToolSideEffect,
   type ToolMetadataById,
   type ToolRegistration,
 } from '@jini-ai/core';
@@ -12,7 +12,7 @@ import type { ToolGapsToolDeps } from '@jini-ai/core/contracts/site/assistant-ho
 
 const TOOL_ID = 'tool_gaps_list';
 
-export const toolGapsDerivedRisk: DerivedRiskByToolId = new Map([[TOOL_ID, 'none']]);
+export const toolGapsDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map([[TOOL_ID, 'none']]);
 
 export const toolGapsAgentToolCatalog: AgentToolDefinition[] = [{
   name: TOOL_ID,
