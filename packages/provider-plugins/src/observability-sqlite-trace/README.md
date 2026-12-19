@@ -10,15 +10,17 @@ write, runs `PRAGMA user_version` migrations, and closes it once on dispose.
 
 ## Open both trace ports from Node
 
-Install the optional `@jini-ai/plugins` peer when using the one-call loader. It loads the installed
-trace artifact with integrity checks and opens a separate SQLite trace file using Node's built-in
+Supply the host's `loadPackagedProviderPlugin` from `@jini-ai/plugins/host/node` to load the installed
+trace artifact with integrity checks. The adapter opens a separate SQLite trace file using Node's built-in
 driver. The returned close function drains both providers and releases their handles.
 
 ```ts
+import { loadPackagedProviderPlugin } from '@jini-ai/plugins/host/node';
 import { openSqliteTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
 
 const { aiTrace, observability, close } = await openSqliteTrace({
   settings: { path: '/var/state/trace.sqlite', capture: 'metadata' },
+  loadProvider: loadPackagedProviderPlugin,
 });
 ```
 

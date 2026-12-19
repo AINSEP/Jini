@@ -27,6 +27,20 @@ export interface OpenSqliteTraceOptions {
   onFailure?(error: unknown): void;
 }
 
+export type SqliteTraceProviderLoader = (
+  required: {
+    manifestPath: string;
+    hostSdkVersion: string;
+    contract: 'ai_trace' | 'observability';
+    id: string;
+    settings: Readonly<Record<string, unknown>>;
+  },
+  options: {
+    factoryOptions: Readonly<Record<string, unknown>>;
+    validate(required: { provider: unknown }): string | undefined;
+  },
+) => Promise<PluginProviderResource>;
+
 export interface SqliteTraceHandle {
   aiTrace: AiTraceSink;
   observability: ObservabilityPort;
@@ -88,21 +102,20 @@ async function closeProviders(providers: readonly PluginProviderResource[]): Pro
 
 /** Open both ports from the integrity-checked SQLite trace plugin without a site or daemon. */
 export async function openSqliteTrace(
-  { settings }: { settings: OpenSqliteTraceSettings },
+  { settings, loadProvider }: { settings: OpenSqliteTraceSettings; loadProvider: SqliteTraceProviderLoader },
   options: OpenSqliteTraceOptions = {},
 ): Promise<SqliteTraceHandle> {
-  const { loadPackagedProviderPlugin } = await import('@jini-ai/plugins/host/node');
   const required = {
     manifestPath: options.manifestPath ?? require.resolve(manifestEntry), hostSdkVersion: '1.0.0',
     id: 'sqlite_trace', settings: { ...settings },
   };
   const factoryOptions = { open, exactSecrets: options.exactSecrets ?? [], onFailure: ({ error }: { error: unknown }) => options.onFailure?.(error) };
-  const ai = await loadPackagedProviderPlugin({ ...required, contract: 'ai_trace' }, {
+  const ai = await loadProvider({ ...required, contract: 'ai_trace' }, {
     factoryOptions, validate: provider => hasMethods(provider, ['record']),
   });
   let telemetry: PluginProviderResource;
   try {
-    telemetry = await loadPackagedProviderPlugin({ ...required, contract: 'observability' }, {
+    telemetry = await loadProvider({ ...required, contract: 'observability' }, {
       factoryOptions,
       validate: provider => hasMethods(provider, ['trackRequest', 'trackDbQuery', 'trackOutboundCall',
         'trackAgentRun', 'trackOperation', 'reportError', 'metric']),

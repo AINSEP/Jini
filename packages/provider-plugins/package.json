@@ -10,12 +10,6 @@
     "directory": "packages/provider-plugins"
   },
   "jini": {
-    "optionalPeers": {
-      "@jini-ai/plugins": "opt-in: open SQLite trace ports through the packaged provider host — Install @jini-ai/plugins to use the SQLite trace loader."
-    },
-    "optionalPeerEntries": {
-      "@jini-ai/plugins": ["./observability-sqlite-trace/load"]
-    },
     "domain": "tooling",
     "kind": "plugin-packaging",
     "runtime": "node",
@@ -147,11 +141,7 @@
     "access": "public",
     "registry": "https://registry.npmjs.org"
   },
-  "peerDependenciesMeta": {
-    "@jini-ai/plugins": { "optional": true }
-  },
   "peerDependencies": {
-    "@jini-ai/plugins": "^0.7.30",
     "@jini-ai/core": "^0.7.29",
     "@jini-ai/protocol": "^0.7.20"
   },
