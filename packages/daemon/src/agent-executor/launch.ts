@@ -231,15 +231,22 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
   input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
   // Hosts show ASK as an owner card before calling the executor. This backstop must
   // run before HTTP preparation or environment inheritance can mint/expose a run token.
-  const isolatedConfigHome = scope.agentRuntime.launch.planConfigHome?.({ def, policy: input })
-    ?? (requestsAgentConfigHome(input) ? 'The agent runtime does not support a private configuration home.' : false);
-  // A runtime that opts into isolation must also stage the private directory before spawn.
-  if (typeof isolatedConfigHome === 'string' || (isolatedConfigHome && !scope.agentRuntime.launch.stageConfigHome)) {
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
-      message: typeof isolatedConfigHome === 'string' ? isolatedConfigHome : 'The agent runtime cannot stage its private configuration home.' });
+  const isolatedConfigHome = planRuntimeConfigHome({ scope, input, def });
+  if (typeof isolatedConfigHome === 'string') {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: isolatedConfigHome });
   }
   await enforcePlan({ scope, input, def, isolatedConfigHome });
   return isolatedConfigHome;
+}
+
+function planRuntimeConfigHome({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }): boolean | string {
+  const runtime = scope.agentRuntime.launch;
+  // An older runtime binding can handle ordinary runs but cannot honor a new isolation request.
+  if (!runtime.planConfigHome) return requestsAgentConfigHome(input) ? 'The agent runtime does not support a private configuration home.' : false;
+  const plan = runtime.planConfigHome({ def, policy: input });
+  // A runtime that opts into isolation must also stage the private directory before spawn.
+  if (plan === true && !runtime.stageConfigHome) return 'The agent runtime cannot stage its private configuration home.';
+  return plan;
 }
 
 async function enforcePlan({ scope, input, def, isolatedConfigHome }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): Promise<void> {
