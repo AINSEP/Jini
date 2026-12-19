@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/rn-app-modules",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reusable React Native app modules: a synthetic notifications inbox and preferences module with a native view, and a universal settings boundary over Jini's settings ledger.",
   "license": "Apache-2.0",
   "repository": {

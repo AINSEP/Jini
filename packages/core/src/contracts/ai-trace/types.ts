@@ -138,7 +138,7 @@ export interface AiTraceRunFinished {
   readonly traceId: string;
   readonly at: number;
   readonly outcome: AiRunOutcome;
-  readonly error: { readonly message: string; readonly code: string | null; readonly content?: AiCapturedText | null } | null;
+  readonly error: { readonly message: string; readonly code: string | null; readonly failure?: import('../../failure-record.js').FailureRecord; readonly content?: AiCapturedText | null } | null;
   readonly totals: AiTraceTotals;
 }
 

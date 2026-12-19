@@ -1,3 +1,4 @@
+import { fromHttpResponse, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 import { TOKEN_ERROR_CODES } from './protocol-error-codes.js';
 import type { TokenRequestDeps } from '@jini-ai/core/contracts/oauth';
 export type { TokenRequestDeps } from '@jini-ai/core/contracts/oauth';
@@ -55,24 +56,35 @@ export async function requestOAuthToken(requiredArgs: OAuthRequiredArgs<TokenReq
     }, { unreachable: {
         message: `could not reach the authorization server at ${endpoint.host}`,
         operatorAction: 'Check network access to this provider, then try connecting again. Nothing was retried automatically.' } });
+    const exactSecrets = [client.clientSecret, requiredArgs.params.code, requiredArgs.params.refresh_token,
+        requiredArgs.params.code_verifier, requiredArgs.params.device_code, requiredArgs.params.assertion];
+    let failure: FailureRecord | undefined;
     let idToken: string | undefined;
     let tokenType: string | undefined;
     try {
         const config = createOAuthClientConfiguration({ client, endpoint, endpointName: 'token_endpoint' });
         // OAuth-only callers lack issuer/JWKS trust inputs. Keep identity data opaque until
         // explicit validation, and preserve provider token-type casing after upstream validation.
-        config[customFetch] = async (url, options) => adaptOAuthResponse({ response: await guardedFetch(url, options) }, {
-            project(body) {
-                idToken = typeof body.id_token === 'string' && body.id_token !== '' ? body.id_token : undefined;
-                tokenType = typeof body.token_type === 'string' ? body.token_type : undefined;
-                delete body.id_token;
-            },
-        });
+        config[customFetch] = async (url, options) => {
+            const response = await guardedFetch(url, options);
+            // This response is already bounded by the guarded transport.
+            if (!response.ok) failure = await fromHttpResponse({ response: response.clone() }, { exactSecrets });
+            return adaptOAuthResponse({ response }, {
+                project(body) {
+                    if (typeof body.error_description === 'string') {
+                        failure = fromThrown({ error: { status: response.status, message: body.error_description } }, { exactSecrets });
+                    }
+                    idToken = typeof body.id_token === 'string' && body.id_token !== '' ? body.id_token : undefined;
+                    tokenType = typeof body.token_type === 'string' ? body.token_type : undefined;
+                    delete body.id_token;
+                },
+            });
+        };
         const tokens = await executeTokenGrant({ config, params });
         return projectTokenSet({ tokens, idToken, tokenType, clock });
     } catch (error) {
         if (guardedFetch.failure) throw guardedFetch.failure.error;
-        throw tokenRequestError({ error, status: guardedFetch.status ?? 200 });
+        throw tokenRequestError({ error, failure, status: guardedFetch.status ?? 200 });
     }
 }
 
@@ -102,7 +114,7 @@ function projectTokenSet({ tokens, idToken, tokenType, clock }: {
 }
 
 /** Provider protocol codes are mapped only after transport failures have been checked. */
-function providerTokenError({ error, status }: { error: ResponseBodyError; status: number }): OAuthError {
+function providerTokenError({ error, status, failure }: { error: ResponseBodyError; status: number; failure: FailureRecord | undefined }): OAuthError {
     const code = mapProviderErrorCode({ providerErrorCode: error.error });
     const recognized = TOKEN_ERROR_CODES.has(error.error);
     const interval = error.cause.interval;
@@ -112,7 +124,7 @@ function providerTokenError({ error, status }: { error: ResponseBodyError; statu
         operatorAction: code === 'OAUTH_INVALID_GRANT'
             ? "This connection's authorization is no longer valid — reconnect it in the connection settings."
             : "Check this provider's client id, secret, scopes and redirect URI, then try connecting again.",
-    }, { providerErrorCode: recognized ? error.error : 'invalid_provider_error',
+    }, { failure: failure ?? { code, status }, providerErrorCode: recognized ? error.error : 'invalid_provider_error',
         ...(typeof interval === 'number' && Number.isFinite(interval) ? { retryAfterSeconds: interval } : {}) });
 }
 function clientAuthentication(client: OAuthClient) {
@@ -125,13 +137,13 @@ function malformedTokenMessage({ error }: { error: unknown }): string {
     return reason instanceof Error && reason.message.includes('"access_token"') ? "the authorization server's response contained no access token"
         : "the authorization server's response did not contain a supported OAuth token set";
 }
-function tokenRequestError({ error, status }: { error: unknown; status: number }): OAuthError {
-    if (error instanceof ResponseBodyError) return providerTokenError({ error, status });
+function tokenRequestError({ error, status, failure }: { error: unknown; status: number; failure: FailureRecord | undefined }): OAuthError {
+    if (error instanceof ResponseBodyError) return providerTokenError({ error, status, failure });
     const successful = status >= 200 && status < 300;
     const invalidInput = error instanceof TypeError;
     const malformedMessage = malformedTokenMessage({ error });
     // Never expose upstream causes: they can retain credentials, JWTs or response bodies.
-    if (invalidInput) return new OAuthError({
+    if (invalidInput && !failure) return new OAuthError({
         code: 'OAUTH_INVALID_REQUEST', message: 'the OAuth grant or client configuration is invalid',
         operatorAction: "Check this provider's client id, secret and grant parameters.",
     });
@@ -141,5 +153,5 @@ function tokenRequestError({ error, status }: { error: unknown; status: number }
             : `the authorization server refused the request (HTTP ${status})`,
         operatorAction: successful ? 'Check that the token endpoint URL points at an OAuth 2.0 token endpoint.'
             : "Check this provider's client id, secret, scopes and redirect URI, then try connecting again.",
-    });
+    }, { failure });
 }

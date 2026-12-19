@@ -1,3 +1,4 @@
+import { fromHttpResponse, type FailureRecord } from '@jini-ai/core/redaction';
 import type { OAuthDiscoveryDeps, DiscoverAuthorizationServerInput } from '@jini-ai/core/contracts/oauth';
 export type { OAuthDiscoveryDeps, DiscoverAuthorizationServerInput } from '@jini-ai/core/contracts/oauth';
 import type { DiscoveredAuthorizationServer, DiscoveredOAuthConfiguration } from '@jini-ai/core/contracts/oauth';
@@ -47,10 +48,10 @@ async function fetchMetadataDocument({ deps, candidate, timeoutMs }: {
             // Refuse redirects before fallback even if an injected port ignores redirect refusal.
             await assertOAuthResponseNotRedirect({ response });
             if (!response.ok) {
-                await response.body?.cancel().catch(() => undefined);
+                const failure = await fromHttpResponse({ response });
                 throw new OAuthError({ code: 'OAUTH_PROVIDER_REJECTED',
                     message: `the OAuth metadata endpoint answered HTTP ${response.status}`,
-                    operatorAction: 'This server publishes no OAuth metadata at that location.' });
+                    operatorAction: 'This server publishes no OAuth metadata at that location.' }, { failure });
             }
             return response;
         },
@@ -93,7 +94,7 @@ function readDiscoveredEndpoint(document: Record<string, unknown>, key: string, 
     if (endpoint !== null) guard.assertSafeUrl({ raw: endpoint, label: `discovered ${key.replaceAll('_', ' ')}` });
     return endpoint;
 }
-function isTerminalDiscoveryFailure(error: unknown): error is OAuthError {
+function isTerminalDiscoveryFailure(error: unknown): boolean {
     return error instanceof OAuthError && (error.code === 'OAUTH_UNSAFE_ENDPOINT' || error.code === 'OAUTH_MALFORMED_RESPONSE'
         || error.code === 'OAUTH_RESOURCE_MISMATCH');
 }
@@ -119,10 +120,14 @@ function assertResourceAllowed({ resource, advertisedResource }: { resource: URL
             operatorAction: 'Check that this connection uses the server URL covered by its OAuth metadata.' });
     }
 }
-function noMetadataError(host: string): OAuthError {
+function noMetadataError(host: string, failure: FailureRecord | undefined): OAuthError {
     return new OAuthError({ code: 'OAUTH_INVALID_REQUEST',
         message: `no OAuth authorization server metadata could be discovered for ${host}`,
-        operatorAction: 'This server publishes no OAuth discovery document — type its OAuth endpoints in the connection settings.' });
+        operatorAction: 'This server publishes no OAuth discovery document — type its OAuth endpoints in the connection settings.' }, { failure });
+}
+function discoveryFailure(error: unknown, previous: FailureRecord | undefined): FailureRecord | undefined {
+    if (isTerminalDiscoveryFailure(error)) throw error;
+    return error instanceof OAuthError ? error.failure ?? previous : previous;
 }
 export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscoveryDeps & {
     readonly issuer: string;
@@ -134,12 +139,13 @@ export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscov
 } = {}): Promise<DiscoveredAuthorizationServer> {
     const issuer = requiredArgs.guard.assertSafeUrl({ raw: requiredArgs.issuer, label: 'authorization server issuer' });
     const policy = optionalArgs.metadataPolicy ?? createIssuerBoundDiscoveryPolicy({});
+    let failure: FailureRecord | undefined;
     for (const candidate of authorizationServerMetadataCandidates({ issuer }, optionalArgs)) {
         let document: Record<string, unknown>;
         try {
             document = await fetchMetadataDocument({ deps: requiredArgs, candidate, timeoutMs: optionalArgs.timeoutMs ?? DISCOVERY_TIMEOUT_MS });
         } catch (error) {
-            if (isTerminalDiscoveryFailure(error)) throw error;
+            failure = discoveryFailure(error, failure);
             continue;
         }
         // A policy failure is terminal and sees the unmodified document, before facade narrowing.
@@ -147,7 +153,7 @@ export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscov
         const server = projectAuthorizationServerMetadata({ document, requiredArgs });
         if (server !== null) return server;
     }
-    throw noMetadataError(issuer.host);
+    throw noMetadataError(issuer.host, failure);
 }
 export async function discoverProtectedResourceMetadata(requiredArgs: OAuthDiscoveryDeps & {
     readonly resourceUrl: string;
@@ -182,15 +188,16 @@ export async function discoverAuthorizationServer(requiredArgs: OAuthRequiredArg
     const resourceScopes = selectResourceScopes({ scopes, metadata });
     const issuers = safeAdvertisedIssuers({ metadata, guard: requiredArgs.guard });
     // Stand-alone providers often share the resource origin; use it if no safe issuer was advertised.
+    let failure: FailureRecord | undefined;
     for (const issuer of issuers.length > 0 ? issuers : [resource.origin]) {
         try {
             const server = await fetchAuthorizationServerMetadata({ ...requiredArgs, issuer }, optionalArgs);
             return { server, resourceScopes, resource: metadata?.resource ?? undefined };
         } catch (error) {
-            if (isTerminalDiscoveryFailure(error)) throw error;
+            failure = discoveryFailure(error, failure);
         }
     }
-    throw noMetadataError(resource.host);
+    throw noMetadataError(resource.host, failure);
 }
 
 function safeAdvertisedIssuers({ metadata, guard }: { metadata: DiscoveredProtectedResource | null; guard: OAuthDiscoveryDeps['guard'] }): string[] {

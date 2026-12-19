@@ -219,3 +219,19 @@ from `parse` ahead of its missing-session failure (`adapter-ports.test.ts` pins 
 
 - [Reject ambiguous redirect URLs before normalization](docs/decisions/DR-001-redirect-normalization.md).
 - [Background error reporting must contain its own storage failures](docs/decisions/DR-002-background-failure-containment.md).
+
+### Agent plugin pages
+
+Mount `registerAgentPluginPageRoutes` from `@jini-ai/http-kit/agent-plugin-pages`
+once. Supply the host's workspace authorization, the lifecycle's
+`findTrustedPluginPackages`, and the two readers from
+`@jini-ai/agent-plugins/html-fragment`. Every active trusted plugin can declare a
+fragment via `extensions.jini.page.html` in `plugin.json`. Fetch
+`/api/agent-plugins/pages/<encoded-workspace-plugin-id>` for wrapped HTML and asset URLs.
+The registrar rechecks authorization and activation for each asset request.
+`PLUGIN_PAGE_FORBIDDEN` indicates absent workspace authorization.
+`PLUGIN_PAGE_NOT_FOUND` covers unavailable pages and undeclared assets.
+
+Native HTTP hosts can use `createAgentPluginPageHandler` from the same entry.
+It returns a Web `Response` for the plugin ID and optional asset path in a
+workspace the host has already authorized.

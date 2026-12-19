@@ -13,6 +13,7 @@ export { createDaemon } from './daemon.js';
 export type { PackDisposalFailure } from './pack-lifecycle.js';
 export { disposePacks, registerPackTools } from './pack-lifecycle.js';
 export * from './redact.js';
+export * from './failure-record.js';
 export {
   type SecretShapePattern,
   PEM_PATTERN_NAME,

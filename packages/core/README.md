@@ -300,6 +300,18 @@ sequences, masks labeled/opaque credentials and caps the complete output at 500 
 by default. Correlation IDs and the delegated-tool route remain visible. This sanitizer
 keeps its existing policy; the telemetry redactor additionally masks PII.
 
+`interpolate({ template, vars? })` fills `{token}` placeholders with string or number
+values. An omitted map returns the template unchanged. Missing, null, and undefined
+values leave the original placeholder in place. An empty string or zero is substituted.
+
+`escapeHtml({ text }, options?)` and `escapeXml({ text }, options?)` accept
+`EscapeMarkupOptions`. Without a context, both escape `&`, `<`, `>`, and both quotes.
+Use `context: 'text'` to preserve both quotes or `context: 'attribute'` for a
+double-quoted attribute value, which preserves single quotes. The default
+`entities: 'named'` keeps HTML's `&#39;` and XML's `&apos;` for the apostrophe.
+Use `entities: 'decimal'` to write each character selected by the context as a
+decimal reference such as `&#38;`.
+
 `@jini-ai/core/text` also exports `formatByteSize({ bytes }, { locale?, megabyteLabel? })`: 1024-based, whole B/KB and one decimal from MB up.
 
 `redactSecrets` and `redactSecretsWithCounts` cover the core, CLI and provider rule union.

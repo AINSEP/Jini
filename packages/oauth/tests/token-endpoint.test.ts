@@ -485,3 +485,16 @@ test('a non-OAuth error page on a failed token request is reported as a refusal 
         assert.equal(JSON.stringify(error).includes('fixture-private'), false);
     }
 });
+
+test('grant diagnostics retain a safe description without forwarding the grant or changing retry policy', async () => {
+    const http = createFetchDouble([{ status: 400, json: {
+        error: 'invalid_grant', error_description: 'Code expired for private-grant', access_token: 'never disclose',
+    } }]);
+    const error = await assertOAuthRejects(() => requestOAuthToken({
+        ...fixturePorts, clock: createTestClock(), fetchFn: http.fetchFn, tokenEndpoint: TOKEN_ENDPOINT,
+        client: TEST_CLIENT, params: { grant_type: 'authorization_code', code: 'private-grant' },
+    }), 'OAUTH_INVALID_GRANT');
+    assert.deepEqual(error.failure, { code: 'OAUTH_INVALID_GRANT', status: 400, vendorMessage: 'Code expired for [REDACTED:exact_secret]' });
+    assert.equal(error.retryable, false);
+    assert.equal(JSON.stringify(error).includes('Code expired'), false);
+});

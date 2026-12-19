@@ -16,7 +16,7 @@ function eventForCapture({ event, mode }: { event: AiTraceEvent; mode: AiContent
     case 'run_started': return { ...event, input: text(event.input) };
     case 'model_turn': return { ...event, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error: event.error === null ? null : 'model_error' };
     case 'tool_call': return { ...event, input: text(event.input), output: text(event.output) };
-    case 'run_finished': return { ...event, error: event.error === null ? null : { ...event.error, message: 'run_error', content: text(event.error.content) } };
+    case 'run_finished': return { ...event, error: event.error === null ? null : { code: event.error.code, message: 'run_error', content: text(event.error.content) } };
     default: {
       // Unreachable: every AiTraceEvent kind has a case above, and a new kind fails typecheck here.
       const unhandled: never = event;

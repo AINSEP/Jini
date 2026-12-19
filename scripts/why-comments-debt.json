@@ -2362,6 +2362,14 @@
       "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
     },
     {
+      "id": "b31e8ca5bb2e",
+      "reason": "The saved working directory now contributes to admission identity when configured. The replacement comment preserves the original hash contract for records without a working directory."
+    },
+    {
+      "id": "9cbb07b949b4",
+      "reason": "Local launches are now supported through an explicit host connector. The replacement comment explains the remaining defensive check: refuse to switch transports if the saved row changes between reads."
+    },
+    {
       "id": "aa8ffeefe899",
       "reason": "Legacy rows (no keywords or usage notes) no longer have their own scoring path: every row is ranked by the shared BM25F ranker over the same four fields, so there is no combined id+description legacy field left to explain."
     },
@@ -2412,10 +2420,6 @@
     {
       "id": "0692e63c323b",
       "reason": "The bm25() cost inversion it explained was deleted with the FTS5 query. Shared-ranker scores are positive by construction."
-    },
-    {
-      "id": "bbfed6a7336d",
-      "reason": "The registry-only invalidation and static-registry rule described in this block are obsolete. The replacement comment preserves the connection-ownership and cache-hit rationale and documents host revision changes."
     },
     {
       "id": "e07bc7cfb4fb",

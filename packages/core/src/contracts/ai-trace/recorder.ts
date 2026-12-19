@@ -1,3 +1,4 @@
+import { fromThrown, type FailureRecord } from '../../failure-record.js';
 /**
  * @module ai-trace/recorder
  *
@@ -77,7 +78,7 @@ export interface AiTraceRecorder {
   noteInput(args: { input: string }): void;
   observe(event: AgentEvent): void;
   /** A terminal fallback code fills a missing failure classification without changing the stream error. */
-  finish(required: { outcome: AiRunOutcome }, optional?: { error?: { message: string; code?: string | null } | null; fallbackErrorCode?: string | null }): void;
+  finish(required: { outcome: AiRunOutcome }, optional?: { failure?: FailureRecord | undefined; error?: RunError; fallbackErrorCode?: string | null }): void;
 }
 
 function str(value: unknown): string | null {
@@ -105,6 +106,7 @@ interface RecorderCtx {
   requestedTurnId: string | null;
   lastBoundary: number;
   runInput: string | null;
+  lastFailure?: FailureRecord;
   lastError: string | null;
   lastErrorCode: string | null;
   // Set by the first `status: requesting`; streams without request boundaries keep usage-closes-turn.
@@ -342,6 +344,8 @@ function onEnd(c: RecorderCtx, event: AgentEvent): void {
 }
 
 function onError(c: RecorderCtx, event: AgentEvent): void {
+  if (event.failure) c.lastFailure = fromThrown({ error: event.failure }, { runId: c.runId });
+  else delete c.lastFailure;
   c.lastError = str(event.message) ?? 'error';
   c.lastErrorCode = str(event.code);
   const open = ensureTurn(c);
@@ -394,12 +398,32 @@ function terminalError(c: RecorderCtx, { outcome, error, fallbackErrorCode }: {
   return failure ? { ...failure, code } : { message: 'run_error', content: null, code };
 }
 
-function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null, fallbackErrorCode = null }: { error?: RunError; fallbackErrorCode?: string | null } = {}): void {
+function capturedFailure(c: RecorderCtx, evidence: FailureRecord | undefined): FailureRecord | undefined {
+  if (!evidence || c.captureOptions.mode !== 'full') return undefined;
+  const safe = fromThrown({ error: evidence }, { exactSecrets: c.options.exactSecrets, runId: c.runId });
+  const { vendorMessage, stderrTail, ...metadata } = safe;
+  const message = capture({ c, text: vendorMessage })?.text;
+  const tail = capture({ c, text: stderrTail })?.text;
+  return { ...metadata, ...(message && { vendorMessage: message }), ...(tail && { stderrTail: tail }) };
+}
+
+function traceError(c: RecorderCtx, terminal: ReturnType<typeof terminalError>, evidence: FailureRecord | undefined) {
+  if (!evidence) return terminal;
+  return {
+    message: terminal?.message ?? evidence.vendorMessage ?? evidence.stderrTail ?? evidence.code,
+    code: safeCode(c, { code: evidence.code }), content: terminal?.content ?? null, failure: evidence,
+  };
+}
+
+function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null, fallbackErrorCode = null, failure = c.lastFailure }: { failure?: FailureRecord | undefined; error?: RunError; fallbackErrorCode?: string | null } = {}): void {
   if (c.finished) return;
   if (!c.started) startRun(c, {});
   flushOpenWork(c);
   c.finished = true;
-  record(c, { kind: 'run_finished', traceId: c.traceId, at: c.now(), outcome, error: terminalError(c, { outcome, error, fallbackErrorCode }), totals: { ...c.totals } });
+  const terminal = terminalError(c, { outcome, error, fallbackErrorCode });
+  const evidence = outcome === 'failed' ? capturedFailure(c, failure) : undefined;
+  const result = traceError(c, terminal, evidence);
+  record(c, { kind: 'run_finished', traceId: c.traceId, at: c.now(), outcome, error: result, totals: { ...c.totals } });
 }
 
 function createRecorderCtx(

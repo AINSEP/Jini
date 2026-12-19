@@ -38,7 +38,7 @@ function optionalObject<T extends object>({ bag, name }: { readonly bag: Readonl
 
 /** Opens the plugin's own file and returns the one store both ports write through. */
 function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}): SqliteTraceStore {
-  const { path, app, scenario, commit, capture } = readSqliteTraceConfiguration({ settings: required });
+  const { path, app, scenario, commit, capture, retention } = readSqliteTraceConfiguration({ settings: required });
   const open = optionalFunction<OpenSqliteTraceDatabase>({ bag: optional, name: 'open' });
   if (open === undefined) {
     throw new SqliteTraceProviderConfigError({ details: 'optional.open is missing: pass open(path) from the host driver (see README).' });
@@ -46,7 +46,7 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   const exactSecrets = optionalStringList({ bag: optional, name: 'exactSecrets' });
   const onFailure = optionalFunction<({ error }: { readonly error: unknown }) => void>({ bag: optional, name: 'onFailure' });
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
-  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
     ...(onFailure === undefined ? {} : { onFailure }),
     ...(resourceSampling === undefined ? {} : { resourceSampling }),
   });
@@ -55,7 +55,7 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
 /** `ai_trace/sqlite_trace`: every AI run, turn and tool call, as rows. */
 export function createSqliteTraceProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const store = createTraceStore(required, optional);
-  return { port: createSqliteAiTraceSink({ store }), dispose: (_required: Record<string, never>) => store.close({}) };
+  return { port: createSqliteAiTraceSink({ store }), droppedWrites: store.droppedWrites, dispose: (_required: Record<string, never>) => store.close({}) };
 }
 
 /** `observability/sqlite_trace`: request, database, outbound, agent-run and operation spans plus errors. */
@@ -65,6 +65,7 @@ export function createSqliteObservabilityProvider(required: Readonly<Record<stri
   const mintId = optionalFunction<(required: { readonly bytes: number }) => string>({ bag: optional, name: 'mintId' });
   return {
     port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }) }),
+    droppedWrites: store.droppedWrites,
     dispose: (_required: Record<string, never>) => store.close({}),
   };
 }
