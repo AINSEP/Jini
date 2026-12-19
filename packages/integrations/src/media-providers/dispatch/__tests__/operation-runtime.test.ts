@@ -163,6 +163,23 @@ describe('startOperation', () => {
         expect((unsignedInit?.headers as Record<string, string> | undefined)?.authorization).toBeUndefined();
         expect(seenAuth).toBe('Bearer sk-test-secret');
     });
+    it('persists a terminal submit failure through a transient write error without resubmitting', async () => {
+        const realStore = createInMemoryAsyncOperationStore();
+        const store = withFlakyUpdate(realStore, 1);
+        const fetchImpl = vi.fn(async () => json({ rejected: true }));
+        const adapter = {
+            ...fastAdapter(),
+            parseSubmitResponse: async () => { throw new Error('vendor refused generation'); },
+        };
+        const outcome = await startOperation({
+            store, signer, adapter, ctx: CTX, providerId: 'imagerouter', routeKey: 'video', ownerRef: 'run-1',
+        }, { httpClient: testHttpClient(fetchImpl), guardedFetch: nodeMediaGuardedFetch, persistRetryDelaysMs: [1], graceMs: 500 });
+        expect(outcome.done).toBe(false);
+        expect((await realStore.get({ id: outcome.operationId }))).toMatchObject({
+            status: 'failed', error: { message: 'vendor refused generation' },
+        });
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
     it('retries a transient persistence failure after a successful submit instead of losing the job handle to a "failed" label', async () => {
         // Regression: the vendor accepted and (presumably) billed the submit, returning `job-77`. The
         // very next write — persisting that handle as `polling` — fails once, transiently. The old
