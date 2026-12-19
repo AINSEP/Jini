@@ -178,7 +178,8 @@
       "./deploy/react/hooks/use-static-publish.hooks": "browser",
       ".": "node",
       "./agent-jobs": "node",
-      "./source-control/site/credential-bindings": "universal"
+      "./source-control/site/credential-bindings": "universal",
+      "./host-checks": "node"
     },
     "isolation": {
       "shared": [
@@ -1039,6 +1040,11 @@
       "types": "./dist/source-control/site/credential-bindings.d.ts",
       "import": "./dist/source-control/site/credential-bindings.js",
       "default": "./dist/source-control/site/credential-bindings.js"
+    },
+    "./host-checks": {
+      "types": "./dist/host-checks/index.d.ts",
+      "import": "./dist/host-checks/index.js",
+      "default": "./dist/host-checks/index.js"
     }
   },
   "typesVersions": {
@@ -1088,7 +1094,8 @@
     }
   },
   "bin": {
-    "jini-check-package-lock": "./dist/bin/check-package-lock.js"
+    "jini-check-package-lock": "./dist/bin/check-package-lock.js",
+    "jini-host-checks": "./dist/bin/host-checks.js"
   },
   "files": [
     "dist",
@@ -1134,7 +1141,11 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "parse5": "7.3.0"
+    "parse5": "7.3.0",
+    "@typescript-eslint/parser": "8.65.0",
+    "eslint": "10.8.0",
+    "eslint-plugin-sonarjs": "4.2.0",
+    "typescript": "5.9.3"
   },
   "peerDependencies": {
     "typescript": "^5.6.0",

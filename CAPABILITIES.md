@@ -777,6 +777,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/devops` | Domain marker. Import the subpaths below. | none (domain marker) |
+| `@jini-ai/devops/host-checks` | Run opt-in complexity and why-comment ratchets against pinned Git commits using a versioned host profile. Also available as `jini-host-checks`. | `parseHostProfile`, `runHostChecks` |
 
 | Prefix | Subpaths |
 |---|---|

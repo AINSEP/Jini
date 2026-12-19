@@ -26,26 +26,33 @@ function invalid(message: string): never {
   throw new TypeError(message)
 }
 
-export function parseUniqueJson(json: string): unknown {
-  let value: unknown
+function parseJson(json: string): unknown {
   try {
-    value = JSON.parse(json)
+    return JSON.parse(json)
   } catch {
     return invalid('Invalid JSON')
   }
+}
 
+function addKey(scope: Set<string>, literal: string): void {
+  const key: string = JSON.parse(literal)
+  if (scope.has(key)) invalid('Duplicate JSON key')
+  scope.add(key)
+}
+
+function rejectDuplicateKeys(json: string): void {
   const scopes: Set<string>[] = []
   // Tokenize only after validating the syntax, so a quoted token followed by a colon is a key.
   for (const [token, colon] of json.matchAll(/"(?:[^"\\]|\\[\s\S])*"(\s*:)?|[{}]/g)) {
     if (token === '{') scopes.push(new Set())
     if (token === '}') scopes.pop()
-    if (colon) {
-      const key: string = JSON.parse(token.slice(0, -colon.length))
-      const scope = scopes.at(-1)!
-      if (scope.has(key)) invalid('Duplicate JSON key')
-      scope.add(key)
-    }
+    if (colon) addKey(scopes.at(-1)!, token.slice(0, -colon.length))
   }
+}
+
+export function parseUniqueJson(json: string): unknown {
+  const value = parseJson(json)
+  rejectDuplicateKeys(json)
   return value
 }
 

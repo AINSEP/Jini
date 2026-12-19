@@ -40,3 +40,35 @@ export function parseCliArgs(argv: readonly string[]) {
     format: outputFormat(values.get('--format')),
   }
 }
+
+export async function runHostCheckCli(argv: readonly string[]): Promise<number> {
+  const { readFile } = await import('node:fs/promises')
+  const { canonicalRoot } = await import('./source.js')
+  const { parseHostProfile, runHostChecks } = await import('./index.js')
+  let format = argv.includes('--format') && argv[argv.indexOf('--format') + 1] === 'json' ? 'json' : 'text'
+  let result: import('./profile.js').CheckResult = { version: 1, exit: 2, error: 'usage' }
+  try {
+    const options = parseCliArgs(argv)
+    format = options.format
+    result = { version: 1, exit: 2, error: 'profile' }
+    const profile = parseHostProfile(await readFile(canonicalRoot(options.profileFile), 'utf8'))
+    const selection = options.check === undefined ? {} : { check: options.check }
+    result = await runHostChecks({ root: options.root, base: options.base, head: options.head, profile, ...selection })
+  } catch {
+    // The current error result reflects the processing stage that failed.
+  }
+  writeResult(result, format)
+  return result.exit
+}
+
+function writeResult(result: import('./profile.js').CheckResult, format: string): void {
+  if (format === 'json') process.stdout.write(JSON.stringify(result) + '\n')
+  if (result.exit === 2) {
+    process.stderr.write('host checks: ' + result.error + '\n')
+  } else if (format === 'text') {
+    for (const entry of result.findings) {
+      process.stdout.write(`[${entry.check}] ${entry.path}:${entry.line} ${entry.reason} ${entry.id}\n`)
+    }
+    if (result.exit === 0) process.stdout.write('host checks: ok\n')
+  }
+}

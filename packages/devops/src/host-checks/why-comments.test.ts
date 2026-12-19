@@ -12,7 +12,7 @@ describe('why-comments ratchet fixtures', () => {
     const lost = findLostBlocks(input)
     expect(lost).toEqual(legacy.findLostBlocks(input))
     expect(lost).toEqual([{
-      id: legacy.blockId(comment.toLowerCase()), normalized: comment.toLowerCase(),
+      id: 'bcc5084e674f', normalized: comment.toLowerCase(),
       file: 'src/main.ts', startLine: 1, endLine: 1,
     }])
   })
