@@ -27,7 +27,10 @@ process.once("disconnect", parentGone);
 if (mode === "guard") {
   // Explicit disarm on target exit prevents a later disconnect signalling a recycled pid.
   process.once("message", () => process.exit(0));
-  process.send?.("ready");
+  process.send?.("ready", error => {
+    // A dying parent can close IPC between the connected check and this write.
+    if (error) parentGone();
+  });
 } else {
   delete process.env.JINI_WATCH_PARENT;
   const command = spawn(target, args, { stdio: "inherit", windowsHide: true, windowsVerbatimArguments: mode === "verbatim" });
