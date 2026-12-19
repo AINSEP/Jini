@@ -174,7 +174,9 @@
       "./telegram": "universal",
       "./telegram/*": "node",
       "./discord": "universal",
-      "./discord/*": "node"
+      "./discord/*": "node",
+      "./whatsapp": "universal",
+      "./whatsapp/*": "node"
     },
     "isolation": {
       "entries": {
@@ -634,7 +636,9 @@
     "./telegram": "./telegram/plugin.json",
     "./telegram/*": "./telegram/*",
     "./discord": "./discord/plugin.json",
-    "./discord/*": "./discord/*"
+    "./discord/*": "./discord/*",
+    "./whatsapp": "./whatsapp/plugin.json",
+    "./whatsapp/*": "./whatsapp/*"
   },
   "files": [
     "formspree",
@@ -701,6 +705,7 @@
     "gmail",
     "telegram",
     "discord",
+    "whatsapp",
     "!**/__tests__/**"
   ],
   "publishConfig": {

@@ -919,6 +919,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/ainsep-browser/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/calendar` | asset | universal | — |
 | `@jini-ai/agent-plugins/calendar/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/whatsapp` | asset | universal | — |
+| `@jini-ai/agent-plugins/whatsapp/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/discord` | asset | universal | — |
 | `@jini-ai/agent-plugins/discord/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/telegram` | asset | universal | — |
@@ -1079,6 +1081,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/ai-engineering` | Retrieval, model controls and evals |
 | `@jini-ai/agent-plugins/ainsep-browser` | Inspect and operate shared Chrome or Firefox tabs through AINSEP |
 | `@jini-ai/agent-plugins/calendar` | Store workspace events and expand recurrences |
+| `@jini-ai/agent-plugins/whatsapp` | Receive signed message and receipt webhooks, read voice notes, and send approved text or attachments |
 | `@jini-ai/agent-plugins/discord` | Read direct and allowed server-channel messages over a persistent gateway and send approved replies |
 | `@jini-ai/agent-plugins/telegram` | Poll private bot messages, read voice notes, and send approved protected text or attachments |
 | `@jini-ai/agent-plugins/gmail` | Search and read mail threads, list unread messages, and prepare, revise or send approved drafts |
