@@ -49,7 +49,7 @@ function traceServerExport({ entry, integrity }: { entry: ReleaseEntry; integrit
   }
   return {
     types: './dist/observability-sqlite-trace/index.d.ts',
-    import: `./${entry.path}/${serverEntry}`,
+    default: `./${entry.path}/${serverEntry}`,
   };
 }
 

@@ -16,10 +16,14 @@ const id = 'observability-sqlite-trace';
 const host = `
   import assert from 'node:assert/strict';
   import { readFile } from 'node:fs/promises';
+  import { createRequire } from 'node:module';
+  import { pathToFileURL } from 'node:url';
 
   const manifest = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace');
   const entry = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace/server');
   assert.equal(entry, new URL('server/index.mjs', manifest).href);
+  const require = createRequire(import.meta.url);
+  assert.equal(pathToFileURL(require.resolve('@jini-ai/provider-plugins/observability-sqlite-trace/server')).href, entry);
   const { default: plugin } = await import('@jini-ai/provider-plugins/observability-sqlite-trace/server');
   const contracts = [];
   plugin.definition.setup({ providers: { register: ({ contract }) => contracts.push(contract) } });

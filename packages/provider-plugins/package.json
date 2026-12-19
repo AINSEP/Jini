@@ -79,7 +79,7 @@
     },
     "./observability-sqlite-trace/server": {
       "types": "./dist/observability-sqlite-trace/index.d.ts",
-      "import": "./plugins/observability-sqlite-trace/0.7.31/server/index.mjs"
+      "default": "./plugins/observability-sqlite-trace/0.7.31/server/index.mjs"
     },
     "./observability-sqlite-trace/*": "./plugins/observability-sqlite-trace/*",
     "./payments-stripe": "./plugins/payments-stripe/0.7.31/jini.plugin.json",
