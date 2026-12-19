@@ -1,4 +1,5 @@
-import { request } from 'node:http';
+import { once } from 'node:events';
+import { get, request } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createExternalDriverClient,
@@ -68,11 +69,20 @@ describe('external driver provider', () => {
     await expect(wrong.nextTurn()).rejects.toMatchObject({ code: 'bad-token' });
     await expect(wrong.reply(turnId, { text: 'Wrong run' })).rejects.toMatchObject({ code: 'bad-token' });
 
-    const foreignHost = await fetch(`${run.url}/turns/next`, {
-      headers: { Host: 'example.test', Authorization: `Bearer ${run.token}` },
+    // fetch can rewrite Host. Use the native HTTP client to send the exact wire header.
+    const foreignHost = await new Promise<{ status: number | undefined; body: string }>((resolve, reject) => {
+      get(`${run.url}/turns/next`, {
+        headers: { Host: 'example.test', Authorization: `Bearer ${run.token}` },
+      }, incoming => {
+        incoming.setEncoding('utf8');
+        let body = '';
+        incoming.on('data', chunk => { body += chunk; });
+        incoming.on('end', () => resolve({ status: incoming.statusCode, body }));
+        incoming.on('error', reject);
+      }).on('error', reject);
     });
     expect(foreignHost.status).toBe(403);
-    expect(await foreignHost.json()).toEqual({ error: 'request-refused' });
+    expect(JSON.parse(foreignHost.body)).toEqual({ error: 'request-refused' });
     await good.reply(turnId, { text: 'Valid' });
     await expect(result).resolves.toEqual({ turnId, reply: { text: 'Valid' } });
   });
@@ -151,14 +161,17 @@ describe('external driver provider', () => {
     const url = `${run.url}/turns/${turnId}/reply`;
     const slow = request(url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${run.token}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${run.token}`, 'Content-Type': 'application/json', Expect: '100-continue' },
     });
     const response = new Promise<number | undefined>((resolve, reject) => {
       slow.on('response', incoming => { incoming.resume(); resolve(incoming.statusCode); });
       slow.on('error', reject);
     });
-    slow.write('{"text":');
     try {
+      const receivedHeaders = once(slow, 'continue');
+      slow.flushHeaders();
+      await receivedHeaders;
+      slow.write('{"text":');
       await client.reply(turnId, { text: 'Winner' });
       slow.end('"Late"}');
       expect(await response).toBe(404);
