@@ -109,6 +109,10 @@ function consentKeys(def: PlanningDef, policy: NativeToolPolicyInput, loadsOwn: 
 
 /** Pure launch decision, before credentials, config repair or spawn. Unknown auth proceeds;
  * unknown isolation requires consent. Fixed capability work, no filesystem or credential reads.
+ *
+ * `ASK` pauses admission. The listed keys need consent from an authenticated user authorized
+ * to change them. Replan with the newly authorized policy before staging credentials or starting
+ * the child. Hosts without a consent prompt can set `host.locked` to turn `ASK` into a refusal.
  */
 export function planRun({ def, policy, host = {} }: {
   def: PlanningDef; policy: NativeToolPolicyInput; host?: RunPlanHost;

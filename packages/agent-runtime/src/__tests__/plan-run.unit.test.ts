@@ -73,3 +73,14 @@ it('host-defaults.fixture.contract plans every CLI against the exported consumer
       bridged: Boolean(def.externalMcpInjection || def.mcpHttp) });
   }
 });
+
+it('refuses headless consent while admitting a run that already has the required grant', () => {
+  const def = { name: 'Headless test', supportsNativeToolAccess: true };
+  const host = { locked: 'approval_prompt_unavailable' };
+  expect(planRun({ def, policy, host })).toEqual({
+    verdict: 'SETUP', reason: 'host_locked', keys: ['userMcp'], lock: 'approval_prompt_unavailable',
+  });
+  expect(planRun({ def, host, policy: { ...policy, nativeCapabilities: { userMcp: true } } })).toEqual({
+    verdict: 'RUN', loadsOwn: true, bridged: false,
+  });
+});
