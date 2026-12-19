@@ -132,20 +132,25 @@ it('validates both baselines before evaluating results', async () => {
   })
 })
 
-it('emits one JSON result and keeps diagnostics on stderr in the CLI', () => {
+function runCli(...args: string[]) {
+  const bin = new URL('../bin/host-checks.ts', import.meta.url).pathname
+  return spawnSync(process.execPath, ['--import', 'tsx', bin, ...args], { encoding: 'utf8' })
+}
+
+it('emits exactly one JSON result on stdout for a clean CLI check', () => {
   const { root, write, commit } = repository()
   write('src/a.ts', 'export const value = 1')
-  write('complexity.json', '[]')
+  write('why.json', '{"version":1,"allow":[]}')
   const base = commit('base')
-  write('profile.json', JSON.stringify(complexity))
-  const bin = new URL('../bin/host-checks.ts', import.meta.url).pathname
-  const run = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', bin, ...args], { encoding: 'utf8' })
-  const args = ['--root', root, '--profile', join(root, 'profile.json'), '--base', base, '--head', base, '--format', 'json']
-  const clean = run(...args)
+  write('profile.json', JSON.stringify(why))
+  const clean = runCli('--root', root, '--profile', join(root, 'profile.json'), '--base', base, '--head', base, '--format', 'json')
   expect([clean.status, clean.stdout, clean.stderr]).toEqual([
     0, JSON.stringify({ version: 1, exit: 0, base, head: base, findings: [] }) + '\n', '',
   ])
-  const invalid = run(...args, '--check', 'unknown')
+})
+
+it('keeps CLI usage diagnostics on stderr in JSON mode', () => {
+  const invalid = runCli('--format', 'json', '--check', 'unknown')
   expect([invalid.status, invalid.stdout, invalid.stderr]).toEqual([
     2, '{"version":1,"exit":2,"error":"usage"}\n', 'host checks: usage\n',
   ])
