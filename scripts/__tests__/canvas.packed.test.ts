@@ -38,7 +38,7 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasGrid, type CanvasGuide, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasGrid, type CanvasGuide, type CanvasRenderPort, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
     const grids: readonly CanvasGrid[] = [{ id: 'square', kind: 'square', step: 8 }];
     const guides: readonly CanvasGuide[] = [{ id: 'left', axis: 'x', position: 24 }];
     const base = { boardId: 'demo', screenId: 'start', expectedRevision: 0 };
@@ -48,7 +48,22 @@ function expectDomFreeTypes(dir: string): void {
     const store: CanvasStore = {
       read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
     };
-    void createDesignCanvas({ store, html: { elements: () => [] }, policy: { authorize: () => 'deny' } });
+    const render: CanvasRenderPort = {
+      render: async ({ format }) => {
+        const rasterOrPdf: 'png' | 'pdf' = format;
+        return { mime: rasterOrPdf === 'png' ? 'image/png' : 'application/pdf', bytes: Uint8Array.of(1) };
+      },
+      renderSvg: async ({ screenId }, { signal }) => {
+        signal.throwIfAborted();
+        return { mime: 'image/svg+xml', bytes: new TextEncoder().encode(screenId) };
+      },
+    };
+    const input: DesignCommandInput<'design.export.svg'> = { boardId: 'board', screenId: 'screen', expectedRevision: 0 };
+    void createDesignCanvas({
+      store, render, html: { elements: () => [] }, policy: { authorize: () => 'deny' },
+      output: { put: async ({ mime }) => mime },
+    });
+    void input;
   `);
   expectHeadlessTypecheck(dir, workspaceRoot);
 }

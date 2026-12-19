@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { win32 } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { launchChild, QUIT_SIGNALS, stopAll, watchParentAndExit } from "../process.js";
+import { register } from "../process/registry.js";
 
 function fake(pid = 8100) {
   const emitter = Object.assign(new EventEmitter(), { pid, kill: vi.fn(), unref: vi.fn() });
@@ -69,6 +70,27 @@ it("shares signal handlers and stops all live groups, cancelling timers for empt
   await stopAll();
   expect(first.signalProcess.mock.calls).toEqual([[-8100, "SIGTERM"], [-8100, 0]]);
   expect(second.signalProcess.mock.calls).toEqual([[-8101, "SIGTERM"], [-8101, 0]]);
+});
+
+it("reports a failed registered stop safely and still stops the other children", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const first = fake();
+  const second = fake(8101);
+  const stop = vi.fn(async () => undefined);
+  const releaseFirst = register(first.spawn({ command: "first", args: [] }, {}), {
+    stop: async () => { throw new Error("private process path"); },
+    force: vi.fn(),
+  });
+  const releaseSecond = register(second.spawn({ command: "second", args: [] }, {}), { stop, force: vi.fn() });
+
+  try {
+    await stopAll({ graceMs: 75 });
+    expect(stop.mock.calls).toEqual([[{ graceMs: 75 }]]);
+    expect(warn.mock.calls).toEqual([["Could not stop a registered child", "Error"]]);
+  } finally {
+    releaseFirst();
+    releaseSecond();
+  }
 });
 
 it("uses the Windows system tree killer before the root can disappear", async () => {

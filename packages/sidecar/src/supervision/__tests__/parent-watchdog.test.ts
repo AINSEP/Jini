@@ -2,8 +2,7 @@ import { once } from "node:events";
 import { PassThrough } from "node:stream";
 import { expect, it as test, vi } from "vitest";
 
-import { watchParentDeath } from "../../index.js";
-import { startOwnParentWatchdog, type ParentWatchdogEvent, type ParentWatchdogPorts } from "../parent-watchdog.js";
+import { startOwnParentWatchdog, watchParentDeath, type ParentWatchdogEvent, type ParentWatchdogPorts } from "../../index.js";
 
 /**
  * @file The parent watchdog, driven entirely through hand-written fakes for the

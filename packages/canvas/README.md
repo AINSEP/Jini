@@ -41,7 +41,8 @@ canvas.register({ registry });
 
 ### Opt into HTML source analysis
 
-Hosts preparing for contextual rich component writes can add the analyzer to their existing binding.
+HTML component writes require an analyzer. Add it to the existing host binding as shown below.
+A scan-only binding rejects HTML component writes with `canvas.port.missing`.
 
 ```ts
 import { createCanvasHtmlPort } from '@jini-ai/canvas';
@@ -105,6 +106,10 @@ alongside `flushLayout()`. Custom scene drivers may omit zoom and refresh suppor
 
 For export, resolve only documents authorized at the requested board revision. The host can bind
 its existing desktop `RenderService.renderToPdf` and PNG capture, including a composed board.
+Hosts can also bind `CanvasRenderPort.renderSvg` alongside `CanvasOutputPort` to enable
+`design.export.svg`. Pass the board ID, screen ID and exact board revision. The command
+returns an opaque **Screen snapshot SVG** reference. The renderer supplies offline SVG bytes
+and the host serves the result as a download. **Drawing SVG** is a separate sketch export.
 Use `createBrowserCapture` for full-page markup and its revision geometry. CSS coordinates are
 relative to the upper-left document origin, with `scale` converting them to raster pixels.
 To enable the existing agentic page tool, pass
