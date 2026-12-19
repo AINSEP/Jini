@@ -1,8 +1,12 @@
+import { z } from "zod";
+import type { JsonObject } from "@jini-ai/core/primitives";
 import type { DurableJsonFile } from "./durable-json.js";
 
 export interface DirectoryRecord {
   id: string; name: string; path: string; createdBy: string; lastOpened: string | null;
+  metadata?: JsonObject;
 }
+const metadataSchema = z.record(z.string(), z.json());
 interface RegistryState { version: 1; entries: DirectoryRecord[]; migrations: string[]; }
 export interface DirectoryRegistry {
   hasMigration(required: { migration: string }, options?: {}): boolean;
@@ -127,12 +131,22 @@ function mergeEntry({ entry, byPath, byId }: {
   if (byId.has(entry.id) && byId.get(entry.id) !== dir) throw new Error(`Directory identity ${entry.id} is already registered at another path.`);
   // Reopening a site cannot reset who originally created it or its stable identity.
   const lastOpened = [previous?.lastOpened, entry.lastOpened].filter((at): at is string => typeof at === "string").sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null;
-  const next = previous ? { ...previous, name: entry.name, lastOpened } : { ...entry, path: dir };
+  const next = previous ? reopenEntry({ previous, entry, lastOpened }) : { ...entry, path: dir };
   byPath.set(dir, next); byId.set(next.id, dir);
 }
+function reopenEntry({ previous, entry, lastOpened }: {
+  previous: DirectoryRecord; entry: DirectoryRecord; lastOpened: string | null;
+}): DirectoryRecord {
+  // An alias or import may reopen a row but only its recorded owner can replace metadata.
+  const ownsMetadata = previous.id === entry.id && previous.createdBy === entry.createdBy;
+  const metadata = ownsMetadata ? entry.metadata ?? previous.metadata : previous.metadata;
+  return { ...previous, name: entry.name, lastOpened, ...(metadata === undefined ? {} : { metadata }) };
+}
+
 function validRecord(entry: unknown): entry is DirectoryRecord {
   if (!entry || typeof entry !== "object") return false;
   const row = entry as DirectoryRecord;
   return [row.id, row.name, row.path, row.createdBy].every((value) => typeof value === "string" && value.length > 0) &&
-    (row.lastOpened === null || (typeof row.lastOpened === "string" && Number.isFinite(Date.parse(row.lastOpened))));
+    (row.lastOpened === null || (typeof row.lastOpened === "string" && Number.isFinite(Date.parse(row.lastOpened)))) &&
+    (row.metadata === undefined || metadataSchema.safeParse(row.metadata).success);
 }
