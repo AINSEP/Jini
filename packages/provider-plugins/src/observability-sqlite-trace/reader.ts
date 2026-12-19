@@ -312,19 +312,18 @@ export async function listSessionTraces(
 }
 
 const BATCH_SIZE = 100;
-function openChild(table: string): string {
-  // Older recorder rows carry no abandonment flag. A terminal run and a result-less tool
-  // started before it ended give the same evidence, including when pruning an unmigrated file.
+function openChild(table: string, hasAbandoned: boolean): string {
+  // A terminal run and a result-less tool started before it ended identify legacy abandoned work,
+  // including in an unmigrated file. The explicit flag remains valid through clock adjustments.
+  const explicit = hasAbandoned ? 'OR child.abandoned = 1' : '';
   const abandoned = table === 'tool_calls'
-    ? `AND (runs.outcome IS NULL OR runs.outcome NOT IN ('succeeded', 'failed', 'cancelled')
-      OR child.started_at > runs.ended_at OR child.is_error <> 0 OR child.output_chars IS NOT NULL)`
+    ? `AND NOT (COALESCE(runs.outcome IN ('succeeded', 'failed', 'cancelled')
+      AND child.started_at <= runs.ended_at AND child.is_error = 0 AND child.output_chars IS NULL, 0) ${explicit})`
     : '';
   return `NOT EXISTS (SELECT 1 FROM ${table} child WHERE child.app = runs.app
     AND child.scenario = runs.scenario AND child."commit" = runs."commit"
     AND child.trace_id = runs.trace_id AND child.ended_at IS NULL ${abandoned})`;
 }
-
-const CLOSED_CHILDREN = ['turns', 'tool_calls', 'spans'].map(openChild).join(' AND ');
 
 const STANDALONE_TIMES: Readonly<Record<string, string>> = {
   spans: 'ended_at', turns: 'ended_at', tool_calls: 'ended_at', errors: 'occurred_at', resource_samples: 'ts',
@@ -336,6 +335,7 @@ interface Batch {
   cutoff: number;
   pressure: boolean;
   children: readonly string[];
+  closedChildren: string;
   includeStandalone: boolean;
   pressureBatchSize: number;
 }
@@ -351,9 +351,9 @@ function standaloneSelect(table: string): string {
       AND active."commit" = local."commit" AND active.trace_id = local.trace_id AND active.ended_at IS NULL)`;
 }
 
-function retentionCandidates({ db, scope, cutoff, pressure, children, includeStandalone }: Batch) {
+function retentionCandidates({ db, scope, cutoff, pressure, children, closedChildren, includeStandalone }: Batch) {
   const selects = [`SELECT 'runs' AS source, trace_id AS id, ended_at FROM runs WHERE ${SAME_TAGS}
-    AND ended_at IS NOT NULL AND ${CLOSED_CHILDREN}`];
+    AND ended_at IS NOT NULL AND ${closedChildren}`];
   // The public maintenance API preserves detached rows by default. Provider retention opts in.
   if (includeStandalone) selects.push(...children.map(standaloneSelect));
   return db.query({
@@ -421,12 +421,14 @@ export async function pruneCompletedTraces({ db, tags, nowMs, maxAgeMs, maxBytes
     const children = ['turns', 'tool_calls', 'spans', 'errors'];
     // A v1 trace can be pruned directly, before any writer has migrated it.
     if (await hasResourceSamples(db)) children.push('resource_samples');
+    const hasAbandoned = (await db.query({ sql: "SELECT 1 FROM pragma_table_info('tool_calls') WHERE name = 'abandoned'" })).length > 0;
+    const closedChildren = ['turns', 'tool_calls', 'spans'].map(table => openChild(table, hasAbandoned)).join(' AND ');
     let removed = 0;
     let target = maxBytes;
     let pressureBatchSize = includeStandalone ? 1 : BATCH_SIZE;
     for (let count = 0; count < 8; count++) {
       const pressure = bytes > target;
-      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure, children, includeStandalone, pressureBatchSize }) });
+      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure, children, closedChildren, includeStandalone, pressureBatchSize }) });
       if (!batch.removed) break;
       removed += batch.removed;
       bytes = checkedNumber(await usedBytes(), 0);
