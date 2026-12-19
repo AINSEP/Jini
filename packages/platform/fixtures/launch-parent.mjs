@@ -1,11 +1,13 @@
-import { launchChild, watchParentAndExit } from "../src/process.ts";
-
 const mode = process.argv[2];
 if (mode === "worker") {
+  // The worker only needs the watchdog before it can announce its readiness.
+  const { watchParentAndExit } = await import("../src/process/parent-watchdog.ts");
   watchParentAndExit();
   console.log(process.pid);
   setInterval(() => {}, 1000);
 } else {
+  // Avoid loading unrelated process utilities in every fixture process.
+  const { launchChild } = await import("../src/process/launch.ts");
   const args = mode === "node"
     ? ["--import", import.meta.resolve("tsx"), import.meta.filename, "worker"]
     : ["-e", "process.on('SIGTERM', () => {}); console.log(process.pid); setInterval(() => {}, 1000)"];
