@@ -54,8 +54,9 @@ type ServerSpec = { contract: string; id: string; validate: (port: unknown) => b
   providers?: readonly { contract: string; id: string; contractVersion: number }[];
   /** What the real host adds to `host.initialize`'s `factoryOptions` for this contract (the span scope, the telemetry classifier). */
   factoryOptions?: Readonly<Record<string, unknown>> };
-/** A browser-only provider: its exact `browserProviders` declaration (kind `chart`, contract version 1). */
-type BrowserSpec = { browser: { id: string; kinds: readonly string[]; javascript: string; stylesheet?: string } };
+/** A browser-only provider: its exact `browserProviders` declaration (contract version 1; `kind`
+ * defaults to `chart`). */
+type BrowserSpec = { browser: { kind?: 'chart' | 'diagram'; id: string; kinds: readonly string[]; javascript: string; stylesheet?: string } };
 const isBrowserSpec = (spec: ServerSpec | BrowserSpec): spec is BrowserSpec => 'browser' in spec;
 /** The standalone Node process cannot import diagnostics, so it gets inert stand-ins with the same shapes the host binds. */
 const STANDALONE_OBSERVABILITY_OPTIONS = `{ scope: { active: () => undefined, run: ({ fn }) => fn() }, describeTelemetryFailure: () => ({}), context: {
@@ -89,6 +90,7 @@ const SPECS: Record<string, ServerSpec | BrowserSpec> = {
     factoryOptions: { open() { throw new Error('trace file must be opened lazily'); } } },
   'charts-recharts': { browser: { id: 'plugin.recharts', kinds: ['bar', 'line', 'pie'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
   'charts-echarts': { browser: { id: 'plugin.echarts', kinds: ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
+  'diagram-dagre': { browser: { kind: 'diagram', id: 'plugin.dagre', kinds: ['graph', 'er', 'flowchart', 'journey'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
 };
 const SERVER_IDS = Object.keys(SPECS).filter(id => !isBrowserSpec(SPECS[id]!));
 const BROWSER_IDS = Object.keys(SPECS).filter(id => isBrowserSpec(SPECS[id]!));
@@ -403,7 +405,8 @@ it.each(BROWSER_IDS)('%s: packs, installs, loads and admits identical browser-on
   const manifest = JSON.parse(await readFile(path.join(artifact, 'jini.plugin.json'), 'utf8')) as PluginManifest;
   expect(manifest).toMatchObject({ id: pluginId, tier: 'tier-3', engine: 1, sdkRange: '^0.1.0 || ^1.0.0', capabilities: [], hooks: [], fields: [] });
   expect(manifest.contributes?.providers).toBeUndefined();
-  expect(manifest.browserProviders).toEqual([{ kind: 'chart', contractVersion: 1, ...spec.browser }]);
+  const { kind = 'chart', ...browser } = spec.browser;
+  expect(manifest.browserProviders).toEqual([{ kind, contractVersion: 1, ...browser }]);
   expect(manifest.version).toBe(packageManifest.version);
   const clientFiles = [spec.browser.javascript, ...(spec.browser.stylesheet ? [spec.browser.stylesheet] : [])];
   for (const file of ['server/index.mjs', ...clientFiles]) expect(manifest.integrity[file]).toMatch(/^sha256-[a-f0-9]{64}$/);

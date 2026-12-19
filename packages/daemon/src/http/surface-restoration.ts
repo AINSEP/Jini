@@ -1,4 +1,4 @@
-import type { SurfaceExchangeStore } from '@jini-ai/core';
+import type { SurfaceAnswerChannel, SurfaceExchangeStore } from '@jini-ai/core';
 import { jsonResponse, type SseSchedulerPort } from '@jini-ai/core/contracts/server';
 import { createCommitLatch } from './sse-commit.js';
 import { HUMAN_WAIT_KEEPALIVE_MS, createLineStream, type LineStream } from './line-stream.js';
@@ -14,9 +14,9 @@ export type SurfaceHttpResult = { readonly handled: false } | { readonly handled
  * `{ handled: false }`. `signal` aborts the store's restore when the caller goes away.
  * @complexity O(emitted bytes); no answer or credential is retained by this adapter.
  */
-export async function restoreSurface({ store, exchangeId, principalId, toolId, scheduler, signal }: {
+export async function restoreSurface({ store, exchangeId, principalId, toolId, channel, scheduler, signal }: {
   readonly store: SurfaceExchangeStore; readonly exchangeId: string; readonly principalId: string; readonly toolId: string;
-  readonly scheduler: SseSchedulerPort; readonly signal: AbortSignal;
+  readonly channel?: SurfaceAnswerChannel; readonly scheduler: SseSchedulerPort; readonly signal: AbortSignal;
 }, { params }: { readonly params?: Record<string, unknown> } = {}): Promise<SurfaceHttpResult> {
   if (!store.restore) return { handled: false };
   const opened = createCommitLatch();
@@ -32,7 +32,7 @@ export async function restoreSurface({ store, exchangeId, principalId, toolId, s
   const outcome = (async (): Promise<SurfaceHttpResult> => {
     try {
       const result = await store.restore!({ exchangeId, principalId, emit: async emission => { write({ type: 'surface', emission }); } },
-        { toolId, signal, ...(params === undefined ? {} : { params }) });
+        { toolId, signal, ...(channel === undefined ? {} : { channel }), ...(params === undefined ? {} : { params }) });
       if (!result.ok && !lines) {
         if (result.reason === 'unknown-or-closed') return { handled: false };
         return { handled: true, response: jsonResponse({ status: 409, body: { code: 'SURFACE_NOT_PENDING', reason: result.reason } }) };

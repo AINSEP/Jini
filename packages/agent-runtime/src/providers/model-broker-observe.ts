@@ -1,6 +1,6 @@
 import type { DecodedSseFrame } from '@jini-ai/core/primitives';
 import { BrokerRefusal } from './model-broker-errors.js';
-import type { ProviderObservation } from './model-broker-types.js';
+import type { ProviderObservation, TokenEvidence } from './model-broker-types.js';
 import { anthropicUsage, emptyEvidence, googleUsage, openAiUsage, updateAnthropicUsage, type AnthropicUsage } from './model-broker-usage.js';
 import { record, type WireRecord } from './model-broker-validate.js';
 
@@ -174,4 +174,15 @@ export function observeGoogle(): Observer {
     // Gemini has no [DONE] trailer. A finish marker is necessary but EOF is authoritative.
     return { finishing: ended, ended, usage };
   };
+}
+
+/** Use final evidence after EOF, since some providers send usage after their finish marker. */
+export function validatedUsage({ observation, requireUsageEvidence }: {
+  observation: ProviderObservation; requireUsageEvidence: boolean | undefined;
+}): TokenEvidence {
+  if (!observation.ended) return invalidFrame();
+  const usage = observation.usage;
+  // Null counts or unsupported accounting must not pass a host's strict evidence requirement.
+  if (requireUsageEvidence && (usage.inputTokens === null || usage.outputTokens === null || usage.unpriceable)) return invalidFrame();
+  return usage;
 }

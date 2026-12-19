@@ -1,0 +1,14 @@
+name: Jini first
+description: Check an app pull request for capabilities already provided by Jini
+inputs:
+  base:
+    description: Pull request base SHA present in the checkout
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+      shell: bash
+      env:
+        JINI_FIRST_BASE: ${{ inputs.base }}
+      run: ./node_modules/.bin/jini-first check --base "$JINI_FIRST_BASE"

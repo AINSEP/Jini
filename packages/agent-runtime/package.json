@@ -169,6 +169,9 @@
       ]
     }
   },
+  "bin": {
+    "jini-driver": "./dist/bin/jini-driver.js"
+  },
   "files": [
     "dist",
     "README.md",

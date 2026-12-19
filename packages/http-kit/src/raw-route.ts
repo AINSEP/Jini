@@ -59,7 +59,7 @@ export function mountRawRoute<Deps, Context = undefined>(required: { readonly ap
 /** One request of one raw route: what the gates, `handle` and the writers need. */
 interface RawCall<Deps, Context> {
   readonly req: Request; readonly res: Response; readonly spec: RawRouteSpec<Deps, Context>;
-  readonly resolveDeps: (facts: { req: Request; res: Response }) => Deps; readonly mountOptions: Pick<RouteMountOptions, 'preserveHostErrorRouting'>;
+  readonly resolveDeps: (facts: { req: Request; res: Response }) => Deps; readonly mountOptions: Pick<RouteMountOptions, 'preserveHostErrorRouting' | 'operationTemplates'>;
   readonly adapter: RouteHostContext | undefined; readonly signal: AbortSignal;
 }
 
@@ -124,7 +124,7 @@ interface RawTagged { readonly response: globalThis.Response | undefined; readon
  * the request by minutes (SSE), so it is transport-owned and never held inside the operation.
  */
 async function reporterRawRoute<Deps, Context>(call: RawCall<Deps, Context>, { errors }: { readonly errors: RouteErrorPorts }): Promise<void> {
-  const attributes = httpRouteAttributes(call.spec);
+  const attributes = httpRouteAttributes(call.spec, { params: call.req.params, operationTemplates: call.mountOptions.operationTemplates });
   const run = await runHttpRoute({ errors, signal: call.signal, attributes, work: () => tracedRawRoute(call, { errors }) });
   // The operation has ended. Every write below is the transport's, so a failure in it is recorded on
   // its own and never reopens or re-ends the route operation.
@@ -189,7 +189,7 @@ function releaseUnsentResponse({ response, reporter }: { response: globalThis.Re
  * to `res` itself, so this one write precedes the operation's end; the verdict is the status it chose.
  * A policy that throws is its own incident, and the ORIGINAL error is rethrown so the reply carries its ID.
  */
-function hostPolicyAnswer({ res, error, onError }: { readonly res: Response; readonly error: unknown; readonly onError: NonNullable<JsonRoutePorts<unknown, unknown>['onError']> }, { reporter, mountOptions }: { readonly reporter: Pick<ErrorReporter, 'record'>; readonly mountOptions: Pick<RouteMountOptions, 'preserveHostErrorRouting'> }): RawTagged {
+function hostPolicyAnswer({ res, error, onError }: { readonly res: Response; readonly error: unknown; readonly onError: NonNullable<JsonRoutePorts<unknown, unknown>['onError']> }, { reporter, mountOptions }: { readonly reporter: Pick<ErrorReporter, 'record'>; readonly mountOptions: Pick<RouteMountOptions, 'preserveHostErrorRouting' | 'operationTemplates'> }): RawTagged {
   try {
     onError({ res, error });
   } catch (policyError) {

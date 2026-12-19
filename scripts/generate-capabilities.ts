@@ -1,0 +1,130 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import ts from 'typescript';
+import { scoreGuardPhrases } from '../packages/devops/src/jini-first/bm25.js';
+import type { Capability } from '../packages/devops/src/jini-first/index.js';
+import { exportedNames, keyExportNames, parseDoc, publicPackages, relativeOnly, workspaceResolver, type PublicEntry } from './check-capabilities.js';
+import type { Violation } from './check-engine-boundaries.js';
+import type { PackageManifest } from './lib/package-sources.js';
+import { REPO_ROOT } from './lib/walk-imports.js';
+
+const FILE = 'packages/devops/capabilities.json';
+const SHARED = new Set(['react', 'react-dom', 'typescript', 'electron', 'zod', 'express', 'undici']);
+const PROVIDERS = /\/agent-plugins\/charts-(recharts|echarts)$/;
+
+interface Manifest extends PackageManifest {
+  description?: string;
+  jini?: {
+    optionalPeerEntries?: Record<string, string[]>;
+    optionalPeers?: Record<string, string>;
+  };
+}
+
+function readManifest(path: string): Manifest {
+  return JSON.parse(readFileSync(path, 'utf8')) as Manifest;
+}
+
+function imports(file: string, cache: Map<string, string[]>): string[] {
+  const previous = cache.get(file);
+  if (previous) return previous;
+  const names = ts.preProcessFile(readFileSync(file, 'utf8'), true, true).importedFiles.map(item => item.fileName);
+  cache.set(file, names);
+  return names;
+}
+
+function dependencies(file: string | undefined, cache: Map<string, string[]>, seen = new Set<string>()): string[] {
+  // Public exports with no source (glob/assets) cannot establish package ownership.
+  if (!file || seen.has(file) || !/\.[cm]?[jt]sx?$/.test(file)) return [];
+  seen.add(file);
+  return imports(file, cache).flatMap(name => name.startsWith('.')
+    ? dependencies(relativeOnly(file, name), cache, seen)
+    : [name.split('/').slice(0, name.startsWith('@') ? 2 : 1).join('/')]);
+}
+
+function dependencyNames(manifest: Manifest): string[] {
+  return Object.keys({
+    ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies,
+    ...manifest.jini?.optionalPeers,
+  }).filter(name => !name.startsWith('@jini-ai/') && !SHARED.has(name));
+}
+
+function peerEntry(name: string, manifest: Manifest, entry: PublicEntry): boolean {
+  return manifest.jini?.optionalPeerEntries?.[name]?.includes(entry.key)
+    ?? manifest.jini?.optionalPeers?.[name]?.includes(`import ${entry.specifier}`)
+    ?? false;
+}
+
+function wraps(entry: PublicEntry, manifest: Manifest, cache: Map<string, string[]>, providers: Set<string>): string[] {
+  const provider = PROVIDERS.exec(entry.specifier)?.[1];
+  // Chart agent plugins activate the matching published browser provider.
+  if (provider && providers.has(provider)) return [provider];
+  const used = new Set(dependencies(entry.sourceFile, cache));
+  return dependencyNames(manifest).filter(name => {
+    // Explicit opt-in routing beats incidental use through a broad barrel.
+    if (manifest.jini?.optionalPeerEntries?.[name]) return peerEntry(name, manifest, entry);
+    return peerEntry(name, manifest, entry) || used.has(name);
+  }).sort();
+}
+
+function importLine(specifier: string, file: string | undefined, name: string | undefined, typeOnly: boolean): string {
+  if (file?.endsWith('.json')) return `import capability from '${specifier}' with { type: 'json' };`;
+  if (name === 'default') return `import capability from '${specifier}';`;
+  if (!name) return `import '${specifier}';`;
+  return `import ${typeOnly ? 'type ' : ''}{ ${name} } from '${specifier}';`;
+}
+
+function capabilityEntry(entry: PublicEntry, context: GenerationContext): Capability {
+  const rows = context.rows.get(entry.specifier) ?? [];
+  const reviewed = rows.find(row => row.guardKeywords.length);
+  const preferred = reviewed ?? rows.find(row => row.text);
+  const names = entry.sourceFile ? exportedNames(entry.sourceFile, { resolveSpecifier: context.resolver }) : [];
+  const named = preferred?.names.find(name => names.some(item => item.name === name));
+  const name = named ?? keyExportNames(names, 1)[0];
+  const manifest = context.manifests.get(entry.manifestFile)!;
+  const keywords = [...new Set([entry.specifier.replace('@jini-ai/', ''), ...rows.flatMap(row => row.text ? [row.text, ...row.names] : []), ...keyExportNames(names)])];
+  return {
+    entryPoint: entry.specifier,
+    capability: preferred?.text ?? `${manifest.description ?? manifest.name} (${entry.key})`,
+    keywords,
+    wraps: wraps(entry, manifest, context.imports, context.providers),
+    importLine: importLine(entry.specifier, entry.sourceFile, name, names.find(item => item.name === name)?.typeOnly ?? false),
+    guardKeywords: reviewed?.guardKeywords ?? [],
+    guardPhrases: [],
+    guardIdentifiers: name && /^(?:create|use|build|start|register|mount|open|make)[A-Z][a-z]+[A-Z]/.test(name) ? [name] : [],
+  };
+}
+
+interface GenerationContext {
+  rows: Map<string, ReturnType<typeof parseDoc>['descriptions']>;
+  manifests: Map<string, Manifest>;
+  resolver: ReturnType<typeof workspaceResolver>;
+  imports: Map<string, string[]>;
+  providers: Set<string>;
+}
+
+export function generateCapabilities(repoRoot = REPO_ROOT): string {
+  const packages = publicPackages({ repoRoot }).filter(pkg => !pkg.private);
+  const manifests = new Map(packages.map(pkg => [pkg.manifestFile, readManifest(join(repoRoot, pkg.manifestFile))]));
+  const descriptions = ['CAPABILITIES.md', 'CAPABILITIES-INDEX.md'].flatMap(file =>
+    parseDoc(readFileSync(join(repoRoot, file), 'utf8')).descriptions);
+  const providerPackage = manifests.get(join('packages', 'provider-plugins', 'package.json'));
+  const context: GenerationContext = {
+    rows: Map.groupBy(descriptions, row => row.specifier), manifests, resolver: workspaceResolver(packages),
+    imports: new Map(),
+    // Browser provider bundles embed their chart engines at build time.
+    providers: new Set(Object.keys({ ...providerPackage?.dependencies, ...providerPackage?.devDependencies })),
+  };
+  const entries = packages.flatMap(pkg => pkg.entries).filter(entry => !entry.specifier.includes('*'))
+    .map(entry => capabilityEntry(entry, context)).sort((a, b) => a.entryPoint < b.entryPoint ? -1 : 1);
+  return '[\n' + scoreGuardPhrases(entries).map(entry => '  ' + JSON.stringify(entry)).join(',\n') + '\n]\n';
+}
+
+export function checkCapabilityManifest(repoRoot: string): Violation[] {
+  const file = join(repoRoot, FILE);
+  if (existsSync(file) && readFileSync(file, 'utf8') === generateCapabilities(repoRoot)) return [];
+  return [{ rule: 'CAP-manifest-stale', file: FILE, reason: 'Run node --import tsx scripts/generate-capabilities.ts and commit the generated manifest.' }];
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
+  writeFileSync(join(REPO_ROOT, FILE), generateCapabilities());
+}

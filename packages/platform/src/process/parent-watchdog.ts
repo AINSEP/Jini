@@ -193,9 +193,9 @@ export function watchParentDeath(
 /** Arm the launchChild IPC channel without keeping an otherwise idle Node program alive.
  * Consume the marker before this process can pass its environment to another generation.
  */
-export function watchParentAndExit(): void {
-  if (process.env.JINI_WATCH_PARENT !== "1") return;
-  delete process.env.JINI_WATCH_PARENT;
+export function watchParentAndExit({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}): void {
+  if (env.JINI_WATCH_PARENT !== "1") return;
+  delete env.JINI_WATCH_PARENT;
   if (!process.connected) process.exit(1);
   process.once("disconnect", () => process.exit(1));
   process.channel?.unref();
