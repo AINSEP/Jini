@@ -791,6 +791,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 ## canvas · `@jini-ai/canvas`
 
+Board, screen and input guards report specific error codes through `ToolExecutor`.
+
 [README](packages/canvas/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicanvas)
 
 | Entry point | What it does | Key exports |
