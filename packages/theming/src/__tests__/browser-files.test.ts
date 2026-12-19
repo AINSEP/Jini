@@ -95,3 +95,16 @@ it('fills missing optional admin font and radius tokens', () => {
   expect(result).toContain('--r-sm: 8px;');
   expect(result).not.toContain('undefined');
 });
+
+it('refuses a folder or compressed archive whose uncompressed font bytes exceed the package budget', async () => {
+  const data = fontBytes(maxPackageFontBytes);
+  const entries = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`fonts/${index}.woff2`, data]));
+  const folder = Object.entries(entries).map(([path, bytes]) => folderFile(`theme/${path}`, bytes));
+  const zip = zipSync(entries);
+  await expect(readThemeUpload(folder)).resolves.toEqual({
+    ok: false, error: 'Font files can use up to 2.4 MB per package.',
+  });
+  await expect(readThemeUpload([new File([Uint8Array.from(zip)], 'theme.zip')])).resolves.toEqual({
+    ok: false, error: 'The zip contains duplicate design-system files or exceeds the package limits.',
+  });
+});

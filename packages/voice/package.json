@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/voice",
   "version": "0.7.20",
-  "description": "Voice capture contracts, push-to-talk controls, and isolated browser and desktop speech adapters.",
+  "description": "Voice capture and transcription contracts, push-to-talk state and controls, and browser capture.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -17,6 +17,7 @@
       "./react": "browser",
       "./react/styles.css": "browser",
       "./browser": "browser",
+      "./testing": "universal",
       "./desktop": "desktop",
       "./desktop/preload": "desktop",
       "./macos": "node",
@@ -65,6 +66,11 @@
       "import": "./dist/browser/index.js",
       "default": "./dist/browser/index.js"
     },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
+    },
     "./desktop": {
       "types": "./dist/desktop/index.d.ts",
       "import": "./dist/desktop/index.js",
@@ -102,8 +108,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp src/react/push-to-talk-mic-button.css dist/react/styles.css && cp src/macos/speech-helper.swift dist/macos/speech-helper.swift",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "node stage-legacy-adapters.mjs && tsc -p tsconfig.json && cp src/react/push-to-talk-mic-button.css dist/react/styles.css && cp src/macos/speech-helper.swift dist/macos/speech-helper.swift",
+    "typecheck": "node stage-legacy-adapters.mjs && tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
@@ -125,7 +131,6 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "electron": "^43.8.1",
-    "esbuild": "^0.28.1",
     "jsdom": "^26.1.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

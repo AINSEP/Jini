@@ -19,11 +19,12 @@ export function upsert<Row extends Readonly<Record<string, unknown>>>({ table, c
   const columns = Object.keys(row).filter(column => row[column] !== undefined);
   const updates = columns.filter(column => !conflictOn.includes(column));
   const names = columns.map(column => quote({ name: column })).join(', ');
-  const conflict = conflictOn.map(column => quote({ name: column })).join(', ');
+  // An expression index (resource_samples) needs SQLite's targetless ON CONFLICT.
+  const conflict = conflictOn.length ? ' (' + conflictOn.map(column => quote({ name: column })).join(', ') + ')' : '';
   const assignment = updates.map(column => `${quote({ name: column })} = excluded.${quote({ name: column })}`).join(', ');
   return {
     sql: `INSERT INTO ${quote({ name: table })} (${names}) VALUES (${columns.map(() => '?').join(', ')})`
-      + (updates.length === 0 ? ' ON CONFLICT DO NOTHING' : ` ON CONFLICT (${conflict}) DO UPDATE SET ${assignment}`),
+      + (updates.length === 0 ? ' ON CONFLICT DO NOTHING' : ` ON CONFLICT${conflict} DO UPDATE SET ${assignment}`),
     params: columns.map(column => row[column] as SqlValue),
   };
 }

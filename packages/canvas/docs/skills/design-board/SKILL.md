@@ -11,9 +11,11 @@ Inspect published element handles before requesting a patch. A text edit replace
 escaped text. Use the layout allowlist for spacing edits. Prototype links describe navigation,
 back or one overlay. They do not execute page scripts.
 
-Make a linked component when text should be kept in sync across screens. Prefer an explicit
-override to duplicating the component. Detach when an instance should keep its current materialized
-value but no longer follow later definition edits.
+Make a linked component when content should be kept in sync across screens. Prefer an explicit
+override to duplicating the component. A definition may carry HTML with `data-prop` slots and
+declare each slot as text or boolean; set per-instance values instead of editing the materialized
+markup. Detach when an instance should keep its current materialized value but no longer follow
+later definition edits.
 
 If a write is stale, read again and reevaluate the user's intent. Do not resend it with a guessed
 revision. To restore, list and diff the checkpoint, then request approval for the exact board,

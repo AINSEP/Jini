@@ -10,7 +10,8 @@ import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceSink } from
  * @complexity O(1); captured text is never copied. */
 function eventForCapture({ event, mode }: { event: AiTraceEvent; mode: AiContentCapture }): AiTraceEvent {
   if (mode === 'full') return event;
-  const text = (value: AiCapturedText | null | undefined) => mode === 'off' || !value ? null : { chars: value.chars };
+  const text = (value: AiCapturedText | null | undefined) => mode === 'off' || !value ? null
+    : { chars: value.chars, ...(value.bytes === undefined ? {} : { bytes: value.bytes }) };
   switch (event.kind) {
     case 'run_started': return { ...event, input: text(event.input) };
     case 'model_turn': return { ...event, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error: event.error === null ? null : 'model_error' };
@@ -60,6 +61,16 @@ export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink
         try { sink.record(eventForCapture({ event, mode: sink.capture ?? 'metadata' })); } catch (error) { reportError({ error, onError: onSinkError }); }
       }
     },
+    turnStarted: (input) => {
+      for (const sink of sinks) {
+        try { sink.turnStarted?.(input); } catch (error) { reportError({ error, onError: onSinkError }); }
+      }
+    },
+    recordPayload: (input) => {
+      for (const sink of sinks) {
+        try { sink.recordPayload?.(input); } catch (error) { reportError({ error, onError: onSinkError }); }
+      }
+    },
     flush: async () => {
       await Promise.all(sinks.map(async (sink) => {
         try { await sink.flush?.(); } catch (error) { reportError({ error, onError: onSinkError }); }
@@ -71,6 +82,13 @@ export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink
       }));
     },
   };
+}
+
+type TurnStart = Parameters<NonNullable<AiTraceSink['turnStarted']>>[0];
+
+// Only recorded events count against the event budget and drop total.
+export function traceQueueEventCount(item: AiTraceEvent | TurnStart): number {
+  return 'kind' in item ? 1 : 0;
 }
 
 const DEFAULT_LAZY_SINK_QUEUE = 1_000;
@@ -92,17 +110,34 @@ export function reportError({ error, onError }: { error: unknown; onError: ((err
  */
 export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSink> }, { maxQueued = DEFAULT_LAZY_SINK_QUEUE, onLoadError, onSinkError }: { maxQueued?: number; onLoadError?: (error: unknown) => void; onSinkError?: (error: unknown) => void } = {}): AiTraceSink & { readonly ready: Promise<void>; readonly dropped: () => number } {
   let target: AiTraceSink | null = null;
-  let queue: AiTraceEvent[] = [];
+  let queue: (AiTraceEvent | TurnStart)[] = [];
+  let queuedEvents = 0;
   let dropped = 0;
-  function deliver(event: AiTraceEvent): void {
-    try { target?.record(event); } catch (error) { reportError({ error, onError: onSinkError }); }
+  function deliver(item: AiTraceEvent | TurnStart): void {
+    if (target) {
+      try {
+        if ('kind' in item) target.record(item);
+        else target.turnStarted?.(item);
+      } catch (error) { reportError({ error, onError: onSinkError }); }
+      return;
+    }
+    // Turn notifications accompany events without consuming the event budget or drop count.
+    queue.push(item);
+    queuedEvents += traceQueueEventCount(item);
+    while (queuedEvents > maxQueued || queue.length > 2 * maxQueued) {
+      const oldest = queue.shift();
+      if (!oldest) break;
+      const removedEvents = traceQueueEventCount(oldest);
+      queuedEvents -= removedEvents;
+      dropped += removedEvents;
+    }
   }
   // Invoke load synchronously for existing hosts, but contain a synchronous throw as well as rejection.
   const loading = settleSync({ load });
   const ready = loading.then(
     (sink) => {
       target = sink;
-      for (const event of queue) deliver(event);
+      for (const item of queue) deliver(item);
     },
     (error: unknown) => {
       target = noopAiTraceSink;
@@ -114,17 +149,8 @@ export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSin
   return {
     ready,
     dropped: () => dropped,
-    record(event) {
-      if (target) {
-        deliver(event);
-        return;
-      }
-      if (queue.length >= maxQueued) {
-        queue.shift();
-        dropped += 1;
-      }
-      queue.push(event);
-    },
+    record: deliver,
+    turnStarted: deliver,
     flush: async () => {
       await ready;
       try { await target?.flush?.(); } catch (error) { reportError({ error, onError: onSinkError }); }

@@ -1,5 +1,6 @@
 import type { AgentPluginIdentityReadOptions } from "../core/identity-namespace.js";
-import { readAgentPluginMetadata, type AgentPluginHostSignal } from "@jini-ai/agent-plugins/manifest";
+// Read metadata from the same build as the preboot resolver so stale dist cannot select an older legacy namespace policy.
+import { readAgentPluginMetadata, type AgentPluginHostSignal } from "../lifecycle/metadata.js";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { readFileSync } from "node:fs";
 import path from "node:path";

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createInMemoryAsyncOperationStore } from '../async-operation-store.js';
 import type { AsyncOperationPatch, AsyncOperationStore } from '../async-operation-store.js';
+import type { MediaOutboundRequestInit } from '../outbound.js';
 import { createBearerSigner } from '../polling-adapter.js';
 import type { PollingVendorAdapter } from '../polling-adapter.js';
 import {
@@ -148,7 +149,7 @@ describe('startOperation', () => {
             seenAuth = (init.headers as Record<string, string>).authorization;
             return json({ b64: Buffer.from('X').toString('base64') });
         });
-        let unsignedInit: RequestInit | undefined;
+        let unsignedInit: MediaOutboundRequestInit | undefined;
         const base = fastAdapter();
         const adapter: PollingVendorAdapter = {
             ...base,

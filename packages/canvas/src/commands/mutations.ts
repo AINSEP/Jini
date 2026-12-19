@@ -1,8 +1,9 @@
 import type { CanvasComponent, CanvasHotspot, CanvasInstance, CanvasSnapshot } from '../contracts.js';
 import type { CanvasHtmlPort } from '../ports.js';
-import { bindComponent, defineComponent, detachComponent, patchLinkedOverride, updateComponent } from './component.js';
+import { bindComponent, defineComponent, detachComponent, patchLinkedOverride, setComponentProps, updateComponent } from './component.js';
+import { propertyTypes } from './component-html.js';
 import { replaceHotspot } from './flow.js';
-import { choice, id, invalid, number, string, type Input } from './input.js';
+import { choice, id, invalid, number, record, string, type Input } from './input.js';
 import { elementByHandle, patchElement, replaceScreen, screenById } from './screen.js';
 import { setToken } from './token.js';
 
@@ -60,16 +61,24 @@ export function patchScreenElement({ board, input, html }: Mutation): CanvasSnap
 }
 
 function definition(input: Input): CanvasComponent {
-  return { id: id(input, 'componentId'), text: string(input, 'text') };
+  const base: CanvasComponent = { id: id(input, 'componentId'), text: string(input, 'text') };
+  const html = input.html === undefined ? {} : { html: string(input, 'html') };
+  const properties = input.properties === undefined ? {} : { properties: propertyTypes(input) };
+  return { ...base, ...html, ...properties };
 }
 
 function instance(input: Input): CanvasInstance {
   const override = input.override === undefined ? {} : { override: string(input, 'override') };
-  return { ...target(input), componentId: id(input, 'componentId'), ...override };
+  const props = input.props === undefined ? {} : { props: record(input.props) as Readonly<Record<string, string | boolean>> };
+  return { ...target(input), componentId: id(input, 'componentId'), ...override, ...props };
+}
+
+function hasBinding(input: Input): boolean {
+  return input.screenId !== undefined || input.handle !== undefined || input.override !== undefined || input.props !== undefined;
 }
 
 export function createComponent({ board, input, html }: Mutation): CanvasSnapshot {
-  const binding = input.screenId !== undefined || input.handle !== undefined || input.override !== undefined ? instance(input) : undefined;
+  const binding = hasBinding(input) ? instance(input) : undefined;
   return defineComponent({ board, html, definition: definition(input), instance: binding });
 }
 
@@ -83,6 +92,10 @@ export function applyComponentBind({ board, input, html }: Mutation): CanvasSnap
 
 export function applyComponentDetach({ board, input, html }: Mutation): CanvasSnapshot {
   return detachComponent({ board, html, target: target(input) });
+}
+
+export function applyComponentSetProps({ board, input, html }: Mutation): CanvasSnapshot {
+  return setComponentProps({ board, html, target: target(input), props: input.props });
 }
 
 export function applyToken({ board, input }: Mutation): CanvasSnapshot {
