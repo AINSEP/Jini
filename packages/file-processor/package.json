@@ -50,7 +50,7 @@
       "unpdf": ["./read/pdf"]
     },
     "optionalPeers": {
-      "sharp": "opt-in: raster metadata removal; import @jini-ai/file-processor/metadata/image and install sharp.",
+      "sharp": "opt-in: raster metadata removal; import @jini-ai/file-processor/metadata/image — Image metadata removal could not load sharp. Install sharp to enable this feature.",
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
       "exceljs": "opt-in: Excel import and export; import @jini-ai/file-processor/read/xlsx or @jini-ai/file-processor/write/xlsx — Install exceljs in your app for this format adapter.",
       "mammoth": "opt-in: Word reading; import @jini-ai/file-processor/read/docx — Install mammoth in your app for this format adapter.",
