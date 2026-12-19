@@ -115,6 +115,7 @@ function bindStrategies({ store }: { store: CodexSessionStore | undefined }): { 
 function assembleAgentRuntimeBindings({ runtime, store }: { runtime: NativeAgentRuntime; store: CodexSessionStore | undefined }) {
   const { state } = runtime;
   return {
+    ...(runtime.externalDriver ? { externalDriver: runtime.externalDriver } : {}),
     defs: bindDefs({ runtime }, { codex: store && { ...runtime.codex, sqliteHome: store.sqliteHome } }),
     launch: bindLaunch({ runtime }),
     filesystem: bindFilesystem({}),

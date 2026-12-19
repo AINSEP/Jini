@@ -1,4 +1,6 @@
 /** Native host composition: one state and transport, with environment policies resolved once. */
+import { createDriver } from './external-driver/session.js';
+import type { ExternalDriverPort } from '@jini-ai/core/contracts/agents';
 import { driverDefinition, driverEnabled, driverInventory, type ExternalDriverOptions } from './defs/external-driver/index.js';
 export { ExternalDriverDisabledError, type ExternalDriverOptions } from './defs/external-driver/index.js';
 import { nativeAcpModelProbe } from './acp-model-probe.js';
@@ -14,6 +16,7 @@ import { piDefOptionsFromEnv, type PiDefOptions } from './defs/pi/options.js';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
 
 export interface NativeAgentRuntime {
+  readonly externalDriver?: ExternalDriverPort;
   readonly state: AgentRuntimeState;
   readonly hostEnv: RuntimeEnv;
   /** Codex definition config; the runtime-port binding closes over it, hosts never read it. */
@@ -48,6 +51,7 @@ export function createNativeAgentRuntime(
   } = options;
   const hostEnv = { ...env };
   const enabled = driverEnabled(hostEnv, options);
+  const driver = enabled ? createDriver(hostEnv, options.externalDriverTimeoutMs) : undefined;
   const codex = codexOptionsWithAppStore({ codex: codexOptions }, { appDataDir, codexSessionStoreDir });
   if (state.discoveryDeps && state.acpModelProbe !== acpModelProbe) {
     state.discoveryDeps = { ...state.discoveryDeps, acp: createAcpDiscoveryAdapter({ probe: acpModelProbe }) };
@@ -72,6 +76,7 @@ export function createNativeAgentRuntime(
   }
   return {
     state, hostEnv, codex, pi,
+    ...(driver ? { externalDriver: { run: (turn: Parameters<ExternalDriverPort['run']>[0]) => track(() => driver.run(turn)) } } : {}),
     detectAgents: (required, optional = {}) => track(async () => {
       const agents = await detectAgents(required, { ...optional, state, env: hostEnv });
       return enabled ? [...agents, ...driverInventory(required)] : agents;
@@ -88,6 +93,7 @@ export function createNativeAgentRuntime(
       return def ? bindRuntimeAgentDef({ def, state }, { codex: optional.codex ?? codex }) : def;
     },
     dispose(_required, _optional = {}) {
+      driver?.dispose();
       disposal ??= (async () => {
         await Promise.allSettled([...pending, ...state.detections.values(), ...state.capabilityProbes.values(),
           ...[...state.modelCatalog.values()].flatMap(entry => entry.pending ? [entry.pending] : []),
