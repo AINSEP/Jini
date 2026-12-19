@@ -53,6 +53,6 @@ describe('typed tool call: a missing required argument that declares obtainFrom'
   });
 
   it('adds nothing for a wrong type of a present argument', async () => {
-    expect(await callOpen({ rawArgs: { themeId: 7 } })).toBe('invalid arguments for theme_open: change `themeId`: Instance type "number" is invalid. Expected "string".');
+    expect(await callOpen({ rawArgs: { themeId: 7 } })).toBe('invalid arguments for theme_open: change `themeId`: expected type string');
   });
 });

@@ -1,19 +1,21 @@
 import { extname } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import type { DenyRules } from '@jini-ai/core/filesystem';
-import { FileProcessingError, type AttachmentReader, type FileAttachment, type FileContent, type FileExtractor,
+import { FileProcessingError, type AttachmentReader, type CsvDelimiter, type FileAttachment, type FileContent, type FileExtractor,
   type FileOperationOptions, type FileReader, type FileReadLimits, type FileReadRefusal, type FileReadResult,
   type FileReadRequest, type FileRefusalCode } from './contracts.js';
 import { boundContent, checkOutput, decodeText, imageMetadata, pageText, redactText, svgMetadata } from './content.js';
-import { looksLikeCsv, pageCsv } from './csv.js';
+import { detectCsvDelimiter, isCsvDelimiter, looksLikeCsv, pageCsv } from './csv.js';
 import { checkAttachmentName, combineDenyRules, guardedRefusal, readRootFile, type OpenGuardedRoot } from './guards.js';
 import { parseCursor, requireWithin, resolveLimits } from './limits.js';
 
 export type {
-  AttachmentReader, ExtractedContent, FileAttachment, FileContent, FileExtractor, FileExporter, FileOperationOptions,
+  AttachmentReader, CsvDelimiter, ExtractedContent, FileAttachment, FileContent, FileExtractor, FileExporter, FileOperationOptions,
   FileReader, FileReadLimits, FileReadRequest, FileReadResult, FileReadRefusal, FileWriteLimits, FileRefusalCode, WrittenFile,
 } from './contracts.js';
 export { FileProcessingError } from './contracts.js';
+export { csvExporter } from './csv.js';
+export { guardOfficeArchive } from './office-archive.js';
 export { readGuardedText, type GuardedTextHost, type OpenGuardedRoot } from './guards.js';
 export { buildFileReadTool, fileReadToolDescriptor } from './tool.js';
 
@@ -39,7 +41,6 @@ const failureCopy: Record<FileRefusalCode, string> = {
 // Hosts can construct FileProcessingError too. Only these exact message/code pairs are public.
 const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['Use the nextCursor from the preceding file page.', 'denied'],
-  ['The CSV contains malformed quoted fields.', 'denied'],
   ['Password-protected Office documents are not supported.', 'denied'],
   ['The file exceeds the input byte limit.', 'too_large'],
   ['A single text line exceeds the output byte limit.', 'too_large'],
@@ -54,11 +55,49 @@ const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['A PDF page exceeds the text output limit.', 'too_large'],
   ['The PDF exceeds the input byte limit.', 'too_large'],
   ['An Excel row has too many columns.', 'too_large'],
+  ['The Excel workbook contains invalid worksheet or formula data.', 'denied'],
+  ['An Excel cell address exceeds the format row limit.', 'too_large'],
+  ['An Excel cell address exceeds the format column limit.', 'too_large'],
+  ['An Excel row address exceeds the format row limit.', 'too_large'],
+  ['The Excel worksheets contain too many cells.', 'too_large'],
+  ['An Excel worksheet contains too many merged ranges.', 'too_large'],
+  ['The Excel worksheets contain too many merged cells.', 'too_large'],
+  ['An Excel worksheet contains an invalid cell address.', 'denied'],
+  ['An Excel worksheet contains an invalid row address.', 'denied'],
+  ['An Excel worksheet contains an invalid merged-cell range.', 'denied'],
+  ['Excel workbook and worksheet XML must not declare a document type.', 'denied'],
+  ['The Excel workbook contains malformed worksheet or workbook XML.', 'denied'],
+  ['The docx archive is missing [Content_Types].xml.', 'denied'],
+  ['The docx archive is missing _rels/.rels.', 'denied'],
+  ['The docx archive is missing word/document.xml.', 'denied'],
+  ['The xlsx archive is missing [Content_Types].xml.', 'denied'],
+  ['The xlsx archive is missing _rels/.rels.', 'denied'],
+  ['The xlsx archive is missing xl/workbook.xml.', 'denied'],
+  ['The pptx archive is missing [Content_Types].xml.', 'denied'],
+  ['The pptx archive is missing _rels/.rels.', 'denied'],
+  ['The pptx archive is missing ppt/presentation.xml.', 'denied'],
   ['These Excel rows exceed the output byte limit.', 'too_large'],
   ['An Office archive entry expanded past its declared size.', 'too_large'],
   ['The Office file exceeds the input byte limit.', 'too_large'],
   ['The Office archive has too many parts.', 'too_large'],
   ['The Office archive exceeds the expanded byte limit.', 'too_large'],
+  ['The Office archive contains an unsafe path.', 'denied'],
+  ['The Office archive contains duplicate parts.', 'denied'],
+  ['The Office ZIP end of central directory is incomplete.', 'denied'],
+  ['The Office ZIP directory or compressed data is corrupt.', 'denied'],
+  ['An Office part ended before its declared size.', 'denied'],
+  ['An Office part does not match its declared size.', 'denied'],
+  ['An Office part exceeds the 100:1 expansion ratio.', 'too_large'],
+  ['The Office archive exceeds the 100:1 expansion ratio.', 'too_large'],
+  ['The Word file exceeds the input byte limit.', 'too_large'],
+  ['Word text exceeds the output byte limit.', 'too_large'],
+  ['Legacy Word text exceeds the output byte limit.', 'too_large'],
+  ['The legacy Word file has an invalid OLE header or sector count.', 'denied'],
+  ['Legacy Word extraction exceeded its time limit.', 'too_large'],
+  ['Legacy Word extraction exceeded its memory limit.', 'too_large'],
+  ['Legacy Word extraction stopped before returning text.', 'denied'],
+  ['Could not decode the docx Word document body.', 'denied'],
+  ['Could not decode the doc Word document body.', 'denied'],
 ]);
 
 function refused(code: FileRefusalCode, { candidate }: { candidate?: string } = {}): FileReadRefusal {
@@ -102,25 +141,38 @@ async function sourceFile(
 }
 
 function extractInline(
-  { file, cursor, limits }: { file: FileAttachment; cursor: number; limits: FileReadLimits },
+  { file, cursor, limits, delimiter }: { file: FileAttachment; cursor: number; limits: FileReadLimits; delimiter?: CsvDelimiter | undefined },
 ): Extraction {
   const text = decodeText(file.bytes);
   if (text === undefined) return refused('unsupported_type');
   // Primary sniffing only detects binary formats. Let the image library recognize text-based SVG.
   const svg = text.trimStart().startsWith('<') ? svgMetadata(file.bytes) : undefined;
   if (svg !== undefined) return { mime: 'image/svg+xml', content: svg };
+  return extractInlineText({ file, text, cursor, limits, delimiter });
+}
+
+function extractInlineText(
+  { file, text, cursor, limits, delimiter }: {
+    file: FileAttachment; text: string; cursor: number; limits: FileReadLimits; delimiter?: CsvDelimiter | undefined;
+  },
+): Extraction {
   // A CSV hint resolves ambiguous one-column UTF-8; two matching multi-column rows need no hint.
-  const csv = extname(file.name).toLowerCase() === '.csv' || file.mime === 'text/csv' || looksLikeCsv(text);
-  if (csv) return { mime: 'text/csv', content: pageCsv({ text, offset: cursor, limits }) };
+  // JavaScript callers can bypass the type, so validate before using the value in a public diagnostic.
+  if (delimiter !== undefined && !isCsvDelimiter(delimiter)) return refused('denied');
+  const usedDelimiter = delimiter ?? detectCsvDelimiter(text);
+  if (delimiter !== undefined || extname(file.name).toLowerCase() === '.csv' || file.mime === 'text/csv' || looksLikeCsv(text, usedDelimiter)) {
+    const content = pageCsv({ text, offset: cursor, limits, delimiter: usedDelimiter });
+    return 'ok' in content ? content : { mime: 'text/csv', content };
+  }
   return { mime: 'text/plain', content: pageText({ text, offset: cursor, limits }) };
 }
 
 async function extractFile(
   { file, limits, extractors }: { file: FileAttachment; limits: FileReadLimits; extractors: readonly FileExtractor[] },
-  { cursor, sheet, signal }: FileOperationOptions & { cursor: number; sheet?: number | undefined },
+  { cursor, sheet, delimiter, signal }: FileOperationOptions & { cursor: number; sheet?: number | undefined; delimiter?: CsvDelimiter | undefined },
 ): Promise<Extraction> {
   const info = await fileTypeFromBuffer(file.bytes, signal === undefined ? {} : { signal });
-  if (info === undefined) return extractInline({ file, cursor, limits });
+  if (info === undefined) return extractInline({ file, cursor, limits, delimiter });
   const { mime } = info;
   if (mime.startsWith('image/')) return { mime, content: imageMetadata(file.bytes) };
   const extractor = extractors.find(candidate => candidate.types.includes(mime));
@@ -141,7 +193,7 @@ async function completeRead(
   // Capture size before passing bytes to an extractor that may transfer its ArrayBuffer.
   const size = file.bytes.byteLength;
   requireWithin({ count: size, max: limits.maxInputBytes, message: 'The file exceeds the input byte limit.' });
-  const extraction = await extractFile({ file, limits, extractors }, { cursor: parseCursor(request.cursor), sheet: request.sheet, signal });
+  const extraction = await extractFile({ file, limits, extractors }, { cursor: parseCursor(request.cursor), sheet: request.sheet, delimiter: request.delimiter, signal });
   signal?.throwIfAborted();
   if ('ok' in extraction) return extraction;
   checkOutput({ content: extraction.content, limits });

@@ -1,3 +1,4 @@
+import { vendorHttpError, vendorBodyError } from '../vendor-failure.js';
 /**
  * Provider: AIHubMix — an OpenAI-wire-compatible aggregator gateway.
  * `renderAIHubMixImage` (`POST /images/generations`, OpenAI shape) with an
@@ -137,13 +138,12 @@ function firstInlineImageData(parts: ReadonlyArray<GeminiPart>): string | undefi
 
 async function parseGeminiImageResponse({ resp, meta }: { resp: Response; meta: Extract<AIHubMixImageMeta, { kind: 'gemini' }> }): Promise<RenderResult> {
   if (!resp.ok) {
-    const text = await resp.text().catch(() => '');
-    throw new Error(`aihubmix image (gemini) ${resp.status}: ${text.slice(0, 240)}`);
+    throw await vendorHttpError(resp, `aihubmix image (gemini)`);
   }
   const data = (await resp.json()) as { candidates?: ReadonlyArray<{ content?: { parts?: ReadonlyArray<GeminiPart> } }> };
   const b64 = firstInlineImageData(data.candidates?.[0]?.content?.parts ?? []);
   if (!b64) {
-    throw new Error(`aihubmix gemini image response had no inline image data: ${JSON.stringify(data).slice(0, 200)}`);
+    throw vendorBodyError('aihubmix gemini image response had no inline image data', JSON.stringify(data));
   }
   const bytes = Buffer.from(b64, 'base64');
   return {

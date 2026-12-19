@@ -1,8 +1,19 @@
 /** Parameterized messages belong in locale data too: branching on locale in every interpolation
  * helper would require editing every caller to add a language, instead of adding templates. */
-export function interpolate({ template, vars }: { template: string; vars: Record<string, string | number> }, _options = {}): string {
-  return template.replace(/\{(\w+)\}/g, (match, key) => {
-    return key in vars ? String(vars[key]) : match;
+export function interpolate(
+  { template, vars }: { template: string; vars?: Readonly<Record<string, string | number | null | undefined>> | undefined },
+  _options = {},
+): string {
+  // Without substitutions the whole template is already the result.
+  if (vars === undefined) return template;
+
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => {
+    // Only caller-supplied keys count, including when a token names an Object prototype member.
+    if (!Object.hasOwn(vars, key)) return match;
+
+    const value = vars[key];
+    // Keep unresolved tokens visible while allowing intentional empty strings and zeroes.
+    return value == null ? match : String(value);
   });
 }
 

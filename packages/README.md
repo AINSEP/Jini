@@ -5,6 +5,10 @@ install/version/export boundary; conceptual grouping belongs in metadata rather 
 directories that package managers and monorepo tooling can misinterpret as a second workspace
 layer.
 
+Platform and provider variants are optional subpath exports of their owning package.
+For example, `@jini-ai/voice` exposes `/android`, `/ios`, `/macos`, `/whisper`, and `/windows`.
+Install optional peers only for the entries that need them.
+
 Every package declares a canonical `jini` block in `package.json`:
 
 ```json

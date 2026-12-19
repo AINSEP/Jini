@@ -8,6 +8,29 @@ Full capture by default. Captured content and observability text pass through
 Never point `path` at the application database. The plugin opens its own file on first
 write, runs `PRAGMA user_version` migrations, and closes it once on dispose.
 
+## Open both trace ports from Node
+
+Supply the host's `loadPackagedProviderPlugin` from `@jini-ai/plugins/host/node` to load the installed
+trace artifact with integrity checks. The adapter opens a separate SQLite trace file using Node's built-in
+driver. The returned close function drains both providers and releases their handles.
+
+```ts
+import { loadPackagedProviderPlugin } from '@jini-ai/plugins/host/node';
+import { openSqliteTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+
+const { aiTrace, observability, close } = await openSqliteTrace({
+  settings: { path: '/var/state/trace.sqlite', capture: 'metadata' },
+  loadProvider: loadPackagedProviderPlugin,
+});
+```
+
+## Failed runs
+
+Full capture writes a `run.failure` incident for each failed trace carrying a
+[shared failure record](../../../../docs/failure-record.md). Find it by run ID in
+`readTraceTimeline` and parse the error event’s `attributes` JSON. Metadata and off
+modes omit this incident. The daemon’s local failure trace works without this plugin.
+
 ## Headless Node host
 
 Install `@jini-ai/plugins` and `@jini-ai/provider-plugins`. Resolve the manifest from the
@@ -203,7 +226,30 @@ carrying `app`, `scenario` and `commit`. AI trace events fill the first three an
 half of `runs`; observability signals fill `spans`, `errors` and correlation columns;
 `resource_samples` holds the memory timeline. `user_version` versions the file: v1 is the
 five-table layout, v2 adds `resource_samples`, the payload-size columns, and
-`errors.code`/`errors.details`. A v1 file migrates in place on first open.
+`errors.code`/`errors.details`. v3 rebuilds the trace tables as `STRICT`, adds the incident placeholder flag and
+stores the writer's overload count in `trace_counters`. Earlier schemas migrate
+in a transaction on first write. A repeated incident keeps its first cause.
+The producer can mark its placeholder with `reportError.context.synthetic`;
+a real cause can replace that placeholder once.
+
+The writer defers work and commits up to 128 queued entries per transaction.
+Its 2,048-entry buffer reserves 128 entries for incident causes. The factory
+result's `droppedWrites({})` counts overload losses and rolled-back entries for
+that writer. The database counter is updated on successful batch commits.
+SQLite I/O executes where the host's injected driver runs.
+
+Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitted
+age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
+runs after the first committed batch and hourly while the connection is open.
+Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
+Within the provider's tag partition it prunes expired completed work first,
+then the oldest eligible rows under pressure. It measures live SQLite pages
+plus the WAL, allowing SQLite to reuse free pages. Active traces and the
+database's minimum footprint can keep it above the configured budget.
+
+For an archived `traces.db`, open the file read-only and use
+`readTraceTimeline({ db, by: { incidentId } })` without a tag filter. The
+result contains the stored incident cause.
 
 ## Memory and payload observability
 

@@ -52,6 +52,15 @@ function handle(frame) {
     return;
   }
   if (frame.id === 91 && frame.result && frame.result.outcome && frame.result.outcome.optionId === 'allow') {
+    if (process.argv[1] === 'fail-after-write') {
+      require('node:fs').writeFileSync('fixture-output.txt', 'write succeeded');
+      send({ jsonrpc: '2.0', method: 'session/update',
+        params: { update: { sessionUpdate: 'tool_call', toolCallId: 'fixture-call', kind: 'edit', title: 'write fixture-output.txt', status: 'in_progress' } } });
+      const final = { jsonrpc: '2.0', method: 'session/update',
+        params: { update: { sessionUpdate: 'tool_call_update', toolCallId: 'fixture-call', status: 'completed' } } };
+      process.stdout.write(JSON.stringify(final), () => process.exit(23));
+      return;
+    }
     send({
       jsonrpc: '2.0',
       method: 'session/update',
@@ -84,7 +93,7 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}, { echoPrompt = false, supportsLoad = false } = {}): RuntimeAgentDef {
+export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}, { echoPrompt = false, supportsLoad = false, failAfterWrite = false } = {}): RuntimeAgentDef {
   return {
     ...fixtureModelDiscovery,
     id: 'acp-fixture',
@@ -92,7 +101,7 @@ export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}, { echoPromp
     bin: process.execPath,
     versionArgs: ['--version'],
     fallbackModels: [],
-    buildArgs: () => ['-e', ACP_FIXTURE, ...(echoPrompt ? ['echo-prompt'] : []), ...(supportsLoad ? ['load-session'] : [])],
+    buildArgs: () => ['-e', ACP_FIXTURE, ...(echoPrompt ? ['echo-prompt'] : []), ...(supportsLoad ? ['load-session'] : []), ...(failAfterWrite ? ['fail-after-write'] : [])],
     streamFormat: 'acp-json-rpc',
     ...overrides,
   };

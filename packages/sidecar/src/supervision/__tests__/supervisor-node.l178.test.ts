@@ -1,3 +1,4 @@
+import { win32 } from "node:path";
 import { ChildProcess } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { expect, test, vi } from "vitest";
@@ -129,7 +130,7 @@ test.each(["missing stdin", "close failure", "wait failure", "timeout"])("Window
   if (failure === "timeout") h.wait.mockResolvedValue(false);
   await h.adapter.terminateProcess({ child });
   expect(h.force).toHaveBeenCalledTimes(1);
-  expect(h.force).toHaveBeenCalledWith("taskkill", ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
+  expect(h.force).toHaveBeenCalledWith(win32.join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
   expect(child.kill).not.toHaveBeenCalled();
   expect(h.stop).toHaveBeenCalledTimes(1);
   expect(h.stop).toHaveBeenCalledWith({ pids: [43, 42] });

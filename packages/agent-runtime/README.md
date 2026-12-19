@@ -224,3 +224,218 @@ const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId:
 For `local-full`, supply the workspace root and a supported Claude Code installation on macOS or Linux.
 The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
 denials are retained independently. An omitted access level keeps the existing provider fallback.
+
+## Delete approval before execution
+
+Opt in at the executor boundary. Hosts that omit the binding keep their current dispatch.
+Use a fresh signal per turn and abort it on cancellation, disconnect or turn completion.
+The Node entry exports the following contracts and factories.
+
+```ts
+import {
+  createMcpDeleteHook, createNativeDeleteHook, executeNativeWithPolicy,
+  type DeleteApprovalPort, type DeleteBinding,
+} from '@jini-ai/agent-runtime';
+
+function bindDeletes(port: DeleteApprovalPort, workspaceRoot: string, turnId: string, signal: AbortSignal) {
+  const binding: DeleteBinding = {
+    port, workspaceRoot, turnId, signal,
+    paths({ name, input }) {
+      if (name === 'list_files') return null;
+      if (name !== 'delete_files') throw new Error('Unknown operation');
+      const paths = (input as { paths?: unknown }).paths;
+      if (!Array.isArray(paths) || !paths.every(p => typeof p === 'string')) throw new Error('Invalid paths');
+      return paths;
+    },
+    singleInput: (_, realPath) => ({ paths: [realPath] }),
+  };
+  return {
+    provider: { deleteApproval: binding },
+    mcp: { deleteApproval: createMcpDeleteHook(binding) },
+    native: { deleteApproval: createNativeDeleteHook(binding) },
+  };
+}
+```
+
+Pass `provider` as the options to `runProviderToolTurn`. The built-in adapters prepare all
+published calls in one assistant message before ordered dispatch. Custom adapters should
+await `executeTool.prepareMessage?.(calls)` and execute those same call objects in order.
+An adapter with only one call and an MCP transport with only one `tools/call` each get
+one decision for that request, including all its paths. Pass `mcp` to `createMcpToolServer`
+or `assembleRunToolHost`. A bridge with access to a complete message can call
+`prepareDeleteMessage(calls, binding)` directly and invoke each returned action once with
+its single-target executor. Explicit null selects ordinary dispatch. Never infer a batch
+from time, concurrent requests or model-generated IDs. Each subsequent round-trip gets
+a fresh check. A provider decision can include `allowDirectoryForTurn` with the absolute canonical path
+of an ancestor of an approved target inside the workspace. Only descendants are covered.
+Validation and freshness checks still run. The grant expires on turn end or abort.
+
+The trusted tool catalog owns path extraction and reconstruction. Classify every operation,
+including aliases, reject malformed input, preserve required options and validate each
+single-target request. Preserve normal authorization and audit in the executor. Only bind
+handlers that delete the specified directory entry without following links, report failures
+by throwing or returning a tool error, and can accept an absolute path.
+
+`DeleteApprovalPort.requestApproval(proposal, { turnId, workspaceRoot, signal })` returns
+a promise of `{ approved: boolean, reason?: string }`. Withdraw the card when the signal
+fires. Only literal true authorizes execution. Optional `validatePath(realPath, workspaceRoot)`
+returns a promise of `{ ok: true }` or `{ ok: false, path, code, reason }` after the engine's
+containment check. A validation failure rejects the set before prompting. A targets card
+lists requested and canonical paths, source, existence, kind, byte size or directory entry
+count, link text for symlinks and a device/inode/mtime revision. It never reads file contents.
+The resolver canonicalizes parents, rejects traversal and uses lstat on the last segment.
+`readDeleteRevision(target)` uses nanosecond mtime precision. Changed entries return
+`fingerprint-changed` with code `CHANGED`. Other outcomes are `deleted`, `missing`,
+`error` and `cancelled`. Approved items run independently without rollback.
+
+### Native tools
+
+Call `executeNativeWithPolicy({ operation, execute }, native)` **before** launching a tool.
+Supply `{ kind: 'native', tool, paths }` for native file deletes or
+`{ kind: 'shell', command, cwd }` for shell requests. The callback receives the approved
+operation and its targets. Execute only the supplied operation, which may have been split
+and rewritten to one canonical operand. Throw on failure. Never replay the original command
+after the hook returns. Empty outcomes represent a completed command without enumerated
+targets. For overwrites, deleted refers to replacement of the previous state.
+
+The shell classifier is an approval aid. **The sandbox is the security boundary.** Only a
+small literal read-only grammar passes. Simple removals and overwrites use targets.
+Computed sets such as Git worktree changes and recursive find expressions, expansion,
+interpreters, pipelines and unknown syntax require a `raw-command` card showing the
+verbatim command, cwd and reason. Raw approval has no per-path guarantees. Never grant it
+from directory consent. Deny it when the sandbox cannot constrain its effects. A host must
+enforce no-follow semantics at the actual syscall, including ancestor confinement. A revision
+check before a remote handler or subprocess launch cannot make that later syscall atomic.
+Post-execution receipts cannot implement this port. Disable unsupported native fallbacks
+when pre-launch control is required.
+
+### Native tool consent in headless hosts
+
+Call `planRun` before preparing credentials, MCP mounts, or a child process. An
+`ASK` verdict means the run needs explicit consent for the returned capability
+keys. A host with a consent UI can display those keys to an authorized user and
+then replan with the approved policy. If consent is declined or unavailable,
+return a refusal and stop the launch.
+
+A host without a consent UI can bind the same planner with a host lock:
+
+```ts
+import { planRun } from '@jini-ai/agent-runtime/native-tool-policy';
+
+function planHeadlessRun(input: Parameters<typeof planRun>[0]) {
+  return planRun({
+    ...input,
+    host: { ...input.host, locked: input.host?.locked ?? 'approval_prompt_unavailable' },
+  });
+}
+```
+
+Start the child only on `RUN`. When consent would have been needed, this binding
+returns `SETUP` with `reason: 'host_locked'` and the affected keys.
+
+## Running AI tests in Codex Cloud
+
+The Codex agent in the task supplies the assistant replies. The application still owns the
+conversation, tools, approvals and run trace. Use an isolated, unpackaged Node test host
+in the same task container as the shell. No model key or local model CLI login is needed.
+
+1. Install the matching Jini packages, including `@jini-ai/agent-runtime` directly for its
+   `jini-driver` bin. Run `export JINI_EXTERNAL_DRIVER=1 JINI_DRIVER_DIR="$(mktemp -d)"`
+   in the shell that starts the test app. Keep that directory setting for the driver commands.
+2. In the **test host only**, add `allowExternalDriver: true` to the server's
+   `agentExecutor` config. Keep the existing `mcpJsonInjection` settings, including
+   the run credential and visible tool IDs. Hosts that supply their own runtime to
+   `createAssistantHost` can use the binding below. That host sets up its own bridge.
+3. Start a normal chat with agent ID `external-driver` and the default model. Leave the
+   app running. Read the actual prompt and tool descriptions with `pnpm exec jini-driver next`.
+   Use the returned step ID for each command. After a tool request, handle approvals in
+   the app and read the result before deciding what to do next.
+4. Send the final answer, then assert the app's terminal run state, transcript and tool
+   effects. A CLI acknowledgement only confirms acceptance. Shut down the test host
+   and discard its private directory. Use a fresh directory after an unclean exit.
+
+```ts
+import { createNativeAgentRuntime, createAgentRuntimeBindings } from '@jini-ai/agent-runtime'
+
+const runtime = createNativeAgentRuntime({ env: process.env }, {
+  allowExternalDriver: true,
+  isPackaged: false, // Only for this unpackaged fixture. Desktop hosts pass app.isPackaged.
+  externalDriverTimeoutMs: 300_000,
+})
+const agentRuntime = createAgentRuntimeBindings({ runtime }) // run.agentRuntime
+// Call await runtime.dispose({}) during test teardown.
+```
+
+For example, in a host using discovery, replace each step variable with the ID
+returned by the previous read. Use the tool IDs and arguments from your app.
+
+```sh
+pnpm exec jini-driver next
+pnpm exec jini-driver tool "$STEP" search_tools '{"query":"list projects"}'
+pnpm exec jini-driver result "$STEP"
+pnpm exec jini-driver tool "$STEP2" describe_tool '{"id":"projects.list"}'
+pnpm exec jini-driver result "$STEP2"
+pnpm exec jini-driver tool "$STEP3" projects.list '{}' 'I’ll check the project list.'
+pnpm exec jini-driver result "$STEP3"
+pnpm exec jini-driver reply "$STEP4" "$FINAL_ANSWER"
+```
+
+## External driver protocol
+
+The runtime is absent from the global CLI registry. The host flag and the host
+environment value `JINI_EXTERNAL_DRIVER=1` are both required. An attempted launch
+without them fails with `EXTERNAL_DRIVER_DISABLED`. Enabling it in production
+(`NODE_ENV=production`) or a packaged host throws `ExternalDriverDisabledError`
+with the same code. Pass the actual `isPackaged` flag for custom packaging.
+The runtime also checks `JINI_PACKAGED=1`, pkg and packaged Electron. Never accept
+these switches from a chat request. Use test data only. Processes running as the
+same OS user can read the private directory.
+
+Each run binds an ephemeral port on `127.0.0.1` and publishes a mode-0600 JSON file
+with `{runId, port, token}` in the owner-only directory. The filename is the hexadecimal
+SHA-256 of the UTF-8 run ID plus `.json`. The default directory is `jini-driver-<uid>`
+under the OS temp directory. The CLI reads the ticket internally. Set
+`JINI_DRIVER_RUN_ID` to choose between concurrent runs. Never print the ticket.
+HTTP clients send `Authorization: Bearer <token>` on every request. This random
+256-bit token belongs only to this run and cannot authenticate daemon callbacks.
+
+| Command | Request | Response |
+| --- | --- | --- |
+| `next` | `GET /next` | Current step or a long poll until one is ready |
+| `tool STEP NAME JSON [TEXT]` | `POST /reply` with one call and optional assistant text | HTTP 202 with `{accepted:true, step}` |
+| `result STEP` | `GET /result/<submitted-step>` | Next step with the previous batch's results |
+| `reply STEP TEXT` | `POST /reply` with text alone | HTTP 202, then the run finishes |
+
+A step contains `{runId, step, messages, tools, results}`. The initial messages are
+the optional system overlay and the host-composed user prompt, including any history
+the app placed there. Subsequent reads include assistant messages and ordered tool
+results. The transport supports text and JSON tool calls. It does not launch a CLI,
+resume a vendor session, or send native image attachments.
+
+The host's `startupToolIds({ runId })` selects descriptors resolved through
+`GET /api/tools/:id`. With no startup descriptors the driver sees only
+`search_tools` and can look up a hit with `describe_tool`. These read the same
+scoped catalog as the MCP server. Without a configured bridge the tool list is empty.
+A bridge must use a loopback HTTP daemon URL. The runtime keeps any callback
+credential private and posts registered calls to `/api/delegated-tool-calls`.
+The host resolves the principal and executes each call through its delegated bridge,
+ToolExecutor and approval policy. Text emits `text_delta` and the bridge emits
+the correlated `tool_use` and `tool_result` events on the normal lifecycle.
+
+JSON clients can submit multiple calls in one step, for example
+
+```json
+{"step":"<current-step>","text":"Checking both records.","calls":[{"name":"lookup","input":{"id":"a"}},{"name":"lookup","input":{"id":"b"}}]}
+```
+
+Calls run sequentially. Each result has `{role:"tool", name, content}` where
+`content` holds the route response or an error with `isError:true`. Check the
+returned status before assuming a write succeeded. Send nonblank text with no
+`calls` to finish. Reads are repeatable. A stale or duplicate submission returns
+409 and invalid input returns 400. The limit is 32 calls and 1 MiB per submission.
+Polls return `{"pending":true}` after 20 seconds. Repeat the read with the same
+arguments. CLI requests have a 30-second deadline including ticket discovery.
+The whole turn has a five-minute deadline by default, including approvals.
+Expiry emits `EXTERNAL_DRIVER_TIMEOUT` and fails the run. Other session failures
+emit `EXTERNAL_DRIVER_FAILED`. Completion, cancellation, disposal and timeout
+close the listener and remove the ticket.

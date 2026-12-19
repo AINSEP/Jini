@@ -4,7 +4,7 @@
  * HTTP readiness polling. Waits for a URL to return an OK response, used to
  * gate on a spawned service becoming reachable.
  */
-import { errorMessageOf } from "@jini-ai/core/primitives";
+import { failureError, fromHttpResponse, fromThrown, type FailureRecord } from "@jini-ai/core/redaction";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fetchTextWithTimeout, fetchWithTimeout } from "./fetch-with-timeout.js";
 
@@ -22,7 +22,7 @@ export type HttpWaitOptions = {
 async function requestHttpOk({ url, timeoutMs }: { url: string; timeoutMs: number }, { probe }: Pick<HttpWaitOptions, "probe"> = {}): Promise<boolean> {
   if (probe) return probe({ url, timeoutMs });
   const response = await fetchWithTimeout({ url, timeoutMs }, { init: { cache: "no-store" } });
-  if (!response.ok) throw new Error(`HTTP ${response.status} from ${url}`);
+  if (!response.ok) throw failureError({ failure: await fromHttpResponse({ response }), message: `HTTP ${response.status} from ${url}` });
   return true;
 }
 
@@ -66,7 +66,7 @@ async function pollHttpReadiness<T extends true | string>(
   },
 ): Promise<T> {
   const startedAt = Date.now();
-  let lastError: string | null = null;
+  let lastError: FailureRecord | undefined;
   while (Date.now() - startedAt < timeoutMs) {
     try {
       // Each attempt gets its own bounded timeout — capped at what's left of the OVERALL
@@ -80,12 +80,13 @@ async function pollHttpReadiness<T extends true | string>(
       const result = await attempt({ url, timeoutMs: Math.max(1, remaining) });
       // Empty text can be a valid response when the caller explicitly accepts it.
       if (result !== false) return result;
-      lastError = `Readiness probe refused ${url}`;
+      lastError = fromThrown({ error: `Readiness probe refused ${url}` }, { code: "PROBE_REFUSED" });
     } catch (error) {
-      lastError = errorMessageOf({ error });
+      lastError = fromThrown({ error }, { code: "PROBE_FAILED" });
     }
     await sleep(150);
   }
-  const detail = lastError !== null ? ` (${lastError})` : "";
-  throw new Error(`timed out waiting for ${url}${detail}`);
+  const failure = lastError ?? { code: "PROBE_TIMEOUT" };
+  const status = failure.status ? ` (HTTP ${failure.status})` : "";
+  throw failureError({ failure, message: `timed out waiting for ${url}${status}` });
 }

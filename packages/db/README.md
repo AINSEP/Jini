@@ -48,8 +48,17 @@ the tsx CommonJS bootstrap can resolve the subpaths without an active `import` c
 
 ## Import and driver isolation
 
-`@jini-ai/db/secrets-vault` takes its credential validation and error contracts from `@jini-ai/core/contracts/vault`
-(plus Kysely for SQL); it no longer needs `@jini-ai/platform`, which is not a peer of this package.
+`@jini-ai/db/secrets-vault` provides the standalone vault's schema and SQL repository. Run its
+`secretsVaultMigrations` with `runMigrations` from `@jini-ai/db/migrate` and a dedicated
+host-selected ledger table before opening the repository. The initial step creates the table on
+SQLite or Postgres and upgrades an existing standalone SQLite table with the legacy inline
+provider allowlist. A legacy table with inbound foreign keys requires a host migration to preserve
+its references. If a host view blocks the SQLite table rename, drop the dependent view before
+retrying the migration and recreate it afterward. New or changed provider IDs follow
+`VAULT_PROVIDER_ID_PATTERN`. They start with a
+lowercase ASCII letter and contain up to 64 lowercase ASCII letters, digits, underscores, or
+hyphens. Trailing and consecutive hyphens are rejected. Existing legacy IDs remain readable and
+can be retained when updating a row.
 
 `@jini-ai/db/settings` is the Kysely adapter (`SqlSettingsRepo`) for the settings repository port declared in
 `@jini-ai/core/settings`. It takes the kernel and five host-owned table names; it owns no schema, no default table name and no

@@ -177,8 +177,13 @@ describe('in-memory event log byte budget', () => {
     const log = createInMemoryEventLog({}, { maxBytesPerRun: 25_000, terminalRetentionMs: null, onBudget: report => reports.push(report) });
     for (const id of ['a', 'b', 'c']) await log.append({ runId: 'r', event: 'agent', data: shot(id, 10_000) });
     expect(reports).toEqual([]);
-    const originalBytes = size(await entries(log, 'r'));
     await log.append({ runId: 'r', ...END });
+    // The cut happens when 'end' is appended, so the run's original size includes that entry. An
+    // unbudgeted log with the same entries measures it exactly.
+    const unbudgeted = createInMemoryEventLog({}, { terminalRetentionMs: null });
+    for (const id of ['a', 'b', 'c']) await unbudgeted.append({ runId: 'r', event: 'agent', data: shot(id, 10_000) });
+    await unbudgeted.append({ runId: 'r', ...END });
+    const originalBytes = size(await entries(unbudgeted, 'r'));
     const keptBytes = size(await entries(log, 'r'));
     expect(reports).toEqual([{ budget: 'event_log.run', runId: 'r', originalBytes, keptBytes }]);
     expect(keptBytes).toBeLessThan(originalBytes);
