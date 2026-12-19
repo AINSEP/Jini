@@ -112,13 +112,21 @@ async function publishArtifact(required: ExportArgs & {
 const svgMime = 'image/svg+xml';
 const maxSvgBytes = 8_388_608;
 
+function isSvgByteArray(value: unknown): value is Uint8Array {
+  // Renderer bytes can come from another realm. Read the intrinsic typed-array tag so
+  // cross-realm Uint8Arrays pass and a value's own Symbol.toStringTag cannot spoof the type.
+  const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
+  const tag = Object.getOwnPropertyDescriptor(typedArray, Symbol.toStringTag)!.get!;
+  return tag.call(value) === 'Uint8Array';
+}
+
 function svgBytes(result: { mime: unknown; bytes: unknown } | null | undefined): Uint8Array {
   // A host adapter can violate its declared return type. Gate publishing on both MIME and bytes.
   if (result?.mime !== svgMime) {
     throw new CanvasExportPortError('canvas.export.mime', 'Expected image/svg+xml from the renderer.');
   }
   const { bytes } = result;
-  if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > maxSvgBytes) {
+  if (!isSvgByteArray(bytes) || bytes.byteLength === 0 || bytes.byteLength > maxSvgBytes) {
     throw new CanvasExportPortError('canvas.export.bytes', 'SVG must contain 1–8388608 bytes.');
   }
   return bytes;
