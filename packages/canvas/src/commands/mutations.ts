@@ -2,8 +2,8 @@ import type { CanvasComponent, CanvasHotspot, CanvasInstance, CanvasSnapshot } f
 import type { CanvasHtmlPort } from '../ports.js';
 import { bindComponent, defineComponent, detachComponent, patchLinkedOverride, setComponentProps, updateComponent } from './component.js';
 import { propertyTypes } from './component-html.js';
-import { replaceHotspot } from './flow.js';
-import { choice, id, invalid, number, record, string, type Input } from './input.js';
+import { flowOptions, replaceHotspot } from './flow.js';
+import { choice, id, invalid, number, record, rejectInput, string, type Input } from './input.js';
 import { elementByHandle, patchElement, replaceScreen, screenById } from './screen.js';
 import { setToken } from './token.js';
 
@@ -22,11 +22,15 @@ export function link({ board, input, html }: Mutation): CanvasSnapshot {
   const screen = screenById({ board, screenId });
   elementByHandle({ screen, html, handle });
   const action = choice(input, 'action', ['navigate', 'back', 'overlay']);
-  const base: CanvasHotspot = { id: id(input, 'hotspotId'), screenId, handle, action };
+  const base: CanvasHotspot = { id: id(input, 'hotspotId'), screenId, handle, action, ...flowOptions(input) };
+  // Back resolves from playback history and must never carry a destination.
   if (action === 'back') {
-    if (input.targetId !== undefined) invalid('A back hotspot does not have a target screen.');
+    // The legacy diagnostic prefix is retained for existing callers.
+    if (input.targetId !== undefined) rejectInput('canvas.flow.target', 'A back hotspot does not have a target screen. back requires targetId to be omitted.');
     return replaceHotspot({ board, link: base });
   }
+  // Give an omitted destination its action-specific diagnostic before checking its ID.
+  if (input.targetId === undefined) rejectInput('canvas.flow.target', `${action} requires targetId.`);
   const targetId = id(input, 'targetId');
   screenById({ board, screenId: targetId });
   return replaceHotspot({ board, link: { ...base, targetId } });

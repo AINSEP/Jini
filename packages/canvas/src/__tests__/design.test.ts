@@ -1,7 +1,8 @@
+import { Validator } from '@cfworker/json-schema';
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
 import { describe, expect, it, vi } from 'vitest';
-import { createDesignCanvas, stepFlow, type CanvasSnapshot, type DesignCommandInput } from '../index.js';
+import { createDesignCanvas, designCommandSchemas, stepFlow, type CanvasSnapshot, type DesignCommandInput } from '../index.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from './design-fixture.js';
 
@@ -260,15 +261,63 @@ describe('flow link options', () => {
   const stored = { id: 'open', screenId: 'start', handle: 'title', action: 'overlay', targetId: 'detail' };
   const timed = { ...legacy, expectedRevision: 1, trigger: 'after-delay', delayMs: 100, transition: slide } as const satisfies DesignCommandInput<'design.flow.link'>;
 
-  function setup() {
+  function setup(allowed = true) {
     const fixture = designFixture();
+    const canvas = createDesignCanvas({ ...fixture.dependencies, policy: { authorize: () => allowed ? 'allow' : 'deny' } });
     const turn = { boardId, principal: fixture.dependencies.principal, run: { id: 'flow' } };
     const registry = createToolRegistry({});
-    fixture.canvas.register({ registry });
+    canvas.register({ registry });
     const executor = createToolExecutor({ registry }, { delegate: { onConfirm: () => 'confirm' } });
-    return { ...fixture, turn, execute: (toolId: string, input: unknown, signal?: AbortSignal, run = turn.run) =>
+    return { ...fixture, canvas, turn, execute: (toolId: string, input: unknown, signal?: AbortSignal, run = turn.run) =>
       executor.execute({ ...turn, run, toolId, input }, signal ? { signal } : {}) };
   }
+
+  it('advertises and enforces conditional link inputs through the normal registration', async () => {
+    const { canvas, execute, store, seed, turn } = setup(false);
+    const descriptor = canvas.registrations.find(entry => entry.descriptor.id === 'design.flow.link')?.descriptor;
+    expect(descriptor).toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
+    expect(descriptor?.inputSchema).toBe(designCommandSchemas['design.flow.link']);
+    const validator = new Validator(designCommandSchemas['design.flow.link']);
+    for (const input of [legacy, timed, { ...timed, delayMs: 60000 }]) {
+      expect(validator.validate(input).valid).toBe(true);
+    }
+    for (const input of [
+      { ...legacy, trigger: 'after-delay' }, { ...legacy, targetId: '' }, { ...legacy, delayMs: 100 },
+      { ...legacy, action: 'back' }, { ...legacy, unexpected: true }, { ...legacy, expectedRevision: -1 },
+      { ...timed, delayMs: 60001 }, { ...timed, transition: { ...slide, kind: 'dissolve' } },
+      { ...timed, transition: { ...slide, extra: true } },
+    ]) {
+      expect(validator.validate(input).valid, JSON.stringify(input)).toBe(false);
+    }
+    expect(await execute('design.flow.link', legacy)).toMatchObject({ status: 'denied' });
+    await canvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.read({ boardId })).toEqual(seed);
+    expect(await store.checkpoints({ boardId })).toEqual([]);
+  });
+
+  it('fences flow writes before lookup and preserves the snapshot on abort or store conflict', async () => {
+    const { canvas, execute, store, seed, turn, dependencies } = setup();
+    const elements = vi.spyOn(dependencies.html, 'elements');
+    const commit = vi.spyOn(store, 'commit').mockResolvedValueOnce(false);
+    expect(await execute('design.flow.link', timed)).toMatchObject({
+      status: 'failed', errorKind: 'validation', error: expect.stringContaining('Details: canvas.revision.stale'),
+    });
+    const controller = new AbortController();
+    vi.spyOn(store, 'read').mockImplementationOnce(async () => {
+      controller.abort();
+      return seed;
+    });
+    expect(await execute('design.flow.link', legacy, controller.signal)).toMatchObject({ status: 'cancelled' });
+    expect(elements).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
+    expect(await execute('design.flow.link', { ...timed, expectedRevision: 0 })).toMatchObject({
+      status: 'failed', errorKind: 'validation', error: expect.stringContaining('Details: canvas.commit.conflict'),
+    });
+    expect(commit).toHaveBeenCalledOnce();
+    await canvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.read({ boardId })).toEqual(seed);
+    expect(await store.checkpoints({ boardId })).toEqual([]);
+  });
 
   it('reads legacy clicks verbatim and replaces an ID in one revision with a restorable diff', async () => {
     const { execute, canvas, turn, store } = setup();
@@ -284,6 +333,13 @@ describe('flow link options', () => {
     await canvas.finishTurn({ ...turn, run, status: 'completed' });
     expect(commit).toHaveBeenCalledTimes(2);
     const expected = { ...stored, trigger: 'after-delay', delayMs: 100, transition: slide };
+    const board = (await store.read({ boardId }))!;
+    const state = { screenId: 'start', history: ['detail'] };
+    const opened = stepFlow({ board, state, hotspotId: 'open' });
+    expect(opened).toEqual({ ...state, overlayId: 'detail' });
+    const back = { id: 'back', screenId: 'detail', handle: 'close', action: 'back' } as const;
+    expect(stepFlow({ board: { ...board, hotspots: [...board.hotspots, back] }, state: opened, hotspotId: 'back' })).toEqual(state);
+    expect(stepFlow({ board: { ...board, screens: board.screens.slice(0, 1) }, state, hotspotId: 'open' })).toBe(state);
     const read = await execute('design.flow.read', { boardId });
     expect(read.status).toBe('completed');
     expect(read.output).toEqual({ revision: 2, startScreenId: 'start', hotspots: [expected] });
@@ -309,7 +365,7 @@ describe('flow link options', () => {
     [{ transition: { ...slide, durationMs: 2001 } }, 'transition.durationMs must be a safe integer from 1 to 2000. Details: canvas.input.field'],
     [{ action: 'back' }, 'back requires targetId to be omitted. Details: canvas.flow.target'],
     [{ targetId: undefined }, 'overlay requires targetId. Details: canvas.flow.target'],
-    [{ unknown: true }, 'unknown must be a declared field. Details: canvas.input.field'],
+    [{ transition: { ...slide, unknown: true } }, 'transition.unknown must be a declared field. Details: canvas.input.field'],
   ])('rejects %j without changing the board or checkpoint count', async (input, message) => {
     const { execute, canvas, turn, store, seed } = setup();
     expect(await execute('design.flow.link', { ...legacy, ...input })).toMatchObject({
@@ -322,8 +378,10 @@ describe('flow link options', () => {
 
   it.each(['click', 'hover', 'after-delay'] as const)('rejects a repeated %s trigger but permits replacing its own ID', async trigger => {
     const { execute, canvas, turn, store } = setup();
-    const input = { ...legacy, trigger, ...(trigger === 'after-delay' ? { delayMs: 60000 } : {}) };
-    expect(await execute('design.flow.link', input)).toMatchObject({ status: 'completed', output: { revision: 1 } });
+    // A saved link from before the trigger field existed still reserves its click.
+    const first = trigger === 'click' ? legacy : { ...legacy, trigger, ...(trigger === 'after-delay' ? { delayMs: 60000 } : {}) };
+    const input = { ...first, trigger };
+    expect(await execute('design.flow.link', first)).toMatchObject({ status: 'completed', output: { revision: 1 } });
     await canvas.finishTurn({ ...turn, status: 'completed' });
     const before = await store.read({ boardId });
     const run = { id: 'flow-conflict' };
@@ -338,17 +396,25 @@ describe('flow link options', () => {
     });
   });
 
-  it('closes the overlay on back and preserves state for a missing target', () => {
-    const { seed } = designFixture();
-    const board: CanvasSnapshot = { ...seed, hotspots: [
-      { ...stored, action: 'overlay', trigger: 'hover', transition: slide },
-      { id: 'back', screenId: 'detail', handle: 'close', action: 'back', trigger: 'click' },
-      { ...stored, id: 'dangling', targetId: 'missing', trigger: 'after-delay', delayMs: 100, transition: { kind: 'instant' } },
-    ] };
-    const state = { screenId: 'start', history: ['detail'] };
-    expect(stepFlow({ board, state, hotspotId: 'dangling' })).toBe(state);
-    const opened = stepFlow({ board, state, hotspotId: 'open' });
-    expect(opened).toEqual({ ...state, overlayId: 'detail' });
-    expect(stepFlow({ board, state: opened, hotspotId: 'back' })).toEqual(state);
+  it('limits timers per screen and click or hover per handle', async () => {
+    const { execute, store, seed, turn, dependencies } = setup();
+    const opening = '<button data-agent-element="second">';
+    const first = seed.screens[0]!;
+    const screens = [{ ...first, html: first.html + opening + 'Open</button>' }, seed.screens[1]!];
+    vi.spyOn(dependencies.html, 'elements').mockReturnValue([
+      { handle: 'title', start: 0, openEnd: first.html.indexOf('>') + 1 },
+      { handle: 'second', start: first.html.length, openEnd: first.html.length + opening.length },
+    ]);
+    await store.commit({ ...turn, expectedRevision: 0, next: { ...seed, screens, revision: 1 } });
+    expect(await execute('design.flow.link', timed)).toMatchObject({ status: 'completed', output: { revision: 2 } });
+    const other = { ...timed, handle: 'second', hotspotId: 'other', expectedRevision: 2 };
+    expect(await execute('design.flow.link', other)).toMatchObject({
+      status: 'failed', error: 'Screen start already uses this trigger. Details: canvas.flow.trigger',
+    });
+    for (const [offset, handle] of ['title', 'second'].entries()) {
+      expect(await execute('design.flow.link', {
+        ...legacy, trigger: 'hover', handle, hotspotId: handle, expectedRevision: 2 + offset,
+      })).toMatchObject({ status: 'completed', output: { revision: 3 + offset } });
+    }
   });
 });
