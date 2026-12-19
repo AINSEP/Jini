@@ -25,7 +25,7 @@
  * created and rebuilt on every reseed, but it no longer decides ranking. It is kept so a later
  * change can use it as a candidate pre-filter for very large catalogs; see `searchToolCatalog`.
  */
-import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
+import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 import { bm25fToolSearchEngine, createToolSearchIndex, type ToolSearchEngine, type ToolSearchIndex } from '@jini-ai/core/tool-search-ranker';
 
 import type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
@@ -42,7 +42,10 @@ export interface ToolCatalogSqliteDb {
   };
 }
 
-interface RankedRow { readonly rowid: number; readonly id: string; readonly description: string; readonly source: string }
+interface RankedRow {
+  readonly rowid: number; readonly id: string; readonly description: string; readonly source: string;
+  readonly purpose: string | null;
+}
 
 /**
  * One ranker index per connection, built from its rows on first search and dropped by every reseed
@@ -88,12 +91,14 @@ export function ensureToolCatalogTables({ db }: { db: ToolCatalogSqliteDb }, _op
         source            TEXT NOT NULL DEFAULT 'first-party',
         updated_at        INTEGER NOT NULL,
         keywords          TEXT,
-        usage_notes       TEXT
+        usage_notes       TEXT,
+        purpose           TEXT
       );
     `);
     const columns = columnNames(db, 'PRAGMA table_info(tool_catalog)');
     if (!columns.has('keywords')) db.exec('ALTER TABLE tool_catalog ADD COLUMN keywords TEXT');
     if (!columns.has('usage_notes')) db.exec('ALTER TABLE tool_catalog ADD COLUMN usage_notes TEXT');
+    if (!columns.has('purpose')) db.exec('ALTER TABLE tool_catalog ADD COLUMN purpose TEXT');
 
     const ftsColumns = columnNames(db, 'PRAGMA table_info(tool_catalog_fts)');
     if (ftsColumns.has('keywords') && ftsColumns.has('usage_notes')) return;
@@ -138,8 +143,8 @@ function writeCatalogRows({ db, entries, now }: { db: ToolCatalogSqliteDb; entri
   withCatalogSavepoint(db, () => {
     db.prepare('DELETE FROM tool_catalog').run();
     const insert = db.prepare(`
-      INSERT INTO tool_catalog (id, description, input_schema_json, source, updated_at, keywords, usage_notes)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tool_catalog (id, description, input_schema_json, source, updated_at, keywords, usage_notes, purpose)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const entry of entries) {
       insert.run(
@@ -150,6 +155,7 @@ function writeCatalogRows({ db, entries, now }: { db: ToolCatalogSqliteDb; entri
         now,
         entry.keywords ?? null,
         entry.usageNotes ?? null,
+        entry.purpose ?? null,
       );
     }
     db.exec(REBUILD_FTS);
@@ -157,13 +163,14 @@ function writeCatalogRows({ db, entries, now }: { db: ToolCatalogSqliteDb; entri
 }
 
 export function getToolCatalogEntry({ db, id }: { db: ToolCatalogSqliteDb; id: string }, _optional: Record<string, never> = {}): ToolCatalogEntry | null {
-  const row = db.prepare('SELECT id, description, input_schema_json, source FROM tool_catalog WHERE id = ?').get(id) as
-    | { id: string; description: string; input_schema_json: string | null; source: string }
+  const row = db.prepare('SELECT id, description, purpose, input_schema_json, source FROM tool_catalog WHERE id = ?').get(id) as
+    | { id: string; description: string; purpose: string | null; input_schema_json: string | null; source: string }
     | undefined;
   if (!row) return null;
   return {
     id: row.id,
     description: row.description,
+    ...(row.purpose === null ? {} : { purpose: row.purpose }),
     source: row.source,
     ...(row.input_schema_json === null ? {} : { inputSchema: JSON.parse(row.input_schema_json) as unknown }),
   };
@@ -174,7 +181,7 @@ function loadSearchIndex(db: ToolCatalogSqliteDb, engine: ToolSearchEngine): { r
   if (cached && cached.engine === engine) return cached;
   // rowid order is reseed order, so ties keep registration order exactly as the in-memory catalog does.
   const rows = db.prepare(
-    'SELECT rowid, id, description, source, keywords, usage_notes AS usageNotes FROM tool_catalog ORDER BY rowid',
+    'SELECT rowid, id, description, purpose, source, keywords, usage_notes AS usageNotes FROM tool_catalog ORDER BY rowid',
   ).all() as readonly (RankedRow & { keywords: string | null; usageNotes: string | null })[];
   const loaded = { rows, index: createToolSearchIndex({ rows }, { engine }), engine };
   searchIndexes.set(db, loaded);
@@ -200,12 +207,13 @@ function storedSchema(db: ToolCatalogSqliteDb, rowid: number): unknown {
  */
 export function searchToolCatalog(
   { db, query }: { db: ToolCatalogSqliteDb; query: string },
-  { limit = 10, engine = bm25fToolSearchEngine }: { limit?: number | undefined; engine?: ToolSearchEngine | undefined } = {},
+  { limit = DEFAULT_TOOL_SEARCH_LIMIT, engine = bm25fToolSearchEngine }: { limit?: number | undefined; engine?: ToolSearchEngine | undefined } = {},
 ): readonly ToolCatalogSearchHit[] {
   if (!/[\p{L}\p{N}]/u.test(query)) return [];
   const { rows, index } = loadSearchIndex(db, engine);
   return index.search({ query }, limit < 0 ? {} : { limit }).map(({ index: at, score }) => {
-    const { rowid, id, description, source } = rows[at]!;
-    return { id, description, source, score, inputSignature: discoveryInputSignature({ inputSchema: storedSchema(db, rowid) }) };
+    const row = rows[at]!;
+    return { id: row.id, description: toolSearchHitText(row), source: row.source, score,
+      inputSignature: discoveryInputSignature({ inputSchema: storedSchema(db, row.rowid) }) };
   });
 }

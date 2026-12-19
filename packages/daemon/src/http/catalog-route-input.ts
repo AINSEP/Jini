@@ -7,9 +7,9 @@ import {
 } from '@jini-ai/core/contracts/server';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { MAX_STARTUP_TOOL_DESCRIPTOR_BATCH } from '@jini-ai/core/tool-exposure';
+import { DEFAULT_TOOL_SEARCH_LIMIT } from '@jini-ai/core/tool-call-text';
 
 const MAX_SEARCH_LIMIT = 25;
-const DEFAULT_SEARCH_LIMIT = 10;
 
 export function parseCatalogBatchInput({ input }: { input: RouteInputContext }, _optional: Record<string, never> = {}): Result<{ ids: readonly string[] }> {
   const body = { value: input.body };
@@ -29,7 +29,7 @@ export function parseCatalogSearchInput({ input }: { input: RouteInputContext },
     return err({ error: validationError({ message: 'q (search query) is required and must be a non-empty string' }) });
   }
   const rawLimit = input.query.limit;
-  if (rawLimit === undefined) return ok({ value: { query: rawQuery, limit: DEFAULT_SEARCH_LIMIT } });
+  if (rawLimit === undefined) return ok({ value: { query: rawQuery, limit: DEFAULT_TOOL_SEARCH_LIMIT } });
   if (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit)) {
     return err({ error: validationError({ message: 'limit must be a single positive-integer query-string value when provided' }) });
   }

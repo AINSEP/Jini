@@ -1,13 +1,15 @@
 import { createToolSearchIndex, type ToolSearchEngine } from './tool-search-ranker.js';
+import { DEFAULT_TOOL_SEARCH_LIMIT, toolSearchHitText } from './tool-search-presentation.js';
 import type { ToolMetadata } from './tool-metadata-types.js';
 
 interface CatalogRow {
   readonly id: string; readonly description: string; readonly inputSchema?: unknown;
+  readonly purpose?: string;
   readonly keywords?: string; readonly usageNotes?: string;
 }
 
 /** Independent snapshots, ranked by the shared BM25F ranker (`@jini-ai/core/tool-search-ranker`) over
- * id, description, keywords and usage notes, so this catalog and the registry's SQLite catalog order
+ * id, purpose, description, keywords and usage notes, so this catalog and the registry's SQLite catalog order
  * the same rows identically. Ties stay in registration order. A blank query lists every entry in
  * registration order with score 1. No storage or provider dependency. `engine` swaps the scoring
  * engine and defaults to the built-in BM25F engine.
@@ -19,11 +21,11 @@ export function createMemoryCatalog<Row extends CatalogRow>(
   const index = createToolSearchIndex({ rows }, { engine });
   const byId = new Map(rows.map(entry => [entry.id, entry]));
   const hitOf = (entry: Row, score: number) => {
-    const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, ...hit } = entry;
-    return { ...hit, score };
+    const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, purpose, ...hit } = entry;
+    return { ...hit, description: toolSearchHitText({ purpose, description: entry.description }), score };
   };
   return {
-    search({ query }: { query: string }, { limit = 10 }: { limit?: number } = {}) {
+    search({ query }: { query: string }, { limit = DEFAULT_TOOL_SEARCH_LIMIT }: { limit?: number } = {}) {
       if (!/\S/.test(query)) return rows.slice(0, limit).map(entry => hitOf(entry, 1));
       return index.search({ query }, { limit }).map(({ index: at, score }) => hitOf(rows[at]!, score));
     },

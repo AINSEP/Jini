@@ -54,6 +54,15 @@ it('ranks the built-in command index with the host-supplied search engine', asyn
   expect(hits.map((hit: { id: string; score: number }) => [hit.id, hit.score])).toEqual([[open.id, 7], [write.id, 7]]);
 });
 
+it('returns purpose-only matches while describe keeps the registered long description', async () => {
+  const command = { ...open, purpose: 'Retrieve the anthology.' };
+  const surface = mcp.createCommandSurface({ commands: [command, write], dispatch: vi.fn() });
+  const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'anthology' } });
+  expect(JSON.parse(textOf(result))).toMatchObject([{ id: command.id, description: command.purpose }]);
+  const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: command.id } });
+  expect(JSON.parse(textOf(described)).description).toBe(command.description);
+});
+
 it('skips empty and tokenless default queries without intercepting host catalog searches', async () => {
   const { index } = commandSnapshots({ source: [open], schema: input => input, report: vi.fn(), reservedId: 'read_tool_result' })();
   expect(index.search({ query: '' })).toEqual([]);
@@ -68,7 +77,7 @@ it('skips empty and tokenless default queries without intercepting host catalog 
   const search = vi.fn(() => [{ id: open.id, description: 'Host result', source: 'host', score: 1 }]);
   const override = mcp.createCommandSurface({ commands, catalog: { search, describe: () => null }, dispatch: vi.fn() });
   expect(JSON.parse(textOf(await override.call(request)))[0].id).toBe(open.id);
-  expect(search).toHaveBeenCalledExactlyOnceWith({ query }, { limit: 10 });
+  expect(search).toHaveBeenCalledExactlyOnceWith({ query }, { limit: 5 });
 });
 
 it.each(['static', 'live'])('rejects read_tool_result in the initial %s snapshot even without a paging scope', source => {

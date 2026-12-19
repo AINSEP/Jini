@@ -352,6 +352,7 @@
       "shared": [
         "src/text",
         "src/tool-search-ranker.ts",
+        "src/tool-search-presentation.ts",
         "src/tool-search-engine.ts",
         "src/tool-search-bm25f.ts",
         "src/model-facing-tool-errors.ts",

@@ -48,6 +48,7 @@ export interface ToolCatalogEntry {
   readonly sideEffects?: AgentToolSideEffect | 'unknown';
   readonly id: string;
   readonly description: string;
+  readonly purpose?: string;
   readonly inputSchema?: unknown;
   readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
   readonly usageNotes?: string;
