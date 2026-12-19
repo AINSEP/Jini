@@ -1,9 +1,8 @@
-import type { CanvasComponent, CanvasHotspot, CanvasInstance, CanvasSnapshot } from '../contracts.js';
+import type { CanvasComponent, CanvasComponentPropertyType, CanvasHotspot, CanvasInstance, CanvasSnapshot } from '../contracts.js';
 import type { CanvasHtmlPort } from '../ports.js';
 import { bindComponent, defineComponent, detachComponent, patchLinkedOverride, setComponentProps, updateComponent } from './component.js';
-import { propertyTypes } from './component-html.js';
 import { replaceHotspot } from './flow.js';
-import { choice, id, invalid, number, record, string, type Input } from './input.js';
+import { choice, diagnosticLabel, id, invalid, number, record, rejectInput, string, type Input } from './input.js';
 import { elementByHandle, patchElement, replaceScreen, screenById } from './screen.js';
 import { setToken } from './token.js';
 
@@ -60,16 +59,35 @@ export function patchScreenElement({ board, input, html }: Mutation): CanvasSnap
   return replaceScreen({ board: next, replacement: patchElement({ screen, element, text, style }) });
 }
 
+function propertyTypes(value: unknown): Readonly<Record<string, CanvasComponentPropertyType>> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    rejectInput('canvas.component.properties-object', 'Expected a component property type object.');
+  }
+  const entries = Object.entries(value as Input);
+  // Keep the runtime limit in sync with the advertised schema, including direct callers.
+  if (entries.length > 64) rejectInput('canvas.input.field', 'properties must contain at most 64 property types.');
+  return Object.fromEntries(entries.map(([name, type]) => {
+    if (!name || name.length > 300 || /[\u0000-\u001f\u007f]/u.test(name)) {
+      rejectInput('canvas.component.property-name', 'Expected a stable component property name.');
+    }
+    if (type !== 'text' && type !== 'boolean') {
+      rejectInput('canvas.component.property-type', `Expected text or boolean for the component property "${diagnosticLabel(name)}".`);
+    }
+    // fromEntries retains literal own keys such as __proto__.
+    return [name, type] as const;
+  }));
+}
+
 function definition(input: Input): CanvasComponent {
   const base: CanvasComponent = { id: id(input, 'componentId'), text: string(input, 'text') };
   const html = input.html === undefined ? {} : { html: string(input, 'html') };
-  const properties = input.properties === undefined ? {} : { properties: propertyTypes(input) };
+  const properties = input.properties === undefined ? {} : { properties: propertyTypes(input.properties) };
   return { ...base, ...html, ...properties };
 }
 
 function instance(input: Input): CanvasInstance {
   const override = input.override === undefined ? {} : { override: string(input, 'override') };
-  const props = input.props === undefined ? {} : { props: record(input.props) as Readonly<Record<string, string | boolean>> };
+  const props = input.props === undefined ? {} : { props: record(input.props, 'props') as Readonly<Record<string, string | boolean>> };
   return { ...target(input), componentId: id(input, 'componentId'), ...override, ...props };
 }
 
