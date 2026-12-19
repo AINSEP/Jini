@@ -1117,6 +1117,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/ai-engineering` | Retrieval, model controls and evals | `@jini-ai/agent-plugins/ai-engineering` |
 | `jini/ainsep-browser` | Inspect and operate shared Chrome or Firefox tabs through AINSEP | `@jini-ai/agent-plugins/ainsep-browser` |
 | `jini/calendar` | Store workspace events, expand recurrences, and restore SQLite tombstones by revision | `@jini-ai/agent-plugins/calendar` |
+| `jini/discord` | Read direct and allowed server-channel messages over a persistent gateway and send approved replies | `@jini-ai/agent-plugins/discord` |
 | `jini/telegram` | Poll private bot messages, read voice notes, and send approved protected text or attachments | `@jini-ai/agent-plugins/telegram` |
 | `jini/gmail` | Search and read mail threads, list unread messages, and prepare, revise or send approved drafts | `@jini-ai/agent-plugins/gmail` |
 | Remote calendar | List remote events, find common free time, and draft, create or update events with host approval | `@jini-ai/agent-plugins/calendar/mcp.json` |

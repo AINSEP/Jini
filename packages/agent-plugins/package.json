@@ -172,7 +172,9 @@
       "./gmail": "universal",
       "./gmail/*": "node",
       "./telegram": "universal",
-      "./telegram/*": "node"
+      "./telegram/*": "node",
+      "./discord": "universal",
+      "./discord/*": "node"
     },
     "isolation": {
       "entries": {
@@ -630,7 +632,9 @@
     "./gmail": "./gmail/plugin.json",
     "./gmail/*": "./gmail/*",
     "./telegram": "./telegram/plugin.json",
-    "./telegram/*": "./telegram/*"
+    "./telegram/*": "./telegram/*",
+    "./discord": "./discord/plugin.json",
+    "./discord/*": "./discord/*"
   },
   "files": [
     "formspree",
@@ -696,6 +700,7 @@
     "signal",
     "gmail",
     "telegram",
+    "discord",
     "!**/__tests__/**"
   ],
   "publishConfig": {
