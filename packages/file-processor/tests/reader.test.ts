@@ -54,6 +54,42 @@ describe('general file reader', () => {
     });
   });
 
+  it.each([
+    { blankRecords: 'keep', rows: [['api_key: synthetic-value', '001'], [''], [''], ['last\r\nline', '  ']] },
+    { blankRecords: 'skip', rows: [['api_key: synthetic-value', '001'], [''], ['last\r\nline', '  ']] },
+  ] as const)('imports raw CSV with blank records set to $blankRecords', async ({ blankRecords, rows }) => {
+    const reader = createFileReader({ roots: {} }, { cellMode: 'raw', csv: { blankRecords } });
+    const bytes = Buffer.from('\uFEFFName,Notes\r\napi_key: synthetic-value,001\r\n\r\n""\r\n"last\r\nline",  \r\n');
+    const result = await reader.read({ attachmentId: 'visible' }, { attachments: attachment(bytes, 'data.csv') });
+    expect(result).toEqual({
+      ok: true, name: 'data.csv', mime: 'text/csv', size: bytes.length,
+      content: { kind: 'csv', header: ['Name', 'Notes'], rows },
+    });
+  });
+
+  it('preserves empty records across CSV page boundaries without adding a final row', async () => {
+    const reader = createFileReader({ roots: {} }, {
+      cellMode: 'raw', csv: { blankRecords: 'keep' }, limits: { maxRows: 1 },
+    });
+    const source = { attachmentId: 'visible' };
+    const options = { attachments: attachment(Buffer.from('\n\nlast\n'), 'data.csv') };
+    expect(await reader.read(source, options)).toMatchObject({
+      ok: true, content: { kind: 'csv', header: [''], rows: [['']], nextCursor: '1' },
+    });
+    const final = await reader.read({ ...source, cursor: '1' }, options);
+    expect(final).toMatchObject({ ok: true, content: { kind: 'csv', header: [''], rows: [['last']] } });
+    expect(final).not.toHaveProperty('content.nextCursor');
+  });
+
+  it.each([
+    { rules: { maxRecordBytes: 5 }, message: 'A CSV record exceeds the input byte limit.' },
+    { rules: { maxCellChars: 1 }, message: 'A CSV field exceeds the text length limit.' },
+  ])('enforces raw CSV record and field budgets when $message', async ({ rules, message }) => {
+    const reader = createFileReader({ roots: {} }, { cellMode: 'raw', csv: { blankRecords: 'keep', ...rules } });
+    const options = { attachments: attachment(Buffer.from('A,B\r\n"éé"\r\n'), 'data.csv') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toEqual({ ok: false, code: 'too_large', message });
+  });
+
   it('reports malformed CSV rather than suggesting password protection', async () => {
     const reader = createFileReader({ roots: {} });
     const options = { attachments: attachment(Buffer.from('Name,Notes\nAda,"unclosed'), 'data.csv') };
