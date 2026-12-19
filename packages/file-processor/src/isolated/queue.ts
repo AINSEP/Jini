@@ -37,7 +37,11 @@ export function createQueue(maxConcurrent: number, timeoutMs: number) {
     const expire = () => controller.abort(new IsolatedFileReaderError('TIMEOUT'));
     let timer: NodeJS.Timeout | undefined;
     let start: () => void;
-    const cancel = () => controller.abort(new IsolatedFileReaderError('ABORTED'));
+    const cancel = () => {
+      // Shared aborts can also free a slot. Unlink now, before any promise cleanup drains the queue.
+      waiting.delete(start);
+      controller.abort(new IsolatedFileReaderError('ABORTED'));
+    };
     return new Promise<T>((resolve, reject) => {
       start = () => {
         // Charge host opening and parser time, but not time waiting for a free slot.
@@ -50,7 +54,6 @@ export function createQueue(maxConcurrent: number, timeoutMs: number) {
       drain();
     }).finally(() => {
       signal?.removeEventListener('abort', cancel);
-      waiting.delete(start);
       // Only started jobs own a slot.
       if (timer !== undefined) {
         clearTimeout(timer);

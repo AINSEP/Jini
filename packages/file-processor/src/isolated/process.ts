@@ -51,6 +51,12 @@ export async function runWorker(file: FileAttachment, signal: AbortSignal, maxOl
       const { text, truncated, kind } = reply;
       resolve({ text, truncated, kind });
     });
+    // Injected launchers can synchronously cancel before we have a child to kill.
+    if (signal.aborted) {
+      kill();
+      reject(signal.reason);
+      return;
+    }
     signal.addEventListener('abort', kill, { once: true });
     try {
       child.send(file, error => {

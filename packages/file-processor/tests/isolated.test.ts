@@ -156,3 +156,29 @@ it('kills a real nonresponsive fork on timeout and observes its exit signal', as
   await expect(reader.read(input)).rejects.toMatchObject({ code: 'TIMEOUT', message: 'File extraction exceeded the time limit.' });
   await expect(closed).resolves.toEqual([null, 'SIGKILL']);
 });
+
+it('unlinks queued jobs before a shared abort releases the active slot', async () => {
+  const { reader, openApprovedBytes, children } = setup(1);
+  const controller = new AbortController();
+  const reads = [reader.read(input, controller), reader.read(input, controller)];
+  await vi.waitFor(() => expect(children).toHaveLength(1));
+  controller.abort();
+  for (const read of reads) await expect(read).rejects.toMatchObject({ code: 'ABORTED' });
+  expect(openApprovedBytes).toHaveBeenCalledTimes(1);
+  expect(children).toHaveLength(1);
+});
+
+it('kills a worker even if the injected launcher cancels the read before returning', async () => {
+  const controller = new AbortController();
+  const child = fakeChild();
+  const reader = createIsolatedFileReader({
+    openApprovedBytes: () => file,
+    spawn: () => {
+      controller.abort();
+      return child;
+    },
+  });
+  await expect(reader.read(input, controller)).rejects.toMatchObject({ code: 'ABORTED' });
+  expect(child.kill).toHaveBeenCalledWith('SIGKILL');
+  expect(child.send).not.toHaveBeenCalled();
+});
