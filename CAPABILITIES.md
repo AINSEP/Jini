@@ -488,6 +488,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/chat/core/ag-ui` | Project chat/run events into AG-UI and close interrupted message boundaries. | `createAgUiTranslationState`, `translateAgentEventToAgUi`, `closeAgUiRun` |
 | `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` |
 | `@jini-ai/chat/core/run-events` | Translate daemon wire events to chat events and terminal notices. | `asString`, `parseUsageEvent`, `translateRunAgentPayload` |
+| `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. MCP UI hosts need the [Zod override](packages/chat/README.md#mcp-ui-renderer). | `ChatPane`, `useRunStream`, `registerToolRenderer` |
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components, safe streamed Markdown, explicit tool-retry projection and agentic surface cards over injected transport. | `ChatPane`, `Markdown`, `useRunStream`, `registerToolRenderer` |
 | `@jini-ai/chat/react` | Require an explicit composer model choice for a runtime with no concrete default. | `ChatPaneAgent.requireExplicitModelChoice` |
 | `@jini-ai/chat/react` | Admit a resolved A2UI image URL before chat loads it. | `ChatSurfaces.a2ui.allowImageUrl` |
