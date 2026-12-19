@@ -43,7 +43,8 @@ export interface StoreOptions {
 const HASH = /^[a-f0-9]{64}$/;
 // Keep the disk metadata read bounded independently of the host's in-memory undo limit.
 const MAX_RETAINED_REVISIONS = 1024;
-const RETAINED_METADATA_BYTES = MAX_RETAINED_REVISIONS * 67 + 32;
+// The atomic JSON writer pretty-prints: allow indentation, quotes, comma and newline per ID.
+const RETAINED_METADATA_BYTES = MAX_RETAINED_REVISIONS * 72 + 32;
 
 /** Immutable object/revision IDs are SHA-256 of their exact bytes. */
 export function digest({ bytes }: { bytes: Uint8Array | string }, _options = {}): string {
