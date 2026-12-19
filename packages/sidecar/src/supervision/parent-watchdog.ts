@@ -49,7 +49,7 @@ function isPidGone(signalZero: ParentWatchdogPorts["signalZero"], pid: number): 
     signalZero(pid);
     return false;
   } catch (error) {
-    // Permission errors and other probe failures do not establish death.
+    // Permission errors do not establish death.
     return (error as NodeJS.ErrnoException)?.code === "ESRCH";
   }
 }

@@ -1,5 +1,8 @@
-import { expect, it as test } from "vitest";
+import { once } from "node:events";
+import { PassThrough } from "node:stream";
+import { expect, it as test, vi } from "vitest";
 
+import { watchParentDeath } from "../../index.js";
 import { startOwnParentWatchdog, type ParentWatchdogEvent, type ParentWatchdogPorts } from "../parent-watchdog.js";
 
 /**
@@ -88,4 +91,134 @@ test("a dev supervisor is probed each poll: alive or inconclusive continues, con
   poll();
   expect(state.exits).toEqual([1]);
   expect(state.events).toEqual([{ kind: "supervisor-gone", supervisorPid: 777 }]);
+});
+
+function watchFixture() {
+  const state = { ppid: 42 };
+  const signalZero = vi.fn((_pid: number) => {});
+  const cancel = vi.fn();
+  const schedule = vi.fn((_callback: () => void, _ms: number) => cancel);
+  return {
+    state, signalZero, schedule, cancel,
+    ports: { ppid: () => state.ppid, signalZero, schedule },
+    tick: () => schedule.mock.calls[0]![0](),
+    onParentDeath: vi.fn(),
+  };
+}
+
+test("reparenting triggers shutdown once even if the old PID is still signalable", () => {
+  const f = watchFixture();
+  const dispose = watchParentDeath({ intervalMs: 20, onParentDeath: f.onParentDeath }, f.ports);
+  expect(f.schedule).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 20);
+  f.tick();
+  expect(f.signalZero.mock.calls).toEqual([[42], [42]]);
+  expect(f.onParentDeath).not.toHaveBeenCalled();
+  f.state.ppid = 1;
+  f.tick();
+  f.tick();
+  dispose();
+  expect(f.onParentDeath).toHaveBeenCalledTimes(1);
+  expect(f.cancel).toHaveBeenCalledTimes(1);
+});
+
+test("a stable PPID still detects ESRCH and tolerates EPERM", () => {
+  const f = watchFixture();
+  watchParentDeath({ onParentDeath: f.onParentDeath }, f.ports);
+  expect(f.schedule).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 3000);
+  f.signalZero.mockImplementationOnce(() => { throw errno("EPERM"); });
+  f.tick();
+  expect(f.onParentDeath).not.toHaveBeenCalled();
+  f.signalZero.mockImplementationOnce(() => { throw errno("ESRCH"); });
+  f.tick();
+  expect(f.signalZero.mock.calls).toEqual([[42], [42], [42]]);
+  expect(f.onParentDeath).toHaveBeenCalledTimes(1);
+  expect(f.cancel).toHaveBeenCalledTimes(1);
+});
+
+test("a launch-time parent PID detects reparenting before the watch starts", () => {
+  const f = watchFixture();
+  watchParentDeath({ parentPid: 777, onParentDeath: f.onParentDeath }, f.ports);
+  expect(f.onParentDeath).toHaveBeenCalledTimes(1);
+  expect(f.signalZero).not.toHaveBeenCalled();
+  expect(f.cancel).toHaveBeenCalledTimes(1);
+});
+
+test("a system PPID of zero never reaches the process-group probe", () => {
+  const f = watchFixture();
+  f.state.ppid = 0;
+  const dispose = watchParentDeath({ onParentDeath: f.onParentDeath }, f.ports);
+  f.tick();
+  expect(f.signalZero).not.toHaveBeenCalled();
+  expect(f.onParentDeath).not.toHaveBeenCalled();
+  dispose();
+});
+
+test("a dedicated stdin pipe reaches EOF and cancels polling even while the PID is alive", async () => {
+  const f = watchFixture();
+  const stdin = new PassThrough();
+  watchParentDeath({ stdin, onParentDeath: f.onParentDeath }, f.ports);
+  const eof = once(stdin, "end");
+  stdin.end("buffered data");
+  await eof;
+  f.tick();
+  expect(f.onParentDeath).toHaveBeenCalledTimes(1);
+  expect(f.cancel).toHaveBeenCalledTimes(1);
+  expect(stdin.listenerCount("end")).toBe(0);
+});
+
+test("an already-ended pipe triggers shutdown during setup", async () => {
+  const stdin = new PassThrough();
+  const eof = once(stdin, "end");
+  stdin.resume().end();
+  await eof;
+  const f = watchFixture();
+  watchParentDeath({ stdin, onParentDeath: f.onParentDeath }, f.ports);
+  expect(f.onParentDeath).toHaveBeenCalledTimes(1);
+  expect(f.cancel).toHaveBeenCalledTimes(1);
+  expect(stdin.listenerCount("end")).toBe(0);
+});
+
+test("manual disposal cancels the clock and removes the EOF listener", async () => {
+  const f = watchFixture();
+  const stdin = new PassThrough();
+  const dispose = watchParentDeath({ stdin, onParentDeath: f.onParentDeath }, f.ports);
+  expect(stdin.listenerCount("end")).toBe(1);
+  dispose();
+  dispose();
+  expect(stdin.listenerCount("end")).toBe(0);
+  expect(stdin.readableFlowing).toBe(false);
+  const eof = once(stdin, "end");
+  stdin.resume().end();
+  await eof;
+  f.state.ppid = 1;
+  f.tick();
+  expect(f.onParentDeath).not.toHaveBeenCalled();
+  expect(f.cancel).toHaveBeenCalledTimes(1);
+});
+
+test.each([0, -1, 1.5, NaN, 0x80000000])("rejects invalid explicit PID %s before probing", (parentPid) => {
+  const f = watchFixture();
+  expect(() => watchParentDeath({ parentPid, onParentDeath: f.onParentDeath }, f.ports)).toThrow(RangeError);
+  expect(f.signalZero).not.toHaveBeenCalled();
+  expect(f.schedule).not.toHaveBeenCalled();
+});
+
+test.each([0, -1, 1.5, Infinity, 0x80000000])("rejects invalid interval %s before scheduling", (intervalMs) => {
+  const f = watchFixture();
+  expect(() => watchParentDeath({ intervalMs, onParentDeath: f.onParentDeath }, f.ports)).toThrow(RangeError);
+  expect(f.schedule).not.toHaveBeenCalled();
+});
+
+test("the public Node adapter registers and removes its interval", () => {
+  vi.useFakeTimers();
+  try {
+    const onParentDeath = vi.fn();
+    const dispose = watchParentDeath({ onParentDeath });
+    expect(vi.getTimerCount()).toBe(1);
+    expect(onParentDeath).not.toHaveBeenCalled();
+    dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });
