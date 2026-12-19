@@ -42,8 +42,8 @@ export interface AgentConfigHomeOptions {
 
 export interface AgentConfigHomePolicy extends AgentConfigHomeOptions, NativeToolPolicyInput {
   readonly resumeSessionId?: string | null | undefined;
-  readonly allowedTools?: readonly string[] | undefined;
-  readonly disallowedTools?: readonly string[] | undefined;
+  readonly allowedTools?: readonly string[];
+  readonly disallowedTools?: readonly string[];
 }
 
 /** Staged host directory. The launcher registers it for cleanup before composing the child environment. */
