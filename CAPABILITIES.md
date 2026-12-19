@@ -39,6 +39,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Save chat conversations | `@jini-ai/chat/store/sqlite` | `createSqliteChatStore` |
 | Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
+| Let the owner list redacted native tool use and tool gaps through the shared audit reader. | `@jini-ai/diagnostics/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsAgentToolCatalog`, `toolGapsDerivedRisk` |
 | Keep owner chat sessions on a local host | `@jini-ai/daemon/host` | `createAssistantHost` |
 | Let outside agents drive your app, with approvals | `@jini-ai/agent-door` | `mountAgentDoor`, `createApprovalRegistry`, `createRunObserver` |
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
@@ -1210,7 +1211,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |`observability`|`node` `tool-registrations`|
 |`redaction`|`repo-secret-scan` `repo-secret-scan.node` `secrets-only`|
 |`server-logs`|`agent-tools` `read-server-logs` `tool-registrations`|
-|`tool-audit`|`repo` `repo.memory` `tool-gaps.repo`|
+|`tool-audit`|`repo` `repo.memory` `tool-gaps.repo` `tool-registrations`|
 |`web-evidence`|`agent-tools` `capture-budget` `capture-clock` `live-url` `page-body` `playwright` `playwright-page-capture` `published-page` `site-path-policy` `testing` `web-screenshot/agent-tools` `web-screenshot/tool-registrations`|
 
 ## tooling · `@jini-ai/plugins`
