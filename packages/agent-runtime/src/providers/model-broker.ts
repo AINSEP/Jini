@@ -12,6 +12,7 @@ import type {
 } from './model-broker-types.js';
 
 export type { NativeModelProtocol, ProviderWire, ModelBrokerPorts, ModelBinding, ModelPricing, ModelLedgerRow } from './model-broker-types.js';
+export { parseModelBrokerRequest, type ParsedModelBrokerRequest } from './model-broker-validate.js';
 export const providerWire: Readonly<Record<NativeModelProtocol, ProviderWire>> = Object.freeze(nativeWire);
 
 const defaultLimits: BrokerLimits = {
