@@ -4,8 +4,8 @@ import { escapeRegExp } from './text/escape.js';
 
 const diagnosticPatterns: readonly SecretRedactionPattern[] = [
   { name: 'path', regex: /(["'])(?:file:\/\/|[a-zA-Z]:[\\/]|\\\\|\/)[^\r\n]*?\1/g },
-  // An unquoted absolute path can include spaces. Preserve the text preceding it.
-  { name: 'path', regex: /(?<![\w+/:-])(?:file:\/\/|[a-zA-Z]:[\\/]|\\\\|\/)[^\r\n"'<>]*/g },
+  // An unquoted absolute path can include spaces. Preserve the text preceding it and ignore a URL scheme delimiter.
+  { name: 'path', regex: /(?<![\w+/-])(?:file:\/\/|[a-zA-Z]:[\\/]|\\\\|\/(?!\/)|(?<!:)\/\/)[^\r\n"'<>]*/g },
   { name: 'key', regex: /sk-[\w-]{6,}/g },
   { name: 'token', regex: /[A-Za-z0-9+/_-]{32,}={0,2}/g },
 ];

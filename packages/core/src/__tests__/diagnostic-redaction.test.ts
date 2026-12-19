@@ -27,3 +27,8 @@ it('redacts multiline values before taking the first line and applying the cap',
   );
   expect(result).toBe('Failed [REDACTED:env] ');
 });
+
+it('masks a path immediately after punctuation without masking a diagnostic HTTP URL', () => {
+  expect(redactDiagnosticDetail({ input: 'See https://example.test/help. open:/private/resource' }))
+    .toBe('See https://example.test/help. open:[REDACTED:path]');
+});
