@@ -30,7 +30,7 @@ export function bindMeetingTools({ recorder, captureTarget, documents, approve }
     async recording_prepare_review({ reference }, context) {
       // This port must assert that a transcript is selected in this particular conversation.
       const file = await documents.getSelectedTranscript({ reference, context });
-      if (!file || !context.conversationId) throw new Error('Select a transcript within this conversation.');
+      if (!file?.revision || !context.conversationId) throw new Error('Select a transcript within this conversation.');
       await confirmed(approve, { ...context, action: 'share_transcript', target: { reference, name: file.name } });
       const current = await documents.getSelectedTranscript({ reference, context });
       if (!current || file.revision !== current.revision) throw new Error('The transcript changed after approval.');
