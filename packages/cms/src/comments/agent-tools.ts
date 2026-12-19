@@ -75,6 +75,16 @@ const MODERATION_ACTION_INPUT_SCHEMA = {
   },
 } as const;
 
+export const COMMENT_MODERATION_TOOL = "comments_moderate_comment";
+export const COMMENT_MODERATION_ACTIONS = ["approve", "mark_spam", "restore"] as const;
+
+/** The original ids retain their fixed actions for callers supplying the old input. */
+export const commentModerationCoverage = {
+  comments_approve_comment: { tool: COMMENT_MODERATION_TOOL, args: { action: "approve" } },
+  comments_mark_comment_spam: { tool: COMMENT_MODERATION_TOOL, args: { action: "mark_spam" } },
+  comments_restore_comment: { tool: COMMENT_MODERATION_TOOL, args: { action: "restore" } },
+} as const;
+
 /** The input shape of the one no-argument read tool. */
 const NO_INPUT_SCHEMA = {
   type: "object",
@@ -219,6 +229,47 @@ export const commentsAgentToolCatalog: AgentToolDefinition[] = [
         },
       },
     },
+  }),
+  defineTool({
+    name: COMMENT_MODERATION_TOOL,
+    purpose: "Approve, mark as spam, or restore a comment.",
+    description: [
+      "Approve, mark as spam, or restore a comment.",
+      "Use when: You want visitors to see a comment, hide it as spam, or undo a spam or trash decision.",
+      "Don't use when: You want to move a comment to the trash. Use comments_trash_comment, which requires delete permission.",
+      "Arguments: Get the comment id and version from comments_get_comment or the moderation queue. Use approve to allow a comment, mark_spam to hide it as spam, or restore to make a spam or trashed comment public again.",
+      "Returns: The id and new status in moderated.",
+      "Side effects: Changes whether the comment is public and records your moderation decision.",
+      "Fails when: The action is invalid, the comment is missing, the version is stale, or you lack moderation permission.",
+    ].join("\n"),
+    metadata: {
+      title: "Moderate a site comment",
+      approval: { class: "edit", confirmation: "direct" },
+      actionVariants: { inputKey: "action", values: COMMENT_MODERATION_ACTIONS },
+      search: {
+        aliases: Object.keys(commentModerationCoverage),
+        keywords: "comment moderate approve accept allow publish spam junk hide restore recover undelete",
+        queries: [
+          "Approve the pending comment so visitors can see it.",
+          "Mark this comment as spam and hide it.",
+          "Restore this comment from the trash.",
+        ],
+      },
+    },
+    inputSchema: {
+      ...MODERATION_ACTION_INPUT_SCHEMA,
+      required: [...MODERATION_ACTION_INPUT_SCHEMA.required, "action"],
+      properties: {
+        ...MODERATION_ACTION_INPUT_SCHEMA.properties,
+        action: arg.enum({
+          description: "approve makes the comment visible, mark_spam hides it as spam, and restore makes a spam or trashed comment visible again.",
+          values: COMMENT_MODERATION_ACTIONS,
+        }),
+      },
+    },
+    inputExample: { commentId: "example-comment", expectedVersion: 1, action: "approve" },
+    sideEffects: MUTATES_DURABLE_STATE,
+    authorization: { permission: "comments.moderate" },
   }),
   defineTool({
     name: "comments_approve_comment",
