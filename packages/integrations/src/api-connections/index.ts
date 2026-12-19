@@ -61,3 +61,4 @@ export { createHostedGrantFence, type HostedGrantWriter, type StoredGrant, type 
 export {
   createTransactionalHostedGrantWriter, type HostedGrantSnapshot, type HostedGrantTransactions,
 } from './hosted-mcp/transactional-grant-writer.js';
+export { migrateGrant, type GrantMigrationDeps } from './hosted-mcp/migrate-grant.js';
