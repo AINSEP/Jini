@@ -16,7 +16,9 @@ handle’s authored inline CSS, token references, handled ancestry and explicit 
 before requesting a patch. Treat literal token matches as suggestions and use the returned revision
 for a subsequent edit. A text edit replaces one leaf with
 escaped text. Use the layout allowlist for spacing edits. Prototype links describe navigation,
-back or one overlay. They do not execute page scripts.
+back or one overlay. Keep the hotspot ID when replacing a link. Click and hover are unique
+per handle. Use one after-delay link per screen and include its delay in milliseconds.
+Include direction only for slide and push.
 
 Make a linked component when content should be kept in sync across screens. Prefer an explicit
 override to duplicating the component. A definition may carry HTML with `data-prop` slots and

@@ -278,7 +278,7 @@ A memory incident is read back from the same file as a failing run.
 - **`resource_samples`** — one row per reading: `ts`, `role` (`site-server`, `daemon`,
   `renderer`, `main`, `cli-child`), `pid`, `rss`, `heap_used`, `external`, `array_buffers`,
   `sqlite_memory_used`, `event_log_retained_bytes`, and `trace_id`/`run_id`/`turn_id` while a
-  run is active. Pass `resourceSampling` to the provider options to sample every 10 s during
+  run is active. Pass `resourceSampling` to the `ai_trace/sqlite_trace` provider options to sample every 10 s during
   a run, every 60 s idle, and at each run/turn boundary:
 
   ```ts
@@ -293,8 +293,8 @@ A memory incident is read back from the same file as a failing run.
   ```
 
   `readMemory` defaults to `process.memoryUsage()` where a Node process exists; a renderer
-  injects its own. `schedule` is a timer port for tests. Enable it on one provider per
-  process, or samples double. When runs overlap, each active trace gets a row from
+  injects its own. `schedule` is a timer port for tests. Configure one AI trace provider per process for sampling. The observability
+  provider rejects this option because only the AI trace provider receives run boundaries. When runs overlap, each active trace gets a row from
   the same timer reading. A completed turn clears only its own trace's turn ID.
 
 - **Payload sizes** — `tool_calls.input_bytes`/`output_bytes` come from the captured text's
@@ -345,11 +345,23 @@ reused across tag sets.
 ```ts
 import { readTraceMemory, readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
-const timeline = await readTraceTimeline({ db, by: { incidentId } }, { app: 'jini', scenario: 'dev', commit });
-const memory = await readTraceMemory({ db, by: { runId } }, { app: 'jini', scenario: 'dev', commit });
+const input = { db, by: { incidentId } };
+const tags = { app: 'jini', scenario: 'dev', commit };
+let timeline = await readTraceTimeline(input, tags);
+for (;;) {
+  for (const event of timeline.events) processEvent(event);
+  if (!timeline.continuation) break;
+  timeline = await readTraceTimeline(input, tags, { continuation: timeline.continuation });
+}
 ```
 
-`--memory` (or `readTraceMemory`) prints one clock for the run: RSS/heap samples,
+Both reader functions return up to 100 rows per collection. A continuation resumes
+the collections that still have rows. Use the same selector and tags on each call.
+Supply a snapshot-backed query adapter when the file can change between pages.
+The CLI reads every page in one read-only snapshot and streams text or one JSON
+document to stdout.
+
+`readTraceMemory` returns memory evidence collections. The CLI's `--memory` view prints them on one clock for the run: RSS/heap samples,
 turn payload sizes, tool input/output and image bytes, `budget.*` cuts and guard rows, so
 a peak lines up with the tool call that caused it. `--json` returns the raw rows.
 

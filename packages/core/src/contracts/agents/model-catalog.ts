@@ -132,6 +132,8 @@ export interface ConfiguredModelProvider {
 export interface ModelCatalogSnapshot {
   /** Provider IDs verified from the CLI's merged settings. Absent when verification is unavailable. */
   configuredProviders?: readonly ConfiguredModelProvider[];
+  /** Default model declared by the CLI's merged settings, when present. */
+  configuredDefaultModel?: { readonly id: string; readonly source: 'config-file' };
   /** Most recent OpenCode selection, independent of configured providers and catalog rows. */
   recentModel?: { readonly id: string; readonly source: 'history' };
   models: DiscoveredModel[];

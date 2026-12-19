@@ -62,6 +62,22 @@ describe('every registered definition has discovery and default-resolution capab
 });
 
 describe('OpenCode discovery provenance', () => {
+  it('reports the effective settings default separately from raw settings and history', async () => {
+    const fake = fakeDeps();
+    fake.files.set('/workspace/opencode.json', '{"model":"raw/default"}');
+    fake.files.set('/home/fake/.local/state/opencode/model.json', '{"recent":[{"providerID":"previous","modelID":"used"}]}');
+    fake.deps.process.run = async ({ args }) => ({
+      stdout: args[0] === 'models' ? 'effective/selected\nprevious/used\n'
+        : '{"model":"effective/selected","provider":{"effective":{}}}',
+      stderr: '',
+    });
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    const catalog = await def.discoverModels!({ context }, { deps: fake.deps });
+    expect(catalog.configuredDefaultModel).toEqual({ id: 'effective/selected', source: 'config-file' });
+    expect(catalog.configuredProviders).toEqual([{ id: 'effective', source: 'config-file' }]);
+    expect(catalog.recentModel).toEqual({ id: 'previous/used', source: 'history' });
+  });
+
   it('reports merged provider IDs independently of recent model history', async () => {
     const fake = fakeDeps();
     const scope = { ...context, env: { ...context.env, OPENCODE_CONFIG_CONTENT: '{"provider":{"inline":{}}}' } };
@@ -81,6 +97,7 @@ describe('OpenCode discovery provenance', () => {
       { id: 'inline', source: 'config-file' }, { id: 'merged', source: 'config-file' },
     ]);
     expect(catalog.recentModel).toEqual({ id: 'previous/used', source: 'history' });
+    expect(catalog.configuredDefaultModel).toBeUndefined();
     expect(catalog.models.map(({ id }) => id)).toEqual(['merged/current', 'previous/used']);
     expect(await def.resolveDefaultModel!({ context: scope, catalog }, { deps: fake.deps }))
       .toMatchObject({ status: 'resolved', id: 'previous/used', source: 'history' });

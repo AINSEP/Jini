@@ -204,7 +204,9 @@ function budgetRecording({ span }: { span: StartSpan }): SqliteTraceObservabilit
   return ({ budget, runId, originalBytes, keptBytes, attributes }) => {
     assertBudget({ budget, originalBytes, keptBytes });
     const global = budget === 'event_log.total';
-    const entries: Record<string, string | number> = { 'budget.original_bytes': originalBytes, 'budget.kept_bytes': keptBytes, ...attributes };
+    const counts = { 'budget.original_bytes': originalBytes, 'budget.kept_bytes': keptBytes };
+    // Keep measured counts authoritative while preserving their established serialization order.
+    const entries: Record<string, string | number> = { ...counts, ...attributes, ...counts };
     // Caller attributes cannot assert an owner. Whole-log cuts have no owner by definition.
     delete entries['budget.run_id'];
     Object.assign(entries, definedAttributes({ entries: { 'budget.run_id': global ? undefined : runId } }));
@@ -226,7 +228,7 @@ function guardRecording({ store, now, mint, scope }: {
       operation: 'memory.guard', code, label: 'rss_guard', level: 'error',
       traceId: traceId ?? active?.traceId, spanId: spanId ?? active?.spanId,
       message: text, details: guardDetails({ holders, samples }),
-      attributes: { ...guardAttributes({ holders, samples }), ...(attributes ?? {}) },
+      attributes: guardAttributes({ holders, samples, attributes }),
       occurredAt: now(),
     });
   };

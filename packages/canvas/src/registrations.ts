@@ -12,7 +12,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.checkpoint.list': 'List durable design turn checkpoints and their before and after revision numbers.',
   'design.checkpoint.diff': 'Summarize added, removed and updated stable IDs in one design checkpoint.',
   'design.checkpoint.restore': 'Restore the before state as a new revision. Requires human approval of this board, checkpoint and revision.',
-  'design.flow.link': 'Create or replace a stable hotspot on a handled element, with navigate, overlay or back behavior.',
+  'design.flow.link': 'Create or replace a stable hotspot on a handled element, with navigate, overlay or back behavior. Supports click, hover, or a screen-wide delay, plus optional transition data.',
   'design.flow.unlink': 'Remove a prototype hotspot by its stable ID.',
   'design.flow.setStart': 'Choose an existing screen as the prototype flow start.',
   'design.flow.read': 'Read the revision, start screen and data-only prototype hotspots.',

@@ -90,6 +90,13 @@ Keep visual card IDs and prototype hotspots separate. Use the
 [Event schedule](examples/event-schedule.json) or [Resource checkout](examples/resource-checkout.json)
 fixture to bootstrap a board with `store.insertBoard({ board })`.
 
+Use `design.flow.link` to add click, hover or timed links by stable hotspot ID. For a timed
+overlay, send `action: 'overlay'`, the destination as `targetId`, and
+`trigger: 'after-delay', delayMs: 500` with the usual board revision and source handle.
+A replacement uses the same `hotspotId`. Omitted trigger and transition mean click and instant.
+Old snapshots keep those fields absent on reads. `stepFlow` applies a selected hotspot and can
+run in a headless host. The host schedules triggers and renders transitions.
+
 A host with a separate store can import `arrangeBoard` and `saveBoardLayout` from the headless
 entry or `/board`. These pure helpers validate and project changes. The host still authorizes
 the caller and atomically checks and increments the revision. The board entry also exports

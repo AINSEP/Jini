@@ -38,7 +38,7 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasGrid, type CanvasGuide, type CanvasRenderPort, type CanvasScreenInspection, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasRenderPort, type CanvasScreenInspection, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
     const grids: readonly CanvasGrid[] = [{ id: 'square', kind: 'square', step: 8 }];
     const guides: readonly CanvasGuide[] = [{ id: 'left', axis: 'x', position: 24 }];
     const base = { boardId: 'demo', screenId: 'start', expectedRevision: 0 };
@@ -53,6 +53,12 @@ function expectDomFreeTypes(dir: string): void {
     const store: CanvasStore = {
       read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
     };
+    const transition: CanvasFlowTransition = { kind: 'push', durationMs: 200, easing: 'linear', direction: 'up' };
+    const link: DesignCommandInput<'design.flow.link'> = {
+      boardId: 'board', expectedRevision: 0, screenId: 'home', handle: 'open', hotspotId: 'open',
+      action: 'overlay', targetId: 'detail', trigger: 'hover', transition,
+    };
+    void link;
     const render: CanvasRenderPort = {
       render: async ({ format }) => {
         const rasterOrPdf: 'png' | 'pdf' = format;
