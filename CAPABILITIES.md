@@ -18,6 +18,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Generate or edit OpenAI images | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for GPT Image medium quality, exact sizes, and batches of 1–4 |
 | Generate or edit DeepInfra images | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for seeded batches and bounded asset downloads |
 | Generate DeepInfra Pruna video | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for exact job polling, progress, local cancellation, and bounded authenticated MP4 content |
+| Register DeepInfra image and video dispatch as a standalone provider contribution | `@jini-ai/integrations/media-providers/deepinfra` | `createDeepInfraMediaProviderContribution` |
 | List the coding CLIs installed on this machine (Claude Code, Codex, Gemini CLI…) | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.detectAgents()` or `detectAgentsStream` for live results |
 | List the models each installed CLI offers | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.probeAgentModels(…)` |
 | Stage private images for a CLI run | `@jini-ai/agent-runtime` | `stageCliImages`, `CliImage` |
@@ -53,8 +54,11 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Install skills | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
+| Serve local plugin tool handlers through the MCP SDK | `@jini-ai/mcp/plugin-stdio` | `servePluginStdio` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
+| Make filled PDF fields permanent on the page | `@jini-ai/file-processor/write/pdf` | `flattenPdf` |
+| Save every field of a credential set in one sealed write | `@jini-ai/platform/secrets/credential-sets` | `SecretsVaultService.put`, with one payload and an expected revision |
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
 | Full-text search over app content | `@jini-ai/search` | `createSearchService`, `createSearchIndexer` |
 | Push-to-talk voice input | `@jini-ai/voice/react` | `PushToTalkMicButton`, `usePushToTalk`, `useComposerVoiceInput` |
@@ -272,6 +276,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/db/sqlite` | Open a full synchronous SQLite driver using Node, with transactions, backups and exclusive locks. | `openNodeSqlite`, `acquireSqliteLock` |
 | `@jini-ai/db/kernel` | Kysely kernel and turn locks | `buildKernel`, `withIdleTurn` |
 | `@jini-ai/db/kernel` | Independent transaction that refuses an ambient one (owned-transaction) | `withOwnedKernelTransaction` |
+| `@jini-ai/db/kernel/sqlite` | Run synchronous SQLite writes and roll back nested work independently | `withSyncSqliteTransaction` |
 | `@jini-ai/db/secrets-vault` | Install the vault schema, migrate legacy SQLite provider checks, and store credentials through the vault repository. | `secretsVaultMigrations`, `SqlSecretsVaultRepo`, `VAULT_PROVIDER_ID_PATTERN` |
 
 | Prefix | Subpaths |

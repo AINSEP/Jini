@@ -16,6 +16,7 @@
       "./react/external-mcp/hooks/external-mcp-source-actions": "browser",
       ".": "node",
       "./zod": "node",
+      "./plugin-stdio": "node",
       "./testing": "node",
       "./bin": "node",
       "./tools/ask-choice": "universal",
@@ -64,6 +65,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./plugin-stdio": {
+      "types": "./dist/server/plugin-stdio.d.ts",
+      "import": "./dist/server/plugin-stdio.js",
+      "default": "./dist/server/plugin-stdio.js"
     },
     "./zod": {
       "types": "./dist/zod.d.ts",

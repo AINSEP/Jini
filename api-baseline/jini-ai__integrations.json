@@ -507,6 +507,12 @@
    "normalizeMediaProviderMap": "function:b09b333757"
   }
  },
+ "./media-providers/deepinfra": {
+  "types": "./dist/media-providers/deepinfra.d.ts",
+  "symbols": {
+   "createDeepInfraMediaProviderContribution": "function:8c577fbb19"
+  }
+ },
  "./media-providers/node": {
   "types": "./dist/media-providers/dispatch/node.d.ts",
   "symbols": {
