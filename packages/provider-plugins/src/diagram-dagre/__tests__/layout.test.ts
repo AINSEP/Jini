@@ -105,6 +105,32 @@ describe('layoutDiagram', () => {
     }
   });
 
+  it.each(['right', 'down'] as const)('routes a labeled shortcut around the middle box in the %s layout', (direction) => {
+    const nodes = ['a', 'b', 'c'].map((id) => ({ id, title: id }));
+    const edges = [
+      { from: 'a', to: 'b' }, { from: 'b', to: 'c' },
+      { id: 'shortcut', from: 'a', to: 'c', label: 'Direct connection' },
+    ];
+    const layout = layoutDiagram({ spec: { direction, nodes, edges } });
+    const middle = layout.nodes[1]!;
+    const { points, labelPoint } = layout.edges.find(({ id }) => id === 'shortcut')!;
+    const segments = points.slice(1).map((end, index) => [points[index]!, end] as const);
+    for (const [start, end] of segments) {
+      expect(start.x === end.x || start.y === end.y).toBe(true);
+      const overlapsX = Math.min(start.x, end.x) <= middle.x + middle.width && Math.max(start.x, end.x) >= middle.x;
+      const overlapsY = Math.min(start.y, end.y) <= middle.y + middle.height && Math.max(start.y, end.y) >= middle.y;
+      expect(overlapsX && overlapsY).toBe(false);
+    }
+    expect(segments.some(([start, end]) =>
+      labelPoint.x === (start.x + end.x) / 2 && labelPoint.y === (start.y + end.y) / 2,
+    )).toBe(true);
+    const labelHalfWidth = ('Direct connection'.length * 6.2 + 10) / 2;
+    const labelOverlapsX = labelPoint.x - labelHalfWidth <= middle.x + middle.width && labelPoint.x + labelHalfWidth >= middle.x;
+    const labelOverlapsY = labelPoint.y - 9 <= middle.y + middle.height && labelPoint.y + 9 >= middle.y;
+    expect(labelOverlapsX && labelOverlapsY).toBe(false);
+    expect(labelPoint.x + labelHalfWidth).toBeLessThan(layout.width);
+  });
+
   it('routes an edge between the facing sides of its boxes', () => {
     const layout = layoutDiagram({ spec: er });
     const edge = layout.edges[0]!;

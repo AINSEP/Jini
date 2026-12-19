@@ -36,7 +36,13 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasStore } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasGrid, type CanvasGuide, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
+    const grids: readonly CanvasGrid[] = [{ id: 'square', kind: 'square', step: 8 }];
+    const guides: readonly CanvasGuide[] = [{ id: 'left', axis: 'x', position: 24 }];
+    const base = { boardId: 'demo', screenId: 'start', expectedRevision: 0 };
+    const setGrid: DesignCommandInput<'design.screen.setGrid'> = { ...base, grids };
+    const setGuides: DesignCommandInput<'design.screen.setGuides'> = { ...base, guides };
+    void [setGrid, setGuides];
     const store: CanvasStore = {
       read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
     };
@@ -72,6 +78,8 @@ describe('packed Canvas consumers', () => {
         assert.equal(typeof document, 'undefined');
         assert.equal(typeof canvas.createDesignCanvas, 'function');
         assert.equal(typeof canvas.stepFlow, 'function');
+        assert.equal(canvas.designCommandSchemas['design.screen.setGrid'].properties.grids.maxItems, 8);
+        assert.equal(canvas.designCommandSchemas['design.screen.setGuides'].properties.guides.maxItems, 200);
         assert.equal(canvas.createSqlCanvasStore, undefined);
         assert.equal(canvas.createBrowserCapture, undefined);
       `);
