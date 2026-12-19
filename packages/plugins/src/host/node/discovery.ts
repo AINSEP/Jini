@@ -1,3 +1,4 @@
+import { PluginDiscoveryFault } from "../boot-failure.js";
 import { readPluginIdentity } from "@jini-ai/core/plugin-directory";
 /** Site tier admission belongs to tierPolicy.siteErrors; static validation uses host-supplied
  * catalogs and declaration grammar. */
@@ -44,8 +45,9 @@ export interface DiscoverPluginsRequired extends ManifestHostPorts {
 /** Activation/boot may pin an enabled revision while newer packages remain installed for review.
  * Admin discovery defaults to the latest version; a missing pinned version never falls forward. */
 export interface DiscoverPluginsOptional { readonly versions?: ReadonlyMap<string, string> }
-export class PluginDiscoveryVersionError extends Error {
-  constructor(message: string) { super(message); this.name = 'PluginDiscoveryVersionError'; }
+export class PluginDiscoveryVersionError extends PluginDiscoveryFault {
+  constructor(message: string, pluginId?: string) {
+    super({ phase: 'Resolve plugin activation version', message, ...(pluginId === undefined ? {} : { pluginId }) }); this.name = 'PluginDiscoveryVersionError'; }
 }
 
 /**
@@ -173,9 +175,9 @@ async function pickLatestVersionFolder(idFolderPath: string): Promise<string | n
 }
 
 /** Activation pins must be exact, path-safe semver; a malformed pin is the caller's fault, not a plugin's. */
-function assertSafeRequestedVersion(requestedVersion: string | undefined): void {
+function assertSafeRequestedVersion(requestedVersion: string | undefined, pluginId: string): void {
   if (requestedVersion !== undefined && (!semver.valid(requestedVersion) || !/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(requestedVersion))) {
-    throw new PluginDiscoveryVersionError('The requested plugin activation version is not a safe semantic version.');
+    throw new PluginDiscoveryVersionError('The requested plugin activation version is not a safe semantic version.', pluginId);
   }
 }
 
@@ -253,11 +255,15 @@ async function discoverOneSiteCandidate(
 ): Promise<PluginDiscoveryRecord | null> {
   const idFolderPath = path.join(installDir, idFolderName);
   const requestedVersion = options.versions?.get(idFolderName);
-  assertSafeRequestedVersion(requestedVersion);
-  const versionFolderName = requestedVersion ?? await pickLatestVersionFolder(idFolderPath);
+  assertSafeRequestedVersion(requestedVersion, idFolderName);
+  const versionFolderName = requestedVersion ?? await pickLatestVersionFolder(idFolderPath).catch((error: unknown) => {
+    throw new PluginDiscoveryFault({ code: (error as NodeJS.ErrnoException)?.code, phase: "List installed plugin versions", pluginId: idFolderName, message: "Could not read the installed plugin versions." });
+  });
   if (versionFolderName === null) return null;
 
-  const read = await readSiteManifest(path.join(idFolderPath, versionFolderName), host);
+  const read = await readSiteManifest(path.join(idFolderPath, versionFolderName), host).catch((error: unknown) => {
+    throw new PluginDiscoveryFault({ code: (error as NodeJS.ErrnoException)?.code, phase: "Read installed plugin manifest", pluginId: idFolderName, message: "Could not read the installed plugin manifest." });
+  });
   const { manifestValue } = read;
   const errors = manifestReadErrors({ read, idFolderName, builtInIds, host });
 
@@ -328,7 +334,9 @@ export async function discoverPlugins(
 
   let siteRecords: PluginDiscoveryRecord[] = [];
   if (installDir !== undefined) {
-    const idFolders = await listInstalledPluginIdFolders(installDir);
+    const idFolders = await listInstalledPluginIdFolders(installDir).catch((error: unknown) => {
+      throw new PluginDiscoveryFault({ code: (error as NodeJS.ErrnoException)?.code, phase: "List installed plugin packages", message: "Could not read the installed plugin directory." });
+    });
     const candidates = await Promise.all(
       idFolders.map((idFolderName) => discoverOneSiteCandidate({ installDir, idFolderName, builtInIds, host: required }, optional))
     );

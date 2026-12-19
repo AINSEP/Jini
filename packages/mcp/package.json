@@ -16,6 +16,7 @@
       "./react/external-mcp/hooks/external-mcp-source-actions": "browser",
       ".": "node",
       "./zod": "node",
+      "./plugin-stdio": "node",
       "./testing": "node",
       "./bin": "node",
       "./tools/ask-choice": "universal",
@@ -64,6 +65,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./plugin-stdio": {
+      "types": "./dist/server/plugin-stdio.d.ts",
+      "import": "./dist/server/plugin-stdio.js",
+      "default": "./dist/server/plugin-stdio.js"
     },
     "./zod": {
       "types": "./dist/zod.d.ts",
@@ -203,8 +209,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && chmod +x dist/bin/serve.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run && vitest run --config vitest.zod-peer.config.ts",
-    "test:zod-peer": "vitest run --config vitest.zod-peer.config.ts",
+    "test": "vitest run && npm run test:zod-peer",
+    "test:zod-peer": "npm ci --prefix fixtures/zod-325-install --no-audit --no-fund && vitest run --config vitest.zod-peer.config.ts",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
@@ -215,7 +221,6 @@
   },
   "devDependencies": {
     "zod": "^4.6.6",
-    "zod-325": "npm:zod@3.25.76",
     "@electric-sql/pglite": "0.5.8",
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",

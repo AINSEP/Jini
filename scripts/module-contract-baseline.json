@@ -51,7 +51,6 @@
   "packages/sidecar/src/supervision/child-registry.ts#registry createChildRegistry",
   "packages/sidecar/src/supervision/supervisor-node.ts#registry createSupervisorRegistry",
   "packages/ui/src/features/charts/react.tsx#registry createChartInteractiveRegistry",
-  "packages/ui/src/features/charts/registry.ts#registry createChartProviderRegistry",
   "packages/ui/src/features/interactive-ui/registry.ts#registry InteractiveUiRegistry",
   "packages/ui/src/renderers/registry.ts#registry RendererRegistry",
   "packages/ui/src/renderers/renderers/index.ts#registry createDefaultRendererRegistry",

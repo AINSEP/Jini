@@ -11,6 +11,18 @@ describe('explicit native fallback grant', () => {
     expect(resolveNativeToolDenies({ enabled: undefined, denied }, {})).toBe(denied);
     expect(resolveNativeToolDenies({ enabled: false }, {})).toContain('Bash');
   });
+  it('opts into disabling all Claude built-ins while retaining the scoped MCP config', () => {
+    const required = { prompt: 'hello', imagePaths: [] };
+    const runtimeContext = { mcpJsonPath: '/run/bridge.json' };
+    const options = { nativeToolAccess: false, allowedTools: ['mcp__jini__lookup'] };
+    const args = claudeAgentDef.buildArgs(required, { runtimeContext, options: { ...options, disableNativeBuiltins: true } });
+    expect(args.slice(args.indexOf('--tools'), args.indexOf('--tools') + 2)).toEqual(['--tools', '']);
+    expect(args.slice(args.indexOf('--mcp-config'), args.indexOf('--mcp-config') + 2)).toEqual(['--mcp-config', '/run/bridge.json']);
+    expect(args).toContain('--strict-mcp-config');
+    expect(args).toContain('mcp__jini__lookup');
+    expect(claudeAgentDef.buildArgs(required, { runtimeContext, options })).not.toContain('--tools');
+  });
+
   it('Claude actually enforces both grants in argv', () => {
     const locked = claudeAgentDef.buildArgs({ prompt: 'hello', imagePaths: [] }, { options: { nativeToolAccess: false } });
     expect(locked).toContain('--disallowedTools');
@@ -76,9 +88,9 @@ describe('MCP-only tool policy', () => {
     const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
     expect(denied).toEqual(expect.arrayContaining(['Read', 'Glob', 'Bash', 'Write', 'Agent', 'ExtraNativeTool']));
     expect(denied.filter(tool => tool === 'Read')).toEqual(['Read']);
-    expect(args.slice(args.indexOf('--allowedTools'))).toEqual([
-      '--allowedTools', 'mcp__bridge__*', '--setting-sources', '', '--disable-slash-commands',
-    ]);
+    const start = args.indexOf('--allowedTools') + 1;
+    const end = args.findIndex((arg, index) => index >= start && arg.startsWith('--'));
+    expect(args.slice(start, end === -1 ? undefined : end)).toEqual(['mcp__bridge__*']);
     expect(args).toContain('--strict-mcp-config');
     expect(args).toContain('/run/bridge.json');
     expect(args).toContain('--disable-slash-commands');

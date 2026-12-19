@@ -238,10 +238,45 @@ the upstream resource builder and client through ESM: client 7.1.1's CommonJS en
 the original experiment. Its pre-fetched HTML bypassed resource fetching; delivery still required
 a sandbox proxy's readiness handshake. The jsdom probe checked iframe creation, sandboxing and
 sizing rather than a live handshake, and jsdom dropped the client's `border: none` shorthand.
-The live `McpUiSurfaceCard` delegates to `@jini-ai/ui/mcp-ui`, whose official client integration
-owns the sandbox lifecycle. Chat therefore no longer declares either MCP-UI vendor dependency.
 The distribution excludes both removed directories' compiled output, including stale files left
 by a build over an existing `dist` directory.
+
+## MCP UI renderer
+
+`McpUiSurfaceCard` delegates to `@jini-ai/ui/mcp-ui`, which uses `@mcp-ui/client` to render
+resources in a sandboxed iframe. Chat declares `@mcp-ui/client@7.1.1` as an optional peer.
+
+If your app installs `@mcp-ui/client`, add the override below to the root `package.json` and
+reinstall to update your lockfile. Package managers apply overrides from the consuming root.
+
+### pnpm
+
+```json
+{
+  "pnpm": {
+    "overrides": {
+      "@mcp-ui/client>zod": "^4.6.6"
+    }
+  }
+}
+```
+
+### npm
+
+```json
+{
+  "overrides": {
+    "@mcp-ui/client": {
+      "zod": "^4.6.6"
+    }
+  }
+}
+```
+
+The override moves the client's installed Zod dependency to the patched line for
+[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The 7.1.1
+client bundle also embeds Zod 4.3.5, below the advisory's fixed version. Updating that
+copy requires an upstream rebuild.
 
 ## A2UI renderer integration
 

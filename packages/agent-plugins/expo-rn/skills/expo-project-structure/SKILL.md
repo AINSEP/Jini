@@ -76,6 +76,25 @@ export default function HomeScreen() {
 
 **Colocate** a screen's private components inside its folder, either beside `index.tsx` as `screens/home/card.tsx` or nested as `screens/home/components/card.tsx`. Both shapes are fine. A bonus: the same screen can render under multiple routes.
 
+## features/ — colocate feature code
+
+Start a small screen in `src/screens/`. When a feature spans several routes or has its own business rules, API calls, or shared state, keep those pieces together under `src/features/<feature>/`. For example:
+
+```text
+src/app/(account)/orders/[id].tsx     # Expo Router reads the route param
+src/features/orders/order-screen.tsx # receives orderId as a prop
+src/features/orders/use-order.ts      # loads the order and exposes UI state
+src/features/orders/order-api.ts      # maps transport data into order types
+src/features/orders/order-rules.ts    # pure decisions and transformations
+src/features/orders/order-rules.test.ts
+```
+
+Let the route pass `orderId` to `OrderScreen`, which calls `useOrder(orderId)` at the top level. Expose typed loading, data, and failure states plus actions such as `retry`. Keep calculations in plain functions and put request mapping in the API module. Keep feature-only hooks beside their feature. Promote a hook to `src/hooks/` when independent features reuse it, for example `use-theme.ts`. Keep feature-specific rules out of shared hooks.
+
+Use the shared `orc-bash` skill when several surfaces need the same rules or when lifecycle effects need explicit test seams. Compose the feature with injected ports, keep business logic pure, map data in the API adapter, give shared state an explicit owner, and let hooks coordinate lifecycle effects. Add files for the seams the feature actually needs. Test pure rules directly and exercise hook composition with fake ports.
+
+Expo Router still discovers routes, layouts, route groups, dynamic segments, and `+api` handlers from the current `app/` or `src/app/` tree. Keep route files there and import feature code into them.
+
 ## server/ + app/api/ — separate server code
 
 Appending `+api` to a file in `app/` makes it a server **API route**. Server code is different from frontend code — it runs in a Node-like server environment (deployed with EAS Hosting or on [third-party services](https://docs.expo.dev/router/web/api-routes/#hosting-on-third-party-services)) and can read secret env vars (`process.env.X`, not just `EXPO_PUBLIC_*`). Keep it apart:

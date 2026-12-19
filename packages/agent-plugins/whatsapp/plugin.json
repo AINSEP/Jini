@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "whatsapp",
+  "version": "1.0.0",
+  "description": "Send approved private messages and receive signed business-channel events.",
+  "author": { "name": "Jini" },
+  "license": "Apache-2.0",
+  "keywords": ["messaging", "channel", "webhook"],
+  "extensions": {
+    "jini": {
+      "id": "jini/whatsapp",
+      "displayName": "WhatsApp",
+      "provides": ["messaging.channel"]
+    }
+  }
+}

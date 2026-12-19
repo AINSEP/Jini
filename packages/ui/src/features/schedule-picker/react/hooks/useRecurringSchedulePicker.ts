@@ -31,8 +31,15 @@ export interface UseRecurringSchedulePickerResult {
   setTime: (time: string) => void;
   setWeekday: (weekday: ScheduleEditorState['weekday']) => void;
   setTimezone: (timezone: string) => void;
+  /** Sets the `once` instant (epoch ms), or `null` when the date-time input is cleared. */
+  setOnceAt: (at: number | null) => void;
+  /** Sets the raw `cron` expression text exactly as typed. */
+  setCronExpression: (expression: string) => void;
   /** Commits the current editor state as a `ScheduleValue` via `onChange`
-   *  and closes the popover — bound to the popover's "Done" action. */
+   *  and closes the popover — bound to the popover's "Done" action. Does
+   *  nothing when the active kind's input is invalid (empty `once`
+   *  date-time, unparseable `cron` expression), so the last valid value
+   *  stays committed. */
   commit: () => void;
 }
 
@@ -71,7 +78,9 @@ export function useRecurringSchedulePicker({
   const close = () => setOpen(false);
 
   const commit = () => {
-    onChange(buildScheduleValue(state));
+    const next = buildScheduleValue(state);
+    if (next === null) return;
+    onChange(next);
     setOpen(false);
   };
 
@@ -87,6 +96,8 @@ export function useRecurringSchedulePicker({
     setTime: (time) => setState((current) => ({ ...current, time })),
     setWeekday: (weekday) => setState((current) => ({ ...current, weekday })),
     setTimezone: (timezone) => setState((current) => ({ ...current, timezone })),
+    setOnceAt: (onceAt) => setState((current) => ({ ...current, onceAt })),
+    setCronExpression: (cronExpression) => setState((current) => ({ ...current, cronExpression })),
     commit,
   };
 }

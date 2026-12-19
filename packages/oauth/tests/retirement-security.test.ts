@@ -124,7 +124,7 @@ describe('issuer-bound discovery with a URL guard', () => {
 
   it('refuses loopback HTTP with a default URL guard', () => {
     expect(() => createIssuerBoundDiscoveryPolicy({}, { guard }).assertMetadata({ issuer: local, document }))
-      .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: expect.stringContaining('authorization_endpoint') }));
+      .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'authorization server issuer: provider endpoint must use https (http is permitted only for loopback)', operatorAction: 'Use an https:// URL for this provider.' }));
   });
 
   it('accepts same-origin loopback HTTP through discovery with an explicit development guard', async () => {
@@ -136,7 +136,7 @@ describe('issuer-bound discovery with a URL guard', () => {
   it('rejects same-origin HTTP outside loopback even with the development guard', () => {
     const remote = 'http://auth.example.com';
     expect(() => localPolicy.assertMetadata({ issuer: remote, document: { issuer: remote, token_endpoint: `${remote}/token` } }))
-      .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: expect.stringContaining('token_endpoint') }));
+      .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'authorization server issuer: provider endpoint must use https (http is permitted only for loopback)', operatorAction: 'Use an https:// URL for this provider.' }));
   });
 
   it('honors a host veto even when loopback HTTP is enabled', () => {

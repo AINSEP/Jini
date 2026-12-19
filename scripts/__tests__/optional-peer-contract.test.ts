@@ -278,10 +278,10 @@ it('uses the host Express 4 or 5 parser without installing a nested Express 4', 
 });
 
 
-it('opts into the host Zod instance only for UI schema and chart entries', async () => {
+it('opts into the host Zod instance only for UI schema, chart, diagram and artifact entries', async () => {
   const { readFileSync } = await import('node:fs');
   const ui = JSON.parse(readFileSync(new URL('../../packages/ui/package.json', import.meta.url), 'utf8'));
-  const schemas = ['./a2ui', './charts', './charts/browser', './charts/react', './interactive-ui', './interactive-ui/manifests'];
+  const schemas = ['./a2ui', './charts', './charts/browser', './charts/react', './diagrams', './diagrams/browser', './diagrams/react', './interactive-ui', './interactive-ui/manifests', './renderers'];
   expect(ui.peerDependencies.zod).toBe('^4.6.6');
   expect(ui.peerDependenciesMeta.zod).toEqual({ optional: true });
   expect(ui.dependencies?.zod).toBeUndefined();
