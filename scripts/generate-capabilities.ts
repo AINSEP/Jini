@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
+import { scoreGuardPhrases } from '../packages/devops/src/jini-first/bm25.js';
 import type { Capability } from '../packages/devops/src/jini-first/index.js';
 import { exportedNames, keyExportNames, parseDoc, publicPackages, relativeOnly, workspaceResolver, type PublicEntry } from './check-capabilities.js';
 import type { Violation } from './check-engine-boundaries.js';
@@ -88,6 +89,7 @@ function capabilityEntry(entry: PublicEntry, context: GenerationContext): Capabi
     wraps: wraps(entry, manifest, context.imports, context.providers),
     importLine: importLine(entry.specifier, entry.sourceFile, name, names.find(item => item.name === name)?.typeOnly ?? false),
     guardKeywords: reviewed?.guardKeywords ?? [],
+    guardPhrases: [],
     guardIdentifiers: name && /^(?:create|use|build|start|register|mount|open|make)[A-Z][a-z]+[A-Z]/.test(name) ? [name] : [],
   };
 }
@@ -105,7 +107,7 @@ export function generateCapabilities(repoRoot = REPO_ROOT): string {
   const manifests = new Map(packages.map(pkg => [pkg.manifestFile, readManifest(join(repoRoot, pkg.manifestFile))]));
   const descriptions = ['CAPABILITIES.md', 'CAPABILITIES-INDEX.md'].flatMap(file =>
     parseDoc(readFileSync(join(repoRoot, file), 'utf8')).descriptions);
-  const providerPackage = manifests.get('packages/provider-plugins/package.json');
+  const providerPackage = manifests.get(join('packages', 'provider-plugins', 'package.json'));
   const context: GenerationContext = {
     rows: Map.groupBy(descriptions, row => row.specifier), manifests, resolver: workspaceResolver(packages),
     imports: new Map(),
@@ -114,7 +116,7 @@ export function generateCapabilities(repoRoot = REPO_ROOT): string {
   };
   const entries = packages.flatMap(pkg => pkg.entries).filter(entry => !entry.specifier.includes('*'))
     .map(entry => capabilityEntry(entry, context)).sort((a, b) => a.entryPoint < b.entryPoint ? -1 : 1);
-  return '[\n' + entries.map(entry => '  ' + JSON.stringify(entry)).join(',\n') + '\n]\n';
+  return '[\n' + scoreGuardPhrases(entries).map(entry => '  ' + JSON.stringify(entry)).join(',\n') + '\n]\n';
 }
 
 export function checkCapabilityManifest(repoRoot: string): Violation[] {
