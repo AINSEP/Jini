@@ -105,7 +105,7 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
       stdout: 'model-a - Shared\nmodel-b - Shared\nmodel-c - Shared (model-b)\n',
     });
     const required = { agentIds: ['cursor-agent'] };
-    const options = { configuredEnvByAgent: scopedEnv(bin), state: createAgentRuntimeState() };
+    const options = { configuredEnvByAgent: scopedEnv(bin), state: createAgentRuntimeState({}) };
     const [agent] = await detectAgents(required, options);
     const expected = [
       { id: 'model-a', label: 'Shared' },
