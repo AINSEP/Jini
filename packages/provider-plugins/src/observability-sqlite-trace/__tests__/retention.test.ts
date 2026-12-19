@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createSqliteObservabilityProvider } from '../index.js';
 import { migrate } from '../schema.js';
+import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
 const tags = { app: 'test', scenario: 'retention', commit: 'one' };
@@ -43,4 +44,32 @@ it('rejects invalid retention budgets with a typed error', () => {
   expect(() => createSqliteObservabilityProvider({ ...tags, path: ':memory:', maxBytes: -1 })).toThrow(
     expect.objectContaining({ code: 'sqlite_trace_invalid_retention', message: 'maxBytes must be a positive integer.' }),
   );
+});
+
+it('continues after a bounded maintenance pass when the file still exceeds its byte budget', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  await migrate({ db });
+  await db.run({ sql: `WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 250)
+    INSERT INTO errors (app, scenario, "commit", error_id, operation, message, occurred_at)
+    SELECT 'test', 'retention', 'one', CAST(n AS TEXT), 'dispatch', hex(zeroblob(8192)), ? + n FROM rows`,
+    params: [Date.now() - 1_000] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags,
+    retention: { maxAgeMs: 60_000, maxBytes: 192 * 1024 } });
+  try {
+    store.recordError({ errorId: 'recent', operation: 'dispatch', message: 'recent', occurredAt: Date.now() });
+    await store.flush({});
+    expect(await db.query({ sql: 'SELECT count(*) AS count FROM errors' })).toEqual([{ count: 24 }]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const [result] = await db.query({
+      sql: `SELECT (page_count - freelist_count) * page_size AS bytes
+        FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`,
+    });
+    expect(result?.bytes).toBeLessThanOrEqual(192 * 1024);
+    expect(await db.query({ sql: "SELECT message FROM errors WHERE error_id = 'recent'" })).toEqual([{ message: 'recent' }]);
+  } finally {
+    await store.close({});
+    vi.useRealTimers();
+  }
 });

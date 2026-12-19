@@ -44,28 +44,44 @@ interface MaintenanceOptions {
 }
 
 const PRUNE_INTERVAL_MS = 60 * 60 * 1_000;
+const RETRY_INTERVAL_MS = 1_000;
 
 export function createRetentionMaintenance({ path, tags, retention, serialize, report }: MaintenanceOptions) {
   let timer: NodeJS.Timeout | undefined;
   let active: Promise<void> | undefined;
+  let started = false;
+  let stopped = false;
+
+  function schedule(db: SqliteTraceDatabase, delay: number) {
+    // Disposal can race a maintenance pass that is still committing its last deletion.
+    if (stopped) return;
+    timer = setTimeout(() => { void prune(db); }, delay);
+    timer.unref();
+  }
 
   function prune(db: SqliteTraceDatabase) {
-    active ??= serialize(async () => {
-      await pruneCompletedTraces({ db, tags, ...retention, nowMs: Date.now(),
+    let delay = PRUNE_INTERVAL_MS;
+    active = serialize(async () => {
+      const { overBudget, removed } = await pruneCompletedTraces({ db, tags, ...retention, nowMs: Date.now(),
         usedBytes: () => usedBytes(db, path), includeStandalone: true });
-    }).catch(cause => report({ error: new SqliteTraceRetentionError(cause) })).finally(() => { active = undefined; });
+      // Continue after yielding to writers if a bounded pass made progress and more work remains.
+      if (overBudget && removed > 0) delay = RETRY_INTERVAL_MS;
+    }).catch(cause => report({ error: new SqliteTraceRetentionError(cause) })).finally(() => {
+      active = undefined;
+      schedule(db, delay);
+    });
     return active;
   }
 
   return {
     start(db: SqliteTraceDatabase) {
-      if (timer) return undefined;
-      timer = setInterval(() => { void prune(db); }, PRUNE_INTERVAL_MS);
-      timer.unref();
+      if (started) return undefined;
+      started = true;
       return prune(db);
     },
     async stop() {
-      clearInterval(timer);
+      stopped = true;
+      clearTimeout(timer);
       await active;
     },
   };

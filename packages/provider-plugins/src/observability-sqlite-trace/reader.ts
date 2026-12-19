@@ -326,6 +326,7 @@ interface Batch {
   pressure: boolean;
   children: readonly string[];
   includeStandalone: boolean;
+  pressureBatchSize: number;
 }
 
 function standaloneSelect(table: string): string {
@@ -383,9 +384,8 @@ async function deleteStandalone({ db, scope, children }: Batch, rows: readonly S
 async function deleteBatch(input: Batch) {
   const rows = await retentionCandidates(input);
   const expired = rows.filter(row => Number(row.ended_at) < input.cutoff);
-  // Measure the effect of each pressure deletion when automatic provider retention is enabled.
-  const limit = input.includeStandalone ? 1 : BATCH_SIZE;
-  const selected = expired.length ? expired : rows.slice(0, limit);
+  // Start with a single pressure deletion so one oversized row does not evict younger evidence.
+  const selected = expired.length ? expired : rows.slice(0, input.pressureBatchSize);
   await deleteRuns(input, selected);
   await deleteStandalone(input, selected);
   return { removed: selected.length, pressure: !expired.length };
@@ -410,13 +410,18 @@ export async function pruneCompletedTraces({ db, tags, nowMs, maxAgeMs, maxBytes
     if (await hasResourceSamples(db)) children.push('resource_samples');
     let removed = 0;
     let target = maxBytes;
+    let pressureBatchSize = includeStandalone ? 1 : BATCH_SIZE;
     for (let count = 0; count < 8; count++) {
       const pressure = bytes > target;
-      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure, children, includeStandalone }) });
+      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure, children, includeStandalone, pressureBatchSize }) });
       if (!batch.removed) break;
       removed += batch.removed;
       bytes = checkedNumber(await usedBytes(), 0);
-      if (batch.pressure) target = maxBytes - Math.ceil(maxBytes / 5);
+      if (batch.pressure) {
+        target = maxBytes - Math.ceil(maxBytes / 5);
+        // Escalate bounded batches when many small rows contribute to excess storage.
+        pressureBatchSize = Math.min(pressureBatchSize * 2, BATCH_SIZE);
+      }
       if (bytes <= target && (batch.pressure || batch.removed < BATCH_SIZE)) break;
     }
     return { removed, overBudget: bytes > maxBytes };

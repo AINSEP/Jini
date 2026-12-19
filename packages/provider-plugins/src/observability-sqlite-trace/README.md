@@ -218,6 +218,7 @@ SQLite I/O executes where the host's injected driver runs.
 Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitted
 age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
 runs after the first committed batch and hourly while the connection is open.
+Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
 Within the provider's tag partition it prunes expired completed work first,
 then the oldest eligible rows under pressure. It measures live SQLite pages
 plus the WAL, allowing SQLite to reuse free pages. Active traces and the
