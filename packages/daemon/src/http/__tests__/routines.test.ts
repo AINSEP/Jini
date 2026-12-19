@@ -441,6 +441,11 @@ describe('host-bound routine route behavior', () => {
     const fireAt = new Date(Date.UTC(2026, 10, 27, 13));
     const deps = makeDeps({ scheduler: makeScheduler({ nextRunAt: () => fireAt }) });
     const original = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+    // Produce revision 4 through real updates before observing the HTTP commits.
+    for (const name of ['Draft brief', 'Working brief', 'Brief']) {
+      await deps.store.update({ id: original.id, patch: { name } });
+    }
+    expect((await deps.store.get({ id: original.id }))?.revision).toBe(4);
     const update = vi.spyOn(deps.store, 'update');
     const removeFromStore = vi.spyOn(deps.store, 'delete');
     const params = { id: original.id };

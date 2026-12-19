@@ -12,23 +12,23 @@ function description(optional: Parameters<typeof agentPluginSearchToolCatalog>[1
 test('the default search description names no host tool', () => {
   const text = description();
   expect(text).not.toMatch(HOST_NAMES);
-  expect(text).toContain('Find an Agent Plugin by the task');
-  expect(text).toContain('Once you have the right id, load that plugin\'s full guidance.');
-  expect(text.endsWith('Page with the returned nextOffset as offset, keeping query and limit unchanged.')).toBe(true);
+  expect(text).toContain('Find an installed plugin by what you want to do, including plugins that are off.');
+  expect(text).toContain('You know which plugin you need and want its full instructions.');
+  expect(text.split('\n').find(line => line.startsWith('Arguments:'))).toBe('Arguments: Leave the query empty to list all installed plugins in plugin ID order. Use the returned nextOffset as offset to continue, keeping the query and limit unchanged.');
 });
 
 test('host tool names in the search description come from the host messages', () => {
   const text = description({ messages: { searchHostTools: {
     inventory: 'inventory_read.plugin', setEnabled: 'toggle_plugin', loadGuidance: 'read_guidance({ pluginId })',
   } } });
-  expect(text).toContain('including inactive packages. For the full plugin inventory, use inventory_read.plugin. Empty, omitted');
-  expect(text).toContain('a short description. toggle_plugin changes enabled status. An installed, off result');
-  expect(text).toContain('Once you have the right id, call read_guidance({ pluginId }) for that plugin\'s full guidance. Page with');
+  expect(text).toContain('keeping the query and limit unchanged. For the full plugin inventory, use inventory_read.plugin.');
+  expect(text).toContain('leaves them as they are. toggle_plugin changes enabled status. Offer to enable an off plugin unless it is coming soon.');
+  expect(text).toContain('You know which plugin you need and want its full instructions. Use read_guidance({ pluginId }) to open the guidance.');
 });
 
 test('each host tool name is optional; an absent one drops only its own sentence', () => {
   const text = description({ messages: { searchHostTools: { setEnabled: 'toggle_plugin' } } });
   expect(text).not.toContain('full plugin inventory');
   expect(text).toContain('toggle_plugin changes enabled status.');
-  expect(text).toContain('Once you have the right id, load that plugin\'s full guidance.');
+  expect(text).toContain('You know which plugin you need and want its full instructions.');
 });

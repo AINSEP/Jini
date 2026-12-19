@@ -177,7 +177,7 @@ export interface OllamaToolResult {
 }
 
 /** Host-owned tool execution — same "the collaborator is always supplied" convention as `anthropic-messages.ts#AnthropicToolExecutor`. */
-export type OllamaToolExecutor = (call: OllamaToolCall) => Promise<OllamaToolResult>;
+export type OllamaToolExecutor = ((call: OllamaToolCall) => Promise<OllamaToolResult>) & { prepareMessage?: (calls: readonly OllamaToolCall[]) => Promise<void> };
 
 export type OllamaTurnEndReason = TurnEndReason;
 
@@ -543,6 +543,7 @@ export function buildOllamaAssistantToolCalls({ toolCalls }: { toolCalls: readon
 export async function executeOllamaToolCalls({ executeTool, calls, onEvent }: { executeTool: OllamaToolExecutor; calls: readonly OllamaToolCall[]; onEvent: (event: OllamaTurnEvent) => void }, _optional: Record<string, never> = {}
 ): Promise<OllamaMessageParam[]> {
   const toolResultMessages: OllamaMessageParam[] = [];
+  await executeTool.prepareMessage?.(calls);
   for (const call of calls) {
     const rawResult = await executeTool(call);
     const result = guardToolResult(rawResult);

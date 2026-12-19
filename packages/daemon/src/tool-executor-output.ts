@@ -5,7 +5,7 @@ import { isToolIncidentId, recordToolIncident, ReportedToolError, stampToolIncid
 import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
 import type { CreateToolExecutorOptions } from './tool-executor-types.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
-import type { ToolExecutionResult, ToolExecutionErrorKind, ToolOutputValidation } from './tool-executor-types.js';
+import type { ToolExecutionAuditRecord, ToolExecutionResult, ToolExecutionErrorKind, ToolOutputValidation } from './tool-executor-types.js';
 
 /**
  * Enforces `maxOutputBytes` in BYTES, which is what the option is named for.
@@ -29,17 +29,19 @@ function truncateOutput(output: unknown, maxOutputBytes: number | undefined): { 
 
 export function createExecutionTerminal(
   { appendEvent }: { appendEvent: ReturnType<typeof createExecutionAppendEvent> },
-  { reporter }: NonNullable<FailureReporting> = {},
+  { reporter, ownershipOf }: IncidentReporting = {},
 ) {
   function terminal({ executionId, status, approvalTimedOut }: {
     executionId: string; status: 'cancelled' | 'denied' | 'confirmation-denied' | 'timed-out'; approvalTimedOut?: true;
   }): ToolExecutionResult {
     if (approvalTimedOut) {
       const error = APPROVAL_TIMEOUT_MESSAGE;
+      // Capture ownership before the terminal transition can evict the audit record.
+      const ownership = ownershipOf?.(executionId);
       appendEvent(executionId, status, error);
       const result: ToolExecutionResult = { executionId, status, approvalTimedOut, error };
       if (!reporter) return result;
-      const errorId = recordToolIncident({ executionId, error: new Error(error), step: 'Wait for tool approval' }, { reporter });
+      const errorId = recordToolIncident({ executionId, error: new Error(error), step: 'Wait for tool approval', ownership }, { reporter });
       return isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
     }
     // Records a terminal transition that carries no detail and returns its bare result.
@@ -50,17 +52,20 @@ export function createExecutionTerminal(
 }
 
 type FailureReporting = CreateToolExecutorOptions['failureReporting'];
+type IncidentReporting = NonNullable<FailureReporting> & {
+  ownershipOf?: ((executionId: string) => Pick<ToolExecutionAuditRecord, 'runId' | 'operationId'> | undefined) | undefined;
+};
 type GateFailure = { executionId: string; error: 'authorization failed' | 'confirmation failed'; cause: unknown };
 
 export function createExecutionOperationalFailure(
   { appendEvent }: { appendEvent: ReturnType<typeof createExecutionAppendEvent> },
-  { reporter }: NonNullable<FailureReporting> = {},
+  { reporter, ownershipOf }: IncidentReporting = {},
 ): (required: GateFailure) => ToolExecutionResult {
   /** Records an operational (non-decision) failure under a fixed message that never carries the exception text. */
   function operationalFailure({ executionId, error, cause }: GateFailure): ToolExecutionResult {
     if (reporter) {
       const step = error === 'authorization failed' ? 'Authorize tool' : 'Confirm tool';
-      const result = safeInternalFailure({ executionId, err: cause, step }, { reporter });
+      const result = safeInternalFailure({ executionId, err: cause, step }, { reporter, ownershipOf });
       appendEvent(executionId, 'failed', result.error);
       return result;
     }
@@ -72,9 +77,9 @@ export function createExecutionOperationalFailure(
 
 function safeInternalFailure(
   { executionId, err, step, normalizationNotes }: { executionId: string; err: unknown; step: string; normalizationNotes?: readonly string[] },
-  { reporter }: NonNullable<FailureReporting> = {},
+  { reporter, ownershipOf }: IncidentReporting = {},
 ): ToolExecutionResult {
-  const errorId = recordToolIncident({ error: err, step, executionId }, { reporter });
+  const errorId = recordToolIncident({ error: err, step, executionId, ownership: ownershipOf?.(executionId) }, { reporter });
   const result: ToolExecutionResult = { executionId, status: 'failed', errorKind: 'internal', error: toolIncidentMessage({ errorId }), errorId,
     ...(normalizationNotes?.length ? { normalizationNotes } : {}) };
   // A downstream boundary can still record this when no incident owner was available here.
@@ -88,7 +93,7 @@ type FailureResult = (
 
 export function createExecutionFailureResult(
   { terminal, appendEvent }: { terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent> },
-  { failureReporting }: { failureReporting?: FailureReporting } = {},
+  { failureReporting }: { failureReporting?: IncidentReporting | undefined } = {},
 ): FailureResult {
   /**
    * Classifies a handler rejection into its terminal result, recording the matching transition.

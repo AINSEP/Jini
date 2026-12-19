@@ -1,3 +1,4 @@
+import type { NativeToolPolicyInput, RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 import { getRecord, safeParseJson } from '../../json-event-stream-shared.js';
 
 /** The bridge entry the daemon hands over, structurally its `McpJsonServerEntry`: the daemon owns that shape, this file only reads it. */
@@ -102,4 +103,40 @@ export function mergeEnvContentInstructions({ existingRaw, instructionsFilePath 
     ? doc.instructions.filter((entry): entry is string => typeof entry === 'string')
     : [];
   return JSON.stringify({ ...doc, instructions: [...existingInstructions, instructionsFilePath] });
+}
+
+type OpenCodePermission = 'allow' | 'deny' | 'ask';
+export type OpenCodeLaunchPolicy = NativeToolPolicyInput & Pick<RuntimeBuildOptions, 'allowedTools' | 'disallowedTools'>;
+
+const OPENCODE_CAPABILITY_TOOLS = {
+  shell: ['bash'],
+  fileWrite: ['edit', 'write', 'patch', 'apply_patch'],
+  subagents: ['task'],
+  web: ['webfetch', 'websearch'],
+  workflows: ['plan_enter', 'plan_exit', 'todowrite'],
+  userSettings: ['skill'],
+} as const;
+
+function admittedNativeTools({ nativeToolAccess, allowedTools }: OpenCodeLaunchPolicy): Record<string, OpenCodePermission> {
+  // Native access off wins over a list. Only exact tool names can grant access.
+  if (nativeToolAccess === false) return {};
+  return Object.fromEntries((allowedTools ?? []).filter(name => /^[a-z][a-z0-9_-]*$/u.test(name)).map(name => [name, 'allow']));
+}
+
+function deniedNativeTools({ nativeCapabilities, disallowedTools }: OpenCodeLaunchPolicy): Record<string, OpenCodePermission> {
+  const keys = Object.keys(OPENCODE_CAPABILITY_TOOLS) as Array<keyof typeof OPENCODE_CAPABILITY_TOOLS>;
+  const denies = keys.filter(key => nativeCapabilities?.[key] === false).flatMap(key => OPENCODE_CAPABILITY_TOOLS[key]);
+  return Object.fromEntries([...denies, ...(disallowedTools ?? [])].map(name => [name, 'deny']));
+}
+
+/** OpenCode evaluates the last matching permission. A deny-by-default policy leaves new tools disabled. */
+export function isolatedOpenCodePermissions(policy: OpenCodeLaunchPolicy, _options = {}): Record<string, OpenCodePermission> {
+  const explicitAllow = policy.allowedTools !== undefined;
+  return {
+    '*': policy.nativeToolAccess === false || explicitAllow ? 'deny' : 'ask',
+    // Only the daemon's scoped Jini MCP server can be present in this isolated document.
+    'jini_*': 'allow',
+    ...admittedNativeTools(policy),
+    ...deniedNativeTools(policy),
+  };
 }

@@ -1,0 +1,18 @@
+export const rules = [
+  ['hardcoded-secret', 'Store credentials in a secret store.',
+    /(?:-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-(?:proj-)?[A-Za-z0-9_-]{20,})\b|\b(?:api[_-]?key|password|client[_-]?secret|access[_-]?token)\b['"]?\s*[:=]\s*['"][^'"\r\n]{8,}['"])/iu],
+  ['dynamic-eval', 'Replace dynamic evaluation with an explicit parser or dispatch table.',
+    /\b(?:eval|Function)\s*\(\s*(?!['"`\d])\w/u],
+  ['sql-concatenation', 'Use parameterized queries for input values.',
+    /(?:['"`](?:SELECT|INSERT|UPDATE|DELETE)\b[^\r\n]{0,400}?(?:['"]\s*\+|\$\{)|\bexecute(?:Query)?\s*\(\s*f['"](?:SELECT|INSERT|UPDATE|DELETE)\b)/iu],
+  ['tls-verification', 'Keep TLS certificate verification enabled.',
+    /(?:\bverify\s*=\s*False\b|rejectUnauthorized\s*:\s*false\b|NODE_TLS_REJECT_UNAUTHORIZED\s*[:=]\s*['"]?0|\bInsecureSkipVerify\s*:\s*true\b|\bcurl\b[^\r\n]{0,300}\s(?:--insecure|-k)(?:\s|$))/iu],
+  ['shell-injection', 'Pass a validated argument array to subprocesses.',
+    /(?:\b(?:os\.system|child_process\.exec|execSync)\s*\(\s*\w|\bshell\s*[:=]\s*(?:true|True)\b|\b(?:exec|spawn)\s*\(\s*`[^\r\n]{0,300}\$\{)/u],
+  ['world-writable', 'Grant only the file permissions the process requires.',
+    /(?:\bchmod\b\s+(?:-[\w]+\s+)*0?777\b|\bchmod(?:Sync)?\s*\([^\r\n]{0,150},\s*0o?777\b)/u],
+  ['unsafe-deserialization', 'Use a safe parser for untrusted serialized data.',
+    /\b(?:pickle\.loads?|yaml\.unsafe_load|ObjectInputStream)\s*\(/u],
+  ['html-injection', 'Use text rendering or sanitize untrusted markup before inserting it.',
+    /(?:\bdangerouslySetInnerHTML\s*[:=]|\.innerHTML\s*=)/u],
+];

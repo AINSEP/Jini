@@ -26,6 +26,8 @@ export type AgentToolActorClassRule = "confirmer-must-equal-own-delegatedBy" | "
 export interface AgentToolDefinition {
   readonly metadata?: import('./tool-metadata-types.js').ToolMetadata;
   name: string;
+  /** Short discovery text shown in search hits. */
+  purpose?: string;
   description: string;
   sideEffects: AgentToolSideEffect;
   authorization: { permission: string; orPermission?: string };

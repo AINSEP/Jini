@@ -3,6 +3,8 @@
  * Direct-spawn clients instead supply their group id so they receive native spawn errors.
  */
 import { spawn } from "node:child_process";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { readProcessEnvironment } from "../windows-system-tools.js";
 import { killWindowsTree } from "./tree.js";
 
 const [mode, target, ...args] = process.argv.slice(2);
@@ -21,21 +23,25 @@ function parentGone(): void {
   process.exit(1);
 }
 
-if (!target) process.exit(1);
-if (!process.connected) parentGone();
-process.once("disconnect", parentGone);
-if (mode === "guard") {
-  // Explicit disarm on target exit prevents a later disconnect signalling a recycled pid.
-  process.once("message", () => process.exit(0));
-} else {
-  delete process.env.JINI_WATCH_PARENT;
-  const command = spawn(target, args, { stdio: "inherit", windowsHide: true, windowsVerbatimArguments: mode === "verbatim" });
-  command.once("error", error => {
-    console.error(error.message);
-    process.exit(127);
-  });
-  command.once("exit", (code, signal) => {
-    if (signal && !windows) process.kill(process.pid, signal);
-    else process.exit(code ?? 1);
-  });
+function supervise(env = readProcessEnvironment()): void {
+  if (!target) process.exit(1);
+  if (!process.connected) parentGone();
+  process.once("disconnect", parentGone);
+  if (mode === "guard") {
+    // Explicit disarm on target exit prevents a later disconnect signalling a recycled pid.
+    process.once("message", () => process.exit(0));
+  } else {
+    delete env.JINI_WATCH_PARENT;
+    const command = spawn(target, args, { stdio: "inherit", windowsHide: true, windowsVerbatimArguments: mode === "verbatim" });
+    command.once("error", error => {
+      createConsoleLogger({ prefix: "" }).error({ message: "Could not spawn supervised command" }, { error });
+      process.exit(127);
+    });
+    command.once("exit", (code, signal) => {
+      if (signal && !windows) process.kill(process.pid, signal);
+      else process.exit(code ?? 1);
+    });
+  }
 }
+
+supervise();

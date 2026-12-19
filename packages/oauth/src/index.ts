@@ -32,7 +32,7 @@ export type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from '@jini
 
 export { createIssuerBoundDiscoveryPolicy } from './discovery-policy.js';
 export type { OAuthDiscoveryPolicy } from './discovery-policy.js';
-export { createDnsPinnedOAuthTransport } from './dns-pinned-transport.js';
+export { createDnsPinnedOAuthTransport, createDnsPinnedOAuthHttpPorts } from './dns-pinned-transport.js';
 export type { OAuthDnsAddress, OAuthDnsPort, OAuthAddressPolicyPort, OAuthDispatcherPort, OAuthDispatcherFactoryPort, DnsPinnedOAuthTransportDeps } from './dns-pinned-transport.js';
 export { generateOAuthState } from './pkce.js';
 export { buildOAuthAuthorizationUrl, exchangeOAuthAuthorizationCode } from './authorization-code.js';

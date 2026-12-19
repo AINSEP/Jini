@@ -79,6 +79,47 @@ describe('createInactivityWatchdog', () => {
     vi.useRealTimers();
   });
 
+  it('gives a silent active child exactly one grace period', () => {
+    const onTimeout = vi.fn();
+    const probe = vi.fn(() => true);
+    createInactivityWatchdog({ timeoutMs: 100, onTimeout, processActivity: { probe, graceMs: 50 } });
+    vi.advanceTimersByTime(149);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(onTimeout).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires at the hard deadline even after output resets the idle timer', () => {
+    const onTimeout = vi.fn();
+    const probe = vi.fn(() => true);
+    const watchdog = createInactivityWatchdog({
+      timeoutMs: 100, onTimeout, processActivity: { probe, graceMs: 100 }, hardDeadlineMs: 130,
+    });
+    vi.advanceTimersByTime(110);
+    expect(probe).toHaveBeenCalledTimes(1);
+    watchdog.noteActivity({});
+    vi.advanceTimersByTime(19);
+    expect(onTimeout).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+    watchdog.noteActivity({});
+    vi.advanceTimersByTime(500);
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('expires without grace when the probe fails and suppresses a later hard timeout', () => {
+    const onTimeout = vi.fn();
+    createInactivityWatchdog({
+      timeoutMs: 100, onTimeout, hardDeadlineMs: 200,
+      processActivity: { probe: () => { throw new Error('process is gone'); }, graceMs: 100 },
+    });
+    vi.advanceTimersByTime(100);
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(100);
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+  });
+
   it('fires onTimeout once after timeoutMs of no activity', () => {
     const onTimeout = vi.fn();
     createInactivityWatchdog({ timeoutMs: 1_000, onTimeout });

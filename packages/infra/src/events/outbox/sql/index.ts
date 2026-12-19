@@ -1,18 +1,17 @@
-import { canonicalJson } from '@jini-ai/core/records';
 import type { Kysely } from 'kysely';
 import { canComplete, cancelStatus, completionUncertainty, resolvedStatus, uncertaintyLimit } from '../fenced-state.js';
 import type {
   CancelWhereInput, Completion, EnqueueIntent, EnqueueReceipt, Fence, FencedClaim, FencedEnqueuePort,
   FencedOutboxControlPort, FencedOutboxStatus, ListUncertainInput, ResolveUncertainInput, UncertainRow,
 } from '../ports.js';
-import { outboxRequestDigest } from '../request-digest.js';
+import { newRow, replayReceipt } from './enqueue-row.js';
 import { assertFencedTable } from './migration.js';
 import { runEnqueue, type FencedSqlKernel, type RunOwnedTransaction, type SqlFencedOutboxTransaction } from './session.js';
 
 export { createSqlFencedOutboxMigration, createSqlFencedOutboxUncertaintyMigration } from './migration.js';
+export { createSyncSqliteFencedEnqueue, type SyncFencedEnqueueSqlite } from './sqlite-enqueue.js';
 export { withSqlFencedOutboxTransaction, type SqlFencedOutboxTransaction } from './session.js';
 
-const EPOCH = new Date(0).toISOString();
 type StoredRow = {
   id: string; scope: string; idempotency_key: string; request_digest: string; event_json: string;
   status: FencedOutboxStatus; attempts: number; claim_token: string; lease_expires_at: string;
@@ -39,14 +38,6 @@ function toClaim<E>(row: StoredRow): FencedClaim<E> {
     ...(unresolvedAttempt === undefined ? {} : { unresolvedAttempt }) };
 }
 
-function newRow<E>(intent: EnqueueIntent<E>, id: string): StoredRow {
-  const encoded = JSON.stringify(intent.event);
-  if (encoded === undefined) throw new TypeError('fenced outbox event must serialize to JSON');
-  return { id, scope: intent.scope, idempotency_key: intent.idempotencyKey, request_digest: outboxRequestDigest({ request: JSON.parse(encoded) }),
-    event_json: encoded, status: 'pending', attempts: 0, claim_token: '', lease_expires_at: EPOCH,
-    next_attempt_at: EPOCH, suppressed: 0, evidence_id: null, resolved_at: null, unresolved_attempt: null };
-}
-
 function completionValues(row: StoredRow, completion: Completion): Partial<StoredRow> {
   const pending = completion.status === 'pending';
   const unresolved = completionUncertainty({ from: row.status, attempts: row.attempts,
@@ -64,10 +55,7 @@ async function insert<E>(db: Db, table: string, intent: EnqueueIntent<E>, id: st
   if (inserted) return { status: 'inserted' };
   const replay = await db.selectFrom(table).select('event_json').where('scope', '=', intent.scope)
     .where('idempotency_key', '=', intent.idempotencyKey).executeTakeFirstOrThrow();
-  // Older rows stored a caller digest. The stored event remains the source of truth for replay.
-  const matches = replay.event_json === row.event_json
-    || canonicalJson({ value: JSON.parse(replay.event_json) }) === canonicalJson({ value: JSON.parse(row.event_json) });
-  return matches ? { status: 'existing' } : { status: 'conflict', reason: 'request-digest-mismatch' };
+  return replayReceipt(replay.event_json, row.event_json);
 }
 
 /**

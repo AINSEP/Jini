@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "slack",
+  "version": "1.0.0",
+  "description": "Receive direct and allowed channel messages and send approved replies through Socket Mode.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/slack",
+      "displayName": "Slack",
+      "provides": ["messaging:slack"]
+    }
+  }
+}

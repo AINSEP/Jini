@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "gmail",
+  "version": "1.0.0",
+  "description": "Read a connected Gmail inbox and prepare or send reviewed drafts.",
+  "author": "Jini",
+  "license": "Apache-2.0",
+  "keywords": ["mail", "inbox", "drafts", "threads"],
+  "extensions": {
+    "jini": {
+      "id": "jini/gmail",
+      "displayName": "Gmail",
+      "provides": ["email-inbox"]
+    }
+  }
+}
