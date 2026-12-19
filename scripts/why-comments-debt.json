@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "714286fee5a7",
+      "reason": "Guest links now all pass the same HTTP(S) and userinfo checks before the host's explicit allowExternalUrl predicate. Supervised classification is retained for compatibility and no longer admits a URL on its own."
+    },
+    {
       "id": "8ef891aad093",
       "reason": "Valid top-level examples now belong in tools/list as well as command discovery. The replacement comment explains why only schema compilation excludes all examples."
     },

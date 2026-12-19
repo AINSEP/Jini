@@ -109,7 +109,9 @@ function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
 
 /**
  * Pin checks to the window creation origin, never its current location. Server-side 30x
- * redirects do not emit will-navigate, so will-redirect closes that bypass too. In deny mode the same destination policy also applies to subframes.
+ * redirects do not emit will-navigate, so will-redirect closes that bypass too. Only main
+ * frames inherit the window preload; a cross-origin subframe is outside this boundary.
+ * Hosts that select deny mode also apply the origin policy to embedded frames.
  */
 /** Register popup, navigation and main-frame redirect boundaries against the initial app origin. @complexity O(1) registration; O(n) per URL. */
 function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPolicyOptions & { contents: NavigableContents }): void {
@@ -205,8 +207,9 @@ function installGuestWindowOpenPolicy({ contents, ...options }: GuestWindowOpenO
       if (isExternalBrowserUrl({ raw: url }) && options.allowExternalUrl?.({ url }) !== false) {
         options.openExternal({ url });
       }
+    // A browser handoff failure must not escape the guest callback and blank its window.
     } catch {
-      // A predicate or browser handoff failure must still return a denial.
+      // A throwing host predicate must also return a denial.
     }
     return { action: "deny" };
   } });
