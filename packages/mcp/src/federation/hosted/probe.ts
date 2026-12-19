@@ -1,14 +1,15 @@
 /**
  * @file Probe one saved hosted MCP server: resolve its credentials through the host's bound store read,
- * connect once, list and describe its tools, close. Never spawns a local command and never invokes a
- * remote tool. OAuth resolution inside the store read can refresh and persist a grant, so a probe is
+ * connect once, list and describe its tools, then close. Local launches require an explicit host port. OAuth resolution inside the store read can refresh and persist a grant, so a probe is
  * not read-only. Failures are typed kinds; the host owns statuses, response bodies, copy and links.
  */
 import type { ExternalMcpConfigFailure, ExternalMcpServerConfig, ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import type { UUID } from "@jini-ai/core/primitives";
 import { McpAuthFailedError, McpProtocolError } from "../mcp-protocol.js";
-import type { FederatedMcpConnectionConfig, McpHttpLaunchSpec, McpSessionPort } from "../ports.js";
+import type { McpHttpLaunchSpec, McpSessionPort } from "../ports.js";
 import { describeRemoteToolSurface } from "../trust.js";
+import type { ResolvedFederatedConnection } from "../config.js";
+import { redactSecrets } from "@jini-ai/core";
 import { listToolsWithin } from "../list-tools-deadline.js";
 import { resolveExternalMcpAuthMode, resolveExternalMcpOAuthStatus } from "./auth.js";
 import { toResolvedFederatedConnections } from "./store-config.js";
@@ -30,12 +31,14 @@ export interface ExternalMcpProbePorts {
   }>;
   /** One handshake bounded by the connection's own `connectTimeoutMs` (the session is closed right after one `listTools`). */
   readonly connect: ExternalMcpProbeSessionFactory;
+  readonly connectStdio?: ((required: { connection: ResolvedFederatedConnection }) => Promise<McpSessionPort>) | undefined;
 }
 
 /** Why a probe did not list tools. `stage` separates the record-level refusal from the defensive launch-shape check. */
 export type ExternalMcpProbeFailure =
   | { readonly kind: "unknown_server" }
   | { readonly kind: "local_command"; readonly stage: "record" | "launch" }
+  | { readonly kind: "stdio_failure"; readonly reason: string; readonly timeout: boolean }
   | { readonly kind: "disabled" }
   | { readonly kind: "reauth_required"; readonly stage: "stored"; readonly label: string | null }
   | { readonly kind: "reauth_required"; readonly stage: "resolve"; readonly reason: string }
@@ -48,21 +51,19 @@ export type ExternalMcpProbeResult =
 
 /** One resolved, probeable target: the trust-tier config `describeRemoteToolSurface` needs, and the
  *  hosted launch spec to connect with. */
-interface ProbeTarget {
-  readonly federationConfig: FederatedMcpConnectionConfig;
-  readonly launch: McpHttpLaunchSpec;
-}
+type ProbeTarget = ResolvedFederatedConnection;
 
 /** Either a usable target or the typed reason not to connect at all. A union rather than a throw:
  *  every branch (unknown id, wrong transport, disabled row, stale authorization) is an ordinary outcome. */
 type ProbeTargetResolution = { readonly ok: true; readonly target: ProbeTarget } | { readonly ok: false; readonly failure: ExternalMcpProbeFailure };
 
-/** Refuses a local-command row, a disabled row, and a row already parked `needs_reauth`, all from the
+/** Refuses an unsupported local-command row, a disabled row, and a row already parked `needs_reauth`, all from the
  *  record alone — before any credential is ever resolved.
  *  @returns The refusal, or `null` to continue resolving.
  *  @complexity O(1). */
-function refuseBeforeResolving({ record }: { record: ExternalMcpServerRecord }, _optional = {}): ExternalMcpProbeFailure | null {
-  if (record.transport === "stdio") return { kind: "local_command", stage: "record" };
+function refuseBeforeResolving({ record, allowStdio }: { record: ExternalMcpServerRecord; allowStdio: boolean }, _optional = {}): ExternalMcpProbeFailure | null {
+  // Only hosts that can run local commands may resolve their credentials for probing.
+  if (record.transport === "stdio" && !allowStdio) return { kind: "local_command", stage: "record" };
   if (!record.enabled) return { kind: "disabled" };
   if (resolveExternalMcpAuthMode(record) === "oauth" && resolveExternalMcpOAuthStatus(record) === "needs_reauth") {
     return { kind: "reauth_required", stage: "stored", label: record.label };
@@ -88,7 +89,7 @@ async function resolveProbeTarget(
 ): Promise<ProbeTargetResolution> {
   const record = await ports.repo.findByServerId({ workspaceId, serverId });
   if (!record) return { ok: false, failure: { kind: "unknown_server" } };
-  const earlyRefusal = refuseBeforeResolving({ record });
+  const earlyRefusal = refuseBeforeResolving({ record, allowStdio: ports.connectStdio !== undefined });
   if (earlyRefusal) return { ok: false, failure: earlyRefusal };
 
   const { configs, failures } = await ports.readEnabledConfigs({ workspaceId });
@@ -96,12 +97,11 @@ async function resolveProbeTarget(
   if (!config) return { ok: false, failure: resolutionFailure({ failure: failures.find((candidate) => candidate.serverId === serverId) }) };
 
   const [resolved] = toResolvedFederatedConnections({ configs: [config] });
-  // Defensive, not reachable given the transport check above (`config.transport` mirrors
-  // `record.transport` — both come from the same row): a probe must never launch a child process,
-  // and a launch-spec SHAPE check right before connecting is the cheapest second guarantee of that,
-  // independent of whatever produced `resolved`.
-  if (!resolved || !("url" in resolved.launch)) return { ok: false, failure: { kind: "local_command", stage: "launch" } };
-  return { ok: true, target: { federationConfig: resolved.config, launch: resolved.launch } };
+  // The record and resolved config can differ after a concurrent edit. Never switch transports mid-probe.
+  if (!resolved || ("url" in resolved.launch) === (record.transport === "stdio")) {
+    return { ok: false, failure: { kind: "local_command", stage: "launch" } };
+  }
+  return { ok: true, target: resolved };
 }
 
 /** Recognizes the probe's supported opaque HTTP and typed MCP authentication failures. */
@@ -119,16 +119,28 @@ function isProbeTimeoutFailure({ error }: { error: unknown }, _options = {}): bo
   return error.code === 'MCP_TOOLS_LIST_TIMEOUT' || /request (?:timed out|was aborted)/.test(error.message);
 }
 
+function stdioFailure({ error, env }: { error: unknown; env: Readonly<Record<string, string>> }): ExternalMcpProbeFailure {
+  const text = error instanceof Error ? error.message : String(error);
+  const reason = redactSecrets({ input: text }, { exactSecrets: Object.values(env) }).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 2_000);
+  return { kind: "stdio_failure", reason, timeout: isProbeTimeoutFailure({ error }) };
+}
+
 /** Connects once, lists, describes, and closes — the `finally` is the whole safety story for the
  *  outbound session, kept separate to stay under the complexity ceiling.
  *  @complexity O(t) in the remote's advertised tool count, plus one round trip. */
-async function runProbe({ connect, target }: { connect: ExternalMcpProbeSessionFactory; target: ProbeTarget }, _optional: Record<string, never> = {}): Promise<ExternalMcpProbeResult> {
+async function runProbe({ ports, target }: { ports: ExternalMcpProbePorts; target: ProbeTarget }, _optional: Record<string, never> = {}): Promise<ExternalMcpProbeResult> {
   let session: McpSessionPort | undefined;
   try {
-    session = await connect({ spec: target.launch, requestTimeoutMs: target.federationConfig.connectTimeoutMs });
-    const tools = await listToolsWithin({ session, timeoutMs: target.federationConfig.connectTimeoutMs });
-    return { ok: true, tools: describeRemoteToolSurface({ tools, config: target.federationConfig }) };
+    const requestTimeoutMs = target.config.connectTimeoutMs;
+    // HTTP keeps its host-owned credential and error policy. Local launches use the opted-in connector.
+    session = "url" in target.launch
+      ? await ports.connect({ spec: target.launch, requestTimeoutMs })
+      : await ports.connectStdio!({ connection: target });
+    const tools = await listToolsWithin({ session, timeoutMs: requestTimeoutMs });
+    return { ok: true, tools: describeRemoteToolSurface({ tools, config: target.config }) };
   } catch (err) {
+    // Local launch/protocol diagnostics are actionable after removing the configured env values.
+    if (!("url" in target.launch)) return { ok: false, failure: stdioFailure({ error: err, env: target.launch.env }) };
     // Report the failed connection without logging upstream errors that may contain credentials.
     // Upstream bodies/errors may contain credentials; only the closed category crosses this boundary.
     const auth = isProbeAuthFailure({ error: err });
@@ -150,5 +162,5 @@ export async function probeExternalMcpServer(
 ): Promise<ExternalMcpProbeResult> {
   const resolution = await resolveProbeTarget({ ports, workspaceId, serverId });
   if (!resolution.ok) return resolution;
-  return runProbe({ connect: ports.connect, target: resolution.target });
+  return runProbe({ ports, target: resolution.target });
 }

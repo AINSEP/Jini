@@ -3,6 +3,13 @@
  * revocation error with its OWN vault service, memory repo, error class, credential policy, settings
  * path, ids and messages — no platform package, no first-host vocabulary.
  */
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createExternalMcpProbe } from "../../external-mcp-probe.js";
+import { defaultFederationMessages } from "../../messages.js";
+import { createDefaultConnect } from "../../stdio/default-connect.js";
+import { IDENTITY_STDIO_LAUNCH_RESOLVER } from "../../stdio/stdio-launch-resolver.js";
 import { describe, expect, test, vi } from "vitest";
 import { ToolInputError } from "@jini-ai/core";
 import type { VaultErrorCode, VaultKind, VaultMetaParsers, VaultRecord, VaultRepoPort } from "@jini-ai/core/contracts/vault";
@@ -911,4 +918,75 @@ test("saves and resolves 300 tool grants in order", async () => {
   expect(configs).toHaveLength(1);
   expect(configs[0]?.allowedToolNames).toEqual(names);
   expect(configs[0]?.writeAllowedToolNames).toEqual(names);
+});
+
+const probeFixture = `
+import { createInterface } from 'node:readline';
+import { writeFileSync } from 'node:fs';
+
+if (process.argv[2] === 'refuse') {
+  console.error('fixture could not start: ' + process.env.FIXTURE_TOKEN);
+  process.exit(3);
+}
+
+const lines = createInterface({ input: process.stdin });
+lines.on('line', line => {
+  const { id, method } = JSON.parse(line);
+  if (id === undefined) return;
+  const result = method === 'initialize'
+    ? { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
+    : { tools: [{ name: 'fixture_read', inputSchema: { type: 'object' } }] };
+  console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+});
+lines.on('close', () => {
+  writeFileSync('stopped.json', JSON.stringify({ argv: process.argv.slice(2), env: process.env.FIXTURE_TOKEN }));
+});
+`;
+
+test("probes a saved stdio child with its argv, retained env and cwd and waits for clean exit", async () => {
+  const deps = setupStore();
+  const cwd = await mkdtemp(join(tmpdir(), "jini-mcp-probe-"));
+  try {
+    await writeFile(join(cwd, "fixture.mjs"), probeFixture);
+    const input = { ...stdioInput, authMode: "none", command: process.execPath, args: 'fixture.mjs "two words" ""' };
+    const view = await entry.saveExternalMcpServer(deps, { ...input, cwd, env: "FIXTURE_TOKEN=fixture-token-123" });
+    expect(view.cwd).toBe(cwd);
+    await entry.saveExternalMcpServer(deps, { ...input, expectedVersion: view.version });
+    const probe = createExternalMcpProbe({
+      host: {
+        readEnabledConfigs: ({ workspaceId }) => entry.readEnabledExternalMcpConfigs({ deps, workspaceId }),
+        connectHttpSession: async () => { throw new Error("unexpected HTTP probe"); },
+        connectStdio: createDefaultConnect({
+          resolver: IDENTITY_STDIO_LAUNCH_RESOLVER,
+          messages: defaultFederationMessages,
+          clientInfo: { name: "test-probe", version: "1" },
+          bearerToken: () => undefined,
+        }),
+        reauthRequired: () => ({ code: "REAUTH", settingsLink: "/settings" }),
+        reauthResponseText: () => "Reauthenticate",
+        settingsDeepLink: () => "/settings",
+        reauthCode: "REAUTH",
+        connectFailureText: ({ id }) => id,
+      },
+    });
+    const request = { deps: { workspaceId: input.workspaceId, clock: deps.clock, externalMcpServerRepo: deps.repo }, serverId: input.serverId };
+    expect(await probe(request)).toMatchObject({ ok: true, body: { tools: [{ remoteName: "fixture_read" }] } });
+    expect(JSON.parse(await readFile(join(cwd, "stopped.json"), "utf8"))).toEqual({
+      argv: ["two words", ""], env: "fixture-token-123",
+    });
+
+    await entry.saveExternalMcpServer(deps, { ...input, args: "fixture.mjs refuse" });
+    const failure = await probe(request);
+    expect(failure).toMatchObject({ ok: false, status: 502, body: { error: expect.stringContaining("fixture could not start:") } });
+    expect(JSON.stringify(failure)).not.toContain("fixture-token-123");
+
+    const beforeClear = await deps.repo.findByServerId(input);
+    const cleared = await entry.saveExternalMcpServer(deps, { ...input, args: "fixture.mjs refuse", cwd: "" });
+    expect(cleared.cwd).toBeUndefined();
+    const { configs } = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: input.workspaceId });
+    expect(entry.toResolvedFederatedConnections({ configs })[0]?.launch).not.toHaveProperty("cwd");
+    expect(configs[0]?.admissionRevision).not.toBe(entry.externalMcpAdmissionRevision(beforeClear!));
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
 });
