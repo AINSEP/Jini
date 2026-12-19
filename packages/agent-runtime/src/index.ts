@@ -123,3 +123,4 @@ export * from './mmd-routes.js';
 export * from './mcp.js';
 export * from './model-registry.js';
 export * from './prompt-augmenter.js';
+export * from './delete-approval.js';
