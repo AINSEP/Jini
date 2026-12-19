@@ -396,6 +396,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // honored for adapters that also set `promptViaStdin: true`.
   promptInputFormat?: 'text' | 'stream-json';
   eventParser?: string;
+  /** Persist startup timing marks in the run event log. */
+  recordStartupTimings?: boolean;
   env?: Record<string, string>;
   listModels?: RuntimeListModels;
   fetchModels?: (

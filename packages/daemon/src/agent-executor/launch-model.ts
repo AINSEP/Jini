@@ -20,9 +20,9 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
 
 type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] };
 
-function usesCliModel({ input, agentId, trace }: {
+function usesCliModel({ input, recordStartupTimings, trace }: {
   input: LaunchSelectionInput;
-  agentId: string;
+  recordStartupTimings: RuntimeAgentDef['recordStartupTimings'];
   trace: ExecutorScope['startupTrace'];
 }): boolean {
   // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
@@ -30,8 +30,8 @@ function usesCliModel({ input, agentId, trace }: {
   if (!input.cliParity) return false;
   if (input.model === 'default') delete input.model;
   if (input.reasoning) return false;
-  // CLI parity delegates selection to OpenCode, so there is no discovery interval to time.
-  if (agentId === 'opencode') trace?.({ name: 'model.discovery-skipped', phase: 'point' });
+  // CLI parity delegates selection to the runtime, so there is no discovery interval to time.
+  if (recordStartupTimings) trace?.({ name: 'model.discovery-skipped', phase: 'point' });
   return true;
 }
 
@@ -39,7 +39,7 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
   scope: Pick<ExecutorScope, 'agentRuntime' | 'failBeforeSpawn' | 'startupTrace'>; input: LaunchSelectionInput;
   def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
 }, _optional: Record<string, never> = {}): Promise<ModelCatalogSnapshot | undefined> {
-  if (usesCliModel({ input, agentId: def.id, trace: scope.startupTrace })) return undefined;
+  if (usesCliModel({ input, recordStartupTimings: def.recordStartupTimings, trace: scope.startupTrace })) return undefined;
   try {
     const trace = scope.startupTrace;
     const required = { def, context: launchModelContext({ input, launch, spawnEnv }), ...(input.reasoning === undefined ? {} : { effort: input.reasoning }) };

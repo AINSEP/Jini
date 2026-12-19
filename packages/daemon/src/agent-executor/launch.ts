@@ -53,8 +53,6 @@ import type { StagedConfigDir } from './staged-config-dir.js';
 import { acquireRuntimeLockIfConfigured } from './handoff.js';
 
 export type NoOptions = Record<string, never>;
-type RunRequired = Parameters<AgentExecutor['run']>[0];
-type RunOptions = NonNullable<Parameters<AgentExecutor['run']>[1]>;
 type StagedPromptFile = Awaited<ReturnType<typeof stagePromptFile>>;
 type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
 type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>>;
@@ -303,8 +301,11 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   return { launch, spawnEnv };
 }
 
-async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch> {
-  const { input, def, streamFormat } = await prepareRunContext({ scope, requiredArgs, optionalArgs }, {});
+async function admitLaunch({ scope, context }: {
+  scope: ExecutorScope;
+  context: Awaited<ReturnType<typeof prepareRunContext>>;
+}, _optional: NoOptions = {}): Promise<AdmittedLaunch> {
+  const { input, def, streamFormat } = context;
 
   if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
 
@@ -586,10 +587,12 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
    * @overallScore 100/100
    */
   const run: AgentExecutor['run'] = (requiredArgs, optionalArgs = {}) => traceAgentLaunch({
-    runId: requiredArgs.runId, agentId: requiredArgs.agentId, options, work: async startupTrace => {
-      const runScope = startupTrace ? { ...scope, startupTrace } : scope;
+    runId: requiredArgs.runId, options, work: async selectTrace => {
       try {
-        const admitted = await admitLaunch({ scope: runScope, requiredArgs, optionalArgs });
+        const context = await prepareRunContext({ scope, requiredArgs, optionalArgs });
+        const startupTrace = selectTrace({ record: context.def.recordStartupTimings === true });
+        const runScope = startupTrace ? { ...scope, startupTrace } : scope;
+        const admitted = await admitLaunch({ scope: runScope, context });
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
         const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
         const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });

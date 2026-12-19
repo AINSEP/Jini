@@ -77,6 +77,7 @@ export const opencodeAgentDef = {
     capturesSessionIdFromStream: true,
     streamFormat: 'json-event-stream',
     eventParser: 'opencode',
+    recordStartupTimings: true,
     // OpenCode reads MCP servers from its layered config (global ~/.config
     // /opencode/opencode.json + project opencode.json + OPENCODE_CONFIG
     // + OPENCODE_CONFIG_CONTENT). The env-var form lets the daemon hand
