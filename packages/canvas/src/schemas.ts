@@ -1,5 +1,5 @@
 import type { BoardArrangement } from './commands/board.js';
-import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasFlowTransition, CanvasGrid, CanvasGuide } from './contracts.js';
+import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasFlowTransition, CanvasGrid, CanvasGuide, CanvasVariantKey } from './contracts.js';
 
 const identifier = { type: 'string', minLength: 1, maxLength: 300 } as const;
 const svgIdentifier = { ...identifier, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } as const;
@@ -30,6 +30,9 @@ const property = { type: 'string', enum: ['text', 'boolean'], description: 'Slot
 const properties = { type: 'object', maxProperties: 64, additionalProperties: property, description: 'Declared data-prop slot types for the component HTML.' } as const;
 const props = { type: 'object', maxProperties: 64, additionalProperties: { type: ['string', 'boolean'] }, description: 'Per-instance values for the declared component properties.' } as const;
 const names = { type: 'array', items: guideId, minItems: 1, maxItems: 64, uniqueItems: true } as const;
+const variantKey = { type: 'object', minProperties: 1, maxProperties: 4, propertyNames: guideId, additionalProperties: guideId } as const;
+const variantSelection = { oneOf: [variantKey, { type: 'null' }] } as const;
+const variantAddress = { boardId: guideId, expectedRevision: guideRevision, componentId: guideId };
 const component = { componentId: identifier, text, html: text, properties };
 const binding = { componentId: identifier, ...element, override: text, props };
 const move = {
@@ -110,6 +113,9 @@ export const designCommandSchemas = {
   'design.component.detach': write(element, ['screenId', 'handle']),
   'design.component.setProps': write({ ...element, props }, ['screenId', 'handle', 'props']),
   'design.component.resetProps': schema({ boardId: guideId, expectedRevision: guideRevision, screenId: guideId, handle: guideId, names }, ['expectedRevision', 'screenId', 'handle', 'names']),
+  'design.component.addVariant': schema({ ...variantAddress, key: variantKey, html: text }, ['expectedRevision', 'componentId', 'key', 'html']),
+  'design.component.removeVariant': schema({ ...variantAddress, key: variantKey }, ['expectedRevision', 'componentId', 'key']),
+  'design.component.setVariant': schema({ boardId: guideId, expectedRevision: guideRevision, screenId: guideId, handle: guideId, key: variantSelection }, ['expectedRevision', 'screenId', 'handle', 'key']),
   'design.component.list': schema({}, []),
   'design.token.list': schema({}, []),
   'design.token.set': write({ name: identifier, type: { type: 'string', enum: ['color', 'length', 'number'] }, value: text }, ['name', 'type', 'value']),
@@ -133,6 +139,8 @@ type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } 
   : Field extends typeof transition ? CanvasFlowTransition
   : Field extends typeof grids ? readonly CanvasGrid[]
   : Field extends typeof guides ? readonly CanvasGuide[]
+  : Field extends typeof variantSelection ? CanvasVariantKey | null
+  : Field extends typeof variantKey ? CanvasVariantKey
   : Field extends typeof names ? readonly string[]
   : Field extends typeof items ? readonly BoardArrangement[]
   : Field extends typeof properties ? Readonly<Record<string, CanvasComponentPropertyType>>
