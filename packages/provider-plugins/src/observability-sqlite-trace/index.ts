@@ -7,7 +7,11 @@ import { readSqliteTraceConfiguration, SqliteTraceProviderConfigError } from './
 import { createSqliteTraceStore, type SqliteTraceStore } from './store.js';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
+import type { ResourceSamplerOptions } from './resource-sampler.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
+
+export type { ResourceSamplerOptions };
+export type { TraceProcessRole } from './contract.js';
 
 function optionalFunction<Fn extends (...args: never[]) => unknown>({ bag, name }: { readonly bag: Readonly<Record<string, unknown>>; readonly name: string }): Fn | undefined {
   const value = bag[name];
@@ -25,6 +29,13 @@ function optionalStringList({ bag, name }: { readonly bag: Readonly<Record<strin
   return value;
 }
 
+function optionalObject<T extends object>({ bag, name }: { readonly bag: Readonly<Record<string, unknown>>; readonly name: string }): T | undefined {
+  const value = bag[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TypeError(`${name} must be an object`);
+  return value as T;
+}
+
 /** Opens the plugin's own file and returns the one store both ports write through. */
 function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}): SqliteTraceStore {
   const { path, app, scenario, commit, capture } = readSqliteTraceConfiguration({ settings: required });
@@ -34,8 +45,11 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   }
   const exactSecrets = optionalStringList({ bag: optional, name: 'exactSecrets' });
   const onFailure = optionalFunction<({ error }: { readonly error: unknown }) => void>({ bag: optional, name: 'onFailure' });
-  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, ...(exactSecrets === undefined ? {} : { exactSecrets }) },
-    onFailure === undefined ? {} : { onFailure });
+  const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
+  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+    ...(onFailure === undefined ? {} : { onFailure }),
+    ...(resourceSampling === undefined ? {} : { resourceSampling }),
+  });
 }
 
 /** `ai_trace/sqlite_trace`: every AI run, turn and tool call, as rows. */

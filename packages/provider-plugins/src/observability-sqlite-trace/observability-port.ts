@@ -4,7 +4,8 @@ import { URL } from 'node:url';
 import type {
   AgentRunStatus, ErrorReport, ObservabilityPort, OperationAttributes, TraceIds,
 } from '@jini-ai/core/contracts/observability';
-import type { SpanEnd } from './contract.js';
+import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
+import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
 import type { SqliteTraceStore } from './store.js';
 
 /** Host seams: a clock and an id source, so spans are deterministic in tests. */
@@ -13,6 +14,14 @@ export interface SqliteTraceObservabilityOptions {
   readonly now?: (() => number) | undefined;
   /** @default cryptographically random hex from the platform */
   readonly mintId?: ((required: { readonly bytes: number }) => string) | undefined;
+}
+
+/** The shared port plus the two memory-observability signals the trace file owns. */
+export interface SqliteTraceObservabilityPort extends ObservabilityPort {
+  /** One `budget.*` span for a cap that cut or dropped data, carrying original and kept bytes. */
+  recordBudget(required: BudgetRecord): void;
+  /** The errors row a host writes before an RSS-guard restart: code, last samples, top holders. */
+  recordGuardIncident(required: GuardIncidentRecord): void;
 }
 
 type MintId = NonNullable<SqliteTraceObservabilityOptions['mintId']>;
@@ -171,13 +180,43 @@ function errorReporter({ store, now, mint, scope }: {
   };
 }
 
+/** A cut is recorded as a span, so it lines up with the work it cut and is never invisible. */
+function budgetRecording({ span }: { span: StartSpan }): SqliteTraceObservabilityPort['recordBudget'] {
+  return ({ budget, originalBytes, keptBytes, attributes }) => {
+    assertBudget({ budget, originalBytes, keptBytes });
+    const tracked = span({ kind: 'budget', name: `budget.${budget}`, attributes: {
+      'budget.original_bytes': originalBytes, 'budget.kept_bytes': keptBytes, ...attributes,
+    } });
+    tracked.end({ outcome: keptBytes === originalBytes ? 'kept' : 'trimmed', failed: false });
+  };
+}
+
+/** The guard row carries its own evidence: a code, the recent samples, and the top holders. */
+function guardRecording({ store, now, mint, scope }: {
+  store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>;
+}): SqliteTraceObservabilityPort['recordGuardIncident'] {
+  return ({ code, message, samples, holders, errorId, traceId, spanId, attributes }) => {
+    const text = message ?? describeGuardIncident({ code, holders, samples });
+    assertGuardIncident({ code, message: text });
+    const active = scope.getStore();
+    store.recordError({
+      errorId: errorId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
+      operation: 'memory.guard', code, label: 'rss_guard', level: 'error',
+      traceId: traceId ?? active?.traceId, spanId: spanId ?? active?.spanId,
+      message: text, details: guardDetails({ holders, samples }),
+      attributes: { ...guardAttributes({ holders, samples }), ...(attributes ?? {}) },
+      occurredAt: now(),
+    });
+  };
+}
+
 /**
  * One port for a process: spans share one trace id and nest through async context (a db query
  * inside an operation is its child), each finish updating its own row. Every signal has its own
  * method; no `track({ type })`. Each new root starts its own trace.
  * @complexity O(1) local state per span, plus one queued SQLite statement.
  */
-export function createSqliteTraceObservabilityPort({ store }: { readonly store: SqliteTraceStore }, options: SqliteTraceObservabilityOptions = {}): ObservabilityPort {
+export function createSqliteTraceObservabilityPort({ store }: { readonly store: SqliteTraceStore }, options: SqliteTraceObservabilityOptions = {}): SqliteTraceObservabilityPort {
   const now = options.now ?? Date.now;
   const mint = options.mintId ?? platformMint;
   const context = new AsyncLocalStorage<TraceIds>();
@@ -193,5 +232,7 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
     trackAgentRun: runTracking({ span }),
     trackOperation: operationTracking({ span }),
     reportError: errorReporter({ store, now, mint, scope: context }),
+    recordBudget: budgetRecording({ span }),
+    recordGuardIncident: guardRecording({ store, now, mint, scope: context }),
   };
 }

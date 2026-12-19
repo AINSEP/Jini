@@ -146,3 +146,31 @@ export function createNativeAgentRuntime(
     },
   };
 }
+
+/** What the preset builds its native agent runtime from: an owned state and the Codex / Pi definition policies. The executor takes the bound runtime, never these. */
+export interface HostedAgentRuntimeOptions {
+  readonly runtimeState?: AgentRuntimeState;
+  readonly codexDisablePlugins?: boolean;
+  readonly piGracefulShutdownMs?: number;
+  /** Host-owned Codex state root. Defaults to a subdirectory of the host's persistent kernel data directory. */
+  readonly codexSessionStoreDir?: string;
+}
+
+/** Resolve the host's native policies and retain only the remaining options for its executor. */
+export function createHostedAgentRuntime<Options extends HostedAgentRuntimeOptions>(
+  { env, hostOptions }: { env: RuntimeEnv; hostOptions: Options },
+  { appDataDir }: { appDataDir?: string | undefined } = {},
+) {
+  const { runtimeState, codexDisablePlugins, piGracefulShutdownMs, codexSessionStoreDir, ...executorOptions } = hostOptions;
+  // Only absence inherits the native policy. Explicit false and zero are intentional overrides.
+  const runtime = createNativeAgentRuntime({ env }, {
+    appDataDir, codexSessionStoreDir,
+    ...(runtimeState ? { state: runtimeState } : {}),
+    ...(codexDisablePlugins !== undefined ? { codex: { disablePlugins: codexDisablePlugins } } : {}),
+    ...(piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: piGracefulShutdownMs } } : {}),
+  });
+  const store = runtime.codex.sessionStoreDirectory;
+  // Existing decorators can forward the resolved store via their options even if they rebind the port.
+  const bindingOptions = store === undefined ? undefined : { codexSessionStoreDir: store };
+  return { runtime, executorOptions, bindingOptions };
+}

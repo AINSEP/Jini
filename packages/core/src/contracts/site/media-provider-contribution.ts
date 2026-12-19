@@ -22,12 +22,12 @@ export interface MediaRenderContext {
   readonly aspect: string | undefined;
   readonly voice: string;
   readonly language: string;
-  /** Preserve the host's exact dispatcher type when its fetch API provides that extension. */
-  readonly requestInit: Pick<RequestInit, Extract<'dispatcher', keyof RequestInit>>;
+  /** Guarded dispatch must be able to carry and reject an opaque legacy dispatcher. */
+  readonly requestInit: { readonly dispatcher?: unknown };
 }
 
 /** Native fetch options; guarded dispatch still refuses a legacy dispatcher before I/O. */
-export type MediaWireRequestInit = RequestInit;
+export type MediaWireRequestInit = Omit<RequestInit, 'dispatcher'> & MediaRenderContext['requestInit'];
 
 /** Credentials a host resolved for one provider; never read from the environment by an adapter. */
 export interface MediaProviderCredentials {

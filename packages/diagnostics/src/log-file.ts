@@ -168,38 +168,44 @@ function scanTailChunk(chunk: Buffer, endsAtEof: boolean, tail: TailLines): bool
 }
 
 /** Adds complete lines newest first, reading backwards in chunks from a single open file. */
-function collectTail(filePath: string, maxLines: number, lines: string[]): void {
+function collectTail(filePath: string, maxLines: number, lines: string[], budget: number): number {
   const fd = openLog(filePath);
-  if (fd === undefined) return;
+  if (fd === undefined) return budget;
   try {
     const { size } = fstatSync(fd);
-    if (size === 0) return;
+    if (size === 0) return budget;
     const tail: TailLines = { maxLines, lines, suffix: [] };
     let end = size;
-    while (end > 0) {
-      const start = Math.max(0, end - READ_CHUNK_BYTES);
+    const floor = Math.max(0, size - budget);
+    while (end > floor) {
+      const start = Math.max(floor, end - READ_CHUNK_BYTES);
       const chunk = readTailChunk(fd, start, end);
-      if (scanTailChunk(chunk, end === size, tail)) return;
+      if (scanTailChunk(chunk, end === size, tail)) return budget - (size - start);
       end = start;
     }
-    emitTailLine(Buffer.alloc(0), tail);
+    // Only the actual start of the file proves the earliest buffered line is whole.
+    if (floor === 0) emitTailLine(Buffer.alloc(0), tail);
+    return budget - (size - floor);
   } finally {
     closeSync(fd);
   }
 }
 
 /** Reads up to the last N lines, oldest first, from the active log and its numbered archives.
- * Missing files are skipped. Read errors surface to the caller. Use the same retention as the writer.
+ * At most maxBytes (default 5 MB) are read across all generations. A line cut by the
+ * byte budget is omitted. Missing files are skipped. Read errors surface to the caller. Use the same retention as the writer.
  */
 export function readLogFileTail(
   { filePath }: { filePath: string },
-  { maxLines = 100, keepFiles = DEFAULT_KEEP_FILES }: { maxLines?: number; keepFiles?: number } = {},
+  { maxLines = 100, keepFiles = DEFAULT_KEEP_FILES, maxBytes = DEFAULT_MAX_BYTES }: { maxLines?: number; keepFiles?: number; maxBytes?: number } = {},
 ): string[] {
   validateLogLimit("maxLines", maxLines, 0);
   validateLogLimit("keepFiles", keepFiles);
+  validateLogLimit("maxBytes", maxBytes, 0);
   const lines: string[] = [];
-  for (let age = 0; age < keepFiles && lines.length < maxLines; age += 1) {
-    collectTail(logPath(filePath, age), maxLines, lines);
+  let remaining = maxBytes;
+  for (let age = 0; age < keepFiles && lines.length < maxLines && remaining > 0; age += 1) {
+    remaining = collectTail(logPath(filePath, age), maxLines, lines, remaining);
   }
   return lines.reverse();
 }

@@ -29,8 +29,10 @@ it('indexes only authored notes at their own weight and keeps search previews co
   const command = { ...open, usageNotes: 'Use the stackroom for archived stories.' };
   const surface = mcp.createCommandSurface({ commands: [command], dispatch: vi.fn() });
   const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'stackroom' } });
+  // One-row catalog, so core's inverseDocumentFrequency gives ln(1 + (1 - 1 + 0.5) / (1 + 0.5)) = ln(4 / 3)
+  // for the term, scaled by the usage-notes field weight of 0.5.
   expect(JSON.parse(textOf(result))).toEqual([{
-    id: open.id, description: open.description, score: 0.5, source: 'command', inputSignature: 'title: string', readOnly: true,
+    id: open.id, description: open.description, score: 0.5 * Math.log(4 / 3), source: 'command', inputSignature: 'title: string', readOnly: true,
   }]);
   const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } });
   expect(JSON.parse(textOf(described)).usageNotes).toContain(command.usageNotes);

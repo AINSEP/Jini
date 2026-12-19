@@ -124,7 +124,10 @@ async function main() {
     checkRuntimeCycles({ repoRoot: REPO_ROOT }),
     // R15: daemon/server name no vendor CLI; shrink-only debt until K02-K05 move the vendor code. Pinned in scripts/__tests__/check-vendor-neutral.test.ts.
     checkVendorNeutral({ repoRoot: REPO_ROOT }),
-    checkKyselyIsolation({ repoRoot: REPO_ROOT }),
+    checkKyselyIsolation({ repoRoot: REPO_ROOT }, {
+      baseRef: process.env.KYSELY_ISOLATION_BASE_REF || 'HEAD',
+      firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
+    }),
     checkModuleContract({ repoRoot: REPO_ROOT }),
     // R14: reviewed callers of `tracker: 'skip'` (see the check's module doc).
     // Proven on known-bad files in scripts/__tests__/check-error-disclosure-callers.test.ts, not in runGuardSelfTest.

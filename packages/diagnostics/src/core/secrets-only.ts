@@ -21,6 +21,10 @@ export interface RedactionRule {
   readonly replacement: (required: { match: readonly (string | undefined)[] }) => string;
 }
 
+/** Built-in rules use capture templates so the strict policy can cross a page boundary as data. */
+type BuiltInRule = Omit<RedactionRule, "replacement"> & { readonly replacement: string };
+type PageRule = { readonly source: string; readonly flags: string; readonly replacement: string };
+
 /** Adds the `g` flag when a source pattern (e.g. one of {@link SECRET_SHAPE_PATTERNS}, authored for a
  *  single `RegExp.exec` caller) does not already carry it — `String.replace` only replaces every
  *  match when the pattern is global. Mirrors `secret-scan-guard.ts`'s own `scanTextForSecrets`. */
@@ -31,10 +35,10 @@ function withGlobalFlag(flags: string): string {
 /** {@link SECRET_SHAPE_PATTERNS} reused for redaction — see this file's header. Each vendor pattern is
  *  wrapped in the same `RedactionRule` shape as every rule below, so the loop in
  *  {@link redactSecretShapes} treats them identically. */
-const REUSED_CREDENTIAL_RULES: readonly RedactionRule[] = SECRET_SHAPE_PATTERNS.map((vendor) => ({
+const REUSED_CREDENTIAL_RULES: readonly BuiltInRule[] = SECRET_SHAPE_PATTERNS.map((vendor) => ({
   kind: "credential",
   pattern: new RegExp(vendor.pattern.source, withGlobalFlag(vendor.pattern.flags)),
-  replacement: () => "[REDACTED:credential]",
+  replacement: "[REDACTED:credential]",
 }));
 
 /** Labels a bare `label=value`, `"label":"value"`, or `?label=value` assignment may carry — see
@@ -66,21 +70,21 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
  * before the bare `bearer_token` rule so a header's own scheme+token is not ALSO caught by the
  * looser bare-token rule.
  */
-const REDACTION_RULES: readonly RedactionRule[] = [
+const REDACTION_RULES: readonly BuiltInRule[] = [
   {
     kind: "private_key",
     // Matches a full PEM block, including a truncated one with no `-----END-----` line (the
     // `$` alternative). `\1` backreferences the captured key type (e.g. "RSA ") so a
     // "BEGIN RSA PRIVATE KEY" block cannot be closed by an unrelated "END EC PRIVATE KEY" line.
     pattern: /-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/g,
-    replacement: () => "[REDACTED:private_key]",
+    replacement: "[REDACTED:private_key]",
   },
   {
     kind: "auth_header",
     // Digest carries several quoted credentials; consume the complete list before the one-token
     // header rule can replace its prefix and leave the remaining parameters in chat or errors.
     pattern: DIGEST_AUTH_HEADER_RE,
-    replacement: ({ match: m }) => `${m[1]}${m[2]}${m[3]}[REDACTED:auth_header]`,
+    replacement: `$1$2$3[REDACTED:auth_header]`,
   },
   {
     kind: "auth_header",
@@ -100,12 +104,12 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     // describe a header; they are not themselves credentials.
     pattern:
       AUTH_HEADER_VALUE_RE,
-    replacement: ({ match: m }) => `${m[1]}${m[2]}${m[3] ?? ""}[REDACTED:auth_header]`,
+    replacement: `$1$2$3[REDACTED:auth_header]`,
   },
   {
     kind: "auth_header",
     pattern: /(?<![a-z0-9-])((?:set-)?cookie)(\s*[:=]\s*)(?!\[REDACTED)[^\s"'),;]+(?:;\s*[^\s"'),;]+)*/gi,
-    replacement: ({ match: m }) => `${m[1]}${m[2]}[REDACTED:auth_header]`,
+    replacement: `$1$2[REDACTED:auth_header]`,
   },
   {
     kind: "url_credentials",
@@ -118,29 +122,29 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     // boundary rescans long dashed runs quadratically; delimiter-first checks disjoint runs once.
     // The scheme stays outside the replacement, including suffixes after malformed prefixes.
     pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:]+:[^\s/?]+@/gi,
-    replacement: () => "://[REDACTED:url_credentials]@",
+    replacement: "://[REDACTED:url_credentials]@",
   },
   ...REUSED_CREDENTIAL_RULES,
   {
     kind: "stripe_key",
     pattern: /(?<!\w)(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,}/g,
-    replacement: () => "[REDACTED:stripe_key]",
+    replacement: "[REDACTED:stripe_key]",
   },
   {
     kind: "stripe_key",
     pattern: /(?<!\w)whsec_[A-Za-z0-9]{24,}/g,
-    replacement: () => "[REDACTED:stripe_key]",
+    replacement: "[REDACTED:stripe_key]",
   },
   {
     kind: "github_token",
     // Covers `ghs_`/`ghu_`/`ghr_` and lengths the exact-length SECRET_SHAPE_PATTERNS entries miss.
     pattern: /(?<!\w)gh[pousr]_[A-Za-z0-9]{30,}/g,
-    replacement: () => "[REDACTED:github_token]",
+    replacement: "[REDACTED:github_token]",
   },
   {
     kind: "openai_key",
     pattern: /(?<![A-Za-z0-9_-])sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/g,
-    replacement: () => "[REDACTED:openai_key]",
+    replacement: "[REDACTED:openai_key]",
   },
   {
     kind: "anthropic_key",
@@ -149,22 +153,22 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     // an upstream 401 often echoes a TRUNCATED key, and `sk-[A-Za-z0-9]{40,}` cannot cover it either
     // because `sk-ant-api03-` carries hyphens. The prefix alone is specific enough at this length.
     pattern: /(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9_-]{20,}/g,
-    replacement: () => "[REDACTED:anthropic_key]",
+    replacement: "[REDACTED:anthropic_key]",
   },
   {
     kind: "google_api_key",
     pattern: /(?<![A-Za-z0-9_.-])AQ\.[A-Za-z0-9_-]{20,}/g,
-    replacement: () => "[REDACTED:google_api_key]",
+    replacement: "[REDACTED:google_api_key]",
   },
   {
     kind: "aws_access_key",
     pattern: /(?<![0-9A-Z])ASIA[0-9A-Z]{16}(?![0-9A-Z])/g,
-    replacement: () => "[REDACTED:aws_access_key]",
+    replacement: "[REDACTED:aws_access_key]",
   },
   {
     kind: "jwt",
     pattern: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-    replacement: () => "[REDACTED:jwt]",
+    replacement: "[REDACTED:jwt]",
   },
   {
     kind: "bearer_token",
@@ -172,19 +176,19 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     // digit, so ordinary prose ("Bearer token", "Basic authentication is not supported") is
     // untouched.
     pattern: /\b(Bearer|Basic|Token)\s+(?!\[REDACTED)(?=[A-Za-z0-9._~+/=:-]*\d)[A-Za-z0-9._~+/=:-]{16,}/g,
-    replacement: ({ match: m }) => `${m[1]} [REDACTED:bearer_token]`,
+    replacement: `$1 [REDACTED:bearer_token]`,
   },
   {
     kind: "labeled_secret",
     // Assignment form only — never a bare prose colon (`password: must be...` is untouched).
     pattern: new RegExp(`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\\s*=\\s*)(?!\\[REDACTED)([^\\s"'&,;})]+)`, "gi"),
-    replacement: ({ match: m }) => `${m[1]}${m[2]}[REDACTED:labeled_secret]`,
+    replacement: `$1$2[REDACTED:labeled_secret]`,
   },
   {
     kind: "labeled_secret",
     // JSON form: `"label":"value"`.
     pattern: new RegExp(`"(${LABELED_SECRET_LABELS})"(\\s*:\\s*)"(?!\\[REDACTED)[^"]+"`, "gi"),
-    replacement: ({ match: m }) => `"${m[1]}"${m[2]}"[REDACTED:labeled_secret]"`,
+    replacement: `"$1"$2"[REDACTED:labeled_secret]"`,
   },
   {
     kind: "labeled_secret",
@@ -193,7 +197,7 @@ const REDACTION_RULES: readonly RedactionRule[] = [
       String.raw`(["'])((?:[A-Za-z0-9_-]{1,32}[ \t]+){1,6}(?:${LABELED_SECRET_LABELS}))\1(\s*:\s*)(["'])(?!\[REDACTED)[^\s"'\\]{12,}\4`,
       "gi",
     ),
-    replacement: ({ match: m }) => `${m[1]}${m[2]}${m[1]}${m[3]}${m[4]}[REDACTED:labeled_secret]${m[4]}`,
+    replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
   },
   {
     kind: "labeled_secret",
@@ -212,24 +216,24 @@ const REDACTION_RULES: readonly RedactionRule[] = [
       `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|(?!\\[REDACTED)[^\\s"',;}]{12,})`,
       "gi",
     ),
-    replacement: ({ match: m }) => `${m[1]}${m[2]}${m[1]}${m[3]}${m[4] ?? ""}[REDACTED:labeled_secret]${m[4] ?? ""}`,
+    replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
   },
   {
     kind: "labeled_secret",
     // Query-string form: `?key=value` / `&token=value`.
     pattern: /([?&](?:key|api_key|api-key|token|access_token|sig|signature|(?:(?:activation|authorization|auth|device|user|recovery)[._-])?code)=)(?!\[REDACTED)[^&#\s"']+/gi,
-    replacement: ({ match: m }) => `${m[1]}[REDACTED:labeled_secret]`,
+    replacement: `$1[REDACTED:labeled_secret]`,
   },
 ];
 
 // These dotted vendor formats were already part of the opt-in code policy.
-const CODE_VENDOR_RULES: readonly RedactionRule[] = [
-  { kind: "google_oauth", pattern: /ya29\.[\w-]{20,}/g, replacement: () => "[REDACTED:google_oauth]" },
-  { kind: "sendgrid_key", pattern: /SG\.[\w-]{16,}\.[\w-]{16,}/g, replacement: () => "[REDACTED:sendgrid_key]" },
+const CODE_VENDOR_RULES: readonly BuiltInRule[] = [
+  { kind: "google_oauth", pattern: /ya29\.[\w-]{20,}/g, replacement: "[REDACTED:google_oauth]" },
+  { kind: "sendgrid_key", pattern: /SG\.[\w-]{16,}\.[\w-]{16,}/g, replacement: "[REDACTED:sendgrid_key]" },
 ];
 
 function applyRedactionRules(
-  { text, rules }: { text: string; rules: readonly RedactionRule[] },
+  { text, rules }: { text: string; rules: readonly (RedactionRule | BuiltInRule)[] },
   _options = {},
 ): SecretRedaction {
   let redactions = 0;
@@ -237,10 +241,39 @@ function applyRedactionRules(
   for (const rule of rules) {
     result = result.replace(new RegExp(rule.pattern.source, withGlobalFlag(rule.pattern.flags)), (...args: unknown[]) => {
       redactions += 1;
-      return rule.replacement({ match: args as readonly (string | undefined)[] });
+      const match = args as readonly (string | undefined)[];
+      const { replacement } = rule;
+      // Built-ins only use numbered captures. An unmatched optional capture becomes empty.
+      return typeof replacement === "string"
+        ? replacement.replace(/\$(\d)/g, (_token, index: string) => match[Number(index)] ?? "")
+        : replacement({ match });
     });
   }
   return { text: result, redactions };
+}
+
+/** JSON-safe rules for the default strict text policy. Pass these as data to the page function. */
+export function pageSecretRedactionRules(
+  _required: Record<string, never> = {},
+  _optional: Record<string, never> = {},
+): readonly PageRule[] {
+  return REDACTION_RULES.map(({ pattern, replacement }) => ({
+    source: pattern.source, flags: withGlobalFlag(pattern.flags), replacement,
+  }));
+}
+
+/**
+ * Redact text inside a page before returning it to the caller. This function can be
+ * passed directly to page.evaluate with rules from pageSecretRedactionRules.
+ * Only rules from the trusted caller should be supplied.
+ */
+export function redactPageSecretText({ text, rules }: { text: string; rules: readonly PageRule[] }): string {
+  // Page evaluation serializes this function alone, so every dependency must be an argument or a builtin.
+  let result = text;
+  for (const { source, flags, replacement } of rules) {
+    result = result.replace(new RegExp(source, flags), replacement);
+  }
+  return result;
 }
 
 /** Shannon entropy in bits per Unicode code point. Callers own their detection thresholds. */
