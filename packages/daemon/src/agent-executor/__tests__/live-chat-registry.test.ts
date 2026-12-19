@@ -277,7 +277,9 @@ describe('live chat peer mail', () => {
   it('never registers a one-shot agent and releases an existing lease on an agent switch', async () => {
     const box = mailInbox();
     const h = harness({ inbox: box.inbox });
-    const def = getAgentDef({ id: 'gemini' })!;
+    // This one-shot test must not depend on the optional runtime being installed in the registry.
+    const { liveChat: _liveCapability, ...base } = LIVE_DEF;
+    const def = { ...base, id: 'gemini', resumesSessionViaCli: true };
     const input = { runId: 'other', agentId: def.id, cwd: '/w', prompt: 'owner', liveChat: chatA };
     expect(await h.registry.preparePrompt({ input, def })).toBe('owner');
     expect(box.held).toEqual([]);
