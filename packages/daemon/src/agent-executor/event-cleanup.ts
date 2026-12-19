@@ -128,6 +128,12 @@ export async function classifyFailureSafely({ ctx, classifyFailure, context }: {
 const SURVIVING_PROCESSES_MESSAGE = 'process tree stop settled with surviving processes';
 
 /**
+ * Enumerates `child`'s full descendant process tree and stops it (SIGTERM →
+ * SIGKILL escalation, via the injected `stopProcesses` port).
+ * The host supplies the process-snapshot, tree-collection and stop ports through `deps`.
+ * A child whose spawn never assigned a PID needs no cleanup.
+ * @complexity O(p) in the number of live OS processes plus O(1) escalation rounds.
+ *
  * Fire-and-forget-safe wrapper around {@link stopProcessTree} for the cancellation paths
  * (a synchronous `onCancelRequested` listener, an ACP attach-failure catch) that observed this
  * promise with a bare `void` — silently swallowing any `listProcessSnapshots`/`stopProcesses`
@@ -162,6 +168,8 @@ export function terminateChildTreeBestEffort(
       }
     },
     (error: unknown) => {
+      // Tree shutdown only reaches a rejecting call once the PID guard passes.
+      // Capturing the PID before cleanup preserves the process identity for the report.
       reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid, error } });
       try {
         if (child.pid != null && !child.killed) child.kill('SIGKILL');
