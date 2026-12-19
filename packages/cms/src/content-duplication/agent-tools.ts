@@ -22,6 +22,7 @@
  * `tool-registrations.ts`'s handler.
  */
 
+import { defineTool } from "@jini-ai/core";
 import type { AgentToolDefinition } from "@jini-ai/core";
 
 
@@ -71,9 +72,18 @@ function describeContentDuplication({ readToolName }: { readToolName: string }):
  */
 export function buildContentDuplicationAgentToolCatalog({ readToolName }: { readToolName: string }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
   return [
-  {
+  defineTool({
     name: "content_duplicate",
-    description: describeContentDuplication({ readToolName }),
+    purpose: "Make a new copy of an existing post, page, form, or media entry.",
+    description: [
+      "Make a new copy of an existing post, page, form, or media entry.",
+      "Use when: You want to start from existing content or reuse a media file with separate display details.",
+      "Don't use when: You need to change the original. Use the edit tool for that resource.",
+      `Arguments: Get the resource type and id from ${readToolName}. Choose a title or slug if needed. A new post or page defaults to draft. Forms keep their original active or disabled status.`,
+      "Returns: The new copy and its id. A copied media entry has its own display details and shares the original file.",
+      "Side effects: Creates a new entry without changing the original. Forms copy fields and notification settings.",
+      "Fails when: The source is missing or unavailable, a slug conflicts, an override is unsupported, or you lack permission for that resource.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state",
     // Declaration only, and DELIBERATELY not a real permission name: this tool spans multiple
     // resources, each with its OWN declared permission (content.write for post/page today), resolved
@@ -84,7 +94,7 @@ export function buildContentDuplicationAgentToolCatalog({ readToolName }: { read
     // own catalog entry already documents.
     authorization: { permission: "resolved-per-resource" },
     inputExample: { resource: "post", id: "example-post" },
-    usageNotes: `Use the source's actual resource type and record ID from ${readToolName}.`,
+    usageNotes: describeContentDuplication({ readToolName }),
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -110,6 +120,6 @@ export function buildContentDuplicationAgentToolCatalog({ readToolName }: { read
         },
       },
     },
-  },
+  }),
 ];
 }

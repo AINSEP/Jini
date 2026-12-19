@@ -13,5 +13,5 @@ import type { Empty } from './ports.js';
  * @example const requestDigest = outboxRequestDigest({ request: { body, event } });
  */
 export function outboxRequestDigest(required: { request: unknown }, _optional: Empty = {}): string {
-  return createHash('sha256').update(canonicalJson({ value: required.request })).digest('hex');
+  return createHash('sha256').update(canonicalJson({ value: required.request }, { keyOrder: 'legacy-code-point' })).digest('hex');
 }

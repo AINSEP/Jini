@@ -20,6 +20,8 @@ export interface ToolMetadata<A extends ToolApprovalMetadata = ToolApprovalMetad
   readonly search?: {
     readonly keywords?: string;
     readonly queries?: readonly string[];
+    /** Registered compatibility tools that index individual actions of this tool. */
+    readonly aliases?: readonly string[];
     /** Literal capability names that can be looked up even without keyword enrichment. */
     readonly names?: readonly string[];
   };

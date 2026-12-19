@@ -1,5 +1,6 @@
 /** Admin assistant adapter; no public executor or generic settings path enters these handlers. */
-import { buildDomainRegistrations, indexCatalogById, ToolInputError, type AccessApprovalResource, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolHandler, type ToolMetadataById, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, defineTool, indexCatalogById, ToolInputError, type AccessApprovalResource, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolHandler, type ToolMetadataById, type ToolRegistration } from "@jini-ai/core";
+import { toolMetadata as visitorSearch } from "@jini-ai/core/tool-metadata/visitor-tools";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { PreparedVisitorToolsChange, VisitorToolsManagementPort } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
 import type { VisitorToolsHostContract } from "./visitor-tools-contract.js";
@@ -76,6 +77,43 @@ function accessResource({ change, prepared, personId, siteId }: {
     revision: `${prepared.revisionSeq}:${change.tool.sourceRevision}` };
 }
 
+const visitorDescriptions = {
+  visitor_tools_list: [
+    "List the actions visitors can use in the site's public assistant.",
+    "Use when: You want to check which visitor tools are enabled and their limits.",
+    "Don't use when: You want to change public access. Use visitor_tool_configure.",
+    "Arguments: No arguments are required.",
+    "Returns: Visitor tools with their access settings, limits, and the current configuration revision.",
+    "Side effects: Reads the settings without changing visitor access.",
+    "Fails when: The site does not provide visitor-tool management, or access is denied.",
+  ],
+  visitor_tool_configure: [
+    "Change access or limits for tools in the site's public assistant.",
+    "Use when: You want a visitor tool to run automatically, ask first, or be turned off.",
+    "Don't use when: You only need to inspect the current access settings. Use visitor_tools_list.",
+    "Arguments: Read the current revision and tool ids with visitor_tools_list before requesting changes.",
+    "Returns: The outcome of the change, or a conflicts message directing you to reload the current settings.",
+    "Side effects: Changes the selected visitor-tool settings. Changes that need approval take effect after the user confirms.",
+    "Fails when: The settings changed since you read them, access is denied, or a requested change is invalid.",
+  ],
+} as const;
+
+export function describeVisitorTool({ tool, metadata }: { tool: AgentToolDefinition; metadata: ToolMetadataById }): AgentToolDefinition {
+  const descriptions = new Map<string, readonly string[]>(Object.entries(visitorDescriptions));
+  const sections = descriptions.get(tool.name);
+  // Saving or deleting a custom tool currently reports unavailability, so its host contract stays separate.
+  if (!sections) return tool;
+  const search = tool.name === "visitor_tools_list" ? visitorSearch.visitor_tools_list.search : visitorSearch.visitor_tool_configure.search;
+  const [purpose] = sections;
+  return defineTool({
+    ...tool,
+    purpose: purpose!,
+    description: sections.join("\n"),
+    usageNotes: tool.usageNotes ?? tool.description,
+    metadata: { ...metadata[tool.name], ...tool.metadata, search },
+  });
+}
+
 /** Build the reviewed four-tool catalog with the shared approval engine and an always-fresh card.
  * @throws ToolInputError for invalid input/uncomposed roots; permission/storage errors propagate.
  * @complexity O(1) registration; service operations are bounded to 128 tools.
@@ -100,7 +138,7 @@ export function buildVisitorToolsRegistrations({ deps, surfaces, hostPolicy }: {
   }, { ask: ({ prepared }) => prepared.requiresApproval, remembered: undefined, flag: "changed" });
   const result = (run: () => Promise<unknown>) => toolResult({ run, hostPolicy });
   return buildDomainRegistrations({ domain: "visitor-tools", catalogModule: hostPolicy.catalogModule, metadata: hostPolicy.toolMetadata,
-    catalog: indexCatalogById({ catalog: [...hostPolicy.catalog] }), derivedRisk: visitorToolsDerivedRisk,
+    catalog: indexCatalogById({ catalog: hostPolicy.catalog.map(tool => describeVisitorTool({ tool, metadata: hostPolicy.toolMetadata })) }), derivedRisk: visitorToolsDerivedRisk,
     handlers: {
       visitor_tools_list: ctx => result(async () => {
         object({ value: ctx.input, keys: [] });

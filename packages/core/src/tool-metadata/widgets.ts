@@ -5,8 +5,9 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 export const toolMetadata = {
   // --- widgets -------------------------------------------------------------------------------------
   "widgets_bind_region": {
+    title: "Set up a widget area",
     search: {
-      keywords: "widget sidebar footer region area slot place put add section",
+      keywords: "widget sidebar footer region area slot bind set up empty theme place",
       queries: [
         "How do I set up a new widget area?",
         "Can you bind a new region key for widgets?",
@@ -18,8 +19,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "widgets_create_instance": {
+    title: "Create a reusable widget",
     search: {
-      keywords: "widget gallery images photos grid carousel masonry create add new block sidebar footer",
+      keywords: "widget gallery images photos grid carousel masonry create new library block configuration",
       queries: [
         "Can you create a new widget?",
         "How do I make a new widget instance with a specific config?",
@@ -31,8 +33,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "widgets_get_instance": {
+    title: "Read one widget’s usage",
     search: {
-      keywords: "widget read view details one existing current where used which pages use uses used usage where banner",
+      keywords: "widget read details current settings where used which pages placements embed usage",
       queries: [
         "Where is this widget actually being used on the site?",
         "Can you show me one widget's config and everywhere it's placed?",
@@ -44,8 +47,9 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "widgets_get_region": {
+    title: "Read a widget area",
     search: {
-      keywords: "widget region read view current placements existing",
+      keywords: "widget region read current placements sidebar broken existing slots version order",
       queries: [
         "What widgets are placed in this specific region?",
         "Can you show me if any widget in this region is broken?",
@@ -57,21 +61,23 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "widgets_insert_embed": {
+    title: "Embed a widget in content",
     search: {
-      keywords: "widget embed insert add put inline post entry body content",
+      keywords: "widget embed insert add append inline post entry body document content",
       queries: [
         "Can you embed a widget inside this post's body?",
         "How do I add an inline widget to a page's content?",
-        "Can I put a widget inside another widget?",
+        "Put this photo gallery inside the body of my draft.",
         "What happens if I try to embed too many widgets in one document?",
-        "How do I insert a widget reference into the middle of a page?",
+        "Append this gallery at the end of the post.",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "widgets_list_instances": {
+    title: "List saved widgets",
     search: {
-      keywords: "widget widgets list existing placed blocks",
+      keywords: "widgets library list browse existing blocks filter active widget configuration types",
       queries: [
         "What widgets do we have set up on the site?",
         "Can you show me only active widgets, not trashed ones?",
@@ -83,21 +89,23 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "widgets_list_regions": {
+    title: "List bound widget areas",
     search: {
-      keywords: "widget regions areas slots sidebar footer available",
+      keywords: "widget regions areas slots sidebar footer available list bound theme locations inventory",
       queries: [
         "What widget regions are currently bound on the site?",
         "Can you show me each region and how many widgets are placed there?",
         "I want to see which theme areas have widgets assigned.",
-        "Are there any regions that got orphaned after a theme switch?",
+        "List the bound widget areas for the active theme.",
         "What widget slots exist right now?",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "widgets_remove_embed": {
+    title: "Remove an inline widget",
     search: {
-      keywords: "widget embed remove delete take out inline post body",
+      keywords: "widget embed remove delete take out inline post body entry placement",
       queries: [
         "Can you remove this inline widget from the page body?",
         "How do I delete one embedded widget without deleting the widget itself?",
@@ -109,51 +117,55 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "widgets_reorder_embeds": {
+    title: "Reorder inline widget assignments",
     search: {
-      keywords: "widget embed reorder rearrange change order position swap",
+      keywords: "widget embed reorder rearrange existing slots change order position swap document",
       queries: [
         "Can you swap which widget shows in each embed slot?",
         "How do I change the widgets assigned to existing embed slots without changing the layout?",
         "I want to reassign what fills each inline widget spot in a document.",
-        "Can this add new embed slots, or only reshuffle existing ones?",
+        "Swap the gallery and testimonial widgets already in this article.",
         "Do I need to specify a widget for every single slot, or can I skip some?",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "widgets_set_region_placements": {
+    title: "Set widgets in a region",
     search: {
-      keywords: "widget region replace set whole list sidebar footer bulk update",
+      keywords: "widget region replace set whole list sidebar footer header bulk reorder placements",
       queries: [
         "How do I change which widgets show up in the sidebar?",
         "Can you replace the whole list of widgets in this region?",
         "What happens if I reference a widget that's trashed in the placement list?",
-        "I need to see the current placements before I overwrite them, right?",
+        "Replace the old footer widget placements with these three.",
         "How do I reorder or swap out widgets in a region all at once?",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "widgets_trash_instance": {
+    title: "Move a widget to Trash",
     search: {
-      keywords: "widget delete remove trash soft delete remove delete take off widget footer sidebar header",
+      keywords: "widget delete remove trash soft delete recover remove instance library placeholder",
       queries: [
         "Can you delete this widget?",
         "What happens to the places this widget is used if I trash it?",
         "How do I remove a widget instance — is it a hard delete?",
         "Can I trash a widget even if it's currently placed somewhere?",
-        "Is there a way to permanently purge a widget, or just trash it?",
+        "Move this old widget from the library into Trash.",
       ],
     },
     approval: { class: 'trash', confirmation: 'policy' },
   },
   "widgets_update_instance": {
+    title: "Change saved widget settings",
     search: {
-      keywords: "widget update edit change config settings instance",
+      keywords: "widget update edit change config settings instance images layout content saved",
       queries: [
         "Can you change the settings on this existing widget?",
         "How do I edit a widget's config?",
-        "Can I change what type this widget is?",
+        "Change the gallery columns on this saved widget.",
         "I want to replace a widget's configuration entirely.",
         "How do I update the content inside a widget instance?",
       ],

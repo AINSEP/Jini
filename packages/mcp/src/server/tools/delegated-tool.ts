@@ -39,7 +39,7 @@ import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { inspectCommand } from '../command-validation.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
-import { dispatchWithDeleteApproval, appendNormalizationNotes, daemonCallOptions, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+import { appendNormalizationNotes, daemonCallOptions, defineMcpTool, dispatchWithDeleteApproval, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 import { resolveMcpToolName } from '../tool-arguments.js';
 
 /** Response shape `POST /api/delegated-tool-calls` (`packages/daemon/src/http/delegated-tools.ts`) returns. */
@@ -161,7 +161,13 @@ export interface BoundCommandCall {
 interface DelegatedGatewayVariant {
   readonly name: string;
   readonly title: string;
-  readonly description: string;
+  readonly discoveryTitle: string;
+  readonly purpose: string;
+  readonly useWhen: string;
+  readonly dontUseWhen: string;
+  readonly effects: string;
+  readonly extraRefusal: string;
+  readonly search: NonNullable<NonNullable<McpToolDef['metadata']>['search']>;
   readonly readOnly: boolean;
 }
 
@@ -185,14 +191,29 @@ function createDelegatedGateway(
   { variant, runId }: CreateExecuteDelegatedToolToolRequiredArgs & { variant: DelegatedGatewayVariant },
   options: CreateExecuteDelegatedToolToolOptions,
 ): McpToolDef {
-  return {
+  return defineMcpTool({
     name: variant.name, resolvesDeleteTarget: true,
-    description: `${variant.description} MCP-local tool names advertised here are also accepted through their existing handlers. ${APPROVAL_GUIDANCE} Put the tool's own arguments inside input; non-conflicting top-level tool arguments are moved there automatically.${operationGuidance(options)}`,
+    purpose: variant.purpose,
+    description: delegatedGatewayDescription({ variant, options }),
+    metadata: { title: variant.discoveryTitle, search: variant.search },
+    inputExample: { toolId: variant.readOnly ? 'get_run' : 'cancel_run', input: { runId: 'run-42' } },
     argumentNormalization: { foldIntoInput: true },
     inputSchema: delegatedGatewayInputSchema(),
     annotations: delegatedAnnotations({ title: variant.title, readOnly: variant.readOnly }),
     handler: delegatedGatewayHandler({ runId, readOnly: variant.readOnly }, options),
-  };
+  });
+}
+
+function delegatedGatewayDescription({ variant, options }: { variant: DelegatedGatewayVariant; options: CreateExecuteDelegatedToolToolOptions }): string {
+  return [
+    variant.purpose,
+    `Use when: ${variant.useWhen}`,
+    `Don't use when: ${variant.dontUseWhen}`,
+    'Arguments: Use a tool id from discovery or an advertised local command name. Put the tool’s arguments inside input. Top-level tool arguments move there when they do not conflict.',
+    `Returns: The tool’s status and result, or its display content when present.${operationGuidance(options)}`,
+    `Side effects: ${variant.effects} ${APPROVAL_GUIDANCE}`,
+    `Fails when: Access is refused (403 TOOL_OPERATION_DENIED), approval expires (408 TOOL_APPROVAL_TIMEOUT), or the tool stops or fails (which can return 500 INTERNAL_ERROR). ${variant.extraRefusal}`.trimEnd(),
+  ].join('\n');
 }
 
 function operationGuidance({ getOperationId }: CreateExecuteDelegatedToolToolOptions): string {
@@ -308,8 +329,17 @@ export function createExecuteDelegatedToolTool(requiredArgs: CreateExecuteDelega
     variant: {
       name: 'execute_delegated_tool',
       title: 'Execute a Jini-registered tool',
-      description:
-        'Execute a Jini-registered tool (never an agent-vendor-specific tool name) against the current run, routed through the daemon\'s ToolExecutor deny-by-default gate — the same authorization/confirmation/audit path every other tool-execution mechanism in this host uses. On a completed outcome, returns {result} normally. A denial returns 403 TOOL_OPERATION_DENIED. An expired approval returns 408 TOOL_APPROVAL_TIMEOUT. Wait for a new request from the user before asking again. Other timeouts, cancellations and failures can return 500 INTERNAL_ERROR.',
+      discoveryTitle: 'Run a tool with changes',
+      purpose: 'Run a known tool that can make changes.',
+      useWhen: 'You have chosen a tool to create, update, delete, send, or publish something.',
+      dontUseWhen: 'The chosen tool only reads. Use execute_readonly_delegated_tool.',
+      effects: 'Depends on the chosen tool and may require approval.',
+      extraRefusal: 'If approval expires, wait for a new user request before asking again.',
+      search: { keywords: 'execute invoke run tool command write change update create delete publish action mutate', queries: [
+        'Run the tool I found to update this record.',
+        'Execute this write command with the arguments I have.',
+        'Call the selected tool to publish the changes.',
+      ] },
       readOnly: false,
     },
   }, options);
@@ -349,8 +379,17 @@ export function createExecuteReadonlyDelegatedToolTool(requiredArgs: CreateExecu
     variant: {
       name: 'execute_readonly_delegated_tool',
       title: 'Execute a read-only Jini-registered tool',
-      description:
-        'Execute a READ-ONLY Jini-registered tool (never an agent-vendor-specific tool name) against the current run. Identical to execute_delegated_tool — same ToolExecutor deny-by-default authorization/confirmation/audit path, same {result} envelope, same errors — except that the daemon first checks the requested toolId against the live registry and refuses anything not registered as read-only, with a 403 TOOL_OPERATION_DENIED naming the tool. Use this for any tool that only reads. For a tool that creates, updates, deletes, publishes, or mints anything, call execute_delegated_tool instead; this one will refuse it.',
+      discoveryTitle: 'Run a read-only tool',
+      purpose: 'Run a known tool that only reads information.',
+      useWhen: 'The selected tool is marked read-only and you are ready to call it.',
+      dontUseWhen: 'The chosen tool can make changes. Use execute_delegated_tool.',
+      effects: 'Only tools marked read-only can run through this command.',
+      extraRefusal: 'A tool without a read-only classification is refused with 403 TOOL_OPERATION_DENIED.',
+      search: { keywords: 'execute invoke run tool command readonly read-only fetch inspect retrieve lookup output', queries: [
+        'Invoke the read-only tool I found with these inputs.',
+        'Fetch the data using this known read-only command.',
+        'Run this lookup tool without allowing any changes.',
+      ] },
       readOnly: true,
     },
   }, options);

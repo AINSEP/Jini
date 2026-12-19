@@ -5,7 +5,7 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 export const toolMetadata = {
   "trash_item": {
     search: {
-      keywords: "delete remove get rid of menu menus submission submissions form entry entries spam navigation nav header footer delete menu remove menu delete menus remove menus",
+      keywords: "delete remove trash menu form submission navigation header footer recover reversible",
       queries: [
         "How do I delete a navigation menu from the footer?",
         "Can you remove the old menu in the header?",
@@ -16,13 +16,23 @@ export const toolMetadata = {
   },
   "trash_list_items": {
     search: {
-      keywords: "whats what's trash bin recycle deleted items recently deleted show list empty trash permanently delete purge",
+      keywords: "trash bin recycle deleted items browse list recently removed pending expiry files",
+      queries: [
+        "What is in the Trash right now?",
+        "List the pages I recently deleted.",
+        "When will this deleted item be removed from the recycle bin?",
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "trash_restore_item": {
     search: {
-      keywords: "recover undelete restore deleted bring back get back undo delete removed page post image",
+      keywords: "recover undelete restore deleted bring back undo removed page post image trash",
+      queries: [
+        "Bring back the page I accidentally deleted.",
+        "Restore this image from the Trash.",
+        "Undo the removal of this menu.",
+      ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
