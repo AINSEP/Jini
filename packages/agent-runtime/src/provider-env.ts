@@ -116,7 +116,9 @@ export function providerEnvValue({ value }: { value: unknown }): string | undefi
     ? value : undefined;
 }
 
-/** Copy the launch environment. An explicit allowlist matches the caller's trusted names exactly. */
+/** A copy of `env` with every credential-shaped name removed: the base every CLI child starts from.
+ * A supplied allowlist selects the caller's trusted names exactly.
+ */
 export function withoutCredentialEnv(
   { env }: { env: ProviderEnvMap },
   { policy = defaultPolicy, allowlist }: { policy?: ProviderEnvPolicy; allowlist?: readonly string[] } = {},

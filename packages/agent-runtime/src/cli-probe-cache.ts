@@ -54,7 +54,7 @@ export function createCliProbeCache<T>(
     // Background reads hold the previous snapshot while this scan is pending.
     if (mode === "background") snapshotExpiresAt = Infinity;
     pendingKeys = undefined;
-    // Background reads get a turn to serialize the cached response before a CLI runs.
+    // Let the request serialize its cached response before even launching the first CLI.
     const turn = mode === "background" ? new Promise<void>(resolve => { setImmediate(resolve); }) : undefined;
     const scan: Promise<T> = probeQueue.tail.then(() => turn).then(async () => {
       const result = await probe({ force }, progressFor({ scan }));
@@ -63,7 +63,10 @@ export function createCliProbeCache<T>(
       return result;
     }).catch(error => {
       // Only background callers swallow failures and honor the retry cooldown.
-      if (mode === "background") snapshotExpiresAt = retryAfterMs === undefined ? Infinity : Date.now() + retryAfterMs;
+      if (mode === "background") {
+        // Keep last-good data without hammering a failing host or caching an initial failure forever.
+        snapshotExpiresAt = retryAfterMs === undefined ? Infinity : Date.now() + retryAfterMs;
+      }
       throw error;
     }).finally(() => {
       pending = undefined;

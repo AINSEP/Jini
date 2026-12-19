@@ -370,7 +370,8 @@ function launchResolution({ def, context, catalog, deps, discovery }: {
     const id = selectCatalogLaunchModel({ preferred, models: catalog.models }, { catalogSelection });
     return Promise.resolve(launchEvidence({ id, preferred, catalog, deps, source: catalogEvidenceSource(catalog, id) }));
   }
-  // Preserve the default treatment of an unlisted custom input as the intended launch value.
+  // Custom input is allowed unless the definition explicitly disables it: an unlisted user ID is already
+  // the intended launch value. Never substitute a catalog default or reinterpret its spelling.
   if (preferred && def.supportsCustomModel !== false && !catalog.models.some(row => row.id === preferred)) {
     return Promise.resolve(launchEvidence({ id: preferred, preferred, catalog, deps, source: 'config-file' }));
   }
