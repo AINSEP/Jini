@@ -22,6 +22,7 @@ The unused support ZIP, log collection, manifest, download constants, and reques
 | `domain-dns` | node | Hostname validators, record types, `DomainDnsInputError` and `createDomainDnsChecks(deps)`, over injected authorization, resolver, TLS and expected-host ports. |
 | `local-text` | node | `redactLocalText({ text }, { homeDir, platformPath })`: the shared redactor plus the literal home directory masked as `~`; a filesystem-root home masks nothing. |
 | `console-tee` | node | `installConsoleTee({ buffer }, { target, source, redact, onFailure })` and `createRedactedOutputSink({ sink, redact }, limits)`: redact-then-capture for console output and child-process streams, over a structural `ConsoleTeeBuffer` port. A failing redactor emits fixed placeholder text; a failing buffer never stops the original console call. |
+| `log-file` | node | `createLogBuffer(options)`, `createRotatingLogFileSink({ filePath }, options)`, `readLogFileTail({ filePath }, options)` and `installConsoleLogFile({ filePath }, options)`. See [local log capture](README.md#local-log-capture) for limits and lifecycle. |
 
 ```ts
 import { redactSecretShapes } from '@jini-ai/diagnostics/redaction/secrets-only';
