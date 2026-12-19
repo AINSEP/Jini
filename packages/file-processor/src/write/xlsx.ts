@@ -119,6 +119,7 @@ export interface XlsxWriteOptions extends FileOperationOptions {
 }
 
 function dateNumberFormat(source: XlsxCell, existing: string | undefined, dateFormat: string | undefined): string | undefined {
+  // Excel serial dates need a number format for date types to survive reading and writing.
   if (!(source.value instanceof Date)) return undefined;
   return dateFormat ?? existing ?? 'yyyy-mm-dd hh:mm:ss';
 }

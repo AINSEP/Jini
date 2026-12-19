@@ -119,6 +119,7 @@ export function preparePagedHtml(
 ): PreparedPage {
   checkInputSize(document, budget, format);
   const { html, page = {} } = document;
+  // Conversion can fetch images. Allow only verified inline raster data, and strip active HTML and CSS.
   const fragment = parseFragment(cleanDocxHtml({ source: html, maxBlocks: budget.maxBlocks, paged: true }));
   const embedded = readSetup(fragment);
   const geometry = pageGeometry(page, embedded);

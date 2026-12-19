@@ -89,7 +89,7 @@ function sanitizedAttribute(element: Ast.Element, attr: Ast.Element['attrs'][num
   const { name, value } = attr;
   const { generatedStyles, externalLinks, rasterValidation, paged } = state;
   const inline = name === 'style' ? value : generatedStyles.get(value);
-  // Generated Mammoth class names are replaced with their sanitized style declarations.
+  // The generated class names are private to Mammoth conversion and never survive into the HTML.
   if (name === 'style' || (name === 'class' && inline !== undefined)) {
     const cleaned = safeStyle(inline ?? '');
     return cleaned ? { name: 'style', value: cleaned } : undefined;
