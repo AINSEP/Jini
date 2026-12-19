@@ -2548,6 +2548,18 @@
     {
       "id": "eaccd80c7c8f",
       "reason": "The initialization promise still handles rejection immediately. Its handler now reports the incident once and settles false so later ticks skip reconciliation."
+    },
+    {
+      "id": "ce250db0fc02",
+      "reason": "Catalog results now use caller-scoped continuations. The command-surface comment still explains why discovery uses the same paging channel as delegated results."
+    },
+    {
+      "id": "5e78543ac32a",
+      "reason": "The old catalog delivery policy was replaced. The page-store comment now explains why catalog results need an additional continuation path."
+    },
+    {
+      "id": "7cea00f68218",
+      "reason": "The previous catalog delivery policy is obsolete. The replacement explains the continuation available for catalog discovery."
     }
   ]
 }
