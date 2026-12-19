@@ -1,5 +1,6 @@
 # Diagnostics API and migration
 
+Public standalone functions and factories accept a required-argument object followed, when needed, by an optional-settings object. Tracker methods follow the same required/optional object rule. Redaction export names are retained; the clock types now come from `@jini-ai/core/primitives`. The previous positional signatures have no compatibility wrappers.
 
 ## Report-safe error summaries
 
@@ -36,8 +37,6 @@ Use `redactedError` when an existing consumer needs an `Error` with its
 message and stack redacted. It can return the original error if those fields
 already pass redaction. `describeReportedError` uses the provider's
 secret-only policy and retains its existing grouping labels and stack frames.
-
-Public standalone functions and factories accept a required-argument object followed, when needed, by an optional-settings object. Tracker methods follow the same required/optional object rule. Redaction export names are retained; the clock types now come from `@jini-ai/core/primitives`. The previous positional signatures have no compatibility wrappers.
 
 ## Root text and memory API
 
