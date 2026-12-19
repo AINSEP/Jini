@@ -55,7 +55,7 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
 /** `ai_trace/sqlite_trace`: every AI run, turn and tool call, as rows. */
 export function createSqliteTraceProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const store = createTraceStore(required, optional);
-  return { port: createSqliteAiTraceSink({ store }), dispose: (_required: Record<string, never>) => store.close({}) };
+  return { port: createSqliteAiTraceSink({ store }), droppedWrites: store.droppedWrites, dispose: (_required: Record<string, never>) => store.close({}) };
 }
 
 /** `observability/sqlite_trace`: request, database, outbound, agent-run and operation spans plus errors. */
@@ -65,6 +65,7 @@ export function createSqliteObservabilityProvider(required: Readonly<Record<stri
   const mintId = optionalFunction<(required: { readonly bytes: number }) => string>({ bag: optional, name: 'mintId' });
   return {
     port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }) }),
+    droppedWrites: store.droppedWrites,
     dispose: (_required: Record<string, never>) => store.close({}),
   };
 }

@@ -77,6 +77,7 @@ const SCHEMA_V3 = [
     `DROP TABLE trace_v2_${table}`,
   ]),
   ...INDEXES,
+  'CREATE TABLE IF NOT EXISTS trace_counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT',
   'ALTER TABLE errors ADD COLUMN synthetic INTEGER NOT NULL DEFAULT 0 CHECK (synthetic IN (0, 1))',
 ];
 

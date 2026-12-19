@@ -116,7 +116,7 @@ describe('sqlite trace store', () => {
   });
 
   it('closes an incompatible connection and retries opening on the next write', async () => {
-    const incompatible = recordingDatabase({ initialVersion: 3 });
+    const incompatible = recordingDatabase({ initialVersion: 4 });
     const working = recordingDatabase({});
     const open = openOf(working).mockResolvedValueOnce(incompatible.db);
     const onFailure = vi.fn();
