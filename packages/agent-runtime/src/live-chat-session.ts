@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
+import type { LiveChatErrorCode, LiveChatLaunchError } from './live-chat-errors.js';
 
 export type Frame = Record<string, unknown>;
 
@@ -68,6 +69,8 @@ export interface RuntimeLiveSessionPorts {
     readonly revoke: ((input: Run) => void) | undefined;
   };
   readonly forget: (input: { crashed: boolean }) => void;
+  /** Construct a host-recognized refusal even when its adapter resolves from a separate module graph. */
+  readonly launchError: (message: string, code: LiveChatErrorCode) => LiveChatLaunchError;
   readonly warn: (input: { message: string }) => void;
   readonly observeChild: (input: ChildRun) => () => void;
   readonly terminateChild: (input: ChildRun) => Promise<void>;

@@ -73,6 +73,7 @@ function sessionPorts({ scope, ...ports }: LiveSessionPorts): RuntimeLiveSession
     ...ports,
     requiredServerName: JINI_MCP_SERVER_KEY,
     streams: scope.agentRuntime.streams,
+    launchError: (message, code) => new LiveChatLaunchError(message, code),
     warn: input => scope.logger.warn(input),
     observeChild: input => observeChildIo({ ...input, reportIo: bindChildIoReporter({ logger: scope.logger, reporter: scope.options.reporter }) }),
     terminateChild: input => terminateChildTreeBestEffort({ ...input, deps: scope.processTree, phase: 'cancel', onCleanupFailure: scope.onCleanupFailure }),

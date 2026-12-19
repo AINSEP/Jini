@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
-import { LiveChatLaunchError } from '../../live-chat-errors.js';
+import type { LiveChatLaunchError } from '../../live-chat-errors.js';
 import type { BoundLiveTurn, Frame, LiveBinding, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '../../live-chat-session.js';
 
 type Peer = { id: string; uuid: string; sender: string; text: string };
@@ -23,10 +23,6 @@ export function normalizeMcpServers(servers: Frame): Frame {
     const stdio = server.type === 'stdio' || (server.type === undefined && typeof server.command === 'string');
     return [name, stdio ? { ...server, type: 'stdio', args: Array.isArray(server.args) ? server.args : [] } : server];
   }));
-}
-
-function refused(what: string, reply: ControlReply): LiveChatLaunchError {
-  return new LiveChatLaunchError(`Claude Code refused ${what} for this chat: ${reply.error ?? 'no reason given'}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_CONTROL_REFUSED');
 }
 
 function serverErrors(value: unknown): Record<string, string> {
@@ -379,6 +375,10 @@ class ClaudeStreamJsonSession implements RuntimeLiveSession {
     return reuse && !this.closing && !!input.resumeSessionId;
   }
 
+  private refused(what: string, reply: ControlReply): LiveChatLaunchError {
+    return this.ports.launchError(`Claude Code refused ${what} for this chat: ${reply.error ?? 'no reason given'}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_CONTROL_REFUSED');
+  }
+
   /**
    * Install the owner-turn hook once, then replace the tool servers. Only the engine's own server is
    * required: another server that fails to load is reported to the owner and left out.
@@ -388,15 +388,15 @@ class ClaudeStreamJsonSession implements RuntimeLiveSession {
     if (!this.initialized && !this.closing) {
       const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'] }] } });
       this.initialized = reply.ok;
-      if (!reply.ok) return refused('the permission hook', reply);
+      if (!reply.ok) return this.refused('the permission hook', reply);
     }
-    if (!this.initialized || this.closing) return refused('the permission hook', { ok: false, error: 'the chat closed', errors: {} });
+    if (!this.initialized || this.closing) return this.refused('the permission hook', { ok: false, error: 'the chat closed', errors: {} });
     if (!Object.keys(servers).length) return true;
     const reply = await this.control({ subtype: 'mcp_set_servers', servers: normalizeMcpServers(servers) });
-    if (!reply.ok) return refused('the tool servers', reply);
+    if (!reply.ok) return this.refused('the tool servers', reply);
     const { [this.ports.requiredServerName]: required, ...optional } = reply.errors;
     if (required !== undefined) {
-      return new LiveChatLaunchError(`Claude Code could not load the "${this.ports.requiredServerName}" tool server this chat needs: ${required}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_TOOL_SERVER_FAILED');
+      return this.ports.launchError(`Claude Code could not load the "${this.ports.requiredServerName}" tool server this chat needs: ${required}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_TOOL_SERVER_FAILED');
     }
     for (const [name, error] of Object.entries(optional)) {
       const detail = `The "${name}" tool server did not load, so its tools are not available in this chat: ${error}. Check that server's settings.`;
@@ -407,7 +407,7 @@ class ClaudeStreamJsonSession implements RuntimeLiveSession {
   }
 
   private openTurn({ input, staged, reuse }: Pick<LiveBinding, 'input' | 'staged'> & { reuse: boolean }): BoundLiveTurn {
-    if (this.closing || this.peerTurn) throw new LiveChatLaunchError('Claude is handling a peer reply. Send your message again when it finishes.', 'LIVE_CHAT_PEER_ACTIVE');
+    if (this.closing || this.peerTurn) throw this.ports.launchError('Claude is handling a peer reply. Send your message again when it finishes.', 'LIVE_CHAT_PEER_ACTIVE');
     this.sessionId ??= input.resumeSessionId ?? input.newSessionId ?? undefined;
     const closeToolConnection = staged.closeToolConnection;
     // Stop accepting calls synchronously at the result boundary. The normal staged
@@ -427,7 +427,7 @@ class ClaudeStreamJsonSession implements RuntimeLiveSession {
    * first turn's run id, owner message and control slot, so refuse it rather than corrupt the first.
    */
   private claim() {
-    if (this.claimed || this.sink) throw new LiveChatLaunchError('Claude is already answering in this chat. Send your message again when it finishes.', 'LIVE_CHAT_BUSY');
+    if (this.claimed || this.sink) throw this.ports.launchError('Claude is already answering in this chat. Send your message again when it finishes.', 'LIVE_CHAT_BUSY');
     this.claimed = true;
   }
 

@@ -149,3 +149,5 @@ not known until the staging step directly above actually runs `mkdtemp` (see
 `McpBridgeDelivery`'s `'codex-toml'` variant doc for why it cannot be pre-computed the way
 `'claude-mcp-json'`'s deterministic path is). Nothing between the old, earlier call site and
 here ever read `childEnv`, so moving the call cost nothing.
+
+- Legacy daemon option rationale: Reply length for a native Claude or Codex run with an explicit systemPromptOverlay. Defaults to Short.
