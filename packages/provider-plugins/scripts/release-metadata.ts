@@ -25,6 +25,34 @@ async function writeJson(file: string, value: unknown): Promise<void> {
 const traceId = 'observability-sqlite-trace';
 const serverEntry = 'server/index.mjs';
 
+interface ReleaseEntry {
+  id: string;
+  version: string;
+  path: string;
+}
+
+async function readBuiltManifest({ root, entry }: { root: string; entry: ReleaseEntry }) {
+  const manifest = JSON.parse(await readFile(join(root, entry.path, 'jini.plugin.json'), 'utf8')) as {
+    id: string; version: string; integrity: Record<string, string>;
+  };
+  // A stale artifact would leave the published manifest and export pointing at different releases.
+  if (manifest.id !== entry.id || manifest.version !== entry.version) {
+    throw new Error(`Build the ${entry.id} plugin for version ${entry.version} before generating release metadata.`);
+  }
+  return manifest;
+}
+
+function traceServerExport({ entry, integrity }: { entry: ReleaseEntry; integrity: Record<string, string> }) {
+  // The stable import must resolve to the exact integrity-sealed module beside the manifest.
+  if (!integrity[serverEntry]) {
+    throw new Error(`The ${entry.id} manifest does not list ${serverEntry} in its integrity map. Rebuild the provider artifact.`);
+  }
+  return {
+    types: './dist/observability-sqlite-trace/index.d.ts',
+    import: `./${entry.path}/${serverEntry}`,
+  };
+}
+
 export async function writeReleaseMetadata({ root }: { root: string }): Promise<void> {
   const manifestPath = join(root, 'package.json');
   const pkg = JSON.parse(await readFile(manifestPath, 'utf8')) as DistributionManifest;
@@ -38,20 +66,9 @@ export async function writeReleaseMetadata({ root }: { root: string }): Promise<
   const index = new Map(ids.map(id => [id, { id, version: pkg.version, path: `plugins/${id}/${pkg.version}` }]));
   const exports = { ...pkg.exports };
   for (const entry of index.values()) {
-    const manifest = JSON.parse(await readFile(join(root, entry.path, 'jini.plugin.json'), 'utf8')) as { id: string; version: string; integrity: Record<string, string> };
-    if (manifest.id !== entry.id || manifest.version !== entry.version) {
-      throw new Error(`Build the ${entry.id} plugin for version ${entry.version} before generating release metadata.`);
-    }
-    if (entry.id === traceId) {
-      // The stable import must resolve to the exact integrity-sealed module beside the manifest.
-      if (!manifest.integrity[serverEntry]) {
-        throw new Error(`The ${entry.id} manifest does not list ${serverEntry} in its integrity map. Rebuild the provider artifact.`);
-      }
-      exports[`./${traceId}/server`] = {
-        types: './dist/observability-sqlite-trace/index.d.ts',
-        import: `./${entry.path}/${serverEntry}`,
-      };
-    }
+    const { integrity } = await readBuiltManifest({ root, entry });
+    // Only SQLite trace exposes a stable server entry for hosts that import the module directly.
+    if (entry.id === traceId) exports[`./${traceId}/server`] = traceServerExport({ entry, integrity });
   }
   for (const [key, target] of Object.entries(exports)) {
     // Host libraries and wildcard subpaths are not manifest aliases.
