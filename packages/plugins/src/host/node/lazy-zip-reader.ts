@@ -43,8 +43,8 @@ export async function openLazyZip(
   { limits = {} }: { limits?: LazyZipLimits } = {},
 ): Promise<LazyZipArchive> {
   checkLimits(limits);
-  const owned = typeof source === 'string' ? await open(source, 'r') : undefined;
-  const file = owned ?? source as FileHandle;
+  const file = typeof source === 'string' ? await open(source, 'r') : source;
+  const owned = typeof source === 'string' ? file : undefined;
   try {
     const { size } = await file.stat();
     checkLimit(size, limits.archiveBytes, 'archiveBytes');

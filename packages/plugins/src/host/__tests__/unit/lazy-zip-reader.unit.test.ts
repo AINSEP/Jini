@@ -72,3 +72,17 @@ it('applies the archive, entry and expanded limits before reading payloads', () 
     } finally { await archive.close(); }
   }
 }));
+
+it('can list metadata even when the selected member has a corrupt local header', () => withZip(async (path, bytes) => {
+  bytes.writeUInt32LE(0, 0);
+  await writeFile(path, bytes);
+  const archive = await openLazyZip({ source: path, decoder });
+  try {
+    const names = [];
+    for await (const entry of archive.entries()) {
+      names.push(entry.fileName);
+      if (entry.fileName === 'first.txt') await expect(entry.stream()).rejects.toThrow(/local file header/i);
+    }
+    expect(names).toEqual(['first.txt', 'second.txt']);
+  } finally { await archive.close(); }
+}));

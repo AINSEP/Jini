@@ -55,3 +55,19 @@ test.each([
     storedCredentialMatches: line => /work account/i.test(line),
   })).toBe(expected);
 });
+
+
+test('subscription-only JSON status distinguishes malformed output and an account using a key', () => {
+  const classify = (stdout: string) => classifyCliAuth({ agentId: 'claude', stdout, stderr: '' }, { subscriptionOnly: true });
+  expect(classify('{"loggedIn":true,"authMethod":"claude.ai"}')).toBe('subscription');
+  expect(classify('{"loggedIn":false,"authMethod":"api_key"}')).toBe('signed-out');
+  expect(classify('{"loggedIn":true,"authMethod":"api_key"}')).toBe('signed-out');
+  expect(classify('{"loggedIn":true,"authMethod":12}')).toBe('unknown');
+});
+
+test('subscription-only text status accepts CLI notices around the login phrase', () => {
+  const classify = (stderr: string) => classifyCliAuth({ agentId: 'codex', stdout: '', stderr }, { subscriptionOnly: true });
+  expect(classify('Status: Logged in using ChatGPT.')).toBe('subscription');
+  expect(classify('Status: Logged in using an API key.')).toBe('signed-out');
+  expect(classify('Status could not be checked.')).toBe('unknown');
+});
