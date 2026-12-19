@@ -1,8 +1,7 @@
 /**
  * @file Characterization pins for existing Google Workspace plugin files that the Sheets admin tools
  * (lot G12) extend: the safe error table in `lib/request-policy.mjs` (new codes are added, none of
- * these may change) and the `account_info` entry of `jini-agent-tools.json` (new tools are appended
- * after it, it stays as it is). Green on the files before the Sheets admin tools landed.
+ * these may change) and the `account_info` entry of `jini-agent-tools.json` (including its authored discovery and unchanged execution contract). Green on the files before the Sheets admin tools landed.
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -42,18 +41,45 @@ test('request-policy: an unknown write outcome stays uncertain-outcome and a 5xx
   assert.equal(classifyFailure({ kind: 'read', status: 503 }).code, 'service-unavailable');
 });
 
-test('jini-agent-tools.json: account_info stays the first tool, unchanged', async () => {
+test('jini-agent-tools.json: account_info remains first and keeps its read-only execution contract', async () => {
   const file = JSON.parse(await readFile(new URL('../jini-agent-tools.json', import.meta.url), 'utf8'));
   assert.equal(file.schemaVersion, 1);
   assert.deepEqual(file.tools[0], {
-    name: 'account_info',
-    description: 'Show which Google account a Google Workspace connection is signed in as. Pass the connectionRef from the connection status. Returns the account label only, never a token.',
-    effect: 'read',
-    module: 'tools/account-info.mjs',
-    inputSchema: {
-      type: 'object', required: ['connectionRef'], additionalProperties: false,
-      examples: [{ connectionRef: 'example-connection' }],
-      properties: { connectionRef: { type: 'string', minLength: 1, maxLength: 512 } },
+    "name": "account_info",
+    "purpose": "See which Google account is connected to this workspace.",
+    "description": "See which Google account is connected to this workspace.\nUse when: You need to check whose account a connection uses before opening or changing a spreadsheet.\nDon't use when: You want to open a specific spreadsheet. Use Open an existing spreadsheet.\nArguments: Use the connection reference shown in connection status. Show which Google account a Google Workspace connection is signed in as. Pass the connectionRef from the connection status. Returns the account label only, never a token.\nReturns: The connected account label.\nSide effects: Reads information without editing the spreadsheet.\nFails when: The connection is unavailable, the connected account lacks access, or Google refuses the request.",
+    "metadata": {
+      "title": "Check the Google account",
+      "search": {
+        "keywords": "google account email identity signed login connection workspace profile",
+        "queries": [
+          "Which Google account am I connected as?",
+          "Is my work Google login the one linked here?",
+          "Show me the email on this Workspace connection."
+        ]
+      }
     },
+    "effect": "read",
+    "module": "tools/account-info.mjs",
+    "inputSchema": {
+      "type": "object",
+      "examples": [
+        {
+          "connectionRef": "example-connection"
+        }
+      ],
+      "required": [
+        "connectionRef"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "connectionRef": {
+          "description": "Connection reference shown in Google Workspace connection status.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    }
   });
 });
