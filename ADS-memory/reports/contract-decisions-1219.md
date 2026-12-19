@@ -80,3 +80,30 @@ interface IssuanceSource {
 Deploy dual readers, drain old writers and enforce exclusion in storage before enabling migration. Under a live exclusive epoch reread and authenticate. Skip verified current grants. Compare identity, edit version, grant revision and ciphertext on replace. Reseal tokens with issuance and authenticated identity, preserving unrelated fields and advancing only grant revision. On conflict reread. Fence callback, rotation, rekey, revoke and erasure too. Persist in-flight before refresh, authorize the exact destination through #216 and refuse redirects. A lost epoch or uncertain redemption blocks resends until reconciliation. Publish tokens only after fenced persistence. Keep migration disabled until all writers conform.
 
 **Tests.** Run static, dynamic, shared and omitted-resource fixtures twice. Swap ciphertext, change editable URLs, omit proof and corrupt v2. Assert no unsafe sends. Race legacy writes and refresh against migration, interrupt after redemption and verify restart cannot reuse a token or lose a newer grant.
+
+## DIFM 14 · Host checks
+
+Repository scripts assume particular debt files, sibling paths and exclusions.<br>
+Copying those assumptions can silently remove another repository's code from review.
+
+**Evidence.** `scripts/check-complexity.mjs:3` keys debt by file, qualified function and rule. `scripts/check-complexity.mjs:146` loads trusted base debt. `scripts/check-why-comments.mjs:18` configures report exclusions and sibling discovery. #214 (`8ccf39ba5`) supplies the profile in `packages/devops/src/host-checks/profile.ts:3` and parser at `packages/devops/src/host-checks/profile.ts:111`.
+
+**Decision.** Adopt #214's Node entry `@jini-ai/devops/host-checks` for these two checks. Use its existing HostProfile type, shown structurally below. The host wrapper supplies reviewed JSON, workspace root, immutable base/head commit IDs, pinned analyzers and explicit corpus mappings. Keep existing scripts and defaults through parity testing.
+
+```ts
+interface HostProfile {
+  version: 1
+  roots: readonly string[]
+  include: readonly string[]
+  exclude: readonly string[]
+  corpusExclude: readonly string[]
+  complexity?: { debt: string; cyclomatic: number; cognitive: number }
+  whyComments?: { debt: string; additionalRoots: readonly string[] }
+}
+```
+
+Apply anchored includes then exclusions to repository-relative sources. Corpus exclusions affect only searches for surviving comments. Preserve existing debt formats, stable identities and reasons. Compare allowances against trusted base before comparing head findings. Keep both complexity limits at 10 here. Sort by check, path, numeric line and ID.
+
+**Rejected alternatives and failure behavior.** Forking scripts diverges on identity rules. Loading executable configuration from head lets a change disable its own checks. Reject unknown keys, missing checks, empty selections, unsafe limits, symlinks, path escapes, duplicate identities and missing debt inputs. No baseline writes. Exit 2 on invalid or incomplete analysis and discard partial results. Exit 1 for violations including debt growth and stale allowances, 0 only for clean runs.
+
+**Tests.** Compare legacy and new CLI findings on pinned trees with moved comments, quoted reports, renamed functions and increased allowances. Shuffle file order and compare JSON bytes. Exercise missing commits, escaping sibling roots, analyzer failure and a second repository with distinct paths.
