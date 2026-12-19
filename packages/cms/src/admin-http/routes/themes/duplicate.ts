@@ -52,6 +52,8 @@ interface ThemeDuplicateEnvelope {
 export interface ThemeDuplicateRouteDeps {
   workspaceId: string;
   duplicateTheme: ThemeDuplicateFn;
+  /** Opt in when the duplication service implements structure-only copies. Defaults to full-only. */
+  supportsStructureOnly?: boolean;
   /** Asks the host's preview pipeline to re-capture card previews for the themes directory. */
   refreshThemePreviews: () => void;
   catalogThemeIds: () => string[];
@@ -59,10 +61,34 @@ export interface ThemeDuplicateRouteDeps {
   duplicateThemeErrorCode: (required: { err: unknown }) => ThemeDuplicateRefusalCode | undefined;
 }
 
+/** Nullish fields preserve the existing defaults; JSON scalars preserve legacy inputs. */
+function isOptionalScalar(value: unknown): value is string | number | boolean | null | undefined {
+  return value === null || value === undefined || typeof value === "string" ||
+    typeof value === "number" || typeof value === "boolean";
+}
+
+/** Parse the scalar fields after the duplication mode has been resolved. */
+function parseDuplicateFields(
+  { sourceThemeId, newName, newId, mode }: { sourceThemeId: unknown; newName: unknown; newId: unknown; mode: ThemeDuplicateMode },
+): Result<ThemeDuplicateInput> {
+  // Keep scalar defaults and conversions while refusing structured input on every identifier field.
+  for (const [field, value] of Object.entries({ themeId: sourceThemeId, newName, newId })) {
+    if (!isOptionalScalar(value)) {
+      return err({ error: { code: "BAD_REQUEST", message: `${field} must be a scalar value` } });
+    }
+  }
+  return ok({ value: {
+    sourceThemeId: String(sourceThemeId ?? ""),
+    newName: String(newName ?? ""),
+    newId: typeof newId === "string" && newId.length > 0 ? newId : undefined,
+    mode,
+  } });
+}
+
 /**
  * Keep the HTTP body's coercion rules separate from the duplication service's validation: a missing
- * or non-object body reads as no fields, `newName` is stringified (the service refuses `""`), and
- * only a non-empty string `newId` is passed on (anything else means "derive it from the name").
+ * or non-object body reads as no fields. Scalar names are stringified (the service refuses `""`),
+ * and only a non-empty string `newId` is passed on. Structured field values are refused.
  * `mode` is the one closed set: absent reads as `"full"`, and anything else (including an explicit
  * `null`) is refused here with the accepted names rather than reaching the host as an unknown string.
  * @complexity O(1).
@@ -73,12 +99,7 @@ function duplicateInput({ body, sourceThemeId }: { body: unknown; sourceThemeId:
   if (mode !== "full" && mode !== "structure-only") {
     return err({ error: { code: "BAD_REQUEST", message: "mode must be 'full' or 'structure-only'" } });
   }
-  return ok({ value: {
-    sourceThemeId: String(sourceThemeId ?? ""),
-    newName: String(record.newName ?? ""),
-    newId: typeof record.newId === "string" && record.newId.length > 0 ? record.newId : undefined,
-    mode,
-  } });
+  return parseDuplicateFields({ sourceThemeId, newName: record.newName, newId: record.newId, mode });
 }
 
 /**
@@ -103,6 +124,13 @@ export const themeDuplicateRoute = defineJsonRoute<ThemeDuplicateInput, ThemeDup
   parse: (raw) => duplicateInput({ body: raw.body, sourceThemeId: raw.params.themeId }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeThemes({ authorize, permission: "theme.edit", entityType: "theme" });
+    // Legacy services can ignore the mode argument, so require opt-in before creating a copy.
+    if (input.mode === "structure-only" && deps.supportsStructureOnly !== true) {
+      return rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: {
+        code: "THEME_DUPLICATE_MODE_UNSUPPORTED",
+        message: "This host cannot duplicate theme structure without styles. Choose 'full' or configure a service that supports 'structure-only'.",
+      } }) });
+    }
     try {
       const { result, theme } = deps.duplicateTheme({ sourceThemeId: input.sourceThemeId, newName: input.newName }, { newId: input.newId, mode: input.mode });
       deps.refreshThemePreviews();

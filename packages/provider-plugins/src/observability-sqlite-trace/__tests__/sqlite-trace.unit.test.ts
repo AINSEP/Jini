@@ -11,9 +11,8 @@ import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createFixedClock, createRecordingLogger, createSequenceIds } from '@jini-ai/core/errors/testing';
 import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
-import { migrate } from '../schema.js';
 import { readTraceTimeline } from '../reader.js';
-import { openTestTraceDatabase } from './trace-database.js';
+import { openTestTraceDatabase, V1_SCHEMA } from './trace-database.js';
 
 interface Recorded { readonly sql: string; readonly params: readonly SqlValue[] }
 
@@ -63,7 +62,7 @@ describe('sqlite trace store', () => {
     await store.flush({});
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith({ path: '/tmp/trace.sqlite' });
-    expect(fake.version()).toBe(4);
+    expect(fake.version()).toBe(5);
     expect(fake.statements.some(entry => entry.sql.includes('CREATE TABLE IF NOT EXISTS runs'))).toBe(true);
     store.recordAiTrace({ event: { kind: 'run_finished', traceId: 't1', at: 2, outcome: 'succeeded', error: null, totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } });
     await store.flush({});
@@ -118,7 +117,7 @@ describe('sqlite trace store', () => {
   });
 
   it('closes an incompatible connection and retries opening on the next write', async () => {
-    const incompatible = recordingDatabase({ initialVersion: 5 });
+    const incompatible = recordingDatabase({ initialVersion: 6 });
     const working = recordingDatabase({});
     const open = openOf(working).mockResolvedValueOnce(incompatible.db);
     const onFailure = vi.fn();
@@ -126,7 +125,7 @@ describe('sqlite trace store', () => {
     store.recordAiTrace({ event: runStarted({}) });
     await store.flush({});
     expect(incompatible.closed()).toBe(1);
-    expect(incompatible.version()).toBe(5);
+    expect(incompatible.version()).toBe(6);
     expect(incompatible.writes()).toHaveLength(0);
     expect(onFailure).toHaveBeenCalledTimes(1);
 
@@ -235,11 +234,7 @@ describe('SQLite ErrorReporter wiring', () => {
 it('migrates a version-one trace and reads explicit wrapper and bridge identities', async () => {
   using memory = openTestTraceDatabase();
   const { db } = memory;
-  await migrate({ db });
-  await db.exec({ sql: `
-    ALTER TABLE tool_calls DROP COLUMN bridge_tool_use_id;
-    ALTER TABLE tool_calls DROP COLUMN delegated_tool_use_id;
-    PRAGMA user_version = 1;
+  await db.exec({ sql: V1_SCHEMA + `
     INSERT INTO tool_calls (app, scenario, "commit", trace_id, tool_call_id, turn_id, name, started_at)
       VALUES ('jini', 'checkout', 'abc123', 't1', 'legacy', 'turn1', 'read_page', 1);
   ` });

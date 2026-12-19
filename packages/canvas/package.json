@@ -19,6 +19,7 @@
       "./html-editor": "browser",
       "./adapters/excalidraw": "browser",
       "./adapters/grapesjs": "browser",
+      "./adapters/parse5": "universal",
       "./board": "browser",
       "./adapters/browser-capture": "browser",
       "./sql": "node",
@@ -93,9 +94,11 @@
       "entries": {
         "./adapters/excalidraw": "sketch-editor",
         "./adapters/grapesjs": "html-editor",
-        "./adapters/grida-snap": "board"
+        "./adapters/grida-snap": "board",
+        "./adapters/parse5": "parse5"
       },
       "forbidden": {
+        "./adapters/parse5": ["react", "react-dom", "@jini-ai/ui", "@excalidraw/excalidraw", "grapesjs", "html2canvas-pro", "kysely", "@jini-ai/db"],
         ".": [
           "react",
           "react-dom",
@@ -202,6 +205,11 @@
       "types": "./dist/adapters/grapesjs/index.d.ts",
       "import": "./dist/adapters/grapesjs/index.js",
       "default": "./dist/adapters/grapesjs/index.js"
+    },
+    "./adapters/parse5": {
+      "types": "./dist/adapters/parse5/index.d.ts",
+      "import": "./dist/adapters/parse5/index.js",
+      "default": "./dist/adapters/parse5/index.js"
     },
     "./board": {
       "types": "./dist/board/index.d.ts",
