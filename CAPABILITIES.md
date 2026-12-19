@@ -301,7 +301,9 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup` |
+| `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup`, `spawnPipedProcess` |
+| `@jini-ai/platform/process` | Launch a child with immediately available stdout and stderr pipes for readiness checks. | `spawnPipedProcess` |
+| `@jini-ai/platform` | Poll a fixed discovery endpoint and return the first bounded response body that satisfies caller readiness. | `waitForHttpText` |
 | `@jini-ai/platform/fs` | Atomic file and JSON writes, path containment, env lines, file locks, directory registries, PID leases and verified moves. | `writeFileAtomic`, `writeJsonFileAtomicAsync`, `resolvePathWithin`, `upsertEnvLine`, `resolveDirectoryHome`, `createNodeDirectoryWorkspace`, `createDirectoryRegistry`, `createDirectoryRunningLock`, `selectWorkspaceDirectory`, `moveDirectoryVerified` |
 | `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix` |
 | `@jini-ai/platform/fs/guarded-reader` | Bounded filesystem reads with roots, deny rules and traversal limits. | `createNodeGuardedReaderFilesystem`, `createGuardedFileReader` |
@@ -1121,6 +1123,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/diagnostics` | Redact paths and text, select process descendants from a snapshot, summarize process memory, detect growth, and attribute event-loop stalls with a host clock. | `redactText`, `maskLocalPaths`, `selectProcessTree`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, `createStallWatchdog` |
+| `@jini-ai/diagnostics/redaction/secrets-only` | Apply the strict secret redaction policy inside a page with JSON-safe rule data. | `pageSecretRedactionRules`, `redactPageSecretText` |
 
 | Prefix | Subpaths |
 |---|---|
