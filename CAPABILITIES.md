@@ -88,6 +88,9 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Add buttons, form controls, menus, and confirmation dialogs | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Select`, `Menu`, `ConfirmDialog`. Search for React controls, input components, modal confirmation. |
 | Authenticate users, validate sessions, and check permissions | `@jini-ai/user-management/server` | `login`, `validateSession`, `authorize`. Search for identity, roles, grants, access control. |
 | Apply agent edits and undo a turn's changes | `@jini-ai/vibecoding` | `applyEdits`, `createTurnChangeReceipt`, `undoTurnChangeReceipt`. Search for edit history, patch application, undo. |
+| Identify and store uploaded media in a CMS | `@jini-ai/cms/media` | `MediaRecord`, `AssetBlobRecord`, `computeBlobStorageKey`. Search for media library, asset metadata, blob storage. |
+| List installable Jini plugins in a marketplace | `@jini-ai/plugin-catalog/catalog` | The catalog JSON asset lists independently installed plugins. Search for plugin discovery, extension catalog, marketplace metadata. |
+| Consume run events and decode API errors | `@jini-ai/protocol` | `RunEvent`, `EventLog`, `decodeApiError`. Search for wire contract, run status, error envelope. |
 | Connector discovery and install | `@jini-ai/connectors/tools` | `find_connector`, `connect_connector`; catalog and installer ports come from `@jini-ai/connectors/ports` |
 
 ## Looking for X?
@@ -116,7 +119,7 @@ Jini defines ports for storage, AI providers, transport and rendering. Supply im
 
 This checkout may be ahead of npm. Check the package archive and changelog for your pinned release before upgrading related packages together.
 
-This guide lists 3,141 public entries in 47 packages. In compact rows, join the package, prefix and **one** space-separated subpath with `/`. A dot omits the prefix. For example, under `@jini-ai/core`, prefix `errors` and leaf `error-id` mean `@jini-ai/core/errors/error-id`. Wildcards denote file families. The guard requires a row for every public path in both files and checks documented export names against source.
+In compact rows, join the package, prefix and **one** space-separated subpath with `/`. A dot omits the prefix. For example, under `@jini-ai/core`, prefix `errors` and leaf `error-id` mean `@jini-ai/core/errors/error-id`. Wildcards denote file families. The guard requires a row for every public path in both files and checks documented export names against source.
 
 **Static imports** in the [index](CAPABILITIES-INDEX.md) are a 2026-12-18 snapshot of direct source imports and re-exports, including types. A dash means no match in that scan. See the index for scope.
 
