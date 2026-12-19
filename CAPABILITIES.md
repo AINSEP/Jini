@@ -1176,6 +1176,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |`.`|`core/provider-plugin-link` `database/*` `design-taste/*` `expo-rn/*` `ffmpeg-transcode/*` `fly/*` `folder-zip` `folder-zip/node` `formspree/*` `github-pages/*` `github/*` `google-forms/*` `google-login/*` `google-workspace/*`|
 |`.`|`higgsfield-media/*` `html-fragment` `jev/*` `kuinetic/*` `langfuse/*` `meilisearch/*` `netlify/*` `opentelemetry/*` `operations/*` `plugin-ui` `posthog/*` `railway/*` `render/*` `resend/*` `s3-compatible/*` `sentry/*` `shadcn-ui/*`|
 |`.`|`shopify/*` `site-compliance/*` `site-import/*` `slide-design/*` `software-engineering/*` `stripe/*` `supabase/*` `vercel/*` `wordpress/*`|
+|`.`|`discord/*` `email/*` `gmail/*` `signal/*` `slack/*` `telegram/*` `whatsapp/*`|
 |`admin-surfaces`|`client` `connections` `node`|
 |`connect`|`executable` `host-deps` `installed-plugin` `new-site-agent-plugin-tokens` `plugin-host`|
 |`lifecycle`|`host-tools` `mail` `tools`|

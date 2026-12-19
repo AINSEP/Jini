@@ -61,11 +61,15 @@ async function socketUrl(request, config, signal) {
 const rejected = new Set(['invalid_auth', 'account_inactive', 'token_revoked', 'not_authed', 'missing_scope',
   'channel_not_found', 'not_in_channel', 'is_archived', 'msg_too_long', 'no_text', 'restricted_action', 'thread_not_found']);
 
+function confirmedReceipt(data, channel) {
+  return data?.ok === true && data.channel === channel && timestamp(data.ts);
+}
+
 function deliveryOutcome(status, data, channel) {
   if (status === 429 || data?.error === 'ratelimited') return { kind: 'confirmed-no-effect' };
   if ([400, 401, 403, 404].includes(status) || rejected.has(data?.error)) return { kind: 'permanent-failure' };
   // A provider receipt must refer to the exact requested destination.
-  if (data?.ok === true && data.channel === channel && timestamp(data.ts)) {
+  if (confirmedReceipt(data, channel)) {
     return { kind: 'delivered', messageId: data.ts, confirmation: 'accepted' };
   }
   return { kind: 'uncertain' };

@@ -238,10 +238,10 @@
     },
     "optionalPeers": {
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
-      "imapflow": "opt-in: standard mail connector; install imapflow for IMAP and SMTP.",
-      "mailparser": "opt-in: standard mail connector; install mailparser for IMAP and SMTP.",
-      "nodemailer": "opt-in: standard mail connector; install nodemailer for IMAP and SMTP.",
-      "@jini-ai/platform": "opt-in: standard mail connector; install @jini-ai/platform for IMAP and SMTP."
+      "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
+      "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",
+      "nodemailer": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load nodemailer. Install it to enable standard mail.",
+      "@jini-ai/platform": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load @jini-ai/platform. Install it to enable standard mail."
     }
   },
   "type": "module",

@@ -19,12 +19,16 @@ function permittedChannel(event, channels) {
     || (channels.includes(event.channel) && ['channel', 'group'].includes(event.channel_type));
 }
 
+function usableText(value) {
+  return typeof value === 'string' && value.trim() && value.length <= 512;
+}
+
 export function readMessage(payload, account, channels) {
   const event = payload?.event;
   // Trust only the workspace installation and configured direct or channel routes.
   if (!authorized(payload, account) || !humanMessage(event, account) || !permittedChannel(event, channels)) return undefined;
   // Channel automation handles bounded plain text and does not accept rich events.
-  if (typeof event.text !== 'string' || !event.text.trim() || event.text.length > 512) return undefined;
+  if (!usableText(event.text)) return undefined;
   const thread = timestamp(event.thread_ts) ? event.thread_ts : undefined;
   return {
     userId: event.user, chatId: event.channel, text: event.text,
