@@ -365,7 +365,10 @@
         "src/errors/disclosure.ts",
         "src/errors/incident-text.ts",
         "src/errors/sentences.ts",
-        "src/errors/approved-cause.ts"
+        "src/errors/approved-cause.ts",
+        "src/provider-entry.ts",
+        "src/provider-entry",
+        "src/provider-registry.ts"
       ],
       "forbidden": {
         "universal": [
