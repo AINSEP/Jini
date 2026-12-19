@@ -1,7 +1,7 @@
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
 import { describe, expect, it, vi } from 'vitest';
-import { createDesignCanvas, stepFlow, type CanvasSnapshot } from '../index.js';
+import { createDesignCanvas, stepFlow, type CanvasSnapshot, type DesignCommandInput } from '../index.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from './design-fixture.js';
 
@@ -249,5 +249,186 @@ describe('canvas command errors', () => {
       code: 'canvas.port.invalid', message: 'The host returned no valid artifact in the requested format. render returned invalid artifact MIME or bytes. Details: canvas.port.invalid',
     });
     expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+});
+
+const svgTool = 'design.export.svg';
+const svgInput = { boardId: 'demo', screenId: 'start', expectedRevision: 0 } satisfies DesignCommandInput<typeof svgTool>;
+const svgMime = 'image/svg+xml';
+
+function svgFixture() {
+  const fixture = designFixture();
+  const bytes = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+  const renderSvg = vi.fn(async (): Promise<{ bytes: Uint8Array; mime: typeof svgMime }> => ({ bytes, mime: svgMime }));
+  const dependencies = { ...fixture.dependencies, render: { ...fixture.dependencies.render, renderSvg } };
+  const canvas = createDesignCanvas(dependencies);
+  const callSvg = (input: Record<string, unknown> = svgInput) => fixture.call(svgTool, input, canvas);
+  return { ...fixture, bytes, renderSvg, dependencies, canvas, callSvg };
+}
+
+describe('screen snapshot SVG artifacts', () => {
+  it('advertises SVG only with the SVG method and output, independently of PNG', () => {
+    const { canvas, dependencies } = svgFixture();
+    const pngOnly = designFixture().canvas;
+    const { output: _output, ...renderOnly } = dependencies;
+    const withoutOutput = createDesignCanvas(renderOnly);
+    for (const unavailable of [pngOnly, withoutOutput]) {
+      expect(unavailable.registrations.map(({ descriptor }) => descriptor.id)).not.toContain(svgTool);
+    }
+    expect(pngOnly.registrations.map(({ descriptor }) => descriptor.id)).toContain('design.export.png');
+    const descriptor = canvas.registrations.find(entry => entry.descriptor.id === svgTool)?.descriptor;
+    expect(descriptor).toMatchObject({
+      description: expect.stringContaining('screen snapshot SVG'),
+      readOnly: false, sideEffects: 'mutates-durable-state',
+      inputSchema: {
+        additionalProperties: false, required: ['boardId', 'screenId', 'expectedRevision'],
+        properties: { screenId: { minLength: 1, maxLength: 300 }, expectedRevision: { minimum: 0, maximum: Number.MAX_SAFE_INTEGER - 1 } },
+      },
+    });
+  });
+
+  it.each(['render', 'output'] as const)('rejects a host that withdraws its %s port', async port => {
+    const { canvas, call, dependencies, renderSvg } = svgFixture();
+    // Registrations are created once, while a host can withdraw a dependency before execution.
+    Reflect.deleteProperty(dependencies, port);
+    await expect(call(svgTool, svgInput, canvas)).rejects.toMatchObject({
+      code: 'canvas.port.missing',
+      message: `Bind ${port === 'render' ? 'renderSvg' : 'output'} to use screen snapshot SVG export. Details: canvas.port.missing`,
+    });
+    expect(renderSvg).not.toHaveBeenCalled();
+  });
+
+  it('pins both ports to the requested revision and execution principal without changing the board', async () => {
+    const { canvas, seed, store, dependencies, bytes, renderSvg } = svgFixture();
+    const entry = canvas.registrations.find(({ descriptor }) => descriptor.id === svgTool)!;
+    const principal = { id: 'delegated-user', kind: 'user', roles: [] } as const;
+    const turn = { boardId: seed.id, principal, run: { id: 'svg-export' } };
+    const signal = new AbortController().signal;
+    const pinned = { ...seed, revision: 4 };
+    vi.spyOn(store, 'read').mockResolvedValue(pinned);
+    const commit = vi.spyOn(store, 'commit');
+    await expect(entry.handler({
+      ...turn, executionId: 'svg-execution', signal, input: { ...svgInput, expectedRevision: 4 },
+    })).resolves.toEqual({ ref: 'artifact-1', mime: svgMime, revision: 4 });
+    expect(renderSvg).toHaveBeenCalledExactlyOnceWith({ board: pinned, principal, screenId: 'start' }, { signal });
+    expect(dependencies.output.put).toHaveBeenCalledExactlyOnceWith({
+      bytes, mime: svgMime, principal, boardId: seed.id, revision: 4,
+    }, { signal });
+    await canvas.finishTurn({ ...turn, status: 'completed' });
+    expect(commit).not.toHaveBeenCalled();
+    expect(await store.read({ boardId: seed.id })).toBe(pinned);
+    expect(await store.checkpoints({ boardId: seed.id })).toEqual([]);
+  });
+
+  it.each([
+    [{ screenId: undefined }, 'screenId'],
+    [{ screenId: 4 }, 'screenId'],
+    [{ screenId: 'x'.repeat(301) }, 'screenId'],
+    [{ expectedRevision: Number.MAX_SAFE_INTEGER }, 'expectedRevision'],
+    [{ scale: 2 }, 'scale'],
+    [{ outputPath: '/destination' }, 'outputPath'],
+  ])('rejects invalid input %j before rendering', async (patch, field) => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    await expect(callSvg({ ...svgInput, ...patch })).rejects.toMatchObject({
+      code: 'canvas.input.field', message: expect.stringContaining(`${field} must be`),
+    });
+    expect(renderSvg).not.toHaveBeenCalled();
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['wrong MIME', 'image/png', 1, 'canvas.export.mime', 'Expected image/svg+xml from the renderer.'],
+    ['zero bytes', svgMime, 0, 'canvas.export.bytes', 'SVG must contain 1–8388608 bytes.'],
+    ['oversize', svgMime, 8_388_609, 'canvas.export.bytes', 'SVG must contain 1–8388608 bytes.'],
+  ])('does not publish %s', async (_name, mime, length, code, message) => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    // Exercise the runtime boundary with a renderer that can violate its declared MIME.
+    renderSvg.mockResolvedValueOnce({ mime: mime as typeof svgMime, bytes: new Uint8Array(length) });
+    await expect(callSvg()).rejects.toMatchObject({ code, message: `${message} Details: ${code}` });
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it('rejects array-like values even when they claim a valid byte length', async () => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    renderSvg.mockResolvedValueOnce({ mime: svgMime, bytes: { byteLength: 1 } as Uint8Array });
+    await expect(callSvg()).rejects.toMatchObject({
+      code: 'canvas.export.bytes', message: 'SVG must contain 1–8388608 bytes. Details: canvas.export.bytes',
+    });
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 8_388_608])('publishes the inclusive size boundary of %i bytes', async length => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    const bytes = new Uint8Array(length);
+    renderSvg.mockResolvedValueOnce({ mime: svgMime, bytes });
+    await expect(callSvg()).resolves.toEqual({ ref: 'artifact-1', mime: svgMime, revision: 0 });
+    expect(dependencies.output.put.mock.calls).toHaveLength(1);
+  });
+
+  it('honors executor policy before reading the board or invoking either export port', async () => {
+    const { dependencies, renderSvg, store } = svgFixture();
+    const policy = { authorize: vi.fn(() => 'deny' as const) };
+    const deniedCanvas = createDesignCanvas({ ...dependencies, policy });
+    const registry = createToolRegistry({});
+    deniedCanvas.register({ registry });
+    const executor = createToolExecutor({ registry }, { delegate: {} });
+    const read = vi.spyOn(store, 'read');
+    const turn = { boardId: svgInput.boardId, principal: dependencies.principal, run: { id: 'denied-svg' } };
+    expect(await executor.execute({ ...turn, toolId: svgTool, input: svgInput })).toMatchObject({ status: 'denied' });
+    expect(policy.authorize).toHaveBeenCalledOnce();
+    expect(read).not.toHaveBeenCalled();
+    expect(renderSvg).not.toHaveBeenCalled();
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+    await deniedCanvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.checkpoints({ boardId: turn.boardId })).toEqual([]);
+  });
+
+  it.each([
+    [{ boardId: 'absent' }, 'canvas.board.missing', 'Board absent was not found.'],
+    [{ screenId: 'absent' }, 'canvas.screen.missing', 'Screen absent is absent from this board.'],
+    [{ expectedRevision: 1 }, 'canvas.revision.stale', 'Board demo changed. Read its revision again.'],
+  ])('rejects an unavailable snapshot %j before rendering', async (patch, code, message) => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    await expect(callSvg({ ...svgInput, ...patch })).rejects.toMatchObject({
+      code, message: expect.stringContaining(`${message} Details: ${code}`),
+    });
+    expect(renderSvg).not.toHaveBeenCalled();
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it('preserves the cancellation reason when rendering finishes after abort', async () => {
+    const { canvas, dependencies, renderSvg, bytes } = svgFixture();
+    const controller = new AbortController();
+    const reason = new DOMException('Cancelled SVG render', 'AbortError');
+    const entry = canvas.registrations.find(({ descriptor }) => descriptor.id === svgTool)!;
+    renderSvg.mockImplementationOnce(async () => {
+      controller.abort(reason);
+      return { bytes, mime: svgMime };
+    });
+    await expect(entry.handler({
+      principal: dependencies.principal, run: { id: 'svg-abort' },
+      executionId: 'svg-execution', input: svgInput, signal: controller.signal,
+    })).rejects.toBe(reason);
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it.each(['render', 'put'] as const)('withholds the reference when the board changes during %s', async port => {
+    const { call, callSvg, renderSvg, dependencies, bytes } = svgFixture();
+    async function advanceBoard() {
+      await call('design.screen.setViewport', { screenId: 'start', width: 390, expectedRevision: 0 });
+    }
+    // Advance inside the selected port so the next freshness check observes the newer revision.
+    if (port === 'render') renderSvg.mockImplementationOnce(async () => {
+      await advanceBoard();
+      return { mime: svgMime, bytes };
+    });
+    else dependencies.output.put.mockImplementationOnce(async () => {
+      await advanceBoard();
+      return 'stale-artifact';
+    });
+    await expect(callSvg()).rejects.toMatchObject({
+      code: 'canvas.revision.stale', message: expect.stringContaining('Board demo changed. Read its revision again.'),
+    });
+    expect(dependencies.output.put).toHaveBeenCalledTimes(port === 'render' ? 0 : 1);
   });
 });
