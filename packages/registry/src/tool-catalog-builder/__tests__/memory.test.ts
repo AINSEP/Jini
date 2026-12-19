@@ -34,7 +34,7 @@ test('ranks case-insensitive substring matches, keeping registration order for t
   expect(query.search({ query: 'nothing-matches' })).toEqual([]);
   expect(query.search({ query: 'enriched-token' })).toEqual([]);
   expect(query.search({ query: 'gaps' })).toEqual([
-    { id: 'tool_gaps_list', description: '', source: 'desktop', score: Math.log(8 / 3), readOnly: false, sideEffects: 'unknown',
+    { id: 'tool_gaps_list', description: '', source: 'desktop', score: Math.log(1 + 2.5 / 1.5), readOnly: false, sideEffects: 'unknown',
       inputSignature: 'call describe_tool for the arguments' },
   ]);
 });
