@@ -98,7 +98,9 @@ export async function readBoundedBytes(
     if (!incoming) relinquishFailedRead(stream, incoming);
     return { ok: false, reason: refusal };
   }
-  return collectBody({ ...options, stream, incoming, decodeChunk: byteChunk });
+  // HTTP always keeps its existing refusal lifecycle, including observation of socket errors.
+  const leaveOpenOnOverflow = source.kind === 'local' && options.leaveOpenOnOverflow === true;
+  return collectBody({ ...options, stream, incoming, decodeChunk: byteChunk, leaveOpenOnOverflow });
 }
 
 function relinquishFailedRead(stream: Readable, incoming: IncomingMessage | undefined): void {
