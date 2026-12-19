@@ -5,6 +5,7 @@ import { arrangeBoard, saveBoardLayout } from './commands/board.js';
 import { diffCheckpoint } from './commands/checkpoint.js';
 import { assertRevision, exportArtifact } from './commands/export.js';
 import { inspectScreen } from './commands/inspect.js';
+import { setGrid, setGuides } from './commands/guides.js';
 import { id, invalid, revision, type Input } from './commands/input.js';
 import { applyConstraints, applyLayout, readLayout } from './commands/layout.js';
 import { captureMarkup } from './commands/markup.js';
@@ -102,6 +103,8 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.screen.duplicate': invocation => screenEdit(invocation, duplicateScreen),
   'design.screen.remove': invocation => screenEdit(invocation, removeScreen),
   'design.screen.explore': invocation => screenEdit(invocation, exploreScreen),
+  'design.screen.setGrid': mutation(setGrid),
+  'design.screen.setGuides': mutation(setGuides),
   'design.component.create': mutation(createComponent),
   'design.component.update': mutation(applyComponentUpdate),
   'design.component.bind': mutation(applyComponentBind),

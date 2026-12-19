@@ -38,6 +38,8 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.screen.duplicate': 'Deep copy a screen with a new ID, keeping element handles and optionally re-targeting its hotspots.',
   'design.screen.remove': 'Remove a screen with its hotspots and instances, reassigning or clearing the start screen. Requires human approval of this board, screen and revision.',
   'design.screen.explore': 'Duplicate a screen into one to six side-by-side design directions and return the new screen IDs.',
+  'design.screen.setGrid': "Replace a screen's layout grids: column, row or combined tracks with gutters, margins and optional colors.",
+  'design.screen.setGuides': "Replace a screen's ruler guides with stable IDs, axes and screen-pixel positions.",
 };
 
 const readOnly: ReadonlySet<DesignCommandId> = new Set([

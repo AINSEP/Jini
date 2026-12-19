@@ -4,6 +4,30 @@ export interface CanvasPosition {
   readonly scale?: number;
 }
 
+export type CanvasGridKind = 'columns' | 'rows' | 'grid';
+
+/** A layout grid painted over one screen. Every field except the identity and track values is optional. */
+export interface CanvasGrid {
+  readonly id: string;
+  readonly kind: CanvasGridKind;
+  readonly count: number;
+  readonly gutter: number;
+  readonly margin: number;
+  readonly offset?: number;
+  readonly visible?: boolean;
+  readonly color?: string;
+}
+
+export type CanvasGuideAxis = 'x' | 'y';
+
+/** A ruler guide on one screen, positioned in screen CSS pixels. */
+export interface CanvasGuide {
+  readonly id: string;
+  readonly axis: CanvasGuideAxis;
+  readonly position: number;
+  readonly color?: string;
+}
+
 export interface CanvasScreen extends CanvasPosition {
   readonly id: string;
   readonly title?: string;
@@ -12,6 +36,10 @@ export interface CanvasScreen extends CanvasPosition {
   readonly viewportWidth: number;
   readonly width: number;
   readonly height: number;
+  /** Optional so snapshots stored before layout grids existed keep loading. */
+  readonly grids?: readonly CanvasGrid[];
+  /** Optional so snapshots stored before ruler guides existed keep loading. */
+  readonly guides?: readonly CanvasGuide[];
 }
 
 export interface CanvasBoardItem extends CanvasPosition {

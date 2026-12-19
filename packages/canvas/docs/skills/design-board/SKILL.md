@@ -9,6 +9,8 @@ layout without changing its frame on the board. Create a screen from validated H
 to keep its handles while re-targeting hotspots, or explore several side-by-side directions at once.
 Removing a screen also removes its hotspots and component instances, reassigns or clears the start
 screen, and needs explicit approval.
+Use the grid and guide commands to replace a
+screen's layout grids and ruler guides; both lists are optional and an empty list clears them.
 
 Inspect published element handles before requesting a patch. A text edit replaces one leaf with
 escaped text. Use the layout allowlist for spacing edits. Prototype links describe navigation,
