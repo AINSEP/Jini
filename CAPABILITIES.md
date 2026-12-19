@@ -1140,3 +1140,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Capability | Entry point | Exports |
 | --- | --- | --- |
 | Fence native session resume by launch identity over host-locked storage | `@jini-ai/daemon/store/agent-sessions` | `createFencedAgentSessionStore`, `ResumeBindingPort` |
+| Route shared exchanges to authorized owner windows | `@jini-ai/daemon/surface-exchanges` | `createWindowExchangeDelivery`, `OwnerSurface` |

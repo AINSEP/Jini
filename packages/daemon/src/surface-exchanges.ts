@@ -495,3 +495,6 @@ export async function resolveConfirmationDecision(
 ): Promise<ConfirmationOutcome> {
   return classifyConfirmationAnswer({ answer: await askOnce(args) });
 }
+
+export { createWindowExchangeDelivery } from './window-exchange-delivery.js';
+export type { OwnerSurface } from './window-exchange-delivery.js';
