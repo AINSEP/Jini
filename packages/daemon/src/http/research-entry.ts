@@ -14,7 +14,10 @@ export interface ResearchProviderCredentials {
   readonly baseUrl?: string;
 }
 
-/** Compatibility boundary for transports already injected into the daemon. */
+/**
+ * Research transport contract: the route owns validation/HTTP errors; adapters own vendor I/O.
+ * The compatibility entry also validates requests and normalizes failures for registry callers.
+ */
 export interface ResearchTransport {
   readonly id: string;
   search(required: { apiKey: string; credentials: ResearchProviderCredentials; request: ResearchSearchRequest },
@@ -31,7 +34,10 @@ export function validSourceLimit(value: unknown): value is number | undefined {
   return value === undefined || (typeof value === 'number' && Number.isFinite(value) && value > 0);
 }
 
-/** Preserve the redacted diagnostics for the host alone, including non-Error throws. */
+/**
+ * A copy of a provider failure with `apiKey` redacted from its message, name and stack, safe for the error sink.
+ * The entry passes this copy to the host's failure callback and returns a generic failure to the caller.
+ */
 function redactProviderError(error: unknown, apiKey: string): Error {
   const redact = (input: string): string => redactSecrets({ input }, { exactSecrets: [apiKey] });
   const safeError = new Error(redact(error instanceof Error ? error.message : String(error)));
@@ -58,6 +64,7 @@ export function createResearchProviderEntry(
       const { answer, sources } = await transport.search({ apiKey, credentials, request }, {});
       return providerOk({ value: { schemaVersion: 1, answer, sources } });
     } catch (error) {
+      // A host provider can throw transport text too; keep its configured key out of the sink.
       orFallbackSync({
         work: () => onFailure?.(redactProviderError(error, apiKey)),
         fallback: undefined, step: 'Report web search failure',

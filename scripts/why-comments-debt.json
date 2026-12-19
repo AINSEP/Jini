@@ -2360,6 +2360,10 @@
     {
       "id": "f9d11a34fa83",
       "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
+    },
+    {
+      "id": "ce2a97c2aa68",
+      "reason": "Tavily is no longer the only supported provider. In research.ts, parseResearchSearch can pass an explicit provider ID to searchResearch, which uses selectWebSearchProvider against the host registry."
     }
   ]
 }

@@ -166,7 +166,10 @@ async function tavilySearch(
   return output;
 }
 
-/** Compatibility transport for existing daemon hosts. New registrations use createTavilyWebSearchEntry. */
+/**
+ * Creates today's transport with a host-owned fetch port and the host-bound base-URL guard (required: the guard is the SSRF check).
+ * New registrations use createTavilyWebSearchEntry to wrap this transport in a credential-scoped provider entry.
+ */
 export function createTavilyResearchProvider({ baseUrlGuard }: { baseUrlGuard: BaseUrlGuardPort }, options: { fetch?: typeof globalThis.fetch } = {}): ResearchTransport {
   return { id: 'tavily', search: (input) => tavilySearch({ ...input, baseUrlGuard }, options) };
 }

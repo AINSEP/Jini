@@ -222,6 +222,8 @@ async function bindTransport(transport: ResearchProvider | undefined, deps: Rese
   const credentials = await resolveResearchCredentials({ providerId, deps });
   let failure: Error | undefined;
   const onFailure = (error: Error) => { failure = error; };
+  // A host-owned provider already owns its transport; the built-in guard still runs before send.
+  // Both paths now expose the transport through a single-entry compatibility registry.
   const definition = transport
     ? createResearchProviderEntry({ transport, credentials }, {
       id: PROVIDER_ID_PATTERN.test(providerId) ? providerId : 'host_research', onFailure,
@@ -250,6 +252,9 @@ function searchFailure(result: SearchFailure, binding: SearchBinding, deps: Rese
 }
 
 function findings(query: string, provider: string, raw: WebSearchResult): Result<ResearchSearchResponse> {
+  // Matches OD's real `NO_RESEARCH_SOURCES` (404) — see module doc. Zero usable sources is a
+  // failure, not an empty success, even when the upstream Tavily call itself succeeded.
+  // The same check applies to results from a host registry.
   if (raw.sources.length === 0) {
     return err({ error: createApiError({ code: 'NOT_FOUND', message: 'no sources found' }) });
   }
@@ -271,7 +276,10 @@ async function searchResearch(input: RouteSearch, binding: SearchBinding, deps: 
   return findings(request.query, legacyId ?? selected.value.id, result.value);
 }
 
-/** Preserve single-provider validation unless the host supplies a registry. */
+/**
+ * Builds one route over a host-selected provider, preserving the default Tavily validation contract.
+ * A route-bound registry opts into registry-based provider selection instead of single-provider validation.
+ */
 export function createResearchSearchRoute(
   { provider, webSearch }: { provider?: ResearchProvider; webSearch?: ResearchWebSearch },
   _optional: Record<string, never> = {},
@@ -282,6 +290,8 @@ export function createResearchSearchRoute(
     handle: async ({ input, deps }) => {
       try {
         const configured = webSearch ?? (provider ? undefined : deps.webSearch);
+        // Legacy fallback order: The route-bound provider, else the host's `deps.provider`, else the built-in Tavily transport over `deps.fetch`.
+        // A configured registry takes precedence over this fallback.
         const binding = configured ?? await bindTransport(provider ?? deps.provider, deps);
         return await searchResearch(input, binding, deps);
       } catch (error) {
