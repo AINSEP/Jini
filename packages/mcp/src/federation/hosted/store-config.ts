@@ -148,6 +148,15 @@ async function resolveExternalMcpConfig(
   };
 }
 
+/** Resolve the exact row approved for stdio verification, including a saved disabled draft. */
+export async function resolveSavedStdioConfig(
+  { record, deps }: { record: ExternalMcpServerRecord; deps: OpenDeps & { oauth?: ExternalMcpOAuthTokenResolverPort } },
+): ReturnType<typeof resolveExternalMcpConfig> {
+  // Never resolve network credentials for a target supplied to the local verification path.
+  if (record.transport !== "stdio") return externalMcpFailure({ record, reason: "the saved connection is not a local command" });
+  return resolveExternalMcpConfig(record, deps, deps.oauth);
+}
+
 /**
  * Reads and decrypts every ENABLED server, for the daemon's boot-time federation pass.
  *
