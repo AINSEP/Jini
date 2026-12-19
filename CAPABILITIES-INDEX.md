@@ -2282,7 +2282,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/cms/core` | Content events/outbox contracts, audited commands, registries and domain ports. |
 | `@jini-ai/cms/entries` | Validate and author/update content entries with explicit content-type/actor context. |
 | `@jini-ai/cms/forms` | Forms definitions, submissions and delivery planning. |
-| `@jini-ai/cms/media` | Media/rendition services, blob storage, transforms and journaled garbage collection. |
+| `@jini-ai/cms/media` | Media and rendition services, content-addressed blobs, derived asset lineage, transforms and journaled garbage collection. |
 | `@jini-ai/cms/media/import` | Bound and validate outbound image downloads and sniffed content. |
 | `@jini-ai/cms/media/site-generation/bindings-contracts` | Shared host dependency contract for media generation; contains no vendor implementation. |
 | `@jini-ai/cms/media/site-generation/tool-registrations` | Media generation tools over injected vendor, credential, HTTP and storage ports. |

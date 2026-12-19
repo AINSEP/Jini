@@ -35,6 +35,7 @@ export interface MediaSource {
 
 export type MediaProvenance =
   | { kind: 'url'; url: string }
+  | { kind: 'derived'; operation: string; sourceIds: readonly string[]; params: import('../../primitives/json.js').JsonValue }
   | { kind: 'picked-folder'; path: string }
   | { kind: 'upload'; path?: string | undefined }
   /** `model`/`provider` name the exact image model id and vendor id that produced the bytes, so the
