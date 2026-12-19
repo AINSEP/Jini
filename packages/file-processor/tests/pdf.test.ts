@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { PDFDocument, PDFName, degrees } from 'pdf-lib';
 import { expect, it } from 'vitest';
+import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 import { resolveLimits } from '../src/base/limits.js';
 import { pdfExtractor } from '../src/read/pdf.js';
 import { flattenPdf, mergePdfs, pdfExporter } from '../src/write/pdf.js';
@@ -81,6 +82,7 @@ it('merges titled, selected, scaled inputs in order while preserving flattened t
   const doc = await PDFDocument.create();
   doc.addPage([200, 300]).drawText('First source page');
   const page = doc.addPage([400, 600]);
+  page.setCropBox(12, 20, 360, 550);
   const field = doc.getForm().createTextField('label');
   field.addToPage(page, { x: 30, y: 300, width: 220, height: 30 });
   field.setText('Flattened label');
@@ -90,6 +92,7 @@ it('merges titled, selected, scaled inputs in order while preserving flattened t
   ] }, { limits: { maxPages: 3 } });
   const merged = await PDFDocument.load(bytes);
   expect(merged.getTitle()).toBe('Selected pages');
+  expect(merged.getPage(0).getCropBox()).toEqual({ x: 6, y: 10, width: 180, height: 275 });
   expect(merged.getPages().map(page => page.getSize())).toEqual([
     { width: 200, height: 300 }, { width: 100, height: 150 }, { width: 200, height: 300 },
   ]);
@@ -117,4 +120,28 @@ it('reports the unsupported code point instead of writing a missing glyph', asyn
     text: [{ text: '界', x: 20, y: 260 }] }], limits: {} })).rejects.toMatchObject({
     code: 'denied', message: 'The PDF font does not cover U+754C.',
   });
+});
+
+it('paints PDF export frames in scene order and leaves the foreground text selectable', async () => {
+  const { bytes } = await pdfExporter.write({ limits: {}, document: {
+    pages: [{ width: 960, height: 540, background: '#112233', graphics: [
+      { kind: 'rectangle', x: 48, y: 60, width: 200, height: 50, color: '#334455' },
+      { kind: 'image', x: 22, y: 36, width: 80, height: 60, bytes: png, type: 'png' },
+      { kind: 'text', x: 100, y: 94, text: 'Quarterly figures', color: '#FFFFFF', size: 16 },
+    ] }],
+  } });
+  const proxy = await getDocumentProxy(Uint8Array.from(bytes));
+  try {
+    const { OPS } = await getResolvedPDFJS();
+    const page = await proxy.getPage(1);
+    const ops = await page.getOperatorList();
+    const image = ops.fnArray.indexOf(OPS.paintImageXObject);
+    const text = ops.fnArray.indexOf(OPS.showText);
+    expect(image).toBeGreaterThan(0);
+    expect(ops.fnArray.indexOf(OPS.constructPath)).toBeLessThan(image);
+    expect(ops.argsArray[image - 1]).toEqual([80, 0, 0, 60, 22, 36]);
+    expect(text).toBeGreaterThan(image);
+  } finally { await proxy.loadingTask.destroy(); }
+  expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages)
+    .toEqual(['Quarterly figures']);
 });
