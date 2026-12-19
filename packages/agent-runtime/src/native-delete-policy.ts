@@ -32,11 +32,17 @@ function removal(words: string[]): ShellPlan {
   return { mode: 'targets', paths, splitPrefix: prefix.join(' ') };
 }
 
-function overwrite(words: string[]): ShellPlan {
+function overwriteOperands(words: string[]) {
   const [name, ...args] = words;
   // git pathspecs, recursive find walks, and implicit destinations require raw consent.
   if (name === 'truncate' && args[0] === '-s' && /^\d+$/.test(args[1] ?? '')) args.splice(0, 2);
   if (name === 'shred' && args[0] === '-u') args.shift();
+  return args;
+}
+
+function overwrite(words: string[]): ShellPlan {
+  const name = words[0]!;
+  const args = overwriteOperands(words);
   if (args.some(arg => arg.startsWith('-'))) return raw;
   if (name === 'mv' && args.length === 2) return { mode: 'targets', paths: args, overwrite: true };
   if (name === 'cp' && args.length === 2) return { mode: 'targets', paths: args.slice(1), overwrite: true };

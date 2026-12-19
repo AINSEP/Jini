@@ -459,6 +459,15 @@ function registerResourceHandlers({ cfg, server, ctx, withActivity }: {
   });
 }
 
+function bindDeleteLifetime(ctx: McpToolContext, hook: McpToolContext['deleteApproval'], lifetime: AbortSignal): McpToolContext {
+  if (!hook) return ctx;
+  return { ...ctx, deleteApproval: (call, execute) => {
+      // SDK cancellation covers one request. Transport closure withdraws all open cards.
+      const signal = call.signal ? AbortSignal.any([call.signal, lifetime]) : lifetime;
+      return hook({ ...call, signal }, execute);
+  } };
+}
+
 /** Install the shared tool/resource dispatch for either hosting lifecycle. O(tools + resources).
  * Transport closure clears result pages; the returned cleanup also covers failed stdio closure.
  */
@@ -472,14 +481,7 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   let ctx = buildToolContext({ resolvedBaseUrl: await requiredArgs.resolveBaseUrl() }, options);
 
   const lifetime = new AbortController();
-  const hook = options.deleteApproval;
-  if (hook) {
-    ctx = { ...ctx, deleteApproval: (call, execute) => {
-      // SDK cancellation covers one request. Transport closure withdraws all open cards.
-      const signal = call.signal ? AbortSignal.any([call.signal, lifetime.signal]) : lifetime.signal;
-      return hook({ ...call, signal }, execute);
-    } };
-  }
+  ctx = bindDeleteLifetime(ctx, options.deleteApproval, lifetime.signal);
   const server = cfg.createServer({
     info: { name: requiredArgs.name, version: requiredArgs.version },
     options: {

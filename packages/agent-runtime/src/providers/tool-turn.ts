@@ -156,14 +156,7 @@ function createToolProjection(input: InternalTurnInput, _options = {}) {
     const tool = published.get(call.name);
     return tool ? { ...call, name: tool.id, input: tool.operation.decodeInput(call.input) } : call;
   }
-  const actions = new WeakMap<ProviderToolCall, DeleteAction | null>();
-  async function prepareMessage(calls: readonly ProviderToolCall[]) {
-    if (!input.deleteApproval) return;
-    // Keep wire objects as keys: duplicate model-generated IDs cannot borrow approval.
-    const exposed = calls.filter(call => published.has(call.name));
-    const prepared = await prepareDeleteMessage(exposed.map(decode), input.deleteApproval);
-    exposed.forEach((call, index) => actions.set(call, prepared[index]!));
-  }
+  const { prepareMessage, dispatch } = createMessageDispatcher(input, published, decode);
   return {
     prepareMessage,
     getTools,
@@ -177,21 +170,41 @@ function createToolProjection(input: InternalTurnInput, _options = {}) {
         const refusal = await input.onUnexposedToolCall?.({ toolName: call.name, callId: call.id, input: call.input, protocol: input.protocol });
         return { isError: true, content: refusal?.text ?? 'Tool is not exposed in this turn.' };
       }
-      // Older custom adapters can only identify singleton messages.
-      if (input.deleteApproval && !actions.has(call)) await prepareMessage([call]);
-      const action = actions.get(call);
-      if (!action) return input.executeTool(decode(call));
-      const outcomes = await action(async args => {
-        const result = await input.executeTool({ ...decode(call), input: args });
-        if (result.isError) throw new Error('Delete failed');
-      });
-      return { content: JSON.stringify(outcomes), isError: outcomes.some(item => item.status !== 'deleted' && item.status !== 'missing') };
+      return dispatch(call);
     },
     onEvent(event: ProviderTurnEvent): void {
       input.onEvent(event.type === 'tool_use' ? { ...event, ...decode(event) } : event);
     },
   };
 }
+function createMessageDispatcher(input: InternalTurnInput, published: ReadonlyMap<string, PublishedTool>,
+  decode: (call: ProviderToolCall) => ProviderToolCall) {
+  const actions = new WeakMap<ProviderToolCall, { snapshot: ProviderToolCall; action: DeleteAction | null }>();
+  async function prepareMessage(calls: readonly ProviderToolCall[]) {
+    if (!input.deleteApproval) return;
+    // Bind to object identity and a private snapshot. Duplicate IDs and subsequent adapter
+    // mutations must never transfer approval to another operation.
+    const exposed = calls.filter(call => published.has(call.name));
+    const snapshots = exposed.map(call => structuredClone(decode(call)));
+    const prepared = await prepareDeleteMessage(snapshots, input.deleteApproval);
+    exposed.forEach((call, i) => actions.set(call, { snapshot: snapshots[i]!, action: prepared[i]! }));
+  }
+  async function dispatch(call: ProviderToolCall): Promise<ProviderToolResult> {
+    if (!input.deleteApproval) return input.executeTool(decode(call));
+    // Older custom adapters can only identify singleton messages.
+    if (!actions.has(call)) await prepareMessage([call]);
+    const { snapshot, action } = actions.get(call)!;
+    actions.delete(call);
+    if (!action) return input.executeTool(snapshot);
+    const outcomes = await action(async args => {
+      const result = await input.executeTool({ ...snapshot, input: args });
+      if (result.isError) throw new Error('Delete failed');
+    });
+    return { content: JSON.stringify(outcomes), isError: outcomes.some(item => item.status !== 'deleted' && item.status !== 'missing') };
+  }
+  return { prepareMessage, dispatch };
+}
+
 type AdapterLoopEvent = Parameters<Parameters<ProviderTurnAdapters['anthropic']>[0]['onEvent']>[0]
   | Parameters<Parameters<ProviderTurnAdapters['openai']>[0]['onEvent']>[0]
   | Parameters<Parameters<ProviderTurnAdapters['google']>[0]['onEvent']>[0];
