@@ -23,14 +23,14 @@ describe("safeErrorSummary", () => {
     [new TypeError("offline"), "ERROR", "offline"],
     [new Error(), "ERROR", "Error"],
     [new AggregateError([], "offline"), "AGGREGATE_ERROR", "offline"],
-  ])("summarizes %p", (error, code, message) => {
+  ])("summarizes thrown value at case %#", (error, code, message) => {
     expect(safeErrorSummary({ error })).toEqual({ code, message, truncated: false });
   });
 
   it("redacts the top-level message, cause chain, and aggregate members with core's policy", () => {
     const options = {
       exactSecrets: ["private value"],
-      extraPatterns: [{ name: "host_token", pattern: /HOST-[0-9]+/g }],
+      extraPatterns: [{ name: "host_token", regex: /HOST-[0-9]+/g }],
     };
     const error = new AggregateError(
       [new Error("owner alice@example.test"), "member HOST-9876"],
@@ -44,9 +44,13 @@ describe("safeErrorSummary", () => {
       "Aggregate member: owner alice@example.test",
       "Aggregate member: member HOST-9876",
     ].join("\n");
-    expect(safeErrorSummary({ error }, options)).toEqual({
+    const result = safeErrorSummary({ error }, options);
+    expect(result).toEqual({
       code: "AGGREGATE_ERROR", message: redactSecrets({ input }, options), truncated: false,
     });
+    for (const secret of ["private value", "example-password", "alice@example.test", "HOST-9876"]) {
+      expect(result.message).not.toContain(secret);
+    }
   });
 
   it("redacts a full secret before cutting through the secret's original position", () => {
@@ -89,7 +93,7 @@ describe("safeErrorSummary", () => {
     const error = Object.assign(new Error("offline"), { code: "HOST_SECRET" });
     expect(safeErrorSummary({ error }, { exactSecrets: ["HOST_SECRET"] }).code).toBe("ERROR");
     expect(safeErrorSummary({ error }, {
-      extraPatterns: [{ name: "host_token", pattern: /HOST_SECRET/g }],
+      extraPatterns: [{ name: "host_token", regex: /HOST_SECRET/g }],
     }).code).toBe("ERROR");
   });
 
