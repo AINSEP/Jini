@@ -544,18 +544,25 @@ async function observeDetection<T>(pending: Promise<T>, signal?: AbortSignal): P
  * @complexity O(registered agents + selected probes); no additional cache or polling.
  */
 function detectionJobs({ agentIds }: { agentIds?: readonly string[] }, optional: DetectAgentsOptions = {}): Promise<DetectedAgent>[] {
-  const { configuredEnvByAgent = {}, modelContextByAgent = {}, modelDiscoveryDeps, force = false,
-    state = defaultRuntimeState, env = process.env, probeAgent, amrProfileResolver = noopAmrProfileResolver } = optional;
+  const defs = selectedDefs(agentIds);
+  const base = detectionOptions(optional);
   const { discoveryPolicy, signal } = optional;
-  const base = { deps: modelDiscoveryDeps ?? getRuntimeModelDiscoveryDeps({ state }), force, state, env, amrProfileResolver,
+  return discoveryPolicy ? policyJobs(defs, optional, base, discoveryPolicy, signal) : legacyJobs(defs, optional, base);
+}
+
+function detectionOptions({ state = defaultRuntimeState, env = process.env, force = false,
+  modelDiscoveryDeps, probeAgent, amrProfileResolver = noopAmrProfileResolver }: DetectAgentsOptions): DetectionOptions {
+  return { deps: modelDiscoveryDeps ?? getRuntimeModelDiscoveryDeps({ state }), force, state, env, amrProfileResolver,
     ...(probeAgent ? { probeAgent } : {}) };
-  if (discoveryPolicy) return policyJobs(selectedDefs(agentIds), optional, base, discoveryPolicy, signal);
-  return selectedDefs(agentIds).map(async def => {
+}
+
+function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelContextByAgent = {} }: DetectAgentsOptions, base: DetectionOptions) {
+  return defs.map(async def => {
     const configuredEnv = configuredEnvByAgent[def.id] ?? {};
     const context = modelContextByAgent[def.id];
     const agent = await safeProbe({ def, configuredEnv }, { ...base, context });
     // Publish exactly the list shown to the picker so later selection validation sees it.
-    rememberDetectedModelList({ def, configuredEnv, models: agent.models, amrProfileResolver }, { state, env });
+    rememberDetectedModelList({ def, configuredEnv, models: agent.models, amrProfileResolver: base.amrProfileResolver ?? noopAmrProfileResolver }, base);
     return agent;
   });
 }
