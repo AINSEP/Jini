@@ -1064,6 +1064,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/notion/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/security-guidance` | asset | node | — |
 | `@jini-ai/agent-plugins/security-guidance/*` | files under this path | node | — |
+| `@jini-ai/agent-plugins/web-search` | asset | node | — |
+| `@jini-ai/agent-plugins/web-search/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/weather` | asset | node | — |
 | `@jini-ai/agent-plugins/weather/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/wordpress` | asset | universal | — |
@@ -1127,6 +1129,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/vercel` | Preview and publish to Vercel |
 | `@jini-ai/agent-plugins/notion` | Search connected pages and create a child page after approval. |
 | `@jini-ai/agent-plugins/security-guidance` | Scan supplied text for common security risks and provide remediation guidance. |
+| `@jini-ai/agent-plugins/web-search` | Search the public web and return canonical source links with observation and expiry metadata. |
 | `@jini-ai/agent-plugins/weather` | Get a US city forecast with daily highs, lows, and precipitation |
 | `@jini-ai/agent-plugins/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) |
 
