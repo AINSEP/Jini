@@ -260,7 +260,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/desktop-host` | Desktop shell ports, host bridge, paths, logging, single instance and sidecar launch. | `DesktopHostPorts`, `getJiniHost`, `createNodeSidecarLauncher` |
+| `@jini-ai/desktop-host` | Desktop shell ports, host bridge, paths, logging with optional nonfatal renderer-exit handling, single instance and sidecar launch. | `DesktopHostPorts`, `getJiniHost`, `installFatalExceptionHandlers`, `createNodeSidecarLauncher` |
 | `@jini-ai/desktop-host/electron/memory-sampler` | Batch process memory readings with RSS fallback | `readDesktopMemory`, `groupMemoryMetric` |
 
 | Prefix | Subpaths |
