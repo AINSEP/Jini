@@ -1,3 +1,4 @@
+import { launchChild } from '@jini-ai/platform/process';
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
@@ -59,12 +60,15 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
   try {
     return {
       kind: 'ok',
-      child: deps.spawn({ command: input.invocation.command, args: input.invocation.args }, {
+      // Keep native CLI argv, PID, stdio and spawn/error events. A sibling watches the
+      // daemon's IPC channel because an opaque agent cannot run watchParentAndExit.
+      child: launchChild({
+        command: input.invocation.command, args: input.invocation.args,
         cwd: input.cwd,
         env: input.childEnv,
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsVerbatimArguments: input.invocation.windowsVerbatimArguments,
-      }),
+      }, { spawn: deps.spawn, wrapper: 'sibling' }).child,
     };
   } catch (error) {
     return { kind: 'error', error };
