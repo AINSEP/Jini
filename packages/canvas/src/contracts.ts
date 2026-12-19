@@ -200,12 +200,6 @@ export interface CanvasMarkupGeometry {
   readonly truncated: boolean;
 }
 
-export interface CanvasInlineDeclaration {
-  readonly property: string;
-  readonly value: string;
-  readonly important: boolean;
-}
-
 export type CanvasLayoutMode = 'stack' | 'grid' | 'block' | 'none';
 export type CanvasLayoutSizing = 'hug' | 'fill' | 'fixed' | 'auto';
 export type CanvasHorizontalAnchor = 'left' | 'right' | 'center' | 'stretch' | 'scale' | 'auto';

@@ -54,22 +54,6 @@ function replaced({ declaration, updates, seen }: {
   return match[0] + next + (suffix.exec(body)?.[0] ?? '') + end;
 }
 
-/** Split an inline style into ordered declarations. Comments and quoted delimiters stay attached to their declaration. */
-export function parseInlineStyle(source: string): readonly CanvasInlineDeclaration[] {
-  const result: CanvasInlineDeclaration[] = [];
-  for (const declaration of declarations(source)) {
-    const match = property.exec(declaration);
-    if (!match) continue;
-    const end = declaration.endsWith(';') ? ';' : '';
-    const body = declaration.slice(match[0].length, declaration.length - end.length);
-    const priority = suffix.exec(body)?.[0] ?? '';
-    const value = body.slice(0, body.length - priority.length).trim();
-    if (!value) continue;
-    result.push({ property: match[2]!.toLowerCase(), value, important: /!\s*important/iu.test(priority) });
-  }
-  return result;
-}
-
 // Lint only needs the property/value pair. Layout and Inspect also share this parser.
 export type StyleDeclaration = Pick<CanvasInlineDeclaration, 'property' | 'value'>;
 export { parseInlineStyle as styleDeclarations };
