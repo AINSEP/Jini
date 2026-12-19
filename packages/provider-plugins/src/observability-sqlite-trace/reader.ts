@@ -75,21 +75,23 @@ function sameScope(a: SqliteTraceRow, b: SqliteTraceRow): boolean {
   return a.app === b.app && a.scenario === b.scenario && a.commit === b.commit;
 }
 
-// Tool execution can be an independent HTTP request. Only an explicit agent.run.id from a
-// scoped tool or agent observation can associate it with a run. Never connect two existing
+// Tool execution and budget cuts can be recorded independently. Only explicit owner claims
+// from scoped observations can associate them with a run. Never connect two existing
 // run chains or guess from timestamps. Attribute strings of 512 characters may be truncated.
 const TRACE_LINKS = `
   scoped_runs AS (
     SELECT trace_id, run_id, parent_trace_id FROM runs WHERE ${SAME_TAGS}
   ), observations AS (
-    SELECT trace_id, attributes FROM spans WHERE ${SAME_TAGS}
-      AND (kind = 'agent.run' OR (kind = 'operation' AND name = 'tool.call'))
+    SELECT trace_id, attributes, CASE WHEN kind = 'budget' THEN 'budget.run_id' ELSE 'agent.run.id' END AS owner_key
+    FROM spans WHERE ${SAME_TAGS}
+      AND (kind = 'agent.run' OR (kind = 'operation' AND name = 'tool.call')
+        OR (kind = 'budget' AND name <> 'budget.event_log.total'))
     UNION ALL
-    SELECT trace_id, attributes FROM errors WHERE ${SAME_TAGS} AND operation = 'tool.call'
+    SELECT trace_id, attributes, 'agent.run.id' FROM errors WHERE ${SAME_TAGS} AND operation = 'tool.call'
   ), claims AS (
     SELECT trace_id, CASE WHEN attr.type = 'text' THEN attr.value END AS run_id
     FROM observations JOIN json_each(CASE WHEN json_valid(attributes) THEN attributes ELSE '{}' END) AS attr
-      ON attr.key = 'agent.run.id'
+      ON attr.key = observations.owner_key
     WHERE trace_id IS NOT NULL AND trace_id <> ''
   ), detached AS (
     SELECT trace_id, min(run_id) AS owner_id FROM claims

@@ -287,7 +287,9 @@ A memory incident is read back from the same file as a failing run.
 - **Budget events** — `port.recordBudget({ budget, originalBytes, keptBytes })` writes a
   `budget.<budget>` span with `budget.original_bytes`/`budget.kept_bytes`. Wire every cap
   that cuts data to it: for the in-memory event log, pass `onBudget` when creating it and
-  forward the report. A cut is then a span, never an invisible trim.
+  forward the complete report. A per-run cut with a `runId` appears in that run's memory view
+  when the tag scope has one matching owner, even outside an active span. Whole-log cuts
+  stay unassigned.
 
 - **Guard incidents** — `port.recordGuardIncident({ code, message, samples, holders })`
   writes one `errors` row (`operation = 'memory.guard'`) with the code, the specific
