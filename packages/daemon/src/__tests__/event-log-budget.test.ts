@@ -177,7 +177,8 @@ describe('in-memory event log byte budget', () => {
     const log = createInMemoryEventLog({}, { maxBytesPerRun: 25_000, terminalRetentionMs: null, onBudget: report => reports.push(report) });
     for (const id of ['a', 'b', 'c']) await log.append({ runId: 'r', event: 'agent', data: shot(id, 10_000) });
     expect(reports).toEqual([]);
-    const originalBytes = size(await entries(log, 'r'));
+    // The end entry is retained before the budget pass reports its pre-cut total (#132).
+    const originalBytes = size(await entries(log, 'r')) + estimatePayloadBytes(END.data);
     await log.append({ runId: 'r', ...END });
     const keptBytes = size(await entries(log, 'r'));
     expect(reports).toEqual([{ budget: 'event_log.run', runId: 'r', originalBytes, keptBytes }]);
