@@ -39,9 +39,11 @@ export const RegistryServerRowSchema = z.object({
   _meta: z.unknown().optional(),
 });
 
+export const MAX_REGISTRY_ROWS = 1000;
+
 /** The page envelope. `servers` stays `unknown[]` so each row can be validated and counted on its own. */
 export const RegistryResponseSchema = z.object({
-  servers: z.array(z.unknown()),
+  servers: z.array(z.unknown()).max(MAX_REGISTRY_ROWS),
   metadata: z
     .object({
       nextCursor: z.string().nullish(),

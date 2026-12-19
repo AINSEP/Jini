@@ -58,7 +58,7 @@ export interface ConnectorInstaller {
 export interface RegistryFetchResponse {
   readonly ok: boolean;
   readonly status: number;
-  json(): Promise<unknown>;
+  readonly body: ReadableStream<Uint8Array> | null;
 }
 
 /** A fetch-like port, so the catalog runs on the host's transport (and in tests without one). */

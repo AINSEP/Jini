@@ -8,9 +8,11 @@
  * call throws `CONNECTOR_REGISTRY_UNAVAILABLE` naming the registry URL.
  */
 
+import { z } from 'zod';
+import { readRegistryPage } from './registry-response.js';
 import { ConnectorError } from '../core/errors.js';
 import type { Clock, ConnectorListing, ListingCache, RegistryFetch } from '../ports/index.js';
-import { isVerifiedPublisher, normalizeEntry, RegistryResponseSchema, RegistryServerRowSchema } from './normalize.js';
+import { isVerifiedPublisher, MAX_REGISTRY_ROWS, normalizeEntry, RegistryServerRowSchema } from './normalize.js';
 import type { PublisherTrust, RegistryResponse } from './normalize.js';
 
 const DEFAULT_BASE_URL = 'https://registry.modelcontextprotocol.io';
@@ -40,6 +42,9 @@ export interface RegistryClientDeps extends PublisherTrust {
   readonly baseUrl?: string;
   readonly cache?: ListingCache;
   readonly clock?: Clock;
+  readonly maxResponseBytes?: number;
+  readonly timeoutMs?: number;
+  readonly onCacheError?: (error: ConnectorError) => void;
 }
 
 function requestUrl({ baseUrl, input }: { baseUrl: string; input: RegistryListInput }): string {
@@ -52,7 +57,7 @@ function requestUrl({ baseUrl, input }: { baseUrl: string; input: RegistryListIn
 }
 
 function cacheKey({ baseUrl, input }: { baseUrl: string; input: RegistryListInput }): string {
-  return ['connectors', 'registry', baseUrl, input.search ?? '', input.cursor ?? '', input.limit ?? ''].join(':');
+  return JSON.stringify(['connectors', 'registry', 1, baseUrl, input.search ?? '', input.cursor ?? '', input.limit ?? null]);
 }
 
 function toPage({
@@ -75,26 +80,30 @@ function toPage({
   return { listings, nextCursor: response.metadata?.nextCursor ?? null, dropped, stale: false };
 }
 
-/** Reads a page this client wrote. Anything else is a miss, never a crash. */
-function parseCachedPage({ raw }: { raw: string }): RegistryPage | undefined {
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (typeof value !== 'object' || value === null) return undefined;
-    const record = value as Record<string, unknown>;
-    const listings = record.listings;
-    const dropped = record.dropped;
-    const nextCursor = record.nextCursor;
-    if (!Array.isArray(listings) || typeof dropped !== 'number') return undefined;
-    if (nextCursor !== null && typeof nextCursor !== 'string') return undefined;
-    return {
-      listings: listings as ConnectorListing[],
-      nextCursor: nextCursor as string | null,
-      dropped,
-      stale: true,
-    };
-  } catch {
-    return undefined;
-  }
+const CachedPage = z.object({
+  listings: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    publisher: z.string(),
+    title: z.string(),
+    description: z.string(),
+    version: z.string().min(1),
+    transport: z.enum(['local', 'remote']),
+    remoteUrl: z.string().min(1).optional(),
+    auth: z.enum(['oauth', 'headers', 'none']),
+    requiredHeaders: z.array(z.string()),
+    verifiedPublisher: z.boolean(),
+    source: z.enum(['registry', 'curated', 'url']),
+  }).refine((row) => (row.transport === 'remote') === (row.remoteUrl !== undefined),
+    'Remote listings require an endpoint and local listings have none')).max(MAX_REGISTRY_ROWS),
+  nextCursor: z.string().nullable(),
+  dropped: z.number().int().min(0).max(MAX_REGISTRY_ROWS),
+});
+
+function parseCachedPage(raw: string): RegistryPage {
+  const page = CachedPage.parse(JSON.parse(raw));
+  const listings = page.listings.map(({ remoteUrl, ...row }) => remoteUrl === undefined ? row : { ...row, remoteUrl });
+  return { ...page, listings, stale: true };
 }
 
 function failureReason({ error }: { error: unknown }): string {
@@ -119,11 +128,8 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
   };
 
   async function fetchPage(input: RegistryListInput): Promise<RegistryPage> {
-    const response = await deps.fetch({ url: requestUrl({ baseUrl, input }) });
-    if (!response.ok) throw new Error(`the registry responded with HTTP ${response.status}`);
-    const parsed = RegistryResponseSchema.safeParse(await response.json());
-    if (!parsed.success) throw new Error('the registry response did not match its documented shape');
-    return toPage({ response: parsed.data, trust });
+    const response = await readRegistryPage(deps, requestUrl({ baseUrl, input }));
+    return toPage({ response, trust });
   }
 
   async function attemptFetch(input: RegistryListInput): Promise<{ ok: true; page: RegistryPage } | { ok: false; error: unknown }> {
@@ -134,9 +140,41 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
     }
   }
 
+  function reportCacheError(error: ConnectorError): void {
+    try {
+      deps.onCacheError?.(error);
+    } catch {
+      // Observability must not change the response from an optional cache.
+    }
+  }
+
+  async function readCache(key: string): Promise<RegistryPage | undefined> {
+    let raw: string | undefined;
+    try {
+      raw = await deps.cache?.get({ key, nowMs: clock.nowMs() });
+    } catch (cause) {
+      reportCacheError(new ConnectorError({ code: 'CONNECTOR_CACHE_READ_FAILED', message: 'Could not read the cached connector registry page', cause }));
+      return undefined;
+    }
+    if (raw === undefined) return undefined;
+    try {
+      return parseCachedPage(raw);
+    } catch (cause) {
+      reportCacheError(new ConnectorError({ code: 'CONNECTOR_CACHE_INVALID', message: 'The cached connector registry page has an invalid shape', cause }));
+      return undefined;
+    }
+  }
+
+  async function writeCache(key: string, page: RegistryPage): Promise<void> {
+    try {
+      await deps.cache?.set({ key, value: JSON.stringify(page), expiresAtMs: clock.nowMs() + DEFAULT_CACHE_TTL_MS });
+    } catch (cause) {
+      reportCacheError(new ConnectorError({ code: 'CONNECTOR_CACHE_WRITE_FAILED', message: 'Could not cache the fetched connector registry page', cause }));
+    }
+  }
+
   async function serveStale({ key, error }: { key: string; error: unknown }): Promise<RegistryPage> {
-    const raw = await deps.cache?.get({ key, nowMs: clock.nowMs() });
-    const page = raw === undefined ? undefined : parseCachedPage({ raw });
+    const page = await readCache(key);
     if (page !== undefined) {
       // A cache can outlive a policy change or be shared between hosts.
       return {
@@ -147,6 +185,8 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
         })),
       };
     }
+    // Keep the transport's specific failure code when no fallback is usable.
+    if (error instanceof ConnectorError) throw error;
     throw new ConnectorError({
       code: 'CONNECTOR_REGISTRY_UNAVAILABLE',
       message: `connector registry at ${baseUrl} is unavailable: ${failureReason({ error })}`,
@@ -159,12 +199,7 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
       const key = cacheKey({ baseUrl, input });
       const outcome = await attemptFetch(input);
       if (!outcome.ok) return serveStale({ key, error: outcome.error });
-      // A cache failure is its own error, never reported as an unreachable registry.
-      await deps.cache?.set({
-        key,
-        value: JSON.stringify(outcome.page),
-        expiresAtMs: clock.nowMs() + DEFAULT_CACHE_TTL_MS,
-      });
+      await writeCache(key, outcome.page);
       return outcome.page;
     },
   };
