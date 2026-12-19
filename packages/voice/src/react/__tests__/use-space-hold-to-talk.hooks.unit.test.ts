@@ -191,18 +191,19 @@ describe("useSpaceHoldToTalk", () => {
 
     current = next;
     rerender({ target: next });
-    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onRelease).toHaveBeenCalledTimes(1);
     releaseSpace(textarea);
     pressSpace(textarea);
     act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
-    expect(onRelease).not.toHaveBeenCalled();
+    expect(onRelease).toHaveBeenCalledTimes(1);
     expect(onEngage).toHaveBeenCalledTimes(1);
 
     pressSpace(next);
     act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
     expect(onEngage).toHaveBeenCalledTimes(2);
     releaseSpace(next);
-    expect(onRelease).toHaveBeenCalledTimes(1);
+    expect(onRelease).toHaveBeenCalledTimes(2);
   });
 
   it("binds nothing when voice input is unavailable — space stays an ordinary character", () => {
