@@ -97,6 +97,26 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     };
   }
 
+  it('disambiguates duplicate inventory labels without changing runtime IDs or order', async () => {
+    const bin = path.join(dir, 'cursor-agent');
+    makeExecutable(bin);
+    mockState.responses.set(JSON.stringify(['--version']), { stdout: '1.2.3' });
+    mockState.responses.set(JSON.stringify(['models']), {
+      stdout: 'model-a - Shared\nmodel-b - Shared\nmodel-c - Shared (model-b)\n',
+    });
+    const required = { agentIds: ['cursor-agent'] };
+    const options = { configuredEnvByAgent: scopedEnv(bin), state: createAgentRuntimeState() };
+    const [agent] = await detectAgents(required, options);
+    const expected = [
+      { id: 'model-a', label: 'Shared' },
+      { id: 'model-b', label: 'Shared (model-b) (2)' },
+      { id: 'model-c', label: 'Shared (model-b)' },
+    ];
+    expect(agent?.models.map(({ id, label }) => ({ id, label }))).toEqual(expected);
+    const streamed = await detectAgentsStream(required, options).next();
+    expect(streamed.done ? undefined : streamed.value.models.map(({ id, label }) => ({ id, label }))).toEqual(expected);
+  });
+
   it('reports a fully "available" agent with version, capabilities, live models, and ok auth', async () => {
     const bin = path.join(dir, 'cursor-agent');
     makeExecutable(bin);
