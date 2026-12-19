@@ -30,6 +30,7 @@ function matchingInner(region: ScannedRegion, node: CanvasSourceNode | null | un
 }
 
 function innerRange(region: ScannedRegion, byStart?: ReadonlyMap<number, CanvasSourceNode | null>): CanvasSourceRange | undefined {
+  // Inspection offsets can exist even when the parser recovered an unsafe closing boundary.
   if (region.problem || region.innerEnd < region.innerStart) return undefined;
   // Analysis may veto a scan range. Only scan supplies offsets used for handled edits.
   if (byStart && !matchingInner(region, byStart.get(region.start))) return undefined;
