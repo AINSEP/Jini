@@ -3,6 +3,7 @@ import { test } from "vitest";
 
 import {
   ForbiddenError,
+  type GatewayDeps,
   PlanStaleError,
   UnauthenticatedError,
   confirm,
@@ -614,4 +615,50 @@ test("workspace scope (default, regression guard): omitting scopeKind still rout
   await plan({ deps, principalId: "u-1", principalKind: "user", hooks });
 
   assert.equal(capturedWorkspaceId, "workspace-1");
+});
+
+function issuanceStore(): NonNullable<GatewayDeps["issuedApprovals"]> {
+  type Card = Parameters<NonNullable<GatewayDeps["issuedApprovals"]>["save"]>[0];
+  const cards = new Map<string, Card>();
+  return {
+    async save(card) { cards.set(card.planId, card); },
+    async find(planId) { return cards.get(planId) ?? null; },
+    async tryClaim({ planId, now, expiresAt }) {
+      return now <= expiresAt && cards.delete(planId);
+    },
+  };
+}
+
+test("issued approval expires from card creation even when confirmation comes later", async () => {
+  let now = Date.parse(NOW);
+  const deps = { ...makeDeps(), clock: { nowMs: () => now }, issuedApprovals: issuanceStore() };
+  const ctx = { deps, hooks: makeHooks(), principalId: "owner", principalKind: "user" as const };
+  const first = await plan(ctx);
+  const second = await plan(ctx);
+  now += 30_000;
+  const grant = await confirm({ ...ctx, ...first });
+  assert.equal(grant.expiresAt, new Date(Date.parse(NOW) + 600_000).toISOString());
+  now += 570_001;
+  await assert.rejects(confirm({ ...ctx, ...second }), TokenExpiredError);
+  await assert.rejects(execute({ ...ctx, ...grant }), TokenExpiredError);
+});
+
+test("settles the first verified owner attempt even when its mutation fails", async () => {
+  const deps = { ...makeDeps(), issuedApprovals: issuanceStore() };
+  const failure = new Error("write failed");
+  const calls: string[] = [];
+  const hooks = { ...makeHooks(), async executeMutation() { calls.push("apply"); throw failure; } };
+  const ctx = { deps, hooks, principalId: "owner", principalKind: "user" as const };
+  const card = await plan(ctx);
+  const token = await confirm({ ...ctx, ...card });
+  const input = { ...ctx, confirmationToken: token.confirmationToken };
+  await assert.rejects(execute({ ...input, principalKind: "agent" }), ForbiddenError);
+  await assert.rejects(execute({ ...input, hooks: { ...hooks, async computePlan() {
+    return { planHash: "changed", details: {} };
+  } } }), PlanStaleError);
+  const results = await Promise.allSettled([execute(input), execute(input)]);
+  assert.deepEqual(calls, ["apply"]);
+  const reasons = results.map(result => result.status === "rejected" && result.reason);
+  assert.ok(reasons.includes(failure));
+  assert.ok(reasons.some(reason => reason instanceof TokenAlreadyRedeemedError));
 });
