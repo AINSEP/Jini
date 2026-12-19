@@ -1,9 +1,12 @@
+import { statusEvidence } from './run-failure.js';
 import type { RunCancelRequest, RunProtocolEvent, RunState, RunStatus } from '@jini-ai/protocol';
 import type { InactivityWatchdog } from './close-status.js';
 import type { EventLogEntry } from './event-log.js';
 import type { CreateRunLifecycleInput, RunLifecycle } from './run-lifecycle.js';
 
 export interface RunRecord {
+  lastFailure?: import('@jini-ai/core/redaction').FailureRecord;
+  stderrTail?: string;
   contextRef: string | undefined;
   /** The idempotency key this run was started with, if any — retained (not just indexed) so terminal-retention eviction can clean its `idempotencyIndex` entry without a reverse lookup. */
   idempotencyKey: string | undefined;
@@ -54,7 +57,7 @@ export function toPublicStatus(record: RunRecord): RunStatus {
     updatedAt: record.status.updatedAt,
   };
   if (record.status.endedAt !== undefined) {
-    return { ...status, endedAt: record.status.endedAt };
+    return { ...status, ...statusEvidence(record), endedAt: record.status.endedAt };
   }
   return status;
 }

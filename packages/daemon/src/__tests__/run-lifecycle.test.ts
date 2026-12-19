@@ -1258,3 +1258,27 @@ describe('RunLifecycle — terminal run retention', () => {
     expect(await second.get({ runId: 'old-run' })).toBeUndefined();
   });
 });
+
+it('keeps typed failure evidence on the error, terminal event and rehydrated run until resume', async () => {
+  const { lifecycle, eventLog } = makeLifecycle();
+  const { run: { id: runId } } = await lifecycle.start({ contextRef: 'chat' });
+  const error = await lifecycle.emit({ runId, input: { event: 'error', data: {
+    message: 'provider refused', error: { code: 'PLAN_LIMIT', message: 'Upgrade required' },
+    failure: { code: 'PLAN_LIMIT', status: 429, vendorMessage: 'Upgrade required' },
+  } } });
+  expect(error).toMatchObject({ kind: 'error', payload: { failure: { runId, code: 'PLAN_LIMIT', status: 429 } } });
+  await lifecycle.emit({ runId, input: { event: 'stderr', data: { chunk: 'Bearer sensitive-token\nplan expired' } } });
+  const status = await lifecycle.finish({ runId, status: 'failed', code: 7, signal: null, resumable: true });
+  expect(status.failure).toMatchObject({ runId, code: 'PLAN_LIMIT', exitCode: 7, status: 429, vendorMessage: 'Upgrade required' });
+  expect(status.reason).toContain('plan expired');
+  expect(status.reason).not.toContain('sensitive-token');
+  const recovered = createRunLifecycle({ eventLog });
+  await recovered.rehydrate({});
+  expect(await recovered.get({ runId })).toEqual(status);
+  const events: RunProtocolEvent[] = [];
+  await recovered.stream({ runId, onEvent: event => events.push(event) });
+  expect(events.at(-1)).toMatchObject({ kind: 'end', payload: { failure: status.failure, reason: status.reason } });
+  expect((await recovered.resume({ runId })).run.failure).toBeUndefined();
+  const retry = await recovered.finish({ runId, status: 'failed', code: null, signal: 'SIGKILL', resumable: false });
+  expect(retry.failure).toEqual({ runId, code: 'AGENT_SIGNAL_SIGKILL', signal: 'SIGKILL' });
+});
