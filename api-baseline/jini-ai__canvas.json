@@ -16,6 +16,8 @@
    "CanvasFlowState": "interface:7d17bf7c05",
    "CanvasFlowTransition": "type:333d6d92ff",
    "CanvasFlowTrigger": "type:545e0a2635",
+   "CanvasGrid": "type:0d4c3459fa",
+   "CanvasGuide": "interface:6d43de41a5",
    "CanvasHotspot": "interface:b684dbbc96",
    "CanvasHtmlPort": "interface:7d6ffcd67f",
    "CanvasInstance": "interface:149754e388",
@@ -24,7 +26,7 @@
    "CanvasOutputPort": "interface:355f5b187c",
    "CanvasPosition": "interface:800557b06e",
    "CanvasRenderPort": "interface:1902983e4c",
-   "CanvasScreen": "interface:e21e5bff82",
+   "CanvasScreen": "interface:f4b9eb1e71",
    "CanvasSignal": "type:f90f4c1ce4",
    "CanvasSnapshot": "interface:46b5106f0b",
    "CanvasSourceRange": "interface:1ce7912bdb",
@@ -38,7 +40,7 @@
    "DesignCommandInput": "type:07b5de0a0e",
    "createCanvasHtmlPort": "function:f3a3286ae1",
    "createDesignCanvas": "function:d80e056629",
-   "designCommandSchemas": "variable:791855f76e",
+   "designCommandSchemas": "variable:fa8870eee3",
    "diffCheckpoint": "function:288d34ad5d",
    "stepFlow": "function:75e89d5419"
   }

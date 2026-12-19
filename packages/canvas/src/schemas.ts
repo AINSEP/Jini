@@ -1,9 +1,29 @@
 import type { BoardArrangement } from './commands/board.js';
-import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasFlowTransition } from './contracts.js';
+import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasFlowTransition, CanvasGrid, CanvasGuide } from './contracts.js';
 
 const identifier = { type: 'string', minLength: 1, maxLength: 300 } as const;
 const text = { type: 'string', maxLength: 16_000 } as const;
 const expectedRevision = { type: 'integer', description: 'Exact current board revision, obtained from a fresh read.' } as const;
+const guideId = { ...identifier, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } as const;
+const guideRevision = { ...expectedRevision, minimum: 0, maximum: Number.MAX_SAFE_INTEGER - 1 } as const;
+const color = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', minLength: 7, maxLength: 7 } as const;
+const pixels = { type: 'integer', minimum: 0, maximum: 9999 } as const;
+const appearance = { id: guideId, color, visible: { type: 'boolean' } } as const;
+const grids = { type: 'array', maxItems: 8, items: { oneOf: [
+  { type: 'object', additionalProperties: false, required: ['id', 'kind', 'count', 'margin', 'gutter'], properties: {
+    ...appearance, kind: { type: 'string', enum: ['columns', 'rows'] },
+    count: { ...pixels, minimum: 1, maximum: 64 }, margin: pixels, gutter: pixels,
+  } },
+  { type: 'object', additionalProperties: false, required: ['id', 'kind', 'step'], properties: {
+    ...appearance, kind: { type: 'string', enum: ['square'] }, step: { ...pixels, minimum: 1 },
+  } },
+] } } as const;
+const guides = { type: 'array', maxItems: 200, items: {
+  type: 'object', additionalProperties: false, required: ['id', 'axis', 'position'], properties: {
+    id: guideId, color, axis: { type: 'string', enum: ['x', 'y'] },
+    position: { type: 'number', minimum: -100000, maximum: 100000 },
+  },
+} } as const;
 const element = { screenId: identifier, handle: identifier };
 const property = { type: 'string', enum: ['text', 'boolean'], description: 'Slot type: text is escaped into the element content; boolean shows the element when true by toggling its hidden attribute.' } as const;
 const properties = { type: 'object', maxProperties: 64, additionalProperties: property, description: 'Declared data-prop slot types for the component HTML.' } as const;
@@ -79,6 +99,8 @@ export const designCommandSchemas = {
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
   'design.screen.patchElement': write({ ...element, text, style: { type: 'object', additionalProperties: { type: 'string' } } }, ['screenId', 'handle']),
   'design.screen.setViewport': write({ screenId: identifier, width: { type: 'integer', description: 'CSS pixels from 240 to 4096, independent of frame size.' } }, ['screenId', 'width']),
+  'design.screen.setGrid': schema({ boardId: guideId, screenId: guideId, expectedRevision: guideRevision, grids }, ['screenId', 'expectedRevision', 'grids']),
+  'design.screen.setGuides': schema({ boardId: guideId, screenId: guideId, expectedRevision: guideRevision, guides }, ['screenId', 'expectedRevision', 'guides']),
   'design.component.create': write({ ...binding, ...component }, ['componentId', 'text']),
   'design.component.update': write(component, ['componentId', 'text']),
   'design.component.bind': write(binding, ['componentId', 'screenId', 'handle']),
@@ -101,6 +123,8 @@ type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } 
   : Field extends { readonly type: 'boolean' } ? boolean
   : Field extends { readonly type: 'integer' | 'number' } ? number
   : Field extends typeof transition ? CanvasFlowTransition
+  : Field extends typeof grids ? readonly CanvasGrid[]
+  : Field extends typeof guides ? readonly CanvasGuide[]
   : Field extends typeof items ? readonly BoardArrangement[]
   : Field extends typeof properties ? Readonly<Record<string, CanvasComponentPropertyType>>
   : Field extends typeof props ? Readonly<Record<string, string | boolean>>

@@ -7,6 +7,10 @@ Read the current revision and stable screen or item IDs before writing. Use the 
 command to move or scale a screen, image or note. Use the viewport command to change responsive
 layout without changing its frame on the board.
 
+Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignment metadata
+in document CSS pixels. Send the complete list with the current board revision and stable
+screen ID. Send an empty list to clear the settings.
+
 Inspect published element handles before requesting a patch. A text edit replaces one leaf with
 escaped text. Use the layout allowlist for spacing edits. Prototype links describe navigation,
 back or one overlay. Keep the hotspot ID when replacing a link. Click and hover are unique
