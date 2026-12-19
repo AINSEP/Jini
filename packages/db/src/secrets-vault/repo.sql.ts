@@ -19,6 +19,14 @@ import type { KyselyKernel } from "../kernel/port.js";
 /** Identifiers accepted for new or changed vault providers. */
 export const VAULT_PROVIDER_ID_PATTERN = /^(?!.*--)(?!.*-$)[a-z][a-z0-9_-]{0,63}$/;
 
+function assertProviderId(provider: VaultRecord["provider"], existing: VaultRecord | null): void {
+  // A legacy provider may keep its existing ID during rotation and metadata updates.
+  if (provider === null || (existing !== null && provider === existing.provider)) return;
+  if (typeof provider !== "string" || !VAULT_PROVIDER_ID_PATTERN.test(provider)) {
+    throw new VaultError({ code: "invalid-record" });
+  }
+}
+
 /** Fixed columns consumed by the adapter. The standalone schema lives in this package.
  * A partial unique default index and label index use the same scope as VaultRepoPort.
  * Nullable principal/provider scope columns must be normalized in those index expressions, spelled
@@ -171,12 +179,7 @@ export class SqlSecretsVaultRepo implements VaultRepoPort {
     return this.write(input.record.workspaceId, async () => {
       const existing = await this.find(input.record);
       assertVaultReplacement({ ...input, existing });
-      const { provider } = input.record;
-      // A legacy provider may keep its existing ID during rotation and metadata updates.
-      if (provider !== null && (existing === null || provider !== existing.provider) &&
-        (typeof provider !== "string" || !VAULT_PROVIDER_ID_PATTERN.test(provider))) {
-        throw new VaultError({ code: "invalid-record" });
-      }
+      assertProviderId(input.record.provider, existing);
       const scope = this.group(input.record);
       const moved = existing !== null && existing.provider !== input.record.provider;
       await this.assertLabelAvailable({ record: input.record, existing, moved, scope });

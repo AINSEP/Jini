@@ -93,6 +93,43 @@ it("rolls back without cascading deletes if a host table references the legacy v
   }
 });
 
+it("names the dependent view, rolls back, and allows a retry after dropping it", async () => {
+  const kernel = openMemorySqliteKernel<SecretsVaultDatabase>({ open: openSqlite });
+  const createView = sql`CREATE VIEW host_keys AS SELECT id, provider FROM secrets_vault`;
+  const rows = sql`SELECT * FROM host_keys ORDER BY id`;
+  try {
+    await seedLegacy(kernel);
+    await kernel.execute(createView);
+    const before = await kernel.query(rows);
+    expect(before).toHaveLength(2);
+    await expect(runMigrations(kernel, secretsVaultMigrations, ledger)).rejects.toThrow(
+      /Cannot rebuild secrets_vault because view "host_keys" references it\. Drop the view before retrying the migration and recreate it afterward\./,
+    );
+    expect(await kernel.query(rows)).toEqual(before);
+    expect(await kernel.query(sql`SELECT name FROM sqlite_schema WHERE name IN ('vault_migrations', 'secrets_vault_next')`))
+      .toEqual([]);
+    await kernel.execute(sql`DROP VIEW host_keys`);
+    expect((await runMigrations(kernel, secretsVaultMigrations, ledger)).applied).toEqual([migrationId]);
+    await kernel.execute(createView);
+    expect(await kernel.query(rows)).toEqual(before);
+  } finally {
+    await kernel.close();
+  }
+});
+
+it("preserves SQLite's error for a view broken by an unrelated missing table", async () => {
+  const kernel = openMemorySqliteKernel<SecretsVaultDatabase>({ open: openSqlite });
+  try {
+    await seedLegacy(kernel);
+    await kernel.execute(sql`CREATE VIEW broken_view AS SELECT id FROM missing_table`);
+    await expect(runMigrations(kernel, secretsVaultMigrations, ledger)).rejects.toThrow(
+      /error in view broken_view: no such table: main\.missing_table/,
+    );
+  } finally {
+    await kernel.close();
+  }
+});
+
 it.each([
   ["SQLite", () => openMemorySqliteKernel<SecretsVaultDatabase>({ open: openSqlite })],
   ["Postgres", () => openPgliteKernel<SecretsVaultDatabase>({ PGlite })],

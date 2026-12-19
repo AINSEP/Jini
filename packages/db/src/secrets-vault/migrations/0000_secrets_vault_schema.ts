@@ -33,11 +33,22 @@ async function createVault(kernel: KyselyKernel<unknown>): Promise<void> {
 // The old standalone SQLite schema used an inline CHECK with a comma-separated list of SQL strings.
 const legacyProviderCheck = /([,(]\s*"?provider"?\s+TEXT(?:\s+NOT\s+NULL)?)\s+(?:CONSTRAINT\s+\w+\s+)?CHECK\s*\(\s*"?provider"?\s+IN\s*\(\s*'[a-z0-9_-]+'(?:\s*,\s*'[a-z0-9_-]+')*\s*\)\s*\)/i;
 
-async function removeLegacyProviderCheck(kernel: KyselyKernel<unknown>): Promise<void> {
-  const objects = await sqliteSchemaObjects({ kernel });
-  const original = objects.find(({ type, name }) => type === "table" && name === "secrets_vault")?.sql;
-  if (!original || !legacyProviderCheck.test(original)) return;
+async function renameRebuiltVault(kernel: KyselyKernel<unknown>): Promise<void> {
+  try {
+    await kernel.execute(sql`ALTER TABLE secrets_vault_next RENAME TO secrets_vault`);
+  } catch (cause) {
+    // SQLite validates views between dropping the old table and completing the rename.
+    if (!(cause instanceof Error)) throw cause;
+    const view = /error in view (.+?): no such table: (?:main\.)?secrets_vault\b/is.exec(cause.message)?.[1];
+    if (!view) throw cause;
+    throw new Error(
+      `Cannot rebuild secrets_vault because view "${view}" references it. Drop the view before retrying the migration and recreate it afterward.`,
+      { cause },
+    );
+  }
+}
 
+async function rebuildVault(kernel: KyselyKernel<unknown>, original: string): Promise<void> {
   // DROP TABLE can cascade into child tables even when constraints are deferred.
   const references = await kernel.query(sql`SELECT 1 FROM sqlite_schema AS entry, pragma_foreign_key_list(entry.name) AS fk
     WHERE entry.type = 'table' AND fk."table" = 'secrets_vault' COLLATE NOCASE LIMIT 1`);
@@ -51,7 +62,15 @@ async function removeLegacyProviderCheck(kernel: KyselyKernel<unknown>): Promise
   await kernel.execute(sql.raw(rebuilt));
   await kernel.execute(sql`INSERT INTO secrets_vault_next (${fields}) SELECT ${fields} FROM secrets_vault`);
   await kernel.execute(sql`DROP TABLE secrets_vault`);
-  await kernel.execute(sql`ALTER TABLE secrets_vault_next RENAME TO secrets_vault`);
+  await renameRebuiltVault(kernel);
+}
+
+async function removeLegacyProviderCheck(kernel: KyselyKernel<unknown>): Promise<void> {
+  const objects = await sqliteSchemaObjects({ kernel });
+  const original = objects.find(({ type, name }) => type === "table" && name === "secrets_vault")?.sql;
+  if (!original || !legacyProviderCheck.test(original)) return;
+
+  await rebuildVault(kernel, original);
   for (const object of objects) {
     if (object.tbl_name === "secrets_vault" && (object.type === "index" || object.type === "trigger") && object.sql !== null) {
       await kernel.execute(sql.raw(object.sql));
