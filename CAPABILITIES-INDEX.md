@@ -470,7 +470,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/redirects` | `Redirects` | browser | Tovu |
 | `@jini-ai/admin/screens/redirects/redirects-i18n` | `t`, `importRulesLabel`, `importResultSummary`, `createdLabel`, `failedItemLabel`, `deleteRedirectBody`, `actionsForRedirectLabel` | browser | Tovu |
 | `@jini-ai/admin/screens/routines/RoutineForm` | `RoutineForm` | browser | — |
-| `@jini-ai/admin/screens/routines/Routines` | `Routines`, `RoutinesT`, `RoutinesKit`, `SchedulePickerHook`, `ConversationLinkBuilder` | browser | Tovu |
+| `@jini-ai/admin/screens/routines/Routines` | `bindRoutineSchedulePicker`, `isPickerSchedule`, `isPickerKind`, `toPickerSchedule`, `PickerSchedule`, `Routines`, `RoutinesT`, `RoutinesKit`, `SchedulePickerHook`, `ConversationLinkBuilder` | browser | Tovu |
 | `@jini-ai/admin/screens/routines/Routines.hooks` | `useRoutinesController`, `ROUTINES_POLL_MS`, `RoutinesView`, `RoutinesNotice`, `RoutinesTimers`, `RoutinesFocus`, `RoutinesController` | browser | Tovu |
 | `@jini-ai/admin/screens/routines/RoutinesMount` | `RoutinesMount` | browser | Tovu |
 | `@jini-ai/admin/screens/routines/project-routine-row` | `projectRoutineRow`, `RoutineViewRow` | universal | — |
