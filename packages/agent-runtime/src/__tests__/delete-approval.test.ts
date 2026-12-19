@@ -1,0 +1,234 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { createMcpDeleteHook, prepareDeleteMessage, type DeleteBinding } from '../delete-message.js';
+import type { DeleteApprovalProposal, DeleteApprovalPort } from '../delete-approval.js';
+import { createNativeDeleteHook } from '../native-delete-hook.js';
+import { executeNativeWithPolicy } from '../native-tool-policy.js';
+import { providerTurnAdapters, runProviderToolTurn } from '../providers/tool-turn.js';
+import { executeOpenAiToolCalls } from '../providers/openai-chat-tool-results.js';
+
+let root: string;
+const path = (name: string) => join(root, name);
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'delete-test-'));
+  for (const name of ['a', 'b', 'c']) writeFileSync(path(name), 'secret');
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+function binding(requestApproval: DeleteApprovalPort['requestApproval']): DeleteBinding {
+  return {
+    workspaceRoot: root, turnId: 'turn', signal: new AbortController().signal,
+    port: { requestApproval },
+    paths: call => (call.input as { paths: string[] }).paths,
+    singleInput: (_, target) => ({ path: target }),
+  };
+}
+const remove = async (args: Record<string, unknown>) => unlinkSync(String(args.path));
+const call = (...paths: string[]) => ({ name: 'remove', input: { paths } });
+
+it.each([true, false])('one decision per assistant message, including duplicate call IDs, approved=%s', async approved => {
+  const cards: DeleteApprovalProposal[] = [];
+  const deleteApproval = binding(async proposal => {
+    cards.push(proposal);
+    expect(existsSync(path('a'))).toBe(true);
+    return { approved };
+  });
+  const results: unknown[] = [];
+  await runProviderToolTurn({
+    protocol: 'openai', apiKey: 'key', system: '', model: 'model', messages: [], tools: [{ id: 'remove' }],
+    onEvent: () => {}, executeTool: async request => {
+      await remove(request.input as Record<string, unknown>);
+      return { content: 'done' };
+    },
+    adapters: { ...providerTurnAdapters, openai: async (required, options) => {
+      const calls = ['a', 'b'].map(name => ({ id: 'same', ...call(name) }));
+      const output = await executeOpenAiToolCalls({ executeTool: options!.executeTool!, calls, onEvent: required.onEvent });
+      results.push(...output.toolResultMessages);
+      return { finishReason: 'stop', toolTurns: 1 };
+    } },
+  }, { deleteApproval });
+  expect(cards).toHaveLength(1);
+  expect(cards[0]).toMatchObject({ mode: 'targets', targets: ['a', 'b'].map(name => ({
+    realPath: path(name), kind: 'file', exists: true, sizeOrEntryCount: 6, source: { kind: 'mcp', tool: 'remove' },
+  })) });
+  expect(JSON.stringify(cards)).not.toContain('secret');
+  expect(JSON.stringify(results)).toContain(approved ? 'deleted' : 'DENIED');
+  expect(['a', 'b'].map(name => existsSync(path(name)))).toEqual([!approved, !approved]);
+});
+
+it('withdraws an unanswered card on adapter end and ignores late consent', async () => {
+  let answer!: (decision: { approved: boolean }) => void;
+  let withdrawn!: AbortSignal;
+  let ended!: () => void;
+  const deleteApproval = binding(async (_, ctx) => {
+    withdrawn = ctx.signal;
+    ended();
+    return new Promise(resolve => { answer = resolve; });
+  });
+  let result: unknown;
+  await runProviderToolTurn({
+    protocol: 'openai', apiKey: 'key', system: '', model: 'model', messages: [], tools: [{ id: 'remove' }],
+    onEvent: () => {}, executeTool: async () => { unlinkSync(path('a')); return { content: '' }; },
+    adapters: { ...providerTurnAdapters, openai: async (required, options) => {
+      ended = () => required.onEvent({ type: 'end', reason: 'stop' });
+      result = await options!.executeTool!({ id: 'one', ...call('a') });
+      return { finishReason: 'stop', toolTurns: 1 };
+    } },
+  }, { deleteApproval });
+  expect(withdrawn.aborted).toBe(true);
+  answer({ approved: true });
+  expect(JSON.stringify(result)).toContain('CANCELLED');
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it('refuses the whole set before prompting for a parent symlink escape', async () => {
+  symlinkSync(tmpdir(), path('out'));
+  let prompts = 0;
+  const actions = await prepareDeleteMessage([call('a'), call('out/victim')], binding(async () => {
+    prompts++;
+    return { approved: true };
+  }));
+  for (const action of actions) expect(await action!(remove)).toMatchObject([{ code: 'INVALID_PATH', path: 'out/victim' }]);
+  expect(prompts).toBe(0);
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it('preserves serial boundaries and reports partial failure without following the link', async () => {
+  symlinkSync('a', path('link'));
+  const cards: DeleteApprovalProposal[] = [];
+  const hook = createMcpDeleteHook(binding(async proposal => {
+    cards.push(proposal);
+    if (cards.length === 1) {
+      renameSync(path('b'), path('old'));
+      writeFileSync(path('b'), 'replacement');
+    }
+    return { approved: true };
+  }));
+  expect(await hook(call('b', 'missing', 'link'), remove)).toMatchObject([
+    { status: 'fingerprint-changed', code: 'CHANGED', path: 'b' }, { status: 'missing' }, { status: 'deleted' },
+  ]);
+  expect(cards[0]).toMatchObject({ targets: [{}, {}, { kind: 'symlink', linkTarget: 'a', realPath: path('link') }] });
+  expect(readFileSync(path('b'), 'utf8')).toBe('replacement');
+  expect(await hook(call('c'), remove)).toEqual([{ path: 'c', status: 'deleted' }]);
+  expect(cards).toHaveLength(2);
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it('blocks a real shell before launch and executes only after acceptance', async () => {
+  const operation = { kind: 'shell', command: 'rm a', cwd: root } as const;
+  for (const approved of [false, true]) {
+    const deleteApproval = createNativeDeleteHook(binding(async proposal => {
+      expect(proposal).toMatchObject({ mode: 'targets', targets: [{ realPath: path('a') }] });
+      expect(existsSync(path('a'))).toBe(true);
+      return { approved };
+    }));
+    const result = await executeNativeWithPolicy({ operation, execute: async op => {
+      if (op.kind === 'shell') execFileSync('/bin/sh', ['-c', op.command], { cwd: op.cwd });
+    } }, { deleteApproval });
+    expect(result[0]?.status).toBe(approved ? 'deleted' : 'error');
+    expect(existsSync(path('a'))).toBe(!approved);
+  }
+});
+
+it.each(['rm *', 'rm $file', 'rm $(pwd)', 'python -c pass', 'node -e x', 'perl -e x', 'sh -c x', 'bash -c x',
+  'eval x', 'ls | xargs rm', 'find . -exec rm {} +', 'sed -i s/a/b/ a', 'dd of=a', 'rsync --delete a b',
+  'tee a', 'echo x >| a', 'cd sub && rm a', 'git clean -fd', 'git reset --hard', 'git restore a',
+  'git checkout -- a', 'find . -delete'])('requires verbatim approval of %s', async command => {
+  const cards: DeleteApprovalProposal[] = [];
+  const hook = createNativeDeleteHook(binding(async proposal => { cards.push(proposal); return { approved: false }; }));
+  const result = await hook({ kind: 'shell', command, cwd: root }, async () => { unlinkSync(path('a')); });
+  expect(cards).toMatchObject([{ mode: 'raw-command', command, cwd: root }]);
+  expect(result[0]?.code).toBe('DENIED');
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it.each([true, false])('limits explicit serial grants to this turn and workspace, valid=%s', async valid => {
+  let prompts = 0;
+  const deleteApproval = binding(async () => {
+    prompts++;
+    return { approved: true, allowDirectoryForTurn: valid ? root : tmpdir() };
+  });
+  const validated: string[] = [];
+  deleteApproval.port.validatePath = async target => { validated.push(target); return { ok: true }; };
+  async function run(names: string[]) {
+    await runProviderToolTurn({
+      protocol: 'openai', apiKey: 'key', system: '', model: 'model', messages: [], tools: [{ id: 'remove' }],
+      onEvent: () => {}, executeTool: async request => {
+        await remove(request.input as Record<string, unknown>);
+        return { content: 'ok' };
+      },
+      adapters: { ...providerTurnAdapters, openai: async (_, options) => {
+        for (const id of names) {
+          await options!.executeTool!({ id, ...call(id) });
+          expect(existsSync(path(id))).toBe(false);
+        }
+        return { finishReason: 'stop', toolTurns: names.length };
+      } },
+    }, { deleteApproval });
+  }
+  await run(['a', 'b']);
+  expect(prompts).toBe(valid ? 1 : 2);
+  await run(['c']);
+  expect(prompts).toBe(valid ? 2 : 3);
+  expect(validated).toEqual(['a', 'b', 'c'].map(path));
+});
+
+it.each(['rmdir a', 'unlink a', 'truncate -s 0 a', 'shred -u a', 'mv b a', 'cp b a', 'echo x > a'])(
+  'proposes concrete destructive operands before %s', async command => {
+    const cards: DeleteApprovalProposal[] = [];
+    const hook = createNativeDeleteHook(binding(async proposal => { cards.push(proposal); return { approved: false }; }));
+    await hook({ kind: 'shell', command, cwd: root }, async () => { unlinkSync(path('a')); });
+    expect(cards).toMatchObject([{ mode: 'targets', targets: expect.arrayContaining([
+      expect.objectContaining({ realPath: path('a'), source: { kind: 'shell', command } }),
+    ]) }]);
+    expect(existsSync(path('a'))).toBe(true);
+  },
+);
+
+it('keeps going after a native executor error and refuses a swapped symlink', async () => {
+  const hook = createNativeDeleteHook(binding(async () => {
+    unlinkSync(path('a'));
+    symlinkSync('b', path('a'));
+    return { approved: true };
+  }));
+  const outcomes = await hook({ kind: 'native', tool: 'delete', paths: ['a', 'b', 'c'] }, async op => {
+    if (op.kind !== 'native' || op.paths[0] === path('b')) throw new Error('executor failure');
+    unlinkSync(op.paths[0]!);
+  });
+  expect(outcomes.map(o => o.status)).toEqual(['fingerprint-changed', 'error', 'deleted']);
+  expect(readFileSync(path('a'), 'utf8')).toBe('secret');
+  expect(existsSync(path('c'))).toBe(false);
+});
+
+it('keeps an independent read available after a delete denial', async () => {
+  const b = binding(async () => ({ approved: false }));
+  const [read, deletion] = await prepareDeleteMessage([{ name: 'read', input: {} }, call('a')], {
+    ...b, paths: c => c.name === 'read' ? null : b.paths(c),
+  });
+  expect(read).toBeNull();
+  expect(await deletion!(remove)).toMatchObject([{ code: 'DENIED' }]);
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it('refuses every target on host validation failure without opening a card', async () => {
+  let cards = 0;
+  const b = binding(async () => { cards++; return { approved: true }; });
+  b.port.validatePath = async target => target === path('b')
+    ? { ok: false, path: target, code: 'PROTECTED', reason: 'protected file' } : { ok: true };
+  const [action] = await prepareDeleteMessage([call('a', 'b')], b);
+  expect(await action!(remove)).toMatchObject([{ code: 'INVALID_PATH', path: 'b' }]);
+  expect(cards).toBe(0);
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it('does not reuse approved actions, including after unsuccessful execution', async () => {
+  const [action] = await prepareDeleteMessage([call('a', 'b')], binding(async () => ({ approved: true })));
+  expect(await action!(async () => { throw new Error('failure'); })).toEqual([
+    { status: 'error', path: 'a', code: 'ERROR' }, { status: 'error', path: 'b', code: 'ERROR' },
+  ]);
+  expect(await action!(remove)).toMatchObject([{ code: 'DENIED' }]);
+  expect(existsSync(path('a'))).toBe(true);
+});

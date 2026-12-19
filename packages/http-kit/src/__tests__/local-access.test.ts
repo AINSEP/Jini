@@ -11,8 +11,15 @@ const bearer = ['Authorization', 'Bearer ' + secret.token()];
 const previews = { ...policy, opaqueOrigin: 'bearer-only' as const };
 const opaque = ['Origin', 'null', 'Sec-Fetch-Site', 'cross-site'];
 
-it('opens JSON writes without browser headers or credentials by default', () => {
-  expect(decideLocalAccess(post, policy)).toEqual({ ok: true });
+it('requires a credential by default and permits an explicit agent-free open host', () => {
+  expect(decideLocalAccess(post, policy)).toMatchObject({ status: 401, code: 'SECRET_MISSING' });
+  expect(decideLocalAccess(post, { ...policy, mode: 'open' })).toEqual({ ok: true });
+});
+
+it('requires a credential whenever local agents are enabled, even in open mode', () => {
+  const agentHost = { ...policy, mode: 'open' as const, localAgentsEnabled: true };
+  expect(decideLocalAccess(post, agentHost)).toMatchObject({ code: 'SECRET_MISSING' });
+  expect(decideLocalAccess({ ...post, rawHeaders: [...post.rawHeaders, ...bearer] }, agentHost)).toEqual({ ok: true });
 });
 
 it.each([
@@ -85,7 +92,7 @@ it.each([
 it.each(['text/plain', 'application/x-www-form-urlencoded', 'application/jsonp', ''])('rejects %s except on uploads', value => {
   const rawHeaders = [...host, 'Content-Type', value, 'Origin', origin, 'Sec-Fetch-Site', 'same-origin'];
   expect(decideLocalAccess({ ...post, rawHeaders }, policy)).toMatchObject({ code: 'JSON_REQUIRED' });
-  expect(decideLocalAccess({ ...post, rawHeaders, route: 'upload' }, policy)).toEqual({ ok: true });
+  expect(decideLocalAccess({ ...post, rawHeaders, route: 'upload' }, { ...policy, mode: 'open' })).toEqual({ ok: true });
 });
 
 it('locks to the current launch via either credential', () => {

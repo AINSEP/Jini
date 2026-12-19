@@ -32,9 +32,10 @@ async function startFixture(
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const child = new FakeChild();
   const calls: { args: readonly string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
-  const def: RuntimeAgentDef = { ...getAgentDef({ id: agentId })!, ...fixtureModelDiscovery,
-    // Claude carries its own verified claim; Codex stands in for a host-verified one.
-    ...(agentId === 'codex' ? { mcpIsolation: { perRun: 'fixture@2026-11-05', isolatedArgs: () => true } } : {}) };
+  // Before the production Codex claim, this fixture supplied its own:
+  // Claude carries its own verified claim; Codex stands in for a host-verified one.
+  // Both runtimes now use their production claims so launch also tests their verifiers.
+  const def: RuntimeAgentDef = { ...getAgentDef({ id: agentId })!, ...fixtureModelDiscovery };
   const executor = createAgentExecutor({ lifecycle, hostEnv: hostEnv, runtime: runtimeFixture({ spawn: ((_command: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv }) => {
       calls.push({ args, env: options.env });
       queueMicrotask(() => child.emit('spawn'));
@@ -49,11 +50,12 @@ async function startFixture(
 it('carries the native-tool grant through real executor composition to Codex create argv', async () => {
   // Personal MCP ON, the local-host default: unset now asks first under a per-run claim (2026-12-10).
   const granted = await startFixture({ agentId: 'codex', hostEnv: { PATH: '/fake/bin' } }, {}, { nativeToolAccess: true, nativeCapabilities: { userMcp: true } });
-  const locked = await startFixture({ agentId: 'codex', hostEnv: { PATH: '/fake/bin' } }, {}, { nativeToolAccess: false });
+  const locked = await startFixture({ agentId: 'codex', hostEnv: { PATH: '/fake/bin' } }, { mcpJsonInjection: fakeBridgeStaging }, { nativeToolAccess: false });
   try {
     expect(granted.calls[0]!.args).not.toContain('features.shell_tool=false');
     expect(locked.calls[0]!.args).toContain('features.shell_tool=false');
     expect(locked.calls[0]!.args).toContain('sandbox_mode="read-only"');
+    expect(locked.calls[0]!.env?.CODEX_HOME).toMatch(/^\/fake-tmp\/jini-codex-home-/);
   } finally { granted.child.emit('close', 0, null); locked.child.emit('close', 0, null); }
 });
 

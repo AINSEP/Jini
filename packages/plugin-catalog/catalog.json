@@ -121,6 +121,32 @@
   },
   {
     "kind": "agent",
+    "path": "apply-to-jobs",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "apply-to-jobs",
+    "publisherIdentity": "jini/apply-to-jobs",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "Read public job feeds and parse application trackers for review.",
+    "expectedDigests": {
+      "README.md": "sha256-15dc92df456572f8c667d5d4ae99ed5bf49151bffbf37b076e8fdfb6168263d5",
+      "feed.mjs": "sha256-c5f0eff406e732dc8e3f322ce27ee29f631e7b1de5a8418144734a008e807eac",
+      "jini-agent-tools.json": "sha256-d6d66dfa985e901166b63ff1247b3c5f9f8ed5792384ed2392c9380ca0f4036b",
+      "parse-feed.mjs": "sha256-afa161284d643a8595c7293f19ec7167491597ae9685d6cef8049e8047a474cc",
+      "plugin.json": "sha256-297cf35eb07a0bf5bcde2985f9cbdf9708c0585a85ebeefec8cbd2cd5268d9a6",
+      "rpc.mjs": "sha256-f34001af6859eefc4a929140682a9753c24059e1135c33e0e20531fb7124fab2",
+      "skills/cover-letter/SKILL.md": "sha256-bac9ab278947cff44975e0ea7083f45619165864539ba0dfe5fa2360f6af7998",
+      "skills/job-screening/SKILL.md": "sha256-5bb0df447cd71638b1fbc72762ad865f4e5e002974062221e9e288ebbce0c7b2",
+      "skills/watch-job-feed/SKILL.md": "sha256-15ec4edc98d5b7d67bd1279430d5d6ed4366c4047b5aa12585a815b484f61ace",
+      "tracker.mjs": "sha256-4584663f93939eaae4bcb16cbdcf6795849feddbcd4afa155683d2a049430ecf"
+    }
+  },
+  {
+    "kind": "agent",
     "path": "calendar",
     "pluginVersion": "0.1.3",
     "contract": {
@@ -420,6 +446,26 @@
   },
   {
     "kind": "agent",
+    "path": "computer-use",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "computer-use",
+    "publisherIdentity": "jini/computer-use",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "Inspect and operate one authorized desktop window with explicit approval for input.",
+    "expectedDigests": {
+      "README.md": "sha256-1c30d86cc97db8b9319844dd6639f73786374fb9f66c6db999e3517fbbcc6c21",
+      "desktop.mjs": "sha256-34fb5bd38f6c4156e9ba126fc775bc060bdb769f345934454d8ffeda06f56a78",
+      "plugin.json": "sha256-3ab1740a75ae42b2fea97459338b4b06a1f9881df692c9e02103ee565d18d9df",
+      "rpc.mjs": "sha256-4c02732fec0c62c0db6630a12879cd0feeb32ca7224e420d6b5897b65b291ad4"
+    }
+  },
+  {
+    "kind": "agent",
     "path": "database",
     "pluginVersion": "0.1.0",
     "contract": {
@@ -613,6 +659,36 @@
     }
   },
   {
+    "kind": "provider",
+    "path": "plugins/diagram-dagre/0.7.23",
+    "pluginVersion": "0.7.23",
+    "contract": {
+      "id": "browser-provider:diagram",
+      "version": 1
+    },
+    "id": "diagram-dagre",
+    "publisherIdentity": "jini/diagram-dagre",
+    "packageName": "@jini-ai/provider-plugins",
+    "version": "0.7.23",
+    "description": "Layered diagrams",
+    "expectedDigests": null
+  },
+  {
+    "kind": "agent",
+    "path": "diagrams",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "diagrams",
+    "publisherIdentity": "jini/diagrams-agent",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.21",
+    "description": "Teaches the assistant to draw ER maps, flowcharts and customer journeys with the layered diagram provider: when to send a Diagram, the DiagramSpec props, how to keep labels short, and an ER example built from tables and foreign keys. Know-how only: no code, no MCP server; the diagram provider plugin (diagram-dagre) draws the diagrams and switches this plugin on and off.",
+    "expectedDigests": null
+  },
+  {
     "kind": "agent",
     "path": "expo-rn",
     "pluginVersion": "0.1.0",
@@ -720,7 +796,7 @@
       "skills/expo-overview/SKILL.md": "sha256-514d4f8df9187d94b3d68545397a0b51a8ef2bdec7d23ae3b051aa52ad32125b",
       "skills/expo-overview/agents/openai.yaml": "sha256-a488fa6e5659f702b5e27d4bcc1ab601cc64c0fc001404d64fcdef1627f81494",
       "skills/expo-overview/references/launch-without-dev-menu.md": "sha256-77108a76b757756c96a3457c4fcba41254243e50822fa755a50f910f3d67bbc5",
-      "skills/expo-project-structure/SKILL.md": "sha256-f94db4be6c28381e36156e60d4a30d6d729f77de9cf786365d79c3b8cfaec023",
+      "skills/expo-project-structure/SKILL.md": "sha256-1ffc3cb1b7c41c881b4b8c359496b28db5a2c3f7cbef5b4122db069ceac78880",
       "skills/expo-project-structure/agents/openai.yaml": "sha256-cd7a9387766af254f9d8f691c332606e71273b8dd1c99c949f0934ed693878e0",
       "skills/expo-rn/SKILL.md": "sha256-d112467d98b156768de7df9196eec5d27daff3cca199d82fbd4cdae0d170facf",
       "skills/expo-router/SKILL.md": "sha256-876ce36e44c6d8d63faf8ffe20eca460339f0157a78479afdcf8fae1b24dd678",
@@ -795,7 +871,7 @@
       "skills/vercel-react-native-skills/rules/ui-safe-area-scroll.md": "sha256-3dd776caef2344d73529010940b50042861d06d31a192122a4df64bc06aed0e8",
       "skills/vercel-react-native-skills/rules/ui-scrollview-content-inset.md": "sha256-89e4bbe5e9a602660f4155e9d4c0dee09db1adf21c73f47213cd67ec896e5a13",
       "skills/vercel-react-native-skills/rules/ui-styling.md": "sha256-cdef4d8b1a097b844e5992ab78e66a2dc604faf1e90f8d325a0eb116e8ef6a7e",
-      "sources.json": "sha256-6487a60fd15c1440a67f7eb841b0125970bd0f14db9a5141dc18dd385802ad7e"
+      "sources.json": "sha256-02f54b8bca42c0f1efef025cb5ac0aca977c28b7bb9343982da34d044a605636"
     }
   },
   {
@@ -1113,6 +1189,30 @@
   },
   {
     "kind": "agent",
+    "path": "home-assistant",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "home-assistant",
+    "publisherIdentity": "jini/home-assistant",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "List home automation rooms, devices, and states, and approve exact device controls.",
+    "expectedDigests": {
+      "README.md": "sha256-7de21f9616f5f60ae8f6a68ade2cf48343fdb0113ad529a6955da21d048981cc",
+      "connection.mjs": "sha256-bf70b18ef4e1d5019b2e764c6fbd4fa1a16452e5e0dad7a78202d27a7a57bc6d",
+      "controls.mjs": "sha256-ba014a564fbdd9e08a9a22800c536e6dd98894c00b973cc17ee06d07a5954b2a",
+      "inventory.mjs": "sha256-251736472eabbfd5dde8fff0c905cd57a27d8235698b0e0f6e1c577ab368fdf4",
+      "plugin.json": "sha256-bc5dbe0818c7570dcda13d78d3d73f8383a17f1bab3c76ea34a37c63be30f8ea",
+      "rpc.mjs": "sha256-d0d6106e2ebe25864dd4a43be4effb0939e7b67d2ac992446d3ed30c35013e65",
+      "skills/set-the-scene/SKILL.md": "sha256-83720466308599724a3a84840d8b4c1568d599031dfa240cc87b7342b2837154",
+      "skills/what-is-on-in-the-house/SKILL.md": "sha256-22dc0e7a6a9c0bf47aa716ef254bae2514cbaf666343b04c3ee51c5ade6c0c1b"
+    }
+  },
+  {
+    "kind": "agent",
     "path": "jev",
     "pluginVersion": "1.0.2",
     "contract": {
@@ -1177,6 +1277,28 @@
   },
   {
     "kind": "agent",
+    "path": "meetings",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "meetings",
+    "publisherIdentity": "jini/meetings",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "Record private microphone audio and approve transcript access for meeting notes.",
+    "expectedDigests": {
+      "README.md": "sha256-5912026297e34fe209a01971e7d40150952a9332615569523ab6c3fed3e771f1",
+      "meeting-tools.mjs": "sha256-5720b2ffcd70fcf3f85d51eed28e9a069fbe3d6ed4c710f3893dfbea7a2fce9d",
+      "plugin.json": "sha256-777e88ff0ba829617b3586864b645dcbbadf67faa4a97e23f0635f0861b31214",
+      "recorder.mjs": "sha256-861f745da7e67a46961019e84e5b7986e81377c0a16bc15c86e9b90fac331622",
+      "rpc.mjs": "sha256-395d696eb6db4d3070bc9ea14526ab1e299b6f5ed0b7a8c41af3469e7536acb2",
+      "skills/meeting-notes/SKILL.md": "sha256-c3cfbcce6c76f5f1d1704fe84598fa4ffd9f84456de7bd41bcbab10066957532"
+    }
+  },
+  {
+    "kind": "agent",
     "path": "meilisearch",
     "pluginVersion": "0.1.3",
     "contract": {
@@ -1217,6 +1339,29 @@
       "plugin.json": "sha256-0d37d4785569a58a5fb268712afeba6c9fc2d695e2611edd39d383dbc4a79e9e",
       "skills/netlify/SKILL.md": "sha256-d3aed76b2b2b4900d3aa1e232f226b22d06c39becc830d429d1f1271d85779b5",
       "targets/netlify.mjs": "sha256-1eb6c4ee3997e074aae0b8d36b48f5d356cdd4505848930312707ff0366350f5"
+    }
+  },
+  {
+    "kind": "agent",
+    "path": "notion",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "notion",
+    "publisherIdentity": "jini/notion",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "Search connected pages and create a child page after approval.",
+    "expectedDigests": {
+      "README.md": "sha256-772c6c356a4f9e5cccc2eb47e6dc2f7bb95dc0e682fd0ad1e3d229e812176170",
+      "client.mjs": "sha256-072b605206539b639a0034c47d207a62f4a5d67b5385e4828911df702219d49d",
+      "create-page.mjs": "sha256-7dc40f3e0980507c6b135fd6241e62863c12900723068dfd6ce8dd381899ec6a",
+      "jini-agent-tools.json": "sha256-38bd6c1b31b6a41bdb1d334beb92c6140864e4b00b205183fddb9b033555f11e",
+      "plugin.json": "sha256-8f5c99c76b4063312f5312f68a8d86a7151fb751f186fa5998f45931f3a0cf6b",
+      "rpc.mjs": "sha256-446dc03eeee639f667d611459fdaec39f26f06e208f794b6cefd2d2ec66dc4da",
+      "search.mjs": "sha256-f70965def2a36b4b12611dd0ce5edeea98cfc4a201f0b158dadfb9e5a1d75931"
     }
   },
   {
@@ -1684,6 +1829,30 @@
   },
   {
     "kind": "agent",
+    "path": "security-guidance",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "security-guidance",
+    "publisherIdentity": "jini/security-guidance",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "Scan supplied text for common security risks and provide remediation guidance.",
+    "expectedDigests": {
+      "NOTICE": "sha256-821556e6336796450ab852d375117b48a4887e71d255794fd6318d99982a5ab6",
+      "README.md": "sha256-dbab31a05cbabc2d9a42ec8e3d920e45f1570885a6ce2e0f435b8cfd2dc417a9",
+      "inspect.mjs": "sha256-124b57251b11685555de34b013a72259f4dad42016ac88e5c74f2a6a568da30e",
+      "jini-agent-tools.json": "sha256-124550cbfe122fc6ee449f066608d42e07c2260a4987fc3fa4868e729472d9d0",
+      "plugin.json": "sha256-26df2048137d25b7b79fef8437a3ec40b8bdc1dcbc2109c83cd4c0d287d722bb",
+      "rpc.mjs": "sha256-cd07af24a60a08ddde2e425999631ba6f59004f06c965bc2f74d09ad30fc8b1f",
+      "rules.mjs": "sha256-a7305a57b4bdd0c67a8477ca206a373f565d125a6bccc27b7c9a9537da06f19b",
+      "skills/security-text-inspection/SKILL.md": "sha256-689da42558895e48b7ab0f9e1a069af4c72d29ec5acba0470d91edfd522f0889"
+    }
+  },
+  {
+    "kind": "agent",
     "path": "sentry",
     "pluginVersion": "0.1.3",
     "contract": {
@@ -2009,6 +2178,53 @@
   },
   {
     "kind": "agent",
+    "path": "spreadsheets",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "spreadsheets",
+    "publisherIdentity": "jini/spreadsheets",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "Analyze chat spreadsheets, combine tables, and export results.",
+    "expectedDigests": {
+      "README.md": "sha256-78d654cc78be2187030b833866efdfe1e62e8b7965e17112d3dc17b4d0dc5031",
+      "lib/aggregate.ts": "sha256-bae55d8109c575cdd138a19f115389888c6a2cf62376195e075c906e73cc7790",
+      "lib/csv.ts": "sha256-a9068247e472828496fc62ef4353f5cea9ff0e3970c24caf040e02903faa9697",
+      "lib/derive.ts": "sha256-61f857b72f5dd65efab40706e345c77f59100963924dd99106a6b5fc4d9add06",
+      "lib/describe.ts": "sha256-abde330ede25b55748ca5960a0d23fb8c5f33013ea983ff6d68da8f52c11d3e2",
+      "lib/engine.ts": "sha256-e3ce7cc554669f74ef3e1924ac7ef25e91bacb905c085f9692dfbc0e41dc5377",
+      "lib/exceljs-workbook.d.ts": "sha256-38cafb545831f1822dce79d302f32451aabbcc8b10a67ba4682a80bc18a32bcb",
+      "lib/export.ts": "sha256-127765960cc95d136615d9406cc637561cb633e4c282f90f0a0f985e97647e16",
+      "lib/expr.ts": "sha256-9f466aa9b334c9690ea66916835bd638cc99ac6961c55300977ede37b9f03355",
+      "lib/filter.ts": "sha256-55923a7dc9658face6704a56656f92924165de7b7921bfcda02fd11918a796b8",
+      "lib/formats.ts": "sha256-72b329432abad5981beaa97e8d880e0d12b214c0172cdf4f0b9e96720523d848",
+      "lib/frame.ts": "sha256-cf4a31121c3fcea50f265c3ffb99905b67faa20207c9c573ee9bd8195cfbf949",
+      "lib/join.ts": "sha256-6ae631f4f67358f626cc5f32a35ca97a74a92c6bdd9228aff10db223d3ac5576",
+      "lib/loaded-table.ts": "sha256-a4373ed39eac27ff69f8377a06c6254db6419d0ae46a01f70c39c6b28c5b3ec7",
+      "lib/query.ts": "sha256-50ebc64ae3eab235719b00d5fbb988584e42933de4af940377b52f6db843fb76",
+      "lib/server.ts": "sha256-1e87253f305a02d2eb75ed650c4b48dd802674b4e15ef89797afdf7bb9f30a21",
+      "lib/shape.ts": "sha256-2c0af9f6abf0c43e04a9f0c272a5e9a5dbd405246fe099c21d0f440a54d49a4a",
+      "lib/tools.ts": "sha256-686c9c6a9670047acee8c9d3cb2c6ef09c8d11ef6eaee4e055e655050349e139",
+      "lib/types.ts": "sha256-717495a67f75524d12fcd640d4bad66bc2f8bec25091bb37a0ae9dd64c80b65c",
+      "lib/workbook-size.ts": "sha256-ab6e122706063776662760e6e8a72bfb36bf54c28ec8edbc606ca51abcb6ab49",
+      "lib/yauzl.d.ts": "sha256-7a54d7cb9526b2c5615728670156f395daf496a8b0b4de54c9e034197bd6d50a",
+      "mcp.json": "sha256-5ab449e1f00ad4a830b92642a380afb5c4b9893195fdfe868c1e969d109b0019",
+      "plugin.json": "sha256-ea040f16cc7a2ddeee416c169ebed9494ff4570f1d91e85883372e2da4ee94b3",
+      "runtime/THIRD-PARTY.txt": "sha256-87df2ee38ef2f4002cc37ee21cb86b2e407c6a462d9b063534b692bb76597012",
+      "runtime/server.cjs": "sha256-89ec523adeddaf11fb6e589f5dc61d8e097d4366b2fbdd61e6843a0d4655a37e",
+      "skills/spreadsheets/SKILL.md": "sha256-5f3310a2584e172386bdd6ebb9da200b32b442e98fbfe21c1b2e22dca358c7c3",
+      "skills/spreadsheets/references/recipes.md": "sha256-4872424ff83b798488d46c4893c76d5f7f12c1701d562ee60407f61682ba88a7",
+      "tsconfig.json": "sha256-50591dff3fd163da3f5ea3834274b035a04faf3310b12c02065d22df752dbdea",
+      "ui/spreadsheets.css": "sha256-3deafd713c2a6e2ffc85401f9f30dcba99dae493718b1bc266407fcd8a53e05a",
+      "ui/spreadsheets.html": "sha256-6bfa7fc35af95c217272fd0c75f4b270d020ffe675b783a2ef5596c8586e88bd",
+      "ui/spreadsheets.mjs": "sha256-c352dae8e5ee9c2328868e71cbb4ccba25967916a8381c1924b7b6ce1acdb91b"
+    }
+  },
+  {
+    "kind": "agent",
     "path": "stripe",
     "pluginVersion": "0.1.1",
     "contract": {
@@ -2127,6 +2343,54 @@
       "plugin.json": "sha256-1130db95f77e7812ad5483f300e7432349ddd486ba6967c5e0b7a43f148116d1",
       "skills/vercel/SKILL.md": "sha256-b4db6a15b07e6caa2a11224e71974e86ad3b433e27a1b4e6e099fa1baae4d0eb",
       "targets/vercel.mjs": "sha256-ce513e843dd38eed49d5ada8509c39f36f230d3986b278b9c965b498053cbad7"
+    }
+  },
+  {
+    "kind": "agent",
+    "path": "weather",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "weather",
+    "publisherIdentity": "jini/weather",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "Get current US city forecasts with daily highs, lows, and precipitation.",
+    "expectedDigests": {
+      "README.md": "sha256-8ebd302389d5a732de18afceaaca4ac28353f7394bf4af4649e9d8b9714c6b14",
+      "forecast.mjs": "sha256-3cd86a4747e7f7d1bbf2014e771937c157f9eb39de747e51242794aadef242b0",
+      "jini-agent-tools.json": "sha256-e1926d687c0fcbc7e822ffd3ba3ee1343570ee8a5728d80c53cb97470e6b920d",
+      "plugin.json": "sha256-06733ca80bb78e63dca967b724c3a538b1deef94ecd7ad3c2954a98ca6b054fd",
+      "rpc.mjs": "sha256-68b22a5f77fc3ecab8b1698e68294c0bd0b8f159e29526ef48222beaf3e4b6ab",
+      "skills/us-forecast/SKILL.md": "sha256-e609ff03e94f503c2ff12f91957cf3e9932a422ea71971d2c1bc261651c7a185",
+      "tool.mjs": "sha256-355c2d8ad3afbec0407efc616c488cedb045630e958b316ce1ba8bc4c7587ddb"
+    }
+  },
+  {
+    "kind": "agent",
+    "path": "web-search",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "web-search",
+    "publisherIdentity": "jini/web-search",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "Search the public web and return canonical source links with observation and expiry metadata.",
+    "expectedDigests": {
+      "README.md": "sha256-19dbb81b2acef9f0c17f6cbf025088a0a90d6097d701e5f96984a7f33d78a654",
+      "jini-agent-tools.json": "sha256-2f3b6b4f8f3d754aa80bad4b997cec492f35481705cf7de642dac93b1395479f",
+      "plugin.json": "sha256-ada067e663e268291ea83d244e121afb8ad41bd39878be46a3e909faa1b5b2b5",
+      "providers.mjs": "sha256-6ea323602360b303572b50d243f9a2adc7b32eef55eba8dfe75e4df40ecda325",
+      "rpc.mjs": "sha256-01e683a23bcfc92ee310553b1111a815dc229a61989c95ff793a42a0bae2eeb3",
+      "search.mjs": "sha256-f1797d1eab8ad472c6337850caf679d70afbc288a0e6135b195ca28c6d0563f7",
+      "skills/compare-products/SKILL.md": "sha256-b15f258c4726a2d26ad009c8a95347620aad86094ac688b83e4a742ddaab33b3",
+      "skills/research-with-citations/SKILL.md": "sha256-3201a634fe825d2234d0d902d4e7aedd603ab7583c5bb42c2f3db7669cf3f27b",
+      "source.mjs": "sha256-e7a3d3dd4833315d0d03835ab3d50f1f221b3056749fd5996187fe0ce112b867"
     }
   },
   {

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "weather_forecast",
+      "description": "Get a live forecast for a US city.",
+      "effect": "read",
+      "module": "tool.mjs",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "city"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "pattern": "\\S.*\\S"
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "units": {
+            "enum": [
+              "C",
+              "F"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

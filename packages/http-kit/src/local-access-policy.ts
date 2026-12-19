@@ -9,22 +9,33 @@ export const localAccessMode = z.enum(['open', 'locked']);
 export type LocalAccessMode = z.infer<typeof localAccessMode>;
 const opaqueOriginMode = z.enum(['refuse', 'bearer-only']);
 const accessModes = z.object({
-  mode: localAccessMode.default('open'),
+  mode: localAccessMode.default('locked'),
+  credential: z.enum(['shell-cookie', 'mcp-bearer']).optional(),
   opaqueOrigin: opaqueOriginMode.default('refuse'),
 });
 
 export interface LocalAccessSecretStore {
   /** Trusted shell only. Never serialize this value into a tool result. */
   token(): string;
+  /** Optional distinct shell secret. The legacy store uses the launch token for both. */
+  shellToken?(): string;
   cookie(required: { origin: string }): string;
 }
 
 export interface LocalAccessPolicy {
   readonly origin: string;
   readonly mode?: LocalAccessMode;
+  /** Set in trusted host configuration if any local agent processes can run. */
+  readonly localAgentsEnabled?: boolean;
   /** Defaults to 'refuse'. Only enable 'bearer-only' for previews trusted with the launch token. */
   readonly opaqueOrigin?: z.infer<typeof opaqueOriginMode>;
   readonly secret: LocalAccessSecretStore;
+  /** Credential accepted in locked mode. Defaults to accepting either credential. */
+  readonly credential?: 'shell-cookie' | 'mcp-bearer';
+  /** Refuse repeated security-sensitive header fields before evaluating their values. */
+  readonly rejectDuplicateHeaders?: boolean;
+  /** Override HTTP refusal status by reason. */
+  readonly refusalStatuses?: Partial<Record<LocalAccessCode, number>>;
 }
 
 const requestSchema = z.object({
@@ -37,6 +48,7 @@ export type LocalAccessRequest = z.input<typeof requestSchema>;
 const refusals = {
   INVALID_POLICY: [500, 'Configure a canonical loopback HTTP(S) origin and a valid local access mode.'],
   INVALID_REQUEST: [400, 'Supply a method and complete raw header pairs for a JSON or upload route.'],
+  HEADER_DUPLICATE: [400, 'The local request repeats a security-sensitive header.'],
   HOST_MISSING: [400, 'The local request is missing Host.'],
   HOST_DUPLICATE: [400, 'The local request contains multiple Host headers.'],
   HOST_MISMATCH: [403, 'Host must match the bound loopback authority exactly.'],
@@ -53,9 +65,9 @@ export type LocalAccessOutcome = { ok: true } | {
   ok: false; code: LocalAccessCode; status: number; message: string;
 };
 
-function refuse({ code }: { code: LocalAccessCode }): LocalAccessOutcome {
+function refuse({ code, policy }: { code: LocalAccessCode; policy: LocalAccessPolicy }): LocalAccessOutcome {
   const [status, message] = refusals[code];
-  return { ok: false, status, code, message };
+  return { ok: false, status: policy.refusalStatuses?.[code] ?? status, code, message };
 }
 
 function boundOrigin({ origin }: { origin: string }) {
@@ -68,15 +80,17 @@ function cookieName({ url }: { url: URL }) {
 }
 
 /** Mint once per listener boot. Unlike a single-use boot exchange, MCP reconnects must work. */
-export function createLocalAccessSecretStore(_optional = {}): LocalAccessSecretStore {
-  const token = randomBytes(32).toString('base64url');
+export function createLocalAccessSecretStore({ separateShellToken = false, bearerToken }: { separateShellToken?: boolean; bearerToken?: string } = {}): LocalAccessSecretStore {
+  const token = bearerToken ?? randomBytes(32).toString('base64url');
+  const shell = separateShellToken ? randomBytes(32).toString('base64url') : token;
   return {
     token: () => token,
+    shellToken: () => shell,
     cookie({ origin }) {
       const url = boundOrigin({ origin });
       if (!url) throw Object.assign(new Error(refusals.INVALID_POLICY[1]), { code: 'INVALID_POLICY' });
       const secure = url.protocol === 'https:' ? '; Secure' : '';
-      return cookieName({ url }) + '=' + token + '; Path=/; HttpOnly; SameSite=Strict' + secure;
+      return cookieName({ url }) + '=' + shell + '; Path=/; HttpOnly; SameSite=Strict' + secure;
     },
   };
 }
@@ -113,16 +127,45 @@ function requiresJson({ method, route }: LocalAccessRequest) {
   return route !== 'upload' && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
 }
 
-function checkSecret({ headers, url, secret }: { headers: Headers; url: URL; secret: LocalAccessSecretStore }): LocalAccessCode | undefined {
-  const header = headers.get('authorization')?.join(',');
+function checkSecret({ headers, url, policy }: {
+  headers: Headers; url: URL; policy: LocalAccessPolicy;
+}): LocalAccessCode | undefined {
+  const authorization = headers.get('authorization')?.join(',');
   const cookies = headers.get('cookie')?.join(';');
-  if (header === undefined && cookies === undefined) return 'SECRET_MISSING';
+  const { credential, secret } = policy;
+  // An explicitly authenticated agent request must not be treated as a shell request.
+  if (credential === 'shell-cookie' && authorization !== undefined) return 'SECRET_INVALID';
+  if (authorization === undefined && cookies === undefined) return 'SECRET_MISSING';
+  if (credential !== 'shell-cookie' && matchesBearer(authorization, secret)) return undefined;
+  if (credential === 'mcp-bearer') return 'SECRET_INVALID';
+  return checkShellCookie({ cookies, url, policy });
+}
+
+function matchesBearer(header: string | undefined, secret: LocalAccessSecretStore): boolean {
+  const presented = bearerTokenFromHeader({ header });
+  return !!presented && timingSafeTokenMatch({ presented, expected: secret.token() });
+}
+
+function checkShellCookie({ cookies, url, policy }: {
+  cookies: string | undefined; url: URL; policy: LocalAccessPolicy;
+}): LocalAccessCode | undefined {
+  if (cookies === undefined) return 'SECRET_INVALID';
   const prefix = cookieName({ url }) + '=';
-  const cookie = cookies?.split(';').map(pair => pair.trim()).find(pair => pair.startsWith(prefix));
-  const expected = secret.token();
-  const candidates = [bearerTokenFromHeader({ header }), cookie?.slice(prefix.length)];
-  const matches = candidates.some(presented => presented && timingSafeTokenMatch({ presented, expected }));
-  return matches ? undefined : 'SECRET_INVALID';
+  const matches = cookies.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith(prefix));
+  const strict = policy.credential !== undefined || policy.rejectDuplicateHeaders;
+  // Multiple values for the same session cookie are ambiguous across parsers.
+  if (strict && matches.length > 1) return 'HEADER_DUPLICATE';
+  return verifyShellToken(matches[0]?.slice(prefix.length), policy.secret);
+}
+
+function verifyShellToken(presented: string | undefined, secret: LocalAccessSecretStore): LocalAccessCode | undefined {
+  const expected = secret.shellToken?.() ?? secret.token();
+  return presented && timingSafeTokenMatch({ presented, expected }) ? undefined : 'SECRET_INVALID';
+}
+
+function repeatsSecurityHeader(headers: Headers): boolean {
+  return ['origin', 'sec-fetch-site', 'content-type', 'cookie', 'authorization']
+    .some(name => (headers.get(name)?.length ?? 0) > 1);
 }
 
 function checkOrigin({ headers, origin, url, opaqueMode, policy }: {
@@ -135,7 +178,7 @@ function checkOrigin({ headers, origin, url, opaqueMode, policy }: {
   if (origin !== 'null') {
     return origin !== undefined && origin !== url.origin ? 'ORIGIN_MISMATCH' : undefined;
   }
-  if (opaqueMode === 'refuse') return 'ORIGIN_NULL';
+  if (opaqueMode === 'refuse' || policy.credential === 'shell-cookie') return 'ORIGIN_NULL';
   const authorization = headers.get('authorization');
   const presented = authorization?.length === 1 && bearerTokenFromHeader({ header: authorization[0] });
   if (!presented || !timingSafeTokenMatch({ presented, expected: policy.secret.token() })) {
@@ -153,6 +196,8 @@ function checkRequestHeaders(
   const headers = collectHeaders(request);
   const host = checkHost({ headers, url });
   if (host) return host;
+  // Raw values remain available here even when Node merges or discards duplicates.
+  if (policy.rejectDuplicateHeaders && repeatsSecurityHeader(headers)) return 'HEADER_DUPLICATE';
 
   const origin = headers.get('origin')?.join(',');
   const opaque = origin === 'null';
@@ -160,8 +205,17 @@ function checkRequestHeaders(
   if (originRefusal) return originRefusal;
   if (!allowsFetchSite({ headers, opaque })) return 'FETCH_SITE';
   if (requiresJson(request) && !isJson({ headers })) return 'JSON_REQUIRED';
-  if (opaque || modes.mode !== 'locked') return undefined;
-  return checkSecret({ headers, url, secret: policy.secret });
+  return checkLockedCredential({ headers, url, policy, opaque, mode: modes.mode });
+}
+
+function checkLockedCredential({ headers, url, policy, opaque, mode }: {
+  headers: Headers; url: URL; policy: LocalAccessPolicy; opaque: boolean; mode: LocalAccessMode;
+}): LocalAccessCode | undefined {
+  // Opaque requests already passed the bearer check, even in open mode.
+  if (opaque) return undefined;
+  // A host that can run agents must require a credential even if settings request open mode.
+  if (mode !== 'locked' && policy.localAgentsEnabled !== true) return undefined;
+  return checkSecret({ headers, url, policy });
 }
 
 /**
@@ -172,11 +226,11 @@ function checkRequestHeaders(
 export function decideLocalAccess(request: LocalAccessRequest, policy: LocalAccessPolicy): LocalAccessOutcome {
   const url = boundOrigin(policy);
   const modes = accessModes.safeParse(policy);
-  if (!url || !modes.success) return refuse({ code: 'INVALID_POLICY' });
+  if (!url || !modes.success) return refuse({ code: 'INVALID_POLICY', policy });
   const parsed = requestSchema.safeParse(request);
-  if (!parsed.success) return refuse({ code: 'INVALID_REQUEST' });
+  if (!parsed.success) return refuse({ code: 'INVALID_REQUEST', policy });
   const code = checkRequestHeaders(parsed.data, url, modes.data, policy);
-  return code ? refuse({ code }) : { ok: true };
+  return code ? refuse({ code, policy }) : { ok: true };
 }
 
 function isJson({ headers }: { headers: Headers }) {

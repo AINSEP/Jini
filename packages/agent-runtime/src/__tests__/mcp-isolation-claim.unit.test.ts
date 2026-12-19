@@ -40,16 +40,6 @@ describe('per-run MCP isolation claims', () => {
     expect(CELLS.filter(cell => cell.userMcp === undefined)).toHaveLength(8);
   });
 
-  it('whenever the plan says a run loads no MCP sources of its own, the built arguments carry the isolation flag', () => {
-    const untrue: string[] = [];
-    for (const def of perRunClaims) for (const cell of CELLS) {
-      const plan = planRun({ def, policy: policyFor(cell) });
-      if (plan.verdict !== 'RUN' || plan.loadsOwn) continue;
-      if (!builtArgs(def, cell).includes(ISOLATION_FLAG)) untrue.push(`${def.id} userMcp=${String(cell.userMcp)} staged=${cell.staged} parityBypass=${cell.parityBypass} folderLimit=${cell.folderLimit}`);
-    }
-    expect(untrue).toEqual([]);
-  });
-
   it('a claim names the CLI version it was verified on: <name>@<cli version>@<date>', () => {
     for (const def of perRunClaims) {
       const stamp = typeof def.mcpIsolation === 'object' ? def.mcpIsolation.perRun : '';
@@ -95,7 +85,7 @@ describe('per-run MCP isolation claims', () => {
       const plan = planRun({ def, policy });
       expect(plan, `${def.id} userMcp=${String(userMcp)}`).toMatchObject({ verdict: 'RUN', loadsOwn: false });
       const args = def.buildArgs({ prompt: 'hello', imagePaths: [] }, { extraAllowedDirs: [], options: policy, runtimeContext: staged ? { mcpJsonPath: STAGED_CONFIG } : {} });
-      expect(args).toContain(ISOLATION_FLAG);
+      if (def.id === 'claude') expect(args).toContain(ISOLATION_FLAG);
       expect(typeof def.mcpIsolation === 'object' && def.mcpIsolation.isolatedArgs(args)).toBe(true);
     }
   });
@@ -115,4 +105,20 @@ describe('per-run MCP isolation claims', () => {
     expect(claudeArgsIsolateMcp(['-p', '--', '--strict-mcp-config'])).toBe(false);
     expect(claudeArgsIsolateMcp([])).toBe(false);
   });
+});
+
+it.each([undefined, 'thread-1'])('builds exact Codex isolation overrides for create and resume (%s)', resumeSessionId => {
+  const def = AGENT_DEFS.find(candidate => candidate.id === 'codex')!;
+  const policy = { nativeToolAccess: false };
+  const expected = ['-c', 'features.plugins=false', '-c', 'features.apps=false', '-c', 'features.skill_mcp_dependency_install=false'];
+  const args = def.buildArgs({ prompt: 'hello', imagePaths: [], ...(resumeSessionId === undefined ? {} : { resumeSessionId }) },
+    { extraAllowedDirs: [], options: policy, runtimeContext: {} });
+  expect(planRun({ def, policy })).toMatchObject({ verdict: 'RUN', loadsOwn: false });
+  expect(args.slice(args.indexOf(expected[1]!) - 1, args.indexOf(expected[1]!) + 5)).toEqual(expected);
+  const claim = def.mcpIsolation;
+  if (typeof claim !== 'object') throw new Error('Expected a Codex isolation claim');
+  expect(claim.isolatedArgs(args)).toBe(true);
+  expect(claim.isolatedArgs([...expected, '-c', 'features.apps=true'])).toBe(false);
+  expect(claim.isolatedArgs(['--', ...expected])).toBe(false);
+  expect(claim.isolatedArgs(expected.filter(arg => arg !== '-c'))).toBe(false);
 });
