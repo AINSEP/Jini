@@ -37,4 +37,6 @@ export type TextReadOptions = {
   maxResponseBytes?: number;
   /** Reject malformed UTF-8, including an incomplete trailing character. */
   strictUtf8?: boolean;
+  /** Interrupt an in-progress bounded or strict body read. */
+  signal?: AbortSignal;
 };

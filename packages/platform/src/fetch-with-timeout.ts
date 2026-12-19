@@ -196,13 +196,13 @@ export function readFetchResponseText(
 ): Promise<string>;
 export async function readFetchResponseText(
   input: { response: Response } | DetailedTextReadInput,
-  { maxResponseBytes, strictUtf8 = false }: TextReadOptions = {},
+  { maxResponseBytes, strictUtf8 = false, signal }: TextReadOptions = {},
 ): Promise<string | TextReadDetails> {
   const details = "result" in input && input.result === "details";
-  const options = details ? input : { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8 };
+  const options = details ? input : { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8, signal };
   validateTextReadOptions({ maxResponseBytes: options.maxResponseBytes, requireCap: details });
   if (!details && options.maxResponseBytes === undefined && !options.strictUtf8) return input.response.text();
-  const result = await consumeResponseText({ response: input.response, awaitCancel: !details }, options);
+  const result = await consumeResponseText({ response: input.response, awaitCancel: !details && signal === undefined }, options);
   return details ? result : result.text;
 }
 

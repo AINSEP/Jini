@@ -22,7 +22,7 @@ it.each([
     status: 201, contentType: contentType.toLowerCase(), sessionId: "session", wwwAuthenticate: "Bearer", text,
   });
   expect(fetch).toHaveBeenCalledWith(request.url, { method: "POST", headers: request.headers, redirect: "error", body: "input", signal: controller.signal });
-  expect(readResponseText.mock.calls).toEqual([[{ response }, { maxResponseBytes, strictUtf8: true }]]);
+  expect(readResponseText.mock.calls).toEqual([[{ response }, { maxResponseBytes, strictUtf8: true, signal: controller.signal }]]);
 });
 
 it.each<TextReadOptions>([{ maxResponseBytes: 0 }, { maxResponseBytes: 1 }, { strictUtf8: true }, { maxResponseBytes: 0, strictUtf8: false }, { maxResponseBytes: 1, strictUtf8: true }])(
@@ -52,4 +52,26 @@ it.each<TextReadOptions>([{}, { strictUtf8: false }])("keeps uncapped responses 
     status: 200, contentType: "text/plain;charset=utf-8", sessionId: undefined, wwwAuthenticate: undefined, text,
   });
   expect(readResponseText).not.toHaveBeenCalled();
+});
+
+it("lets the injected reader reject when the request is aborted after headers", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancelled");
+  let started!: () => void;
+  const readStarted = new Promise<void>(resolve => { started = resolve; });
+  const exchange = createFetchMcpHttpExchange({ fetch: async () => new Response("body") }, {
+    maxResponseBytes: 8,
+    readResponseText: async (_input, options) => {
+      started();
+      const signal = options?.signal;
+      if (!signal) throw new Error("missing reader signal");
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    },
+  });
+  const pending = expect(exchange.send(request, { signal: controller.signal })).rejects.toBe(reason);
+  await readStarted;
+  controller.abort(reason);
+  await pending;
 });

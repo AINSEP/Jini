@@ -472,7 +472,7 @@ export async function connectMcpHttpSession(deps: Omit<McpHttpSessionDependencie
  */
 export function createFetchMcpHttpExchange(
   { fetch: fetchImpl }: { fetch: typeof fetch },
-  optional: TextReadOptions & { readResponseText?: HttpFetchPort["readResponseText"] } = {},
+  optional: Omit<TextReadOptions, "signal"> & { readResponseText?: HttpFetchPort["readResponseText"] } = {},
 ): McpHttpExchange {
   const { readResponseText, ...textReadOptions } = optional;
   const guarded = textReadOptions.maxResponseBytes !== undefined || textReadOptions.strictUtf8 === true;
@@ -487,7 +487,7 @@ export function createFetchMcpHttpExchange(
         headers: { ...request.headers },
         ...(options.body === undefined ? {} : { body: options.body }),
         redirect: "error",
-        ...(options.signal === undefined ? {} : { signal: options.signal }),
+        ...signalOption(options.signal),
       });
 
       return {
@@ -495,8 +495,13 @@ export function createFetchMcpHttpExchange(
         contentType: (response.headers.get("content-type") ?? "").toLowerCase(),
         sessionId: response.headers.get("mcp-session-id") ?? undefined,
         wwwAuthenticate: response.headers.get("www-authenticate") ?? undefined,
-        text: await readText({ response }, textReadOptions),
+        text: await readText({ response }, { ...textReadOptions, ...signalOption(options.signal) }),
       };
     },
   };
+}
+
+function signalOption(signal?: AbortSignal): { signal?: AbortSignal } {
+  // Some fetch and reader ports distinguish an omitted signal from explicit undefined.
+  return signal === undefined ? {} : { signal };
 }
