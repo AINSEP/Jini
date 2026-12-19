@@ -1,3 +1,6 @@
+import { validatingArchiveReader, type ArchiveBudget, type ValidatingArchiveReader } from './archive-admission.js';
+export { AgentPluginArchiveAdmissionError } from './archive-admission.js';
+export type { ArchiveAdmissionError, ArchiveBudget, ValidatedPluginArchive, ValidatingArchiveReader } from './archive-admission.js';
 import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 /**
  * @file The real `AgentPluginArchiveReaderPort` adapter, backed by `yauzl`.
@@ -72,7 +75,18 @@ const UNIX_HOST_SYSTEM = 3;
  */
 const EXECUTABLE_MODE_MASK = 0o111;
 
-export function createYauzlAgentPluginArchiveReader({ yauzl }: { readonly yauzl: YauzlPort }, { rejectSpecialUnixEntry }: { rejectSpecialUnixEntry?: (required: { entry: YauzlEntry; kind: "symlink" | "fifo" | "device" }) => void } = {}): AgentPluginArchiveReaderPort {
+type LegacyOptions = { rejectSpecialUnixEntry?: (required: { entry: YauzlEntry; kind: "symlink" | "fifo" | "device" }) => void };
+type ReaderInput = { readonly yauzl: YauzlPort };
+
+export function createYauzlAgentPluginArchiveReader(input: ReaderInput, options: ArchiveBudget): ValidatingArchiveReader;
+export function createYauzlAgentPluginArchiveReader(input: ReaderInput, options?: LegacyOptions): AgentPluginArchiveReaderPort;
+export function createYauzlAgentPluginArchiveReader({ yauzl }: ReaderInput, options: ArchiveBudget | LegacyOptions = {}) {
+  // Only the budgeted API requires raw metadata; existing reader ports keep their legacy options.
+  if ('maxArchiveBytes' in options) return validatingArchiveReader(yauzl, options);
+  return legacyArchiveReader(yauzl, options);
+}
+
+function legacyArchiveReader(yauzl: YauzlPort, { rejectSpecialUnixEntry }: LegacyOptions): AgentPluginArchiveReaderPort {
 return {
   async *entries({ archive }: { readonly archive: Uint8Array }): AsyncIterable<AgentPluginArchiveEntry> {
     /**
