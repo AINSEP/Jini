@@ -24,6 +24,7 @@ import {
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { createCommitLatch } from './sse-commit.js';
+import { toolResultMediaKey, toolResultMediaType, type ToolResultMediaStoreOptions } from '../tool-result-media-offload.js';
 import { SSE_CHARSET_HEADERS } from './sse-wire.js';
 
 /**
@@ -34,7 +35,7 @@ import { SSE_CHARSET_HEADERS } from './sse-wire.js';
  * can still find and act on it.
  */
 export interface RunInternalErrorContext {
-  readonly source: 'run-start' | 'run-stream';
+  readonly source: 'run-start' | 'run-stream' | 'run-media';
   readonly runId: string;
   readonly correlationId: string;
   readonly error: unknown;
@@ -68,9 +69,20 @@ export interface RunHttpDeps {
   readonly deliverUserMessage?: (input: RunMessageRequest) => UserMessageDelivery | Promise<UserMessageDelivery>;
   /** Explicit opt-in: legacy text-only hosts must never acknowledge a turn while discarding its files. */
   readonly deliverUserMessageWithAttachments?: (input: RunMessageRequest) => UserMessageDelivery | Promise<UserMessageDelivery>;
+  /**
+   * The store the lifecycle's `toolResultMedia` option saves screenshots to, so
+   * `GET /api/runs/:runId/media/:mediaId` can serve the references it logs. Absent, that route answers 404.
+   */
+  readonly toolResultMedia?: Pick<ToolResultMediaStoreOptions, 'store'>;
   /** Required for direct handlers; {@link runRoutes} binds the host's reporter. */
   readonly reportInternalError: ReportRouteInternalError;
 }
+
+const INTERNAL_ERROR_MESSAGES: Readonly<Record<RunInternalErrorContext['source'], string>> = {
+  'run-start': 'The agent could not be started. Check the run status before starting another task. Copy the request ID and report this problem.',
+  'run-stream': 'The connection to run updates could not be opened. Check the run status before starting another task. Copy the request ID and report this problem.',
+  'run-media': 'The image could not be read from the media store. Copy the request ID and report this problem.',
+};
 
 /**
  * Logs the real failure server-side and returns a stage-specific, correlation-id-bearing public error
@@ -84,9 +96,7 @@ function reportInternalError(
   { deps, source, error, runId }: { readonly deps: RunHttpDeps; readonly source: RunInternalErrorContext['source']; readonly error: unknown; readonly runId: string },
   _optional: Record<string, never> = {},
 ): ReturnType<typeof createApiError> {
-  const message = source === 'run-start'
-    ? 'The agent could not be started. Check the run status before starting another task. Copy the request ID and report this problem.'
-    : 'The connection to run updates could not be opened. Check the run status before starting another task. Copy the request ID and report this problem.';
+  const message = INTERNAL_ERROR_MESSAGES[source];
   // The injected host reporter owns the incident and the caller-safe request ID.
   return deps.reportInternalError<Omit<RunInternalErrorContext, 'correlationId'>>({ report: { source, runId, error }, logSource: source, message });
 }
@@ -339,6 +349,56 @@ function runEventStreamRoute({ deps, host }: { readonly deps: RunHttpDeps; reado
   });
 }
 
+/** Path a run's offloaded tool-result images are served at; see the lifecycle option `toolResultMedia`. */
+export const RUN_MEDIA_ROUTE_PATH = '/api/runs/:runId/media/:mediaId';
+
+/**
+ * Headers for a stored screenshot. The type comes from the media id's extension, which only ever
+ * names PNG, JPEG, GIF or WebP, and `nosniff` plus a sandboxing CSP stop a browser treating the
+ * bytes as a page on the daemon's origin. Objects are write-once under a fresh id, so they never change.
+ */
+function mediaHeaders({ contentType, size }: { readonly contentType: string; readonly size: number }): Record<string, string> {
+  return {
+    'content-type': contentType,
+    'content-length': String(size),
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'; sandbox",
+    'cache-control': 'private, max-age=31536000, immutable',
+  };
+}
+
+async function readRunMedia({ runId, mediaId, deps }: { readonly runId: string; readonly mediaId: string; readonly deps: RunHttpDeps }): Promise<Response> {
+  const notFound = () => jsonErrorResponse({ error: createApiError({ code: 'NOT_FOUND', message: `run media "${mediaId}" was not found` }) });
+  const store = deps.toolResultMedia?.store;
+  const key = toolResultMediaKey({ runId, mediaId });
+  const contentType = toolResultMediaType({ mediaId });
+  if (store === undefined || key === undefined || contentType === undefined) return notFound();
+  let bytes: Uint8Array | null;
+  try {
+    bytes = await store.get({ key });
+  } catch (error) {
+    return jsonErrorResponse({ error: reportInternalError({ deps, source: 'run-media', error, runId }) });
+  }
+  if (bytes === null) return notFound();
+  return new Response(bytes, { status: 200, headers: mediaHeaders({ contentType, size: bytes.byteLength }) });
+}
+
+/**
+ * `GET /api/runs/:runId/media/:mediaId`. Gated like the event stream it belongs to: an `<img>` on
+ * another origin that renders the run's events must still load its pictures. The run record is not
+ * required, so a screenshot in a finished, evicted run's saved history stays readable.
+ */
+function runMediaRoute({ deps }: { readonly deps: RunHttpDeps }): DaemonRoute {
+  return gated({
+    route: {
+      method: 'GET', path: RUN_MEDIA_ROUTE_PATH,
+      // The route table never matches an empty segment, so both params are non-empty strings here.
+      handler: ({ params }) => readRunMedia({ runId: params.runId!, mediaId: params.mediaId!, deps }),
+    },
+    gates: [],
+  });
+}
+
 /**
  * The create/list/status/cancel/message JSON endpoints and the SSE event stream as one run transport, as data.
  * Internal failures go through the host's reporter.
@@ -352,5 +412,6 @@ export function runRoutes({ deps, host }: { readonly deps: Omit<RunHttpDeps, 're
     gatedJsonRoute({ spec: runCancelRoute, deps: routeDeps, host }),
     gatedJsonRoute({ spec: runMessageRoute, deps: routeDeps, host }),
     runEventStreamRoute({ deps: routeDeps, host }),
+    runMediaRoute({ deps: routeDeps }),
   ];
 }

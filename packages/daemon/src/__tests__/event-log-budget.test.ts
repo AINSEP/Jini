@@ -63,6 +63,21 @@ describe('in-memory event log byte budget', () => {
     expect((await entries(log, 'r'))[0]!.data).not.toHaveProperty('media');
   });
 
+  it('removes only inline pixels from a result, keeping references to images saved in the host store', async () => {
+    const log = createInMemoryEventLog({}, { maxBytesPerRun: 15_000, terminalRetentionMs: null });
+    const reference = { type: 'image', mimeType: 'image/png', url: '/api/runs/r/media/0f8fad5b-d9cb-469f-a165-70867728950e.png', byteLength: 900_000 };
+    await log.append({ runId: 'r', event: 'agent', data: { ...shot('a', 10_000), media: [reference, image(10_000)] } });
+    await log.append({ runId: 'r', event: 'agent', data: { type: 'tool_result', toolUseId: 'b', content: 'ok', media: [reference] } });
+    await log.append({ runId: 'r', event: 'agent', data: shot('c', 10_000) });
+    await log.append({ runId: 'r', ...END });
+    const [first, second, third] = (await entries(log, 'r')).map((entry) => entry.data as { media?: unknown[]; content: string });
+    expect(first!.media).toEqual([reference]);
+    expect(first!.content).toContain('1 image (');
+    expect(second).toEqual({ type: 'tool_result', toolUseId: 'b', content: 'ok', media: [reference] });
+    // Oldest first: slimming the first result already brought the run under budget.
+    expect(third).toEqual(shot('c', 10_000));
+  });
+
   it('cuts long tool and diagnostic text only after every image is gone, and leaves conversation text whole', async () => {
     const log = createInMemoryEventLog({}, { maxBytesPerRun: 60_000, terminalRetentionMs: null });
     const prose = 'p'.repeat(40_000);

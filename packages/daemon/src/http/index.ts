@@ -61,6 +61,7 @@ export type {
 } from './runs.js';
 export {
   RUN_EVENTS_ROUTE_PATH,
+  RUN_MEDIA_ROUTE_PATH,
   runCancelRoute,
   runListRoute,
   runMessageRoute,

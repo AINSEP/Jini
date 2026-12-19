@@ -1,3 +1,11 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Remove the 64 KiB per-tool input-schema cap so large plugin tool schemas register whole; describe_tool pages them.
+
 ## 0.7.24
 
 - `createPluginContributionCapture` no longer applies a default limit of 128 contributions, so a plugin with hundreds of tools is captured whole. A limit applies only when the caller passes `maxContributions`.

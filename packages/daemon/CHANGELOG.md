@@ -1,3 +1,16 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Local owner chats now keep eligible Claude sessions between turns by default. AssistantHost supplies conversation identity and releases sessions on deletion or shutdown. Durable launch callbacks receive trusted chat identity. Kernel security mode `host` keeps process reuse enabled and locks the OS-account mailbox unless `security.singlePrincipal` is true. Only agents with a live adapter register for peer mail. Multi-principal services must set `liveChats.multiPrincipal: true` to disable reuse and the local mailbox before the first turn.
+- `createFrontendControl` exposes `hasAttachedSession({ runId })`: a read-only check of whether a live frontend session is currently bound to that run. A host can use it to advertise frontend tools only to runs that have an attached browser tab, instead of offering capabilities that would fail the moment they were called.
+
+## 0.7.26
+
+- Screenshots in tool results can leave the run's events. Pass `lifecycle.toolResultMedia: { store }` (an `ObjectStore`), and `RunLifecycle.emit` saves each large inline image to the store and logs, streams and returns a small `{type:'image', mimeType, url, byteLength}` reference in its place. The new `GET /api/runs/:runId/media/:mediaId` route serves the saved bytes. Without the option nothing changes. When a run's event log goes over its byte budget it still drops inline images, but keeps these references.
+
 ## 0.7.25
 
 - Structured agent stdout reaches the run log as whole lines, not one `stdout` event per 64 KiB pipe read. ACP and pi-rpc stdout are framed the same way. In every `stdout` and `raw` diagnostic copy, images are summarized and long strings are cut at 16 KiB with a "truncated, kept N of M characters" note. A line over agent-runtime's 8 MiB line limit becomes one notice that names its size, and a UTF-8 character split across two pipe reads is decoded whole.

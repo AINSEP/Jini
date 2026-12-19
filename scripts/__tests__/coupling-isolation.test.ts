@@ -17,7 +17,8 @@ beforeAll(() => { audit = auditSubpathIsolation({ repoRoot }); }, 120_000);
 
 describe('platform OS helper import isolation', () => {
   // Local scanner/Windows hardening refactors reuse Core; pin their exact closures too.
-  const primitives = ['byte-limit', 'creator-kind', 'errors', 'http', 'ids', 'image-signatures', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
+  // 07cdc6d5a added chat-observation, re-exported by the primitives barrel; it only has type imports, so no chat coupling loads.
+  const primitives = ['byte-limit', 'chat-observation', 'creator-kind', 'errors', 'http', 'ids', 'image-signatures', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
     'paths', 'result', 'sse', 'tasks', 'time', 'trim-chars'].map(name => `packages/core/src/primitives/${name}.ts`);
   // Before the narrow import:
   // 5f12a2970 moved command planning down into Core's runtime contracts; command.ts loads that barrel.

@@ -1,0 +1,111 @@
+{
+  "name": "@jini-ai/agent-door",
+  "version": "0.7.28",
+  "description": "Observe logical chat turns through assistant hosts, chat transports and mounted chat panes.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/agent-door"
+  },
+  "jini": {
+    "domain": "integration",
+    "kind": "runtime-adapter",
+    "runtime": "node",
+    "entries": {
+      ".": "node",
+      "./phone": "node",
+      "./browser": "browser",
+      "./contracts": "universal"
+    },
+    "optionalPeers": {
+      "electron": "opt-in: desktop driver — The desktop driver could not load Electron. Install electron in the desktop host.",
+      "playwright": "opt-in: managed web driver — The web driver could not load Playwright. Install playwright in the test host.",
+      "@jini-ai/chat": "opt-in: port types — Install @jini-ai/chat for its chat adapter types."
+    }
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./phone": {
+      "types": "./dist/phone.d.ts",
+      "import": "./dist/phone.js",
+      "default": "./dist/phone.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js",
+      "default": "./dist/browser.js"
+    },
+    "./contracts": {
+      "types": "./dist/contracts.d.ts",
+      "import": "./dist/contracts.js",
+      "default": "./dist/contracts.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "!dist/**/*.test.js",
+    "!dist/**/*.test.d.ts",
+    "!dist/**/*.test.js.map",
+    "!dist/**/*.test.d.ts.map",
+    "!dist/**/__tests__/**",
+    "!dist/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/protocol": "workspace:^"
+  },
+  "peerDependencies": {
+    "@jini-ai/mcp": "workspace:^",
+    "@jini-ai/sidecar": "workspace:^",
+    "electron": "*",
+    "playwright": "*",
+    "@jini-ai/chat": "workspace:^",
+    "@jini-ai/daemon": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "electron": {
+      "optional": true
+    },
+    "playwright": {
+      "optional": true
+    },
+    "@jini-ai/chat": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@jini-ai/mcp": "workspace:^",
+    "@jini-ai/sidecar": "workspace:^",
+    "@jini-ai/chat": "workspace:^",
+    "@jini-ai/daemon": "workspace:^",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitest/coverage-v8": "^3.2.6",
+    "jsdom": "^26.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  }
+}

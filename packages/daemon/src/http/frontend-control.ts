@@ -96,6 +96,16 @@ export interface CreateFrontendControlOptions {
 export interface FrontendControl {
   begin(required: { runId: string; invocationId: string; owner: FrontendSessionOwner }, optional?: Record<string, never>): boolean;
   /**
+   * Whether a live frontend session is currently bound to `runId`. Read-only: it never attaches,
+   * binds or releases anything. A host uses it to advertise frontend tools only to runs that have
+   * a browser tab attached, instead of offering capabilities that would fail the moment they were
+   * called.
+   *
+   * False once the surface detached or its session expired, because the registry drops the run's
+   * binding with it.
+   */
+  hasAttachedSession(required: { readonly runId: string }, optional?: Record<string, never>): boolean;
+  /**
    * Request-lifetime binding for hosts without daemon runs; release in finally and on cancel.
    * `deliverInvocation` opts this one run into run-specific delivery (see the registry's
    * `FrontendInvocationDelivery`). It needs the session owner hook, because only the owner-gated
@@ -228,5 +238,8 @@ export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOp
 
   const bindOnStarted = createBindOnStarted({ registry, options: { ...options, onBindError } });
   const bindRequest = createBindRequest({ registry, session: options.session });
-  return { routes, toolRegistrations, bindOnStarted, bindRequest, begin: registry.begin };
+  // The registry's own liveness rule: a run's binding exists only while the surface serving it is
+  // attached, so asking for the bound session is asking whether one is live.
+  const hasAttachedSession: FrontendControl['hasAttachedSession'] = ({ runId }) => registry.sessionFor({ runId }) !== undefined;
+  return { routes, toolRegistrations, bindOnStarted, bindRequest, begin: registry.begin, hasAttachedSession };
 }

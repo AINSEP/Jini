@@ -67,9 +67,10 @@ form, text, or binary input at 128 KiB. JSON responses are `{status?,body?}`; ex
 No raw request/response, session tokens, app dependency bag, or route-mount handle reaches a plugin.
 Tools use `p_<pluginId with hyphens folded to underscores>__<name>`, the existing assistant registry
 and executor, host operator authorization, and conservative confirmation. Input schemas are JSON
-object schemas, detached from the author object and limited to 64 KiB. Plugin handlers must validate
-their domain-specific input. Disable/reload removes or replaces complete generations, and pending
-confirmation handlers recheck activation and generation before execution.
+object schemas, detached from the author object with no per-tool size cap (large schemas are paged
+by describe_tool). Plugin handlers must validate their domain-specific input. Disable/reload
+removes or replaces complete generations, and pending confirmation handlers recheck activation and
+generation before execution.
 
 Widgets are public SSR fragments. Place one using the existing theme partial marker:
 `<div data-embed-config='{"type":"partial","id":"sample-banner"}'></div>`.

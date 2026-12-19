@@ -51,21 +51,23 @@ interface RegistryState {
   readonly turns: Map<string, Promise<void>>;
   readonly crashes: Map<string, number[]>;
   readonly relay: PeerRelay | undefined;
-  /** Principals seen so far, to warn once when Always on serves more than one without the host saying so. */
-  readonly principals: Set<string>;
+  principal?: string;
+  locked?: Promise<void>;
   disposed: boolean;
 }
 
 type CloseInput = { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean };
 
-const isOn = (state: RegistryState, chat: LiveChatRunInput) => state.live.allow && chat.alwaysOn !== false;
+const isOn = (state: RegistryState, chat: LiveChatRunInput) => !state.locked && !state.live.multiPrincipal && state.live.allow && chat.alwaysOn !== false;
 
 async function closeChats(state: RegistryState, { chatId, principalId, idleOnly, shutdown }: CloseInput) {
   const { entries, crashes, relay } = state;
   if (shutdown) state.disposed = true;
   await Promise.all(Array.from(entries.values()).filter(entry => matches(entry.chat, { chatId, principalId })
     && (!idleOnly || !entry.active())).map(entry => entry.stop()));
-  if (shutdown) await relay?.close();
+  if (shutdown) {
+    try { await relay?.close(); } finally { state.live.closeInbox?.(); }
+  }
   else if (!idleOnly) await relay?.releaseWhere({ chatId, principalId });
   if (!idleOnly) for (const key of [...crashes.keys()]) if (!entries.has(key)) crashes.delete(key);
 }
@@ -163,7 +165,7 @@ function createEntry(state: RegistryState, { scope, chat, adapter, launch }: {
       if (entries.get(key) === entry) entries.delete(key);
       live.pool.release(entry);
       if (crashed) crashes.set(key, [...(crashes.get(key) ?? []), now()]);
-      void relay?.sleep({ address: launch.name }).catch(() => logger.warn({ message: 'The chat’s peer address could not be marked asleep. Peers may see it as awake until it renews.' }));
+      if (!state.disposed) void relay?.sleep({ address: launch.name }).catch(() => logger.warn({ message: 'The chat’s peer address could not be marked asleep. Peers may see it as awake until it renews.' }));
     } });
   entries.set(key, entry);
   return entry;
@@ -227,6 +229,7 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
   const { input, def } = staged.prepared.admitted;
   const chat = liveChatOf(input);
   if (!chat) return;
+  if (state.locked) return state.locked.then(() => undefined);
   if (!isOn(state, chat)) {
     await closeChats(state, { ...chat, idleOnly: true });
     return;
@@ -236,7 +239,7 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
   if (!adapter) {
     if (state.relay) await emitStatus({ scope, runId: input.runId, status: { state: 'asleep', peerTurns: capability.peerTurns,
       address: chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id }).name,
-      reason: 'This agent does not stay up between turns. Peer messages are saved and read on your next message.' } });
+      reason: 'This agent runs one turn at a time and does not receive local peer mail.' } });
     return;
   }
   return launchLive(state, { scope, staged, spawn, chat, adapter, capability });
@@ -246,14 +249,22 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
  * Before an owner turn: hold the chat's peer address (or release it when Always on is off) and
  * prepend any saved peer messages, fenced as untrusted, to the prompt.
  */
-async function preparePrompt(state: RegistryState, { input }: { input: Pick<AgentExecutorRunInput, 'runId' | 'agentId' | 'cwd' | 'prompt' | 'liveChat' | 'warmChat'> }): Promise<string> {
+async function preparePrompt(state: RegistryState, { input, def }: {
+  def: Parameters<typeof resolveLiveChatCapability>[0]['def'];
+  input: Pick<AgentExecutorRunInput, 'runId' | 'agentId' | 'cwd' | 'prompt' | 'liveChat' | 'warmChat'>;
+}): Promise<string> {
   const { relay } = state;
   const chat = liveChatOf(input);
-  if (!relay || !chat) return input.prompt;
+  if (!chat) return input.prompt;
+  notePrincipal(state, chat);
+  if (!relay || state.locked) {
+    await state.locked;
+    return input.prompt;
+  }
   const identity = chatPeerIdentity({ cwd: input.cwd, chat, agentId: input.agentId });
   const address = identity.name;
   try {
-    if (!isOn(state, chat)) {
+    if (!isOn(state, chat) || !state.adapters[resolveLiveChatCapability({ def }).transport]) {
       await relay.release({ address });
       return input.prompt;
     }
@@ -266,28 +277,26 @@ async function preparePrompt(state: RegistryState, { input }: { input: Pick<Agen
   }
 }
 
-/** Warn once when one daemon serves Always on to more than one principal: the local mailbox can not separate them. */
+/** Lock before the first mailbox read, even if this particular chat has opted out. */
 function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
-  if (state.live.multiPrincipal || !isOn(state, chat) || state.principals.has(chat.principalId)) return;
-  state.principals.add(chat.principalId);
-  if (state.principals.size === 2) warnMultiPrincipal(state.logger);
-}
-
-function warnMultiPrincipal(logger: RegistryState['logger']) {
-  logger.warn({ message: 'Always on is allowed and this daemon serves more than one person. Every process of this OS account can list and message their chats through the local peer mailbox. A hosted multi-tenant host must set liveChats.allow to false.' });
+  if (!state.live.allow || state.live.multiPrincipal || state.locked) return;
+  state.principal ??= chat.principalId;
+  if (state.principal === chat.principalId) return;
+  state.logger.warn({ message: 'Always on disabled after seeing a second principal. Set liveChats.multiPrincipal on hosted daemons.' });
+  state.locked = closeChats(state, { shutdown: true });
 }
 
 /**
  * Keeps each chat's agent process up between owner turns, for runtimes with a live transport, and
- * relays the local peer mailbox into every chat's next owner turn. One registry per executor.
+ * relays the local peer mailbox into each eligible chat's next owner turn. One registry per executor.
  */
 export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters = DEFAULT_ADAPTERS, logger, now = Date.now }: {
   adapters?: Partial<Record<LiveChatTransport, LiveChatAdapter>>; logger: { warn(input: { message: string }): void }; now?: () => number;
 }) {
-  const state: RegistryState = { live, adapters, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), principals: new Set(), disposed: false,
-    relay: live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
-  if (live.allow && live.multiPrincipal) warnMultiPrincipal(logger);
+  const state: RegistryState = { live, adapters, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), disposed: false,
+    relay: live.allow && !live.multiPrincipal && live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
   return {
+    enabled: (chat: LiveChatRunInput) => !state.disposed && isOn(state, chat),
     acquire: (input: Admission) => {
       const chat = liveChatOf(input.staged.prepared.admitted.input);
       if (chat) notePrincipal(state, chat);
