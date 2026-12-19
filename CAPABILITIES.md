@@ -349,6 +349,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/voice/desktop` | Compatibility entry for main-process speech IPC and PCM-to-WAV encoding. | `registerNativeSpeechIpc`, `encodeMonoWav` |
 | `@jini-ai/voice/desktop/preload` | Compatibility entry for the Electron speech bridge. | `createSpeechBridge`, `exposeSpeechBridge` |
 | `@jini-ai/voice/macos` | On-device speech recognition with the macOS Swift helper. | `buildDefaultTranscriptionPort`, `createNativeMacTranscriptionPort` |
+| `@jini-ai/voice/providers/deepgram` | Transcribe host-authorized recordings into timestamped speaker segments. | `createDeepgramTranscriptionProvider` |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. | `createElevenLabsVoiceClient` |
 | `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` |
 | `@jini-ai/voice/testing` | Check a provider against a WAV and known transcript without a microphone. | `assertTranscriptionFixture` |
@@ -1151,10 +1152,18 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Plugin manifests and skill files. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` |
+| `@jini-ai/agent-plugins/apply-to-jobs/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/notion/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/security-guidance/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/web-search/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/weather/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/home-assistant/*` | Connect to saved automation endpoints through host credentials, WebSocket and approval ports. | `connection.mjs`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/meetings/*` | Capture private microphone recordings and approve transcript sharing with a conversation. | `recorder.mjs`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/computer-use/*` | Inspect a host-authorized desktop window and approve native input. | `desktop.mjs`, `rpc.mjs` |
 
 ### Agent plugin IDs
 
-Entry points load manifests. Append a file path for bundled content. “Soon” follows the manifest. This checkout has no `meetings` plugin. For booking, see Calendly.
+Entry points load manifests. Append a file path for bundled content. “Soon” follows the manifest.
 
 | Plugin ID | What it does | Entry point |
 |---|---|---|
@@ -1204,6 +1213,14 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/supabase` | Set up storage for sign-ups and form entries (soon) | `@jini-ai/agent-plugins/supabase` |
 | `jini/ui-ux-design` | Design accessible interfaces | `@jini-ai/agent-plugins/ui-ux-design` |
 | `jini/vercel` | Preview and publish to Vercel | `@jini-ai/agent-plugins/vercel` |
+| `jini/notion` | Search connected pages and create a child page after approval. | `@jini-ai/agent-plugins/notion` |
+| `jini/security-guidance` | Scan supplied text for common security risks and provide remediation guidance. | `@jini-ai/agent-plugins/security-guidance` |
+| `jini/web-search` | Search the public web and return canonical source links with observation and expiry metadata. | `@jini-ai/agent-plugins/web-search` |
+| `jini/apply-to-jobs` | Read public job feeds and parse application trackers for review. | `@jini-ai/agent-plugins/apply-to-jobs` |
+| `jini/home-assistant` | List home automation rooms, devices, and states, and approve exact device controls. | `@jini-ai/agent-plugins/home-assistant` |
+| `jini/meetings` | Record private microphone audio and approve transcript access for meeting notes. | `@jini-ai/agent-plugins/meetings` |
+| `jini/computer-use` | Inspect and operate one authorized desktop window with explicit approval for input. | `@jini-ai/agent-plugins/computer-use` |
+| `jini/weather` | Get a US city forecast with daily highs, lows, and precipitation | `@jini-ai/agent-plugins/weather` |
 | `jini/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) | `@jini-ai/agent-plugins/wordpress` |
 
 | Prefix | Subpaths |

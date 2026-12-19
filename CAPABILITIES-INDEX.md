@@ -1062,6 +1062,22 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/ui-ux-design/*` | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` | universal | — |
 | `@jini-ai/agent-plugins/vercel` | asset | universal | — |
 | `@jini-ai/agent-plugins/vercel/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/notion` | asset | node | — |
+| `@jini-ai/agent-plugins/notion/*` | files under this path | node | — |
+| `@jini-ai/agent-plugins/security-guidance` | asset | node | — |
+| `@jini-ai/agent-plugins/security-guidance/*` | files under this path | node | — |
+| `@jini-ai/agent-plugins/web-search` | asset | node | — |
+| `@jini-ai/agent-plugins/web-search/*` | files under this path | node | — |
+| `@jini-ai/agent-plugins/apply-to-jobs` | asset | node | — |
+| `@jini-ai/agent-plugins/apply-to-jobs/*` | files under this path | node | — |
+| `@jini-ai/agent-plugins/home-assistant` | asset | node | — |
+| `@jini-ai/agent-plugins/home-assistant/*` | files under this path | node | — |
+| `@jini-ai/agent-plugins/meetings` | asset | node | — |
+| `@jini-ai/agent-plugins/meetings/*` | files under this path | node | — |
+| `@jini-ai/agent-plugins/computer-use` | asset | node | — |
+| `@jini-ai/agent-plugins/computer-use/*` | files under this path | node | — |
+| `@jini-ai/agent-plugins/weather` | asset | node | — |
+| `@jini-ai/agent-plugins/weather/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/wordpress` | asset | universal | — |
 | `@jini-ai/agent-plugins/wordpress/*` | files under this path | universal | — |
 
@@ -1121,6 +1137,14 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/ui-ux-design` | Design accessible interfaces |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Bundled installable plugin JSON/Markdown/static skill assets; no callable exports. |
 | `@jini-ai/agent-plugins/vercel` | Preview and publish to Vercel |
+| `@jini-ai/agent-plugins/notion` | Search connected pages and create a child page after approval. |
+| `@jini-ai/agent-plugins/security-guidance` | Scan supplied text for common security risks and provide remediation guidance. |
+| `@jini-ai/agent-plugins/web-search` | Search the public web and return canonical source links with observation and expiry metadata. |
+| `@jini-ai/agent-plugins/apply-to-jobs` | Read public job feeds and parse application trackers for review. |
+| `@jini-ai/agent-plugins/home-assistant` | List home automation rooms, devices, and states, and approve exact device controls. |
+| `@jini-ai/agent-plugins/meetings` | Record private microphone audio and approve transcript access for meeting notes. |
+| `@jini-ai/agent-plugins/computer-use` | Inspect and operate one authorized desktop window with explicit approval for input. |
+| `@jini-ai/agent-plugins/weather` | Get a US city forecast with daily highs, lows, and precipitation |
 | `@jini-ai/agent-plugins/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) |
 
 ## `@jini-ai/agent-runtime`
@@ -4140,6 +4164,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/voice/desktop/preload` | `createSpeechBridge`, `speechChannels`, `exposeSpeechBridge`, `SpeechRendererIpcPort`, `exposeNativeSpeechBridge` | desktop | Tovu, Jenzi |
 | `@jini-ai/voice/macos` | `buildDefaultTranscriptionPort`, `createMacOnDeviceTranscriptionPort`, `MacTranscriberMessages`, `ensureHelperCompiled`, `checkAvailability`, `transcribeWav`, `parseHelperJson`, `AvailabilityDeps`, `CompileDeps`, `CompileResult`, `HelperPayload`, `MacTranscriberDeps`, `SpawnResult`, `TranscriberFs`, `MacSpeechHost`, `createNativeMacTranscriptionPort`, `speechHelperSourcePath`, `NativeMacTranscriberConfig`, `resolveTranscriptionPort`, `unavailablePort`, `ResolveTranscriptionPortDeps`, `TranscriptionMessages` | node | Tovu, Jenzi, Sanaa |
 | `@jini-ai/voice/macos/speech-helper.swift` | Swift source | node | — |
+| `@jini-ai/voice/providers/deepgram` | `createDeepgramTranscriptionProvider`, `DeepgramTranscriptionOptions`, `DeepgramTranscriptionRequest`, `DeepgramTranscriptSegment` | node | — |
 | `@jini-ai/voice/providers/elevenlabs` | `createElevenLabsVoiceClient`, `ElevenLabsVoiceOption`, `ElevenLabsCredentials`, `ElevenLabsCredentialResolver`, `ElevenLabsCredentialMissingError`, `ElevenLabsVoiceClientOptions`, `ElevenLabsVoiceListRequired`, `ElevenLabsVoiceListOptions`, `ElevenLabsVoiceClient` | node | — |
 | `@jini-ai/voice/react` | `PushToTalkMicButton`, `useComposerVoiceInput`, `PushToTalkMicButtonProps`, `microphoneFailure`, `describeAvailability`, `PushToTalkController`, `UsePushToTalkOptions`, `ComposerTextHandle`, `ComposerVoiceInput`, `findComposerTextarea`, `useSpaceHoldToTalk`, `ComposerTextareaResolver`, `SpaceHoldBindings`, `UseSpaceHoldToTalkOptions`, `resolveMicButtonView`, `useMicButtonView`, `MicButtonView`, `MicButtonViewInput`, `describeVoiceUnavailability`, `NO_DESKTOP_SHELL_REASON`, `NO_VOICE_SOURCE_REASON`, `VoiceUnavailabilityOptions`, `usePushToTalk` | browser | Tovu, Jenzi, Sanaa |
 | `@jini-ai/voice/react/styles.css` | asset | browser | Tovu, Jenzi, Sanaa |
@@ -4160,6 +4185,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/voice/desktop` | Main-process speech IPC and PCM-to-WAV encoding. |
 | `@jini-ai/voice/desktop/preload` | Preload bridge for speech IPC. |
 | `@jini-ai/voice/macos` | On-device speech recognition. |
+| `@jini-ai/voice/providers/deepgram` | Transcribe host-authorized recordings into timestamped speaker segments. |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. |
 | `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. |
 
