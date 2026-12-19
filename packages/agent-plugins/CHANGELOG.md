@@ -1,4 +1,4 @@
-## 0.7.25
+## 0.7.31
 
 - Publish Higgsfield Media 1.2.1 with the OAuth host contribution, async media guidance, and a standalone stdio proxy for hosted tool discovery and calls.
 - Advance Calendar to 0.1.3 and Cloudflare to 0.3.7 to publish their existing bundled payload changes.

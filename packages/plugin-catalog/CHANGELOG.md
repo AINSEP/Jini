@@ -1,6 +1,6 @@
 ## 0.7.30
 
-- Catalog Higgsfield Media 1.2.1 and its bundled OAuth proxy files and digests. Point agent entries to @jini-ai/agent-plugins 0.7.25.
+- Catalog Higgsfield Media 1.2.1 and its bundled OAuth proxy files and digests. Point agent entries to @jini-ai/agent-plugins 0.7.31.
 
 ## 0.7.29
 
