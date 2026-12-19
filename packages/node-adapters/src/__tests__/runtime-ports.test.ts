@@ -17,7 +17,7 @@ const stopped = { alreadyStopped: false, forcedPids: [], matchedPids: [3], remai
 function recordingFunctions() {
   const functions = {
     listProcessSnapshots: vi.fn(async () => [{ pid: 1, ppid: 0, command: 'init' }]),
-    stopProcesses: vi.fn(async (_pids: Array<number | null | undefined>) => stopped),
+    stopProcesses: vi.fn<ProcessFunctions["stopProcesses"]>(async () => stopped),
     waitForProcessExit: vi.fn(async (_pid: number | null | undefined, _timeoutMs?: number) => true),
   } satisfies ProcessFunctions;
   return functions;
@@ -34,6 +34,13 @@ describe('createProcessControlPort argument shapes', () => {
     expect(received).not.toBe(pids);
     received.push(9);
     expect(pids).toEqual([3, 2, 1]);
+  });
+
+  it('forwards an explicit stop grace period to the platform', async () => {
+    const functions = recordingFunctions();
+    const port = createProcessControlPort({ functions });
+    await expect(port.stopProcesses({ pids: [3] }, { gracePeriodMs: 0 })).resolves.toBe(stopped);
+    expect(functions.stopProcesses.mock.calls).toEqual([[[3], { gracePeriodMs: 0 }]]);
   });
 
   it('passes the pid positionally and leaves an absent timeout undefined so the platform default applies', async () => {

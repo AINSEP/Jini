@@ -20,7 +20,7 @@ import type { ProcessControlPort, RuntimePlatform } from "@jini-ai/core/contract
  * `@jini-ai/platform/process`'s `listProcessSnapshots`, `stopProcesses` and `waitForProcessExit`. */
 export interface ProcessFunctions {
   readonly listProcessSnapshots: (required: Record<string, never>, optional: { timeoutMs?: number; commandLines?: boolean }) => ReturnType<ProcessControlPort["listProcessSnapshots"]>;
-  readonly stopProcesses: (pids: Array<number | null | undefined>) => ReturnType<ProcessControlPort["stopProcesses"]>;
+  readonly stopProcesses: (pids: Array<number | null | undefined>, options?: Parameters<ProcessControlPort["stopProcesses"]>[1]) => ReturnType<ProcessControlPort["stopProcesses"]>;
   readonly waitForProcessExit: (pid: number | null | undefined, timeoutMs?: number) => ReturnType<ProcessControlPort["waitForProcessExit"]>;
 }
 
@@ -34,7 +34,10 @@ export function createProcessControlPort(required: { readonly functions: Process
   const { functions } = required;
   return {
     listProcessSnapshots: (_required = {}, optional = {}) => functions.listProcessSnapshots({}, optional),
-    stopProcesses: ({ pids }) => functions.stopProcesses([...pids]),
+    stopProcesses: ({ pids }, optional) => {
+      // Preserve the one-argument call shape for existing injected functions.
+      return optional === undefined ? functions.stopProcesses([...pids]) : functions.stopProcesses([...pids], optional);
+    },
     waitForProcessExit: ({ pid }, { timeoutMs } = {}) => functions.waitForProcessExit(pid, timeoutMs),
   };
 }
