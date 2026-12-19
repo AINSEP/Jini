@@ -1,3 +1,4 @@
+import { debuglog } from 'node:util';
 import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 /** @file The vendor behaviour a runtime hands the daemon for one definition, as `AgentRuntimePort['strategies']`.
  * The daemon asks for it by definition and never names a CLI: a dialect or a delivery strategy the definition already
@@ -55,6 +56,14 @@ const RECEIPT_BY_DIALECT: ReadonlyMap<string, ToolCallReceipt> = new Map([
   ['legacy-google-stream-json', geminiToolCallReceipt],
   ['opencode', openCodeToolCallReceipt],
 ]);
+
+const codexTiming = debuglog('jini-codex');
+const FIRST_EVENT_TIMING_BY_DIALECT = new Map([['codex', {
+  get enabled() { return codexTiming.enabled; },
+  report({ runId, elapsedMs }: { runId: string; elapsedMs: number }) {
+    codexTiming('runId=%s spawnToFirstEventMs=%d', runId, elapsedMs);
+  },
+}]]);
 
 /** Keyed by definition id: the bridge preparation writes the one CLI's own settings file, so a shared
  * declared strategy (`env-passthrough`) is not enough to select it. */
@@ -146,9 +155,12 @@ function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<strin
 /** The slots a definition's own declarations select (dialect, MCP delivery strategy, system-prompt strategy). */
 function declaredSlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const toolCallReceipt = def.eventParser === undefined ? undefined : RECEIPT_BY_DIALECT.get(def.eventParser);
+  // Match the parser dialect because multiple definitions can share the same wire format.
+  const firstEventTiming = def.eventParser === undefined ? undefined : FIRST_EVENT_TIMING_BY_DIALECT.get(def.eventParser);
   const instructionsDocument = def.systemPromptDelivery === undefined ? undefined : INSTRUCTIONS_DOCUMENT_BY_STRATEGY.get(def.systemPromptDelivery.strategy);
   return {
     ...(toolCallReceipt ? { toolCallReceipt } : {}),
+    ...(firstEventTiming ? { firstEventTiming } : {}),
     ...mcpStrategySlots({ def }),
     ...(instructionsDocument ? { instructionsDocument } : {}),
   };

@@ -96,7 +96,7 @@ interface LaunchResources extends LaunchMcpResources {
    * copied login credential) to remove. Cleared as it is consumed, matching `preparedRunHome`'s
    * identical single-removal discipline. Only a `claude`-id run stages a directory this way.
    */
-  preparedClaudeConfigDir: StagedConfigDir | null;
+  preparedConfigDir: StagedConfigDir | null;
   /**
    * Set once `prepareSystemPromptOverlayFileIfNeeded` has actually staged this run's overlay file
    * for a `'config-instructions-file'` def, so `cleanupStagedFiles` knows there is a temp
@@ -149,7 +149,8 @@ export interface ExecutorScope {
   readonly createCommandInvocation: ReturnType<typeof createCommandPlanner>;
   readonly onCleanupFailure: ReturnType<typeof resolveMiscExecutorDeps>['onCleanupFailure'];
   readonly bufferedStdoutMaxBytes: ReturnType<typeof resolveMiscExecutorDeps>['bufferedStdoutMaxBytes'];
-  readonly claudeConfigDirIsolationEnabled: boolean;
+  readonly configDirIsolationEnabled: boolean;
+  readonly configDirIsolation: CreateAgentExecutorOptions['claudeConfigDirIsolation'];
 }
 
 
@@ -335,7 +336,7 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
 }
 
 function createLaunchResources({ runId, preparedPromptFile, preparedLogFile }: { runId: string; preparedPromptFile: StagedPromptFile; preparedLogFile: StagedLogFile }, _optional: NoOptions = {}): LaunchResources {
-  return { runId, preparedPromptFile, preparedLogFile, preparedHttpMcp: null, preparedPersonalMcp: null, writtenMcpJsonPath: undefined, preparedRunHome: null, preparedClaudeConfigDir: null, preparedSystemPromptOverlayFile: null };
+  return { runId, preparedPromptFile, preparedLogFile, preparedHttpMcp: null, preparedPersonalMcp: null, writtenMcpJsonPath: undefined, preparedRunHome: null, preparedConfigDir: null, preparedSystemPromptOverlayFile: null };
 }
 
 // Cleaned up after the child exits (wireChildLifecycle/wireAcpLifecycle/wirePiRpcLifecycle's
@@ -368,9 +369,9 @@ function createLaunchCleanup({ resources, cleanupFilesystemTemp, removeMcpJsonFi
       resources.preparedRunHome = null;
       await runHomeToRemove.cleanup();
     }
-    if (resources.preparedClaudeConfigDir) {
-      const stagedConfigDirToRemove = resources.preparedClaudeConfigDir;
-      resources.preparedClaudeConfigDir = null;
+    if (resources.preparedConfigDir) {
+      const stagedConfigDirToRemove = resources.preparedConfigDir;
+      resources.preparedConfigDir = null;
       await stagedConfigDirToRemove.cleanup();
     }
     if (resources.preparedSystemPromptOverlayFile) {
@@ -504,7 +505,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const processTree = createProcessTreeDeps({ processes: runtime.processes });
   const { onCleanupFailure, bufferedStdoutMaxBytes } = resolveMiscExecutorDeps(options);
   validateStdoutJournalOptions(options);
-  const claudeConfigDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
+  const configDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
   const filesystemTemps = new Map<string, string[]>();
   const logger = options.logger ?? createConsoleLogger({ prefix: '[agent-executor]' });
   const liveChats = resolveLiveChatsOptions({ liveChats: options.liveChats, warmClaude: options.warmClaude });
@@ -533,7 +534,8 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
     },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
-    claudeConfigDirIsolationEnabled,
+    configDirIsolationEnabled,
+    configDirIsolation: options.claudeConfigDirIsolation,
   };
 }
 
