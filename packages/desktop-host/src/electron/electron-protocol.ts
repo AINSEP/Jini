@@ -14,7 +14,7 @@ export function createElectronProtocolHandlerPort(
 
   const installHandler = ({ scheme, targetBaseUrl, authority, policy }: ProtocolSchemeInput) => {
     const proxyPolicy = authority === undefined ? policy : { ...policy, origin: { scheme, authority } };
-    // Instrument the transport inside the boundary that owns the incident envelope.
+    // Instrument the transport, while the earlier proxy boundary still owns the incident envelope.
     electronProtocol.handle({ scheme, handler: async ({ request }) => handleProtocolProxyRequest(
       { request, targetBaseUrl }, {
         ...(nativeFetch !== undefined && { nativeFetch }),

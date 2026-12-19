@@ -72,6 +72,7 @@ async function regularFileSize({ file, admittedByteLength }: FileResponseInput):
   // A host that already admitted the descriptor supplies the representation length directly.
   const metadata = admittedByteLength === undefined ? await file.stat() : undefined;
   const size = admittedByteLength ?? metadata!.size;
+  // Only regular files have a meaningful and safely representable byte range here.
   if (metadata?.isFile() === false || !Number.isSafeInteger(size) || size < 0) {
     throw new TypeError('Expected a regular file with a safe byte length');
   }
