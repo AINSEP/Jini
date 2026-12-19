@@ -16,7 +16,9 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.flow.unlink': 'Remove a prototype hotspot by its stable ID.',
   'design.flow.setStart': 'Choose an existing screen as the prototype flow start.',
   'design.flow.read': 'Read the revision, start screen and data-only prototype hotspots.',
-  'design.screen.elements': 'List stable data-agent-element handles and whether each supports leaf text edits.',
+  'design.screen.create': 'Create a screen at the origin or a supplied x/y pair using a host-allocated ID.',
+  'design.screen.duplicate': 'Copy a revisioned screen beside the source or at a supplied x/y pair. Components stay linked. Outgoing hotspots are optional.',
+  'design.screen.elements': 'List the screen revision, stable data-agent-element handles and whether each supports leaf text edits.',
   'design.screen.inspect': 'Inspect a handled element’s authored inline CSS, board token references and matches, handled ancestry and component instance.',
   'design.screen.patchElement': 'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
   'design.screen.setViewport': 'Set a screen viewport width in CSS pixels without changing board geometry.',
@@ -77,8 +79,8 @@ function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
   };
 }
 
-function registration({ toolId, dependencies, approvalMs, revisionedScreens }: {
-  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number; revisionedScreens: boolean;
+function registration({ toolId, dependencies, approvalMs, screenIds }: {
+  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number; screenIds: CanvasDesignCommandPorts['ids'] | undefined;
 }): ToolRegistration {
   const restoring = toolId === restoreId ? bindRestore({ policy: dependencies.policy, now: dependencies.now ?? Date.now, approvalMs }) : undefined;
   const isRead = readOnly.has(toolId);
@@ -96,7 +98,7 @@ function registration({ toolId, dependencies, approvalMs, revisionedScreens }: {
       const boardId = id(input, 'boardId');
       const turn = { boardId, principal: context.principal, run: context.run };
       const board = await readBoard({ dependencies, boardId, signal: context.signal });
-      return commands[toolId]({ dependencies, board, input, turn, context, revisionedScreens });
+      return commands[toolId]({ dependencies, board, input, turn, context, ...(screenIds && { screenIds }) });
     },
   };
 }
@@ -120,7 +122,9 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
   if (typeof dependencies.policy?.authorize !== 'function') invalid('A host authorization policy is required for design commands.');
   if (!Number.isSafeInteger(restoreApprovalMs) || restoreApprovalMs < 1) invalid('The restore approval window must be a positive duration.');
   const keys = Object.keys(designCommandSchemas) as DesignCommandId[];
-  const registrations = keys.filter(toolId => available({ toolId, dependencies })).map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs, revisionedScreens: Boolean(designCommands) }));
+  const screenIds = designCommands?.ids;
+  const registrations = keys.filter(toolId => available({ toolId, dependencies, screenIds }))
+    .map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs, screenIds }));
   return {
     registrations,
     ...(designCommands ? { commands: bindCanvasDesignCommands(dependencies, designCommands) } : {}),
@@ -129,7 +133,13 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
   };
 }
 
-function available({ toolId, dependencies }: { toolId: DesignCommandId; dependencies: DesignCanvasDependencies }): boolean {
+const allocatedTools: ReadonlySet<DesignCommandId> = new Set(['design.screen.create', 'design.screen.duplicate']);
+
+function available({ toolId, dependencies, screenIds }: {
+  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; screenIds: CanvasDesignCommandPorts['ids'] | undefined;
+}): boolean {
+  // Lifecycle tools share the host ID allocator and the revision fence.
+  if (allocatedTools.has(toolId)) return typeof screenIds?.newId === 'function';
   // PNG and PDF renderers do not necessarily support the independent SVG capability.
   if (toolId === 'design.export.svg') return typeof dependencies.render?.renderSvg === 'function' && Boolean(dependencies.output);
   if (toolId.startsWith('design.export.') || toolId === 'design.markup.capture') return Boolean(dependencies.render && dependencies.output);

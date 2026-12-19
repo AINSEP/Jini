@@ -1,0 +1,100 @@
+import type { CanvasHotspot, CanvasPosition, CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import type { CanvasHtmlPort } from '../ports.js';
+import { positionBesideScreen } from './board.js';
+import { choice, diagnosticLabel, number, rejectInput, string, type Input } from './input.js';
+import { elementsFor } from './screen.js';
+import { appendScreen, frameFields, position, reserveCanvasId, screenRoom, selectScreen } from './screen-plans.js';
+
+type PlanInput = { board: CanvasSnapshot; input: Input; html: CanvasHtmlPort; newId: () => string };
+
+function explicitPosition(input: Input): CanvasPosition | undefined {
+  // A single coordinate would silently move the card onto a different row or column.
+  if (input.x === undefined && input.y === undefined) return undefined;
+  return { x: number(input, 'x', position), y: number(input, 'y', position) };
+}
+
+function toolId(board: CanvasSnapshot, newId: () => string, pending = new Set<string>()): string {
+  const id = reserveCanvasId(board, newId());
+  // Hotspots share the tool allocation space, including IDs allocated in this plan.
+  if (pending.has(id) || board.hotspots.some(link => link.id === id)) {
+    rejectInput('canvas.screen.id', 'Allocated ID ' + diagnosticLabel(id) + ' is already reserved.');
+  }
+  pending.add(id);
+  return id;
+}
+
+export function createScreen({ board, input, html, newId }: PlanInput) {
+  screenRoom(board, 'create');
+  const frame = frameFields(input);
+  const viewportWidth = input.viewportWidth === undefined ? frame.viewportWidth
+    : number(input, 'viewportWidth', { min: 240, max: 4096, integer: true });
+  const placement = explicitPosition(input) ?? { x: 0, y: 0 };
+  const css = input.css === undefined ? {} : { css: string(input, 'css') };
+  const fields = { ...frame, ...placement, ...css, viewportWidth, title: string(input, 'title'), html: string(input, 'html') };
+  const screen = { ...fields, id: toolId(board, newId), revision: 0 };
+  elementsFor({ screen, html });
+  return appendScreen(board, screen);
+}
+
+function brokenReference(screenId: string, handle: string): never {
+  return rejectInput('canvas.screen.link', 'Repair ' + diagnosticLabel(handle) + ' on ' + diagnosticLabel(screenId) + ' before copying.');
+}
+
+function sourceReferences(board: CanvasSnapshot, screen: CanvasScreen, html: CanvasHtmlPort) {
+  const handles = new Map(elementsFor({ screen, html }).map(element => [element.handle, element]));
+  const instances = board.instances.filter(row => row.screenId === screen.id);
+  const hotspots = board.hotspots.filter(row => row.screenId === screen.id);
+  for (const row of instances) {
+    // Both sides must still exist before copying the binding.
+    if (!handles.has(row.handle) || !board.components.some(component => component.id === row.componentId)) brokenReference(screen.id, row.handle);
+  }
+  for (const link of hotspots) {
+    // A broken source stays visible as a repairable error even if links are omitted.
+    if (!handles.has(link.handle) || !validTarget(board, link)) brokenReference(screen.id, link.handle);
+  }
+  return { instances, hotspots };
+}
+
+function validTarget(board: CanvasSnapshot, link: CanvasHotspot): boolean {
+  return link.action === 'back' ? link.targetId === undefined : board.screens.some(row => row.id === link.targetId);
+}
+
+function copyTitle(input: Input, screen: CanvasScreen): string {
+  if (input.title !== undefined) return string(input, 'title');
+  // Preserve the copy suffix for old titles already at the input limit.
+  const stem = (screen.title ?? 'Screen').slice(0, 15_995).replace(/[\uD800-\uDBFF]$/u, '');
+  return stem + ' copy';
+}
+
+export function duplicateScreen({ board, input, html, newId }: PlanInput) {
+  screenRoom(board, 'duplicate');
+  const source = selectScreen(board, input, 'screenRevision');
+  const placement = explicitPosition(input) ?? positionBesideScreen(board, source);
+  const title = copyTitle(input, source);
+  const links = input.links === undefined ? 'none' : choice(input, 'links', ['none', 'copy', 'self']);
+  const references = sourceReferences(board, source, html);
+  const pending = new Set<string>();
+  const id = toolId(board, newId, pending);
+  const metadata = {
+    ...(source.grids && { grids: source.grids.map(grid => ({ ...grid })) }),
+    ...(source.guides && { guides: source.guides.map(guide => ({ ...guide })) }),
+  };
+  const plan = appendScreen(board, { ...source, ...placement, ...metadata, id, title, revision: 0 });
+  const instances = references.instances.map(row => ({
+    ...row, screenId: id, ...(row.props && { props: { ...row.props } }),
+  }));
+  const hotspots = links === 'none' ? [] : references.hotspots.map(link => copyHotspot({ board, link, id, links, newId, pending }));
+  // TODO(row 10): Reuse this plan with one working snapshot for an atomic explore batch.
+  return { ...plan, board: { ...plan.board, instances: [...board.instances, ...instances], hotspots: [...board.hotspots, ...hotspots] } };
+}
+
+function copyHotspot({ board, link, id, links, newId, pending }: {
+  board: CanvasSnapshot; link: CanvasHotspot; id: string; links: 'copy' | 'self'; newId: () => string; pending: Set<string>;
+}): CanvasHotspot {
+  const selfTarget = links === 'self' && link.targetId === link.screenId;
+  return {
+    ...link, id: toolId(board, newId, pending), screenId: id,
+    ...(selfTarget && { targetId: id }),
+    ...(link.transition && { transition: { ...link.transition } }),
+  };
+}
