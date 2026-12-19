@@ -8,17 +8,34 @@ import { createAgentPluginLayout } from '../../layout.js';
 import { createYauzlAgentPluginArchiveReader, type YauzlPort } from '../../yauzl-archive-reader.js';
 import { buildZipFixture } from '../fixtures/build-zip.js';
 import { installAgentPlugin } from '../test-support.js';
+import { AGENT_PLUGINS_SCHEMA_URL } from '../../../index.js';
 import { installUploadedAgentPlugin } from '../../../site/install-upload.js';
 import { uploadFixture } from '../../../site/__tests__/upload-test-support.js';
 
 const yauzl = createRequire(import.meta.url)('yauzl') as YauzlPort;
-const reader = createYauzlAgentPluginArchiveReader({ yauzl }, {
+const budget = {
   maxArchiveBytes: 512_000, maxEntries: 16, maxNameBytes: 128,
   maxManifestBytes: 256, maxEntryBytes: 4096, maxTotalEntryBytes: 8192,
-});
-const manifest = '{"name":"operator-plugin","version":"1.0.0"}';
+};
+const manifest = JSON.stringify({ $schema: AGENT_PLUGINS_SCHEMA_URL, name: 'operator-plugin', version: '1.0.0' });
+
+function observedReader() {
+  const handles: { isOpen: boolean }[] = [];
+  const openedStreams: unknown[] = [];
+  const observed: YauzlPort = {
+    async fromBufferPromise(bytes, options) {
+      const zip = await yauzl.fromBufferPromise(bytes, options) as Awaited<ReturnType<YauzlPort['fromBufferPromise']>> & { isOpen: boolean };
+      handles.push(zip);
+      const open = zip.openReadStreamPromise.bind(zip);
+      zip.openReadStreamPromise = entry => { openedStreams.push(entry); return open(entry); };
+      return zip;
+    },
+  };
+  return { reader: createYauzlAgentPluginArchiveReader({ yauzl: observed }, budget), handles, openedStreams };
+}
 
 it('refuses an unsafe entry before returning a valid root manifest and bounds manifest expansion', async () => {
+  const { reader, handles, openedStreams } = observedReader();
   const unsafe = await buildZipFixture({ entries: [
     { path: 'plugin.json', content: manifest },
     { path: 'link', content: 'target', mode: 0o120777 },
@@ -33,6 +50,8 @@ it('refuses an unsafe entry before returning a valid root manifest and bounds ma
   await expect(install(large)).rejects.toMatchObject({ code: 'limit-exceeded' });
   expect(host.publish).not.toHaveBeenCalled();
   expect(host.installed()).toEqual([]);
+  expect(handles.map(handle => handle.isOpen)).toEqual([false, false]);
+  expect(openedStreams).toEqual([]);
 
   const corrected = await buildZipFixture({ entries: [{ path: 'plugin.json', content: manifest }] });
   const admitted = await reader.open({ archive: corrected });
@@ -42,6 +61,7 @@ it('refuses an unsafe entry before returning a valid root manifest and bounds ma
 });
 
 it('reuses the admitted bytes and index for installation after manifest preflight', async () => {
+  const { reader } = observedReader();
   const archive = await buildZipFixture({ entries: [{ path: 'plugin.json', content: manifest }] });
   const digest = createHash('sha256').update(archive).digest('hex');
   const admitted = await reader.open({ archive });
