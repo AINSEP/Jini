@@ -1,6 +1,6 @@
 import type { HtmlRegionScan, ScannedRegion } from '@jini-ai/core/contracts/site/html-region-ports';
-import type { CanvasElement, CanvasHtmlPort } from './ports.js';
-import { invalid } from './commands/input.js';
+import type { CanvasElement, CanvasHtmlPort, CanvasSourceAnalyzer, CanvasSourceNode, CanvasSourceRange } from './ports.js';
+import { rejectInput } from './commands/input.js';
 
 const rawTags: ReadonlySet<string> = new Set(['script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext', 'template', 'noscript']);
 
@@ -20,34 +20,53 @@ function existingStyle({ html, start, end }: { html: string; start: number; end:
   return undefined;
 }
 
-function textRange({ html, region }: { html: string; region: ScannedRegion }): CanvasElement['text'] {
-  const { innerStart, innerEnd, problem, tag } = region;
-  if (problem || rawTags.has(tag) || innerEnd < innerStart || html.slice(innerStart, innerEnd).includes('<')) return undefined;
-  return { start: innerStart, end: innerEnd };
+function matchingInner(region: ScannedRegion, node: CanvasSourceNode | null | undefined): boolean {
+  return node?.handle === region.handle && node.tag === region.tag && node.opening?.end === region.innerStart
+    && node.outer?.end === region.end && node.inner?.start === region.innerStart && node.inner.end === region.innerEnd;
 }
 
-function range({ region, html }: { region: ScannedRegion; html: string }): CanvasElement {
+function innerRange(region: ScannedRegion, byStart?: ReadonlyMap<number, CanvasSourceNode | null>): CanvasSourceRange | undefined {
+  if (region.problem || region.innerEnd < region.innerStart) return undefined;
+  // Analysis may veto a scan range. Only scan supplies offsets used for handled edits.
+  if (byStart && !matchingInner(region, byStart.get(region.start))) return undefined;
+  return { start: region.innerStart, end: region.innerEnd };
+}
+
+function indexOpenings(nodes: readonly CanvasSourceNode[]): ReadonlyMap<number, CanvasSourceNode | null> {
+  const byStart = new Map<number, CanvasSourceNode | null>();
+  for (const node of nodes) {
+    const start = node.opening?.start;
+    // Two tree nodes sharing one opening cannot independently confirm an editable region.
+    if (start !== undefined) byStart.set(start, byStart.has(start) ? null : node);
+  }
+  return byStart;
+}
+
+function range({ region, html, byStart }: {
+  region: ScannedRegion; html: string; byStart: ReadonlyMap<number, CanvasSourceNode | null> | undefined;
+}): CanvasElement {
   const { start, innerStart: openEnd, handle } = region;
   if (start < 0 || openEnd <= start || rawTags.has(region.tag)) return { handle, start: -1, openEnd: -1 };
-  const text = textRange({ html, region });
+  const inner = innerRange(region, byStart);
+  // Legacy text patches replace only a text span, leaving nested source intact.
+  const text = inner && !html.slice(inner.start, inner.end).includes('<') ? inner : undefined;
   const style = existingStyle({ html, start, end: openEnd });
-  return { handle, start, openEnd, ...(text ? { text } : {}), ...(style ? { style } : {}) };
+  return { handle, start, openEnd, ...(text ? { text } : {}), ...(style ? { style } : {}), ...(inner ? { inner } : {}) };
 }
 
 /** Binds the host's source parser (for example Vibecoding's Node entry) without importing it. */
-export function createCanvasHtmlPort({ scan }: {
+export function createCanvasHtmlPort({ scan, analyze }: {
   readonly scan: (required: { readonly html: string }) => HtmlRegionScan;
+  readonly analyze?: CanvasSourceAnalyzer;
 }): CanvasHtmlPort {
   return {
+    ...(analyze && { analyze }),
     elements: ({ html }) => {
       const { regions, documentProblem } = scan({ html });
-      if (documentProblem) invalid('Some published element handles do not have safe source boundaries.');
-      return regions.map(region => {
-        const element = range({ region, html });
-        // Inspection offsets can exist even when the parser recovered an unsafe closing boundary.
-        if (element.start < 0 || region.problem || region.innerEnd < element.openEnd) return element;
-        return { ...element, inner: { start: element.openEnd, end: region.innerEnd } };
-      });
+      if (documentProblem) rejectInput('canvas.document.unsafe', 'Some published element handles do not have safe source boundaries.');
+      // A scan-only host keeps its existing read and text-edit contract.
+      const byStart = analyze && indexOpenings(analyze({ html }).nodes);
+      return regions.map(region => range({ region, html, byStart }));
     },
   };
 }
