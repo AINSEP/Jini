@@ -5,6 +5,8 @@
  * O(1) local work plus injected port costs; no lock or transactional rollback is implied.
  */
 import { nowIso, type Clock, type IdGenerator } from "../primitives/index.js";
+import { canonicalJson } from '../records.js';
+import type { ApprovalActivation } from './approval-scopes.js';
 import type { AuthorizeFn, InstanceAuthorizeFn, PrincipalKind } from "./ports.js";
 import {
   type ConfirmationTokenRecord,
@@ -24,6 +26,9 @@ export interface GatedMutationHooks<TDetails, TResult> {
   scopeId: string;
   /** Omission preserves workspace authorization; instance scope uses its own injected evaluator. */
   scopeKind?: "workspace" | "instance";
+  /** Digest the validated input before constructing these hooks. Supply the same binding
+   * when planning, confirming and executing the selected action. */
+  approvalBinding?: { readonly inputDigest: string; readonly activation?: ApprovalActivation };
   computePlan(required: Record<string, never>): Promise<{ planHash: string; details: TDetails }>;
   /**
    * Apply the verified plan, never recompute it: token redemption and any intervening mutation
@@ -131,6 +136,14 @@ async function loadRedeemableToken(
   return record;
 }
 
+function boundPlanHash(hooks: GatedMutationHooks<unknown, unknown>, planHash: string): string {
+  const binding = hooks.approvalBinding;
+  // Legacy domains already carry their plan identity in the domain-specific hash.
+  if (!binding) return planHash;
+  binding.activation?.signal.throwIfAborted();
+  return canonicalJson({ value: [hooks.domain, binding.activation?.id ?? null, binding.inputDigest, planHash] });
+}
+
 // Planning is read-only: check read permission and derive details, never invoke executeMutation.
 export async function plan(
   required: { deps: GatewayDeps; principalId: string; principalKind: PrincipalKind; hooks: GatedMutationHooks<unknown, unknown> },
@@ -141,7 +154,7 @@ export async function plan(
   await requireAuthorization({ deps, hooks, principalId, permission: hooks.readPermission });
 
   const { planHash, details } = await hooks.computePlan({});
-  return { domain: hooks.domain, planId: deps.idGen.newId(), planHash, details };
+  return { domain: hooks.domain, planId: deps.idGen.newId(), planHash: boundPlanHash(hooks, planHash), details };
 }
 
 // Confirmation is a human/API-key act: an agent may redeem its delegator's approval later,
@@ -166,6 +179,13 @@ export async function confirm(
 
   await requireAuthorization({ deps, hooks, principalId, permission: hooks.mutatePermission });
 
+  // The approval must correspond to the input that produced the reviewed plan.
+  if (hooks.approvalBinding) {
+    const current = await hooks.computePlan({});
+    if (boundPlanHash(hooks, current.planHash) !== planHash) {
+      throw new PlanStaleError({ message: 'The approved input or plan has changed. Re-plan and re-confirm.' });
+    }
+  }
   const token = mintToken({
     planId,
     planHash,
@@ -211,7 +231,7 @@ export async function execute<TResult>(
   }
   // Retain these verified details through redemption so application cannot choose a new plan.
   const { planHash, details } = await hooks.computePlan({});
-  if (planHash !== record.planHash) {
+  if (boundPlanHash(hooks, planHash) !== record.planHash) {
     throw new PlanStaleError({
       message: `the plan backing this confirmation has changed since it was confirmed; re-plan and re-confirm`
     });
@@ -223,5 +243,7 @@ export async function execute<TResult>(
   const { redeemed, record: latestRecord } = await deps.tokens.tryRedeem({ token: confirmationToken, now });
   if (!redeemed) throw unredeemableTokenError(latestRecord);
 
+  // Uninstall can win while the backing store is redeeming the token.
+  hooks.approvalBinding?.activation?.signal.throwIfAborted();
   return hooks.executeMutation({ planHash, details });
 }
