@@ -9,6 +9,7 @@
  */
 
 import { ConnectorError } from '../core/errors.js';
+import { displayConnectorEndpoint } from '../core/url.js';
 import type { Clock, ConnectorListing, ListingCache, RegistryFetch } from '../ports/index.js';
 import { isVerifiedPublisher, normalizeEntry, RegistryResponseSchema, RegistryServerRowSchema } from './normalize.js';
 import type { PublisherTrust, RegistryResponse } from './normalize.js';
@@ -40,6 +41,8 @@ export interface RegistryClientDeps extends PublisherTrust {
   readonly baseUrl?: string;
   readonly cache?: ListingCache;
   readonly clock?: Clock;
+  /** Protected host diagnostics. The exception can contain sensitive transport details. */
+  readonly onDiagnostic?: (event: { code: 'CONNECTOR_REGISTRY_UNAVAILABLE'; cause: unknown }) => void;
 }
 
 function requestUrl({ baseUrl, input }: { baseUrl: string; input: RegistryListInput }): string {
@@ -70,7 +73,13 @@ function toPage({
       dropped += 1;
       continue;
     }
-    listings.push(normalizeEntry({ entry: parsed.data.server, ...trust }));
+    try {
+      listings.push(normalizeEntry({ entry: parsed.data.server, ...trust }));
+    } catch (error) {
+      // Endpoint policy failures are invalid rows, just like wire schema failures.
+      if (!(error instanceof ConnectorError) || error.code !== 'CONNECTOR_INVALID_URL') throw error;
+      dropped += 1;
+    }
   }
   return { listings, nextCursor: response.metadata?.nextCursor ?? null, dropped, stale: false };
 }
@@ -97,9 +106,7 @@ function parseCachedPage({ raw }: { raw: string }): RegistryPage | undefined {
   }
 }
 
-function failureReason({ error }: { error: unknown }): string {
-  return error instanceof Error ? error.message : String(error);
-}
+class RegistryResponseError extends Error {}
 
 /**
  * Creates the registry client.
@@ -120,9 +127,9 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
 
   async function fetchPage(input: RegistryListInput): Promise<RegistryPage> {
     const response = await deps.fetch({ url: requestUrl({ baseUrl, input }) });
-    if (!response.ok) throw new Error(`the registry responded with HTTP ${response.status}`);
+    if (!response.ok) throw new RegistryResponseError(`the registry responded with HTTP ${response.status}`);
     const parsed = RegistryResponseSchema.safeParse(await response.json());
-    if (!parsed.success) throw new Error('the registry response did not match its documented shape');
+    if (!parsed.success) throw new RegistryResponseError('the registry response did not match its documented shape');
     return toPage({ response: parsed.data, trust });
   }
 
@@ -130,6 +137,7 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
     try {
       return { ok: true, page: await fetchPage(input) };
     } catch (error) {
+      deps.onDiagnostic?.({ code: 'CONNECTOR_REGISTRY_UNAVAILABLE', cause: error });
       return { ok: false, error };
     }
   }
@@ -147,10 +155,11 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
         })),
       };
     }
+    const endpoint = displayConnectorEndpoint({ url: baseUrl }) ?? 'the configured endpoint';
+    const reason = error instanceof RegistryResponseError ? error.message : 'the request or response read failed';
     throw new ConnectorError({
       code: 'CONNECTOR_REGISTRY_UNAVAILABLE',
-      message: `connector registry at ${baseUrl} is unavailable: ${failureReason({ error })}`,
-      cause: error,
+      message: `connector registry at ${endpoint} is unavailable: ${reason}`,
     });
   }
 
