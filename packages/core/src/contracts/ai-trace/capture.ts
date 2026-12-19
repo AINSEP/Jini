@@ -32,7 +32,11 @@ export function utf8ByteLength({ text }: { text: string }): number {
   return bytes;
 }
 
-/** `off` → `null`; `metadata` → `{ chars, bytes }`; `full` → redacted (then truncated) text plus counts. */
+/**
+ * Original capture-mode contract:
+ * `off` → `null`; `metadata` → `{ chars }`; `full` → redacted (then truncated) text plus counts.
+ * Metadata also tracks the original UTF-8 byte size now, so payload budgets can be measured without storing content.
+ */
 export function captureText({ text }: { text: string | null | undefined }, { mode = 'metadata', maxChars = DEFAULT_MAX_CAPTURED_CHARS, exactSecrets = [] }: CaptureTextOptions = {}): AiCapturedText | null {
   if (mode === 'off' || text === null || text === undefined) return null;
   if (mode === 'metadata') return { chars: text.length, bytes: utf8ByteLength({ text }) };

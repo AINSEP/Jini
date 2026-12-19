@@ -86,7 +86,8 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
     // A PRAGMA takes no parameters; the value is this module's own integer constant.
     await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
   } });
-  // Additive and idempotent for previously migrated files as well as fresh installs.
+  // Additive and idempotent for files already on v1 as well as fresh installs.
+  // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session
     ON runs (app, scenario, "commit", session_id, started_at DESC, trace_id)` });
 }
