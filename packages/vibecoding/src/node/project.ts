@@ -219,8 +219,7 @@ async function record(context: ProjectContext, { revisionId, captured, label }: 
 
 async function collect(context: ProjectContext): Promise<void> {
   const { store, rawHistory } = context;
-  const current = selected(context);
-  const revisions = new Set([current.revision, ...(current.retained ?? [])]);
+  const revisions = new Set<string>();
   for (const entry of rawHistory.retainedEntries()) {
     for (const change of entry.changes) { revisions.add(change.before); revisions.add(change.after); }
   }

@@ -118,6 +118,35 @@ test('garbage collection expires unpinned snapshots without pruning a pinned red
   expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('C');
   expect(await fs.readdir(join(input.stateDir, 'objects'))).toHaveLength(2);
 });
+test('eviction across closes collects only files unreachable from recent revisions', async () => {
+  const { input, project: initial } = await fixture();
+  await fs.writeFile(join(input.root, 'shared.txt'), 'shared');
+  const oldest = await initial.snapshot();
+  await initial.close();
+
+  const options = { historyLimit: 1 };
+  const first = await openFileTreeProject(input, options);
+  await first.target.replacePart({ id: 'index.ts', content: 'B' });
+  const recent = await first.snapshot();
+  await first.close();
+
+  const second = await openFileTreeProject(input, options);
+  await second.target.replacePart({ id: 'index.ts', content: 'C' });
+  const current = await second.getRevision();
+  await second.close();
+
+  const reopened = await openFileTreeProject(input, options);
+  const manifests = await fs.readdir(join(input.stateDir, 'manifests'));
+  expect(manifests.sort()).toEqual([current.revisionId, recent.revisionId].map(id => `${id}.json`).sort());
+  const objects = join(input.stateDir, 'objects');
+  const contents = await Promise.all((await fs.readdir(objects)).map(name => fs.readFile(join(objects, name), 'utf8')));
+  expect(contents.sort()).toEqual(['B', 'C', 'shared']);
+  await expect(reopened.restore({ snapshot: oldest })).rejects.toMatchObject({ code: 'SNAPSHOT_EXPIRED' });
+  expect(await reopened.getRevision()).toEqual(current);
+  await reopened.restore({ snapshot: recent });
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('B');
+  expect(await fs.readFile(join(input.root, 'shared.txt'), 'utf8')).toBe('shared');
+});
 test('injected session shares pointer history and invalidates caches across delete/undo and drift', async () => {
   const { input, project } = await fixture();
   const session = createVibecodingSession({ target: project.target }, { history: project.history, applyTurn: project.applyEdits });

@@ -487,9 +487,21 @@ async function observe(context: StoreContext, { current, observed }: { current: 
   await filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: next });
   return next;
 }
+function reachableRevisions(current: Current | null, history: ReadonlySet<string>): Set<string> {
+  const revisions = new Set(history);
+  // Before the first selection there is no durable root, even if preparation left orphans.
+  if (!current) return revisions;
+  revisions.add(current.revision);
+  for (const revisionId of current.retained ?? []) revisions.add(revisionId);
+  const from = current.pending?.from;
+  // An unfinished journal still needs its source manifest to finish removals and writes.
+  if (from) revisions.add(from);
+  return revisions;
+}
 /** Both stacks pin manifests and blobs. Expired snapshots do not pin storage indefinitely. */
-async function collect(context: StoreContext, { revisions }: { revisions: ReadonlySet<string> }): Promise<void> {
+async function collect(context: StoreContext, { revisions: history }: { revisions: ReadonlySet<string> }): Promise<void> {
   const { stateDir } = context;
+  const revisions = reachableRevisions(await readCurrent(context), history);
   const objects = new Set<string>();
   for (const revisionId of revisions) {
     for (const file of (await manifest(context, { revisionId })).files) objects.add(file.hash);
