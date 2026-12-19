@@ -158,4 +158,3 @@ async function readResponseChunk(
     signal.removeEventListener("abort", abort);
   }
 }
-
