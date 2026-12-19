@@ -176,7 +176,9 @@
       "./discord": "universal",
       "./discord/*": "node",
       "./whatsapp": "universal",
-      "./whatsapp/*": "node"
+      "./whatsapp/*": "node",
+      "./slack": "universal",
+      "./slack/*": "node"
     },
     "isolation": {
       "entries": {
@@ -638,7 +640,9 @@
     "./discord": "./discord/plugin.json",
     "./discord/*": "./discord/*",
     "./whatsapp": "./whatsapp/plugin.json",
-    "./whatsapp/*": "./whatsapp/*"
+    "./whatsapp/*": "./whatsapp/*",
+    "./slack": "./slack/plugin.json",
+    "./slack/*": "./slack/*"
   },
   "files": [
     "formspree",
@@ -706,6 +710,7 @@
     "telegram",
     "discord",
     "whatsapp",
+    "slack",
     "!**/__tests__/**"
   ],
   "publishConfig": {
