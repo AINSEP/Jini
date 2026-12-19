@@ -37,7 +37,7 @@ it('fills hybrid fallback widgets with a supplied appearance font and saves choi
     name: 'region', type: 'dropdown', options: ['N', 'S'], optionLabels: ['North', 'South'],
     widgets: [expect.objectContaining({ page: 2, x: expect.any(Number) })],
   }));
-  const appearanceFont = await readFile(createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'));
+  const appearanceFont = await readFile(createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSansMono-Oblique.ttf'));
   const values = { name: 'Ελληνικά', confirmed: true, region: 'S' };
   const filled = await fillPdfForm({ bytes, appearanceFont, values });
   const updated = await inspectPdfForm({ bytes: filled.bytes });

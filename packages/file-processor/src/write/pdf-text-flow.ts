@@ -27,7 +27,9 @@ function textFlowGeometry({
   const positive = (value: number) => Number.isFinite(value) && value > 0;
   const fitsMargins = availableWidth > 0 && firstBaseline >= bottom;
   const nonnegative = (value: number) => Number.isFinite(value) && value >= 0;
-  if (![top, right, bottom, left].every(nonnegative) || !feasiblePage || ![leading, fontSize].every(positive) || !fitsMargins) {
+  const feasibleFlow = [feasiblePage, fitsMargins, [top, right, bottom, left].every(nonnegative),
+    [leading, fontSize].every(positive)].every(Boolean);
+  if (!feasibleFlow) {
     throw new FileProcessingError({ code: 'denied', message: 'Invalid PDF text flow dimensions, margins or leading.' });
   }
   return { width, height, fontSize, leading, availableWidth, firstBaseline, bottom, left };

@@ -32,7 +32,7 @@ it('finds a signature widget in rotated crop coordinates and composes a separate
   expect(widgets[0]?.y).toBeCloseTo(0.1);
   expect(widgets[0]?.width).toBeCloseTo(0.2);
   expect(widgets[0]?.height).toBeCloseTo(0.2);
-  const font = await readFile(createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'));
+  const font = await readFile(createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSansMono-Oblique.ttf'));
   const at = '2026-01-01T00:00:00Z';
   const input: PdfSignInput = {
     bytes,
