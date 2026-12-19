@@ -9,10 +9,16 @@ whether voice input is available and where transcription runs. Web Audio and Med
 | `@jini-ai/voice/react` | Mic control, `microphoneFailure`, and hooks for capture, composer insertion, and Space-hold. Supply a `VoiceInputSource` or `null`. |
 | `@jini-ai/voice/react/styles.css` | Opt-in mic styles, including live recording and reduced-motion presentation. |
 | `@jini-ai/voice/browser` | Web Audio mono PCM capture for a `SpeechBridge`, or bounded MediaRecorder capture for a host-provided encoded-audio transcriber. Use `createWebSpeechVoiceSource()` to opt in to browser-managed recognition. |
-| `@jini-ai/voice/desktop` | Deprecated. Channel names, trusted-sender IPC registration, the positional main-process adapter, and PCM-to-WAV encoding. This entry can be imported in plain Node. |
-| `@jini-ai/voice/desktop/preload` | Deprecated. Channel names and a narrow preload bridge. Bundle the host's preload, keep `electron` external, and run it in Electron rather than standalone Node. |
-| `@jini-ai/voice/macos` | Deprecated. Lazy macOS-only port selection and the on-device recognizer. Availability probes do not request speech authorization. |
-| `@jini-ai/voice/macos/speech-helper.swift` | Deprecated. Runtime Swift source. The Node binding stages ASAR-contained source in the writable, source-hashed helper cache before invoking `swiftc`. |
+| `@jini-ai/voice/desktop` | Channel names, trusted-sender IPC registration, the positional main-process adapter, and PCM-to-WAV encoding. This entry can be imported in plain Node. |
+| `@jini-ai/voice/desktop/preload` | Channel names and a narrow preload bridge. Bundle the host's preload, keep `electron` external, and run it in Electron rather than standalone Node. |
+| `@jini-ai/voice/macos` | Lazy macOS-only port selection and the on-device recognizer. Availability probes do not request speech authorization. |
+| `@jini-ai/voice/macos/speech-helper.swift` | Runtime Swift source. The Node binding stages ASAR-contained source in the writable, source-hashed helper cache before invoking `swiftc`. |
+| `@jini-ai/voice/macos/desktop` | Canonical main-process speech IPC and PCM-to-WAV encoding. |
+| `@jini-ai/voice/macos/desktop/preload` | Canonical Electron preload bridge. |
+| `@jini-ai/voice/whisper` | Local WAV transcription through a host-installed whisper.cpp CLI and model. |
+| `@jini-ai/voice/android` | Typed unsupported Android transcription adapter. |
+| `@jini-ai/voice/ios` | Typed unsupported iOS transcription adapter. |
+| `@jini-ai/voice/windows` | Typed unsupported Windows transcription adapter. |
 | `@jini-ai/voice/providers/elevenlabs` | Node-only catalog listing with injected HTTP, credentials and time. It does not transcribe or synthesize. |
 
 React and Electron are optional peers. Only the React entry needs React, and only the native preload
@@ -25,7 +31,7 @@ keyed by the bridge) so rendering does not cancel a hold. With no configured sou
 unavailability. Import the stylesheet explicitly where the mic is used, and provide the shared
 Jini control theme tokens for its hover and recording states.
 
-In Electron main, use [the macOS package](../voice-macos/README.md) to compose `buildDefaultTranscriptionPort({ platform, host })` with
+In Electron main, compose `buildDefaultTranscriptionPort({ platform, host })` with
 `registerNativeSpeechIpc({ ipcMain, isTrustedSender, host, port })`. If bundling moves the Node
 binding away from its sibling Swift file, pass `sourcePath` as the port factory's second-argument
 override and point it to the packaged asset. In each host preload, call
@@ -44,18 +50,36 @@ a nonempty draft or during IME composition.
 - Import the speech bridge contract from the Voice root. Bind `/browser` capture to an existing
   desktop bridge or an explicit browser transcription port. Pass `null` and show the disabled
   reason when neither is configured.
-- In desktop main, use `@jini-ai/voice-macos/desktop` for speech IPC and `@jini-ai/voice-macos` for the on-device port. Use its `/speech-helper.swift` asset and `/desktop/preload` bridge. Keep the sender policy, bridge name,
+- In desktop main, use `@jini-ai/voice/macos/desktop` for speech IPC and `@jini-ai/voice/macos` for the on-device port. Use the `/macos/speech-helper.swift` asset and `/macos/desktop/preload` bridge. Keep the sender policy, bridge name,
   and other preload capabilities in the host.
 
-The core `/macos`, `/macos/speech-helper.swift`, `/desktop` and `/desktop/preload` exports are deprecated and available for one release. OpenAI speech synthesis and ElevenLabs TTS/SFX remain
-in Integrations' guarded media dispatch.
+The existing `/desktop` and `/desktop/preload` imports remain compatible aliases for `/macos/desktop` and `/macos/desktop/preload`. OpenAI speech synthesis and ElevenLabs TTS/SFX remain in Integrations' guarded media dispatch.
 
-## Platform packages
+## Platform and provider subpaths
 
-Install `@jini-ai/voice` and the adapter the app uses. macOS hosts use
-`@jini-ai/voice-macos` and apps with a local Whisper installation use
-`@jini-ai/voice-whisper`. The `voice-windows`, `voice-ios`, and `voice-android`
-packages expose placeholder adapters with a typed unsupported error.
+Install `@jini-ai/voice` and import the subpath that matches the host. The `/android`, `/ios`,
+and `/windows` entries expose placeholder adapters with a typed unsupported error.
+
+### Whisper
+
+Local speech-to-text for Jini voice using the [whisper.cpp CLI](https://github.com/ggml-org/whisper.cpp).
+Supply absolute or
+working-directory-relative paths to a compatible `whisper-cli` executable
+and model file. The app manages installation, model selection and distribution.
+The provider processes complete WAV files locally and performs no downloads.
+
+```ts
+import { createWhisperTranscriptionPort } from "@jini-ai/voice/whisper";
+
+const port = createWhisperTranscriptionPort({
+  executablePath: "/app/bin/whisper-cli",
+  modelPath: "/app/models/ggml-base.en.bin",
+});
+```
+
+Supply WAV audio in the format your CLI build accepts, typically 16-bit mono PCM
+at 16 kHz. Use `@jini-ai/voice/testing` with a known speech clip to verify the
+configured executable and model in your app or CI.
 
 ## Provider conformance
 
