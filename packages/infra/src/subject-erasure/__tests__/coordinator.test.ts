@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createSubjectErasure, SubjectErasureError, type ErasureParticipant } from '../index.js';
+import { createSubjectErasure, SubjectErasureError, type ErasureParticipant, type ErasureProgressParticipant } from '../index.js';
 import { createMemoryErasureRepo, createTestLane } from './memory-repo.js';
 
 const locator = { requestId: 'request-a', subject: { scope: 'scope-a', id: 'subject-a' } };
@@ -13,7 +13,7 @@ function setup() {
   const repo = createMemoryErasureRepo();
   const withSubjectLane = createTestLane();
   const clock = { nowMs: () => fixedTime };
-  const compose = (participants: readonly ErasureParticipant[]) =>
+  const compose = (participants: readonly (ErasureParticipant | ErasureProgressParticipant)[]) =>
     createSubjectErasure({ participants, repo, withSubjectLane, clock });
   return { repo, compose, withSubjectLane, clock };
 }
@@ -180,4 +180,66 @@ it('rejects a ledger row with no next step and no committed receipt', async () =
     withSubjectLane, clock, participants: [step()],
   });
   await expect(coordinator.status(locator)).rejects.toMatchObject({ code: 'invalid-ledger-progress' });
+});
+
+it('persists evidence and cumulative counts across retries without reopening a completed participant', async () => {
+  const { compose, repo } = setup();
+  const evidence = { identifierDigest: 'opaque-digest', keyVersion: 'v1', purpose: 'delivery', topic: 'updates', reason: 'opt-out' };
+  const runWithProgress = vi.fn<ErasureProgressParticipant['runWithProgress']>()
+    .mockResolvedValueOnce({ status: 'pending', removedCount: 2, keptSuppression: [evidence] })
+    .mockResolvedValueOnce({ status: 'completed', removedCount: 1 })
+    .mockResolvedValueOnce({ status: 'completed', removedCount: 3, keptSuppression: [evidence] });
+  const participants = [{ id: 'first', version: 1, runWithProgress }, step('next')];
+  const first = compose(participants);
+  await first.request(locator);
+  expect((await first.resume(locator))?.checkpoints).toEqual([
+    { id: 'first', version: 1, status: 'pending', removedCount: 2, keptSuppression: [evidence] },
+  ]);
+
+  const restarted = compose(participants);
+  expect((await restarted.resume(locator))?.checkpoints).toEqual([
+    { id: 'first', version: 1, status: 'failed', removedCount: 2, keptSuppression: [evidence] },
+  ]);
+  expect((await repo.read(locator))?.revision).toBe(0);
+  expect((await restarted.resume(locator))?.state).toBe('pending');
+  const complete = await restarted.resume(locator);
+  expect(complete?.state).toBe('completed');
+  expect(complete?.checkpoints).toEqual([
+    { id: 'first', version: 1, status: 'completed', removedCount: 3, keptSuppression: [evidence] },
+  ]);
+  expect(runWithProgress).toHaveBeenCalledTimes(3);
+  expect(runWithProgress.mock.calls.map(([input]) => input.idempotencyKey)).toEqual(Array(3).fill(runWithProgress.mock.calls[0]![0].idempotencyKey));
+});
+
+it('records a blocked-phase evidence submission as failed without advancing the revision', async () => {
+  const { compose, repo } = setup();
+  const coordinator = compose([{ id: 'purge', version: 1, allowSuppressionEvidence: false, async runWithProgress() {
+    return { status: 'completed', removedCount: 4, keptSuppression: [
+      { identifierDigest: 'opaque-digest', keyVersion: 'v1', purpose: 'delivery', topic: 'updates', reason: 'opt-out' },
+    ] };
+  } }]);
+  await coordinator.request(locator);
+  const updated = await coordinator.resume(locator);
+  expect(updated?.checkpoints).toEqual([
+    { id: 'purge', version: 1, status: 'failed', removedCount: 0, keptSuppression: [] },
+  ]);
+  expect((await repo.read(locator))?.revision).toBe(0);
+});
+
+it('keeps only evidence fields and treats malformed suppression evidence as a failed checkpoint', async () => {
+  const { compose } = setup();
+  const entry = { identifierDigest: 'opaque-digest', keyVersion: 'v1', purpose: 'delivery', topic: 'updates', reason: 'opt-out' };
+  const runWithProgress = vi.fn<ErasureProgressParticipant['runWithProgress']>()
+    .mockResolvedValueOnce({ status: 'completed', removedCount: 1, keptSuppression: [{ ...entry, topic: '' }] })
+    .mockResolvedValueOnce({ status: 'completed', removedCount: 1, keptSuppression: [Object.assign({}, entry, { extra: 'private' })] });
+  const coordinator = compose([{ id: 'plan', version: 1, runWithProgress }]);
+  await coordinator.request(locator);
+  expect((await coordinator.resume(locator))?.checkpoints).toEqual([
+    { id: 'plan', version: 1, status: 'failed', removedCount: 0, keptSuppression: [] },
+  ]);
+  const complete = await coordinator.resume(locator);
+  expect(complete?.state).toBe('completed');
+  expect(complete?.checkpoints).toEqual([
+    { id: 'plan', version: 1, status: 'completed', removedCount: 1, keptSuppression: [entry] },
+  ]);
 });

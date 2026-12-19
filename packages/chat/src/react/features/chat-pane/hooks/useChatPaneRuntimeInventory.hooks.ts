@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useLatestOperation, type LatestOperation } from '../../../hooks/useLatestOperation.js';
 import { agentAwaitsCatalog } from '../readiness.js';
@@ -19,6 +19,8 @@ const PENDING_DISCOVERY_RETRY_LIMIT = 10;
 // catalog's full lifetime). Retrying fresh past that deadline is cheap and bounded by the window, so
 // a daemon restart is noticed within seconds instead of after the cache expires.
 const CATALOG_RECHECK_MS = 5_000;
+// Browser timers coerce out-of-range delays to immediate or near-immediate timeouts.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 type InventoryLoad = { rescan?: boolean; fresh?: boolean };
 type SettledInventory = { refreshAt: number };
@@ -27,7 +29,11 @@ export interface UseChatPaneRuntimeInventoryOptions {
   access?: ChatPaneRuntimeAccess;
   initialAgents?: readonly ChatPaneAgent[];
   pollIntervalMs?: number;
-  /** Failure backoff; pending discovery doubles the final step until its finite window ends. */
+  /**
+   * Failure backoff; pending discovery doubles the final step until its finite window ends.
+   * Entries outside the browser timer range (1–2,147,483,647 ms) are ignored.
+   * An empty schedule leaves manual Retry and reconnect available.
+   */
   retryDelaysMs?: readonly number[];
 }
 
@@ -36,7 +42,7 @@ export interface UseChatPaneRuntimeInventoryResult {
   scanningAgents: boolean;
   /**
    * `listAgents` has not answered successfully yet and its last attempt failed — the host is
-   * unreachable (typically a daemon restart), so a retry is pending. Not "no usable CLI": that is
+   * unreachable (typically a daemon restart), and may retry on backoff. Not "no usable CLI": that is
    * only known once a load RESOLVES.
    */
   connectingAgents: boolean;
@@ -362,8 +368,9 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
   const pendingDeadlineRef = useRef<number | undefined>(undefined);
   const lastOnlineRef = useRef<boolean | null>(null);
   const stalledRef = useRef(false);
-  const delaysRef = useRef(delaysMs);
-  delaysRef.current = delaysMs;
+  const validDelays = useMemo(() => delaysMs.filter(isRetryDelay), [delaysMs]);
+  const delaysRef = useRef(validDelays);
+  delaysRef.current = validDelays;
   const [retry] = useState<InventoryRetry>(() => {
     const cancel = (): void => {
       window.clearTimeout(timerRef.current);
@@ -380,7 +387,8 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
       pendingDeadlineRef.current ??= now + PENDING_DISCOVERY_WINDOW_MS;
       // Root: a mismatched catalog could inherit a full 15-minute cache lifetime before its first fresh read.
       // Only a successful answer may bypass that cache deadline; failure cooldowns and the hard stop stay intact.
-      if (capCacheDelay && nextRefreshAt <= pendingDeadlineRef.current) nextRefreshAt = Math.min(nextRefreshAt, now + CATALOG_RECHECK_MS);
+      // A later successful snapshot can renew its TTL past the original sweep deadline.
+      if (capCacheDelay) nextRefreshAt = Math.min(nextRefreshAt, now + CATALOG_RECHECK_MS);
       const delay = pendingRetryDelayMs({
         delaysMs: delaysRef.current, step: pendingStepRef.current, now, deadline: pendingDeadlineRef.current, nextRefreshAt,
       });
@@ -400,7 +408,9 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
         cancel();
         if (pending) return schedulePending(attempt, nextRefreshAt, capCacheDelay);
         const delays = delaysRef.current;
-        const delay = delays[Math.min(stepRef.current, delays.length - 1)] ?? 0;
+        const delay = delays[Math.min(stepRef.current, delays.length - 1)];
+        // An empty schedule disables automatic backoff, including before the first answer.
+        if (delay === undefined) return false;
         stepRef.current += 1;
         timerRef.current = window.setTimeout(attempt, delay);
         return true;
@@ -423,6 +433,10 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
     };
   });
   return retry;
+}
+
+function isRetryDelay(delay: number): boolean {
+  return Number.isFinite(delay) && delay >= 1 && delay <= MAX_TIMEOUT_MS;
 }
 
 /**

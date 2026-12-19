@@ -53,7 +53,7 @@ describe('createDiagramInteractiveRegistry attaches a component to the catalog m
     const view = render(<Component {...er} />);
     await waitFor(() => expect(view.container.querySelector('.jini-diagram-list')).not.toBeNull());
     expect(view.container.textContent).toContain('customers');
-    expect(view.container.textContent).toContain('orders → customers (belongs to)');
+    expect(view.container.textContent).toContain('orders[customer_id] → customers[id] (belongs to)');
   });
 
   it('draws with the admitted provider, passing the spec through', async () => {

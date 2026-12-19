@@ -153,3 +153,16 @@ describe("fetchTextWithTimeout and injected legacy fetch", () => {
     await expect(fetchTextWithTimeout({ url: "https://example.test", timeoutMs: 5000 }, { fetch: async () => new Response(Uint8Array.of(0xff)), strictUtf8: true })).rejects.toBeInstanceOf(TypeError);
   });
 });
+
+it("interrupts a stalled bounded read through the two-argument reader port", async () => {
+  const controller = new AbortController();
+  const failure = new Error("cancelled");
+  const cancel = vi.fn();
+  const response = new Response(new ReadableStream({ pull() { return new Promise(() => {}); }, cancel }));
+  const pending = expect(readFetchResponseText({ response, signal: controller.signal }, { maxResponseBytes: 8 }))
+    .rejects.toBe(failure);
+  controller.abort(failure);
+  await pending;
+  expect(cancel).toHaveBeenCalledWith(failure);
+  expect(response.body?.locked).toBe(false);
+});
