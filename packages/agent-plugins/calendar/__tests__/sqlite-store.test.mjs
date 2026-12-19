@@ -170,3 +170,20 @@ test('all-day timestamps never persist an event zone', async t => {
   assert.equal(Object.hasOwn(saved, 'timeZone'), false);
   assert.equal(db.prepare('SELECT time_zone FROM agent_plugin_calendar_events').get().time_zone, null);
 });
+
+test('migrates a version-one database and restores only the matching workspace tombstone', async t => {
+  const db = database(t);
+  const open = workspaceId => createSqliteCalendarStore({ workspaceId, db, nowMs: () => Date.parse(range.start) });
+  const original = await open('A').create({ event: series });
+  // Reconstruct the previous schema with an existing event and no tombstone column.
+  db.exec('ALTER TABLE agent_plugin_calendar_events DROP COLUMN deleted_at; DELETE FROM agent_plugin_calendar_migrations WHERE version = 2');
+  const store = open('A');
+  assert.deepEqual(await store.get({ id: original.id }), original);
+  const tombstone = await store.delete({ id: original.id, etag: original.etag });
+  assert.equal(await open('A').get({ id: original.id }), undefined);
+  assert.deepEqual(await open('A').listByRange(range), []);
+  await assert.rejects(open('B').restore(tombstone), { code: 'NOT_FOUND' });
+  await assert.rejects(store.restore({ ...tombstone, etag: original.etag }), { code: 'CHANGED' });
+  assert.deepEqual(await store.restore(tombstone), { ...original, etag: '3' });
+  await assert.rejects(store.restore(tombstone), { code: 'NOT_FOUND' });
+});
