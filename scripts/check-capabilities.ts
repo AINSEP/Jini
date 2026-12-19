@@ -1,5 +1,5 @@
 /**
- * CAP — CAPABILITIES.md must name every public export, and only real ones.
+ * CAP — CAPABILITIES.md and CAPABILITIES-INDEX.md together cover every public entry point.
  *
  * CAPABILITIES.md is the file app sessions read to find out what Jini already provides. When it
  * goes stale, apps rebuild what Jini has: DIFM wrote its own model picker (hiding free models)
@@ -11,8 +11,8 @@
  *
  * - **CAP-package-missing**: a public `@jini-ai/*` package (not `"private": true`) is never named.
  * - **CAP-subpath-missing**: an `exports` key of a public package has no table row whose first
- *   cell names it. Wildcard keys (`./styles/*`) are named literally (`@jini-ai/ui/styles/*`).
- * - **CAP-unknown-package** / **CAP-unknown-subpath**: the file names a package or subpath that
+ *   cell names it in either file. Wildcard keys (`./styles/*`) are named literally (`@jini-ai/ui/styles/*`).
+ * - **CAP-unknown-package** / **CAP-unknown-subpath**: either file names a package or subpath that
  *   does not exist. A concrete path under a wildcard key (`@jini-ai/ui/styles/file-tree.css`) exists.
  *   Placeholders written with `<…>` (`@jini-ai/agent-plugins/<id>`) are prose, not specifiers.
  * - **CAP-stale-export**: in a table whose header has a `Key exports` or `Use` column, a row whose
@@ -35,6 +35,7 @@ import { sourcePackages, type PackageManifest } from './lib/package-sources.js';
 import { REPO_ROOT } from './lib/walk-imports.js';
 
 const DOC = 'CAPABILITIES.md';
+const INDEX = 'CAPABILITIES-INDEX.md';
 
 interface Manifest extends PackageManifest {
   jini?: { runtime?: string; entries?: Record<string, string> };
@@ -236,13 +237,15 @@ function packageOf(specifier: string): string {
   return specifier.split('/').slice(0, 2).join('/');
 }
 
-function unknownTokenViolations(tokens: DocToken[], packages: Map<string, PackageInfo>): Violation[] {
+type CapabilityDoc = ReturnType<typeof parseDoc> & { file: string };
+
+function unknownTokenViolations(doc: CapabilityDoc, packages: Map<string, PackageInfo>): Violation[] {
   const violations: Violation[] = [];
   const reported = new Set<string>();
-  for (const { specifier, line } of tokens) {
+  for (const { specifier, line } of doc.tokens) {
     if (reported.has(specifier)) continue;
     const pkg = packages.get(packageOf(specifier));
-    const file = `${DOC}:${line}`;
+    const file = `${doc.file}:${line}`;
     if (!pkg) {
       reported.add(specifier);
       violations.push({ rule: 'CAP-unknown-package', file, reason: `\`${specifier}\` names package ${packageOf(specifier)}, which is not a package under packages/. Remove the row or correct the package name.` });
@@ -257,48 +260,55 @@ function unknownTokenViolations(tokens: DocToken[], packages: Map<string, Packag
   return violations;
 }
 
-function coverageViolations(packages: PackageInfo[], doc: { tokens: DocToken[]; rows: DocRow[] }): Violation[] {
-  const named = new Set(doc.tokens.map(token => token.specifier));
-  const rowEntries = new Set(doc.rows.flatMap(row => row.firstCellTokens));
+function coverageViolations(packages: PackageInfo[], docs: CapabilityDoc[]): Violation[] {
+  const named = new Set(docs.flatMap(doc => doc.tokens.map(token => token.specifier)));
+  const rowEntries = new Set(docs.flatMap(doc => doc.rows.flatMap(row => row.firstCellTokens)));
   const violations: Violation[] = [];
   for (const pkg of packages.filter(candidate => !candidate.private)) {
     if (!named.has(pkg.name) && !pkg.entries.some(entry => named.has(entry.specifier))) {
-      violations.push({ rule: 'CAP-package-missing', file: pkg.manifestFile, reason: `${pkg.name} is a public package but ${DOC} never names it. Add a \`## <domain> · \`${pkg.name}\`\` section with a row per export, or set "private": true if it is internal.` });
+      violations.push({ rule: 'CAP-package-missing', file: pkg.manifestFile, reason: `${pkg.name} is a public package but neither ${DOC} nor ${INDEX} names it. Add a section with a row per export, or set "private": true if it is internal.` });
     }
     for (const entry of pkg.entries.filter(candidate => !rowEntries.has(candidate.specifier))) {
-      violations.push({ rule: 'CAP-subpath-missing', file: pkg.manifestFile, reason: `${pkg.name} exports "${entry.key}" but no ${DOC} table row starts with \`${entry.specifier}\`. Add a row to the ${pkg.name} table (or its Full export index block) naming its key exports; \`node --import tsx scripts/check-capabilities.ts --suggest\` prints one.` });
+      violations.push({ rule: 'CAP-subpath-missing', file: pkg.manifestFile, reason: `${pkg.name} exports "${entry.key}" but no ${DOC} or ${INDEX} table row starts with \`${entry.specifier}\`. Add a row with its key exports. Run \`node --import tsx scripts/check-capabilities.ts --suggest\` to generate one.` });
     }
   }
   return violations;
 }
 
-function staleExportViolations(rows: DocRow[], entries: Map<string, PublicEntry>, resolveSpecifier: ResolveSpecifier): Violation[] {
+function staleExportViolations(doc: CapabilityDoc, entries: Map<string, PublicEntry>, resolveSpecifier: ResolveSpecifier): Violation[] {
   const violations: Violation[] = [];
   const cache = new Map<string, Set<string>>();
-  for (const row of rows) {
+  for (const row of doc.rows) {
     if (row.entryTokens.length !== 1 || !row.keyIdentifiers.length) continue;
     const entry = entries.get(row.entryTokens[0]!);
     if (!entry?.sourceFile || /\.(?:css|json)$/.test(entry.sourceFile)) continue;
     if (!cache.has(entry.sourceFile)) cache.set(entry.sourceFile, new Set(exportedNames(entry.sourceFile, { resolveSpecifier }).map(name => name.name)));
     const names = cache.get(entry.sourceFile)!;
     for (const identifier of row.keyIdentifiers.filter(candidate => !names.has(candidate))) {
-      violations.push({ rule: 'CAP-stale-export', file: `${DOC}:${row.line}`, reason: `\`${identifier}\` is listed for \`${entry.specifier}\`, but that entry (${entry.sourceFile.replace(/^.*?packages\//, 'packages/')}) does not export it. Replace it with a name the entry exports, or remove it.` });
+      violations.push({ rule: 'CAP-stale-export', file: `${doc.file}:${row.line}`, reason: `\`${identifier}\` is listed for \`${entry.specifier}\`, but that entry (${entry.sourceFile.replace(/^.*?packages\//, 'packages/')}) does not export it. Replace it with a name the entry exports, or remove it.` });
     }
   }
   return violations;
 }
 
 export function checkCapabilities({ repoRoot = REPO_ROOT, docText }: { repoRoot?: string; docText?: string } = {}): Violation[] {
-  const docPath = join(repoRoot, DOC);
-  const text = docText ?? (existsSync(docPath) ? readFileSync(docPath, 'utf8') : undefined);
-  if (text === undefined) return [{ rule: 'CAP-doc-missing', file: DOC, reason: `${DOC} is missing at the repo root. It is the index apps read to find Jini capabilities; restore it.` }];
+  const docs: CapabilityDoc[] = [];
+  for (const file of [DOC, INDEX]) {
+    const path = join(repoRoot, file);
+    const override = file === DOC ? docText : undefined;
+    if (override === undefined && !existsSync(path)) {
+      return [{ rule: 'CAP-doc-missing', file, reason: `${file} is missing at the repo root. Restore it to check capability coverage.` }];
+    }
+    docs.push({ file, ...parseDoc(override ?? readFileSync(path, 'utf8')) });
+  }
   const packages = publicPackages({ repoRoot });
-  const doc = parseDoc(text);
+  const byName = new Map(packages.map(pkg => [pkg.name, pkg]));
   const entries = new Map(packages.flatMap(pkg => pkg.entries.map(entry => [entry.specifier, entry] as const)));
+  const resolveSpecifier = workspaceResolver(packages);
   return [
-    ...coverageViolations(packages, doc),
-    ...unknownTokenViolations(doc.tokens, new Map(packages.map(pkg => [pkg.name, pkg]))),
-    ...staleExportViolations(doc.rows, entries, workspaceResolver(packages)),
+    ...coverageViolations(packages, docs),
+    ...docs.flatMap(doc => unknownTokenViolations(doc, byName)),
+    ...docs.flatMap(doc => staleExportViolations(doc, entries, resolveSpecifier)),
   ];
 }
 

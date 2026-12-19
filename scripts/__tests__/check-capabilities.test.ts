@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkCapabilities, keyExportNames, publicPackages, suggestRow } from '../check-capabilities.js';
 
-describe('CAPABILITIES.md drift guard', () => {
+describe('capabilities drift guard', () => {
   let root: string;
   function write(file: string, content: string): void {
     const path = join(root, file);
@@ -21,6 +21,7 @@ describe('CAPABILITIES.md drift guard', () => {
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'jini-capabilities-'));
+    write('CAPABILITIES-INDEX.md', '# Full export index\n');
     write('packages/sample/package.json', JSON.stringify({
       name: '@jini-ai/sample',
       exports: {
@@ -43,12 +44,36 @@ describe('CAPABILITIES.md drift guard', () => {
     expect(check(goodDoc)).toEqual([]);
   });
 
+  it('combines rows from the guide and index, parsing each file with its own header', () => {
+    write('CAPABILITIES.md', goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, ''));
+    write('CAPABILITIES-INDEX.md', '| Entry point | Key exports / assets | Runtime | Used by |\n|---|---|---|---|\n'
+      + '| `@jini-ai/sample/picker` | `pickModel`, `reExported` | universal | none yet |\n');
+    expect(checkCapabilities({ repoRoot: root })).toEqual([]);
+  });
+
+  it('accepts a package named and covered only in the index', () => {
+    write('CAPABILITIES-INDEX.md', goodDoc);
+    expect(check('# Jini capabilities\n')).toEqual([]);
+  });
+
+  it('checks index names even when the guide already covers every entry', () => {
+    write('CAPABILITIES-INDEX.md', '| Entry point | Key exports / assets | Runtime | Used by |\n|---|---|---|---|\n'
+      + '| `@jini-ai/sample/picker` | `removedHelper` | universal | none yet |\n'
+      + '| `@jini-ai/sample/gone` | asset | node | none yet |\n'
+      + '\nSee `@jini-ai/nope`.\n');
+    expect(check(goodDoc)).toEqual([
+      { rule: 'CAP-unknown-subpath', file: 'CAPABILITIES-INDEX.md:4', reason: expect.stringContaining('`@jini-ai/sample/gone`') },
+      { rule: 'CAP-unknown-package', file: 'CAPABILITIES-INDEX.md:6', reason: expect.stringContaining('`@jini-ai/nope`') },
+      { rule: 'CAP-stale-export', file: 'CAPABILITIES-INDEX.md:3', reason: expect.stringContaining('`removedHelper` is listed for `@jini-ai/sample/picker`') },
+    ]);
+  });
+
   it('fails a public subpath with no table row, naming the package, the key and the fix', () => {
     const violations = check(goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, ''));
     expect(violations).toEqual([{
       rule: 'CAP-subpath-missing',
       file: 'packages/sample/package.json',
-      reason: expect.stringMatching(/@jini-ai\/sample exports "\.\/picker" but no CAPABILITIES\.md table row starts with `@jini-ai\/sample\/picker`\. Add a row .*--suggest/),
+      reason: expect.stringMatching(/@jini-ai\/sample exports "\.\/picker" but no CAPABILITIES\.md or CAPABILITIES-INDEX\.md table row starts with `@jini-ai\/sample\/picker`\. Add a row .*--suggest/),
     }]);
   });
 
@@ -61,7 +86,7 @@ describe('CAPABILITIES.md drift guard', () => {
     const violations = check('# Jini capabilities\n');
     expect(violations.filter(violation => violation.rule === 'CAP-package-missing')).toEqual([{
       rule: 'CAP-package-missing', file: 'packages/sample/package.json',
-      reason: expect.stringContaining('@jini-ai/sample is a public package but CAPABILITIES.md never names it'),
+      reason: expect.stringContaining('@jini-ai/sample is a public package but neither CAPABILITIES.md nor CAPABILITIES-INDEX.md names it'),
     }]);
     // A private package is internal: never required.
     expect(violations.some(violation => violation.reason.includes('@jini-ai/internal'))).toBe(false);
@@ -97,7 +122,12 @@ describe('CAPABILITIES.md drift guard', () => {
   });
 
   it('reports a missing CAPABILITIES.md instead of passing silently', () => {
-    expect(checkCapabilities({ repoRoot: root })).toEqual([expect.objectContaining({ rule: 'CAP-doc-missing' })]);
+    expect(checkCapabilities({ repoRoot: root })).toEqual([expect.objectContaining({ rule: 'CAP-doc-missing', file: 'CAPABILITIES.md' })]);
+  });
+
+  it('reports a missing export index even when the guide is complete', () => {
+    rmSync(join(root, 'CAPABILITIES-INDEX.md'));
+    expect(check(goodDoc)).toEqual([expect.objectContaining({ rule: 'CAP-doc-missing', file: 'CAPABILITIES-INDEX.md' })]);
   });
 
   it('suggests a row from the entry source', () => {
