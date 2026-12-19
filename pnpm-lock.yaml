@@ -1350,15 +1350,9 @@ importers:
       html-to-docx:
         specifier: 2.0.0
         version: 2.0.0
-      html-to-pdfmake:
-        specifier: ^2.6.0
-        version: 2.6.0
       image-size:
         specifier: 2.3.0
         version: 2.3.0
-      jsdom:
-        specifier: ^26.1.0
-        version: 26.1.0
       jszip:
         specifier: 3.10.2
         version: 3.10.2
@@ -1368,9 +1362,6 @@ importers:
       parse5:
         specifier: 7.3.0
         version: 7.3.0
-      pdfmake:
-        specifier: ^0.2.23
-        version: 0.2.23
       saxes:
         specifier: 5.0.1
         version: 5.0.1
@@ -1402,12 +1393,21 @@ importers:
       exceljs:
         specifier: 4.4.0
         version: 4.4.0
+      html-to-pdfmake:
+        specifier: ^2.6.0
+        version: 2.6.0
+      jsdom:
+        specifier: ^26.1.0
+        version: 26.1.0
       mammoth:
         specifier: 1.13.0
         version: 1.13.0
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1
+      pdfmake:
+        specifier: ^0.2.23
+        version: 0.2.23
       pptxgenjs:
         specifier: 4.0.1
         version: 4.0.1
@@ -10278,7 +10278,7 @@ snapshots:
       pkce-challenge: 5.0.1
       raw-body: 3.0.2
       zod: 4.6.7
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
+      zod-to-json-schema: 3.25.2(zod@4.6.7)
     optionalDependencies:
       '@cfworker/json-schema': 4.1.1
     transitivePeerDependencies:

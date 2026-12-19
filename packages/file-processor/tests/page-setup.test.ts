@@ -32,6 +32,8 @@ it('exports Word page geometry, explicit breaks, and separate repeating regions'
 it('lays out selectable rich PDF text on landscape pages with repeating regions', async () => {
   const { bytes, mime } = await pdfHtmlExporter.write({ document: { html: pagedHtml, title: 'Paged report' }, limits: {} });
   const pdf = await PDFDocument.load(bytes);
+  await expect(pdfHtmlExporter.write({ document: { html: pagedHtml }, limits: { maxPages: 1 } }))
+    .rejects.toMatchObject({ code: 'too_large', message: 'The PDF contains too many pages.' });
   expect(mime).toBe('application/pdf');
   expect(pdf.getTitle()).toBe('Paged report');
   expect(pdf.getPages().map(page => page.getSize())).toEqual([{ width: 1008, height: 612 }, { width: 1008, height: 612 }]);

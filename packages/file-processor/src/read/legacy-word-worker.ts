@@ -15,4 +15,5 @@ async function readBody(bytes: Buffer, parser: string): Promise<string> {
 
 const text = await readBody(Buffer.from(workerData.bytes), workerData.parser);
 // Avoid duplicating oversized strings across the worker boundary.
-parentPort?.postMessage(Buffer.byteLength(text) <= workerData.maximum ? text : null);
+const fits = text.length <= (workerData.maxCharacters ?? Number.MAX_SAFE_INTEGER) && Buffer.byteLength(text) <= workerData.maximum;
+parentPort?.postMessage(fits ? text : null);

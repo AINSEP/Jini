@@ -90,10 +90,13 @@ async function encodeHtmlPdf(
   const page = preparePagedHtml({ document, budget, format: 'pdf' });
   const fonts = loadFonts();
   signal?.throwIfAborted();
-  const pdf = new PdfPrinter(fonts).createPdfKitDocument(definition({ page, title: document.title, fonts }));
+  // Ask the renderer for one extra page to detect overflow without silently truncating the document.
+  const layout = { ...definition({ page, title: document.title, fonts }), maxPagesNumber: budget.maxPages + 1 };
+  const pdf = new PdfPrinter(fonts).createPdfKitDocument(layout, { bufferPages: true });
   const stop = () => pdf.destroy(new FileProcessingError({ code: 'denied', message: 'PDF writing was cancelled.' }));
   signal?.addEventListener('abort', stop, { once: true });
   try {
+    requireWithin({ count: pdf.bufferedPageRange().count, max: budget.maxPages, message: 'The PDF contains too many pages.' });
     pdf.end();
     const chunks: Buffer[] = [];
     let count = 0;
@@ -106,6 +109,7 @@ async function encodeHtmlPdf(
     return Buffer.concat(chunks);
   } finally {
     signal?.removeEventListener('abort', stop);
+    pdf.destroy();
   }
 }
 

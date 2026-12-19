@@ -185,6 +185,7 @@ Process isolation contains parser crashes but provides no OS permissions sandbox
 - Use `readWordText({ bytes, format: 'docx', docxText: 'word-extractor' })`
   for WordExtractor whole-body and paragraph spacing. Both DOCX text modes
   run in a worker with a 12-second deadline and a 96 MiB old-generation heap limit.
+  Use `maxCharacters` for a separate UTF-16 body limit.
 - Use `preflightDocxArchive({ bytes, maxEntries, maxExpandedBytes })` to inspect
   declared sizes before decompression. Full readers also verify payload sizes.
 - `readDocxHtml` takes an optional `html` object for run-style, node, sibling,
@@ -194,7 +195,8 @@ Process isolation contains parser crashes but provides no OS permissions sandbox
   `/write/pdf/html`. Page options take paper size, orientation, margins in points,
   and optional header and footer HTML. The exporters also read `data-page-size`,
   `data-orientation`, `data-page-margin`, `data-page-region`, and `data-page-break`
-  markers from the fragment. PDFs repeat the regions as selectable text.
+  markers from the fragment. PDFs repeat the regions as selectable text. Install
+  the optional `html-to-pdfmake`, `jsdom`, and `pdfmake` peers for the rich PDF subpath.
 - In a browser, use `/write/pdf/browser` for positioned graphics and inline image
   bytes. Its default font is Helvetica. Use `/write/pptx` in Node or the browser
   and pass `canvas: { width, height }` in inches to set the slide size.

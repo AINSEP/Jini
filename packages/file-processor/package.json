@@ -37,42 +37,26 @@
         "src/base"
       ],
       "forbidden": {
-        "./captions": [
-          "node:",
-          "docx",
-          "exceljs",
-          "mammoth",
-          "pdf-lib",
-          "pptxgenjs",
-          "unpdf"
-        ]
+        "./captions": ["node:", "docx", "exceljs", "mammoth", "pdf-lib", "pptxgenjs", "unpdf"]
       }
     },
     "optionalPeerEntries": {
-      "docx": [
-        "./write/docx"
-      ],
-      "exceljs": [
-        "./read/xlsx",
-        "./write/xlsx"
-      ],
-      "mammoth": [
-        "./read/docx"
-      ],
-      "pdf-lib": [
-        "./write/pdf",
-        "./write/pdf/browser"
-      ],
-      "pptxgenjs": [
-        "./write/pptx"
-      ],
-      "unpdf": [
-        "./read/pdf"
-      ]
+      "docx": ["./write/docx"],
+      "exceljs": ["./read/xlsx", "./write/xlsx"],
+      "html-to-pdfmake": ["./write/pdf/html"],
+      "jsdom": ["./write/pdf/html"],
+      "mammoth": ["./read/docx"],
+      "pdf-lib": ["./write/pdf", "./write/pdf/browser"],
+      "pdfmake": ["./write/pdf/html"],
+      "pptxgenjs": ["./write/pptx"],
+      "unpdf": ["./read/pdf"]
     },
     "optionalPeers": {
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
       "exceljs": "opt-in: Excel import and export; import @jini-ai/file-processor/read/xlsx or @jini-ai/file-processor/write/xlsx — Install exceljs in your app for this format adapter.",
+      "html-to-pdfmake": "opt-in: rich HTML PDF conversion; import @jini-ai/file-processor/write/pdf/html — Install html-to-pdfmake in your app for this format adapter.",
+      "jsdom": "opt-in: rich HTML PDF parsing; import @jini-ai/file-processor/write/pdf/html — Install jsdom in your app for this format adapter.",
+      "pdfmake": "opt-in: rich HTML PDF layout; import @jini-ai/file-processor/write/pdf/html — Install pdfmake in your app for this format adapter.",
       "mammoth": "opt-in: Word reading; import @jini-ai/file-processor/read/docx — Install mammoth in your app for this format adapter.",
       "pdf-lib": "opt-in: PDF export and merging; import @jini-ai/file-processor/write/pdf — Install pdf-lib in your app for this format adapter.",
       "pptxgenjs": "opt-in: PowerPoint export; import @jini-ai/file-processor/write/pptx — Install pptxgenjs in your app for this format adapter.",
@@ -168,13 +152,10 @@
     "dejavu-fonts-ttf": "2.37.3",
     "file-type": "22.3.0",
     "html-to-docx": "2.0.0",
-    "html-to-pdfmake": "^2.6.0",
     "image-size": "2.3.0",
-    "jsdom": "^26.1.0",
     "jszip": "3.10.2",
     "papaparse": "5.7.1",
     "parse5": "7.3.0",
-    "pdfmake": "^0.2.23",
     "saxes": "5.0.1",
     "word-extractor": "1.0.4",
     "yauzl": "^3.4.0"
@@ -187,6 +168,9 @@
     "@types/pdfmake": "^0.2.13",
     "docx": "9.5.1",
     "exceljs": "4.4.0",
+    "html-to-pdfmake": "^2.6.0",
+    "jsdom": "^26.1.0",
+    "pdfmake": "^0.2.23",
     "mammoth": "1.13.0",
     "pdf-lib": "1.17.1",
     "pptxgenjs": "4.0.1",
@@ -196,6 +180,9 @@
   "peerDependencies": {
     "docx": "^9.5.1",
     "exceljs": "^4.4.0",
+    "html-to-pdfmake": "^2.6.0",
+    "jsdom": "^26.1.0",
+    "pdfmake": "^0.2.23",
     "mammoth": "^1.13.0",
     "pdf-lib": "^1.17.1",
     "pptxgenjs": "^4.0.1",
@@ -206,6 +193,15 @@
       "optional": true
     },
     "exceljs": {
+      "optional": true
+    },
+    "html-to-pdfmake": {
+      "optional": true
+    },
+    "jsdom": {
+      "optional": true
+    },
+    "pdfmake": {
       "optional": true
     },
     "mammoth": {

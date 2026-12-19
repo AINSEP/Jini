@@ -13,22 +13,30 @@ type WordInput = { bytes: Uint8Array; format: 'doc' | 'docx'; limits?: Partial<F
 
 /** Read the entire body or refuse it. No page boundary or silent truncation. */
 export async function readWordText(
-  { bytes, format, limits, docxText = 'mammoth' }: WordInput & { docxText?: 'mammoth' | 'word-extractor' },
+  { bytes, format, limits, docxText = 'mammoth', maxCharacters }: WordInput & { docxText?: 'mammoth' | 'word-extractor'; maxCharacters?: number },
   { signal }: FileOperationOptions = {},
 ): Promise<string> {
   const budget = resolveLimits(limits ?? {});
   signal?.throwIfAborted();
+  validateCharacterLimit(maxCharacters);
   requireWithin({ count: bytes.length, max: budget.maxInputBytes, message: 'The Word file exceeds the input byte limit.' });
   try {
     const prepared = prepareWordBytes({ bytes, format, limits: budget }, { signal });
     // Keep the legacy worker startup synchronous so its deadline starts immediately.
     const buffer = Buffer.isBuffer(prepared) ? prepared : await prepared;
     signal?.throwIfAborted();
-    return await isolatedWordText({ bytes: buffer, maximum: budget.maxOutputBytes, parser: wordParser(format, docxText) }, signal);
+    return await isolatedWordText({ bytes: buffer, maximum: budget.maxOutputBytes, maxCharacters, parser: wordParser(format, docxText) }, signal);
   } catch (cause) {
     signal?.throwIfAborted();
     if (cause instanceof FileProcessingError) throw cause;
     throw new FileProcessingError({ code: 'denied', message: `Could not decode the ${format} Word document body.`, cause });
+  }
+}
+
+function validateCharacterLimit(limit: number | undefined): void {
+  // An invalid character limit could otherwise silently disable the worker check.
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+    throw new FileProcessingError({ code: 'denied', message: 'The Word character limit must be a positive integer.' });
   }
 }
 

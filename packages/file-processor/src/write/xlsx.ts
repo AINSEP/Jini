@@ -118,6 +118,11 @@ export interface XlsxWriteOptions extends FileOperationOptions {
   compression?: 'store' | 'deflate';
 }
 
+function dateNumberFormat(source: XlsxCell, existing: string | undefined, dateFormat: string | undefined): string | undefined {
+  if (!(source.value instanceof Date)) return undefined;
+  return dateFormat ?? existing ?? 'yyyy-mm-dd hh:mm:ss';
+}
+
 function putCell(worksheet: Worksheet, source: XlsxCell, dateFormat?: string): void {
   const cell = worksheet.getCell(source.row + 1, source.column + 1);
   // Assigning to a merged follower would overwrite its master through ExcelJS.
@@ -125,9 +130,9 @@ function putCell(worksheet: Worksheet, source: XlsxCell, dateFormat?: string): v
     throw new FileProcessingError({ code: 'denied', message: 'Edit the top-left cell of an Excel merged range.' });
   }
   cell.value = excelValue(source);
-  // Keep template formats unless explicitly overridden or a new date needs a format.
-  if (source.numberFormat !== undefined) cell.numFmt = source.numberFormat;
-  else if (source.value instanceof Date && (dateFormat !== undefined || !cell.numFmt)) cell.numFmt = dateFormat ?? 'yyyy-mm-dd hh:mm:ss';
+  const numFmt = source.numberFormat ?? dateNumberFormat(source, cell.numFmt, dateFormat);
+  // Imported cells can share a style object. Copy it before applying a format to one cell.
+  if (numFmt !== undefined) cell.style = { ...cell.style, numFmt };
 }
 
 function applySheet(worksheet: Worksheet, sheet: XlsxSheet, { signal, dateFormat }: XlsxWriteOptions): void {

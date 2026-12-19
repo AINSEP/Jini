@@ -19,7 +19,7 @@ function validateOle(bytes: Buffer): void {
 export type WordTextParser = 'doc' | 'docx' | 'mammoth';
 
 export async function isolatedWordText(
-  { bytes, maximum, parser }: { bytes: Buffer; maximum: number; parser: WordTextParser },
+  { bytes, maximum, parser, maxCharacters }: { bytes: Buffer; maximum: number; parser: WordTextParser; maxCharacters?: number | undefined },
   signal?: AbortSignal,
 ): Promise<string> {
   // OLE controls sector allocation. DOCX callers already verify the archive contents.
@@ -27,7 +27,7 @@ export async function isolatedWordText(
   const label = parser === 'doc' ? 'Legacy Word' : 'Word';
   // Parsing untrusted documents can stall synchronously. Bound worker lifetime and heap.
   const path = new URL(import.meta.url.endsWith('.ts') ? './legacy-word-worker.ts' : './legacy-word-worker.js', import.meta.url);
-  const worker = new Worker(path, { workerData: { bytes, maximum, parser }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 96 } });
+  const worker = new Worker(path, { workerData: { bytes, maximum, parser, maxCharacters }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 96 } });
   const stop = () => { void worker.terminate(); };
   signal?.addEventListener('abort', stop, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;

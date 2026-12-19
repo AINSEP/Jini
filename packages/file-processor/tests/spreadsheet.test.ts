@@ -290,6 +290,7 @@ it('updates an original workbook while retaining cell formats and formula result
     sheet.getCell('A1').numFmt = '0.0%';
     sheet.getCell('B1').value = 'erase this';
     sheet.getCell('A2').value = 9;
+    sheet.getCell('A2').numFmt = '0.0%';
   });
   const { bytes } = await xlsxExporter.write({ limits: {}, document: { original, sheets: [{
     name: 'Data', rows: 2, columns: 2, cells: [

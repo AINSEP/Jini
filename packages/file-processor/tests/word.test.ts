@@ -56,6 +56,8 @@ it('uses WordExtractor paragraph separators and checks the whole DOCX UTF-8 body
   const input = { bytes, format: 'docx' as const, docxText: 'word-extractor' as const };
   expect(await readWordText({ ...input, limits: { maxLines: 1, maxOutputBytes: 9 } })).toBe('é\n\ntail\n');
   await expect(readWordText({ ...input, limits: { maxOutputBytes: 8 } })).rejects.toMatchObject({ code: 'too_large' });
+  await expect(readWordText({ ...input, maxCharacters: 8 })).resolves.toBe('é\n\ntail\n');
+  await expect(readWordText({ ...input, maxCharacters: 7 })).rejects.toMatchObject({ code: 'too_large' });
 });
 
 it('reads and caps binary Word body text', async () => {
