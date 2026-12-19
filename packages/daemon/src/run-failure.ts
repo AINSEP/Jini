@@ -8,10 +8,12 @@ export function runErrorPayload(data: RunErrorPayload, runId: string): RunErrorP
   const failure = fromThrown({ error: data.failure ?? data.error ?? data }, { runId, code: 'AGENT_EXECUTION_FAILED' });
   const message = fromThrown({ error: data.message }).vendorMessage ?? failure.vendorMessage ?? failure.code;
   if (!data.error) return { message, failure };
-  const { details, ...api } = data.error;
-  const typed = fromThrown({ error: api });
+  const { details, retryable, requestId } = data.error;
+  const typed = fromThrown({ error: data.error });
   return { message, failure, error: {
-    ...api, code: typed.code, message: typed.vendorMessage ?? message,
+    code: typed.code, message: typed.vendorMessage ?? message,
+    ...(retryable === undefined ? {} : { retryable }),
+    ...(requestId === undefined ? {} : { requestId: safeStderr(requestId) }),
     ...(details === undefined ? {} : { details: redactValue({ value: details }, { redactPii: false }) }),
   } };
 }

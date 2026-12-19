@@ -17,7 +17,8 @@ import {
 } from './values.js';
 
 function streamFailure(event: Record<string, unknown>): Pick<RunErrorPayload, 'failure'> {
-  if (!event.failure && !event.status && !event.stderrTail && !event.vendorMessage) return {};
+  const fields = ['failure', 'status', 'stderrTail', 'vendorMessage', 'exitCode', 'signal'];
+  if (!fields.some(key => event[key] != null)) return {};
   return { failure: fromThrown({ error: event }, { code: 'AGENT_EXECUTION_FAILED' }) };
 }
 
@@ -255,7 +256,7 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   const retryable = error && typeof error.retryable === 'boolean' ? error.retryable : undefined;
   return {
     message,
-    ...streamFailure(candidate.value),
+    ...streamFailure({ ...candidate.value, ...error }),
     ...(code !== undefined
       ? {
           error: {

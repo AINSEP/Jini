@@ -44,6 +44,15 @@ describe('failure evidence', () => {
     expect(fromThrown({ error: { failure } }, { runId: 'r' })).toEqual({ ...failure, runId: 'r' });
   });
 
+  it('fills missing evidence from a typed wrapper without replacing vendor text', () => {
+    const error = Object.assign(new Error('Billing refused'), {
+      code: 'ACCOUNT_LIMIT', failure: { code: 'HTTP_402', status: 402 },
+    });
+    expect(fromThrown({ error })).toEqual({ code: 'ACCOUNT_LIMIT', status: 402, vendorMessage: 'Billing refused' });
+    expect(fromThrown({ error: { ...error, message: 'denied', failure: { ...error.failure, vendorMessage: 'Renew subscription' } } }))
+      .toEqual({ code: 'ACCOUNT_LIMIT', status: 402, vendorMessage: 'Renew subscription' });
+  });
+
   it('does not let a throwing getter replace the original failure', () => {
     expect(fromThrown({ error: { code: 'BROKEN', get message() { throw new Error('secret'); } } })).toEqual({ code: 'BROKEN' });
   });

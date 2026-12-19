@@ -71,8 +71,10 @@ export function fromThrown({ error }: { error: unknown }, options: Options = {})
   const attached = field(error, 'failure');
   if (!label(field(attached, 'code'))) return record(error, options);
   const failure = record(attached, options);
-  const code = clean(label(field(error, 'code')), options).slice(0, 128);
-  return code ? { ...failure, code } : failure;
+  // A partial record may only supply transport facts. Keep the typed wrapper's code and
+  // use its text if the vendor did not provide a more specific message.
+  const outer = record(error, { ...options, code: failure.code });
+  return { ...outer, ...failure, code: outer.code };
 }
 
 /** A missing exit code and signal remain absent. Zero is a real exit code. */
@@ -112,7 +114,7 @@ async function readBody(response: Response): Promise<string> {
 function vendorFields(text: string): { code?: string; message?: unknown } {
   let body: unknown;
   try { body = JSON.parse(text); }
-  catch { return /^[\s]*[{[]/.test(text) ? {} : { message: text }; }
+  catch { return /^\s*(?:\{|\[)/.test(text) ? {} : { message: text }; }
   if (typeof body === 'string') return { message: body };
   const error = field(body, 'error');
   const code = label(field(error, 'code')) || label(field(body, 'code'));
