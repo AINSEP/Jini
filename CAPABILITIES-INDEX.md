@@ -4177,6 +4177,12 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 
 | Need | Entry point | Start with |
 |---|---|---|
+| Persist pending OAuth device sign-ins across processes | `@jini-ai/integrations/api-connections/hosted-mcp/sql` | `createSqlDeviceAuthorizationStore` |
+| Authorize and confirm routine changes from chat | `@jini-ai/daemon` | `createRoutineCommands`, `contributeRoutineTools` |
+| Launch routine chat turns and project their approval receipts | `@jini-ai/daemon` | `createRoutineRunHandler`, `createRoutineApprovalObserver` |
+| Open a routine sidecar and reconcile after waking the host | `@jini-ai/daemon` | `openRoutineSidecar`, `drainRoutineHost`, `installRoutineWakeReceiver` |
+| Run a daily task at local time and catch up after downtime | `@jini-ai/daemon/scheduler` | `createDailyJob` |
+| Bridge the recurring schedule picker to saved routine schedules | `@jini-ai/admin/screens/routines/Routines` | `bindRoutineSchedulePicker` |
 | Manage schedules and missed runs, including extended cron and one-time slots | `@jini-ai/daemon`, `@jini-ai/core/contracts/site/routines` | `RoutineService`, `validateSchedule`, `nextRunAtForSchedule` |
 | Read a plugin ZIP with an injected yauzl module | `@jini-ai/agent-plugins/lifecycle/yauzl` | `createYauzlAgentPluginArchiveReader` |
 | Read a bounded plugin archive and reject special entries | `@jini-ai/plugins/host/node/archive-reader` | `createPluginArchiveReader` |
