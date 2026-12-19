@@ -3,7 +3,14 @@ import { SmartGuides } from '../guides/GuidesOverlay.js';
 import { useBoardRuntime, useBoardSnapshot } from './board-hooks.js';
 import { useCanvasGuards } from './canvas-guards.js';
 import { ScreenFrame } from './ScreenFrame.js';
-import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneElement } from './ports.js';
+import type { BoardCanvasProps, BoardLayoutHandle, BoardMark, BoardSceneElement } from './ports.js';
+
+// Keep absent host integrations out of frame props so the frame can use its defaults.
+export function screenFrameOptions(
+  marks: readonly BoardMark[] | undefined, { snap, measurements }: Pick<BoardCanvasProps, 'snap' | 'measurements'>,
+) {
+  return { ...(marks ? { marks } : {}), ...(snap ? { snap } : {}), ...(measurements ? { measurements } : {}) };
+}
 
 function content({ element, props }: { element: BoardSceneElement; props: BoardCanvasProps }): ReactNode {
   const { board, documents } = props;
@@ -15,8 +22,7 @@ function content({ element, props }: { element: BoardSceneElement; props: BoardC
   if (documents.renderScreen) return documents.renderScreen({ screen, element, board });
   const marks = documents.marks?.({ screenId: screen.id, board });
   return <ScreenFrame screen={screen} element={element} body={documents.resolveDocument({ screen, board })}
-    {...(marks ? { marks } : {})} {...(props.snap ? { snap: props.snap } : {})}
-    {...(props.measurements ? { measurements: props.measurements } : {})} />;
+    {...screenFrameOptions(marks, props)} />;
 }
 
 function conflictNotice({ props, handle }: { props: BoardCanvasProps; handle: BoardLayoutHandle }): ReactNode {

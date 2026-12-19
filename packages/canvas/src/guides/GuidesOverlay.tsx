@@ -131,14 +131,19 @@ function Measurements({ lines, width, height, snap }: {
   </svg>;
 }
 
+// Reject dimensions that cannot produce meaningful guide or ruler positions.
+export function validOverlaySize(width: number, height: number): boolean {
+  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
+}
+
 export function GuidesOverlay({
   screen, width, height, ruler = 24, measurements = [], snap,
 }: GuidesOverlayProps): ReactElement | null {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  if (!validOverlaySize(width, height)) return null;
   const grids = (screen.grids ?? []).filter(grid => grid.visible !== false);
   const guides = screen.guides ?? [];
   const lines = [...guideMeasurements({ guides, ruler }), ...measurements];
-  if (!grids.length && !guides.length && !lines.length) return null;
+  if (grids.length + guides.length + lines.length === 0) return null;
   const rulerSize = Math.max(0, Math.min(ruler, width / 2, height / 2));
   return <div data-testid="guides-overlay" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
     {grids.map(grid => <GridLayer key={grid.id} grid={grid} width={width} height={height} />)}

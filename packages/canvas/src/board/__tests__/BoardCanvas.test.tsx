@@ -3,6 +3,8 @@ import { act, fireEvent, render } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { designFixture } from '../../__tests__/design-fixture.js';
 import { gridaSnapPort } from '../../adapters/grida-snap/index.js';
+import { screenFrameOptions } from '../BoardCanvas.js';
+import { sceneChangeGeometry } from '../board-hooks.js';
 import { BoardCanvas, type BoardCanvasProps, type BoardLayoutHandle, type BoardScenePort } from '../index.js';
 
 it('corrects a live drag, shows only the matched board edge and saves the corrected position', async () => {
@@ -174,4 +176,25 @@ it('lets a host discard a conflicting draft in place and save another move', asy
   expect(await layoutRef.current!.flushLayout()).toBe(true);
   expect(saveLayout).toHaveBeenCalledTimes(2);
   mounted.unmount();
+});
+
+it('keeps the projected screen size while reconciling a move outside of drag', () => {
+  const projected = [{ id: 'a', kind: 'screen' as const, x: 0, y: 0, width: 300, height: 200 }];
+  const change = {
+    scene: [{ ...projected[0]!, x: 10, y: 20, width: 10, height: 20 }],
+    selectedIds: ['a'], viewport: { x: 0, y: 0, zoom: 1 },
+  };
+  const snap = { ...gridaSnapPort, snap: vi.fn(gridaSnapPort.snap) };
+  const { scene, next, matches } = sceneChangeGeometry({ change, projected, fixedScreenSize: true, screens: [], snap });
+  expect(next).toBe(scene);
+  expect(next).toStrictEqual([{ ...projected[0]!, x: 10, y: 20 }]);
+  expect(matches).toStrictEqual([]);
+  expect(snap.snap).not.toHaveBeenCalled();
+});
+
+it('passes only supplied frame integrations, including empty lists', () => {
+  expect(screenFrameOptions(undefined, {})).toStrictEqual({});
+  expect(screenFrameOptions([], { snap: gridaSnapPort, measurements: [] })).toStrictEqual({
+    marks: [], snap: gridaSnapPort, measurements: [],
+  });
 });

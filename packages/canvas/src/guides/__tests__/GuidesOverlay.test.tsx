@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { gridaSnapPort } from '../../adapters/grida-snap/index.js';
-import { snapDrag } from '../../board/snap-drag.js';
-import { GuidesOverlay, SmartGuides, gridStyle } from '../GuidesOverlay.js';
+import { gridAnchorEdges, snapDrag } from '../../board/snap-drag.js';
+import { GuidesOverlay, SmartGuides, gridStyle, validOverlaySize } from '../GuidesOverlay.js';
 import type { CanvasSnapPort } from '../ports.js';
 
 const screenWithGuides = {
@@ -111,4 +111,20 @@ describe('GuidesOverlay', () => {
     render(<GuidesOverlay screen={screenWithGuides} width={800} height={600} />);
     expect(screen.getByTestId('guide-measurements')).toHaveTextContent('120 px');
   });
+});
+
+it('returns grid edges in order on the visible axis only', () => {
+  const grid = { id: 'columns', kind: 'columns' as const, count: 2, gutter: 10, margin: 5 };
+  expect(gridAnchorEdges(grid, 'x', 100)).toStrictEqual([5, 45, 55, 95]);
+  expect(gridAnchorEdges(grid, 'y', 100)).toStrictEqual([]);
+  expect(gridAnchorEdges({ ...grid, visible: false }, 'x', 100)).toStrictEqual([]);
+  expect(gridAnchorEdges(grid, 'x', 0)).toStrictEqual([]);
+});
+
+it('requires two positive finite dimensions for guide geometry', () => {
+  expect(validOverlaySize(1, 1)).toBe(true);
+  expect(validOverlaySize(0, 1)).toBe(false);
+  expect(validOverlaySize(1, -1)).toBe(false);
+  expect(validOverlaySize(Infinity, 1)).toBe(false);
+  expect(validOverlaySize(1, NaN)).toBe(false);
 });

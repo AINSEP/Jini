@@ -93,6 +93,17 @@ function fixedScreens({ projected, scene }: {
   return changed ? resized : scene;
 }
 
+// Reconcile host geometry before snapping so drag targets use the projected screen sizes.
+export function sceneChangeGeometry({ change, projected, fixedScreenSize, screens, snap }: {
+  change: BoardSceneChange; projected: readonly BoardSceneElement[];
+  fixedScreenSize: BoardCanvasProps['fixedScreenSize']; screens: CanvasSnapshot['screens']; snap: BoardCanvasProps['snap'];
+}) {
+  const local = fixedScreenSize ? fixedScreens({ projected, scene: change.scene }) : change.scene;
+  const scene = reconcileBoard({ previous: projected, next: projected, local });
+  const drag = snap && change.dragging ? snapDrag({ ...change, scene, screens, snap }) : undefined;
+  return { scene, next: drag?.scene ?? scene, matches: drag?.guides ?? [] };
+}
+
 export function useBoardRuntime({
   props, useThumbnailsHook = useThumbnails, useSceneProjectionHook = useSceneProjection, useLayoutSaveHook = useLayoutSave,
 }: {
@@ -123,11 +134,9 @@ export function useBoardRuntime({
   const schedule = useLayoutSaveHook({ sync });
   const onChange = (change: BoardSceneChange): void => {
     viewport.current = change.viewport;
-    const local = props.fixedScreenSize ? fixedScreens({ projected, scene: change.scene }) : change.scene;
-    const scene = reconcileBoard({ previous: projected, next: projected, local });
-    const drag = snap && change.dragging ? snapDrag({ ...change, scene, screens: board.screens, snap }) : undefined;
-    const next = drag?.scene ?? scene;
-    const matches = drag?.guides ?? [];
+    const { scene, next, matches } = sceneChangeGeometry({
+      change, projected, fixedScreenSize: props.fixedScreenSize, screens: board.screens, snap,
+    });
     if (snap || guides.length) setGuides(previous =>
       previous.length === matches.length && previous.every((guide, i) => guide.id === matches[i]!.id) ? previous : matches);
     const changed = JSON.stringify(live.current) !== JSON.stringify(next);

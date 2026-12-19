@@ -1,4 +1,4 @@
-import type { CanvasGuide, CanvasScreen } from '../contracts.js';
+import type { CanvasGrid, CanvasGuide, CanvasScreen } from '../contracts.js';
 import { gridTracks } from '../guides/grid.js';
 import type { CanvasPoint, CanvasSnapPort } from '../guides/ports.js';
 import type { BoardSceneChange, BoardSceneElement } from './ports.js';
@@ -8,6 +8,19 @@ const SNAP_PIXELS = 5;
 function alignmentPoints({ x, y, width, height }: BoardSceneElement): CanvasPoint[] {
   // The port matches axes independently, so three points cover all edges and centres.
   return [{ x, y }, { x: x + width / 2, y: y + height / 2 }, { x: x + width, y: y + height }];
+}
+
+// Keep track edges in authored order so equally close snap targets resolve as before.
+export function gridAnchorEdges(grid: CanvasGrid, axis: CanvasGuide['axis'], span: number): number[] {
+  if (grid.visible === false || grid.kind === (axis === 'x' ? 'rows' : 'columns')) return [];
+  const tracks = gridTracks(grid, span);
+  if (!tracks) return [];
+  const edges: number[] = [];
+  for (let index = 0; index < grid.count; index++) {
+    const start = tracks.start + index * tracks.period;
+    edges.push(start, start + tracks.size);
+  }
+  return edges;
 }
 
 function screenAnchors(screen: CanvasScreen, frame: BoardSceneElement): CanvasPoint[] {
@@ -24,14 +37,7 @@ function screenAnchors(screen: CanvasScreen, frame: BoardSceneElement): CanvasPo
       if (guide.axis === axis) add(guide.position);
     }
     for (const grid of screen.grids ?? []) {
-      if (grid.visible === false || grid.kind === (axis === 'x' ? 'rows' : 'columns')) continue;
-      const tracks = gridTracks(grid, span);
-      if (!tracks) continue;
-      for (let index = 0; index < grid.count; index++) {
-        const start = tracks.start + index * tracks.period;
-        add(start);
-        add(start + tracks.size);
-      }
+      gridAnchorEdges(grid, axis, span).forEach(add);
     }
   }
   return points;
