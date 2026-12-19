@@ -180,6 +180,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/core/contracts/site/routines` | Store routine schedules with optional extended cron syntax. | `RoutineSchedule` |
 | `@jini-ai/core` | Compose packs, register tools and share authorization and redaction rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` |
 | `@jini-ai/core/package.json` | Read the installed Jini core version from its published package metadata. | JSON asset |
 | `@jini-ai/core/contracts/runtime` | Opt-in ports for single-send pinned HTTP with exact upload bytes and separate encoded and decoded response limits. | `WireLimits`, `WireMessage`, `StrictSend`, `WireReply`, `StrictPinnedTransport`, `StrictGuard` |
@@ -302,6 +303,13 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/daemon` | Project approval receipts onto the matching routine run, with ordered writes and expiry. | `classifyApprovalEvent`, `createRoutineApprovalObserver`, `ApprovalEvent`, `ApprovalProjection`, `TrackedRoutineRun`, `RoutineApprovalObserver` |
+| `@jini-ai/daemon` | Open and migrate a routine sidecar, bound shutdown to two seconds and handle wake notifications. | `openRoutineSidecar`, `drainRoutineHost`, `installRoutineWakeReceiver`, `OpenRoutineSidecarRequired`, `OpenRoutineSidecarResult`, `DrainRoutineHostRequired`, `RoutineTimers`, `RoutineWakeChannel` |
+| `@jini-ai/daemon/scheduler` | Run a daily task at local time and catch up one missed run using a host-owned slot store. | `createDailyJob`, `DailyJob`, `DailyJobRequired`, `DailyJobSlotStore` |
+| `@jini-ai/daemon` | Schedule local-time jobs with missed-run catch-up and optional extended cron syntax, or schedule a single run. | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule` |
+| `@jini-ai/daemon` | Register the owner’s list, create, pause, resume and delete routine tools with fresh confirmation for writes. | `contributeRoutineTools`, `createRoutineToolDiscovery`, `ROUTINE_TOOL_COPY`, `ROUTINE_LIST_TOOL_ID`, `ROUTINE_CREATE_TOOL_ID`, `ROUTINE_SET_ENABLED_TOOL_ID`, `ROUTINE_DELETE_TOOL_ID`, `RoutineToolHost`, `RoutineToolsRequired`, `RoutineToolDeps`, `RoutineCopy`, `RoutineCopyKey` |
+| `@jini-ai/daemon` | Launch claimed routine runs as durable owner chat turns and record their outcomes. | `createRoutineRunHandler`, `RoutineRunStarter`, `RoutineRunHandlerRequired`, `collapseSummary` |
+| `@jini-ai/daemon` | Authorize routine commands, project public results and adjust schedules after a committed change. | `createRoutineCommands`, `toRunSummary`, `RoutineCommands`, `RoutineActor`, `RoutineCommandAvailability`, `RoutineRefusal`, `RoutineCommandsRequired`, `RoutineCommandsOptions` |
 | `@jini-ai/daemon` | Run lifecycle, tool execution and event replay | `createRunLifecycle`, `createToolExecutor`, `createInMemoryEventLog` |
 | `@jini-ai/daemon` | Retention, timeouts and slow-run alerts (run-lifecycle-timers) | `computeRetentionDelayMs`, `armWatchdogIfConfigured`, `armSlowRunWatchdogIfConfigured` |
 | `@jini-ai/daemon/http` | Deliver surface answers on the store's default or a host-selected channel, with an optional delayed retry. | `deliverSurfaceCallback`, `SurfaceCallbackOptions`, `InvalidSurfaceCallbackBackoffError` |
@@ -564,6 +572,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/admin/screens/routines/Routines` | Edit recurring routine schedules with the host picker while preserving saved one-time and cron schedules. | `bindRoutineSchedulePicker`, `isPickerSchedule`, `isPickerKind`, `toPickerSchedule`, `PickerSchedule` |
 | `@jini-ai/admin` | Framework-free panel, route and transport contracts. | `AdminPanel`, `resolvePanels`, `buildNav` |
 | `@jini-ai/admin/screens/settings/settings-ui-bindings` | Adapt host UI kit components and bind the version-only Settings About panel. | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` |
 | `@jini-ai/admin/agent-plugins` | Run operator installs, uninstalls and activation through host-authorized mutation ports. | `createAgentPluginsController`, `AgentPluginAdminMutationPort`, `OperatorInstallSource` |
@@ -1158,6 +1167,7 @@ connector-catalog · [README](packages/connectors/README.md)
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/integrations/api-connections/hosted-mcp/sql` | Persist pending device sign-ins across processes with a sealed device code. | `createSqlDeviceAuthorizationStore`, `deviceAad`, `SqlDeviceAuthorizationStoreRequired` |
 | `@jini-ai/integrations/api-connections` | Vault-backed OAuth tokens with refresh leases and owner checks (vault-token-store) | `createVaultOAuthTokenStore`, `createApiConnectionService` |
 | `@jini-ai/integrations/api-connections/vault-stores` | Vault records and tokens for API connections | `createApiConnectionVaultRecordStore`, `createApiConnectionVaultTokenStore` |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins, send audited guarded requests, and verify against an endpoint that requires authentication. | `makeCredentialedRequest`, `verifyCustomCredential`, `buildAuthorizationHeader`, `resolveRequestTarget` |
