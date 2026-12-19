@@ -1,3 +1,4 @@
+import { toolSearchDescriptionLead } from '@jini-ai/core/tool-search-ranker';
 import { toolDiscoveryMetadata, toolRegistryRevision } from '@jini-ai/core';
 import { nowIso } from '@jini-ai/core/primitives';
 import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery } from './ports.js';
@@ -48,6 +49,24 @@ export function listToolCatalogEntries(
   }));
 }
 
+function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2query }: {
+  descriptor: ReturnType<CatalogBuilderArgs['source']['list']>[number];
+  enricher: CatalogBuilderArgs['enricher'];
+  includeSearchKeywords: boolean;
+  includeDoc2query: boolean;
+}): { description: string; keywords?: string } {
+  const { id, description = '', metadata } = descriptor;
+  // The host can disable all enrichment, even when the descriptor declares vocabulary.
+  if (!includeSearchKeywords) return { description };
+  const input = { id, ...(metadata === undefined ? {} : { metadata }) };
+  const options = { includeDoc2query };
+  // The ranker skips structured sections, so put vocabulary in its own field for those rows.
+  if (toolSearchDescriptionLead({ description }) !== description) {
+    return { description, keywords: enricher.indexedDescription({ ...input, description: '' }, options) };
+  }
+  return { description: enricher.indexedDescription({ ...input, description }, options) };
+}
+
 /** Disposable discovery snapshot; no SQLite construction or provider import in this builder.
  * Descriptor, enrichment, source-classification and backend construction are host ports; this
  * assembly does not import the storage catalog or a concrete ranking provider. Search defaults
@@ -83,10 +102,7 @@ export function buildToolCatalogQuery(
       id: descriptor.id,
       ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
       source: required.classifier.classify({ id: descriptor.id }),
-      description: includeSearchKeywords
-        ? required.enricher.indexedDescription({ id: descriptor.id, description,
-          ...(descriptor.metadata ? { metadata: descriptor.metadata } : {}),
-        }, { includeDoc2query }) : description,
+      ...indexedCopy({ descriptor, enricher: required.enricher, includeSearchKeywords, includeDoc2query }),
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };
     indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry });
@@ -113,7 +129,10 @@ export function buildToolCatalogQuery(
     },
     describe({ id }) {
       const entry = store.describe({ id });
-      return entry === null ? null : { ...entry, ...effects.get(entry.id), description: descriptionFor(entry) };
+      // The store can return search-only vocabulary alongside its authored fields.
+      if (entry === null) return null;
+      const { keywords: _keywords, ...visible } = entry;
+      return { ...visible, ...effects.get(id), description: descriptionFor(entry) };
     },
   };
 }

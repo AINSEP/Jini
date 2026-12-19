@@ -2,6 +2,7 @@ import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
 import { expect, test } from 'vitest';
 import {
   assertToolCatalogFindability,
+  buildToolCatalogQuery,
   checkToolCatalogFindability,
   createMemoryCatalogStoreFactory,
   type ToolDescriptor,
@@ -10,7 +11,7 @@ import {
 function fixture(descriptors: readonly ToolDescriptor[]) {
   return {
     source: { list: () => descriptors },
-    storeFactory: createMemoryCatalogStoreFactory(),
+    storeFactory: createMemoryCatalogStoreFactory({}),
     enricher: createSearchEnricher({ marker: ' — keywords: ', keywords: {}, questions: {} }),
     classifier: { classify: () => 'test' },
     clock: { nowMs: () => 0 },
@@ -19,11 +20,17 @@ function fixture(descriptors: readonly ToolDescriptor[]) {
 
 test('checks all authored example queries, including terms only in those queries', () => {
   const args = fixture([
-    { id: 'lookup', description: 'Find an entry.', metadata: { search: { queries: ['quokka', 'wombat'] } } },
+    { id: 'lookup', description: 'Find an entry.\nUse when: You need a record.', metadata: {
+      search: { keywords: 'directory', queries: ['quokka', 'wombat'] },
+    } },
     { id: 'archive', description: 'Retire an entry.', metadata: { search: { queries: ['wallaby'] } } },
     { id: 'create', description: 'Create an entry.' },
   ]);
   expect(assertToolCatalogFindability(args)).toEqual({ queriesChecked: 3, misses: [], confusablePairs: [] });
+  const catalog = buildToolCatalogQuery(args, { includeDoc2query: false });
+  expect(catalog.search({ query: 'quokka' })).toEqual([]);
+  expect(catalog.search({ query: 'directory' }).map(hit => hit.id)).toEqual(['lookup']);
+  expect(catalog.describe({ id: 'lookup' })).not.toHaveProperty('keywords');
 });
 
 test('reports reciprocal first-place hits even when both tools rank in the top three', () => {

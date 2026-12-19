@@ -2717,7 +2717,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/core/tool-metadata/widgets` | `toolMetadata` | universal | Tovu |
 | `@jini-ai/core/tool-metadata/workspace` | `toolMetadata` | universal | Tovu |
 | `@jini-ai/core/tool-permissions` | `requireToolPermission`, `adaptLegacyAuthorize`, `ForbiddenError`, `AuthorizationRequired`, `AuthorizationOptional`, `AuthorizationPort`, `LegacyToolAuthorizeFn`, `RequireToolPermissionRequired`, `RequireToolPermissionOptional` | universal | — |
-| `@jini-ai/core/tool-search-ranker` | `createToolSearchIndex`, `parseToolSearchQuery`, `splitSearchWords`, `stemSearchWord`, `bm25fToolSearchEngine`, `BM25_B`, `BM25_K1`, `PHRASE_BOOST`, `NEAR_BOOST`, `NEAR_DISTANCE`, `MAX_QUERY_TERMS`, `QUERY_STOPWORDS`, `TOOL_SEARCH_FIELDS`, `ToolSearchField`, `ToolSearchHit`, `ToolSearchIndex`, `ToolSearchEngine`, `ToolSearchEngineDocument`, `ToolSearchEngineField`, `ToolSearchEngineHit`, `ToolSearchEngineIndex` | universal | — |
+| `@jini-ai/core/tool-search-ranker` | `createToolSearchIndex`, `toolSearchDescriptionLead`, `parseToolSearchQuery`, `splitSearchWords`, `stemSearchWord`, `bm25fToolSearchEngine`, `BM25_B`, `BM25_K1`, `PHRASE_BOOST`, `NEAR_BOOST`, `NEAR_DISTANCE`, `MAX_QUERY_TERMS`, `QUERY_STOPWORDS`, `TOOL_SEARCH_FIELDS`, `ToolSearchField`, `ToolSearchHit`, `ToolSearchIndex`, `ToolSearchEngine`, `ToolSearchEngineDocument`, `ToolSearchEngineField`, `ToolSearchEngineHit`, `ToolSearchEngineIndex` | universal | — |
 
 </details>
 

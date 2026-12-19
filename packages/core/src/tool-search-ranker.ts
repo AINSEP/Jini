@@ -161,8 +161,13 @@ const DESCRIPTION_SECTION = /^[ \t]*(?:Use when|Don't use when|Arguments|Returns
 function fieldText(row: object, { key, leadOnly }: ToolSearchField): string {
   const value = (row as Readonly<Record<string, unknown>>)[key];
   if (typeof value !== 'string') return '';
-  const section = leadOnly ? value.search(DESCRIPTION_SECTION) : -1;
-  return section < 0 ? value : value.slice(0, section);
+  return leadOnly ? toolSearchDescriptionLead({ description: value }) : value;
+}
+
+/** Shared boundary for indexing structured descriptions and their separate vocabulary. */
+export function toolSearchDescriptionLead({ description }: { description: string }): string {
+  const section = description.search(DESCRIPTION_SECTION);
+  return section < 0 ? description : description.slice(0, section);
 }
 
 /** One ranked row: its registration index, a positive score (higher is better) and term coverage. */
