@@ -46,7 +46,12 @@ type Patch = Readonly<Partial<Record<(typeof CONFIG_FIELDS)[number], unknown>>>;
 
 function pick<const Key extends string>(source: object, keys: readonly Key[]): Partial<Record<Key, unknown>> {
   const input = source as Record<string, unknown>;
-  return Object.fromEntries(keys.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
+  const selected: Partial<Record<Key, unknown>> = {};
+  for (const key of keys) {
+    // Omitted form fields preserve the existing value during a patch.
+    if (input[key] !== undefined) selected[key] = input[key];
+  }
+  return selected;
 }
 
 export function toRunSummary(
@@ -125,7 +130,7 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       if (denial) return denial;
       const { name, prompt, schedule, ...fields } = pick(draft, DRAFT_FIELDS);
       const input = { name, prompt, schedule, target } as RoutineCreateInput;
-      return committed('create', await store.create(input, { ...fields, creatorId: actor.principalId }));
+      return committed('create', await store.create(input, { ...(fields as Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled">), creatorId: actor.principalId }));
     },
     async update({ actor, id, patch }: ActorAndId & { patch: Patch }, options: RoutineCommandOptions = {}) {
       return await gate(actor) ?? committed('update', await store.update({ id, patch: pick(patch, CONFIG_FIELDS) as RoutineUpdateInput },

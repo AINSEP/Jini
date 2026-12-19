@@ -2,7 +2,7 @@ import { buildDomainRegistrations, indexCatalogById, ToolInputError, type AgentT
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 
-import { notConfirmedResult, type requireHumanConfirm, type HumanConfirmOutcome } from "../surface-exchanges/human-confirm.js";
+import { notConfirmedResult, type HumanConfirmOutcome } from "../surface-exchanges/human-confirm.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/routines";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { RoutineActor, RoutineCommandAvailability, RoutineCommands, RoutineCommandsRequired } from "./commands.js";
@@ -71,8 +71,12 @@ export interface RoutineToolHost {
   copy: RoutineCopy;
   refusals: RoutineCommandsRequired["refusals"];
 }
+type ConfirmRoutine = (required: {
+  ctx: ToolExecutionContext; surfaces: ChatDeleteSurfaceDeps; spec: HumanConfirmSpec;
+}, optional: ToolExecutionOptions) => Promise<HumanConfirmOutcome>;
+
 export interface RoutineToolsRequired extends RoutineToolHost {
-  requireHumanConfirm: typeof requireHumanConfirm;
+  requireHumanConfirm: ConfirmRoutine;
   permission: string;
 }
 export interface RoutineToolDeps { workspaceId: string; authorize: AuthorizeFn }
@@ -121,7 +125,7 @@ function describeSchedule(schedule: unknown): string {
 }
 
 type CardFields = Pick<HumanConfirmSpec, "errorCode" | "title" | "description" | "details" | "confirmLabel" | "danger">;
-type ApprovalCardRow = { name?: string; prompt?: string; schedule?: unknown; agentId?: string | null; model?: string | null };
+type ApprovalCardRow = { name?: string; prompt?: string; schedule?: unknown; agentId?: string | null | undefined; model?: string | null | undefined };
 
 /** Card body: the facts the owner is approving, in their language through `copy`. */
 function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: ApprovalCardRow; danger?: boolean }): CardFields {
@@ -144,7 +148,7 @@ async function readShownRow({ host, actor, id, revision }: { host: RoutineToolHo
   return row.revision === revision ? { row } : { error: STALE };
 }
 
-type Tools = { host: RoutineToolHost; requireHumanConfirm: typeof requireHumanConfirm; guard: Guard; surfaces: ChatDeleteSurfaceDeps };
+type Tools = { host: RoutineToolHost; requireHumanConfirm: ConfirmRoutine; guard: Guard; surfaces: ChatDeleteSurfaceDeps };
 type Call = { ctx: ToolExecutionContext; options: ToolExecutionOptions };
 
 /**

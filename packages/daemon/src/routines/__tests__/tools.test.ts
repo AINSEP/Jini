@@ -9,7 +9,7 @@ const actor = { principalId: 'owner', workspaceId: 'workspace' };
 const draft = { name: 'Report', prompt: 'Summarize notes', schedule: { kind: 'weekly', time: '09:00', timezone: 'UTC', weekday: 1 } };
 
 function fixture() {
-  const store = createInMemoryRoutineStore({}, { newId: () => 'routine' });
+  const store = createInMemoryRoutineStore({}, { newId: () => 'test' });
   const state = { owner: true };
   const message = { reason: 'refused', message: 'Access refused.' };
   const refusals = {
@@ -41,11 +41,11 @@ it('requires fresh confirmation for create, pause and delete and marks deletion 
     return { confirmed: true };
   });
   expect(await call('routine_create', draft)).toMatchObject({ created: true });
-  const first = await store.get({ id: 'routine' });
-  expect(await call('routine_set_enabled', { id: 'routine', revision: first?.revision, enabled: false })).toMatchObject({ changed: true });
-  const paused = await store.get({ id: 'routine' });
+  const first = await store.get({ id: 'routine-test' });
+  expect(await call('routine_set_enabled', { id: 'routine-test', revision: first?.revision, enabled: false })).toMatchObject({ changed: true });
+  const paused = await store.get({ id: 'routine-test' });
   expect(paused?.enabled).toBe(false);
-  expect(await call('routine_delete', { id: 'routine', revision: paused?.revision })).toEqual({ deleted: true });
+  expect(await call('routine_delete', { id: 'routine-test', revision: paused?.revision })).toEqual({ deleted: true });
   expect(await store.list()).toEqual([]);
   expect(requireHumanConfirm.mock.calls.map(([call]) => call.spec.toolId)).toEqual([
     'routine_create', 'routine_set_enabled', 'routine_delete',
@@ -57,7 +57,7 @@ it('refuses invalid and stale input before showing a card, and rechecks access a
   const { call, store, state, requireHumanConfirm } = fixture();
   expect(await call('routine_create', { ...draft, schedule: { ...draft.schedule, weekday: 'monday' } })).toMatchObject({ created: false });
   await call('routine_create', draft);
-  expect(await call('routine_delete', { id: 'routine', revision: 88 })).toMatchObject({ deleted: false });
+  expect(await call('routine_delete', { id: 'routine-test', revision: 88 })).toMatchObject({ deleted: false });
   expect(requireHumanConfirm).toHaveBeenCalledTimes(1);
   requireHumanConfirm.mockImplementationOnce(async () => {
     state.owner = false;
