@@ -2,7 +2,7 @@ import { loadMmdRouteModels } from '../../mmd-routes.js';
 import { loadAnthropicLiveModels, mergeLiveModels } from '../../anthropic-live-models.js';
 import { loadClaudeCodeModels } from '../../claude-code-models.js';
 import { resolveNativeCapabilityDenies, resolveNativeToolDenies } from '../../native-tool-policy.js';
-import { claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
+import { CLAUDE_FILESYSTEM_MINIMUM_VERSION, claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 // Reasoning's synthetic Default keeps its own label, separate from the model default: that was
 // the old picker. The picker levels and per-model defaults now live in effort.ts, with no Default.
@@ -175,6 +175,7 @@ export const claudeAgentDef = {
     id: 'claude',
   subagentStartHook: true,
     supportsNativeToolAccess: true,
+    localAccessProtection: { minimumVersion: CLAUDE_FILESYSTEM_MINIMUM_VERSION },
     // Per-run MCP isolation, verified 2026-12-10 on Claude Code 2.1.341: with `--strict-mcp-config` the
     // stream-json init event lists no servers (8 without it: plugins, user, claude.ai connectors), and with
     // `--strict-mcp-config --mcp-config <bridge>` only the bridge. The planner, `buildClaudeMcpConfigArgs`

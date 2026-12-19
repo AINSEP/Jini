@@ -70,6 +70,9 @@ export function createClaudeFilesystemSupportProbe(_required: Record<string, nev
   return (required, options = {}) => assertClaudeFilesystemSupport(required, { ...options, cache });
 }
 
+const CLAUDE_FILESYSTEM_VERSION_FLOOR = [2, 1, 285] as const;
+export const CLAUDE_FILESYSTEM_MINIMUM_VERSION = CLAUDE_FILESYSTEM_VERSION_FLOOR.join('.');
+
 /** Probe official CLI enforcement, retrying uncertain evidence once without logging its values.
  * The 2.1.285 floor covers native read blocking and admin-required sandbox locks.
  * https://code.claude.com/docs/en/sandboxing#repository-settings-under-an-admin-required-sandbox
@@ -115,9 +118,10 @@ async function probeFilesystemSupport(required: {
 /** Compare the already parsed official version tuple against the enforcement floor. Pure, O(1). */
 function supportedClaudeVersion({ version }: { version: RegExpExecArray }, _optional = {}): boolean {
   const major = Number(version[1]), minor = Number(version[2]), patch = Number(version[3]);
-  if (major !== 2) return major > 2;
-  if (minor !== 1) return minor > 1;
-  return patch >= 285;
+  const [minimumMajor, minimumMinor, minimumPatch] = CLAUDE_FILESYSTEM_VERSION_FLOOR;
+  if (major !== minimumMajor) return major > minimumMajor;
+  if (minor !== minimumMinor) return minor > minimumMinor;
+  return patch >= minimumPatch;
 }
 
 /** Runtime assets under a denied home remain readable, never writable. Native installs need the
