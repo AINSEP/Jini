@@ -1,6 +1,6 @@
 /** Chart spec validation. The provider ABI lives in `@jini-ai/core/contracts/charts`. */
 import { z } from 'zod/v3';
-import type { ChartValue } from '@jini-ai/core/contracts/charts';
+import type { ChartModel, ChartSpec, ChartValue } from '@jini-ai/core/contracts/charts';
 
 const chartValueSchema: z.ZodType<ChartValue> = z.lazy(() => z.union([
   z.string(), z.number().finite(), z.boolean(), z.null(), z.array(chartValueSchema), z.record(chartValueSchema),
@@ -10,6 +10,8 @@ const axisSchema = z.object({ label: z.string().optional(), format: formatSchema
 
 /** Serializable, provider-neutral specification; kind admission belongs to each provider. */
 export const chartSpecSchema = z.object({
+  schemaVersion: z.literal(1).optional(),
+  native: z.record(chartValueSchema).optional(),
   kind: z.string().min(1),
   data: z.array(z.record(chartValueSchema)),
   categoryKey: z.string().optional(),
@@ -21,3 +23,10 @@ export const chartSpecSchema = z.object({
   totals: z.record(chartValueSchema).optional(),
   provider: z.string().min(1).optional(),
 }).strict();
+
+/** Upgrade legacy specs at the render boundary. Never unpack adapter namespaces. */
+export function toChartModel(spec: ChartSpec): ChartModel {
+  if (!('schemaVersion' in spec)) return { ...spec, schemaVersion: 1 };
+  if (spec.schemaVersion !== 1) throw new RangeError('Unsupported chart schema version');
+  return spec as ChartModel;
+}

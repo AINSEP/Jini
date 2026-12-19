@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "jsx": "react-jsx", "lib": ["ES2023", "DOM", "DOM.Iterable"] },
-  "include": ["src/charts-*/**/*.ts", "src/charts-*/**/*.tsx"],
+  "include": ["src/charts-*/**/*.ts", "src/charts-*/**/*.tsx", "src/diagram-*/**/*.ts", "src/diagram-*/**/*.tsx"],
   "exclude": []
 }

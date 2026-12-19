@@ -5,8 +5,9 @@ export interface FileTreePolicy {
   /** Host authority intersects mandatory exclusions, including for external captures. */
   allows(input: { readonly relativePath: string }): boolean;
 }
-export const DEFAULT_PROJECT_LIMITS: ProjectLimits = {
+export const DEFAULT_PROJECT_LIMITS: Required<ProjectLimits> = {
   maxFiles: 2_000, maxFileBytes: 2 * 1024 * 1024, maxTreeBytes: 64 * 1024 * 1024,
+  maxTextBytes: 2 * 1024 * 1024, maxBinaryBytes: 2 * 1024 * 1024,
   maxDepth: 32, maxChanges: 100, validationTimeoutMs: 30_000,
 };
 const EXCLUDED: ReadonlySet<string> = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'coverage',
@@ -23,11 +24,14 @@ export function portablePathKey({ path }: { path: string }, _options = {}): stri
 /** Resolve positive integer bounds once; no silent clamping or partial tree captures.
  * @complexity O(number of limits) time and space.
  */
-export function projectLimits(input: { limits?: Partial<ProjectLimits> }, _options = {}): ProjectLimits {
+export function projectLimits(input: { limits?: Partial<ProjectLimits> }, _options = {}): Required<ProjectLimits> {
   const limits = { ...DEFAULT_PROJECT_LIMITS, ...input.limits };
   for (const value of Object.values(limits)) {
     if (!Number.isSafeInteger(value) || value <= 0) throw new TypeError('project limits must be positive safe integers');
   }
+  // Without an explicit shared cap, the reader and store must accept every permitted change size.
+  limits.maxFileBytes = input.limits?.maxFileBytes ??
+    Math.max(limits.maxFileBytes, limits.maxTextBytes, limits.maxBinaryBytes);
   return limits;
 }
 /** Names must already be canonical: never normalize a traversal into an authorized filename.

@@ -18,6 +18,7 @@
       "./api-connections/shared-oauth-disconnect": "node",
       "./media-providers": "node",
       "./media-providers/catalog": "universal",
+      "./media-providers/deepinfra": "node",
       "./web-screenshot/web-screenshot": "node",
       "./web-screenshot/capture-files": "node",
       "./web-screenshot/capture-retention": "node",
@@ -152,6 +153,11 @@
       "types": "./dist/media-providers/index.d.ts",
       "import": "./dist/media-providers/index.js",
       "default": "./dist/media-providers/index.js"
+    },
+    "./media-providers/deepinfra": {
+      "types": "./dist/media-providers/deepinfra.d.ts",
+      "import": "./dist/media-providers/deepinfra.js",
+      "default": "./dist/media-providers/deepinfra.js"
     },
     "./media-providers/catalog": {
       "types": "./dist/media-providers/catalog.d.ts",
@@ -471,6 +477,9 @@
       ],
       "media-providers": [
         "./dist/media-providers/index.d.ts"
+      ],
+      "media-providers/deepinfra": [
+        "./dist/media-providers/deepinfra.d.ts"
       ],
       "media-providers/catalog": [
         "./dist/media-providers/catalog.d.ts"

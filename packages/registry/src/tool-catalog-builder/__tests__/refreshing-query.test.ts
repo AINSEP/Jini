@@ -62,6 +62,31 @@ test("a registry without a revision (not a core registry) stays a plain snapshot
   assert.equal(seeding.count(), 1);
 });
 
+test("plugin and vocabulary revisions refresh the snapshot alongside registry changes", () => {
+  const registry = createToolRegistry();
+  const scope = createToolRegistrationScope({ registry });
+  let plugins = 0;
+  let vocabulary = 0;
+  const seeding = countingSeed();
+  const catalog = createRefreshingToolCatalogQuery({
+    seed: seeding.seed, registry, revision: () => `${plugins}:${vocabulary}`,
+  });
+
+  assert.equal(catalog.current().label, "seed-1");
+  plugins++;
+  assert.equal(catalog.search({ query: "plugin" })[0]?.id, "seed-2:plugin:10");
+  vocabulary++;
+  assert.equal(catalog.describe({ id: "tool" })?.id, "seed-3:tool");
+  scope.replace({ registrations: [{
+    descriptor: { id: "registered", description: "registered", inputSchema: { type: "object" }, readOnly: true },
+    handler: async () => ({ ok: true }),
+    policy: { authorize: () => ({ allowed: true }) },
+  } as never] });
+  assert.equal(catalog.current().label, "seed-4");
+  assert.equal(catalog.describe({ id: "tool" })?.id, "seed-4:tool");
+  assert.equal(seeding.count(), 4);
+});
+
 test("refreshes when any component of the host revision key changes", () => {
   let registryRevision = 0;
   let scopeRevision = 0;

@@ -177,7 +177,9 @@ before Jini validates the published schema.
 If a later revision cannot be indexed, Jini logs each rejection once and serves the last good snapshot.
 
 Declared `keywords` are indexed but never shown to the model. The default catalog is in-memory
-JavaScript. An app may supply `catalog` for ranking with its existing SQLite FTS5 index. Jini still
+JavaScript. An app may supply `catalog` to rank from its own store; the in-memory index and the registry's SQLite
+catalog both rank with `@jini-ai/core/tool-search-ranker`, and `searchEngine` swaps that ranker's
+scoring engine. Jini still
 filters results by admission and projects only the matching registered command fields. It reads
 ranked pages until it has enough visible results, without admitting commands beyond that point.
 
@@ -566,6 +568,15 @@ The MCP SDK's `cross-spawn` range permits 7.1.2, which fresh installs resolve.
 For an existing host lockfile, update the SDK's `cross-spawn` resolution to
 7.1.2 or newer within major version 7. The SDK still permits affected 7.0.x
 releases, so an existing lockfile can retain them.
+
+### Delete approval
+
+Pass `deleteApproval: createMcpDeleteHook(binding)` from `@jini-ai/agent-runtime` to
+`createMcpToolServer` or `assembleRunToolHost`. See the [port and executor contract](../agent-runtime/README.md#delete-approval-before-execution).
+Local tools are gated after normalization and validation. Delegated calls are gated by
+their resolved tool name before dispatch. Request cancellation and transport closure
+withdraw pending cards. A single MCP request can contain multiple targets. Group calls
+at the provider boundary when the complete assistant message is available.
 
 ### Chat attachments for plugin MCP tools
 
