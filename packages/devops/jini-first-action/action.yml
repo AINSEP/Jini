@@ -25,7 +25,7 @@ runs:
         set -euo pipefail
         events=$(mktemp)
         trap 'rm -f "$events"' EXIT
-        gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$JINI_FIRST_PR/events?per_page=100" | jq 'add | map(select(.event == "labeled" or .event == "unlabeled"))' > "$events"
+        gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$JINI_FIRST_PR/events?per_page=100" | jq -s '(add // []) | map(select(.event == "labeled" or .event == "unlabeled"))' > "$events"
         case "$JINI_FIRST_BIN" in
           /*) ;;
           *) JINI_FIRST_BIN="$GITHUB_WORKSPACE/$JINI_FIRST_BIN" ;;
