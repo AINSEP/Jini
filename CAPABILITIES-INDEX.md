@@ -859,6 +859,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/react/shell` | Session-gated admin shell with derived panels, navigation and assistant slot. |
 | `@jini-ai/admin/react/shell/appearance` | Bind injected settings and theme hooks to a shared appearance draft store and refresh scope. |
 | `@jini-ai/admin/screens/plugins/agent-plugins-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. |
+| `@jini-ai/admin/screens/settings/rules` | Set or clear the working directory for a local stdio MCP server in Admin. |
 | `@jini-ai/admin/screens/plugins/plugins-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. |
 | `@jini-ai/admin/screens/providers/providers-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. |
 | `@jini-ai/admin/screens/settings/external-mcp-settings-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. |
@@ -3707,6 +3708,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/provider-plugins/observability-sqlite-trace` | asset | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline`, `TraceTimelineSelector`, `TraceTimelineEvent`, `TraceTimeline`, `TraceMemoryView`, `readTraceMemory`, `TraceSessionRow`, `listSessionTraces`, `pruneCompletedTraces` | node | — |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/server` | `createSqliteTraceProvider`, `createSqliteObservabilityProvider`, `default` | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | `openSqliteTrace`, `OpenSqliteTraceSettings`, `OpenSqliteTraceOptions`, `SqliteTraceProviderLoader`, `SqliteTraceHandle` | node | — |
 | `@jini-ai/provider-plugins/payments-stripe` | asset | node | — |
 | `@jini-ai/provider-plugins/payments-stripe/*` | files under this path | node | — |
@@ -3724,6 +3726,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 |---|---|
 | `@jini-ai/provider-plugins/charts-recharts/runtime` | Use a reviewed Recharts release as a built-in provider, with staged installation lookup and a table when unavailable. |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read one failing conversation by incident, run, or trace ID, including resumed segments. |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/server` | Import the exact SQLite trace server module sealed by the installed manifest across plugin releases. |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. |
 
 ## `@jini-ai/registry`

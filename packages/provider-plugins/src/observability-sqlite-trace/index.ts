@@ -72,7 +72,7 @@ export function createSqliteObservabilityProvider(required: Readonly<Record<stri
 
 export default {
   definition: {
-    setup(sdk: PluginSdk): void {
+    setup(sdk: Pick<PluginSdk, 'providers'>): void {
       sdk.providers.register({ contract: 'ai_trace', id: 'sqlite_trace', contractVersion: 1, factory: createSqliteTraceProvider });
       sdk.providers.register({ contract: 'observability', id: 'sqlite_trace', contractVersion: 1, factory: createSqliteObservabilityProvider });
     },
