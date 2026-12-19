@@ -198,6 +198,7 @@ function prepareProcess(request: SpawnProcessRequest, detached: boolean) {
   };
 }
 
+/** Shared spawn setup; the public wrappers own their PID errors and unref behavior. */
 async function spawnPreparedProcess({ request, detached }: { request: SpawnProcessRequest; detached: boolean }): Promise<{ child: ChildProcess; command: string }> {
   const { command, args, options } = prepareProcess(request, detached);
   const { logFd } = request;
