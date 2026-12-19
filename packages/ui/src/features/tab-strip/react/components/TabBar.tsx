@@ -159,7 +159,7 @@ function renderTabs({ tabs, activeId, onChange }: Pick<TabBarProps, 'tabs' | 'on
 function assertUniqueTabs(tabs: readonly TabBarTab[]) {
   if (new Set(tabs.map(tab => tab.id)).size !== tabs.length) {
     // Duplicate IDs would make selection, React keys, and panel associations ambiguous.
-    throw new Error('TabBar requires unique tab IDs');
+    throw Object.assign(new Error('TabBar requires unique tab IDs'), { code: 'DUPLICATE_TAB_ID' as const });
   }
 }
 
@@ -167,7 +167,11 @@ function linkPanels(tabs: readonly TabBarTab[], prefix: string): TabBarTab[] {
   return tabs.map(tab => {
     // Encode code points separately to preserve identity through reorder and accept any string ID.
     const suffix = Array.from(tab.id, char => char.codePointAt(0)!.toString(16)).join('-');
-    return { ...tab, tabId: `${prefix}-tab-${suffix}`, ariaControls: `${prefix}-panel-${suffix}` };
+    return {
+      ...tab,
+      tabId: tab.tabId ?? `${prefix}-tab-${suffix}`,
+      ariaControls: tab.ariaControls ?? `${prefix}-panel-${suffix}`,
+    };
   });
 }
 
@@ -200,7 +204,7 @@ export function TabBar({
 }: TabBarProps) {
   const prefix = useId();
   assertUniqueTabs(tabs);
-  // Host-authored DOM associations are used when the host owns panel rendering.
+  // Generate missing associations only when this component owns the panels.
   const linkedTabs = renderPanel ? linkPanels(tabs, prefix) : tabs;
   const selection = renderPanel ? panelSelection(tabs, activeId) : activeId;
   const keyboardActiveId = selection ?? activeId;
