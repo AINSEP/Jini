@@ -3,6 +3,16 @@ import type { AgentPluginsApiPort } from '../ports.js';
 import type { AgentPluginSummary, AgentPluginsState, AgentPluginActivationInput, AgentPluginDisableRequest } from '../models.js';
 import { agentPluginSummary, AGENT_PLUGINS_READ, AGENT_PLUGINS_WRITE } from '../rules.js';
 import { agentPluginsMessagesEn as m } from '../messages.en.js';
+import { createOperatorAgentPluginsController, type OperatorAgentPluginsOptions } from './operator.controller.js';
+
+interface LegacyControllerOptions {
+  api: AgentPluginsApiPort;
+  permissions?: readonly string[];
+}
+
+function isOperatorOptions(input: LegacyControllerOptions | OperatorAgentPluginsOptions): input is OperatorAgentPluginsOptions {
+  return 'install' in input.api && 'uninstall' in input.api;
+}
 
 function createPluginActivationWriter(api: AgentPluginsApiPort, store: ReturnType<typeof createControllerStore<AgentPluginsState>>, { rowFor, canWrite, onAccepted }: { rowFor: (id: string) => AgentPluginSummary | undefined; canWrite: () => boolean; onAccepted: () => void }) {
   return async function setEnabled(input: AgentPluginActivationInput, _optional = {}) {
@@ -25,7 +35,7 @@ function createPluginActivationWriter(api: AgentPluginsApiPort, store: ReturnTyp
   }
 }
 
-export function createAgentPluginsController({ api, permissions = [] }: { api: AgentPluginsApiPort; permissions?: readonly string[] }, _optional = {}) {
+function createLegacyAgentPluginsController({ api, permissions = [] }: LegacyControllerOptions) {
   const grants = new Set(permissions);
   const store = createControllerStore<AgentPluginsState>({ initial: { plugins: null, loading: false, error: null, actionError: null, busyIds: [], expandedIds: [], pendingDisable: null, inspectedId: null } });
   let generation = 0, revision = 0;
@@ -74,4 +84,10 @@ export function createAgentPluginsController({ api, permissions = [] }: { api: A
     closeInspector(_required: Record<string, never>, _optional = {}) { store.set({ patch: { inspectedId: null } }); },
     dispose(_required: Record<string, never> = {}, _optional = {}) { generation++; store.set({ patch: { pendingDisable: null, inspectedId: null, busyIds: [] } }); store.dispose(); },
   };
+}
+
+export function createAgentPluginsController(input: OperatorAgentPluginsOptions): ReturnType<typeof createOperatorAgentPluginsController>;
+export function createAgentPluginsController(input: LegacyControllerOptions, optional?: Record<string, never>): ReturnType<typeof createLegacyAgentPluginsController>;
+export function createAgentPluginsController(input: LegacyControllerOptions | OperatorAgentPluginsOptions, _optional = {}) {
+  return isOperatorOptions(input) ? createOperatorAgentPluginsController(input) : createLegacyAgentPluginsController(input);
 }
