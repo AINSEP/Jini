@@ -76,8 +76,7 @@ async function storedVersion({ db }: { db: SqliteTraceDatabase }): Promise<numbe
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
   await db.exec({ sql: 'PRAGMA busy_timeout = 5000' });
-  if ((await storedVersion({ db })) === SCHEMA_VERSION) return;
-  await db.transaction({ work: async () => {
+  if ((await storedVersion({ db })) < SCHEMA_VERSION) await db.transaction({ work: async () => {
     // A different process may have migrated the file while we acquired the write lock.
     const from = await storedVersion({ db });
     if (from === SCHEMA_VERSION) return;
@@ -87,4 +86,7 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
     // A PRAGMA takes no parameters; the value is this module's own integer constant.
     await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
   } });
+  // Additive and idempotent for previously migrated files as well as fresh installs.
+  await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session
+    ON runs (app, scenario, "commit", session_id, started_at DESC, trace_id)` });
 }
