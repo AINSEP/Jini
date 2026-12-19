@@ -52,3 +52,18 @@ caller requests `requireActive: false`; digest trust and contained imports stay 
 existing lifecycle owner. Channels retain host-owned pairing/delivery policy; feed parsers
 return data for host validation; offline schema upgrades run only when the host explicitly
 invokes their adapter. Nothing publishes these services to a model or automatically runs migrations.
+
+### Bundled messaging and calendar connectors
+
+Install `@jini-ai/mcp` in the host that launches the connector. For plugins
+running from an extracted archive, set `NODE_PATH` in the trusted nonsecret
+`runtime.launchEnv` to the host's absolute dependency directory containing
+`@jini-ai/mcp` and any connector-specific runtime libraries. Connector entry
+points resolve those libraries through Node and import the resolved modules.
+Keep this path under host control and out of the plugin credential grant and
+tool arguments.
+
+Use the per-plugin README to map the vault fields and host write approval to a
+single-use credential grant. Keep a host-owned instance for connectors that
+buffer inbound messages between polls. A fresh stdio child is appropriate for
+individual calls that do not depend on a surviving inbound connection.

@@ -13,7 +13,7 @@ function directRunFormatting(node: WordNode): string {
   return values.join('; ');
 }
 
-type RunStyles = { styleMap: string[]; generatedStyles: Map<string, string>; byFormatting: Map<string, string> };
+type RunStyles = { maxRunStyles: number; styleMap: string[]; generatedStyles: Map<string, string>; byFormatting: Map<string, string> };
 
 function rememberRun(node: WordNode, state: RunStyles): void {
   const formatting = directRunFormatting(node);
@@ -24,7 +24,7 @@ function rememberRun(node: WordNode, state: RunStyles): void {
     return;
   }
   // Mammoth linearly scans style-map entries for every run. Bound the distinct direct formats.
-  requireWithin({ count: state.generatedStyles.size + 1, max: 256, message: 'The Word document contains too many distinct run styles.' });
+  requireWithin({ count: state.generatedStyles.size + 1, max: state.maxRunStyles, message: 'The Word document contains too many distinct run styles.' });
   const id = `word-run-${state.generatedStyles.size}`;
   state.byFormatting.set(formatting, id);
   state.generatedStyles.set(id, formatting);
@@ -44,7 +44,7 @@ function styleRuns(root: WordNode, state: RunStyles): WordNode {
 }
 
 type MammothOptions = NonNullable<Parameters<typeof mammoth.convertToHtml>[1]>;
-function readImages(maxOutputBytes: number, { signal }: FileOperationOptions): NonNullable<MammothOptions['convertImage']> {
+function readImages({ maxOutputBytes, rasterValidation }: RichOptions, { signal }: FileOperationOptions): NonNullable<MammothOptions['convertImage']> {
   let imageBytes = 0;
   return mammoth.images.imgElement(async image => {
     signal?.throwIfAborted();
@@ -53,25 +53,34 @@ function readImages(maxOutputBytes: number, { signal }: FileOperationOptions): N
     // Never read linked media or return a browser-active SVG or other declared image type.
     if (!rasterMimes.includes(image.contentType)) return { src: '' };
     const bytes = await image.readAsBuffer();
-    if (!matchesDocxRaster({ bytes, mime: image.contentType })) return { src: '' };
+    // Some editors let the browser decode allowed raster payloads itself.
+    if (rasterValidation !== 'declared-type' && !matchesDocxRaster({ bytes, mime: image.contentType })) return { src: '' };
     imageBytes += 4 * Math.ceil(bytes.length / 3);
     requireWithin({ count: imageBytes, max: maxOutputBytes, message: 'Word HTML images exceed the output byte limit.' });
     return { src: `data:${image.contentType};base64,${bytes.toString('base64')}` };
   });
 }
 
-export async function convertRichDocx({ buffer, maxOutputBytes }: { buffer: Buffer; maxOutputBytes: number },
+type RichOptions = {
+  buffer: Buffer;
+  maxOutputBytes: number;
+  maxRunStyles: number;
+  rasterValidation: 'signature' | 'declared-type';
+};
+
+export async function convertRichDocx(input: RichOptions,
   options: FileOperationOptions): Promise<{ source: string; generatedStyles: ReadonlyMap<string, string> }> {
   const state: RunStyles = {
+    maxRunStyles: input.maxRunStyles,
     styleMap: ['u => u', "p[style-name='Title'] => h1:fresh", "p[style-name='Subtitle'] => h2:fresh"],
     generatedStyles: new Map(),
     byFormatting: new Map(),
   };
-  const result = await mammoth.convertToHtml({ buffer }, {
+  const result = await mammoth.convertToHtml({ buffer: input.buffer }, {
     externalFileAccess: false,
     includeEmbeddedStyleMap: false,
     styleMap: state.styleMap,
-    convertImage: readImages(maxOutputBytes, options),
+    convertImage: readImages(input, options),
     transformDocument: (root: WordNode) => styleRuns(root, state),
   });
   options.signal?.throwIfAborted();

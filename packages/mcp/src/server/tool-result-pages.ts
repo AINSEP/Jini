@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createCatalogResultStorage, type PageText, type ResultScope } from './catalog-result-storage.js';
 import { CommandRefusal } from './command-refusal.js';
 import type { CallToolResult } from './adapters/sdk-wire.js';
-import { appendNormalizationNotes, errorResult, mcpFailureReference, normalizationNotesFor,
+import { appendNormalizationNotes, defineMcpTool, errorResult, mcpFailureReference, normalizationNotesFor,
   type McpToolContext, type McpToolDef } from './tool-protocol.js';
 
 const INLINE_CHARS = 12000;
@@ -71,7 +71,7 @@ const READ_TOOL_RESULT_INPUT_SCHEMA: McpToolDef['inputSchema'] = {
   type: 'object', required: ['resultId'], additionalProperties: false, properties: {
     resultId: { type: 'string', minLength: 1, description: 'The saved result ID from the oversized tool response.' },
     offset: { type: 'integer', minimum: 0, description: 'Zero-based UTF-16 offset. Start at 0 and continue from the previous page’s nextOffset.' },
-    limit: { type: 'integer', minimum: 1, maximum: 8000, clamp: true },
+    limit: { type: 'integer', minimum: 1, maximum: 8000, clamp: true, description: 'Maximum UTF-16 units to return. Defaults to 4000 and is capped at 8000.' },
   },
 };
 
@@ -111,9 +111,28 @@ export function createToolResultPages(_required: Record<string, never>, {
 }
 
 function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => PageText | undefined): McpToolDef {
-  return {
+  const purpose = 'Read the next page of a tool result that was too large to show at once.';
+  return defineMcpTool({
     name: 'read_tool_result',
-    description: `Read a page of a saved oversized tool result in this run. Use resultId from the tool response, offset (default 0), and limit (default 4000, max 8000). Returns one text block with JSON cursor metadata ({ resultId, offset, nextOffset, totalChars }) on its first line, then exact result text. Follow nextOffset until null. Unknown or evicted IDs fail. ${READ_INSTEAD} Never read CLI spill files with Bash.`,
+    purpose,
+    description: [
+      purpose,
+      'Use when: A tool response gives you a saved result id instead of the full text.',
+      "Don't use when: You need to read an uploaded or workspace file. Use read_file.",
+      'Arguments: Pass the resultId from the tool response. Start at offset 0 and pass nextOffset as the new offset until it is null. Avoid shell commands that read files left by the client.',
+      'Returns: One block with resultId, offset, nextOffset, and totalChars on the first line, followed by the exact saved text for that page.',
+      'Side effects: Reads saved output for the current run without repeating the original action.',
+      `Fails when: The id is unknown or evicted, or the offset is past the end. ${READ_INSTEAD}`,
+    ].join('\n'),
+    metadata: { title: 'Read saved tool output', search: {
+      keywords: 'read saved tool result output page oversized truncated continuation offset pagination',
+      queries: [
+        'Read the rest of this oversized tool result.',
+        'Get the next page using the saved result id.',
+        'Show more of the tool output that was too large to display.',
+      ],
+    } },
+    inputExample: { resultId: 'result-42', offset: 0 },
     inputSchema: READ_TOOL_RESULT_INPUT_SCHEMA,
     argumentNormalization: { clamp: true },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -130,7 +149,7 @@ function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => P
       const cursor = { resultId, offset, nextOffset: page.end < text.length ? page.end : null, totalChars: text.length };
       return { content: [{ type: 'text', text: `${JSON.stringify(cursor)}\n${page.body}` }] };
     },
-  };
+  });
 }
 
 function readResultPage(text: PageText, offset: number, limit: number, ctx: McpToolContext) {

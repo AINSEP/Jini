@@ -3,8 +3,9 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 
 export const toolMetadata = {
   "domain_check_dns": {
+    title: "Check custom domain routing",
     search: {
-      keywords: "domain DNS custom points pointing host hosting deploy target expected compare mismatch apex www publish destination",
+      keywords: "custom domain DNS points wrong host hosting compare target mismatch apex www publish destination",
       queries: [
         "Does my custom domain point at the right host?",
         "Compare my domain DNS against the hosting address.",
@@ -16,47 +17,50 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "domain_lookup_dns": {
+    title: "Look up public DNS records",
     search: {
-      keywords: "domain DNS dig lookup resolve records A AAAA CNAME MX TXT NS nameservers propagation apex www IP mail verification ACME challenge _acme-challenge DKIM DMARC _dmarc _domainkey",
+      keywords: "domain DNS dig lookup resolve records A AAAA CNAME MX TXT NS nameservers IP ACME DKIM DMARC",
       queries: [
         "What DNS records does my domain have?",
         "Show the A and AAAA IP addresses for the apex and www.",
         "Look up the MX and TXT records for my domain.",
         "Which nameservers handle this domain?",
-        "Has the DNS change propagated yet?",
         "Look up ACME challenge CNAME and DKIM or DMARC TXT records.",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "domain_tls_status": {
+    title: "Check website certificate trust",
     search: {
       keywords: "domain TLS SSL HTTPS certificate status valid trust trusted expired hostname mismatch security",
       queries: [
         "Is the TLS certificate for my domain valid?",
         "Check my SSL certificate status.",
         "Is HTTPS trusted on this domain?",
-        "Has my site's certificate expired?",
+        "Check whether a browser will trust my site over HTTPS.",
         "Does the certificate match the domain hostname?",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "dns_plan": {
+    title: "Plan changes to DNS records",
     search: {
-      keywords: "dns plan records changes needed required provider zone delegation nameserver registrar spf dkim dmarc mx verification connect custom domain set up",
+      keywords: "DNS plan compare existing proposed required changes protected conflicts blockers delegation zone connect custom domain provider",
       queries: [
         "What DNS changes does my domain need?",
         "Plan the DNS records for connecting my custom domain.",
-        "Which records must I add for my mail provider's SPF, DKIM and DMARC?",
+        "Compare the mail provider’s required records against what is already in my zone.",
         "Is my domain delegated to the right nameservers?",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "dns_instructions": {
+    title: "Get copyable DNS instructions",
     search: {
-      keywords: "dns instructions steps rows copy paste enter add records registrar dns host manual table how to set up",
+      keywords: "DNS instructions copy paste enter fields records registrar control panel manual table hostname value priority",
       queries: [
         "Give me the DNS records to enter at my registrar.",
         "What exactly do I type into my DNS host?",
@@ -66,8 +70,9 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "dns_verify": {
+    title: "Track DNS record propagation",
     search: {
-      keywords: "dns verify verification track tracking records entered done authoritative nameservers status propagated required records binding",
+      keywords: "DNS verify recheck track tracking propagation live records authoritative nameservers custom domain",
       queries: [
         "I added the DNS records, are they live yet?",
         "Verify the required DNS records on the authoritative nameservers.",
@@ -77,8 +82,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "mail_dns_status": {
+    title: "Check email DNS status",
     search: {
-      keywords: "email mail dns sender domain records spf dkim dmarc mx verified verification status missing mismatch check provider sending domain",
+      keywords: "email mail DNS sender domain SPF DKIM DMARC MX verification status missing mismatch provider sending domain",
       queries: [
         "Are my email DNS records set up correctly?",
         "Which SPF, DKIM or DMARC records are missing for my sender domain?",
@@ -88,11 +94,13 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "mail_dns_verify": {
+    title: "Track email DNS propagation",
     search: {
       keywords: "email mail dns sender domain records verify recheck check again track propagation entered spf dkim dmarc",
       queries: [
-        "I added the email DNS records, check them again.",
+        "I added the email DNS records. Check them and save the verification status.",
         "Start tracking my sender domain's mail records until they propagate.",
+        "Refresh the saved DNS check for email sending after I added the DKIM records.",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },

@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { createMailboxTools } from '../tools.mjs';
+
+const account = 'from@example.test';
+const recipient = 'to@example.test';
+const review = { from: account, to: recipient, cc: '', bcc: '', subject: 'Status' };
+const version = { draftId: 'd1', messageId: 'm1' };
+const draft = { id: 'd1', message: { id: 'm1', threadId: 't1' } };
+const headers = values => Object.entries(values).map(([name, value]) => ({ name, value }));
+const reviewed = { ...draft, message: { ...draft.message, payload: { headers: headers(review) } } };
+
+function harness(responses, { accessToken = 'access-fixture', approve = false } = {}) {
+  const seen = [];
+  const approvals = [];
+  const tools = createMailboxTools({
+    accessToken,
+    authorizeWrite(name) {
+      approvals.push(name);
+      return approve;
+    },
+  });
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, ...init });
+    assert.equal(init.headers.Authorization, 'Bearer access-fixture');
+    assert.equal(init.redirect, 'error');
+    assert.ok(init.signal instanceof AbortSignal);
+    const value = responses.shift();
+    assert.notEqual(value, undefined, 'unexpected request to ' + url.pathname);
+    if (value instanceof Error) throw value;
+    return value instanceof Response ? value : Response.json(value);
+  };
+
+  return {
+    seen, approvals, tools,
+    call(name, args) {
+      const tool = tools.find(tool => tool.name === name);
+      return tool.handler({ args, ctx: { fetchImpl } });
+    },
+  };
+}
+
+test('lists unread inbox metadata and preserves the page token and decoded headers', async () => {
+  const service = harness([
+    { messages: [{ id: 'm1' }], nextPageToken: 'after' },
+    { id: 'm1', threadId: 't1', labelIds: ['UNREAD'], snippet: 'Preview',
+      payload: { headers: headers({ Subject: '=?utf-8?Q?Status_=E2=9C=93?=', From: account, Date: 'today' }) } },
+  ]);
+  const result = await service.call('mail.list_unread', { pageToken: 'before', limit: 2 });
+  assert.deepEqual(result, { content: [], structuredContent: {
+    messages: [{ messageId: 'm1', threadId: 't1', subject: 'Status ✓', from: account,
+      date: 'today', unread: true, snippet: 'Preview' }], nextPageToken: 'after',
+  } });
+  assert.deepEqual([...service.seen[0].url.searchParams], [
+    ['maxResults', '2'], ['pageToken', 'before'], ['labelIds', 'INBOX'], ['labelIds', 'UNREAD'],
+  ]);
+  assert.deepEqual(service.seen[1].url.searchParams.getAll('metadataHeaders'), ['Subject', 'From', 'Date']);
+  assert.deepEqual(service.approvals, []);
+});
+
+test('passes search filters through without forcing inbox labels', async () => {
+  const service = harness([{}]);
+  const result = await service.call('mail.search', { query: 'from:to@example.test' });
+  assert.deepEqual(result.structuredContent, { messages: [], nextPageToken: null });
+  assert.deepEqual([...service.seen[0].url.searchParams], [['q', 'from:to@example.test'], ['maxResults', '8']]);
+});
+
+test('pages a chronological thread and selects inline plain content over attachments', async () => {
+  const attachment = { mimeType: 'text/plain', filename: 'private.txt', body: { data: 'c2VjcmV0' } };
+  const plain = { mimeType: 'text/plain', headers: headers({ 'Content-Type': 'text/plain; charset="iso-8859-1"' }),
+    body: { data: Buffer.from('café', 'latin1').toString('base64url') } };
+  const message = { id: 'm1', internalDate: '1', threadId: 't1', payload: {
+    mimeType: 'multipart/mixed', parts: [attachment, plain],
+    headers: headers({ Subject: 'Status', From: account, To: recipient, 'Reply-To': 'reply@example.test' }),
+  } };
+  const newest = { id: 'm2', internalDate: '10', threadId: 't1', snippet: 'x'.repeat(1801),
+    payload: { mimeType: 'text/html' } };
+  const thread = { id: 't1', messages: [newest, message] };
+  const service = harness([thread, thread, thread]);
+  const result = await service.call('mail.read_thread', { threadId: 't1', limit: 1 });
+  assert.deepEqual(result.structuredContent, { threadId: 't1', totalMessages: 2, nextBeforeMessageId: 'm2',
+    messages: [{ messageId: 'm2', threadId: 't1', subject: '', from: '', date: '', unread: false, to: '',
+      cc: '', replyTo: '', body: 'x'.repeat(1800), bodySource: 'snippet', bodyTruncated: true }],
+  });
+  const before = await service.call('mail.read_thread', { threadId: 't1', beforeMessageId: 'm2' });
+  assert.deepEqual(before.structuredContent, { threadId: 't1', totalMessages: 2, nextBeforeMessageId: null,
+    messages: [{ messageId: 'm1', threadId: 't1', subject: 'Status', from: account, date: '', unread: false,
+      to: recipient, cc: '', replyTo: 'reply@example.test', body: 'café', bodySource: 'plain', bodyTruncated: false }],
+  });
+  const stale = await service.call('mail.read_thread', { threadId: 't1', beforeMessageId: 'gone' });
+  assert.deepEqual(stale, { isError: true, content: [{ type: 'text',
+    text: 'The message cursor is no longer in this thread. Read the latest page again.' }] });
+});
+
+test('creates a plain-text draft and returns the exact review for approval', async () => {
+  const service = harness([{ emailAddress: account }, draft, reviewed], { approve: true });
+  const result = await service.call('mail.create_draft', { to: [recipient], subject: 'Status', body: 'Line one\nLine two' });
+  assert.deepEqual(result.structuredContent, { ...version, threadId: 't1', body: 'Line one\nLine two',
+    bodyTruncated: false, sendReview: review });
+  assert.deepEqual(service.approvals, ['mail.create_draft']);
+  assert.equal(service.seen[1].method, 'POST');
+  const { raw, threadId } = JSON.parse(service.seen[1].body).message;
+  assert.equal(threadId, undefined);
+  assert.equal(Buffer.from(raw, 'base64url').toString(), [
+    'From: ' + account, 'To: ' + recipient, 'Subject: Status', 'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64',
+    '', Buffer.from('Line one\r\nLine two').toString('base64'), '',
+  ].join('\r\n'));
+});
+
+test('creates threaded replies with the parent subject and canonical references', async () => {
+  const parent = { threadId: 't1', payload: { headers: headers(
+    { 'Message-ID': '<parent@example.test>', References: '<root@example.test> <parent@example.test>', Subject: 'Status' }) } };
+  const service = harness([parent, { emailAddress: account }, draft, new Response(null, { status: 404 })], { approve: true });
+  const result = await service.call('mail.create_draft', { to: [recipient], body: 'reply', replyToMessageId: 'parent' });
+  assert.deepEqual(result.structuredContent, { ...version, threadId: 't1', body: 'reply', bodyTruncated: false, sendReview: null });
+  const { raw, threadId } = JSON.parse(service.seen[2].body).message;
+  assert.equal(threadId, 't1');
+  assert.match(Buffer.from(raw, 'base64url').toString(), /Subject: Status\r\nIn-Reply-To: <parent@example.test>\r\nReferences: <root@example.test>\r\n <parent@example.test>\r\n/);
+});
+
+test('replaces the current plain draft while keeping the subject and sender', async () => {
+  const current = { ...draft, message: { ...draft.message,
+    payload: { mimeType: 'text/plain', headers: headers({ From: account, Subject: 'Status' }) } } };
+  const service = harness([current, draft, reviewed], { approve: true });
+  const result = await service.call('mail.update_draft', { ...version, to: [recipient], body: 'edited' });
+  assert.deepEqual(result.structuredContent, { ...version, threadId: 't1', body: 'edited', bodyTruncated: false, sendReview: review });
+  assert.equal(service.seen[1].url.pathname, '/gmail/v1/users/me/drafts/d1');
+  assert.equal(service.seen[1].method, 'PUT');
+  const { raw } = JSON.parse(service.seen[1].body).message;
+  assert.match(Buffer.from(raw, 'base64url').toString(), /^From: from@example.test\r\nTo: to@example.test\r\nSubject: Status\r\n/);
+});
+
+test('refuses stale versions and refuses to replace richly formatted content', async () => {
+  const service = harness([draft, { ...draft, message: { ...draft.message, payload: { mimeType: 'multipart/mixed' } } }],
+    { approve: true });
+  const stale = await service.call('mail.update_draft', { ...version, messageId: 'old', to: [recipient], body: 'edit' });
+  assert.match(stale.content[0].text, /^This draft changed\./);
+  const rich = await service.call('mail.update_draft', { ...version, to: [recipient], body: 'edit' });
+  assert.match(rich.content[0].text, /preserve attachments or rich formatting\.$/);
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET']);
+});
+
+test('submits the exact reviewed MIME when the draft has not changed', async () => {
+  const raw = 'fixture-mime';
+  const service = harness([reviewed, { ...draft, message: { ...draft.message, raw } },
+    { id: 'sent1', threadId: 't1' }], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review });
+  assert.deepEqual(result.structuredContent, { sent: true, messageId: 'sent1', threadId: 't1' });
+  assert.deepEqual(service.seen.slice(0, 2).map(({ url }) => url.searchParams.get('format')), ['metadata', 'raw']);
+  assert.equal(service.seen[2].url.pathname, '/gmail/v1/users/me/drafts/send');
+  assert.deepEqual(JSON.parse(service.seen[2].body), { id: 'd1', message: { raw, threadId: 't1' } });
+});
+
+test('refuses changed review recipients before loading raw contents', async () => {
+  const service = harness([reviewed], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review, bcc: 'unexpected@example.test' });
+  assert.deepEqual(result, { isError: true, content: [{ type: 'text',
+    text: 'The sender, recipients, or subject differ from the approved review. Review the draft again.' }] });
+  assert.equal(service.seen.length, 1);
+});
+
+test('does not retry or expose an uncertain send error', async () => {
+  const service = harness([reviewed, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
+    new Error('sensitive request details')], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review });
+  assert.deepEqual(result, { isError: true, content: [{ type: 'text', text: 'Check Sent and Drafts before retrying.' }] });
+  assert.equal(service.seen.length, 3);
+});
+
+test('requires a host credential and denies every unapproved write before contacting the mailbox', async () => {
+  const service = harness([], { accessToken: '' });
+  assert.deepEqual(service.tools.map(tool => [tool.name, tool.annotations.readOnlyHint]), [
+    ['mail.search', true], ['mail.list_unread', true], ['mail.read_thread', true],
+    ['mail.create_draft', false], ['mail.update_draft', false], ['mail.send_draft', false],
+  ]);
+  assert.equal(service.tools.some(tool => 'accessToken' in tool.inputSchema.properties), false);
+  const read = await service.call('mail.list_unread', {});
+  assert.equal(read.content[0].text, 'Connect the mailbox before using this tool.');
+  for (const name of ['mail.create_draft', 'mail.update_draft', 'mail.send_draft']) {
+    const result = await service.call(name, { approved: true });
+    assert.deepEqual(result, { isError: true, content: [{ type: 'text', text: 'This mailbox change requires approval.' }] });
+  }
+  assert.deepEqual(service.approvals, ['mail.create_draft', 'mail.update_draft', 'mail.send_draft']);
+  assert.deepEqual(service.seen, []);
+});

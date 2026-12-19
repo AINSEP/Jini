@@ -1,15 +1,17 @@
+import ts from 'typescript';
 import { basename } from 'node:path';
+import { actualExports } from './imports.js';
 import type { Capability, CapabilityMatcher } from './index.js';
 
 export interface Finding {
   path: string;
-  rule: 'dependency' | 'capability' | 'stdio-jsonrpc' | 'allowlist';
+  rule: 'dependency' | 'capability' | 'stdio-jsonrpc' | 'allowlist' | 'baseline' | 'trailer';
   entryPoint?: string;
   importLine?: string;
   message: string;
 }
 
-const GUIDANCE = 'If Jini lacks this, add an allowlist entry with a jiniGap link and send the Jini steward a one-line spec.';
+const GUIDANCE = 'If the capability is missing, ask the Jini steward to register a gap and approve it with the jini-gap-approved PR label.';
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const TEST = /(?:^|\/)(?:tests|__tests__|test|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const EXPORT = /\bexport\s+(?:default\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\*?|class|const|let|var|enum|interface|type)\s+([\w$]+)|\b(?:module\.)?exports\.([\w$]+)/g;
@@ -44,6 +46,16 @@ function exportedIdentifiers(content: string): string[] {
   return [...declared, ...reexported];
 }
 
+export function baselineFindings(path: string, before: string, after: string, matcher: CapabilityMatcher): Finding[] {
+  if (isTestFile(path)) return [];
+  const previous = new Set(actualExports(path, before));
+  return [...new Set(actualExports(path, after))].flatMap(name => {
+    // Match the new export alone, so other names in a copied file cannot mask it.
+    const capability = previous.has(name) ? undefined : matcher.strong(name);
+    return capability ? [finding(path, 'baseline', `new export ${name} in grandfathered source`, capability)] : [];
+  });
+}
+
 export function isTestFile(path: string): boolean {
   return TEST.test(path);
 }
@@ -65,8 +77,38 @@ function delegatesTo(capability: Capability, content: string, modules: string[])
       part.trim().replace(/^type\s+/, '').split(/\s+/)[0] === named));
 }
 
+function guardedToken(scanner: ts.Scanner, token: ts.SyntaxKind, signal: string): boolean {
+  // Identifier signals describe calls; URL signals describe embedded literals.
+  if (!signal.includes('://')) return token === ts.SyntaxKind.Identifier && scanner.getTokenText() === signal
+    && /^\s*\(/.test(scanner.getText().slice(scanner.getTextPos()));
+  return [ts.SyntaxKind.StringLiteral, ts.SyntaxKind.NoSubstitutionTemplateLiteral, ts.SyntaxKind.TemplateHead].includes(token)
+    && scanner.getTokenValue().startsWith(signal);
+}
+
+export function signalFindings(path: string, content: string, matcher: CapabilityMatcher, previous = ''): Finding[] {
+  if (isTestFile(path) || !SOURCE.test(path) || !matcher.signals?.size) return [];
+  const before = sourceSignals(previous, matcher.signals);
+  return [...sourceSignals(content, matcher.signals)].flatMap(([signal, count]) =>
+    count > (before.get(signal) ?? 0)
+      ? [finding(path, 'capability', 'new direct implementation of a guarded operation', matcher.signals!.get(signal)!)] : []);
+}
+
+function sourceSignals(content: string, signals: ReadonlyMap<string, Capability>): Map<string, number> {
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, content);
+  const counts = new Map<string, number>();
+  // The scanner skips comments, so an example in a comment cannot trigger a finding.
+  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+    for (const signal of signals.keys()) {
+      if (guardedToken(scanner, token, signal)) counts.set(signal, (counts.get(signal) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 export function sourceFinding(path: string, content: string, matcher: CapabilityMatcher): Finding[] {
   if (isTestFile(path) || !SOURCE.test(path) || /\.d\.[cm]?ts$/.test(path)) return [];
+  const signals = signalFindings(path, content, matcher);
+  if (signals.length) return signals;
   const modules = importedModules(content);
   // A thin RPC entry that delegates transport to Jini is the intended use.
   if (isStdioServer(path, content)) {

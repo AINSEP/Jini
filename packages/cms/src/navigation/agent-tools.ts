@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import { MAX_MENU_HTML_LENGTH } from "./menu-html.js";
 import type { AgentToolDefinition } from "@jini-ai/core";
 /**
@@ -96,7 +97,7 @@ const NAV_TARGET_SCHEMA = {
       additionalProperties: false,
       required: ["kind", "entryId"],
       properties: {
-        kind: { const: "entryRef" },
+        kind: { const: "entryRef", description: "A link to a page or post." },
         entryId: { type: "string", description: "Target entry id (e.g. a page or post)." },
         // Declared so a read can be echoed back unchanged: these were stored on page links but absent
         // here, so every agent save dropped them (dry run 2026-10-05). The save also keeps the stored
@@ -110,7 +111,7 @@ const NAV_TARGET_SCHEMA = {
       additionalProperties: false,
       required: ["kind", "termId", "taxonomy"],
       properties: {
-        kind: { const: "termRef" },
+        kind: { const: "termRef", description: "A link to a category or another named group." },
         termId: { type: "string", description: "Target taxonomy term id." },
         taxonomy: { type: "string", description: "The taxonomy the term belongs to." },
       },
@@ -120,7 +121,7 @@ const NAV_TARGET_SCHEMA = {
       additionalProperties: false,
       required: ["kind", "href"],
       properties: {
-        kind: { const: "url" },
+        kind: { const: "url", description: "A link to a fixed address." },
         href: {
           type: "string",
           // Derived from `menu-service.ts`'s own `ALLOWED_HREF_SHAPES_DESCRIPTION` (the single
@@ -135,7 +136,7 @@ const NAV_TARGET_SCHEMA = {
       additionalProperties: false,
       required: ["kind", "route"],
       properties: {
-        kind: { const: "route" },
+        kind: { const: "route", description: "A link to a built-in site page." },
         route: { type: "string", description: "A named core route (e.g. 'home', 'search')." },
         params: { type: "object", description: "Optional static params passed to the route resolver." },
       },
@@ -190,11 +191,20 @@ const EXAMPLE_MENU_ITEMS = [{
  * Ordered read-first, matching `packages/user-management/src/server/agent-tools.ts`'s convention: a model needs a menu's id
  * before it can update or assign one, and `menus_list_menus` is how it learns one for an existing menu.
  */
+const MENU_DELETE_HINT = "To delete a menu, use trash_item with entityType 'menu' (it moves to the Trash and can be restored).";
+
 export const menusAgentToolCatalog: AgentToolDefinition[] = [
-  {
+  defineTool({
     name: "menus_list_menus",
     inputExample: {},
-    description: "Lists every menu in the workspace (id, slug, title, status, item tree, locations, version). Read-only. To delete a menu, use trash_item with entityType 'menu' (it moves to the Trash and can be restored).",
+    purpose: "List all navigation menus on the site.",
+    description: `List all navigation menus on the site.
+Use when: You want to see every menu and where each one appears.
+Don't use when: You have one menu id and need its details. Use menus_get_menu.
+Arguments: This reads the current site. It takes no arguments.
+Returns: Read menus for each id, title, items, location, status, and version.
+Side effects: Reads existing menus without making any changes.
+Fails when: The caller cannot read menus or the list cannot be loaded. ${MENU_DELETE_HINT}`,
     sideEffects: "none",
     authorization: { permission: "admin.menus.read" },
     inputSchema: {
@@ -203,11 +213,18 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
       required: [],
       properties: {},
     },
-  },
-  {
+  }),
+  defineTool({
     name: "menus_get_menu",
     inputExample: { menuId: "example-menu" },
-    description: "Reads one menu by id, including its full item tree and current version.",
+    purpose: "Read one navigation menu and its full set of links.",
+    description: `Read one navigation menu and its full set of links.
+Use when: You need to inspect a particular menu or get its version before editing.
+Don't use when: You need to find a menu by browsing everything. Use menus_list_menus.
+Arguments: Copy the menu id from menus_list_menus or menus_create_menu.
+Returns: Read menu for the title, nested links, locations, and current version.
+Side effects: Reads a menu without changing it.
+Fails when: The menu does not exist here or you cannot read it.`,
     sideEffects: "none",
     authorization: { permission: "admin.menus.read" },
     inputSchema: {
@@ -216,13 +233,17 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
       required: ["menuId"],
       properties: { menuId: MENU_ID_SCHEMA },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "menus_create_menu",
-    description:
-      "Creates a new menu in 'draft' status with no location assigned yet — it has no effect on the live site until " +
-      "menus_assign_location binds it somewhere. Rejects a duplicate slug within the workspace. " +
-      "To delete a menu, use trash_item with entityType 'menu' (it moves to the Trash and can be restored).",
+    purpose: "Create a new draft navigation menu.",
+    description: `Create a new draft navigation menu.
+Use when: You want to build a fresh set of links before assigning it to the site.
+Don't use when: You need to edit an existing menu or put one in a header or footer. Use menus_update_menu_tree or menus_assign_location.
+Arguments: Choose a unique slug. You may supply initial links or the menu’s own HTML.
+Returns: Read menu for the new id and version.
+Side effects: Saves a draft. It appears on the site only after you assign it to a location.
+Fails when: The slug is taken, the menu content is invalid, or you lack permission. ${MENU_DELETE_HINT}`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.menus.create" },
     inputExample: { title: "Example menu", slug: "example-menu", items: EXAMPLE_MENU_ITEMS },
@@ -238,14 +259,17 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
         html: MENU_HTML_SCHEMA,
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "menus_update_menu_tree",
-    description:
-      "Replaces an existing menu's whole item tree (and optionally its title/slug) in one version-guarded write. " +
-      "Always a whole-tree replace — there is no per-item patch operation, so the submitted tree must include every " +
-      "item the menu keeps, each with its fields copied unchanged from the read. For a hand-written HTML menu, send " +
-      "'html' (and 'mode': 'html') and omit 'items' to keep the stored tree. To delete a menu, use trash_item with entityType 'menu' (it moves to the Trash and can be restored).",
+    purpose: "Change an existing menu’s links or custom HTML.",
+    description: `Change an existing menu’s links or custom HTML.
+Use when: You need to add, remove, or reorder links, or switch a menu’s display mode.
+Don't use when: You want to move the menu to a header or footer. Use menus_assign_location.
+Arguments: Read the menu first and copy its version. Send the full link tree and preserve every unchanged item. For an HTML-only update, send html and omit items to keep the stored links.
+Returns: Read menu for the updated content and new version.
+Side effects: Saves the submitted menu changes. When you send a tree, it replaces the previous one.
+Fails when: The version is stale, the slug is already taken, the input is invalid, or you lack permission. ${MENU_DELETE_HINT}`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.menus.update" },
     inputExample: { id: "example-menu", expectedVersion: 1, items: EXAMPLE_MENU_ITEMS },
@@ -264,14 +288,18 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
         html: MENU_HTML_SCHEMA,
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "menus_assign_location",
     inputExample: { menuId: "example-menu", locationKey: "primary" },
-    description:
-      "Assigns a menu to a theme location, making it appear on the live site at that location. If the location was " +
-      "already bound to a DIFFERENT menu, that menu is displaced (last-writer-wins) — its own 'locations' field loses " +
-      "the key, returned as displacedMenu so the caller can see what changed.",
+    purpose: "Put a navigation menu in a location on the site.",
+    description: `Put a navigation menu in a location on the site.
+Use when: You want a menu to appear in the header, footer, or another theme location.
+Don't use when: You need to change the links inside a menu. Use menus_update_menu_tree.
+Arguments: Get the menu id from menus_list_menus and use the theme location key.
+Returns: Read binding for the assignment and displacedMenu for the menu that previously occupied the location, if any.
+Side effects: Binds the menu to that location. A different menu previously in that location loses the assignment.
+Fails when: The menu cannot be found, the location key is missing, or you lack permission.`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.menus.assign" },
     inputSchema: {
@@ -283,5 +311,5 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
         locationKey: { type: "string", minLength: 1, description: "A theme-registered location key (e.g. 'primary', 'footer', 'social'). An unregistered key is still accepted (assignments survive a theme switch)." },
       },
     },
-  },
+  }),
 ];

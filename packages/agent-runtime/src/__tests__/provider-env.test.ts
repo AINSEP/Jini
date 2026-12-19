@@ -344,3 +344,11 @@ describe('createNativeAgentRuntime providerEnv option', () => {
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 });
+
+it('allows only explicitly listed, case-sensitive launch environment names', () => {
+  const env = { PATH: '/bin', Path: '/tools', path: '/untrusted', ENV_INJECT: 'discard',
+    ACCOUNT_TOKEN: 'discard', HOME: '/home/user', TMPDIR: undefined };
+  expect(withoutCredentialEnv({ env }, { allowlist: ['PATH', 'Path', 'HOME', 'TMPDIR'] }))
+    .toEqual({ PATH: '/bin', Path: '/tools', HOME: '/home/user' });
+  expect(withoutCredentialEnv({ env }, { allowlist: [] })).toEqual({});
+});

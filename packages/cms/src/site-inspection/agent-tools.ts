@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
 import { SITE_CAPABILITIES_SECTION_NAMES } from "./site-capabilities.js";
 import { SITE_PROFILE_SECTION_NAMES, DEFAULT_PAGE_ITEMS, MAX_PAGE_ITEMS } from "./site-profile.js";
@@ -81,37 +82,77 @@ export function createSiteInspectionAgentToolCatalog({ readPermission, capabilit
 }, _optional: Record<string, never> = {}): readonly AgentToolDefinition[] {
   const FETCH_PUBLISHED_PAGE_INPUT_SCHEMA = createFetchPublishedPageInputSchema({ maxPathLength, bodyBytes });
   return [
-  {
+  defineTool({
     name: "site_get_profile",
     inputExample: { pageLimit: 5 },
-    description: descriptions.profile,
+    purpose: "Summarize what is on the site and how it is set up.",
+    description: [
+      "Summarize what is on the site and how it is set up.",
+      "Use when: You need a site overview or inventory before deciding what to inspect.",
+      "Don't use when: You want to know which actions the app can perform. Use site_describe_capabilities.",
+      "Arguments: Choose only the sections you need. The page limit changes how many samples are shown, while totals include all records.",
+      "Returns: The requested site sections, including counts and listed items where available.",
+      "Side effects: Reads the site without making changes.",
+      "Fails when: Access is denied or the requested site details cannot be read.",
+    ].join("\n"),
+    usageNotes: descriptions.profile,
     sideEffects: "none",
     authorization: { permission: readPermission },
     inputSchema: SITE_PROFILE_INPUT_SCHEMA,
-  },
-  {
+  }),
+  defineTool({
     name: "site_describe_capabilities",
     inputExample: { sections: ["contentTypes"] },
-    description: descriptions.capabilities,
+    purpose: "List the tools, admin screens, and content types available on this site.",
+    description: [
+      "List the tools, admin screens, and content types available on this site.",
+      "Use when: You need a broad view of what the site can do or where to manage something.",
+      "Don't use when: You know the task and want the most relevant tools. Use search_tools.",
+      "Arguments: Choose specific sections when you only need screens or content types.",
+      "Returns: The requested parts of the capability directory visible to you.",
+      "Side effects: Reads the directory without opening screens or running tools.",
+      "Fails when: Access is denied or the directory cannot be loaded.",
+    ].join("\n"),
+    usageNotes: descriptions.capabilities,
     sideEffects: "none",
     authorization: { permission: capabilitiesVisibilityPermission },
     inputSchema: SITE_CAPABILITIES_INPUT_SCHEMA,
-  },
-  {
+  }),
+  defineTool({
     name: "fetch_live_url",
     inputExample: { path: "/", textOnly: true },
-    description: descriptions.live,
+    purpose: "Read a page from the site visitors reach on the public internet.",
+    description: [
+      "Read a page from the site visitors reach on the public internet.",
+      "Use when: You need to verify what is actually deployed or check for a phrase on the live site.",
+      "Don't use when: You need the published version served locally. Use fetch_published_page.",
+      "Arguments: Pass a site-relative path. Choose a saved HTTPS origin if more than one is available. Use find for a phrase or textOnly for visible text.",
+      "Returns: The HTTP status and bounded response body or matching text snippets.",
+      "Side effects: Makes a normal public request, which may count as a visit.",
+      "Fails when: The origin is unknown or ambiguous, the request is invalid, or the public site cannot be reached.",
+    ].join("\n"),
+    usageNotes: descriptions.live,
     sideEffects: "none",
     authorization: { permission: readPermission },
     inputSchema: { ...FETCH_PUBLISHED_PAGE_INPUT_SCHEMA, properties: {
       ...FETCH_PUBLISHED_PAGE_INPUT_SCHEMA.properties,
       origin: { type: "string", description: "Saved live HTTPS origin. Omit when exactly one is known; ambiguous/unknown selection lists the known origins." },
     } },
-  },
-  {
+  }),
+  defineTool({
     name: "fetch_published_page",
     inputExample: { path: "/", textOnly: true },
-    description: descriptions.published,
+    purpose: "Read a published page as served by this site locally.",
+    description: [
+      "Read a published page as served by this site locally.",
+      "Use when: You need to check the locally published output or find text as a visitor would see it.",
+      "Don't use when: You need to verify an external public deployment. Use fetch_live_url.",
+      "Arguments: Pass a path starting with one slash. Use find for a phrase or textOnly for visible text.",
+      "Returns: The HTTP status and bounded response body or matching text snippets.",
+      "Side effects: Makes a normal read request. Visiting a redirect may count as a redirect hit.",
+      "Fails when: The path is invalid or outside this site’s published routes, or the local page cannot be reached.",
+    ].join("\n"),
+    usageNotes: descriptions.published,
     // The handler issues one ordinary GET against this site's own public surface — the same thing
     // the static exporter (the host's `features/site-export/site-exporter.ts`) does for every route, and the same thing any
     // visitor does. It writes nothing itself. One disclosed caveat rather than a silent one: a path
@@ -121,6 +162,6 @@ export function createSiteInspectionAgentToolCatalog({ readPermission, capabilit
     sideEffects: "none",
     authorization: { permission: readPermission },
     inputSchema: FETCH_PUBLISHED_PAGE_INPUT_SCHEMA,
-  },
+  }),
 ];
 }

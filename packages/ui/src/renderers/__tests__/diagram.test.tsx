@@ -25,24 +25,26 @@ describe('parseDiagramArtifact', () => {
   });
 
   it('reports an empty artifact instead of rendering nothing', () => {
-    expect(parseDiagramArtifact({ content: undefined })).toEqual({ ok: false, message: 'The diagram artifact is empty.' });
-    expect(parseDiagramArtifact({ content: '  ' })).toEqual({ ok: false, message: 'The diagram artifact is empty.' });
+    expect(parseDiagramArtifact({ content: undefined })).toEqual({ ok: false, code: 'DIAGRAM_ARTIFACT_EMPTY', message: 'The diagram artifact is empty.' });
+    expect(parseDiagramArtifact({ content: '  ' })).toEqual({ ok: false, code: 'DIAGRAM_ARTIFACT_EMPTY', message: 'The diagram artifact is empty.' });
   });
 
   it('names invalid JSON', () => {
     const result = parseDiagramArtifact({ content: '{' });
-    expect(result.ok).toBe(false);
+    expect(result).toMatchObject({ ok: false, code: 'DIAGRAM_ARTIFACT_INVALID_JSON', cause: expect.any(SyntaxError) });
     expect(!result.ok && result.message).toMatch(/^The diagram artifact is not valid JSON: /);
   });
 
   it('names the schema path that is wrong', () => {
     const result = parseDiagramArtifact({ content: JSON.stringify({ ...spec, direction: 'sideways' }) });
     expect(!result.ok && result.message).toContain('at "direction"');
+    expect(result).toMatchObject({ ok: false, code: 'DIAGRAM_ARTIFACT_INVALID_SHAPE', path: 'direction', cause: expect.any(z.ZodError) });
   });
 
   it('names a dangling node id', () => {
     const result = parseDiagramArtifact({ content: JSON.stringify({ ...spec, edges: [{ id: 'bad', from: 'orders', to: 'ghost' }] }) });
-    expect(result).toEqual({ ok: false, message: 'The diagram artifact is invalid: Edge "bad" references unknown node "ghost".' });
+    expect(result).toEqual({ ok: false, code: 'DIAGRAM_ARTIFACT_INVALID_REFERENCE', path: 'edges.bad',
+      message: 'The diagram artifact is invalid at "edges.bad": Edge "bad" references unknown node "ghost".' });
   });
 });
 
@@ -56,6 +58,7 @@ describe('diagramArtifactRenderer', () => {
 
   it('shows the specific parse error instead of a blank artifact', () => {
     const view = render(<ArtifactView file={file('not json')} registry={registry} slots={{ renderers: { diagram: diagramArtifactRenderer } }} />);
+    expect(view.getByRole('status').getAttribute('data-error-code')).toBe('DIAGRAM_ARTIFACT_INVALID_JSON');
     expect(view.getByRole('status').textContent).toMatch(/^The diagram artifact is not valid JSON: /);
     expect(view.container.querySelector('.jini-diagram-list')).toBeNull();
   });
@@ -73,6 +76,7 @@ describe('diagramArtifactRenderer', () => {
   it('reports a registry with no Diagram entry instead of crashing', () => {
     const view = render(<ArtifactView file={file(JSON.stringify(spec))} registry={registry}
       slots={{ renderers: { diagram: createDiagramArtifactRenderer({ registry: new InteractiveUiRegistry({ entries: [] }) }) } }} />);
+    expect(view.getByRole('status').getAttribute('data-error-code')).toBe('DIAGRAM_COMPONENT_UNREGISTERED');
     expect(view.getByRole('status').textContent).toBe('No "Diagram" component is registered.');
   });
 });

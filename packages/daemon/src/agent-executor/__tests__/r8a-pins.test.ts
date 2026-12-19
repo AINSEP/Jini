@@ -71,12 +71,13 @@ it("a 'local-full' run stages the config dir before buildArgs, hands its path ov
   } });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const agentRuntime = agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
-    assertClaudeFilesystemSupport: async () => true, resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env });
+    resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env });
   const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin', FIXTURE_CONFIG: ' /operator/config ' },
     runtime: runtimeFixture({ spawn: () => { throw new Error('spawn failed'); } }),
     agentRuntime: { ...agentRuntime,
       // A runtime must declare its config key so the host env filter can forward it.
       launch: { ...agentRuntime.launch, hostEnvNames: () => ['FIXTURE_CONFIG'] },
+      filesystem: { ...agentRuntime.filesystem, localFullSupport: async () => 'protected' },
       strategies: { for: () => ({
       localAccessProtection: { displayName: def.name, minimumVersion: '1.0.0' },
       filesystem: { supported: ({ input }) => { order.push('policy'); expect(input.filesystemAccess).toBe('local-full'); } },

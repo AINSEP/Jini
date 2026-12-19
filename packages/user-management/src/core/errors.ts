@@ -4,6 +4,29 @@ export class IdentityValidationError extends Error {
     super(message, optional);
   }
 }
+/** The host has not supplied the recovery storage required for this operation. */
+export class OwnerRecoveryStoreMissingError extends IdentityValidationError {
+  readonly code = 'owner-recovery-store-missing';
+
+  constructor({ refused }: { refused: 'no recovery codes were issued' | 'the owner password was not reset' | 'the owner account was not recovered' }, optional: ErrorOptions = {}) {
+    super({ message: `Owner recovery storage is unavailable, so ${refused}. Ask the host operator to check the recovery-code store. Details: owner-recovery-store-missing` }, optional);
+  }
+}
+
+const OWNER_RECOVERY_FAILURE_MESSAGES = {
+  'recovery-entropy': 'Recovery code generation failed. Try again after the host operator checks the entropy source. Details: recovery-entropy',
+  'owner-reset-verification': 'The new owner password could not be verified. No recovery changes were saved. Ask the host operator to check password hashing. Details: owner-reset-verification',
+} as const;
+
+/** An operational failure with fixed, safe guidance for the caller. */
+export class OwnerRecoveryFailureError extends Error {
+  readonly code: keyof typeof OWNER_RECOVERY_FAILURE_MESSAGES;
+
+  constructor({ code }: { code: keyof typeof OWNER_RECOVERY_FAILURE_MESSAGES }, optional: ErrorOptions = {}) {
+    super(OWNER_RECOVERY_FAILURE_MESSAGES[code], optional);
+    this.code = code;
+  }
+}
 /** The fixed public text of a refused MFA login proof (wrong, replayed or expired code). */
 export const MFA_PROOF_REFUSED_MESSAGE = 'The authenticator code was not accepted or has expired. Enter a fresh code, or sign in again to start a new attempt.';
 

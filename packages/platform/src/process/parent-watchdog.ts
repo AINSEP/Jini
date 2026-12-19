@@ -1,4 +1,5 @@
 import type { Readable } from "node:stream";
+import { readProcessEnvironment } from "../windows-system-tools.js";
 
 /**
  * Exit when the live parent differs from the boot parent, or a supplied dev ancestor is gone.
@@ -193,7 +194,7 @@ export function watchParentDeath(
 /** Arm the launchChild IPC channel without keeping an otherwise idle Node program alive.
  * Consume the marker before this process can pass its environment to another generation.
  */
-export function watchParentAndExit({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}): void {
+export function watchParentAndExit({ env = readProcessEnvironment() }: { env?: NodeJS.ProcessEnv } = {}): void {
   if (env.JINI_WATCH_PARENT !== "1") return;
   delete env.JINI_WATCH_PARENT;
   if (!process.connected) process.exit(1);
