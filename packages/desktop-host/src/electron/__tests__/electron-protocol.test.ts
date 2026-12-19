@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createElectronProtocolHandlerPort } from '../electron-protocol.js';
 import { createFakeElectronProtocol } from '../testing.js';
+import { isProtocolSchemeUrl } from '../../protocol.js';
 
 describe('createElectronProtocolHandlerPort', () => {
   it('observes the proxied upstream refusal without consuming its response', async () => {
@@ -59,7 +60,9 @@ it('installs a privileged authority and gates local proxy requests before forwar
   const handle = (url: string, init?: RequestInit) => protocol.handlers.get('local')!({ request: new Request(url, init) });
   expect((await handle('local://other/')).status).toBe(404);
   expect((await handle('local://shell:22/')).status).toBe(404);
-  expect((await handle('local://guest@shell/')).status).toBe(404);
+  // Fetch rejects credential-bearing URLs before a Request exists. Check the navigation entry point directly.
+  expect(isProtocolSchemeUrl('local://guest@shell/', { scheme: 'local', authority: 'shell' })).toBe(false);
+  expect(isProtocolSchemeUrl('local://shell/history', { scheme: 'local', authority: 'shell' })).toBe(true);
   expect((await handle('local://shell/private')).status).toBe(404);
   expect((await handle('local://shell/', { headers: { origin: 'null' } })).status).toBe(403);
   expect(transport).not.toHaveBeenCalled();

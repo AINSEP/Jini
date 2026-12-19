@@ -10,6 +10,7 @@ export type LocalAccessMode = z.infer<typeof localAccessMode>;
 const opaqueOriginMode = z.enum(['refuse', 'bearer-only']);
 const accessModes = z.object({
   mode: localAccessMode.default('open'),
+  credential: z.enum(['shell-cookie', 'mcp-bearer']).optional(),
   opaqueOrigin: opaqueOriginMode.default('refuse'),
 });
 
