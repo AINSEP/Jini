@@ -8,14 +8,15 @@ const linked = {
 
 it('reloads the provider-linked state after a refused activation and releases the refresh subscription', async () => {
   const refusal = Object.assign(new Error('Manage activation in Plugins'), { code: 'AGENT_PLUGIN_LINKED' });
-  const toggle = Promise.withResolvers<void>();
+  let decline!: (reason: Error) => void;
+  const toggle = new Promise<void>((_resolve, reject) => { decline = reject; });
   const order: string[] = [];
   let notify: (() => void) | undefined;
   const controller = createAgentPluginsController({
     api: {
       install: async () => {},
       uninstall: async () => {},
-      setEnabled: async () => { order.push('toggle'); await toggle.promise; },
+      setEnabled: async () => { order.push('toggle'); await toggle; },
       list: async () => { order.push('list'); return [linked]; },
     },
     subscribeExternalRefresh(refresh) {
@@ -28,7 +29,7 @@ it('reloads the provider-linked state after a refused activation and releases th
   notify!();
   expect(order).toEqual(['list', 'toggle']);
   expect(controller.getSnapshot().busy).toBe(true);
-  toggle.reject(refusal);
+  decline(refusal);
   expect(await pending).toBe(false);
   expect(order).toEqual(['list', 'toggle', 'list']);
   expect(controller.getSnapshot()).toEqual({

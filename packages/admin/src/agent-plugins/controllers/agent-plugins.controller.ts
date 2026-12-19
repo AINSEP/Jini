@@ -11,7 +11,8 @@ interface LegacyControllerOptions {
 }
 
 function isOperatorOptions(input: LegacyControllerOptions | OperatorAgentPluginsOptions): input is OperatorAgentPluginsOptions {
-  return 'install' in input.api && 'uninstall' in input.api;
+  // A host passing the existing file-capable API keeps its legacy controller behavior.
+  return !('files' in input.api) && 'install' in input.api && 'uninstall' in input.api;
 }
 
 function createPluginActivationWriter(api: AgentPluginsApiPort, store: ReturnType<typeof createControllerStore<AgentPluginsState>>, { rowFor, canWrite, onAccepted }: { rowFor: (id: string) => AgentPluginSummary | undefined; canWrite: () => boolean; onAccepted: () => void }) {
@@ -87,7 +88,7 @@ function createLegacyAgentPluginsController({ api, permissions = [] }: LegacyCon
 }
 
 export function createAgentPluginsController(input: OperatorAgentPluginsOptions): ReturnType<typeof createOperatorAgentPluginsController>;
-export function createAgentPluginsController(input: LegacyControllerOptions, optional?: Record<string, never>): ReturnType<typeof createLegacyAgentPluginsController>;
-export function createAgentPluginsController(input: LegacyControllerOptions | OperatorAgentPluginsOptions, _optional = {}) {
+export function createAgentPluginsController(input: LegacyControllerOptions, optional?: unknown): ReturnType<typeof createLegacyAgentPluginsController>;
+export function createAgentPluginsController(input: LegacyControllerOptions | OperatorAgentPluginsOptions, _optional?: unknown) {
   return isOperatorOptions(input) ? createOperatorAgentPluginsController(input) : createLegacyAgentPluginsController(input);
 }
