@@ -3186,6 +3186,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 |---|---|
 | `@jini-ai/file-processor` | Model-independent scoped file reads, Office ZIP validation, and formula-safe CSV export. |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. |
+| `@jini-ai/file-processor/captions` | Accept arrows in WebVTT title text when requested and distinguish size limits from malformed captions. |
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. |
 | `@jini-ai/file-processor/read/docx` | Read bounded Word text from .doc and .docx, and sanitized rich DOCX HTML. |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. |
