@@ -1147,9 +1147,9 @@ connector-catalog · [README](packages/connectors/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/connectors/ports` | Declare the host-bound connector interfaces and data types; no runtime code. | `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, `ConnectorListing` | universal | none yet |
-| `@jini-ai/connectors/catalog` | Read and validate the MCP registry, normalize entries, apply trust policy, merge curated rows and accept a URL. | `createRegistryClient`, `normalizeEntry`, `filterListings`, `mergeCurated`, `listingFromUrl` | universal | none yet |
+| `@jini-ai/connectors/catalog` | Read and validate the MCP registry, normalize entries using the shared HTTPS endpoint policy, apply trust policy, merge curated rows and accept a URL. | `createRegistryClient`, `normalizeEntry`, `filterListings`, `mergeCurated`, `listingFromUrl` | universal | none yet |
 | `@jini-ai/connectors/mcp` | Adapt `ConnectorInstaller` to the hosted MCP federation store and the host's OAuth sign-in service. | `createMcpFederationInstaller` | node | none yet |
-| `@jini-ai/connectors/tools` | Agent tools for finding and connecting a connector, with an independent risk map and approval preview. | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers`, `connectorsDerivedRisk`, `previewConnectorConnect` | universal | none yet |
+| `@jini-ai/connectors/tools` | Agent tools for finding and connecting a connector, with a risk map and human confirmation bound to the normalized target. | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers`, `connectorsDerivedRisk`, `previewConnectorConnect` | universal | none yet |
 | `@jini-ai/connectors/react` | Browser connector page and card over host-supplied ports and copy. | `ConnectorsPage`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller`, `ConnectorUiProvider` | browser | none yet |
 
 ## integration · `@jini-ai/integrations`

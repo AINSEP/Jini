@@ -25,6 +25,7 @@ import type { HostedMcpStorePorts } from '@jini-ai/mcp/federation/hosted';
 import { ConnectorError } from '../core/errors.js';
 import { connectorListingFromUrl } from '../core/listing-from-url.js';
 import { connectorServerId } from '../core/server-id.js';
+import { normalizeConnectorEndpoint } from '../core/url.js';
 import type { ConnectResult, ConnectorInstaller, ConnectorListing, InstalledConnector } from '../ports/index.js';
 
 type LocalConnectorLaunch = { command: string; args?: readonly string[] };
@@ -193,7 +194,7 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
 
   return {
     async connect(request: { listing: ConnectorListing } | { url: string }): Promise<ConnectResult> {
-      const listing = 'listing' in request ? request.listing : connectorListingFromUrl({ url: request.url });
+      const listing = 'listing' in request ? normalizeConnectorEndpoint(request.listing) : connectorListingFromUrl({ url: request.url });
       if (listing.transport === 'local' && deps.allowLocal !== true) throw localNotAllowed({ listing });
       const serverId = connectorServerId({
         listingId: listing.id,

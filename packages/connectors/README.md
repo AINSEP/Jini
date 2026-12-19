@@ -17,7 +17,7 @@ TypeScript `moduleResolution: "node"` consumers, which ignore `exports`.
 | `./ports` | universal | The interfaces a host binds: `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, and the listing/result data types. Types only. |
 | `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `mergeCurated`, `listingFromUrl`. |
 | `./mcp` | node | `createMcpFederationInstaller`: `ConnectorInstaller` over `@jini-ai/mcp`'s hosted federation store and the host's OAuth sign-in service. |
-| `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and approval preview. |
+| `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and target-bound approval. Wire the host confirmation transport through `askHuman` when creating the handlers. |
 | `./react` | browser | `ConnectorsPage`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller` and the optional `ConnectorUiProvider`. |
 
 ## Ports first

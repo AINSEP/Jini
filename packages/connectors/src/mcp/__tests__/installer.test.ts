@@ -480,3 +480,13 @@ it('builds a local hosted store input with wire arguments and connection grants'
     principalId: 'principal-1',
   });
 });
+
+it.each(['registry', 'curated', 'url'] as const)('applies endpoint policy to %s before requesting credentials', async (source) => {
+  const headerToken = vi.fn(() => 'test-token');
+  const { installer, repo } = setup({ headerToken });
+  const url = 'http://localhost/mcp';
+  const request = source === 'url' ? { url } : { listing: listing({ source, remoteUrl: url, auth: 'headers' }) };
+  await expect(installer.connect(request)).rejects.toMatchObject({ code: 'CONNECTOR_INVALID_URL' });
+  expect(headerToken).not.toHaveBeenCalled();
+  expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+});

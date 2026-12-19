@@ -100,3 +100,12 @@ describe('summarizeConnectorConnect', () => {
     });
   });
 });
+
+it('keeps endpoint parameters out of both approval presentations', async () => {
+  const input = { url: 'https://mcp.example/sse?token=fixture-secret#private-fragment' };
+  const preview = await previewConnectorConnect({ catalog, input });
+  const summary = summarizeConnectorConnect({ input });
+  expect(preview.facts).toContainEqual({ label: 'URL', value: 'https://mcp.example/sse' });
+  expect(summary.facts).toEqual([{ label: 'Target', value: 'https://mcp.example/sse' }]);
+  expect(JSON.stringify({ preview, summary })).not.toMatch(/fixture-secret|private-fragment/);
+});
