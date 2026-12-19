@@ -9,7 +9,7 @@ import type { KyselyKernel } from '@jini-ai/db/kernel';
 import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
 import { runMigrations } from '@jini-ai/db/migrate';
 import { PGlite } from '@electric-sql/pglite';
-import { type CanvasStore } from '../index.js';
+import { createDesignCanvas, type CanvasStore } from '../index.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from '../__tests__/design-fixture.js';
 import { canvasMigrations, createSqlBoardStore, createSqlCanvasStore, type CanvasSqlSchema } from './index.js';
@@ -55,6 +55,24 @@ describe.each(Object.entries(factories))('%s canvas store', (_name, create) => {
     expect(current?.revision).toBe(1);
     expect(await reopened.checkpoints({ boardId: seed.id })).toEqual([
       expect.objectContaining({ status: 'failed', before: seed, after: current }),
+    ]);
+  }, databaseTestTimeout);
+
+  it('round-trips optional overlays in current screens and checkpoints', async () => {
+    const { seed, dependencies, call } = designFixture();
+    const { store, reopen } = await create();
+    const canvas = createDesignCanvas({ ...dependencies, store });
+    const base = { screenId: 'start', expectedRevision: 0 };
+    const grids = [{ id: 'square', kind: 'square', step: 24 }];
+    const guides = [{ id: 'baseline', axis: 'y', position: 90, color: '#112233' }];
+    await expect(call('design.screen.setGrid', { ...base, grids }, canvas)).resolves.toEqual({ revision: 1 });
+    await expect(call('design.screen.setGuides', { ...base, expectedRevision: 1, guides }, canvas)).resolves.toEqual({ revision: 2 });
+    await canvas.finishTurn({ boardId: seed.id, principal: dependencies.principal, run: { id: 'turn' }, status: 'completed' });
+    const reopened = reopen();
+    const current = await reopened.read({ boardId: seed.id });
+    expect(current?.screens).toEqual([{ ...seed.screens[0], grids, guides }, seed.screens[1]]);
+    expect(await reopened.checkpoints({ boardId: seed.id })).toEqual([
+      expect.objectContaining({ before: seed, after: current }),
     ]);
   }, databaseTestTimeout);
 

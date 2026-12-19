@@ -9,12 +9,15 @@ export interface UseFileDropTargetOptions {
 
 export interface UseFileDropTargetResult {
   draggingFiles: boolean;
+  /** A native drop callback is still pending. */
+  busy: boolean;
   dropReadError: string | null;
   clearDropReadError: () => void;
   onDragEnter: (event: DragEvent<Element>) => void;
   onDragOver: (event: DragEvent<Element>) => void;
   onDragLeave: (event: DragEvent<Element>) => void;
-  onDrop: (event: DragEvent<Element>) => void;
+  /** A native drop returns the host callback's completion, including a rejection. */
+  onDrop: (event: DragEvent<Element>) => void | Promise<void>;
 }
 
 /**
@@ -31,11 +34,12 @@ export interface UseFileDropTargetResult {
  * The original tree-only alias was retired; continuing consumers use this hook directly.
  */
 export function useFileDropTarget(
-  onUploadFiles: (files: File[]) => void,
+  onUploadFiles: (files: File[]) => unknown,
   { disabled = false, mode = 'expand-directories' }: UseFileDropTargetOptions = {},
 ): UseFileDropTargetResult {
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [dropReadError, setDropReadError] = useState<string | null>(null);
+  const { busy, busyRef, runNativeDrop } = useNativeDrop();
   const dragDepthRef = useRef(0);
   const expansionGeneration = useRef(0);
   const native = mode === 'native-files';
@@ -65,25 +69,26 @@ export function useFileDropTarget(
   const onDragEnter = useCallback((event: DragEvent<Element>) => {
     if (filterTransfers && !hasFiles(event.dataTransfer)) return;
     event.preventDefault();
-    if (disabled) {
+    if (disabled || busyRef.current) {
       // Cancel browser handling without arming the target while uploads are unavailable.
       event.dataTransfer.dropEffect = 'none';
       return;
     }
     dragDepthRef.current += 1;
     setDraggingFiles(true);
-  }, [disabled, filterTransfers]);
+  }, [busyRef, disabled, filterTransfers]);
 
   const onDragOver = useCallback((event: DragEvent<Element>) => {
     if (filterTransfers && !hasFiles(event.dataTransfer)) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = disabled ? 'none' : 'copy';
+    const blocked = disabled || busyRef.current;
+    event.dataTransfer.dropEffect = blocked ? 'none' : 'copy';
     // A target mounted under the pointer may see dragover without a prior dragenter.
-    if (native && !disabled) {
+    if (native && !blocked) {
       dragDepthRef.current = Math.max(1, dragDepthRef.current);
       setDraggingFiles(true);
     }
-  }, [disabled, filterTransfers, native]);
+  }, [busyRef, disabled, filterTransfers, native]);
 
   const onDragLeave = useCallback((event: DragEvent<Element>) => {
     if (filterTransfers && !hasFiles(event.dataTransfer)) return;
@@ -103,22 +108,52 @@ export function useFileDropTarget(
     // Capture handlers in these modes own the file drop even when a child also accepts drops.
     if (filterTransfers) event.stopPropagation();
     resetDrop();
-    if (disabled) {
+    // Also check the ref so two drops in the same render cannot start overlapping uploads.
+    if (disabled || busyRef.current) {
       dataTransfer.dropEffect = 'none';
       return;
     }
     if (native) {
       // The browser protects the transfer after dispatch, so copy and deliver synchronously.
       const files = Array.from(dataTransfer.files);
-      if (files.length > 0) onUploadFilesRef.current(files);
-      return;
+      return runNativeDrop(files, onUploadFilesRef.current);
     }
     const generation = expansionGeneration.current;
     const isCurrent = () => generation === expansionGeneration.current;
     void expandDrop({ dataTransfer, isCurrent, onUploadFilesRef, setDropReadError });
-  }, [disabled, filterTransfers, native, resetDrop]);
+  }, [busyRef, disabled, filterTransfers, native, resetDrop, runNativeDrop]);
 
-  return { draggingFiles, dropReadError, clearDropReadError, onDragEnter, onDragOver, onDragLeave, onDrop };
+  return { draggingFiles, busy, dropReadError, clearDropReadError, onDragEnter, onDragOver, onDragLeave, onDrop };
+}
+
+function useNativeDrop() {
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+
+  const runNativeDrop = useCallback((files: File[], upload: (files: File[]) => unknown) => {
+    // File drag metadata can outlive the files it advertised, for example for an empty folder.
+    if (files.length === 0) return;
+    busyRef.current = true;
+    const release = () => {
+      busyRef.current = false;
+      setBusy(false);
+    };
+    try {
+      const outcome = upload(files) as PromiseLike<unknown> | undefined;
+      // Legacy callbacks may return a synchronous value. Only thenables keep the target busy.
+      if (typeof outcome?.then === 'function') {
+        setBusy(true);
+        return Promise.resolve(outcome).then(() => undefined).finally(release);
+      }
+    } catch (error) {
+      // Preserve synchronous exception delivery for callers that handle errors at dispatch.
+      release();
+      throw error;
+    }
+    release();
+  }, []);
+
+  return { busy, busyRef, runNativeDrop };
 }
 
 function hasFiles(dataTransfer: DataTransfer | null): boolean {

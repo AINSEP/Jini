@@ -37,6 +37,7 @@
 
 import {
   buildDomainRegistrations,
+  defineTool,
   indexCatalogById,
   requireInputRecord,
   requireString,
@@ -139,9 +140,19 @@ export function buildTrashItemAgentToolCatalog(
   },
   _optional = {},
 ): readonly AgentToolDefinition[] {
-  return [{
+  return [defineTool({
     name: TRASH_ITEM_TOOL_ID,
-    description: presentation.description,
+    purpose: "Move a live site item to the Trash so it can be recovered.",
+    description: [
+      "Move a live site item to the Trash so it can be recovered.",
+      "Use when: The user wants to remove an existing item while keeping the option to bring it back.",
+      "Don't use when: You want permanent removal of an already trashed item. Use trash_purge_item if available.",
+      "Arguments: Use the item's type and its original id from the corresponding read tool.",
+      "Returns: The selected item's removal result. Use trash_list_items to find it for restoration.",
+      "Side effects: Uses the selected item's usual delete workflow and any approval it requires.",
+      "Fails when: The item is missing, the kind is unsupported, or its usual removal policy refuses the request.",
+    ].join("\n"),
+    usageNotes: presentation.description,
     // The strongest delegate classification: this tool can reach every bound delegate.
     sideEffects: "deletes-durable-state",
     // The floor only; the handler checks the selected delegate's own permission.
@@ -161,7 +172,7 @@ export function buildTrashItemAgentToolCatalog(
         entityId: { type: "string", minLength: 1, description: presentation.entityIdDescription },
       },
     },
-  }];
+  })];
 }
 
 /**

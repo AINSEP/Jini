@@ -70,6 +70,26 @@ port, make a separate call with `contract: 'observability'` and a validator for 
 port. Dispose each resource when its work finishes. Supply `exactSecrets` and
 `onFailure` alongside `open` to configure redaction and report write failures.
 
+### Hosts that import the server module directly
+
+Use the unversioned server export when your host needs a literal import for its bundler.
+Keep checking that the resolved module is the one beside the manifest. Verify the
+`server/index.mjs` integrity digest before importing, as with any direct plugin load.
+
+```ts
+const manifestUrl = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace');
+const expectedEntry = new URL('server/index.mjs', manifestUrl).href;
+const resolvedEntry = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace/server');
+if (resolvedEntry !== expectedEntry) {
+  throw new Error(
+    `SQLite trace plugin entry mismatch. Manifest entry: ${expectedEntry}. Resolved entry: ${resolvedEntry}. ` +
+    'Use @jini-ai/provider-plugins/observability-sqlite-trace/server from the same installed package as the manifest. Reinstall the package if the paths still differ.',
+  );
+}
+// Verify the manifest's server/index.mjs digest against the file at expectedEntry here.
+const { default: plugin } = await import('@jini-ai/provider-plugins/observability-sqlite-trace/server');
+```
+
 ## Site host
 
 Resolve `@jini-ai/provider-plugins/package.json` with Node's package resolver.
@@ -287,7 +307,9 @@ A memory incident is read back from the same file as a failing run.
 - **Budget events** — `port.recordBudget({ budget, originalBytes, keptBytes })` writes a
   `budget.<budget>` span with `budget.original_bytes`/`budget.kept_bytes`. Wire every cap
   that cuts data to it: for the in-memory event log, pass `onBudget` when creating it and
-  forward the report. A cut is then a span, never an invisible trim.
+  forward the complete report. A per-run cut with a `runId` appears in that run's memory view
+  when the tag scope has one matching owner, even outside an active span. Whole-log cuts
+  stay unassigned.
 
 - **Guard incidents** — `port.recordGuardIncident({ code, message, samples, holders })`
   writes one `errors` row (`operation = 'memory.guard'`) with the code, the specific
@@ -370,3 +392,7 @@ ORDER BY time_ms IS NULL, time_ms, kind_order, id;
 ## Packaging
 
 The provider distribution builds the plugin and generates the artifact integrity digests.
+
+SQLite validates opaque identifiers and pseudonymizes sensitive values in newly recorded evidence.
+Use stored identifiers when querying that evidence. Configure the same redaction secrets on
+related writers in a tag scope so their pseudonyms join.

@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import type { AgentToolDefinition } from "@jini-ai/core";
 
 /**
@@ -84,26 +85,39 @@ const REVERT_SCHEMA = {
  */
 export function getChangeSetsAgentToolCatalog(): AgentToolDefinition[] {
   return [
-    {
+    defineTool({
       name: "change_sets_list",
       inputExample: { limit: 10 },
-      description:
-        "Lists recent change sets for this workspace, newest first. Undo a matching recorded change. " +
-        "Other changes are not listed here; deleted items come back through trash_restore_item. " +
-        "Read-only. Use this to find a change set's id before calling change_sets_revert.",
+      purpose: "List recent recorded changes to posts and pages.",
+      description: [
+        "List recent recorded changes to posts and pages.",
+        "Use when: You need to find a past edit before deciding whether to undo it.",
+        "Don't use when: You are looking for deleted items in the Trash. Use trash_list_items.",
+        "Arguments: Request the number of recent changes to see. Results are ordered newest first.",
+        "Returns: The recorded changes and their ids. Pass an id to change_sets_revert to undo that change.",
+        "Side effects: Reads the change history without modifying content.",
+        "Fails when: The limit is invalid or you lack access to the change history.",
+      ].join("\n"),
       sideEffects: "none",
       authorization: { permission: CHANGE_SET_READ_PERMISSION },
       inputSchema: LIST_SCHEMA,
-    },
-    {
+    }),
+    defineTool({
       name: "change_sets_revert",
       inputExample: { changeSetId: "example-change-set" },
-      description:
-        "Reverts one applied change set, undoing the post/page edit or delete it recorded. " +
-        "Undo a matching recorded change. If a newer save blocks undo, explain the conflict and keep the newer version.",
+      purpose: "Undo a recorded change to a post or page.",
+      description: [
+        "Undo a recorded change to a post or page.",
+        "Use when: A matching edit or deletion is listed in the change history and the user wants it undone.",
+        "Don't use when: You need to recover a deleted item whose change is not recorded here. Use trash_restore_item.",
+        "Arguments: Pass the change id returned by change_sets_list.",
+        "Returns: The outcome of attempting to undo the selected change.",
+        "Side effects: Rolls back the recorded edit or deletion when the current version still matches.",
+        "Fails when: A newer save blocks undo, the change cannot be found or undone, or access is denied. On a conflict keep the newer version.",
+      ].join("\n"),
       sideEffects: "mutates-durable-state",
       authorization: { permission: CHANGE_SET_REVERT_PERMISSION },
       inputSchema: REVERT_SCHEMA,
-    },
+    }),
   ];
 }

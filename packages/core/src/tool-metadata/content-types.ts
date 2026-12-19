@@ -3,8 +3,9 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 
 export const toolMetadata = {
   "collections_content_type_define": {
+    title: "Define a collection type",
     search: {
-      keywords: "content type custom fields schema model post type kind of content structure define build register new new content type collection kind model schema team staff products bio fields custom",
+      keywords: "content type custom collection fields schema model define register new products events structure",
       queries: [
         "How do I add a brand new content type to the CMS?",
         "We need a new kind of entry for 'Events' — how do I register that?",
@@ -16,8 +17,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "collections_content_type_deprecate": {
+    title: "Retire a collection type",
     search: {
-      keywords: "content type retire stop using disable old outdated no longer need freeze",
+      keywords: "collection content type retire deprecate freeze block new entries stop creating keep existing",
       queries: [
         "How do I stop people from creating new entries of a certain type?",
         "We don't want any more 'Legacy Post' entries made, can you retire that type?",
@@ -29,22 +31,23 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "collections_content_type_list": {
+    title: "List collection type definitions",
     search: {
-      keywords: "content types schema models available what content kinds exist fields structure collections collection list what have",
+      keywords: "collection content types schema models list available fields structure active version definitions",
       queries: [
         "What content types do we have set up on the site?",
         "Where can I see all my content type schemas and their current version?",
         "Is the 'Recipe' content type still active or did someone retire it?",
         "I need the current version number for a content type before I edit it.",
         "Can you show me every content type, including old ones nobody uses anymore?",
-        "Which collections / content types do I have?",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "collections_content_type_reactivate": {
+    title: "Reopen a retired collection type",
     search: {
-      keywords: "content type bring back restore undeprecate enable again turn back on",
+      keywords: "content type collection reactivate restore undeprecate enable resume reopen active entries",
       queries: [
         "I deprecated a content type by mistake, can you turn it back on?",
         "How do I bring back a retired content type?",
@@ -56,11 +59,12 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "collections_content_type_tombstone": {
+    title: "Permanently close a collection type",
     search: {
-      keywords: "content type delete remove permanently destroy get rid of",
+      keywords: "content type permanently remove close tombstone shut down indexes irreversible retired collection",
       queries: [
         "How do I permanently get rid of a deprecated content type?",
-        "Can you fully remove a content type and its indexes?",
+        "Permanently close this retired type and tear down its field indexes.",
         "We're done with this content type forever, how do I tear it down?",
         "How do I clean up the search indexes for an old content type?",
         "Is there a way to finalize deleting a content type that's already deprecated?",
@@ -69,8 +73,9 @@ export const toolMetadata = {
     approval: { class: 'trash', confirmation: 'policy' },
   },
   "collections_content_type_update_fields": {
+    title: "Change a collection’s fields",
     search: {
-      keywords: "content type fields schema add remove change edit structure update model rename field add field new field fields column property collection products price schema",
+      keywords: "content type collection fields schema add remove edit structure update model columns properties",
       queries: [
         "I need to change the fields on an existing content type.",
         "How do I add a new field to the 'Product' content type?",

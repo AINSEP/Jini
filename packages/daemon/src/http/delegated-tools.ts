@@ -67,6 +67,8 @@ export interface DelegatedToolExecuteRequest {
   /** Caller supplied an idempotency key, without requiring a registered host-operation receipt. */
   readonly allowPlainOperationResult?: true;
   readonly toolId: string;
+  /** Continue discovery on a family id using the previous response's nextCursor. */
+  readonly familyCursor?: number;
   readonly input?: unknown;
   /**
    * When `true`, the call is refused unless `toolId`'s registration declares itself read-only
@@ -210,18 +212,25 @@ function checkToolTarget(
   deps: DelegatedToolsHttpDeps,
   input: DelegatedToolExecuteRequest,
 ): ReturnType<typeof createApiError> | null {
-  if (deps.toolRegistry === undefined) return null;
+  if (deps.toolRegistry === undefined) return familyContinuationRefusal(input.familyCursor);
   const hostRegistry = deps.toolRegistry;
   const registry = { list: () => hostRegistry.list({}).filter(tool => canExposeRunTool({ tool })) };
   // Do not consult a global family resolver for a scoped id, even to build recovery advice.
   if (deps.scopedRegistry) {
+    const continuationRefusal = familyContinuationRefusal(input.familyCursor);
+    if (continuationRefusal !== null) return continuationRefusal;
     return registry.list().some(tool => tool.id === input.toolId)
       ? null : createApiError({ code: 'UNKNOWN_TOOL', message: SCOPED_TOOL_MISS });
   }
-  const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry }, deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies });
-  if (target.kind === 'tool') return null;
+  const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry }, { familyCursor: input.familyCursor ?? 0, ...(deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies }) });
+  if (target.kind === 'tool') return familyContinuationRefusal(input.familyCursor);
   const details = unknownToolDetails({ target });
-  return createApiError({ code: 'UNKNOWN_TOOL', message: unknownToolMessage({ target }) }, details === undefined ? {} : { details });
+  return createApiError({ code: 'UNKNOWN_TOOL', message: unknownToolMessage({ target }, { familyCursor: input.familyCursor ?? 0 }) }, details === undefined ? {} : { details });
+}
+
+function familyContinuationRefusal(cursor: number | undefined): ReturnType<typeof createApiError> | null {
+  // A continuation must remain a discovery request when registry contents change.
+  return cursor === undefined ? null : validationError({ message: 'familyCursor requires a visible tool group id' });
 }
 
 /** The gates that read descriptors only, in their one order: the target decision, then the read-only constraint. */
@@ -322,8 +331,18 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   if (rawOperationId !== undefined && operationId === null) {
     return err({ error: validationError({ message: 'operationId must be a non-empty string when supplied' }) });
   }
+  const familyCursor = bodyRecord.value.familyCursor;
+  // Only offsets emitted by the family pager are valid continuation inputs.
+  if (familyCursor !== undefined && !isFamilyCursor(familyCursor)) {
+    return err({ error: validationError({ message: 'familyCursor must be a positive safe integer' }) });
+  }
   const flags = delegatedExecuteFlags({ body: bodyRecord.value, operationId });
-  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...flags } });
+  const continuation = familyCursor === undefined ? {} : { familyCursor };
+  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...flags, ...continuation } });
+}
+
+function isFamilyCursor(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 function delegatedExecuteFlags(

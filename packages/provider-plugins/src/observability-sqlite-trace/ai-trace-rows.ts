@@ -88,7 +88,7 @@ function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTra
     input_chars: input.chars, input_bytes: input.bytes, input_text: input.text,
     output_chars: output.chars, output_bytes: output.bytes, output_text: output.text,
     image_count: event.imageCount ?? null, image_bytes: event.imageBytes ?? null,
-    is_error: event.isError ? 1 : 0,
+    is_error: event.isError ? 1 : 0, abandoned: Number(event.abandoned === true),
     error_class: event.errorClass, failure_stage: event.failureStage ?? null,
     bridge_tool_use_id: event.bridgeToolUseId === undefined ? null : safeToolLink(event.bridgeToolUseId, settings),
     delegated_tool_use_id: event.delegatedToolUseId === undefined ? null : safeToolLink(event.delegatedToolUseId, settings),

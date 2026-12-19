@@ -196,8 +196,8 @@ class McpStdioSession implements McpSessionPort {
   /**
    * @complexity O(p) in the number of `tools/list` pages.
    */
-  async listTools(): Promise<RemoteToolDescriptor[]> {
-    return drainToolsList({ requestPage: ({ params }) => this.request("tools/list", params) });
+  async listTools({ signal }: { signal?: AbortSignal | undefined } = {}): Promise<RemoteToolDescriptor[]> {
+    return drainToolsList({ signal, requestPage: ({ params }) => this.request("tools/list", params, signal) });
   }
 
   /**
@@ -236,23 +236,28 @@ class McpStdioSession implements McpSessionPort {
       // rejected — a caller awaiting it simply never continues. It bought nothing anyway: shutdown
       // is `close()`, and `handleClose` already rejects every pending request and clears every
       // timer, so a session being torn down never waits on this timer regardless.
+      const abort = () => this.settleRejection(id, new McpProtocolError({ message: `mcp-federation: '${method}' was aborted` }));
+      const clearAbort = () => signal?.removeEventListener("abort", abort);
       const timer = setTimeout(() => {
         // Settle AND forget. Deleting the entry is what makes a late reply to this id a no-op
         // rather than a resolution of whatever call happens to be waiting later.
         this.pending.delete(id);
+        clearAbort();
         reject(new McpProtocolError({ message: `mcp-federation: '${method}' timed out after ${this.requestTimeoutMs}ms` }));
       }, this.requestTimeoutMs);
 
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, {
+        resolve: value => { clearAbort(); resolve(value); },
+        reject: error => { clearAbort(); reject(error); },
+        timer,
+      });
 
       if (signal) {
         if (signal.aborted) {
           this.settleRejection(id, new McpProtocolError({ message: `mcp-federation: '${method}' was aborted before it was sent` }));
           return;
         }
-        signal.addEventListener("abort", () => this.settleRejection(id, new McpProtocolError({ message: `mcp-federation: '${method}' was aborted` })), {
-          once: true,
-        });
+        signal.addEventListener("abort", abort, { once: true });
       }
 
       try {

@@ -23,6 +23,13 @@ window-drag guard. Public entry: `@jini-ai/ui/browser`. Architecture:
   call these directly; a Jini component takes them as a required hook prop.
 - **Must never import:** host bridges/IPC, host hooks, product copy, `console`.
 
+`useFileDropTarget(onUploadFiles, { mode: 'native-files' })` passes the original browser `File`
+objects to `onUploadFiles` in drop order. Return a promise to keep `busy` true while the host
+validates or uploads the batch. Further native drops are consumed while that promise is pending.
+Keep validation and result messages in the host callback, including error handling when using
+`onDrop` directly as a React event handler. Callers that await `onDrop` receive the callback's
+rejection, while the target releases `busy` either way.
+
 ```tsx
 import { settingsControlHandlers, useDismissibleDropdown } from '@jini-ai/ui/browser';
 

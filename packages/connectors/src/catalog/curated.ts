@@ -6,6 +6,7 @@
  * preserved so a page does not reshuffle when curated entries are added.
  */
 
+import { normalizeConnectorEndpoint } from '../core/url.js';
 import type { ConnectorListing } from '../ports/index.js';
 
 /**
@@ -22,7 +23,7 @@ export function mergeCurated({
   registry: readonly ConnectorListing[];
   curated: readonly ConnectorListing[];
 }): ConnectorListing[] {
-  const curatedById = new Map(curated.map((listing) => [listing.id, { ...listing, source: 'curated' as const }]));
+  const curatedById = new Map(curated.map((listing) => [listing.id, normalizeConnectorEndpoint({ ...listing, source: 'curated' })]));
   const merged = registry.map((listing) => curatedById.get(listing.id) ?? listing);
   const registryIds = new Set(registry.map((listing) => listing.id));
   for (const [id, listing] of curatedById) {

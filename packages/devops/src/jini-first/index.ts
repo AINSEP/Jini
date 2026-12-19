@@ -6,6 +6,7 @@ export interface Capability {
   capability: string;
   keywords: string[];
   wraps: string[];
+  guardSignals?: string[];
   importLine: string;
   guardKeywords: string[];
   guardIdentifiers: string[];
@@ -20,6 +21,7 @@ export interface CapabilityMatcher {
   search(query: string): Capability[];
   strong(query: string): Capability | undefined;
   dependency(name: string): Capability | undefined;
+  signals?: ReadonlyMap<string, Capability>;
   entry(specifier: string): Capability | undefined;
 }
 
@@ -61,6 +63,8 @@ export function createCapabilityMatcher(capabilities: Capability[]): CapabilityM
       return guarded.map(capability => ({ capability, score: scoreMatch(capability, normalized) }))
         .filter(result => result.score >= 3).sort((a, b) => b.score - a.score)[0]?.capability;
     },
+    signals: new Map(capabilities.flatMap(capability =>
+      (capability.guardSignals ?? []).map(signal => [signal, capability] as const))),
     dependency: name => wrappers.get(name),
     entry: specifier => entries.get(specifier),
   };

@@ -44,6 +44,12 @@ target. Call `finishTurn` once all executions in a board turn have settled, incl
 turn failed or was cancelled. The store writes each checkpoint with the same transaction as the
 board revision. A restore writes the selected checkpoint's before state as a new revision.
 
+Design command errors can include a `Details: canvas.<code>` suffix. For example,
+`canvas.revision.stale` means to reload the board before editing, while `canvas.screen.missing`
+means the requested screen is absent. Hosts that compare the full error text can migrate to the
+suffix, for example `result.error?.endsWith('Details: canvas.revision.stale')`. Handle cancelled
+executions through the executor's `cancelled` status.
+
 Use `BoardCanvas` with `excalidrawBoardScene` for the stock editable board. On the server,
 `createSqlBoardStore` combines SQL reads and thumbnail writes with your notification transport and
 owner-bound layout tool execution. Give the board your
@@ -221,3 +227,11 @@ paths are no longer UI exports.
 > Heavy editors use dedicated @jini-ai/ui/sketch-editor and
 > @jini-ai/ui/html-editor entries so ordinary root imports do not
 > load their editor dependencies. See packages/ui/README.md for package scope.
+
+## Screen alignment metadata
+
+Use the authorized `design.screen.setGrid` and `design.screen.setGuides` tools to save
+screen-specific alignment settings in document CSS pixels. Each tool takes the current
+board revision and replaces its list. Send an empty list to clear it. Older snapshots can
+omit either field. Alignment edits participate in checkpoint history and preserve the
+render inputs used for stored thumbnails.

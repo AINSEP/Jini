@@ -45,6 +45,16 @@ export function createMemoryErasureRepo(): ErasureRepo & {
         .slice(0, limit)
         .map(id => structuredClone(requests.get(id)!.locator));
     },
+    async checkpointParticipant({ locator, expectedRevision, progress, receipt }) {
+      const row = requests.get(locator.requestId);
+      if (!row || row.receipt || row.revision !== expectedRevision) return null;
+      if (subjectKey(row.locator.subject) !== subjectKey(locator.subject)) return null;
+      const checkpoints = [...(row.checkpoints ?? []).filter(entry => entry.id !== progress.id), progress];
+      const revision = row.revision + Number(progress.status === 'completed');
+      const next = structuredClone({ ...row, checkpoints, revision, receipt });
+      requests.set(locator.requestId, next);
+      return structuredClone(next);
+    },
     async checkpoint({ locator, expectedRevision, receipt }) {
       // No await between checking and writing: concurrent callers must not both win.
       const row = requests.get(locator.requestId);

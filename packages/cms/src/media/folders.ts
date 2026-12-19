@@ -1,4 +1,4 @@
-import { ToolInputError, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
+import { arg, defineTool, ToolInputError, type ToolDescriptor, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
 import type { KeysetPosition } from '@jini-ai/core/keyset-cursor';
 import type { MediaRecord } from './types.js';
 
@@ -114,8 +114,10 @@ export function createMediaFolders({ repo, mintId, now }: { repo: FolderRepo; mi
   };
 }
 
-const str = { type: 'string', minLength: 1 };
-const nullable = { anyOf: [str, { type: 'null' }] };
+const nullableFolder = {
+  description: 'Folder id. Use null for the top level.',
+  anyOf: [arg.string({ description: 'The id of an existing folder.' }, { minLength: 1 }), { type: 'null' }],
+};
 function text(input: Record<string, unknown>, key: string): string {
   const value = input[key];
   return typeof value === 'string' && value.trim() ? value : invalid(`${key} must be nonempty text.`);
@@ -139,13 +141,118 @@ function decodeChange(value: unknown): FolderChange {
   }
 }
 
+const folderToolPresentation = {
+  get: {
+    id: 'media.get',
+    purpose: 'Read one saved media item and its link.',
+    description: `Read one saved media item and its link.
+Use when: You already know the asset id and need its current location or address.
+Don't use when: You need to find an item by its title or file name. Use media_list_assets.
+Arguments: Get the id from a media list or save result.
+Returns: Read id, version, folderId, and url. A private or unavailable link can be null.
+Side effects: Reads an asset without changing it or opening its bytes.
+Fails when: The id is invalid. An asset unavailable to you can return null.`,
+    inputExample: { id: 'example-asset' },
+    metadata: { title: 'Read a media item link', search: {
+      keywords: 'media item link URL get read asset public address id location folder version',
+      queries: [
+        'Get the link to this exact media item.',
+        'Where is this media asset stored and what is its URL?',
+        'Read the saved URL for the asset with this id.',
+      ],
+    } },
+  },
+  list: {
+    id: 'media.folder.list',
+    purpose: 'List child folders and the path to the current media folder.',
+    description: `List child folders and the path to the current media folder.
+Use when: You need to browse the media folder tree or find a folder id.
+Don't use when: You want the files inside a folder. Use media_list_assets with its id.
+Arguments: Use null for the top level or a folder id for its children. Follow nextCursor with the same parent to continue.
+Returns: Read items for the child folders, breadcrumb for their parent path, and nextCursor for the next page.
+Side effects: Reads the folder tree without moving or changing anything.
+Fails when: The page size is invalid or the folder list is unavailable.`,
+    inputExample: { parentId: null },
+    metadata: { title: 'List media folders', search: {
+      keywords: 'media library folder folders list browse children subfolder breadcrumb path root tree',
+      queries: [
+        'Show me the top-level media folders.',
+        'List the subfolders inside this library folder.',
+        'Show the breadcrumb path and child folders for this media folder.',
+      ],
+    } },
+  },
+  create: {
+    id: 'media.folder.create',
+    purpose: 'Create a folder for organizing media assets.',
+    description: `Create a folder for organizing media assets.
+Use when: You want a new top-level folder or a subfolder for related items.
+Don't use when: You need to rename or move a folder that already exists. Use media.folder.change.
+Arguments: Use null for the top level or choose a parent id from media.folder.list.
+Returns: The created folder with its id, parent, name, and revision.
+Side effects: Adds the folder. Repeating the same creation with the same supplied id, name, and parent returns the existing folder.
+Fails when: The name is invalid, the parent is unavailable, the id is in use, or the move would create a cycle.`,
+    inputExample: { name: 'Campaign photos', parentId: null },
+    metadata: { title: 'Create a media folder', search: {
+      keywords: 'media file library create new folder add subfolder directory organize group assets',
+      queries: [
+        'Create a folder for the campaign photos.',
+        'Add a subfolder under this media library folder.',
+        'Make a new top-level folder for uploaded videos.',
+      ],
+    } },
+  },
+  change: {
+    id: 'media.folder.change',
+    purpose: 'Rename, move, trash, or restore a media folder.',
+    description: `Rename, move, trash, or restore a media folder.
+Use when: You need to change a folder’s name or location, remove an empty folder, or bring one back from the Trash.
+Don't use when: You want to move only an individual media item. Use media.move.
+Arguments: Use the folder’s current revision. Set change.kind to rename, move, trash, or restore and send the new name or parent as appropriate.
+Returns: The updated folder, including its current revision and whether it is in the Trash.
+Side effects: Saves the folder change. A folder containing any other folder or file cannot be trashed.
+Fails when: The folder has changed, the parent is unavailable, the change would create a cycle, or the action is invalid for the folder’s state.`,
+    inputExample: { id: 'example-folder', expectedRevision: '1', change: { kind: 'rename', name: 'Archived photos' } },
+    metadata: { title: 'Change a media folder', search: {
+      keywords: 'media folder rename move trash restore change organize directory empty recover library',
+      queries: [
+        'Rename this media folder to Archived Photos.',
+        'Move this folder under our campaign assets folder.',
+        'Restore an empty media folder from the Trash.',
+        'Move the empty media folder to Trash.',
+      ],
+    } },
+  },
+  move: {
+    id: 'media.move',
+    purpose: 'Move one media item to another folder.',
+    description: `Move one media item to another folder.
+Use when: You want to organize a saved image, video, or other asset in a different folder.
+Don't use when: You want to move a folder with its contents. Use media.folder.change.
+Arguments: Use the item id, its current revision, and a destination folder id from media.folder.list. Use null to put it at the top level.
+Returns: Read id, version, and folderId for the updated asset.
+Side effects: Changes the asset’s folder without replacing its contents or id.
+Fails when: The item is unavailable, the revision is stale, the destination is missing, or you lack permission.`,
+    inputExample: { id: 'example-asset', expectedRevision: '1', folderId: 'example-folder' },
+    metadata: { title: 'Move a media item', search: {
+      keywords: 'move media image photo video asset file folder relocate organize library item',
+      queries: [
+        'Move this photo to the campaign folder.',
+        'Put this saved video back at the top level of the media library.',
+        'Relocate this one media item to another folder.',
+      ],
+    } },
+  },
+} as const;
+
 export function createMediaFolderToolRegistrations({ folders, policy }: {
   folders: ReturnType<typeof createMediaFolders>; policy: ToolPolicy;
 }): ToolRegistration[] {
-  const make = (id: string, description: string, readOnly: boolean, properties: Record<string, unknown>, required: string[],
+  const make = (presentation: Pick<ToolDescriptor, 'id' | 'inputExample' | 'metadata'> & { description: string; purpose: string },
+    readOnly: boolean, properties: Record<string, unknown>, required: string[],
     call: (input: Record<string, unknown>, scope: string, actorId: string) => Promise<unknown>): ToolRegistration => ({
-    policy, descriptor: { id, description, readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
-      inputSchema: { type: 'object', properties, required, additionalProperties: false } },
+    policy, descriptor: defineTool({ ...presentation, readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
+      inputSchema: { type: 'object', properties, required, additionalProperties: false } }),
     handler: ({ input, principal, signal }) => {
       signal.throwIfAborted();
       if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid('Expected folder arguments.');
@@ -154,22 +261,28 @@ export function createMediaFolderToolRegistrations({ folders, policy }: {
     },
   });
   return [
-    make('media.get', 'Read a media item and its host-served URL.', true, { id: str }, ['id'], (input, scope) => folders.getItem({ scope, id: text(input, 'id') })),
-    make('media.folder.list', 'List folder children and their breadcrumb.', true,
-      { parentId: nullable, cursor: str, limit: { type: 'integer', minimum: 1, maximum: 100 } }, ['parentId'], (input, scope) => folders.list({
+    make(folderToolPresentation.get, true, { id: arg.string({ description: 'A saved media item id.' }, { minLength: 1 }) }, ['id'], (input, scope) => folders.getItem({ scope, id: text(input, 'id') })),
+    make(folderToolPresentation.list, true,
+      { parentId: nullableFolder, cursor: arg.string({ description: 'The nextCursor from the preceding page.' }, { minLength: 1 }), limit: arg.number({ description: 'Number of folders per page, normally 50.' }, { integer: true, minimum: 1, maximum: 100 }) }, ['parentId'], (input, scope) => folders.list({
         scope, parentId: parent(input, 'parentId'), ...(typeof input.cursor === 'string' ? { cursor: input.cursor } : {}),
         ...(typeof input.limit === 'number' ? { limit: input.limit } : {}),
       })),
-    make('media.folder.create', 'Create a media folder.', false, { id: str, parentId: nullable, name: str }, ['parentId', 'name'], (input, scope) => folders.create({
+    make(folderToolPresentation.create, false, { id: arg.string({ description: 'Optional stable id if the same creation may be retried.' }, { minLength: 1 }), parentId: nullableFolder, name: arg.string({ description: 'The new folder name.' }, { minLength: 1 }) }, ['parentId', 'name'], (input, scope) => folders.create({
       scope, ...(typeof input.id === 'string' ? { id: input.id } : {}), parentId: parent(input, 'parentId'), name: text(input, 'name'),
     })),
-    make('media.folder.change', 'Rename, move, trash or restore an existing folder.', false, { id: str, expectedRevision: str,
-      change: { type: 'object', required: ['kind'], properties: { kind: { enum: ['rename', 'move', 'trash', 'restore'] }, name: str, parentId: nullable }, additionalProperties: false },
+    make(folderToolPresentation.change, false, {
+      id: arg.string({ description: 'The folder id from media.folder.list.' }, { minLength: 1 }),
+      expectedRevision: arg.string({ description: 'The folder’s current revision.' }, { minLength: 1 }),
+      change: { type: 'object', description: 'The change to apply to the folder.', required: ['kind'], properties: {
+        kind: arg.enum({ values: ['rename', 'move', 'trash', 'restore'], description: 'rename changes its name, move changes its parent, trash removes an empty folder, and restore brings a folder back.' }),
+        name: arg.string({ description: 'The new name when renaming.' }, { minLength: 1 }),
+        parentId: nullableFolder,
+      }, additionalProperties: false },
     }, ['id', 'expectedRevision', 'change'], (input, scope, actorId) => folders.change({
       scope, id: text(input, 'id'), expectedRevision: text(input, 'expectedRevision'), actorId, change: decodeChange(input.change),
     })),
-    make('media.move', 'Move an existing media item to a folder, or null for root.', false,
-      { id: str, expectedRevision: str, folderId: nullable }, ['id', 'expectedRevision', 'folderId'], (input, scope) => folders.moveItem({
+    make(folderToolPresentation.move, false,
+      { id: arg.string({ description: 'The media item id.' }, { minLength: 1 }), expectedRevision: arg.string({ description: 'The item’s current revision.' }, { minLength: 1 }), folderId: nullableFolder }, ['id', 'expectedRevision', 'folderId'], (input, scope) => folders.moveItem({
         scope, id: text(input, 'id'), expectedRevision: text(input, 'expectedRevision'), folderId: parent(input, 'folderId'),
       }).then(({ id, version, folderId }) => ({ id, version, folderId }))),
   ];

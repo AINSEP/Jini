@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import type { ConnectorListing, ConnectorsCopy } from '../ports/index.js';
 
-export type ConnectorCardState = 'idle' | 'connecting' | 'connected' | 'needs_auth';
+export type ConnectorCardState = 'idle' | 'connecting' | 'connected' | 'needs_auth' | 'disabled';
 
 export interface ConnectorCardProps {
   readonly listing: ConnectorListing;
@@ -33,10 +33,12 @@ function cardActions({
   if (state === 'connecting') {
     return <button type="button" className="jini-connectors-card__action" disabled>{copy.connectingAction}</button>;
   }
-  if (state === 'connected') {
+  if (state === 'connected' || state === 'disabled') {
     return (
       <>
-        <span className="jini-connectors-card__status">{copy.connectedStatus}</span>
+        {state === 'disabled'
+          ? <a className="jini-connectors-card__status" href={copy.settingsLink}>{copy.settingsLabel}</a>
+          : <span className="jini-connectors-card__status">{copy.connectedStatus}</span>}
         {installedId === undefined ? null : (
           <button type="button" className="jini-connectors-card__action" onClick={() => onDisconnect?.(installedId)}>
             {copy.disconnectAction}

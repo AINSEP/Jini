@@ -154,8 +154,8 @@ class McpHttpSession implements McpSessionPort {
   /**
    * @complexity O(p) in `tools/list` pages.
    */
-  async listTools(): Promise<RemoteToolDescriptor[]> {
-    return drainToolsList({ requestPage: ({ params }) => this.request("tools/list", params) });
+  async listTools({ signal }: { signal?: AbortSignal | undefined } = {}): Promise<RemoteToolDescriptor[]> {
+    return drainToolsList({ signal, requestPage: ({ params }) => this.request("tools/list", params, signal) });
   }
 
   /**
@@ -272,7 +272,7 @@ class McpHttpSession implements McpSessionPort {
         callerAborted: callerSignal?.aborted === true,
         requestTimeoutMs: this.deps.requestTimeoutMs,
       });
-      throw new McpProtocolError({ message: redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" }) });
+      throw new McpProtocolError({ message: redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" }), ...(error instanceof McpProtocolError && error.code !== undefined ? { code: error.code } : {}) });
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener("abort", onCallerAbort);
@@ -391,7 +391,7 @@ function parseJsonRpcBody(text: string): JsonRpcResponse | null {
  */
 function extractJsonRpcFrame({ method, response, id }: { method: string; response: McpHttpResponse; id: number }, _options = {}): JsonRpcResponse {
   if (Buffer.byteLength(response.text, "utf8") > MAX_RESPONSE_BYTES) {
-    throw new McpProtocolError({ message: `mcp-federation: the server's response to '${method}' exceeded ${MAX_RESPONSE_BYTES} bytes` });
+    throw new McpProtocolError({ message: `mcp-federation: the server's response to '${method}' exceeded ${MAX_RESPONSE_BYTES} bytes`, code: "MCP_HTTP_RESPONSE_TOO_LARGE" });
   }
 
   let frame: JsonRpcResponse | null;
@@ -461,6 +461,24 @@ function withBodySignal(response: Response, signal: AbortSignal | undefined): Re
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
+function readBoundedResponseText({ response }: { response: Response }): Promise<string> {
+  let bytes = 0;
+  // Empty responses, including notification acknowledgements, have no stream.
+  if (!response.body) return Promise.resolve("");
+  const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytes += chunk.byteLength;
+      // Reject before the decoder retains the chunk that crossed the budget.
+      if (bytes > MAX_RESPONSE_BYTES) throw new McpProtocolError({
+        message: `mcp-federation: the HTTP response exceeded ${MAX_RESPONSE_BYTES} bytes`,
+        code: "MCP_HTTP_RESPONSE_TOO_LARGE",
+      });
+      controller.enqueue(chunk);
+    },
+  }));
+  return new Response(body).text();
+}
+
 function toMcpHttpResponse(response: Response, text: string): McpHttpResponse {
   return {
     status: response.status,
@@ -484,7 +502,7 @@ function toMcpHttpResponse(response: Response, text: string): McpHttpResponse {
  * a visible failure rather than a silent credential disclosure.
  *
  * Byte caps and strict UTF-8 require an injected readResponseText (HttpFetchPort); without one,
- * construction throws McpProtocolError. The default path keeps unlimited response.text().
+ * construction throws McpProtocolError. The default reader enforces the transport byte budget.
  *
  * @complexity O(n) in the response body length.
  */
@@ -494,7 +512,7 @@ export function createFetchMcpHttpExchange(
 ): McpHttpExchange {
   const { readResponseText, ...textReadOptions } = optional;
   const guarded = textReadOptions.maxResponseBytes !== undefined || textReadOptions.strictUtf8 === true;
-  const readText = guarded ? readResponseText : ({ response }: { response: Response }) => response.text();
+  const readText = guarded ? readResponseText : readBoundedResponseText;
   if (!readText) {
     throw new McpProtocolError({ message: "mcp-federation: readResponseText is required when maxResponseBytes or strictUtf8 is set" });
   }
@@ -510,7 +528,7 @@ export function createFetchMcpHttpExchange(
           ...(signal === undefined ? {} : { signal }),
           redirect: "error",
         });
-        const text = await readText({ response: withBodySignal(response, signal) }, textReadOptions);
+        const text = await readText({ response: withBodySignal(response, signal), ...signalOption(signal) }, textReadOptions);
         signal?.throwIfAborted();
         return toMcpHttpResponse(response, text);
       } catch (error) {
@@ -520,4 +538,9 @@ export function createFetchMcpHttpExchange(
       }
     },
   };
+}
+
+function signalOption(signal?: AbortSignal): { signal?: AbortSignal } {
+  // Some fetch and reader ports distinguish an omitted signal from explicit undefined.
+  return signal === undefined ? {} : { signal };
 }

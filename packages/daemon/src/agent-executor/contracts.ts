@@ -624,6 +624,11 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   readonly hostEnv: NodeJS.ProcessEnv;
   /** The host's OS-facing implementations (spawn, process control, file lock, atomic writer, command shell). */
   readonly runtime: AgentExecutorRuntimePorts;
+  /** Configure the sibling guard for bundled hosts, or opt out of parent-death monitoring. */
+  readonly processSupervisor?: {
+    readonly supervisorPath?: string;
+    readonly wrapper?: 'sibling' | 'none';
+  };
   /** The agent runtime the launcher consumes: definitions, launch resolution, sessions, stream parsers, model resolution, filesystem policy. Required: daemon has no default runtime. The binding (usually `createAgentRuntimeBindings`) owns the runtime state, the host env names and the Codex/Pi definition policies. */
   readonly agentRuntime: AgentRuntimePort;
   readonly lifecycle: RunLifecycle;

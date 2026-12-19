@@ -11,7 +11,7 @@ import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/repo
 import type { RateLimitResult, RawRouteInputContext } from '@jini-ai/core/contracts/server';
 import { bodyText } from '../body-text.js';
 import { acceptsOwnerRequest, jsonReply, OWNER_RESPONSE_HEADERS, type OwnerRawRoute } from './raw-route.js';
-import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
+import { IdentityValidationError, OwnerRecoveryFailureError, OwnerRecoveryStoreMissingError, OwnerRequiredError } from '../../core/errors.js';
 // Type-only: the `./server` service is node code, so the host injects it.
 import type {
   issueRecoveryCodes,
@@ -59,18 +59,25 @@ type Action = 'issue' | 'recover' | 'reset';
 type Scope = { readonly raw: RawRouteInputContext; readonly deps: OwnerRecoveryRouteDeps; readonly header: string };
 const ROOT = '/api/admin/v1/auth';
 
+/** Only catalogued recovery errors can provide a public code or operational guidance. */
+function publicRecoveryError(error: unknown): OwnerRecoveryStoreMissingError | OwnerRecoveryFailureError | undefined {
+  return error instanceof OwnerRecoveryStoreMissingError || error instanceof OwnerRecoveryFailureError ? error : undefined;
+}
+
 /** Map only known safe validation messages from the recovery catalog; raw exception details may contain SQL or credentials.
  * @complexity O(1), one response; never logs request input.
  */
 function recoveryFailure({ error, action }: { error: unknown; action: Action }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Response {
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   const status = error instanceof OwnerRequiredError ? 403 : expected ? 400 : 503;
+  const { code, message: publicMessage } = publicRecoveryError(error) ?? {};
   // A typed refusal answers with its own message and records nothing; only the unexpected 503 gets fixed copy and an id.
+  // A catalogued operational failure supplies the fixed copy for its 503.
   const message = expected ? error.message : recordFailureCopy({ error, step: `Recover owner (${action})`, operation: "owner.recovery",
-    message: "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database." }, { reporter });
+    message: publicMessage ?? "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database." }, { reporter });
   return jsonReply({ status, body: {
     error: message,
-    code: expected ? 'RECOVERY_REFUSED' : 'RECOVERY_UNAVAILABLE',
+    code: code ?? (expected ? 'RECOVERY_REFUSED' : 'RECOVERY_UNAVAILABLE'),
     details: { operation: `owner-recovery-${action}` },
   } });
 }

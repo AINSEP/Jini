@@ -62,9 +62,10 @@ describe('canonicalJson', () => {
     expect(canonicalJson({ value })).toBe(JSON.stringify(value));
   });
 
-  it('sorts numeric-looking and Unicode keys by code point at every depth', () => {
+  it('sorts numeric-looking and Unicode keys in RFC 8785 order at every depth', () => {
     const value = { '\u{10000}': 1, '\ue000': 2, '2': { '2': true, '10': false }, '10': 3 };
-    expect(canonicalJson({ value })).toBe('{"10":3,"2":{"10":false,"2":true},"\ue000":2,"\u{10000}":1}');
+    expect(canonicalJson({ value })).toBe('{"10":3,"2":{"10":false,"2":true},"\u{10000}":1,"\ue000":2}');
+    expect(canonicalJson({ value }, { keyOrder: 'legacy-code-point' })).toBe('{"10":3,"2":{"10":false,"2":true},"\ue000":2,"\u{10000}":1}');
   });
 
   it('orders key prefixes before longer keys, including the empty key', () => {

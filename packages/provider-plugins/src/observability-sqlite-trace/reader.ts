@@ -87,18 +87,22 @@ function sameScope(a: SqliteTraceRow, b: SqliteTraceRow): boolean {
 // Tool execution can be an independent HTTP request. Only an explicit agent.run.id from a
 // scoped tool or agent observation can associate it with a run. Never connect two existing
 // run chains or guess from timestamps. Attribute strings of 512 characters may be truncated.
+
+// Explicit budget owners use the separate opaque identifier limit, so their full IDs can be matched.
 const TRACE_LINKS = `
   scoped_runs AS (
     SELECT trace_id, run_id, parent_trace_id FROM runs WHERE ${SAME_TAGS}
   ), observations AS (
-    SELECT trace_id, attributes FROM spans WHERE ${SAME_TAGS}
-      AND (kind = 'agent.run' OR (kind = 'operation' AND name = 'tool.call'))
+    SELECT trace_id, attributes, CASE WHEN kind = 'budget' THEN 'budget.run_id' ELSE 'agent.run.id' END AS owner_key
+    FROM spans WHERE ${SAME_TAGS}
+      AND (kind = 'agent.run' OR (kind = 'operation' AND name = 'tool.call')
+        OR (kind = 'budget' AND name <> 'budget.event_log.total'))
     UNION ALL
-    SELECT trace_id, attributes FROM errors WHERE ${SAME_TAGS} AND operation = 'tool.call'
+    SELECT trace_id, attributes, 'agent.run.id' FROM errors WHERE ${SAME_TAGS} AND operation = 'tool.call'
   ), claims AS (
-    SELECT trace_id, CASE WHEN attr.type = 'text' THEN attr.value END AS run_id
+    SELECT trace_id, owner_key, CASE WHEN attr.type = 'text' THEN attr.value END AS run_id
     FROM observations JOIN json_each(CASE WHEN json_valid(attributes) THEN attributes ELSE '{}' END) AS attr
-      ON attr.key = 'agent.run.id'
+      ON attr.key = observations.owner_key
     WHERE trace_id IS NOT NULL AND trace_id <> ''
   ), detached AS (
     SELECT trace_id, min(run_id) AS owner_id FROM claims
@@ -109,7 +113,8 @@ const TRACE_LINKS = `
     GROUP BY trace_id
     HAVING count(DISTINCT run_id) = 1 AND count(*) = count(run_id)
       AND length(trim(min(run_id))) > 0
-      AND length(min(run_id)) < 512 AND instr(upper(min(run_id)), '[REDACTED') = 0
+      AND max(CASE WHEN owner_key = 'budget.run_id' THEN 0 ELSE length(run_id) END) < 512
+      AND instr(upper(min(run_id)), '[REDACTED') = 0
   ), owners AS (
     SELECT run_id, min(trace_id) AS run_trace FROM scoped_runs GROUP BY run_id HAVING count(*) = 1
   ), edges(child, parent) AS (
@@ -363,10 +368,18 @@ export async function listSessionTraces(
 }
 
 const BATCH_SIZE = 100;
-const CLOSED_CHILDREN = ['turns', 'tool_calls', 'spans'].map(table =>
-  `NOT EXISTS (SELECT 1 FROM ${table} child WHERE child.app = runs.app
+function openChild(table: string, hasAbandoned: boolean): string {
+  // A terminal run and a result-less tool started before it ended identify legacy abandoned work,
+  // including in an unmigrated file. The explicit flag remains valid through clock adjustments.
+  const explicit = hasAbandoned ? 'OR child.abandoned = 1' : '';
+  const abandoned = table === 'tool_calls'
+    ? `AND NOT (COALESCE(runs.outcome IN ('succeeded', 'failed', 'cancelled')
+      AND child.started_at <= runs.ended_at AND child.is_error = 0 AND child.output_chars IS NULL, 0) ${explicit})`
+    : '';
+  return `NOT EXISTS (SELECT 1 FROM ${table} child WHERE child.app = runs.app
     AND child.scenario = runs.scenario AND child."commit" = runs."commit"
-    AND child.trace_id = runs.trace_id AND child.ended_at IS NULL)`).join(' AND ');
+    AND child.trace_id = runs.trace_id AND child.ended_at IS NULL ${abandoned})`;
+}
 
 const STANDALONE_TIMES: Readonly<Record<string, string>> = {
   spans: 'ended_at', turns: 'ended_at', tool_calls: 'ended_at', errors: 'occurred_at', resource_samples: 'ts',
@@ -378,6 +391,7 @@ interface Batch {
   cutoff: number;
   pressure: boolean;
   children: readonly string[];
+  closedChildren: string;
   includeStandalone: boolean;
   pressureBatchSize: number;
 }
@@ -393,9 +407,9 @@ function standaloneSelect(table: string): string {
       AND active."commit" = local."commit" AND active.trace_id = local.trace_id AND active.ended_at IS NULL)`;
 }
 
-function retentionCandidates({ db, scope, cutoff, pressure, children, includeStandalone }: Batch) {
+function retentionCandidates({ db, scope, cutoff, pressure, children, closedChildren, includeStandalone }: Batch) {
   const selects = [`SELECT 'runs' AS source, trace_id AS id, ended_at FROM runs WHERE ${SAME_TAGS}
-    AND ended_at IS NOT NULL AND ${CLOSED_CHILDREN}`];
+    AND ended_at IS NOT NULL AND ${closedChildren}`];
   // The public maintenance API preserves detached rows by default. Provider retention opts in.
   if (includeStandalone) selects.push(...children.map(standaloneSelect));
   return db.query({
@@ -463,12 +477,14 @@ export async function pruneCompletedTraces({ db, tags, nowMs, maxAgeMs, maxBytes
     const children = ['turns', 'tool_calls', 'spans', 'errors'];
     // A v1 trace can be pruned directly, before any writer has migrated it.
     if (await hasResourceSamples(db)) children.push('resource_samples');
+    const hasAbandoned = (await db.query({ sql: "SELECT 1 FROM pragma_table_info('tool_calls') WHERE name = 'abandoned'" })).length > 0;
+    const closedChildren = ['turns', 'tool_calls', 'spans'].map(table => openChild(table, hasAbandoned)).join(' AND ');
     let removed = 0;
     let target = maxBytes;
     let pressureBatchSize = includeStandalone ? 1 : BATCH_SIZE;
     for (let count = 0; count < 8; count++) {
       const pressure = bytes > target;
-      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure, children, includeStandalone, pressureBatchSize }) });
+      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure, children, closedChildren, includeStandalone, pressureBatchSize }) });
       if (!batch.removed) break;
       removed += batch.removed;
       bytes = checkedNumber(await usedBytes(), 0);

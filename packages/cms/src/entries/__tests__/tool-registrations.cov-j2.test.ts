@@ -5,7 +5,7 @@ import { test } from "vitest";
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 
 import { contributeEntriesTools } from "../site/tool-registrations.js";
-import { entriesAgentToolCatalog } from "../agent-tools.js";
+import { entriesAgentToolCatalog, entryVisibilityCoverage } from "../agent-tools.js";
 import { ContentTypeNotActiveError, EntryNotFoundError, ForbiddenError, VersionConflictError } from "../errors.js";
 import { InMemoryEntryRepo } from "../repo.memory.js";
 import { buildEntriesRegistrations, entriesDerivedRisk, type EntriesToolDeps } from "../tool-registrations.js";
@@ -203,6 +203,34 @@ test("collections_entry_publish / unpublish flip status and deliver full domain 
   await assert.rejects(() => h.tool("collections_entry_unpublish").handler(ctx({ id: created.entry.id })), ToolInputError);
 });
 
+test("the combined entry visibility tool keeps both legacy ids and supports their exact action mapping", async () => {
+  const h = harness();
+  const { entry } = await createChili(h);
+  const tool = h.tool("collection_entry_set_visibility");
+  const schema = tool.descriptor.inputSchema as { required: string[]; properties: { action: { enum: string[] } } };
+  assert.deepEqual(schema.required, ["id", "expectedVersion", "action"]);
+  assert.deepEqual(schema.properties.action.enum, ["publish", "unpublish"]);
+  assert.deepEqual(tool.descriptor.metadata?.search?.aliases, Object.keys(entryVisibilityCoverage));
+  assert.deepEqual(entryVisibilityCoverage, {
+    collections_entry_publish: { tool: "collection_entry_set_visibility", args: { action: "publish" } },
+    collections_entry_unpublish: { tool: "collection_entry_set_visibility", args: { action: "unpublish" } },
+  });
+
+  const basis = { id: entry.id, expectedVersion: entry.version };
+  await assert.rejects(() => tool.handler(ctx(basis)), ToolInputError);
+  await assert.rejects(() => tool.handler(ctx({ ...basis, action: "delete" })), ToolInputError);
+  for (const [legacyId, { tool: targetId, args }] of Object.entries(entryVisibilityCoverage)) {
+    assert.equal(h.tool(legacyId).descriptor.id, legacyId);
+    const result = await h.tool(targetId).handler(ctx({ ...basis, ...args })) as EntryView;
+    const expectedStatus = args.action === "publish" ? "published" : "unpublished";
+    assert.equal(result.entry.status, expectedStatus);
+    assert.equal(result.entry.version, basis.expectedVersion + 1);
+    assert.equal(result.entry.publishedAt, NOW);
+    basis.expectedVersion = result.entry.version;
+  }
+  assert.deepEqual(h.events.map(({ name }) => name), ["entry.created", "entry.published", "entry.unpublished"]);
+});
+
 test("collections_entry_list checks admin.collections.read, accepts omitted input, and filters by type", async () => {
   const h = harness({}, { recipe: recipeType, article: { ...recipeType, key: "article" } });
   await createChili(h);
@@ -236,7 +264,7 @@ test("the site contributor adds discovery metadata and exposes a typed not-found
   const registrations = contributeEntriesTools().build(deps, undefined);
   const update = registrations.find(({ descriptor }) => descriptor.id === "collections_entry_update");
   assert.ok(update, "site contributor should build the registered entry update tool");
-  assert.equal(update.descriptor.metadata?.search?.keywords, "entry record item content edit change save update field value");
+  assert.equal(update.descriptor.metadata?.search?.keywords, "collection entry record item edit change save update field values title version");
   await assert.rejects(update.handler(ctx({ id: "absent", expectedVersion: 1, title: "Revised" })), (error: unknown) =>
     error instanceof ToolInputError && error.message.startsWith("ENTRIES_NOT_FOUND:"),
   );
