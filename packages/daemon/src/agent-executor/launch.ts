@@ -14,7 +14,7 @@ import {
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { dispatchExternalDriver } from './external-driver.js';
 import { traceAgentLaunch } from './startup-timing.js';
-import { stageOpenCodeConfigHome } from './opencode-config-home.js';
+import { requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
 import { selectRunModel } from './launch-model.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
@@ -224,11 +224,6 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   return { input, ...resolved };
 }
 
-function openCodePolicyNeedsIsolation({ input, def, isolatedConfigHome }: { input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): boolean {
-  // An OpenCode allow-list cannot be enforced if ambient settings or plugins can add rules afterward.
-  return def.id === 'opencode' && input.allowedTools !== undefined && input.permissionMode === 'restricted' && !isolatedConfigHome;
-}
-
 async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   Object.assign(input, scope.agentRuntime.launch.resolveNativeToolPolicy({ def, policy: input }));
   // Never silently ignore a host's locked native-tool policy on another CLI.
@@ -236,12 +231,15 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
   input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
   // Hosts show ASK as an owner card before calling the executor. This backstop must
   // run before HTTP preparation or environment inheritance can mint/expose a run token.
-  const isolatedConfigHome = def.id === 'opencode' && input.openCodeIsolatedProviders !== undefined;
-  if (openCodePolicyNeedsIsolation({ input, def, isolatedConfigHome })) {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
-      message: 'An OpenCode native tool allow-list needs an isolated provider configuration.' });
+  const isolatedConfigHome = scope.agentRuntime.launch.planConfigHome?.({ def, policy: input })
+    ?? (requestsAgentConfigHome(input) ? 'The agent runtime does not support a private configuration home.' : false);
+  // A runtime that opts into isolation must also stage the private directory before spawn.
+  if (typeof isolatedConfigHome === 'string' || (isolatedConfigHome && !scope.agentRuntime.launch.stageConfigHome)) {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+      message: typeof isolatedConfigHome === 'string' ? isolatedConfigHome : 'The agent runtime cannot stage its private configuration home.' });
   }
   await enforcePlan({ scope, input, def, isolatedConfigHome });
+  return isolatedConfigHome;
 }
 
 async function enforcePlan({ scope, input, def, isolatedConfigHome }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): Promise<void> {
@@ -302,7 +300,7 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
 /** Resolve the launch environment before staging the run's private temp overrides.
  * Mutates only this run's input; O(e) for e environment entries plus executable resolution I/O.
  */
-async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
+async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }, _options = {}) {
   // The def's own declared env (e.g. claude's `ENABLE_TOOL_SEARCH=false`) is a default the run's
   // env can override. Detection already spawns with it (`detection.ts`); without this the run
   // spawn silently dropped it. Declared by the def itself, so it never widens SEC-001's allowlist.
@@ -313,16 +311,27 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   const launch = await resolveLaunch({ input: { runId: input.runId, def, resolvedEnv }, deps: { resolveAgentLaunch: (required, optional) => scope.agentRuntime.launch.resolve(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
 
-  // The protected Windows directory comes from the host, never the run-supplied child environment.
-  const openCodeIsolation = await stageOpenCodeConfigHome({ scope, input, def, programData: scope.options.hostEnv.ProgramData });
+  const configHome = isolatedConfigHome ? await stageRunConfigHome({ scope, input, def }) : undefined;
   try {
     const spawnEnv = scope.agentRuntime.launch.applyEnv({
-      env: { ...resolvedEnv }, launch, agentId: def.id, ...(openCodeIsolation ? { openCodeIsolation: { ...openCodeIsolation, policy: input } } : {}),
+      env: { ...resolvedEnv }, launch, agentId: def.id, ...(configHome ? { configHome } : {}),
     });
     return { launch, spawnEnv };
   } catch {
     // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'Could not prepare the agent launch environment.' });
+  }
+}
+
+async function stageRunConfigHome({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }) {
+  try {
+    // Isolation must use the host configuration, never environment values provided by the run.
+    const staged = await scope.agentRuntime.launch.stageConfigHome!({ policy: input, hostEnv: scope.options.hostEnv });
+    scope.filesystemTemps.set(input.runId, [...(scope.filesystemTemps.get(input.runId) ?? []), staged.home]);
+    return staged;
+  } catch {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+      message: `Could not isolate the ${def.name} configuration for this run.` });
   }
 }
 
@@ -344,7 +353,7 @@ async function admitLaunch({ scope, context }: {
   // calls further down deliberately keep reading `input.prompt` verbatim, since those two
   // defs' own native protocol already delivers the image and must never also get this
   // treatment (the double-delivery hazard this mechanism exists to avoid).
-  await enforceNativeToolPolicy({ scope, input, def }, {});
+  const isolatedConfigHome = await enforceNativeToolPolicy({ scope, input, def }, {});
   const imageDelivery = await resolveImageDeliveryAndArgvBudget({ input: { runId: input.runId, def, prompt: input.prompt, imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs }, deps: { promptArgvBudget: (required, optional) => scope.agentRuntime.launch.promptArgvBudget(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
   await enforceFilesystemPaths({ scope, input, imageDelivery }, {});
@@ -354,7 +363,7 @@ async function admitLaunch({ scope, context }: {
     await dispatchExternalDriver({ scope, input, system: systemPromptOverlay });
     return;
   }
-  const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def }, {});
+  const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def, isolatedConfigHome }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
   // Fill the def's `--help` capability gate before `buildArgs` reads it. Without this, only a

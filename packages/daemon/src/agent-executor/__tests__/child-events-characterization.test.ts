@@ -99,7 +99,7 @@ it('audits OpenCode native lookalikes and suppresses only verified bridge echoes
     runId: rig.runId, site: 'site', chatId: 'chat', provider: 'opencode',
     principalId: 'owner', workspaceId: 'workspace', redact: text => text,
     sink: { append: async (_event, options) => { rows.push(options?.detail ?? ''); } },
-  });
+  }, { catalogNamesRequireEvidence: true });
   await rig.lifecycle.stream({ runId: rig.runId, onEvent: event => audit.observe({ event }) });
   wireChildLifecycle(rig.ctx);
   const marker = delegatedResultMarker({ toolUseId: evidence.toolUseId }).text;

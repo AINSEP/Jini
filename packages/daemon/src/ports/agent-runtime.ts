@@ -6,7 +6,7 @@ import type { LiveChatWire } from '../agent-executor/live-chat/session.js';
  * The binding owns the runtime state, the host env and the per-vendor definition policies (plugin loading, process shutdown
  * grace): the daemon passes none of them. */
 import type {
-  AgentLaunchResolution, ExternalDriverPort, DefaultModelResolution, ModelCatalogSnapshot, ModelDiscoveryContext, ModelIdentityKind,
+  AgentConfigHome, AgentConfigHomePolicy, AgentLaunchResolution, ExternalDriverPort, DefaultModelResolution, ModelCatalogSnapshot, ModelDiscoveryContext, ModelIdentityKind,
   NativeToolPolicyInput, PreparedAgentLogFile, PreparedPromptFile, RunPlan, RunPlanHost, RuntimeAgentDef, RuntimeBuildOptions,
   RuntimeCapabilityMap, RuntimeEnv, RuntimePromptBudgetError, NativeCapabilities, McpBridgeMechanism,
 } from '@jini-ai/core/contracts/agents';
@@ -96,6 +96,9 @@ export interface AgentRuntimeStrategies {
   /** Opens the definition's live wire session. The daemon supplies process and persistence effects. */
   readonly liveChatWire?: LiveChatWire;
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
+  readonly expectsTerminalFrame?: boolean;
+  readonly reportedModelOnly?: boolean;
+  readonly catalogNamesRequireEvidence?: boolean;
   /** Re-shapes one parsed stream event so a native tool call carries its bridge-correlation candidate; absent: events pass unchanged. */
   readonly toolCallReceipt?: (required: { event: Record<string, unknown> }) => Record<string, unknown>;
   /** Optional diagnostic sink for latency from child spawn to the first parsed event. */
@@ -201,7 +204,9 @@ export interface AgentRuntimePort {
   };
   readonly launch: {
     resolve(required: { def: RuntimeAgentDef }, optional?: { configuredEnv?: Record<string, string>; env?: RuntimeEnv }): AgentLaunchResolution;
-    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: NativeToolPolicyInput & { allowedTools?: readonly string[]; disallowedTools?: readonly string[] } } }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
+    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; configHome?: AgentConfigHome }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
+    planConfigHome?(required: { def: RuntimeAgentDef; policy: AgentConfigHomePolicy }): boolean | string;
+    stageConfigHome?(required: { policy: AgentConfigHomePolicy; hostEnv: RuntimeEnv }): Promise<AgentConfigHome>;
     toolchainBinDirs(required: Record<string, never>, optional?: { env?: RuntimeEnv }): string[];
     /** Names of the host-configured env variables the runtime reads; the launcher copies only allowlisted names. */
     hostEnvNames(): readonly string[];
