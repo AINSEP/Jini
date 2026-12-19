@@ -1,9 +1,11 @@
 import { ProviderRegistryError, type ProviderContext, type ProviderRejectedCode, type ProviderResult } from '../provider-registry.js';
+import { resourcePort, type DescriptorFor, type PortDescriptor } from './ports.js';
 
 export interface ProviderLoadOptions { readonly signal?: AbortSignal }
 
 export interface ProviderEntry<Port, Capability extends string = string> {
   readonly contract: string;
+  readonly port: PortDescriptor;
   readonly version: number;
   readonly capabilities: readonly Capability[];
   readonly credentialKeys: readonly string[];
@@ -44,11 +46,20 @@ function validNames(names: readonly string[]): boolean {
     && Array.from(names).every(name => typeof name === 'string' && name.trim() !== '' && name === name.trim());
 }
 
+function sameMethods(actual: readonly string[], expected: readonly string[]): boolean {
+  return actual.length === expected.length && expected.every(name => actual.includes(name));
+}
+
+// The registry checks the definition id for both core and plugin registrations.
 function validate(entry: ProviderEntry<unknown>): void {
   function invalid(field: string): never {
     throw new ProviderRegistryError({ code: 'invalid_provider', message: `Invalid provider entry ${field}.` });
   }
   if (typeof entry?.contract !== 'string' || !entry.contract.trim()) invalid('contract');
+  const port = entry.port;
+  if (port?.kind !== 'operation' && port?.kind !== 'resource') invalid('port');
+  if (!validNames(port.methods) || !port.methods.length) invalid('port.methods');
+  if (port.kind === 'resource' && !sameMethods(port.methods, resourcePort.methods)) invalid('port.methods');
   if (!Number.isSafeInteger(entry.version) || entry.version < 1) invalid('version');
   if (!validNames(entry.capabilities)) invalid('capabilities');
   if (!validNames(entry.credentialKeys)) invalid('credentialKeys');
@@ -59,6 +70,36 @@ function validate(entry: ProviderEntry<unknown>): void {
   for (const field of ['remote', 'paid'] as const) {
     if (entry[field] !== undefined && typeof entry[field] !== 'boolean') invalid(field);
   }
+}
+
+function snapshot(port: PortDescriptor): PortDescriptor {
+  return port.kind === 'resource' ? resourcePort : Object.freeze({
+    kind: port.kind, methods: Object.freeze([...port.methods]),
+  });
+}
+
+/** Pair with createProviderRegistry, which validates the id and handles plugin refusals.
+ * The host owns the method list. A contribution cannot substitute a shorter one. */
+export function providerEntryValidator(expected: { contract: string; port: PortDescriptor }) {
+  const { contract } = expected;
+  const port = snapshot(expected.port);
+  return ({ provider }: { provider: ProviderEntry<unknown> }): string | undefined => {
+    validate(provider);
+    if (provider.contract !== contract || provider.port.kind !== port.kind
+      || !sameMethods(provider.port.methods, port.methods)) {
+      return 'Provider port mismatch.';
+    }
+    return undefined;
+  };
+}
+
+export function checkMethods<Port>(port: Port, descriptor: PortDescriptor): Port {
+  for (const name of descriptor.methods) {
+    if (typeof port !== 'object' || port === null || typeof Reflect.get(port, name) !== 'function') {
+      throw new ProviderRegistryError({ code: 'invalid_provider', message: `Missing provider method ${name}.` });
+    }
+  }
+  return port;
 }
 
 /** Stop waiting even if an adapter ignores its signal. Always observe late rejection. */
@@ -82,13 +123,14 @@ export async function abortable<T>(signal: AbortSignal | undefined, work: () => 
 
 /** Snapshot metadata and share one lazy initialization. A failed attempt releases the cache. */
 export function defineProviderEntry<Port, Capability extends string = string>(
-  entry: ProviderEntry<Port, Capability>,
+  entry: ProviderEntry<Port, Capability> & { readonly port: DescriptorFor<Port> },
 ): ProviderEntry<Port, Capability> {
   validate(entry);
+  const port = snapshot(entry.port);
   let loaded: Promise<Port> | undefined;
   const load = entry.load.bind(entry);
   return Object.freeze({
-    contract: entry.contract,
+    contract: entry.contract, port,
     version: entry.version,
     ...(entry.remote === undefined ? {} : { remote: entry.remote }),
     ...(entry.paid === undefined ? {} : { paid: entry.paid }),
@@ -100,7 +142,7 @@ export function defineProviderEntry<Port, Capability extends string = string>(
     load(opts: ProviderLoadOptions = {}) {
       if (opts.signal?.aborted) return Promise.reject(opts.signal.reason);
       // As in deferObjectStore, return the actual shared promise. The first caller owns initialization.
-      loaded ??= abortable(opts.signal, () => load(opts)).catch((error: unknown) => {
+      loaded ??= abortable(opts.signal, () => load(opts)).then(value => checkMethods(value, port)).catch((error: unknown) => {
         loaded = undefined;
         throw loadError(error);
       });

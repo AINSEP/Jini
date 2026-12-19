@@ -3,9 +3,11 @@ import { createProviderIdAliases, defineProviderEntry, selectProvider, type Prov
 import { createProviderRegistry, providerOk, providerRejected, providerUnknown } from '../provider-registry.js';
 
 const ctx = { workspaceId: 'w', mode: 'test' } as const;
-const entry = (id: string, options: Partial<ProviderEntry<string>> = {}) => ({
+const demoPort = { kind: 'operation', methods: ['read'] } as const;
+const operations = (id: string) => ({ read: async () => providerOk({ value: id }) });
+const entry = (id: string, options: Partial<Omit<ProviderEntry<ReturnType<typeof operations>>, 'port'>> = {}) => ({
   id, provider: defineProviderEntry({
-    contract: 'demo', version: 1, capabilities: ['read'], credentialKeys: [], load: async () => id, ...options,
+    port: demoPort, contract: 'demo', version: 1, capabilities: ['read'], credentialKeys: [], load: async () => operations(id), ...options,
   }),
 });
 const registryFor = (seed: ReturnType<typeof entry>[], defaultProviderId = 'default') =>
@@ -40,7 +42,7 @@ test('unknown, blank, unavailable and unsupported pins never select a replacemen
 });
 
 test('fallback requires every credential and support, probes once and never loads', async () => {
-  const load = vi.fn(async () => 'wrong');
+  const load = vi.fn(async () => operations('wrong'));
   const isAvailable = vi.fn(async () => providerRejected({ code: 'unauthorized', message: 'Denied' }));
   const registry = registryFor([
     entry('locked', { credentialKeys: ['a', 'b'] }), entry('limited', { supports: request => request === 'write' }),

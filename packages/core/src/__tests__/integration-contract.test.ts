@@ -123,7 +123,7 @@ it('selects a plugin by legacy id and invokes its port with no vendor dependency
     { contract: 'demo' },
   );
   const provider = entries.defineProviderEntry({
-    contract: 'demo', version: 1, credentialKeys: [], capabilities: ['read'],
+    contract: 'demo', port: { kind: 'operation', methods: ['read'] }, version: 1, credentialKeys: [], capabilities: ['read'],
     supports: request => request === 'read',
     load: async () => ({ read: async () => core.providerOk({ value: ['=value'] }) }),
   });

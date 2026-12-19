@@ -3,16 +3,16 @@ import { defineProviderEntry, invokeProvider, ProviderRejection, type ProviderSp
 import { providerOk, providerRejected, providerUnknown } from '../provider-registry.js';
 import { ToolInputError } from '../tool-input-errors.js';
 
-function makeEntry(load = async () => ({ payload: 'sensitive' })) {
+function makeEntry(load = async () => ({ read: async () => providerOk({ value: 'sensitive' }) })) {
   return { id: 'demo', provider: defineProviderEntry({
-    contract: 'read', version: 1, capabilities: ['read'], credentialKeys: ['secret'], load,
+    contract: 'read', port: { kind: 'operation', methods: ['read'] }, version: 1, capabilities: ['read'], credentialKeys: ['secret'], load,
   }) };
 }
 
 test('returns the port result and emits a correlated metadata-only span even with failing observers', async () => {
   const spans: ProviderSpan[] = [];
   const onError = vi.fn();
-  const result = await invokeProvider(makeEntry(), 'read', port => providerOk({ value: port.payload }), {
+  const result = await invokeProvider(makeEntry(), 'read', port => port.read(), {
     onStart(span) { spans.push(span); throw new Error('tracker down'); },
     async onEnd(span) { spans.push(span); throw new Error('tracker down'); },
     onError,
@@ -57,7 +57,7 @@ test('never retries ambiguous writes or sends failures to hooks', async () => {
 });
 
 test('pre-abort skips load and dispatch, late abort stops waiting without claiming a write failed', async () => {
-  const load = vi.fn(async () => ({ payload: 'private' }));
+  const load = vi.fn(async () => ({ read: async () => providerOk({ value: 'private' }) }));
   const controller = new AbortController();
   const fn = vi.fn(() => providerOk({ value: true }));
   controller.abort();

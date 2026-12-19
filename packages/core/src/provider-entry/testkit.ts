@@ -1,6 +1,6 @@
 /** Runner-independent checks. Supply the runner's test/it function, as in search/testkit. */
 import { PROVIDER_ID_PATTERN, providerOk, type ProviderDefinition } from '../provider-registry.js';
-import type { ProviderEntry } from './entry.js';
+import { checkMethods, type ProviderEntry } from './entry.js';
 import { invokeProvider } from './invoke.js';
 
 export interface ProviderEntryConformance<Port, Capability extends string> {
@@ -32,6 +32,7 @@ export function runProviderEntryConformance<Port, Capability extends string>(
     const first = provider.load({});
     const concurrent = provider.load({});
     const [port, other] = await Promise.all([first, concurrent]);
+    checkMethods(port, provider.port);
     if (first !== concurrent || port !== other || await provider.load({}) !== port) {
       throw new Error('Expected one shared load promise and one cached port');
     }
