@@ -1,7 +1,7 @@
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
-import { createRunEventQueue, createRawChannelListener } from './event-io.js';
+import { childFinishOptions, createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createRpcAgentEventSender } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -119,10 +119,7 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
           sideEffects: { userVisibleOutputSeen: state.userVisibleOutputSeen, toolCallSeen: state.toolCallSeen },
         } })
       : false;
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, {
-    ...(state.capturedSessionId !== undefined ? { sessionRef: state.capturedSessionId } : {}),
-    ...(state.terminalReason !== undefined ? { reason: state.terminalReason } : {}),
-  });
+  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(state.capturedSessionId, state.terminalReason));
 }
 
 type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,

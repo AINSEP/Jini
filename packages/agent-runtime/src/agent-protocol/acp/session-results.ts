@@ -264,6 +264,12 @@ export function handleSessionNewAck({
 
 function modelConfigIdOrNull({ modelConfig }: { modelConfig: ReturnType<typeof findModelConfigOption> }, _optional: Record<string, never> = {}): string | null { return modelConfig ? modelConfig.configId : null; }
 
+// Distinguish activity without visible output from an unavailable model.
+export function reportedPromptActivity(outputTokens: unknown, emittedToolCall: boolean, emittedTextChunk: boolean): boolean {
+  const hadCompletionTokens = typeof outputTokens === 'number' && outputTokens > 0;
+  return hadCompletionTokens || emittedToolCall || emittedTextChunk;
+}
+
 /** Handles the `session/prompt` ack: fails a turn that reported model activity but produced no visible output, otherwise flushes and finishes cleanly. */
 export function handlePromptResult({
   state,
@@ -285,8 +291,7 @@ export function handlePromptResult({
   const usage = formatUsage({ usage: result.usage });
   if (!state.emittedVisibleTextChunk && !state.emittedConcreteToolEvent && effects.modelUnavailableErrorCode) {
     const outputTokens = usage?.output_tokens;
-    const hadCompletionTokens = typeof outputTokens === 'number' && outputTokens > 0;
-    if (hadCompletionTokens || state.emittedToolCall || state.emittedTextChunk) {
+    if (reportedPromptActivity(outputTokens, state.emittedToolCall, state.emittedTextChunk)) {
       effects.fail(
         'ACP session completed after reporting model activity, but did not produce visible assistant text, concrete tool results, or artifacts.',
         {

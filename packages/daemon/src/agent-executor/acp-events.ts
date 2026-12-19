@@ -1,7 +1,7 @@
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
-import { createRunEventQueue, createRawChannelListener, attachMessageRelay } from './event-io.js';
+import { childFinishOptions, createRunEventQueue, createRawChannelListener, attachMessageRelay } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, reportPostCloseFailure, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createRpcAgentEventSender, translateAcpError } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -166,10 +166,7 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
         } })
       : false;
   const sessionRef = acpSessionRef({ ctx, state, controller: getController() });
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, {
-    ...(sessionRef !== undefined ? { sessionRef } : {}),
-    ...(state.terminalReason !== undefined ? { reason: state.terminalReason } : {}),
-  });
+  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(sessionRef, state.terminalReason));
 }
 
 async function recordDescendants({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }): Promise<void> {

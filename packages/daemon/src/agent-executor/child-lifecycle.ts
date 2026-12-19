@@ -2,7 +2,7 @@ import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
 import { classifyRunCloseStatus } from '../close-status.js';
-import { createRunEventQueue, createRawChannelListener } from './event-io.js';
+import { childFinishOptions, createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { reportPostCloseFailure, cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createStdoutDiagnostics, createChildStdout } from './child-stdout.js';
 import { createChildInput } from './child-input.js';
@@ -314,10 +314,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, {
-    ...(signals.capturedSessionId !== undefined ? { sessionRef: signals.capturedSessionId } : {}),
-    ...(signals.terminalReason !== undefined ? { reason: signals.terminalReason } : {}),
-  });
+  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(signals.capturedSessionId, signals.terminalReason));
 }
 
 async function resolveChildResumable(
