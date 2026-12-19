@@ -26,7 +26,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Show a card only a human can type a secret into | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
 | Encrypt stored secrets | `@jini-ai/platform/secrets` | `AesGcmSecretSealer`, `sealWithPassphrase` |
 | Let the agent search tools instead of loading every schema | `@jini-ai/mcp` | `createToolCatalogTools` |
-| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with host-bound `stdioVerification` and the access review's workspace-scoped listing cache |
+| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with host-bound stdio verification and the access review's workspace-scoped listing cache |
 | Permit an approved credential-free MCP endpoint on the LAN | `@jini-ai/mcp/federation/hosted` | Bind `HostedMcpStorePorts.allowLanHttp` for the exact endpoint at save and resolution |
 | Build and query the tool catalog index | `@jini-ai/registry/tool-catalog/sqlite` | `searchToolCatalog`, `reseedToolCatalog`, `ensureToolCatalogTables` |
 | Serve your tools to agents over MCP | `@jini-ai/mcp` | `startMcpHttpToolServer` |
@@ -372,8 +372,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. | `ChatPane`, `useRunStream`, `registerToolRenderer` |
 | `@jini-ai/chat/react` | Require an explicit composer model choice for a runtime with no concrete default. | `ChatPaneAgent.requireExplicitModelChoice` |
 | `@jini-ai/chat/react` | Admit a resolved A2UI image URL before chat loads it. | `ChatSurfaces.a2ui.allowImageUrl` |
-| `@jini-ai/chat/react/conversations` | Restore or create a stored conversation at startup and serialize edits with partial batch-delete results. | `createConversationController`, `initialize`, `removeMany`, `serializeEdits` |
-| `@jini-ai/chat/core` | Verify that a claimed rendered surface has both a successful tool result and a placement acknowledged for the same run. | `assessClaimedSurface`, `RunSettlement.surfacePlacements`, `CLAIMED_SURFACE_INCOMPLETE` |
+| `@jini-ai/chat/react/conversations` | Restore or create a stored conversation at startup and serialize edits with partial batch-delete results. | `createConversationController` (its initialize, removeMany and serializeEdits methods), `ConversationBatchDeleteResult` |
+| `@jini-ai/chat/core` | Verify that a claimed rendered surface has both a successful tool result and a placement acknowledged for the same run. | `assessClaimedSurface`, `CLAIMED_SURFACE_INCOMPLETE`, `ClaimedSurfaceOutcome` (reads a run settlement's surfacePlacements) |
 | `@jini-ai/chat/react/conversations` | Store, select and delete conversations | `createConversationController`, `useStoredConversations`, `useConversationDeleteConfirmation` |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` |
 | `@jini-ai/chat/react/styles/reference.css` | Optional reference stylesheet. | stylesheet |
