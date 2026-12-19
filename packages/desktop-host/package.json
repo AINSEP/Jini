@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/desktop-host",
-  "version": "0.7.20",
+  "version": "0.7.31",
   "description": "Desktop-host ports for single-instance locking, window lifecycle, and local directory operations. The Electron assembly lives behind ./electron.",
   "license": "Apache-2.0",
   "repository": {
@@ -255,7 +255,8 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.6",
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/platform": "workspace:^"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^"

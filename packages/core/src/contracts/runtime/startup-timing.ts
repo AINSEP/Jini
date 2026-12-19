@@ -6,7 +6,8 @@ export type StartupStage =
   | 'run.start' | 'run.complete'
   | 'model.discovery' | 'model.cache-hit' | 'model.cache-join' | 'model.disk-cache' | 'model.queue' | 'model.probe'
   | 'home.config-validate' | 'home.create' | 'home.config-write' | 'home.state-links'
-  | 'process.spawn' | 'stream.first-stdout' | 'stream.thread-started' | 'stream.first-tool' | 'stream.first-text' | 'stream.turn-completed'
+  | 'process.spawn' | 'stream.provider-wait' | 'stream.terminal-expected' | 'stream.terminal-missing'
+  | 'stream.first-stdout' | 'stream.thread-started' | 'stream.first-tool' | 'stream.first-text' | 'stream.turn-completed'
   | 'mcp.stdio' | 'mcp.descriptors' | 'mcp.initialize' | 'mcp.first-list';
 
 export interface StartupMark {

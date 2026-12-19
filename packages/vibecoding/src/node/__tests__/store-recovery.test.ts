@@ -99,6 +99,13 @@ test('a directory blocking a journaled file removal stops replay until the obstr
   expect(await fs.readFile(kept, 'utf8')).toBe('before');
   expect((await store.readCurrent())?.pending).toEqual({ from: committed.revision });
 
+  // A collector without local history must preserve both endpoints even for an older journal.
+  await store.locked(async () => {
+    const { priorRevisions: _priorRevisions, ...legacyJournal } = (await store.readCurrent())!;
+    await fs.writeFile(join(stateDir, 'current.json'), JSON.stringify(legacyJournal));
+    await store.collect({ revisions: new Set() });
+  });
+
   await fs.rm(gone, { recursive: true });
   expect((await store.locked(() => store.recover()))?.pending).toBeNull();
   expect(await fs.readFile(kept, 'utf8')).toBe('after');

@@ -101,6 +101,21 @@ export interface InMemoryEventLogOptions {
    * is a sane desktop value. Same replay caveat as `maxBytesPerRun`.
    */
   readonly maxTotalBytes?: number | null;
+  /**
+   * Called once per budget pass that actually cut bytes, with what the run (or the whole log) held
+   * before and after, so a host can record the cut instead of leaving it invisible. A throwing
+   * reporter is contained: observability never breaks the log.
+   */
+  readonly onBudget?: (required: EventLogBudgetReport) => void;
+}
+
+/** What one event-log budget pass cut. `keptBytes` is what remains after the pass. */
+export interface EventLogBudgetReport {
+  readonly budget: 'event_log.run' | 'event_log.total';
+  /** Present for a per-run pass. */
+  readonly runId?: string;
+  readonly originalBytes: number;
+  readonly keptBytes: number;
 }
 
 interface RunLog {
@@ -146,8 +161,9 @@ function createInMemoryLogState(options: InMemoryEventLogOptions) {
   // Ended runs, oldest `'end'` first (Set insertion order): the only runs `enforceRunCap` may evict.
   const endedRuns = new Set<string>();
   const totals = { bytes: 0 };
+  const onBudget = options.onBudget;
 
-  return { maxEntriesPerRun, now, terminalRetentionMs, maxRuns, scheduler, runs, endedRuns, maxBytesPerRun, maxTotalBytes, totals };
+  return { maxEntriesPerRun, now, terminalRetentionMs, maxRuns, scheduler, runs, endedRuns, maxBytesPerRun, maxTotalBytes, totals, onBudget };
 }
 
 function getOrCreateRunLog(runs: Map<string, RunLog>, runId: string): RunLog {
@@ -231,8 +247,11 @@ function slimRunPass({ runLog, pass, targetBytes, budgetBytes, onBytes }: {
 }
 
 function createEventLogBudget(state: ReturnType<typeof createInMemoryLogState>) {
-  const { runs, endedRuns, maxBytesPerRun, maxTotalBytes, totals } = state;
+  const { runs, endedRuns, maxBytesPerRun, maxTotalBytes, totals, onBudget } = state;
   const onBytes = (delta: number): void => { totals.bytes += delta; };
+  const report = (entry: EventLogBudgetReport): void => {
+    try { onBudget?.(entry); } catch { /* A host reporter cannot break the log it observes. */ }
+  };
   /**
    * Slims an ended run to the per-run budget, media of every entry before any text. A live run is
    * never slimmed: a client reconnecting mid-run, or a finalizer replaying from no cursor, must get
@@ -240,10 +259,12 @@ function createEventLogBudget(state: ReturnType<typeof createInMemoryLogState>) 
    */
   function enforceRunBudget(runId: string, runLog: RunLog): void {
     if (maxBytesPerRun === null || !endedRuns.has(runId)) return;
+    const before = runLog.bytes;
     for (const pass of [0, 1] as const) {
-      if (runLog.bytes <= maxBytesPerRun) return;
+      if (runLog.bytes <= maxBytesPerRun) break;
       slimRunPass({ runLog, pass, targetBytes: maxBytesPerRun, budgetBytes: maxBytesPerRun, onBytes });
     }
+    if (runLog.bytes < before) report({ budget: 'event_log.run', runId, originalBytes: before, keptBytes: runLog.bytes });
   }
   /**
    * Slims ended runs, oldest `'end'` first, until the whole log is within its budget: media of every
@@ -252,13 +273,17 @@ function createEventLogBudget(state: ReturnType<typeof createInMemoryLogState>) 
    */
   function enforceTotalBudget(): void {
     if (maxTotalBytes === null || totals.bytes <= maxTotalBytes) return;
+    const before = totals.bytes;
     const ordered = [...endedRuns].flatMap(runId => runs.get(runId) ?? []);
+    const overBudget = (): boolean => totals.bytes > maxTotalBytes;
     for (const pass of [0, 1] as const) {
       for (const runLog of ordered) {
-        if (totals.bytes <= maxTotalBytes) return;
+        if (!overBudget()) break;
         slimRunPass({ runLog, pass, targetBytes: runLog.bytes - (totals.bytes - maxTotalBytes), budgetBytes: maxTotalBytes, onBytes });
       }
+      if (!overBudget()) break;
     }
+    if (totals.bytes < before) report({ budget: 'event_log.total', originalBytes: before, keptBytes: totals.bytes });
   }
   return { enforceRunBudget, enforceTotalBudget };
 }

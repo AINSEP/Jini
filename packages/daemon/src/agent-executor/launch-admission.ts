@@ -59,6 +59,7 @@ export function assessAgentExecutorCompatibility({ def }: { readonly def: Runtim
   }
   const streamFormat = format.value;
   if (
+    def.externalMcpInjection !== 'external-driver' &&
     streamFormat !== 'acp-json-rpc' &&
     def.promptViaStdin !== true &&
     def.promptViaFile !== true &&
@@ -127,6 +128,9 @@ export interface ResolvedDefAndFormat {
 export async function resolveDefAndStreamFormat({ input, deps }: { readonly input: Pick<AgentExecutorRunInput, 'runId' | 'agentId'>; readonly deps: { readonly getAgentDef: AgentRuntimePort['defs']['get']; readonly failBeforeSpawn: FailBeforeSpawn } }
 ): Promise<ResolvedDefAndFormat> {
   const def = deps.getAgentDef({ id: input.agentId });
+  if (!def && input.agentId === 'external-driver') {
+    return deps.failBeforeSpawn({ runId: input.runId, code: 'EXTERNAL_DRIVER_DISABLED', message: 'External driver is disabled.' });
+  }
   if (!def) {
     return deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_NOT_FOUND', message: `AgentExecutor: unknown agentId "${input.agentId}"` });
   }

@@ -31,6 +31,8 @@ it.each([['Send', false], ['Stop run', true]] as const)('%s retains footer sizin
   // jsdom has no hit testing or flex geometry. Protect the intrinsic floor that stops the
   // fixed effort control overflowing this wrapper across the adjacent Send/Stop hit targets.
   expect(getComputedStyle(accessories).minWidth).toBe('min-content');
+  expect(getComputedStyle(effort).minWidth).toBe('max-content');
+  expect(getComputedStyle(effort).flexShrink).toBe('0');
   expect(getComputedStyle(accessories.closest('.jini-composer-footer')!).flexWrap).toBe('nowrap');
   const action = screen.getByRole('button', { name: running ? 'Stop run' : 'Send' });
   expect(action.closest('.jini-composer-send-group')?.previousElementSibling).toBe(accessories);

@@ -56,6 +56,8 @@ export interface RouteMountOptions<Deps = never> {
    */
   readonly bodyParsers?: readonly RequestHandler[];
   readonly preserveHostErrorRouting?: true;
+  /** Select a static telemetry template by an Express dispatch parameter. Unknown values use the mounted path. */
+  readonly operationTemplates?: { readonly parameter: string; readonly templates: Readonly<Record<string, string>> };
   /**
    * Per-request host deps: called once per request, after the spec's static `responseHeaders` and
    * before every gate, with the request, the response and the mounted deps; what it returns is the

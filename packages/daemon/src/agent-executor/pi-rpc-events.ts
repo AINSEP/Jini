@@ -1,7 +1,8 @@
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
-import { createRunEventQueue, createRawChannelListener } from './event-io.js';
+import { childFinishOptions, createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createRpcAgentEventSender } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -13,6 +14,7 @@ import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailur
   FailBeforeSpawn } from './contracts.js';
 
 interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
+  readonly startupTrace?: StartupTrace | undefined;
   readonly runId: string;
   readonly agentId: string;
   readonly child: ChildProcess;
@@ -56,7 +58,8 @@ interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
  */
 function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: ctx.model }, { models: ctx.modelCatalog?.models });
-  const { runId, agentId, child, lifecycle, journal } = ctx;
+  const { runId, agentId, child, lifecycle, journal, startupTrace } = ctx;
+  if (startupTrace) child.stdout?.once('data', () => startupTrace({ name: 'stream.first-stdout', phase: 'point' }));
   const output = observeRunOutput({ lifecycle, runId, agentName: agentId });
   const state = {
     cancelRequested: false,
@@ -64,6 +67,8 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
     capturedSessionId: undefined as string | undefined,
     // Real `FailureClassificationContext.sideEffects` signals — see that interface's own doc.
     userVisibleOutputSeen: false, toolCallSeen: false,
+    // The parser's terminal reason (e.g. `max_tool_turns`), carried onto `finish()`.
+    terminalReason: undefined as string | undefined,
   };
   const { enqueueEmit, getTail } = createRunEventQueue({});
   if (ctx.model) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.model! } } }));
@@ -89,23 +94,31 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   });
 
   session = ctx.attachPiRpcSession({ child: ctx.child, prompt: ctx.prompt,
-    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit }) }, { ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
+    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }) }, { ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
+}
+
+function piRpcCloseStatus({ cancelRequested, getSession }: {
+  cancelRequested: boolean; getSession: () => ReturnType<WirePiRpcLifecycleContext['attachPiRpcSession']> | null;
+}): 'cancelled' | 'succeeded' | 'failed' {
+  // An explicit cancellation takes precedence over the observed session outcome.
+  if (cancelRequested) return 'cancelled';
+  return getSession()?.hasFatalError() ? 'failed' : 'succeeded';
 }
 
 async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getSession }: {
   ctx: WirePiRpcLifecycleContext;
-  state: { cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
+  state: { cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; terminalReason?: string | undefined };
   getTail: ReturnType<typeof createRunEventQueue>['getTail']; unsubscribeCancel: () => void;
   output: ReturnType<typeof observeRunOutput>; code: number | null; signal: NodeJS.Signals | null;
   getSession: () => ReturnType<WirePiRpcLifecycleContext['attachPiRpcSession']> | null;
 }, _options = {}): Promise<void> {
   const { runId, agentId, lifecycle, classifyFailure } = ctx;
+  const observedSignal = signal ?? null;
   await getTail();
   unsubscribeCancel();
   // Guarded for the same reasons as the child-driven handler above.
   await cleanupStagedFilesSafely(ctx);
-  let finalStatus: 'cancelled' | 'succeeded' | 'failed' = 'cancelled';
-  if (!state.cancelRequested) finalStatus = getSession()?.hasFatalError() ? 'failed' : 'succeeded';
+  const finalStatus = piRpcCloseStatus({ cancelRequested: state.cancelRequested, getSession });
   const status = await output.settle({ status: finalStatus });
   const resumable =
     status === 'failed' && classifyFailure !== undefined
@@ -113,11 +126,12 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
           runId,
           agentId,
           code,
-          signal: signal ?? null,
+          signal: observedSignal,
           sideEffects: { userVisibleOutputSeen: state.userVisibleOutputSeen, toolCallSeen: state.toolCallSeen },
         } })
       : false;
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(state.capturedSessionId !== undefined ? { sessionRef: state.capturedSessionId } : {}) });
+  ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
+  await lifecycle.finish({ runId, status, code, signal: observedSignal, resumable }, childFinishOptions(state.capturedSessionId, state.terminalReason));
 }
 
 type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,
@@ -126,7 +140,7 @@ type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,
 
 type RunPiRpcDispatchDeps = Pick<WirePiRpcLifecycleContext,
   keyof TerminateChildTreeDeps | 'lifecycle' | 'attachPiRpcSession' | 'identityKind' |
-  'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure'
+  'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'startupTrace'
 > & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;

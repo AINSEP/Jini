@@ -29,6 +29,18 @@ export interface TraceTimeline {
   readonly notice?: string;
 }
 
+/** One run's memory evidence: the RSS/heap samples, tool payload sizes, budget cuts and guard rows. */
+export interface TraceMemoryView {
+  readonly traces: readonly string[];
+  readonly run: readonly SqliteTraceRow[];
+  readonly turns: readonly SqliteTraceRow[];
+  readonly samples: readonly SqliteTraceRow[];
+  readonly toolCalls: readonly SqliteTraceRow[];
+  readonly budgets: readonly SqliteTraceRow[];
+  readonly errors: readonly SqliteTraceRow[];
+  readonly notice?: string;
+}
+
 const SAME_TAGS = 'app = ? AND scenario = ? AND "commit" = ?';
 
 function scopeFilter({ app, scenario, commit }: TagFilter) {
@@ -40,14 +52,16 @@ function scopeFilter({ app, scenario, commit }: TagFilter) {
   };
 }
 
-function findMatches({ db, by, filter }: { db: TraceQuery; by: TraceTimelineSelector; filter: TagFilter }) {
+const SCOPE_COLUMNS = 'app, scenario, "commit", trace_id';
+
+function findMatches({ db, by, filter, errorColumns }: { db: TraceQuery; by: TraceTimelineSelector; filter: TagFilter; errorColumns: string }) {
   const scope = scopeFilter(filter);
   if (by.incidentId !== undefined) {
-    return db.query({ sql: `SELECT * FROM errors WHERE error_id = ?${scope.sql}`, params: [by.incidentId, ...scope.params] });
+    return db.query({ sql: `SELECT ${errorColumns} FROM errors WHERE error_id = ?${scope.sql}`, params: [by.incidentId, ...scope.params] });
   }
   if (by.runId !== undefined) {
     return db.query({
-      sql: `SELECT * FROM runs WHERE run_id = ?${scope.sql} ORDER BY started_at IS NULL, started_at, trace_id`,
+      sql: `SELECT ${SCOPE_COLUMNS} FROM runs WHERE run_id = ?${scope.sql} ORDER BY started_at IS NULL, started_at, trace_id`,
       params: [by.runId, ...scope.params],
     });
   }
@@ -142,7 +156,7 @@ function summarizeRun(row: SqliteTraceRow, evidence: RunEvidence = {}): SqliteTr
 }
 
 /** Also covers older trace files and in-progress runs with no terminal totals yet. */
-function summarizeRuns({ runs, events }: { runs: readonly SqliteTraceRow[]; events: TraceTimelineEvent[] }): SqliteTraceRow[] {
+function summarizeRuns({ runs, events }: { runs: readonly SqliteTraceRow[]; events: Iterable<TraceTimelineEvent> }): SqliteTraceRow[] {
   const evidence = new Map<unknown, RunEvidence>();
   for (const event of events) {
     const facts = evidence.get(event.trace_id) ?? {};
@@ -153,40 +167,113 @@ function summarizeRuns({ runs, events }: { runs: readonly SqliteTraceRow[]; even
   return runs.map(row => summarizeRun(row, evidence.get(row.trace_id)));
 }
 
-async function readChain({ db, match, matches }: { db: TraceQuery; match: SqliteTraceRow; matches: readonly SqliteTraceRow[] }): Promise<TraceTimeline> {
+async function resolveScope({ db, by, filter, errorColumns = '*' }: {
+  db: TraceQuery; by: TraceTimelineSelector; filter: TagFilter; errorColumns?: string;
+}): Promise<{ notice: string; incident?: SqliteTraceRow } | { traces: string[]; where: string; params: SqlValue[] }> {
+  const matches = await findMatches({ db, by, filter, errorColumns });
+  const [match] = matches;
+  if (match === undefined) {
+    return { notice: 'No matching incident, run, or trace was found.' };
+  }
+  if (!matches.every(row => sameScope(row, match))) {
+    return { notice: 'The ID matches multiple tag sets. Narrow the lookup by app, scenario, or commit.' };
+  }
+  if (match.trace_id === null) {
+    return { incident: match, notice: 'This incident was recorded outside a traced run.' };
+  }
   const tags = [match.app, match.scenario, match.commit] as string[];
   const traces = await traceChain({ db, traceId: match.trace_id as string, tags });
   const linked = new Set(traces);
   if (matches.some(row => !linked.has(row.trace_id as string))) {
-    return { traces: [], run: [], events: [], notice: 'The run ID matches disconnected traces. Use a trace or incident ID.' };
+    return { notice: 'The run ID matches disconnected traces. Use a trace or incident ID.' };
   }
   // Bind the id list as one value so long resume chains cannot hit SQLite's placeholder limit.
   const where = `WHERE ${SAME_TAGS} AND trace_id IN (SELECT value FROM json_each(?))`;
   const params = [...tags, JSON.stringify(traces)];
-  const run = await db.query({ sql: `SELECT * FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
-  const events: TraceTimelineEvent[] = [];
-  for (const kind of EVENT_KINDS) {
-    const rows = await db.query({ sql: `SELECT * FROM ${EVENTS[kind].table} ${where}`, params });
-    for (const row of rows) events.push(asEvent(row, kind));
+  return { traces, where, params };
+}
+
+async function hasResourceSamples(db: TraceQuery): Promise<boolean> {
+  return (await db.query({ sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'resource_samples'" })).length > 0;
+}
+
+/** Reads the memory evidence of one run alongside its timeline: samples, payload sizes, budget cuts
+ * and guard incidents, all scoped to the same resumed trace chain. */
+export async function readTraceMemory({ db, by }: { readonly db: TraceQuery; readonly by: TraceTimelineSelector }, filter: TagFilter = {}): Promise<TraceMemoryView> {
+  return serializeTraceAccess(db, async () => {
+    const hasSamples = await hasResourceSamples(db);
+    const errorColumns = `${SCOPE_COLUMNS}, error_id, operation, occurred_at, message${hasSamples ? ', code, details' : ''}`;
+    const scope = await resolveScope({ db, by, filter, errorColumns });
+    if ('notice' in scope) {
+      return { traces: [], run: [], turns: [], samples: [], toolCalls: [], budgets: [],
+        errors: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
+    }
+    const { traces, where, params } = scope;
+    // Project metrics in SQLite so a large captured prompt or tool result never enters JS.
+    const runs = await db.query({ sql: `SELECT ${SCOPE_COLUMNS}, run_id, model, started_at, ended_at, outcome, tool_errors
+      FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
+    const turns = await db.query({ sql: `SELECT trace_id, turn_id, started_at, ended_at, model
+      ${hasSamples ? ', raw_frames, raw_bytes, events_json_bytes' : ''}
+      FROM turns ${where} ORDER BY started_at IS NULL, started_at, turn_id`, params });
+    const toolCalls = await db.query({ sql: `SELECT trace_id, turn_id, tool_call_id, name, started_at, ended_at, is_error
+      ${hasSamples ? ', input_bytes, output_bytes, image_count, image_bytes' : ''}
+      FROM tool_calls ${where} ORDER BY started_at IS NULL, started_at, tool_call_id`, params });
+    function* evidence() {
+      for (const row of turns) yield asEvent(row, 'turn');
+      for (const row of toolCalls) yield asEvent(row, 'tool_call');
+    }
+    return {
+      traces, run: summarizeRuns({ runs, events: evidence() }), turns, toolCalls,
+      samples: hasSamples ? await db.query({ sql: `SELECT * FROM resource_samples ${where} ORDER BY ts, role, pid`, params }) : [],
+      budgets: await db.query({ sql: `SELECT trace_id, span_id, kind, name, started_at, attributes FROM spans ${where}
+        AND (kind = 'budget' OR name LIKE 'budget.%') ORDER BY started_at, span_id`, params }),
+      errors: await db.query({ sql: `SELECT ${errorColumns} FROM errors ${where} ORDER BY occurred_at, error_id`, params }),
+      ...(hasSamples ? {} : { notice: 'This trace file has no memory samples (schema v1); open it once with a current app to migrate it.' }),
+    };
+  });
+}
+
+/** Archived files have no tag partitions, so only explicit, unscoped incident lookups apply. */
+async function archivedIncident(db: TraceQuery, by: TraceTimelineSelector, filter: TagFilter): Promise<TraceTimeline | undefined> {
+  // The current schema takes precedence even if an archive table also exists.
+  const tables = await db.query({
+    sql: "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('errors', 'trace_errors')",
+  });
+  if (tables.length !== 1 || tables[0]?.name !== 'trace_errors') return undefined;
+  // An untagged archive cannot answer a scoped lookup or reconstruct a run.
+  if (by.incidentId === undefined || Object.values(filter).some(value => value !== undefined)) {
+    return { traces: [], run: [], events: [], notice: 'Archived trace files only support unscoped incident lookups.' };
   }
-  events.sort(compareEvents);
-  return { traces, run: summarizeRuns({ runs: run, events }), events };
+  const rows = await db.query({
+    sql: `SELECT error_id, at AS occurred_at, operation, trace_id, span_id, level, label, message, stack, synthetic
+      FROM trace_errors WHERE error_id = ?`,
+    params: [by.incidentId],
+  });
+  return {
+    traces: [], run: [], events: rows.map(row => asEvent(row, 'error')),
+    notice: rows.length ? 'Archived incident cause. Conversation events are unavailable.' : 'No matching archived incident was found.',
+  };
 }
 
 /** Reads one conversation using only the database's query port. Tags narrow the lookup and scope every resumed segment. */
 export async function readTraceTimeline({ db, by }: { readonly db: TraceQuery; readonly by: TraceTimelineSelector }, filter: TagFilter = {}): Promise<TraceTimeline> {
-  const matches = await findMatches({ db, by, filter });
-  const [match] = matches;
-  if (match === undefined) {
-    return { traces: [], run: [], events: [], notice: 'No matching incident, run, or trace was found.' };
-  }
-  if (!matches.every(row => sameScope(row, match))) {
-    return { traces: [], run: [], events: [], notice: 'The ID matches multiple tag sets. Narrow the lookup by app, scenario, or commit.' };
-  }
-  if (match.trace_id === null) {
-    return { traces: [], run: [], events: [asEvent(match, 'error')], notice: 'This incident was recorded outside a traced run.' };
-  }
-  return readChain({ db, match, matches });
+  return serializeTraceAccess(db, async () => {
+    const archived = await archivedIncident(db, by, filter);
+    if (archived) return archived;
+    const scope = await resolveScope({ db, by, filter });
+    if ('notice' in scope) {
+      return { traces: [], run: [], events: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
+    }
+    const { traces, where, params } = scope;
+    const run = await db.query({ sql: `SELECT * FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
+    const events: TraceTimelineEvent[] = [];
+    for (const kind of EVENT_KINDS) {
+      const rows = await db.query({ sql: `SELECT * FROM ${EVENTS[kind].table} ${where}`, params });
+      for (const row of rows) events.push(asEvent(row, kind));
+    }
+    events.sort(compareEvents);
+    return { traces, run: summarizeRuns({ runs: run, events }), events };
+  });
 }
 
 export type TraceSessionRow = {
@@ -228,33 +315,82 @@ const CLOSED_CHILDREN = ['turns', 'tool_calls', 'spans'].map(table =>
     AND child.scenario = runs.scenario AND child."commit" = runs."commit"
     AND child.trace_id = runs.trace_id AND child.ended_at IS NULL)`).join(' AND ');
 
+const STANDALONE_TIMES: Readonly<Record<string, string>> = {
+  spans: 'ended_at', turns: 'ended_at', tool_calls: 'ended_at', errors: 'occurred_at', resource_samples: 'ts',
+};
+
 interface Batch {
   db: SqliteTraceDatabase;
   scope: string[];
   cutoff: number;
   pressure: boolean;
+  children: readonly string[];
+  includeStandalone: boolean;
+  pressureBatchSize: number;
 }
 
-// Select and recheck eligibility under the same transaction snapshot as all five deletes.
-// An expired batch never consumes younger rows until the host measures its effect.
-async function deleteBatch({ db, scope, cutoff, pressure }: Batch) {
-  const rows = await db.query({
-    sql: `SELECT trace_id, ended_at FROM runs WHERE ${SAME_TAGS}
-      AND ended_at IS NOT NULL AND (ended_at < ? OR ?) AND ${CLOSED_CHILDREN}
-      ORDER BY ended_at, trace_id LIMIT ?`,
-    params: [...scope, cutoff, Number(pressure), BATCH_SIZE],
+function standaloneSelect(table: string): string {
+  const time = STANDALONE_TIMES[table];
+  // An open run owns its children. An open stand-alone span owns its correlated incident.
+  return `SELECT '${table}' AS source, local.rowid AS id, local.${time} AS ended_at
+    FROM ${table} local WHERE ${SAME_TAGS} AND local.${time} IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM runs owner WHERE owner.app = local.app AND owner.scenario = local.scenario
+      AND owner."commit" = local."commit" AND owner.trace_id = local.trace_id)
+    AND NOT EXISTS (SELECT 1 FROM spans active WHERE active.app = local.app AND active.scenario = local.scenario
+      AND active."commit" = local."commit" AND active.trace_id = local.trace_id AND active.ended_at IS NULL)`;
+}
+
+function retentionCandidates({ db, scope, cutoff, pressure, children, includeStandalone }: Batch) {
+  const selects = [`SELECT 'runs' AS source, trace_id AS id, ended_at FROM runs WHERE ${SAME_TAGS}
+    AND ended_at IS NOT NULL AND ${CLOSED_CHILDREN}`];
+  // The public maintenance API preserves detached rows by default. Provider retention opts in.
+  if (includeStandalone) selects.push(...children.map(standaloneSelect));
+  return db.query({
+    sql: `SELECT * FROM (${selects.join(' UNION ALL ')}) WHERE ended_at < ? OR ?
+      ORDER BY ended_at, id, source LIMIT ?`,
+    params: [...selects.flatMap(() => scope), cutoff, Number(pressure), BATCH_SIZE],
   });
-  if (!rows.length) return { removed: 0, pressure: false };
-  const expired = rows.filter(row => Number(row.ended_at) < cutoff);
-  const ids = (expired.length ? expired : rows).map(row => row.trace_id as string);
+}
+
+class IncompleteTraceDeletionError extends Error {
+  readonly code = 'sqlite_trace_incomplete_retention_delete' as const;
+  constructor() { super('SQLite trace retention could not delete every selected trace row.'); }
+}
+
+async function deleteRuns({ db, scope, children }: Batch, rows: readonly SqliteTraceRow[]): Promise<void> {
+  const ids = rows.filter(row => row.source === 'runs').map(row => row.id as string);
+  if (!ids.length) return;
   const where = `${SAME_TAGS} AND trace_id IN (${ids.map(() => '?').join(',')})`;
   const params = [...scope, ...ids];
-  for (const table of ['turns', 'tool_calls', 'spans', 'errors']) {
-    await db.run({ sql: `DELETE FROM ${table} WHERE ${where}`, params });
-  }
+  for (const table of children) await db.run({ sql: `DELETE FROM ${table} WHERE ${where}`, params });
   const removed = await db.run({ sql: `DELETE FROM runs WHERE ${where} AND ended_at IS NOT NULL`, params });
-  if (removed !== ids.length) throw new Error('Incomplete trace group deletion');
-  return { removed, pressure: !expired.length };
+  if (removed !== ids.length) throw new IncompleteTraceDeletionError();
+}
+
+async function deleteStandalone({ db, scope, children }: Batch, rows: readonly SqliteTraceRow[]): Promise<void> {
+  for (const table of children) {
+    const ids = rows.filter(row => row.source === table).map(row => row.id as number | bigint);
+    if (!ids.length) continue;
+    const removed = await db.run({
+      sql: `DELETE FROM ${table} WHERE ${SAME_TAGS} AND rowid IN (${ids.map(() => '?').join(',')})`,
+      params: [...scope, ...ids],
+    });
+    if (removed !== ids.length) throw new IncompleteTraceDeletionError();
+  }
+}
+
+// Select and recheck eligibility under the same transaction snapshot as the deletes.
+// An expired batch never consumes younger rows until the host measures its effect.
+async function deleteBatch(input: Batch) {
+  const rows = await retentionCandidates(input);
+  const expired = rows.filter(row => Number(row.ended_at) < input.cutoff);
+  // Take a fraction of the tail so an imprecise byte estimate does not clear all recent evidence.
+  const limit = input.includeStandalone && rows.length < BATCH_SIZE
+    ? Math.min(input.pressureBatchSize, Math.ceil(rows.length / 4)) : input.pressureBatchSize;
+  const selected = expired.length ? expired : rows.slice(0, limit);
+  await deleteRuns(input, selected);
+  await deleteStandalone(input, selected);
+  return { removed: selected.length, pressure: !expired.length };
 }
 
 function checkedNumber(value: number, minimum: number) {
@@ -263,23 +399,31 @@ function checkedNumber(value: number, minimum: number) {
 }
 
 /** Maintain a dedicated, authorized trace database. The host measures storage including WAL. */
-export async function pruneCompletedTraces({ db, tags, nowMs, maxAgeMs, maxBytes, usedBytes }: TraceScope & {
-  nowMs: number; maxAgeMs: number; maxBytes: number; usedBytes: () => Promise<number>;
+export async function pruneCompletedTraces({ db, tags, nowMs, maxAgeMs, maxBytes, usedBytes, includeStandalone = false }: TraceScope & {
+  nowMs: number; maxAgeMs: number; maxBytes: number; usedBytes: () => Promise<number>; includeStandalone?: boolean;
 }): Promise<{ removed: number; overBudget: boolean }> {
   const scope = scopeValues(tags);
   const cutoff = checkedNumber(nowMs, 0) - checkedNumber(maxAgeMs, 1);
   checkedNumber(maxBytes, 1);
   return serializeTraceAccess(db, async () => {
     let bytes = checkedNumber(await usedBytes(), 0);
+    const children = ['turns', 'tool_calls', 'spans', 'errors'];
+    // A v1 trace can be pruned directly, before any writer has migrated it.
+    if (await hasResourceSamples(db)) children.push('resource_samples');
     let removed = 0;
     let target = maxBytes;
+    let pressureBatchSize = includeStandalone ? 1 : BATCH_SIZE;
     for (let count = 0; count < 8; count++) {
       const pressure = bytes > target;
-      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure }) });
+      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure, children, includeStandalone, pressureBatchSize }) });
       if (!batch.removed) break;
       removed += batch.removed;
       bytes = checkedNumber(await usedBytes(), 0);
-      if (batch.pressure) target = maxBytes - Math.ceil(maxBytes / 5);
+      if (batch.pressure) {
+        target = maxBytes - Math.ceil(maxBytes / 5);
+        // Escalate bounded batches when many small rows contribute to excess storage.
+        pressureBatchSize = Math.min(pressureBatchSize * 2, BATCH_SIZE);
+      }
       if (bytes <= target && (batch.pressure || batch.removed < BATCH_SIZE)) break;
     }
     return { removed, overBudget: bytes > maxBytes };

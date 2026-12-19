@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createApprovalRegistry, mergeApprovalSources } from '../approvals.js';
+import { prepareDisplayClaim } from '../display-claim.js';
 
 it('qualifies three colliding IDs, hides private bindings and claims before dispatch', async () => {
   const sources = ['one', 'two', 'three'].map(source => ({
@@ -84,4 +85,24 @@ it('retires ambiguous IDs while keeping unrelated cards routable', async () => {
   expect(answer).toHaveBeenCalledExactlyOnceWith({ id: 'good', decision: 'yes' });
   cards.splice(2);
   expect((await merged.list())[0]!.id).not.toBe(bad!.id);
+});
+
+it('retires an opt-in display claim after a failed response without spending it on malformed traffic', async () => {
+  const plan = { revision: 3 };
+  const handle = prepareDisplayClaim({ plan, ttlMs: 90_000, equals: (a, b) => a.revision === b.revision },
+    { now: Date.now, newId: () => 'private-plan' });
+  const registry = createApprovalRegistry('dialog');
+  const responses: unknown[] = [];
+  registry.register({ choices: ['confirm', 'deny'] }, () => {
+    responses.push(handle.claim({ current: plan, decision: 'confirm' }));
+    throw new Error('operation failed');
+  }, { displayClaim: handle });
+  const merged = mergeApprovalSources([registry]);
+  const [card] = await merged.list();
+  expect(await merged.answer({ id: card!.id, decision: 'unknown' })).toEqual({ accepted: false });
+  expect(responses).toEqual([]);
+  await expect(merged.answer({ id: card!.id, decision: 'confirm' })).rejects.toThrow('operation failed');
+  expect(responses).toEqual([{ ok: true, requestId: 'private-plan', plan }]);
+  expect(await merged.answer({ id: card!.id, decision: 'confirm' })).toEqual({ accepted: false });
+  expect(await merged.list()).toEqual([]);
 });

@@ -181,7 +181,7 @@ describe('tool-result media offload at RunLifecycle.emit', () => {
     const shot = screenshot();
     const pending = lifecycle.emit({ runId: 'run-1', input: { event: 'agent', data: toolResult([{ type: 'image', mimeType: 'image/png', data: shot.base64 }]) } });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const finished = lifecycle.finish({ runId: 'run-1', status: 'succeeded', code: 0, signal: null, resumable: false });
+    const finished = lifecycle.finish({ runId: 'run-1', status: 'succeeded', code: 0, signal: null, resumable: false }, { reason: 'max_tool_turns', sessionRef: 'session-1' });
     await new Promise((resolve) => setTimeout(resolve, 10));
     // finish() is waiting for the save, so neither the result nor 'end' is logged yet.
     expect((await logged()).entries.map((entry) => entry.event)).toEqual(['start']);
@@ -190,6 +190,7 @@ describe('tool-result media offload at RunLifecycle.emit', () => {
     await expect(finished).resolves.toMatchObject({ state: 'succeeded' });
     const entries = (await logged()).entries;
     expect(entries.map((entry) => (entry.data as { type?: string }).type ?? entry.event)).toEqual(['start', 'tool_result', 'end']);
+    expect(entries.at(-1)?.data).toMatchObject({ reason: 'max_tool_turns', sessionRef: 'session-1' });
     expect(live.map((streamed) => streamed.kind)).toEqual(['start', 'agent', 'end']);
     const [block] = (event.payload as { media: { url: string; byteLength: number }[] }).media;
     expect(block).toMatchObject({ byteLength: shot.bytes.byteLength });

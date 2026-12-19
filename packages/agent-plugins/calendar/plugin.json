@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "calendar",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
   "author": { "name": "Jini" },
   "license": "Apache-2.0",
@@ -12,6 +12,7 @@
       "displayName": "Calendar",
       "summary": "Keep events in this workspace and expand recurring ones.",
       "provides": ["calendar", "calendar.event-source"],
+      "page": { "html": "ui/calendar.html" },
       "exports": {
         "events-calendar": {
           "template": "exports/events-calendar.html",

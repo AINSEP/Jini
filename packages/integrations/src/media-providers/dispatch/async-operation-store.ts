@@ -97,6 +97,7 @@ export const CREDENTIAL_IN_STATE_MESSAGE =
   'async operation state must never carry credential material — credentials are re-resolved per poll tick through the signer seam';
 
 export interface AsyncOperationError {
+  readonly failure?: import('@jini-ai/core/redaction').FailureRecord;
   readonly message: string;
   readonly status?: number;
   readonly code?: string;
