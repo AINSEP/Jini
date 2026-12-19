@@ -1,18 +1,55 @@
 import type { CommandPaletteItem, CommandPaletteResult } from './types.js';
 import { MAX_RESULTS } from './constants.js';
 
-/**
- * Cheap fuzzy scorer: exact match beats prefix beats substring on `name`,
- * with a lower-tier substring match against the optional `keywords` field.
- * `query` must already be trimmed and lower-cased by the caller.
- */
-export function scoreItemMatch({ item, query }: { item: CommandPaletteItem; query: string }, _optional: Record<string, never> = {}): number {
-  const name = item.name.toLowerCase();
+function normalizeSearch(value: string): string {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+}
+
+function subsequenceScore(query: string, name: string): number {
+  let cursor = 0;
+  let gaps = 0;
+  for (const character of query) {
+    const index = name.indexOf(character, cursor);
+    // Repeated characters must match distinct positions in order.
+    if (index < 0) return 0;
+    gaps += index - cursor;
+    cursor = index + character.length;
+  }
+  return 25 / (1 + gaps);
+}
+
+function directMatch(query: string, name: string, keywords: string): number {
   if (name === query) return 1000;
   if (name.startsWith(query)) return 500;
   if (name.includes(query)) return 250;
-  if (item.keywords && item.keywords.toLowerCase().includes(query)) return 100;
+  if (keywords.includes(query)) return 100;
   return 0;
+}
+
+function scoreQuery(item: CommandPaletteItem, query: string): number {
+  const name = normalizeSearch(item.name);
+  const keywords = normalizeSearch(item.keywords ?? '');
+  const direct = directMatch(query, name, keywords);
+  // Keep full-query matches ahead of assembled or abbreviated matches.
+  if (direct > 0) return direct;
+
+  const terms = query.split(/\s+/u);
+  let total = 0;
+  for (const term of terms) {
+    const score = directMatch(term, name, keywords) || Math.max(
+      subsequenceScore(term, name), subsequenceScore(term, keywords) / 2,
+    );
+    // Every term must match a searchable field.
+    if (score === 0) return 0;
+    total += Math.min(score, 90);
+  }
+  return total / terms.length;
+}
+
+/** Ranks literal matches ahead of accent-insensitive multi-term and abbreviated matches. */
+export function scoreItemMatch({ item, query }: { item: CommandPaletteItem; query: string }, _optional: Record<string, never> = {}): number {
+  const normalized = normalizeSearch(query);
+  return normalized ? scoreQuery(item, normalized) : 0;
 }
 
 /**
@@ -24,10 +61,10 @@ export function scoreItemMatch({ item, query }: { item: CommandPaletteItem; quer
 export function rankItems(
   { items, query, recentIds }: { items: readonly CommandPaletteItem[]; query: string; recentIds: readonly string[] }, _optional: Record<string, never> = {},
 ): CommandPaletteResult[] {
-  const q = query.trim().toLowerCase();
+  const q = normalizeSearch(query);
   if (q) {
     return items
-      .map((item) => ({ item, score: scoreItemMatch({ item, query: q }) }))
+      .map((item) => ({ item, score: scoreQuery(item, q) }))
       .filter((result) => result.score > 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, MAX_RESULTS);

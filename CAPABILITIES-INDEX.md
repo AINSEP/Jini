@@ -3798,6 +3798,10 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 ## `@jini-ai/ui`
 
+| Task | Entry point | Export |
+|---|---|---|
+| Search a command palette by accent-folded text, multiple terms or abbreviations | `@jini-ai/ui` | `CommandPalette` |
+
 <details><summary>Show entries</summary>
 
 | Entry point | Key exports / assets | Runtime | Static imports |

@@ -45,6 +45,30 @@ describe('rankItems', () => {
     expect(rankItems({ items, query: 'zzz-no-match', recentIds: [] })).toEqual([]);
   });
 
+  it('ranks tighter abbreviations above loose matches and preserves literal matches first', () => {
+    const candidates = [
+      item({ id: 'loose', name: 'Print the full Report' }),
+      item({ id: 'tight', name: 'Print Report' }),
+      item({ id: 'literal', name: 'PR' }),
+      item({ id: 'reversed', name: 'Roster' }),
+    ];
+    expect(rankItems({ items: candidates, query: 'ptr', recentIds: [] }).map(r => r.item.id))
+      .toEqual(['tight', 'loose']);
+    expect(rankItems({ items: candidates, query: 'pr', recentIds: [] }).map(r => r.item.id))
+      .toEqual(['literal', 'tight', 'loose']);
+  });
+
+  it('folds accents and matches all terms across names and keywords', () => {
+    const candidates = [
+      item({ id: 'match', name: 'Café settings', keywords: 'preferences' }),
+      item({ id: 'partial', name: 'Café menu' }),
+    ];
+    expect(rankItems({ items: candidates, query: '  CAFÉ   prefs ', recentIds: [] }).map(r => r.item.id))
+      .toEqual(['match']);
+    expect(rankItems({ items: candidates, query: 'cafe', recentIds: [] }).map(r => r.item.id))
+      .toEqual(['match', 'partial']);
+  });
+
   it('returns a single match when only one item qualifies', () => {
     const result = rankItems({ items, query: 'apple', recentIds: [] });
     expect(result).toHaveLength(1);
