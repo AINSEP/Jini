@@ -4,7 +4,7 @@ import type { Capability, CapabilityMatcher } from './index.js';
 
 export interface Finding {
   path: string;
-  rule: 'dependency' | 'capability' | 'stdio-jsonrpc' | 'allowlist';
+  rule: 'dependency' | 'capability' | 'stdio-jsonrpc' | 'allowlist' | 'baseline' | 'trailer';
   entryPoint?: string;
   importLine?: string;
   message: string;
@@ -43,6 +43,16 @@ function exportedIdentifiers(content: string): string[] {
   const reexported = [...content.matchAll(REEXPORT)].flatMap(match =>
     match[1]!.split(',').map(part => part.trim().split(/\s+as\s+/).at(-1)!));
   return [...declared, ...reexported];
+}
+
+export function baselineFindings(path: string, before: string, after: string, matcher: CapabilityMatcher): Finding[] {
+  if (isTestFile(path)) return [];
+  const previous = new Set(exportedIdentifiers(before));
+  return [...new Set(exportedIdentifiers(after))].flatMap(name => {
+    // Match the new export alone, so other names in a copied file cannot mask it.
+    const capability = previous.has(name) ? undefined : matcher.strong(name);
+    return capability ? [finding(path, 'baseline', `new export ${name} in grandfathered source`, capability)] : [];
+  });
 }
 
 export function isTestFile(path: string): boolean {
