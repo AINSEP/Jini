@@ -163,43 +163,140 @@ async function openLogHandle(logPath: string | undefined): Promise<FileHandle | 
   return await open(logPath, 'a');
 }
 
-export function createNodeSidecarLauncher(_requiredArgs: Record<string, never>): SidecarLauncherPort {
+type SidecarExit = { code: number | null; signal: NodeJS.Signals | null };
+
+export interface SidecarIpcOptions<T> extends SidecarLaunchOptions {
+  /** Validate a message and return the ready value, or undefined to keep waiting. */
+  parseReady: (message: unknown) => T | undefined;
+  readyTimeoutMs?: number;
+  inheritStderr?: boolean;
+}
+
+export interface SidecarIpcHandle<T> extends SidecarHandle {
+  readonly ready: Promise<T>;
+  /** Settles on native close, after the child's stdio has closed. */
+  readonly closed: Promise<SidecarExit>;
+}
+
+function waitForIpcReady<T>(child: ChildProcess, { parseReady, readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS }: SidecarIpcOptions<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const { promise, resolve: accept, reject: fail } = Promise.withResolvers<T>();
+    const closed = () => fail(new Error('Sidecar closed before reporting IPC readiness'));
+    const message = (value: unknown) => {
+      try {
+        const ready = parseReady(value);
+        // Children may send unrelated messages before the actual handoff.
+        if (ready !== undefined) accept(ready);
+      } catch (error) {
+        fail(error);
+      }
+    };
+    const timer = setTimeout(() => fail(new Error('Timed out waiting for sidecar IPC readiness')), readyTimeoutMs);
+    child.on('message', message);
+    child.once('close', closed);
+    child.once('error', fail);
+    void promise.finally(() => {
+      clearTimeout(timer);
+      child.off('message', message);
+      child.off('close', closed);
+      child.off('error', fail);
+    }).then(resolve, reject);
+  });
+}
+
+function awaitSpawn(child: ChildProcess): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('spawn', resolve);
+  });
+}
+
+function buildSidecarHandle(child: ChildProcess, options: SidecarLaunchOptions, logHandle: FileHandle | null): SidecarHandle {
   return {
-    async launch(requiredArgs: Pick<SidecarLaunchOptions, 'command'>, optionalArgs: Omit<SidecarLaunchOptions, 'command'> = {}): Promise<SidecarHandle> {
+    process: {
+      pid: child.pid,
+      onExit({ listener }) {
+        child.on('exit', (code, signal) => listener({ code, signal }));
+      },
+      kill(_requiredArgs, { signal } = {}) {
+        return child.kill(signal);
+      },
+    },
+    logPath: options.logPath ?? null,
+    waitUntilReady: (requiredArgs, optionalArgs = {}) => waitUntilReady(child, options.logPath ?? null, { ...optionalArgs, ...requiredArgs }),
+    async shutdown(_requiredArgs, shutdownOptions) {
+      try {
+        await shutdownChild({ child }, shutdownOptions);
+      } finally {
+        await logHandle?.close().catch(() => undefined);
+      }
+    },
+  };
+}
+
+function requestIpcShutdown(child: ChildProcess): Promise<void> {
+  // A child can close IPC itself while remaining alive. Fall back to the normal graceful signal.
+  if (child.connected) child.disconnect();
+  else child.kill('SIGTERM');
+  return Promise.resolve();
+}
+
+function startIpcSidecar<T>(options: SidecarIpcOptions<T>, logHandle: FileHandle | null) {
+  const output = logHandle?.fd ?? 'ignore';
+  const child = spawn(options.command, options.args ?? [], {
+    cwd: options.cwd,
+    env: options.env,
+    windowsHide: true,
+    stdio: ['ignore', output, options.inheritStderr ? 'inherit' : output, 'ipc'],
+  });
+  const closed = new Promise<SidecarExit>(resolve => child.once('close', (code, signal) => resolve({ code, signal })));
+  const ready = waitForIpcReady(child, options);
+  // The public ready promise may reject before launch or before the host starts awaiting it.
+  void ready.catch(() => undefined);
+  const handle = buildSidecarHandle(child, options, logHandle);
+  let stopping: Promise<void> | undefined;
+  const ipcHandle: SidecarIpcHandle<T> = {
+    ...handle, ready, closed,
+    shutdown(required, shutdownOptions = {}) {
+      return stopping ??= handle.shutdown(required, {
+        requestShutdown: () => requestIpcShutdown(child),
+        ...shutdownOptions,
+      });
+    },
+  };
+  return { child, ipcHandle };
+}
+
+export function createNodeSidecarLauncher(_requiredArgs: Record<string, never>): SidecarLauncherPort & {
+  launchIpc<T>(options: SidecarIpcOptions<T>): Promise<SidecarIpcHandle<T>>;
+} {
+  return {
+    async launch(requiredArgs, optionalArgs = {}) {
       const options = { ...optionalArgs, ...requiredArgs };
       const logHandle = await openLogHandle(options.logPath);
-      const child = spawn(options.command, options.args ?? [], {
-        cwd: options.cwd,
-        env: options.env,
-        stdio: ['ignore', logHandle?.fd ?? 'ignore', logHandle?.fd ?? 'ignore'],
-      });
-      await new Promise<void>((resolveSpawn, rejectSpawn) => {
-        child.once('error', rejectSpawn);
-        child.once('spawn', resolveSpawn);
-      });
-
-      const processHandle: SidecarProcessHandle = {
-        pid: child.pid,
-        onExit({ listener }) {
-          child.on('exit', (code, signal) => listener({ code, signal }));
-        },
-        kill(_requiredArgs, { signal } = {}) {
-          return child.kill(signal);
-        },
-      };
-
-      return {
-        process: processHandle,
-        logPath: options.logPath ?? null,
-        waitUntilReady: (requiredArgs, optionalArgs = {}) => waitUntilReady(child, options.logPath ?? null, { ...optionalArgs, ...requiredArgs }),
-        async shutdown(_requiredArgs, shutdownOptions) {
-          try {
-            await shutdownChild({ child }, shutdownOptions);
-          } finally {
-            await logHandle?.close().catch(() => undefined);
-          }
-        },
-      };
+      try {
+        const child = spawn(options.command, options.args ?? [], {
+          cwd: options.cwd,
+          env: options.env,
+          stdio: ['ignore', logHandle?.fd ?? 'ignore', logHandle?.fd ?? 'ignore'],
+        });
+        await awaitSpawn(child);
+        return buildSidecarHandle(child, options, logHandle);
+      } catch (error) {
+        await logHandle?.close().catch(() => undefined);
+        throw error;
+      }
+    },
+    async launchIpc<T>(options: SidecarIpcOptions<T>) {
+      const logHandle = await openLogHandle(options.logPath);
+      try {
+        const { child, ipcHandle } = startIpcSidecar(options, logHandle);
+        await awaitSpawn(child);
+        return ipcHandle;
+      } catch (error) {
+        await logHandle?.close().catch(() => undefined);
+        throw error;
+      }
     },
   };
 }

@@ -57,6 +57,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Theme tokens and a light/dark appearance setting | `@jini-ai/theming` | `themeTokens`, `defaultTheme`, `defaultAppearance` |
 | Spawn processes on Node | `@jini-ai/node-adapters/process` | `createSpawnPort`, `createProcessControlPort` |
 | Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
+| `@jini-ai/desktop-host` | Launch sidecars with validated IPC readiness, a readiness deadline, inherited stderr, disconnect-first shutdown, timed kill and native close notification. | `createNodeSidecarLauncher().launchIpc` | node (desktop) | — |
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
 | Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
 
