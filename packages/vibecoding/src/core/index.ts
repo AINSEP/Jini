@@ -27,3 +27,4 @@ export type { TurnChangeReceipt, TurnChangeUndoPort, TurnChangeUndoResult, TurnC
 export * from './project.js';
 export type { ProjectFilesystemPort } from './project-filesystem.js';
 export { createCommandHistory, createHistoryToolRegistrations, type CommandHistory, type CommandHistoryPorts, type CommandHistoryState } from './command-history.js';
+export { captureTurnSnapshot, receiptFromSnapshots, type TurnSnapshot } from './turn-snapshot.js';
