@@ -1,0 +1,105 @@
+import { Buffer } from "node:buffer";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createRotatingLogFileSink, readLogFileTail, type LogEntry } from "../log-file.js";
+
+const entry = (seq: number, message = "🦊"): LogEntry => ({
+  seq,
+  at: "2026-12-18T12:00:00.000Z",
+  level: "info",
+  source: "worker",
+  message,
+});
+const jsonl = (...rows: LogEntry[]) => rows.map(row => JSON.stringify(row) + "\n").join("");
+const recordBytes = Buffer.byteLength(jsonl(entry(1)));
+
+let dir: string;
+let filePath: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "jini-log-file-"));
+  filePath = join(dir, "worker.log");
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("createRotatingLogFileSink", () => {
+  it("fills exactly to the UTF-8 byte boundary, rotates on the next write, and drops the oldest file", () => {
+    const options = { maxBytes: 2 * recordBytes, keepFiles: 3 };
+    const first = createRotatingLogFileSink({ filePath }, options);
+    expect(first.write({ entry: entry(1) })).toBe(true);
+    expect(first.write({ entry: entry(2) })).toBe(true);
+    expect(readdirSync(dir)).toEqual(["worker.log"]);
+    expect(readFileSync(filePath)).toEqual(Buffer.from(jsonl(entry(1), entry(2))));
+
+    const restarted = createRotatingLogFileSink({ filePath }, options);
+    for (let seq = 3; seq <= 7; seq += 1) {
+      expect(restarted.write({ entry: entry(seq) })).toBe(true);
+    }
+    expect(readdirSync(dir).sort()).toEqual(["worker.log", "worker.log.1", "worker.log.2"]);
+    expect(readFileSync(filePath, "utf8")).toBe(jsonl(entry(7)));
+    expect(readFileSync(filePath + ".1", "utf8")).toBe(jsonl(entry(5), entry(6)));
+    expect(readFileSync(filePath + ".2", "utf8")).toBe(jsonl(entry(3), entry(4)));
+  });
+
+  it("writes only redacted bytes even when called directly", () => {
+    const sink = createRotatingLogFileSink({ filePath });
+    const secret = "fixture-sample-82";
+    expect(sink.write({ entry: entry(1, `{ password: '${secret}' }`) })).toBe(true);
+    const bytes = readFileSync(filePath);
+    expect(bytes.includes(Buffer.from(secret))).toBe(false);
+    expect(bytes).toEqual(Buffer.from(jsonl(entry(1, "{ password: '[REDACTED:labeled_secret]' }"))));
+  });
+
+  it("drops oversized entries whole and can retain only the active file", () => {
+    const sink = createRotatingLogFileSink({ filePath }, { maxBytes: recordBytes, keepFiles: 1 });
+    expect(sink.write({ entry: entry(1) })).toBe(true);
+    expect(sink.write({ entry: entry(2, "🦊🦊") })).toBe(false);
+    expect(readFileSync(filePath, "utf8")).toBe(jsonl(entry(1)));
+    expect(sink.write({ entry: entry(3) })).toBe(true);
+    expect(readFileSync(filePath, "utf8")).toBe(jsonl(entry(3)));
+    expect(readdirSync(dir)).toEqual(["worker.log"]);
+    expect(sink.isHealthy()).toBe(true);
+  });
+
+  it("starts a clean file after an interrupted write and prunes excess generations on restart", () => {
+    writeFileSync(filePath, '{"seq":');
+    writeFileSync(filePath + ".1", jsonl(entry(1)));
+    writeFileSync(filePath + ".2", jsonl(entry(2)));
+    writeFileSync(filePath + ".notes", "unrelated");
+    const sink = createRotatingLogFileSink({ filePath }, { keepFiles: 2 });
+    expect(sink.write({ entry: entry(3) })).toBe(true);
+    expect(readFileSync(filePath, "utf8")).toBe(jsonl(entry(3)));
+    expect(readFileSync(filePath + ".1", "utf8")).toBe('{"seq":');
+    expect(readdirSync(dir).sort()).toEqual(["worker.log", "worker.log.1", "worker.log.notes"]);
+  });
+
+  it("reports filesystem failure and stops writing through the failed instance", () => {
+    writeFileSync(filePath, "not a directory");
+    const sink = createRotatingLogFileSink({ filePath: join(filePath, "capture.log") });
+    expect(sink.write({ entry: entry(1) })).toBe(false);
+    expect(sink.isHealthy()).toBe(false);
+    expect(sink.write({ entry: entry(2) })).toBe(false);
+    expect(readFileSync(filePath, "utf8")).toBe("not a directory");
+  });
+});
+
+describe("readLogFileTail", () => {
+  it("returns the last N lines oldest first across multiple rotations", () => {
+    const sink = createRotatingLogFileSink({ filePath }, { maxBytes: recordBytes, keepFiles: 4 });
+    for (let seq = 1; seq <= 4; seq += 1) expect(sink.write({ entry: entry(seq) })).toBe(true);
+    const expected = [2, 3, 4].map(seq => JSON.stringify(entry(seq)));
+    expect(readLogFileTail({ filePath }, { maxLines: 3, keepFiles: 4 })).toEqual(expected);
+    expect(readLogFileTail({ filePath }, { maxLines: 1, keepFiles: 4 })).toEqual(expected.slice(-1));
+  });
+
+  it("preserves blank lines, an unterminated tail and UTF-8 split across read chunks", () => {
+    const longLine = "prefix🦊" + "x".repeat(65_532);
+    writeFileSync(filePath, `older\r\n\r\n${longLine}\r\n`);
+    writeFileSync(filePath + ".2", "archived");
+    expect(readLogFileTail({ filePath }, { maxLines: 4 })).toEqual(["archived", "older", "", longLine]);
+    expect(readLogFileTail({ filePath }, { maxLines: 2 })).toEqual(["", longLine]);
+    expect(readLogFileTail({ filePath }, { maxLines: 0 })).toEqual([]);
+    expect(readLogFileTail({ filePath: join(dir, "absent") })).toEqual([]);
+  });
+});
