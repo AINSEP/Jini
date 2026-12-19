@@ -114,6 +114,16 @@ export const designCommandSchemas = {
   'design.screen.setGrid': write({ screenId: identifier, grids }, ['screenId', 'grids']),
   'design.screen.setGuides': write({ screenId: identifier, guides }, ['screenId', 'guides']),
   'design.export.svg': write({ screenId: identifier }, []),
+  'design.vector.create': write({
+    itemId: identifier, d: text, fillRule: { type: 'string', enum: ['nonzero', 'evenodd'] },
+    fill: text, stroke: text,
+    x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' },
+  }, ['itemId', 'd', 'x', 'y', 'width', 'height']),
+  'design.vector.boolean': write({
+    itemIds: { type: 'array', minItems: 2, maxItems: 8, items: identifier },
+    operation: { type: 'string', enum: ['union', 'subtract', 'intersect', 'exclude'] },
+    itemId: identifier, fill: text, stroke: text,
+  }, ['itemIds', 'operation', 'itemId']),
 } as const;
 
 export type DesignCommandId = keyof typeof designCommandSchemas;
@@ -127,6 +137,7 @@ type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } 
   : Field extends typeof props ? Readonly<Record<string, string | boolean>>
   : Field extends typeof grids ? readonly CanvasGrid[]
   : Field extends typeof guides ? readonly CanvasGuide[]
+  : Field extends { readonly type: 'array'; readonly items: { readonly type: 'string' } } ? readonly string[]
   : Field extends { readonly type: 'array' } ? readonly CanvasDrawingElement[]
   : Readonly<Record<string, string>>;
 

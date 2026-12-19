@@ -42,13 +42,25 @@ export interface CanvasScreen extends CanvasPosition {
   readonly guides?: readonly CanvasGuide[];
 }
 
+export type CanvasFillRule = 'nonzero' | 'evenodd';
+
+export interface CanvasVectorPath {
+  readonly d: string;
+  /** SVG fill rule for self-intersecting or holed paths. Absent means nonzero. */
+  readonly fillRule?: CanvasFillRule;
+}
+
 export interface CanvasBoardItem extends CanvasPosition {
   readonly id: string;
-  readonly kind: 'image' | 'note' | 'arrow' | 'box';
+  readonly kind: 'image' | 'note' | 'arrow' | 'box' | 'vector';
   readonly width: number;
   readonly height: number;
   readonly text?: string;
   readonly assetRef?: string;
+  /** Present on vector items. Optional so snapshots written before vectors keep loading. */
+  readonly path?: CanvasVectorPath;
+  readonly fill?: string;
+  readonly stroke?: string;
 }
 
 export interface CanvasDrawingElement {

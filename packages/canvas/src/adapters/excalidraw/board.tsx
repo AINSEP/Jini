@@ -99,7 +99,7 @@ function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, ren
     publishFiles({ mode, files, port: filePort, boardId, previous: previousFiles });
     const scene = fromBoardElements({ elements, known: items.current });
     if (overlayCards) {
-      const cards = scene.filter(row => row.kind === 'screen' || row.kind === 'note' || row.kind === 'image');
+      const cards = scene.filter(row => row.kind === 'screen' || row.kind === 'note' || row.kind === 'image' || row.kind === 'vector');
       const next = { cards, view: boardViewport(state) };
       setOverlay(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
     }

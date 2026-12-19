@@ -4,11 +4,12 @@ The root exposes design commands and compiles without DOM types. It loads withou
 
 | Entry | Public contract |
 |---|---|
-| Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
+| Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact/path-ops ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
 | `/inspect` | `InspectPanel` for box model, inline CSS, token matches and injected colour formats |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserCapture`, `createBrowserCaptureScreenshot`, `createBrowserInspect`, `createBrowserLayout` and `createBrowserCaptureSvg` for isolated PNG and SVG capture, element measurement and headless geometry |
+| `/adapters/paper` | `createPaperPathOps` for headless vector boolean and stroke-outline geometry |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -33,6 +34,7 @@ your own ports. The Canvas root does not load any editor peers.
 | `CanvasHtmlPort` | Stable outer, inner and text ranges from the host's source parser. Bind the Vibecoding Node parser at composition. |
 | `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG, PDF or SVG without accepting a caller URL. |
 | `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
+| `CanvasPathOpsPort` | Headless vector geometry for boolean operations and stroke outlines. `/adapters/paper` implements it. |
 | `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
 | `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
 | `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
@@ -54,6 +56,7 @@ your own ports. The Canvas root does not load any editor peers.
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
 | `export.png/pdf/svg`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
+| `vector.create/boolean` | Create a vector item from SVG path data, or combine vector operands with the injected path-ops port. Boolean replaces the operands with the result in the same checkpointed write. |
 
 The host injects audit and confirmation through the existing executor. The host owns board isolation,
 storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.

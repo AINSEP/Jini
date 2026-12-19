@@ -12,6 +12,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/inspect` | Element inspector for box model, inline CSS, token matches and injected colour formats | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/browser-capture` | Offline PNG and SVG capture, the incoming `page.screenshot` port and headless layout measurement | html2canvas-pro |
+| `/adapters/paper` | Headless vector boolean and stroke-outline path operations | paper |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
