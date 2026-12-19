@@ -56,3 +56,16 @@ describe('fenced agent sessions', () => {
     expect(rows()).toEqual([]);
   });
 });
+
+it.each([
+  { reasoning: 'high' },
+  { toolScope: 'changed' },
+  { nativeStateNamespace: 'different' },
+  { model: 'different' },
+])('refuses a successor if the launch fence changes (%j)', changed => {
+  const store = fixture().connect();
+  const first = store.begin({ conversationId, fence, previousReplyId: 'previous' });
+  expect(first.resumeSessionId).toBe('native');
+  store.finish({ binding: first.binding, replyId: 'next', sessionId: 'fresh' });
+  expect(store.begin({ conversationId, fence: { ...fence, ...changed }, previousReplyId: 'next' }).resumeSessionId).toBeNull();
+});
