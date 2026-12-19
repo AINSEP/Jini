@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { createEditHistory, type EditHistory, type HistoryEntry } from '../core/history.js';
 import { FsFilePathError } from '@jini-ai/core/filesystem';
 import type { ProjectFilesystemPort } from '../core/project-filesystem.js';
@@ -5,7 +6,7 @@ import type { EditTarget } from '../core/target.js';
 import type { ProposedEdit } from '../core/apply.js';
 import type { ApplyOutcome, Snapshot } from '../core/types.js';
 import { ProjectError, type FileChange, type FileTreeProject, type ProjectCandidate, type ProjectDiagnostic,
-  type ProjectLimits, type ProjectValidator, type RevisionToken, type TurnResult } from '../core/project.js';
+  type ProjectErrorCode, type ProjectLimits, type ProjectValidator, type RevisionToken, type TurnResult } from '../core/project.js';
 import { assertCandidatePaths, createProjectPaths, projectLimits, type FileTreePolicy, type ProjectPaths } from './paths.js';
 import { createProjectStore, prepareDirectories, revisionToken, type Current, type ProjectStore } from './store.js';
 
@@ -25,7 +26,7 @@ export interface OpenFileTreeProjectOptions {
 }
 const POINTER = 'revision';
 
-function fail(code: ConstructorParameters<typeof ProjectError>[0]['code'], message: string): never {
+function fail(code: ProjectErrorCode, message: string): never {
   throw new ProjectError({ code, message });
 }
 function sameRevision(left: RevisionToken, right: RevisionToken): boolean {
@@ -35,12 +36,12 @@ function sameRevision(left: RevisionToken, right: RevisionToken): boolean {
  * @complexity O(tree bytes + changes + path segments) time/space, all bounded by project limits.
  */
 function changeFiles({ files: base, changes, paths, limits }: {
-  files: ReadonlyMap<string, Uint8Array>; changes: readonly FileChange[]; paths: ProjectPaths; limits: ProjectLimits;
+  files: ReadonlyMap<string, Uint8Array>; changes: readonly FileChange[]; paths: ProjectPaths; limits: Required<ProjectLimits>;
 }): Map<string, Uint8Array> {
   if (changes.length > limits.maxChanges) fail('LIMIT', 'too many changes in one turn');
   const files = new Map(base), seen = new Set<string>();
   for (const change of changes) {
-    const path = paths.check({ relativePath: change.op === 'create' ? change.relativePath : change.id });
+    const path = paths.check({ relativePath: changePath(change) });
     if (seen.has(path)) fail('INVALID_CHANGE', `multiple operations for ${path}`);
     seen.add(path);
     changeFile({ files, change, path, limits });
@@ -49,16 +50,30 @@ function changeFiles({ files: base, changes, paths, limits }: {
   assertTreeLimits({ files, limits });
   return files;
 }
+function changePath(change: FileChange): string {
+  // Binary changes use a path for both operations. Text changes retain their existing inputs.
+  if ('kind' in change) return change.path;
+  return change.op === 'create' ? change.relativePath : change.id;
+}
 function changeFile({ files, change, path, limits }: {
-  files: Map<string, Uint8Array>; change: FileChange; path: string; limits: ProjectLimits;
+  files: Map<string, Uint8Array>; change: FileChange; path: string; limits: Required<ProjectLimits>;
 }): void {
-  if (change.op === 'create' && files.has(path)) fail('INVALID_CHANGE', `file already exists: ${path}`);
-  if (change.op !== 'create' && !files.has(path)) fail('INVALID_CHANGE', `file not listed: ${path}`);
-  if (change.op === 'delete') { files.delete(path); return; }
-  if (change.content.length > limits.maxFileBytes) fail('LIMIT', `file exceeds byte limit: ${path}`);
-  const bytes = new TextEncoder().encode(change.content);
-  if (bytes.byteLength > limits.maxFileBytes) fail('LIMIT', `file exceeds byte limit: ${path}`);
-  files.set(path, bytes);
+  const op = 'kind' in change ? change.kind : change.op;
+  if (op === 'create' && files.has(path)) fail('INVALID_CHANGE', `file already exists: ${path}`);
+  if (op !== 'create' && !files.has(path)) fail('INVALID_CHANGE', `file not listed: ${path}`);
+  if ('op' in change && change.op === 'delete') { files.delete(path); return; }
+  files.set(path, changeBytes(change, path, limits));
+}
+function changeBytes(change: Exclude<FileChange, { op: 'delete' }>, path: string, limits: Required<ProjectLimits>): Uint8Array {
+  // Check the exact size before allocating encoded text or a private copy of caller-owned bytes.
+  const binary = 'bytes' in change;
+  const size = binary ? change.bytes.byteLength : Buffer.byteLength(change.content, 'utf8');
+  const limit = binary ? limits.maxBinaryBytes : limits.maxTextBytes;
+  if (size > limit) {
+    fail(binary ? 'BINARY_BYTE_LIMIT' : 'TEXT_BYTE_LIMIT', `${path} is ${size} bytes and exceeds the ${limit}-byte limit`);
+  }
+  if (size > limits.maxFileBytes) fail('LIMIT', `file exceeds byte limit: ${path}`);
+  return binary ? Uint8Array.from(change.bytes) : new TextEncoder().encode(change.content);
 }
 function assertTreeLimits({ files, limits }: { files: ReadonlyMap<string, Uint8Array>; limits: ProjectLimits }): void {
   if (files.size > limits.maxFiles) fail('LIMIT', 'candidate exceeds file count');
@@ -143,7 +158,7 @@ type ProjectContext = Parameters<typeof assembleProject>[0] & { state: ProjectSt
  * Validation releases the shared lock, then checks generation AND working-tree drift again.
  */
 function assembleProject({ store, paths, limits, historyLimit, validator }: {
-  store: ProjectStore; paths: ProjectPaths; limits: ProjectLimits; historyLimit: number; validator: ProjectValidator | undefined;
+  store: ProjectStore; paths: ProjectPaths; limits: Required<ProjectLimits>; historyLimit: number; validator: ProjectValidator | undefined;
 }): FileTreeProject {
   const state: ProjectState = { current: null, closed: false, selectingCapture: undefined, queue: Promise.resolve() };
   const pointer = createRevisionPointer(state, store);
