@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { git } from './git.js'
 
 export class SourceError extends Error {}
 
@@ -11,12 +12,6 @@ export function canonicalRoot(root: string): string {
   // Comparing both paths refuses intermediate symlinks as well as a symlink at the root.
   if (realpathSync(absolute) !== absolute) throw new SourceError('Symlink in root path')
   return absolute
-}
-
-function git(root: string, args: string[]): string {
-  return execFileSync('git', ['--no-replace-objects', '--literal-pathspecs', ...args], {
-    cwd: root, encoding: 'utf8', maxBuffer, stdio: ['ignore', 'pipe', 'pipe'],
-  })
 }
 
 export function verifyRepository(root: string): void {

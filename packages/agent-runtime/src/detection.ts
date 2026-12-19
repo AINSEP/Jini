@@ -247,7 +247,7 @@ export type ProbedAgentModels = {
  *
  * @returns `source: 'live'` when the CLI supplied a list; otherwise the def's `fallbackModels` with
  * `source: 'fallback'` (including when the binary is not found). Never rejects.
- * @complexity At most one model-listing spawn, bounded by the def's own timeout.
+ * @complexity One bounded catalog listing, with an optional bounded probe for effective provider configuration.
  */
 export async function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {}, amrProfileResolver = noopAmrProfileResolver, context, version, deps, force = false, state = defaultRuntimeState, env = process.env }: { state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnv?: Record<string, string>; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext; version?: string | null; deps?: ModelDiscoveryDeps; force?: boolean } = {}
 ): Promise<ProbedAgentModels> {
@@ -601,7 +601,43 @@ function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelC
     const agent = await safeProbe({ def, configuredEnv }, { ...base, context });
     // Publish exactly the list shown to the picker so later selection validation sees it.
     rememberDetectedModelList({ def, configuredEnv, models: agent.models, amrProfileResolver: base.amrProfileResolver ?? noopAmrProfileResolver }, base);
-    return agent;
+    return inventoryAgent(agent);
+  });
+}
+
+const inventoryProjections = new WeakMap<DetectedAgent, DetectedAgent>();
+
+function inventoryAgent(agent: DetectedAgent): DetectedAgent {
+  const cached = inventoryProjections.get(agent);
+  // Keep the same published object when detection reuses a fresh cached result.
+  if (cached) return cached;
+  const models = inventoryLabels(agent.models);
+  const projected = models === agent.models ? agent : { ...agent, models };
+  inventoryProjections.set(agent, projected);
+  return projected;
+}
+
+/** Preserve original labels where possible and keep all selectable runtime IDs. */
+function inventoryLabels(models: RuntimeModelOption[]): RuntimeModelOption[] {
+  const reserved = new Set(models.map(model => model.label));
+  // Unique labels need no copy or transformation.
+  if (reserved.size === models.length) return models;
+  const seen = new Set<string>();
+  return models.map(model => {
+    // Keep the first occurrence unchanged so existing picker labels remain stable.
+    if (!seen.has(model.label)) {
+      seen.add(model.label);
+      return model;
+    }
+    const base = `${model.label} (${model.id})`;
+    let label = base;
+    let suffix = 2;
+    // An upstream label can already look like our generated label.
+    while (reserved.has(label) || seen.has(label)) {
+      label = `${base} (${suffix++})`;
+    }
+    seen.add(label);
+    return { ...model, label };
   });
 }
 

@@ -1,0 +1,44 @@
+# Spreadsheets
+
+Spreadsheets 0.1.0 is a Jini agent plugin for analyzing chat attachments with Arquero. Enable the plugin and its stdio MCP server in your workspace. Attach a CSV, TSV, XLSX or JSON file in chat and pass its opaque ID as `jiniAttachmentId` to `spreadsheet_load`.
+
+The generic federation transport checks the current run's attachment grant and passes the file bytes as MCP metadata on that call. The server accepts no filesystem path or URL. Tables are held in the workspace connector's MCP process and are cleared on restart. Loading the same name replaces that table after a successful parse.
+
+CSV and TSV use the first row as headers. XLSX reads the first worksheet, uses cached formula values when present, and does not evaluate formulas. JSON accepts an array of row objects. The plugin accepts up to 4 MiB per attachment, 50,000 rows, 200 columns, and eight loaded tables. Workbook expansion is capped at 16 MiB. Numeric columns retain leading-zero identifiers as text.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `spreadsheet_load` | Load the granted attachment into an optional `table` name. |
+| `spreadsheet_tables` | List loaded names and row counts. |
+| `spreadsheet_describe` | Show headers, types, five sample rows, and column statistics. |
+| `spreadsheet_query` | Run up to 12 steps and return the first 200 result rows, total row count, and a truncation flag. |
+| `spreadsheet_export` | Return `fileName`, `mediaType`, `data`, and `rowCount` as CSV or JSON. Pass the preview recipe to export the same result. |
+
+Omit `table` when exactly one is loaded. An empty recipe previews the original table. Export accepts up to 5,000 rows and 512 KiB and returns an error for larger results. CSV neutralizes formula-shaped text when opened in spreadsheet software.
+
+## Recipe examples
+
+Each recipe entry has one key. Column names come from `spreadsheet_describe`.
+
+| Step | Example |
+| --- | --- |
+| Filter | `{"filter":[{"column":"Channel","op":"eq","value":"Email"}]}` |
+| Derive | `{"derive":[{"name":"Rate","expr":{"op":"pct","args":[{"col":"Orders"},{"col":"Visits"}]}}]}` |
+| Roll up | `{"aggregate":{"by":["Channel"],"measures":[{"name":"Orders","op":"sum","column":"Orders"}]}}` |
+| Join | `{"join":{"table":"products","left":"SKU","right":"SKU","kind":"left"}}` |
+| Pivot | `{"pivot":{"index":["Channel"],"columns":"Month","value":"Orders"}}` |
+| Sort | `{"orderby":[{"column":"Orders","desc":true}]}` |
+| Limit | `{"limit":10}` |
+| Select | `{"select":["Channel","Orders"]}` |
+
+Filters support `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `notin`, `contains`, `isnull`, and `notnull`. Conditions are combined with AND. Derive supports JSON expressions with `add`, `sub`, `mul`, `div`, `pct`, and `prev`, date parts (`year`, `month`, `day`, `week_start`), and `baseline` using a `value` column and a `where` match. Missing values and division by zero produce blanks. Aggregate supports `sum`, `mean`, `median`, `min`, `max`, `distinct`, and `count`. An empty `by` rolls up the whole table. Joins support `inner` (default) and `left`; repeated headers receive suffixes and blank keys do not match. Pivots sum duplicate cells and cap the spread at 30 columns.
+
+## Page and development
+
+The authenticated generic plugin page route serves the manifest's HTML fragment and its declared CSS and JS assets. Use `/api/agent-plugins/pages/<workspace-plugin-id>`. The page module exports `mountSpreadsheets({ root, invoke })` for the host's tool bridge. It lists loaded tables, previews recipes, and downloads CSV results.
+
+From the repository root, run `corepack pnpm --filter @jini-ai/agent-plugins build` before launching the server or packing the plugin. The build emits a portable server for installation outside the package's dependency tree. After changing published plugin files, regenerate the catalog with `corepack pnpm --filter @jini-ai/plugin-catalog generate`.
+
+The table and recipe modules are adapted from the Apache-2.0 [Open-Marketing reference](https://github.com/AINSEP/Open-Marketing/pull/52) at commit `5b520b6b2dc5ebda964570d70cb6c9562b941a5f`.

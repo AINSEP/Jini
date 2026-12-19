@@ -35,7 +35,7 @@
  * their own metadata in it. The engine stays neutral and the host keeps one place to look.
  */
 import { createConsoleLogger } from '@jini-ai/core/primitives';
-import type { FrontendInvocationDelivery, FrontendSessionOwner, FrontendSessionRegistry } from '../frontend-session-registry.js';
+import { coversCapability, type FrontendInvocationDelivery, type FrontendSessionOwner, type FrontendSessionRegistry } from '../frontend-session-registry.js';
 import type { FrontendSessionsHttpDeps } from './frontend-sessions.js';
 import type { ToolPolicy, ToolRegistration } from '@jini-ai/core';
 import {
@@ -105,6 +105,8 @@ export interface FrontendControl {
    * binding with it.
    */
   hasAttachedSession(required: { readonly runId: string }, optional?: Record<string, never>): boolean;
+  /** Live capability check for host tool admission. The tool's authorization and approval still apply. */
+  advertisesTool(required: { readonly runId: string; readonly toolId: string }, optional?: Record<string, never>): boolean;
   /**
    * Request-lifetime binding for hosts without daemon runs; release in finally and on cancel.
    * `deliverInvocation` opts this one run into run-specific delivery (see the registry's
@@ -215,6 +217,20 @@ function createBindRequest({ registry, session }: { readonly registry: FrontendS
  *
  * @complexity O(n) in `capabilities`.
  */
+function createFrontendToolAvailability(registry: FrontendSessionRegistry, capabilities: readonly FrontendCapabilitySpec[]): FrontendControl['advertisesTool'] {
+  const manifest = new Map(capabilities.map(capability => [capability.id, capability]));
+  const batchSteps = capabilities.filter(({ id }) => id.startsWith('page.') && id !== 'page.batch' && id !== 'page.approval');
+  return ({ runId, toolId }) => {
+    const claims = registry.capabilitiesFor({ runId });
+    const supports = ({ id, requiresFrontendApproval }: FrontendCapabilitySpec) =>
+      coversCapability(claims, id) && (!requiresFrontendApproval || claims.includes('page.approval'));
+    const capability = manifest.get(toolId);
+    // A daemon-created batch is executable on the daemon whenever at least one nested page tool is available.
+    if (toolId === 'page.batch' && capability === undefined) return batchSteps.some(supports);
+    return capability !== undefined && toolId !== 'page.approval' && supports(capability);
+  };
+}
+
 export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError'>, optionalArgs: Pick<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError'> = {}): FrontendControl {
   const options = { ...requiredArgs, ...optionalArgs };
   // Closed over, never exposed. See the module doc: reaching this is reaching an ungated `invoke`.
@@ -223,12 +239,19 @@ export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOp
     ...(options.session?.maxSessionsPerKey !== undefined ? { maxSessionsPerKey: options.session.maxSessionsPerKey } : {}),
   });
   const onBindError = options.onBindError ?? defaultBindErrorSink;
+  const advertisesTool = createFrontendToolAvailability(registry, options.capabilities);
 
   const toolRegistrations = createFrontendCapabilityRegistrations({
     registry,
     capabilities: options.capabilities,
   }, {
-    ...(options.policy !== undefined ? { policy: options.policy } : {}),
+    policy: {
+      authorize: ctx => {
+        // Missing live capability must fail before asking for confirmation or invoking the surface.
+        if (!ctx.run || !advertisesTool({ runId: ctx.run.id, toolId: ctx.tool.id })) return 'deny';
+        return options.policy?.authorize(ctx) ?? 'deny';
+      },
+    },
     ...(options.maxOutputBytes !== undefined ? { maxOutputBytes: options.maxOutputBytes } : {}),
   });
 
@@ -241,5 +264,5 @@ export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOp
   // The registry's own liveness rule: a run's binding exists only while the surface serving it is
   // attached, so asking for the bound session is asking whether one is live.
   const hasAttachedSession: FrontendControl['hasAttachedSession'] = ({ runId }) => registry.sessionFor({ runId }) !== undefined;
-  return { routes, toolRegistrations, bindOnStarted, bindRequest, begin: registry.begin, hasAttachedSession };
+  return { routes, toolRegistrations, bindOnStarted, bindRequest, begin: registry.begin, hasAttachedSession, advertisesTool };
 }

@@ -19,6 +19,10 @@ export interface ModelBinding {
   readonly protocol: NativeModelProtocol;
   readonly model: string;
   readonly origin: string;
+  /** Optional endpoint declared by the authorizing host for this call. Must share the admitted origin. */
+  readonly endpoint?: string;
+  /** Require complete input and output usage before releasing the native terminal frames. */
+  readonly requireUsageEvidence?: boolean;
   readonly maxOutputTokens: number;
   /** Absolute Unix time in milliseconds. */
   readonly expiresAt: number;

@@ -60,14 +60,13 @@ export const toolMetadata = {
   },
   "settings_list_ui_locales": {
     search: {
-      keywords: "supported available languages locale codes admin interface UI menus labels Spanish Portuguese pt-BR Italian Polish German English switch change language translation options",
+      keywords: "supported available languages locale codes admin interface menus labels Portuguese pt-BR options",
       queries: [
         "Which languages can the admin interface use?",
         "What locale code do I use for Portuguese?",
         "Does the admin support Italian?",
         "List supported UI languages.",
         "Can you switch to Polish?",
-        "Change the language to Spanish.",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },

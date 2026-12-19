@@ -52,6 +52,9 @@
       "./agent-handles": "universal",
       "./sortable": "universal",
       "./settings": "universal",
+      "./settings/browser-settings": "universal",
+      "./settings/sqlite": "node",
+      "./package.json": "universal",
       "./native-approval-memory": "universal",
       "./operator-locale": "universal",
       "./plugin-directory": "universal",
@@ -88,6 +91,7 @@
       "./admin-runtime": "universal",
       "./contracts/forms": "universal",
       "./contracts/charts": "universal",
+      "./contracts/web-search": "universal",
       "./contracts/diagrams": "universal",
       "./contracts/model": "universal",
       "./contracts/table": "universal",
@@ -615,6 +619,16 @@
       "import": "./dist/agent-handles/index.js",
       "default": "./dist/agent-handles/index.js"
     },
+    "./settings/browser-settings": {
+      "types": "./dist/settings/browser-settings.d.ts",
+      "import": "./dist/settings/browser-settings.js",
+      "default": "./dist/settings/browser-settings.js"
+    },
+    "./settings/sqlite": {
+      "types": "./dist/settings/sqlite.d.ts",
+      "import": "./dist/settings/sqlite.js",
+      "default": "./dist/settings/sqlite.js"
+    },
     "./settings": {
       "types": "./dist/settings/index.d.ts",
       "import": "./dist/settings/index.js",
@@ -794,6 +808,11 @@
       "types": "./dist/contracts/charts.d.ts",
       "import": "./dist/contracts/charts.js",
       "default": "./dist/contracts/charts.js"
+    },
+    "./contracts/web-search": {
+      "types": "./dist/contracts/web-search.d.ts",
+      "import": "./dist/contracts/web-search.js",
+      "default": "./dist/contracts/web-search.js"
     },
     "./contracts/diagrams": {
       "types": "./dist/contracts/diagrams.d.ts",

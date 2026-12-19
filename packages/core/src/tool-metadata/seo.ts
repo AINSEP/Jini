@@ -3,8 +3,9 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 
 export const toolMetadata = {
   "seo_analyze_entry": {
+    title: "Audit a page’s SEO",
     search: {
-      keywords: "seo search results ranking google visibility not showing up indexed problems audit page",
+      keywords: "SEO search score audit page visibility diagnostics missing metadata title description issues",
       queries: [
         "How's this page's SEO score?",
         "What SEO issues does this page have, like a missing description?",
@@ -16,8 +17,9 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "seo_get_entry_meta": {
+    title: "Read a page’s search metadata",
     search: {
-      keywords: "seo meta title description tags page preview snippet",
+      keywords: "SEO meta title description tags page preview snippet canonical structured data social sharing",
       queries: [
         "What SEO title and description is actually showing for this page?",
         "Can you show me the effective meta tags for this entry?",
@@ -29,8 +31,9 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "seo_get_settings": {
+    title: "Read site SEO defaults",
     search: {
-      keywords: "seo settings current site wide defaults meta social",
+      keywords: "SEO settings current site wide defaults meta social sharing robots title template",
       queries: [
         "What are our site-wide SEO defaults?",
         "What's our default Open Graph image set to?",
@@ -42,8 +45,9 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "seo_regenerate_sitemap": {
+    title: "Rebuild the site sitemap",
     search: {
-      keywords: "sitemap google search engine index rebuild regenerate crawl submit",
+      keywords: "sitemap refresh search engine rebuild regenerate crawl stale cache update",
       queries: [
         "Can you force the sitemap to rebuild right now?",
         "Our sitemap seems stale, can you refresh it?",
@@ -55,8 +59,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "seo_set_entry_overrides": {
+    title: "Edit one page’s SEO",
     search: {
-      keywords: "seo meta title description override page tags hide google noindex robots search engines index indexing exclude",
+      keywords: "SEO meta title description override page tags hide noindex robots canonical indexing exclude",
       queries: [
         "Can you set a custom SEO title for just this one page?",
         "I want to override the meta description on this entry.",
@@ -68,8 +73,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "seo_set_settings": {
+    title: "Change site SEO defaults",
     search: {
-      keywords: "seo settings change update site wide defaults meta social robots",
+      keywords: "SEO settings change update site wide defaults meta social robots sharing template sitemap",
       queries: [
         "Can you update our default meta description for the whole site?",
         "How do I change the site-wide title template?",

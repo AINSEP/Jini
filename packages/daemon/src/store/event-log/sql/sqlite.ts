@@ -32,14 +32,14 @@ import type {
 
 import {
   resolveMaxEntriesPerRun, assertValidReplayCursor, existingAppendResult,
-  replayResult, rowToEntry, SQLITE_EVENT_LOG_SCHEMA,
+  replayResult, replayLimit, rowToEntry, SQLITE_EVENT_LOG_SCHEMA, type SqliteEventLogReplayOptions,
   type RunRow, type EntryRow, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
   type SqliteEventLogAppendOptions, type SqliteEventLogAppendResult,
 } from './sqlite-policy.js';
 export { DEFAULT_MAX_ENTRIES_PER_RUN, SQLITE_EVENT_LOG_SCHEMA } from './sqlite-policy.js';
 export type {
   SqliteEventLog, SqliteEventLogOptions, SqliteEventLogWithReceipts,
-  SqliteEventLogDatabase, SqliteEventLogAppendOptions, SqliteEventLogAppendResult,
+  SqliteEventLogDatabase, SqliteEventLogAppendOptions, SqliteEventLogAppendResult, SqliteEventLogReplayOptions,
 } from './sqlite-policy.js';
 export { createKernelSqliteEventLog } from './sqlite-kernel.js';
 
@@ -114,11 +114,11 @@ function prepareEventLogStatements(db: SqliteDb) {
       SELECT cursor FROM jini_event_log_entries WHERE run_id = ? ORDER BY cursor ASC LIMIT ?
     )
   `);
-  const selectAllStmt = db.prepare<[string], EntryRow>(
-    'SELECT * FROM jini_event_log_entries WHERE run_id = ? ORDER BY cursor ASC',
+  const selectEventStmt = db.prepare<[string, number], EntryRow>(
+    'SELECT * FROM jini_event_log_entries WHERE run_id = ? AND cursor = ?',
   );
-  const selectAfterStmt = db.prepare<[string, number], EntryRow>(
-    'SELECT * FROM jini_event_log_entries WHERE run_id = ? AND cursor > ? ORDER BY cursor ASC',
+  const selectAfterStmt = db.prepare<[string, number, number], EntryRow>(
+    'SELECT * FROM jini_event_log_entries WHERE run_id = ? AND cursor > ? ORDER BY cursor ASC LIMIT ?',
   );
   const selectOldestStmt = db.prepare<[string], EntryRow>(
     'SELECT * FROM jini_event_log_entries WHERE run_id = ? ORDER BY cursor ASC LIMIT 1',
@@ -132,7 +132,7 @@ function prepareEventLogStatements(db: SqliteDb) {
   const deleteRunStmt = db.prepare<[string]>('DELETE FROM jini_event_log_runs WHERE run_id = ?');
 
   return { getRunStmt, insertRunStmt, updateNextCursorStmt, getByDedupeStmt, insertEntryStmt, countEntriesStmt, evictOldestStmt,
-    selectAllStmt, selectAfterStmt, selectOldestStmt, selectRunIdsStmt, deleteRunEntriesStmt, deleteRunStmt };
+    selectEventStmt, selectAfterStmt, selectOldestStmt, selectRunIdsStmt, deleteRunEntriesStmt, deleteRunStmt };
 }
 
 function createSqliteAppendTransaction(db: SqliteDb, clock: Clock, storage: {
@@ -173,8 +173,8 @@ function createSqliteAppendTransaction(db: SqliteDb, clock: Clock, storage: {
   );
 }
 
-function replaySync(statements: ReturnType<typeof prepareEventLogStatements>, runId: string, afterCursor: string | null): EventLogReplayResult {
-  const { getRunStmt, selectOldestStmt, selectAllStmt, selectAfterStmt } = statements;
+function replaySync(statements: ReturnType<typeof prepareEventLogStatements>, runId: string, afterCursor: string | null, limit: number): EventLogReplayResult {
+  const { getRunStmt, selectOldestStmt, selectAfterStmt } = statements;
   // Validated up front, independent of whether `runId` is known: a malformed cursor is a
   // caller/transport bug regardless of run state, so it throws rather than being folded into
   // (or masked by) an `'unknown-run'`/`'replay-gap'` result.
@@ -185,7 +185,7 @@ function replaySync(statements: ReturnType<typeof prepareEventLogStatements>, ru
   const result = replayResult({ run, oldest, afterCursor });
   if (result.kind !== 'ok') return result;
   // Safe: assertValidReplayCursor already proved this parses to a non-negative safe integer.
-  const rows = afterCursor === null ? selectAllStmt.all(runId) : selectAfterStmt.all(runId, Number(afterCursor));
+  const rows = selectAfterStmt.all(runId, Number(afterCursor), limit);
   return { ...result, entries: rows.map(rowToEntry) };
 }
 
@@ -203,6 +203,9 @@ function bindSqliteEventLog(db: SqliteDb, clock: Clock, options: SqliteEventLogO
     deleteRunStmt.run(runId);
   });
 
+  // Keep gap detection and bounded page reads on one SQLite snapshot.
+  const replayTxn = db.transaction((runId: string, afterCursor: string | null, limit: number) => replaySync(statements, runId, afterCursor, limit));
+
   return {
     async append<Payload>(input: EventLogAppendInput<Payload>, options: EventLogAppendOptions = {}): Promise<EventLogEntry<Payload>> {
       // Forwarding only dedupeKey guarantees an inserted/existing receipt, never a refusal.
@@ -212,8 +215,18 @@ function bindSqliteEventLog(db: SqliteDb, clock: Clock, options: SqliteEventLogO
     async appendWithResult<P>(input: EventLogAppendInput<P>, options: SqliteEventLogAppendOptions = {}): Promise<SqliteEventLogAppendResult<P>> {
       return appendTxn(input, options) as SqliteEventLogAppendResult<P>;
     },
-    async replay({ runId, afterCursor }: { runId: string; afterCursor: string | null }): Promise<EventLogReplayResult> {
-      return replaySync(statements, runId, afterCursor);
+    async replay({ runId, afterCursor }: { runId: string; afterCursor: string | null }, options: SqliteEventLogReplayOptions = {}): Promise<EventLogReplayResult> {
+      return replayTxn(runId, afterCursor, replayLimit(options));
+    },
+    async getEvent({ runId, eventId }, { by = 'cursor' } = {}) {
+      // Host-assigned ids share the indexed dedupe key, including its retention lifecycle.
+      if (by === 'dedupe-key') {
+        const row = statements.getByDedupeStmt.get(runId, eventId);
+        return row && rowToEntry(row);
+      }
+      assertValidReplayCursor({ afterCursor: eventId });
+      const row = statements.selectEventStmt.get(runId, Number(eventId));
+      return row && rowToEntry(row);
     },
     async listRunIds(_args: Record<string, never>): Promise<readonly string[]> {
       return selectRunIdsStmt.all().map((row) => row.run_id);

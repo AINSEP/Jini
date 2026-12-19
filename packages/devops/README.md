@@ -142,3 +142,122 @@ at fault. An invalid or overly long key is identified by position. Resolved URLs
 `startDomainBindingSweeper` (`@jini-ai/devops/dns`): the host injects its pre-bound due-bindings sweep
 (absent → idle handle) and a REQUIRED unref'd timer `scheduler` (`{ every, after }`; the webhook worker's
 `nodeWebhookDeliveryScheduler` fits structurally). Start it only in the process that serves the site.
+
+## Jini first
+
+Install `@jini-ai/devops` as an app dev dependency. Use `jini-first search "what
+you need"` before planning reusable code. Search prints up to five entry points
+and their imports from the capability manifest shipped with this package.
+
+### Pull request check
+
+Run `jini-first check --base origin/main` locally against committed changes.
+The check compares HEAD with the merge base, reports findings with the Jini
+imports to use, and returns 1 on findings or errors. Add `--json` to emit an
+array of findings on stdout. The check reads added dependencies, new JS/TS files, and newly introduced raw
+timer calls and hard-coded webhook URLs. It also checks new generic exports in
+files listed in the base branch's baseline or copy list. A `Jini-Check:
+@jini-ai/<package>` commit trailer requires an added import of the named
+package in the PR's source diff. A trailer naming a specific subpath requires
+that exact import. A trailer never suppresses a finding.
+
+Use a trusted workflow and install a pinned published guard outside the PR
+checkout. Fetch full history so the guard can inspect the base SHA and compute
+the merge base. Replace `<published-version>` and `<release-commit>` with the
+release that ships the guard and its action.
+
+```yaml
+name: Jini first
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  jini-first:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix "$RUNNER_TEMP/jini-first" --ignore-scripts "@jini-ai/devops@<published-version>"
+      - uses: AINSEP/Jini/packages/devops/jini-first-action@<release-commit>
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+          executable: ${{ runner.temp }}/jini-first/node_modules/.bin/jini-first
+```
+
+Apps can also run `./node_modules/.bin/jini-first check --base "$PR_BASE"` as
+a step in an existing PR-only, non-draft job.
+
+### Claude Code and Codex
+
+Add this to the app's `.claude/settings.json`.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "Write|Edit|MultiWrite|MultiEdit|NotebookEdit|Bash",
+      "hooks": [{"type": "command", "command": "npx --no-install jini-first hook"}]
+    }]
+  }
+}
+```
+
+The hook uses the installed manifest offline. For a direct invocation that
+avoids the extra npm process, use `./node_modules/.bin/jini-first hook`.
+Use `jini-first hook --warn` to add a PreToolUse advisory with the suggested
+import and leave tool permissions unchanged. The hook checks new files and
+package-manager add commands. Existing file edits and
+test files are exempt from the write hook.
+
+For Codex, add this app `AGENTS.md` rule and enable the PR check above. Codex
+Cloud does not run the local Claude hook.
+
+> Before planning a reusable capability, run `jini-first search "<words>"`.
+> Use the matching Jini import. If the capability is missing, send the Jini
+> steward a one-line spec and request a registered gap.
+
+### Temporary gaps
+
+Keep `jini-first.guard.json`, `jini-first.allow.json`, and `jini-gaps.json` in
+the app root. Policy comes from the exact PR base SHA. In
+`jini-first.guard.json`, use `baseline` and `copies` arrays of repository-relative
+source paths and `ownerIds` containing the numeric GitHub account IDs of
+repository owners authorized to apply the `jini-gap-approved` label. The action uses
+GitHub label events to verify who most recently applied or removed the label.
+Local CLI checks without that history evaluate findings without waivers.
+
+An allowlist entry uses a path, reason, issue or inbox link (`jiniGap`), and
+UTC expiry date. A matching entry in `jini-gaps.json` has the same fields
+plus the specific Jini `entryPoint` whose capability is missing. Owners must
+land both records on the app's base branch and apply `jini-gap-approved` to the PR
+before a finding can be waived. Approval of new app-local exceptions does not
+make head-branch entries usable in the same PR. An uninstalled dependency,
+a code comment, and a self-written trailer provide no waiver.
+
+Regenerate the catalog with `node --import tsx scripts/generate-capabilities.ts`.
+The capability tables declare equivalent dependencies and source signals, and
+the Jini guard verifies the checked-in manifest against the generator.
+
+### Host guard building blocks
+
+Import rationale and debt checks from `@jini-ai/devops/host-checks`. Import
+the hook and error scanners from `@jini-ai/devops/host-checks/ast` with the
+optional TypeScript peer installed. The host chooses
+paths, refs, file contents, policy and when to write baseline updates.
+
+| Task | Entry point |
+| --- | --- |
+| Preserve rationale through refactors | Use `scanGitRationale` with a repository root, base ref and maintained-source predicate. Omit the target ref for unstaged edits and untracked source. `scanRationale` accepts preselected base and target content. Exact normalized comment text must survive within maintained source. Whole-file deletions are exempt. |
+| Require React hook injection | Pass each host-selected TSX or JSX file and its source to `scanHookSource`. Returned keys are stable across changes to line numbers. |
+| Check caught errors and failure copy | Pass files to `scanErrorSource` with optional overrides for vague copy, property names, copy sinks and trusted calls. `checkErrorRatchet` uses the historic adoption source when the trusted baseline is absent and also checks proposed rows against the HEAD baseline. Prepare mode returns candidate rows for the host to write after inspecting the reports. |
+| Read debt from an integration base | Resolve trusted ancestry with `resolveTrustedDebtBase`, then use `debtAtBase` with a parser. Its missing-file callback reads only from that resolved tree. |
+| Compare weighted allowances | Read a saved baseline with `parseFindingBaseline`, or just its rows with `readFindingRows`. Pass actual, proposed and trusted rows to `compareDebt`, optionally with `exactRenames` to carry primary and related paths forward. The report includes regressions, raised allowances, missing rows and stale rows. |

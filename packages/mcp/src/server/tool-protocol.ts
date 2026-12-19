@@ -44,6 +44,7 @@
  * responsibility ( Decision 4), not this generic wrapper's.
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
+import { defineTool } from '@jini-ai/core';
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
 import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
@@ -77,6 +78,11 @@ export type ToolPublication = { readonly wireName: string } | { readonly skipped
 
 /** What every tool handler receives alongside its parsed arguments. */
 export interface McpToolContext {
+  /** Only explicit null delegates to normal dispatch. The hook owns single-target execution. */
+  readonly deleteApproval?: (
+    call: { name: string; input: unknown; signal?: AbortSignal },
+    execute: (input: Record<string, unknown>) => Promise<void>,
+  ) => Promise<readonly { status: string; path: string }[] | null>;
   readonly reporter?: Pick<ErrorReporter, 'record'>;
 
   /** Resolve MCP-local names through the hosting server; undefined leaves daemon dispatch intact. */
@@ -157,10 +163,21 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
     name: string; ctx: McpToolContext; input: unknown; result: CallToolResult; durationMs: number;
   }) => void | Promise<void>;
 
+  readonly purpose?: string;
+  readonly metadata?: NonNullable<ToolDescriptor['metadata']>;
+  readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
   readonly name: string;
   readonly description: string;
   readonly annotations?: Tool['annotations'];
+  /** A delegated gateway resolves its canonical name at dispatch, after any local routing. */
+  readonly resolvesDeleteTarget?: true;
   readonly handler: (requiredArgs: { args: Args; ctx: McpToolContext }) => Promise<unknown> | unknown;
+}
+
+/** Apply the registry's description checks to the MCP tool's wire name. */
+export function defineMcpTool(tool: McpToolDef & { purpose: string }) {
+  defineTool({ ...tool, id: tool.name, purpose: tool.purpose });
+  return tool;
 }
 
 /** Expose an admitted registered tool through the host's existing gated dispatcher. */
@@ -440,13 +457,40 @@ async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
     return normalizationErrorResult({ tool, error: err, diagnosticToolIds });
   }
   try {
-    const result = await tool.handler({ args: validatedArgs, ctx: ctx });
+    const result = await dispatchValidated(tool, ctx, validatedArgs);
     const wrapped = okResult({ payload: result });
     // callLocalTool can return an already-normalized result. Keep its inner repairs before ours.
     return appendNormalizationNotes(wrapped, normalizationNotes);
   } catch (err) {
     return toolCallFailure({ error: reclassifyToolError({ err, rules: tool.modelFacingErrors ?? [] }), ctx });
   }
+}
+
+async function dispatchValidated(tool: McpToolDef, ctx: McpToolContext, args: Record<string, unknown>) {
+  // The gateway applies the same check at its final canonical destination.
+  if (tool.resolvesDeleteTarget) return tool.handler({ args, ctx });
+  return dispatchWithDeleteApproval({ name: tool.name, input: args, ctx }, async single => {
+    // A split batch must still satisfy the original tool's schema.
+    if (single !== args && !compileToolSchema({ schema: tool.inputSchema }).validate(single).valid) {
+      throw new Error('Invalid single-target arguments');
+    }
+    return tool.handler({ args: single as Record<string, unknown>, ctx });
+  });
+}
+
+export async function dispatchWithDeleteApproval(
+  { name, input, ctx }: { name: string; input: unknown; ctx: McpToolContext },
+  dispatch: (args: unknown) => Promise<unknown>,
+) {
+  if (!ctx.deleteApproval) return dispatch(input);
+  const outcomes = await ctx.deleteApproval({ name, input, ...(ctx.signal ? { signal: ctx.signal } : {}) }, async single => {
+    if (ctx.signal?.aborted) throw new Error('Cancelled delete');
+    const payload = await dispatch(single);
+    if (isErrorPayload({ payload })) throw new Error('Delete failed');
+  });
+  if (outcomes === null) return dispatch(input);
+  const isError = !outcomes.length || outcomes.some(item => item.status !== 'deleted' && item.status !== 'missing');
+  return { outcomes, isError };
 }
 
 export function mcpFailureReference(

@@ -1,3 +1,4 @@
+import { COMMENT_MODERATION_TOOL, commentModerationCoverage } from "../agent-tools.js";
 import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import { describe, expect, it, vi } from "vitest";
@@ -63,14 +64,23 @@ function run(registrations: ToolRegistration[], id: string, input: unknown): Pro
 }
 
 describe("buildCommentsToolRegistrations", () => {
-  it("registers the ten comments tools in catalog order, with no host metadata", () => {
+  it("registers the combined moderation tool with metadata and preserves every existing registration", () => {
     const { registrations } = makeDeps();
     expect(registrations.map((registration) => registration.descriptor.id)).toEqual([
       "comments_get_provider", "comments_set_provider", "comments_get_comment", "comments_list_moderation_queue", "comments_get_settings",
-      "comments_update_settings", "comments_approve_comment", "comments_mark_comment_spam", "comments_trash_comment", "comments_restore_comment",
+      "comments_update_settings", COMMENT_MODERATION_TOOL, "comments_approve_comment", "comments_mark_comment_spam", "comments_trash_comment", "comments_restore_comment",
     ]);
-    expect(registrations.every((registration) => registration.descriptor.metadata === undefined)).toBe(true);
-    expect([...commentsDerivedRisk.keys()]).toHaveLength(10);
+    const combined = registrations.find(({ descriptor }) => descriptor.id === COMMENT_MODERATION_TOOL);
+    expect(combined?.descriptor.metadata?.search?.aliases).toEqual(Object.keys(commentModerationCoverage));
+    expect(registrations.filter(({ descriptor }) => descriptor.id !== COMMENT_MODERATION_TOOL)
+      .every(({ descriptor }) => descriptor.metadata === undefined)).toBe(true);
+    expect([...commentsDerivedRisk.keys()]).toHaveLength(11);
+    const schema = combined?.descriptor.inputSchema as { properties: { action: { enum: string[] } } };
+    for (const [id, { tool, args }] of Object.entries(commentModerationCoverage)) {
+      expect(registrations.some(({ descriptor }) => descriptor.id === id)).toBe(true);
+      expect(tool).toBe(combined?.descriptor.id);
+      expect(schema.properties.action.enum).toContain(args.action);
+    }
   });
 
   it("reads the settings through the port after the configure permission check", async () => {
@@ -172,6 +182,30 @@ it.each([
   }]]);
   expect(calls.authorize).toEqual(action === "trash" ? [permission, permission] : [permission]);
   expect(await commentRepo.findById({ workspaceId: "ws-1", id: "comment-8" })).toMatchObject({ status: toStatus, version: 4 });
+});
+
+it.each([
+  ["approve", "approved"],
+  ["mark_spam", "spam"],
+  ["restore", "approved"],
+] as const)("runs combined moderation %s through the existing permission check", async (action, toStatus) => {
+  const commentRepo = new InMemoryCommentRepo({ initialComments: [{ ...comment, status: action === "restore" ? "trash" : "pending" }] });
+  const applyModeration = vi.fn<CommentsPackageToolDeps["commentWriteService"]["applyModeration"]>(async (input) =>
+    commentRepo.applyModeration({ ...input, at: "2026-11-26T15:00:00.000Z" }));
+  const { registrations, calls } = makeDeps({ commentRepo, commentWriteService: { applyModeration, purge: async () => { throw new Error("unexpected purge"); } } });
+  expect(await run(registrations, COMMENT_MODERATION_TOOL, { action, commentId: "comment-8", expectedVersion: 3 }))
+    .toEqual({ moderated: { commentId: "comment-8", toStatus } });
+  expect(calls.authorize).toEqual(["comments.moderate"]);
+  expect(applyModeration.mock.calls).toEqual([[{
+    workspaceId: "ws-1", id: "comment-8", expectedVersion: 3, actorPrincipalId: "p1", note: null, action, toStatus,
+  }]]);
+});
+
+it("requires an explicit moderation action without making a write", async () => {
+  const { registrations, calls } = makeDeps();
+  await expect(run(registrations, COMMENT_MODERATION_TOOL, { commentId: "comment-8", expectedVersion: 3 }))
+    .rejects.toThrow("Choose an action");
+  expect(calls.authorize).toEqual([]);
 });
 
 it("returns actionable version conflicts and missing-comment refusals without changing the row", async () => {

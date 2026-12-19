@@ -6,7 +6,7 @@
  */
 import { ToolInputError } from '@jini-ai/core';
 import { getDaemonJson, postDaemonJson } from '../daemon-client.js';
-import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolDef } from '../tool-protocol.js';
+import { daemonCallOptions, defineMcpTool, READ_ONLY_ANNOTATIONS, requireString, type McpToolDef } from '../tool-protocol.js';
 
 const WRITE_ANNOTATIONS = {
   readOnlyHint: false,
@@ -20,10 +20,25 @@ function optionalNonEmptyString(value: unknown): string | undefined {
 }
 
 /** `start_run` -> `POST /api/runs` (`packages/daemon/src/http/runs.ts`'s `runStartRoute`). */
-export const startRunTool: McpToolDef = {
+const startRunToolPurpose = "Start a new agent run for a conversation or other work context.";
+export const startRunTool: McpToolDef = defineMcpTool({
   name: 'start_run',
-  description:
-    'Start a new run against a caller-supplied contextRef (an opaque identity the run belongs to — this kernel has no project/conversation noun, just that one caller-chosen string). Returns {run, started} immediately; poll get_run(run.id) for completion.',
+  purpose: startRunToolPurpose,
+  description: [
+    startRunToolPurpose,
+    "Use when: You want an agent to begin a new run.",
+    "Don't use when: You already started the run and need its progress. Use get_run.",
+    "Arguments: Pass the context reference supplied by the app. Reuse the same idempotency key when retrying the same start.",
+    "Returns: The run and whether it was newly started. Pass run.id to get_run to check progress.",
+    "Side effects: Schedules a new run unless the request key already identifies one.",
+    "Fails when: The context is missing, the request is refused, or the run service is unavailable.",
+  ].join('\n'),
+  inputExample: { contextRef: 'conversation-42' },
+  metadata: { title: 'Start an agent run', search: { keywords: 'start launch agent run task new begin conversation job automation queue', queries: [
+    "Start a new agent run for this conversation.",
+    "Launch a new task with the agent I selected.",
+    "Queue another run for this work context.",
+  ] } },
   inputSchema: {
     type: 'object',
     properties: {
@@ -53,12 +68,28 @@ export const startRunTool: McpToolDef = {
     if (idempotencyKey !== undefined) body.idempotencyKey = idempotencyKey;
     return postDaemonJson({ baseUrl: ctx.baseUrl, route: '/api/runs', body: body }, daemonCallOptions({ ctx }));
   },
-};
+});
 
 /** `get_run` -> `GET /api/runs/:runId` (`packages/daemon/src/http/runs.ts`'s `runStatusRoute`). */
-export const getRunTool: McpToolDef = {
+const getRunToolPurpose = "Check the current status of an existing agent run.";
+export const getRunTool: McpToolDef = defineMcpTool({
   name: 'get_run',
-  description: 'Poll a run started by start_run. Returns {run} with the run\'s current state (queued|starting|running|succeeded|failed|cancelled, per @jini-ai/protocol\'s RunState).',
+  purpose: getRunToolPurpose,
+  description: [
+    getRunToolPurpose,
+    "Use when: You need to know whether a run is queued, running, completed, failed, or cancelled.",
+    "Don't use when: You want to stop the run. Use cancel_run.",
+    "Arguments: Use the run id returned by start_run.",
+    "Returns: The run record. Its state is one of queued|starting|running|succeeded|failed|cancelled.",
+    "Side effects: Reads the run without changing it.",
+    "Fails when: The run id is missing or unknown, access is refused, or the run service is unavailable.",
+  ].join('\n'),
+  inputExample: { runId: 'run-42' },
+  metadata: { title: 'Check an agent run', search: { keywords: 'run status progress poll queued running completed succeeded failed cancelled check monitor', queries: [
+    "Has the agent run finished yet?",
+    "Check the current status of my queued run.",
+    "See whether that run succeeded or failed.",
+  ] } },
   inputSchema: {
     type: 'object',
     properties: {
@@ -72,12 +103,28 @@ export const getRunTool: McpToolDef = {
     const runId = requireString({ value: args.runId, name: 'runId' });
     return getDaemonJson({ baseUrl: ctx.baseUrl, route: `/api/runs/${encodeURIComponent(runId)}` }, daemonCallOptions({ ctx }));
   },
-};
+});
 
 /** `cancel_run` -> `POST /api/runs/:runId/cancel` (`packages/daemon/src/http/runs.ts`'s `runCancelRoute`). */
-export const cancelRunTool: McpToolDef = {
+const cancelRunToolPurpose = "Ask an active agent run to stop.";
+export const cancelRunTool: McpToolDef = defineMcpTool({
   name: 'cancel_run',
-  description: 'Request cancellation of an in-flight run started by start_run. A no-op on an already-terminal run.',
+  purpose: cancelRunToolPurpose,
+  description: [
+    cancelRunToolPurpose,
+    "Use when: The user wants to stop a run already underway.",
+    "Don't use when: You only need to check its progress. Use get_run.",
+    "Arguments: Use the run id returned by start_run. Include a reason if it helps explain the cancellation.",
+    "Returns: The run after the cancellation request.",
+    "Side effects: Requests cancellation. A run that already ended stays as it was.",
+    "Fails when: The run id is missing or unknown, access is refused, or the run service is unavailable.",
+  ].join('\n'),
+  inputExample: { runId: 'run-42', reason: 'Duplicate request' },
+  metadata: { title: 'Cancel an agent run', search: { keywords: 'cancel stop abort interrupt terminate running job agent run reason end', queries: [
+    "Stop the agent run that is still working.",
+    "Cancel that in-progress job.",
+    "Abort this run and give the reason as duplicate request.",
+  ] } },
   inputSchema: {
     type: 'object',
     properties: {
@@ -95,7 +142,7 @@ export const cancelRunTool: McpToolDef = {
     if (reason !== undefined) body.reason = reason;
     return postDaemonJson({ baseUrl: ctx.baseUrl, route: `/api/runs/${encodeURIComponent(runId)}/cancel`, body: body }, daemonCallOptions({ ctx }));
   },
-};
+});
 
 interface ActiveContextPayload {
   readonly active: boolean;
@@ -121,10 +168,25 @@ async function fetchActiveContext(ctx: Parameters<McpToolDef['handler']>[0]['ctx
 }
 
 /** `get_active_context` -> `GET /api/active` (`packages/daemon/src/http/active-context.ts`'s `getActiveRoute`). */
-export const getActiveContextTool: McpToolDef = {
+const getActiveContextToolPurpose = "Find the resource or screen the current run is focused on.";
+export const getActiveContextTool: McpToolDef = defineMcpTool({
   name: 'get_active_context',
-  description:
-    'The resource (resourceRef) and optional detail for this run’s current focus. The host may supply the run’s screen directly or use a focus recorded via POST /api/active. Returns {active:false} if nothing was recorded for this run or the recording aged past its five-minute TTL.',
+  purpose: getActiveContextToolPurpose,
+  description: [
+    getActiveContextToolPurpose,
+    "Use when: A task refers to the page or resource already in focus.",
+    "Don't use when: You have the resource reference already. Pass it to the tool that handles that resource.",
+    "Arguments: No arguments are needed. A recorded focus may expire after five minutes.",
+    "Returns: The focused resource reference and any available detail, or active false if there is no current record.",
+    "Side effects: Reads the current focus without changing it.",
+    "Fails when: The app does not track focus through this tool or the focus service is unavailable.",
+  ].join('\n'),
+  inputExample: {},
+  metadata: { title: 'Find the focused resource', search: { keywords: 'current focus active screen page resource context selection here open record', queries: [
+    "What resource is the current run focused on?",
+    "Which page was open for this run?",
+    "What item does “this” refer to on the current screen?",
+  ] } },
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   annotations: { ...READ_ONLY_ANNOTATIONS, title: 'What is the caller focused on?' },
   handler: async ({ ctx }) => {
@@ -137,16 +199,32 @@ export const getActiveContextTool: McpToolDef = {
     }
     return data;
   },
-};
+});
 
 /** `list_agents` -> `GET /api/agents` (`packages/daemon/src/http/agents.ts`'s `agentListRoute`). */
-export const listAgentsTool: McpToolDef = {
+const listAgentsToolPurpose = "List the agents registered to start new runs.";
+export const listAgentsTool: McpToolDef = defineMcpTool({
   name: 'list_agents',
-  description: 'List every agent def registered with this host\'s @jini-ai/agent-runtime — {id, name} pairs suitable for start_run\'s optional agentId argument. Static registration data only: this does not probe which agent binaries are actually installed on the host machine.',
+  purpose: listAgentsToolPurpose,
+  description: [
+    listAgentsToolPurpose,
+    "Use when: You need an agent id to pass to start_run.",
+    "Don't use when: You need to check whether a specific run has finished. Use get_run.",
+    "Arguments: No arguments are needed.",
+    "Returns: Agent ids and names. The list reports registration and does not check local installation.",
+    "Side effects: Reads the agent list without starting a run.",
+    "Fails when: Access is refused or the agent directory is unavailable.",
+  ].join('\n'),
+  inputExample: {},
+  metadata: { title: 'List registered agents', search: { keywords: 'list agents available registered names ids choose runner options directory agent', queries: [
+    "Which agents can I choose for a new run?",
+    "List the names and ids of registered agents.",
+    "Find the agent id to use when starting a run.",
+  ] } },
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   annotations: { ...READ_ONLY_ANNOTATIONS, title: 'List registered agents' },
   handler: async ({ ctx }) => getDaemonJson({ baseUrl: ctx.baseUrl, route: '/api/agents' }, daemonCallOptions({ ctx })),
-};
+});
 
 /** The full set of kernel-run tool defs this package ships, ready to pass as `createMcpToolServer`'s `tools` option. */
 export const RUN_TOOLS: readonly McpToolDef[] = [

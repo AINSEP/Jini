@@ -50,6 +50,32 @@ and falls back to comma. Set `delimiter` to `','`, `';'`, `'\t'` or `'|'` on `re
 Malformed quoted fields report the record's starting line and the delimiter used.
 Text and table values are secret-redacted before tool output.
 
+## Host CSV imports
+
+Use a dedicated `createFileReader` with `cellMode: 'raw'` to preserve the contents of CSV
+fields. Configure `csv: { blankRecords: 'keep' }` to preserve physical blank records as
+`['']`, or use `'skip'` to skip them. Both settings preserve quoted empty fields and
+ragged rows. A record separator at end of file does not add another record.
+
+The first record is returned as `header`. Read `rows` and follow `nextCursor` until the
+import is complete, or reject a paged result when the host requires the import to fit one
+page. Set `maxInputBytes`, `maxRows`, `maxColumns`, and `maxOutputBytes` in the reader
+limits. The CSV options also support `maxRecordBytes` for the encoded record and
+`maxCellChars` for each decoded field. Use the default redacted reader for agent tools.
+
+## Host CSV imports
+
+Use a dedicated `createFileReader` with `cellMode: 'raw'` to preserve the contents of CSV
+fields. Configure `csv: { blankRecords: 'keep' }` to preserve physical blank records as
+`['']`, or use `'skip'` to skip them. Both settings preserve quoted empty fields and
+ragged rows. A record separator at end of file does not add another record.
+
+The first record is returned as `header`. Read `rows` and follow `nextCursor` until the
+import is complete, or reject a paged result when the host requires the import to fit one
+page. Set `maxInputBytes`, `maxRows`, `maxColumns`, and `maxOutputBytes` in the reader
+limits. The CSV options also support `maxRecordBytes` for the encoded record and
+`maxCellChars` for each decoded field. Use the default redacted reader for agent tools.
+
 ## Opt-in document formats
 
 To enable a format, **add its parser to your app's own `package.json` and import the matching
@@ -72,6 +98,27 @@ import { pdfExtractor } from '@jini-ai/file-processor/read/pdf';
 const reader = createFileReader({ roots: {} }, { extractors: [pdfExtractor] });
 ```
 
+ExcelJS 4.4.0 depends on an affected Unzipper version. If you install the XLSX
+peer, merge this override into your app's root `package.json` for npm:
+
+```json
+{
+  "overrides": {
+    "exceljs": { "unzipper": "0.12.5" }
+  }
+}
+```
+
+For pnpm, merge the override into the root `pnpm-workspace.yaml`:
+
+```yaml
+overrides:
+  'exceljs>unzipper': 0.12.5
+```
+
+Reinstall to update the host lockfile, then rerun its production audit.
+[Unzipper advisory GHSA-2756-j7rr-9464](https://github.com/advisories/GHSA-2756-j7rr-9464)
+
 Add an app-owned `FileExtractor` the same way, for example one that performs OCR on PDFs.
 Without an extractor, a recognized PDF, DOCX or XLSX returns `unsupported_type` with copy
 explaining that the format is not enabled. Built-in Office extractors verify ZIP expansion
@@ -86,6 +133,25 @@ The exporters are host APIs. There is no agent write tool. Each subpath exports 
 document type. Pass `{ document, limits: {} }` for the default budgets or override the relevant
 input bytes, output bytes and item caps. Output is `{ mime, bytes }` and is never written to disk
 by the exporter. Pass one-based `pages` to `pdfExtractor.extract` and set `layout: true` for normalized boxes and scan detection. Pass `{ bytes, pages, scale }` entries to `mergePdfs` when an input needs selection or scaling. Both exporters accept a document title. PDF text uses an embedded DejaVu Sans font by default, and the PDF document can supply font bytes for other glyphs.
+
+For typed XLSX imports, `readXlsx` includes merged ranges in the sheet dimensions
+and emits the master cell's value only. The default Office policy includes a 100:1 ratio
+check. For highly compressible files, pass both caps explicitly:
+
+```ts
+const archiveBudget = { maxInputBytes: 12 * 1024 ** 2, maxExpandedBytes: 48 * 1024 ** 2 };
+const sheets = await readXlsx({ bytes, archiveBudget });
+const exported = await xlsxExporter.write(
+  { document: sheets, limits: { maxOutputBytes: 12 * 1024 ** 2 } },
+  { dateFormat: 'yyyy-mm-dd', compression: 'deflate' },
+);
+```
+
+The absolute XLSX policy still verifies the archive and checks its expanded byte count.
+Exporter deflate is opt-in and subject to source and encoded output budgets. Use the
+absolute read policy for compressed workbooks that exceed the default ratio check.
+The date format changes only the spreadsheet display. The underlying serial stores the
+full timestamp.
 
 PDF sizes are points, PowerPoint positions are inches, and Word image sizes
 are pixels. Supply image bytes directly as PNG or JPEG. This package does not resize images.
@@ -151,3 +217,28 @@ A custom `spawn(workerUrl, forkOptions)` can adapt Node's `fork` to a desktop ho
 Preserve advanced IPC serialization and the heap flag, and ship the compiled
 worker alongside the entry point. The limit applies to V8 old space only.
 Process isolation contains parser crashes but provides no OS permissions sandbox.
+
+### Document editors and browser export
+
+- Use `readWordText({ bytes, format: 'docx', docxText: 'word-extractor' })`
+  for WordExtractor whole-body and paragraph spacing. Both DOCX text modes
+  run in a worker with a 12-second deadline and a 96 MiB old-generation heap limit.
+  Use `maxCharacters` for a separate UTF-16 body limit.
+- Use `preflightDocxArchive({ bytes, maxEntries, maxExpandedBytes })` to inspect
+  declared sizes before decompression. Full readers also verify payload sizes.
+- `readDocxHtml` takes an optional `html` object for run-style, node, sibling,
+  table-cell, and UTF-16 character budgets. Set `rasterValidation: 'declared-type'`
+  to delegate PNG, JPEG, GIF, and WebP decoding to the editor.
+- For rich output, pass `{ html, title, page }` to `/write/docx` or
+  `/write/pdf/html`. Page options take paper size, orientation, margins in points,
+  and optional header and footer HTML. The exporters also read `data-page-size`,
+  `data-orientation`, `data-page-margin`, `data-page-region`, and `data-page-break`
+  markers from the fragment. PDFs repeat the regions as selectable text. Install
+  the optional `html-to-pdfmake`, `jsdom`, and `pdfmake` peers for the rich PDF subpath.
+- In a browser, use `/write/pdf/browser` for positioned graphics and inline image
+  bytes. Its default font is Helvetica. Use `/write/pptx` in Node or the browser
+  and pass `canvas: { width, height }` in inches to set the slide size.
+- To export onto an Excel workbook, pass `{ sheets, original }` to `/write/xlsx`.
+  Existing cell number formats are retained unless overridden. Supply formula
+  results in `value` to write their cached values. Saving rewrites the file with
+  ExcelJS and preserves its supported workbook features.

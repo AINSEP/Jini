@@ -58,6 +58,7 @@ export {
   createInMemoryAsyncOperationStore,
   CREDENTIAL_IN_STATE_MESSAGE,
   hydrateAsyncOperationRecord,
+  projectAsyncOperationRecord,
 } from './async-operation-store.js';
 export type {
   AsyncOperationClaimOptions,

@@ -48,8 +48,20 @@ export function assertValidReplayCursor({ afterCursor }: { afterCursor: string |
   }
 }
 
+/** Opt in to a positive, SQL-enforced page size; omission reads all retained entries. */
+export type SqliteEventLogReplayOptions = { readonly limit?: number };
+
+export function replayLimit({ limit }: SqliteEventLogReplayOptions): number {
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+    throw new RangeError('SQLite event-log replay limit must be a positive safe integer');
+  }
+  // SQLite uses -1 for no limit; only the omitted option selects that mode.
+  return limit ?? -1;
+}
+
 /** A `@jini-ai/daemon` `EventLog` backed by a `better-sqlite3` database, plus a `close()` to release the file handle. */
 export interface SqliteEventLog extends EventLog {
+  replay(input: { runId: string; afterCursor: string | null }, options?: SqliteEventLogReplayOptions): Promise<EventLogReplayResult>;
   close(_args: Record<string, never>): Promise<void>;
 }
 
@@ -101,6 +113,9 @@ export type SqliteEventLogAppendResult<P> =
 
 /** Concrete factories expose receipts without widening the protocol's append return type. */
 export interface SqliteEventLogWithReceipts extends SqliteEventLog {
+  /** Find a retained event by its run-local cursor or by the host's append-time dedupe key. */
+  getEvent(input: { runId: string; eventId: string }, options?: { by?: 'cursor' | 'dedupe-key' }): Promise<EventLogEntry | undefined>;
+
   /**
    * Compare exact persisted JSON only when detectConflicts is true; dedupe precedes capacity.
    * SQL/serialization failures reject. Conflicts/capacity refusals leave all state untouched.

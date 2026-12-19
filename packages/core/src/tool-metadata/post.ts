@@ -3,22 +3,23 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 
 export const toolMetadata = {
   "content_post_create": {
+    title: "Create a post or page",
     search: {
-      keywords: "post blog article page pages about us contact write new create draft copy duplicate clone schedule featured image",
+      keywords: "post blog article page new create draft write schedule publish title slug featured image",
       queries: [
         "Can you draft a new blog post for me?",
         "How do I create a new page on the site?",
         "Can you make a new post that's published right away?",
         "I need a new page with this title, and can the URL be auto-generated?",
-        "How do I add a brand-new post to the site?",
         "Write a post and schedule it to publish on Friday morning.",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "content_post_delete": {
+    title: "Trash a post or page",
     search: {
-      keywords: "post blog article delete remove trash",
+      keywords: "post page blog article delete remove trash take down retire recover restore",
       queries: [
         "Can you delete this blog post?",
         "How do I remove a page from the site?",
@@ -30,8 +31,9 @@ export const toolMetadata = {
     approval: { class: 'trash', confirmation: 'policy' },
   },
   "content_post_get": {
+    title: "Read one post or page",
     search: {
-      keywords: "post page article lookup find fetch read single one by id details specific copy duplicate clone",
+      keywords: "post page article lookup fetch read single body id details version full content",
       queries: [
         "Can you open up this specific post's full content?",
         "I have the id, show me the whole page body.",
@@ -43,8 +45,9 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "content_post_list": {
+    title: "List posts and pages",
     search: {
-      keywords: "post posts blog articles list all recent copy duplicate clone",
+      keywords: "posts pages blog articles list all browse inventory drafts published count total",
       queries: [
         "Show me every post we have, drafts included.",
         "Can I get the full inventory of pages on the site?",
@@ -56,8 +59,9 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "content_post_preview": {
+    title: "Preview a post or page",
     search: {
-      keywords: "preview draft before publishing how will it look render template unpublished see page unsaved edits",
+      keywords: "preview draft before publishing render layout template unpublished appearance unsaved edits",
       queries: [
         "Preview this unpublished draft before publishing it.",
         "Render unsaved edits through the page's theme template.",
@@ -70,8 +74,9 @@ export const toolMetadata = {
   },
   // Fresh UI callbacks are safe: the handler is a pure query and enforces content.read.
   "content_post_search": {
+    title: "Search posts and pages",
     search: {
-      keywords: "post posts blog article articles find search title lookup copy duplicate clone",
+      keywords: "post page blog article find search topic title body phrases snippet relevant",
       queries: [
         "Where's the page about our pricing on the site?",
         "I don't know the exact URL, can you find the post that mentions refunds?",
@@ -84,26 +89,23 @@ export const toolMetadata = {
     mcpUi: { redeemable: true },
   },
   "content_post_update": {
+    title: "Update a post or page",
     search: {
-      keywords: "post page pages blog article edit change update publish draft unpublish unpublished take down offline hide draft status publish fix typo latest title template layout assign",
+      keywords: "post page blog article edit change update publish draft unpublish offline status fix title template schedule",
       queries: [
         "Change which theme template this page uses.",
         "Unpublish this page for now, hide the page and take it offline.",
         "Can you change the title of this page?",
-        "I need to fix a typo in the latest blog post title.",
-        "How do I publish this post by updating its status?",
         "Publish my existing draft post about this topic.",
-        "Can you rewrite this page's body and slug at the same time?",
-        "How do I take a live post back to draft?",
-        "Can you unpublish this page for now and put it back in draft?",
         "Can you schedule this post to go live next Monday at 9am?",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "content_stats": {
+    title: "Count site content and words",
     search: {
-      keywords: "how many count number of posts pages articles statistics stats word count words long length percentage chart pie breakdown",
+      keywords: "count number posts pages articles statistics word count length average percentage chart breakdown",
       queries: [
         "How many posts and pages are on my site?",
         "Give me a pie chart breakdown of posts versus pages.",

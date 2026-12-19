@@ -9,11 +9,11 @@ import { expect, test } from 'vitest';
 // `events/outbox-trace-parent` (the persisted W3C trace parent an outbox row carries to its worker) was
 // added on purpose in the X4-03 extraction (2e5984c66, minor changeset); it touches no database either.
 // The fenced SQL adapter is an explicit entry, not a reinstated database shim or driver peer.
-test('the package pins its public event and erasure entries without a database peer', () => {
+test('the package pins its public event, notification, and erasure entries without a database peer', () => {
   const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   expect(Object.keys(manifest.exports)).toEqual([
     './events/outbox', './events/outbox/sql', './events/memory-bus', './events/domain-outbox',
-    './events/outbox-trace-parent', './subject-erasure',
+    './events/outbox-trace-parent', './subject-erasure', './notifications',
   ]);
   expect(manifest.exports['./events/outbox']).toEqual({
     types: './dist/events/outbox/index.d.ts', import: './dist/events/outbox/index.js', default: './dist/events/outbox/index.js',
@@ -30,6 +30,9 @@ test('the package pins its public event and erasure entries without a database p
   expect(manifest.exports['./events/outbox-trace-parent']).toEqual({
     types: './dist/events/outbox-trace-parent.d.ts', import: './dist/events/outbox-trace-parent.js', default: './dist/events/outbox-trace-parent.js',
   });
+  expect(manifest.exports['./notifications']).toEqual({
+    types: './dist/notifications/index.d.ts', import: './dist/notifications/index.js', default: './dist/notifications/index.js',
+  });
   expect(manifest.typesVersions).toEqual({ '*': {
     'events/outbox': ['./dist/events/outbox/index.d.ts'],
     'events/outbox/sql': ['./dist/events/outbox/sql/index.d.ts'],
@@ -37,6 +40,7 @@ test('the package pins its public event and erasure entries without a database p
     'events/domain-outbox': ['./dist/events/domain-outbox.d.ts'],
     'events/outbox-trace-parent': ['./dist/events/outbox-trace-parent.d.ts'],
     'subject-erasure': ['./dist/subject-erasure/index.d.ts'],
+    'notifications': ['./dist/notifications/index.d.ts'],
   } });
   expect(manifest.private).not.toBe(true);
   expect(manifest.publishConfig.access).toBe('public');
