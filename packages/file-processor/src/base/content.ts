@@ -36,9 +36,9 @@ function takeLines({ lines, offset, limits }: { lines: readonly string[]; offset
   return picked;
 }
 
-export function pageText({ text, offset, limits }: { text: string; offset: number; limits: FileReadLimits }): Extract<FileContent, { kind: 'text' }> {
+export function pageText({ text, offset, limits, maskText }: { text: string; offset: number; limits: FileReadLimits; maskText: boolean }): Extract<FileContent, { kind: 'text' }> {
   // Redact the whole string before slicing so multiline credentials cannot be exposed at a page seam.
-  const lines = redactText(text).split('\n');
+  const lines = (maskText ? redactText(text) : text).split('\n');
   const page = takeLines({ lines, offset, limits });
   return { kind: 'text', text: page.join('\n'), ...nextPage({ offset, returned: page.length, total: lines.length }) };
 }
@@ -70,12 +70,16 @@ function checkTable({ header, rows }: Table, limits: FileReadLimits): void {
   }
 }
 
-function cleanTable<T extends Table>(table: T, limits: FileReadLimits): T {
+function cleanTable<T extends Table>(table: T, limits: FileReadLimits, raw: boolean): T {
   checkTable(table, limits);
+  // Trusted imports need original cell values, but still observe the same table limits.
+  if (raw) return table;
   return { ...table, header: table.header.map(redactText), rows: redactRows(table.rows) };
 }
 
-export function boundContent({ content, limits }: { content: FileContent; limits: FileReadLimits }): FileContent {
+export function boundContent({ content, limits, rawCells = false, maskText = true }: {
+  content: FileContent; limits: FileReadLimits; rawCells?: boolean; maskText?: boolean;
+}): FileContent {
   if (content.kind === 'pages') {
     requireWithin({ count: content.pages.length, max: limits.maxPages, message: 'The extractor returned too many pages.' });
     return { ...content, pages: content.pages.map(redactText) };
@@ -83,12 +87,12 @@ export function boundContent({ content, limits }: { content: FileContent; limits
   if (content.kind === 'workbook') {
     requireWithin({ count: content.sheets.length, max: limits.maxSheets, message: 'The extractor returned too many sheets.' });
     return { ...content, sheets: content.sheets.map(sheet => ({
-      ...cleanTable(sheet, limits), name: redactText(sheet.name),
+      ...cleanTable(sheet, limits, rawCells), name: redactText(sheet.name),
     })) };
   }
-  if (content.kind === 'csv') return cleanTable(content, limits);
+  if (content.kind === 'csv') return cleanTable(content, limits, rawCells);
   if (content.kind === 'text') {
-    const text = redactText(content.text);
+    const text = maskText ? redactText(content.text) : content.text;
     requireWithin({ count: text.split('\n').length, max: limits.maxLines, message: 'The extractor returned too many text lines.' });
     return { ...content, text };
   }

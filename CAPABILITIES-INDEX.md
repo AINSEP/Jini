@@ -3169,7 +3169,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
+| `@jini-ai/file-processor` | `createFileReader`, `FileReaderOptions`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
 | `@jini-ai/file-processor/captions` | `parseCaptions`, `writeCaptions`, `CaptionFormat`, `CaptionCue` | universal | — |
 | `@jini-ai/file-processor/isolated` | `createIsolatedFileReader`, `IsolatedFileReaderError`, `IsolatedFileResult`, `IsolatedFileReaderOptions`, `IsolatedFileReader` | node | unscanned |
 | `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml` | node | — |
@@ -4211,6 +4211,8 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | Theme and color scheme | `@jini-ai/ui/theme` | `applyAdminTheme`, `resolveColorScheme` |
 | Admin modules and required ports | `@jini-ai/core/contracts/admin-module`, `@jini-ai/admin/core/module` | `defineAdminModule`, `adminPort`; then `createAdmin` |
 | Posts list screen and controller | `@jini-ai/admin/posts/Posts`, `@jini-ai/admin/posts/hooks/use-posts.hooks` | `bindPosts`, `bindPostsHooks`; browser entries with host-injected ports, hooks, copy, paths, sorting, and component kit |
+| Read original CSV and workbook cells for trusted imports | `@jini-ai/file-processor` | `createFileReader` |
+| Keep original text in owner-selected metadata files | `@jini-ai/file-processor` | `createFileReader` |
 | Align before-and-after file lines for side-by-side display | `@jini-ai/ui/file-diff` | `fileDiff` |
 | Page heading with optional context, description and actions | `@jini-ai/admin/react/shell` | `PageHeader` |
 | Admin shell and navigation | `@jini-ai/admin/react/shell` | `AdminShell` |
