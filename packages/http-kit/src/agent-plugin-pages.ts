@@ -16,7 +16,7 @@ export interface AgentPluginPageRoutePorts<Plugin extends TrustedPluginPage> {
   readonly readAsset: (input: { plugin: Plugin; assetPath: string }) => Promise<{ body: Uint8Array; contentType: string; headers: Readonly<Record<string, string>> }>;
 }
 
-function unavailable(res: Response) {
+function unavailable(res: Response): void {
   res.status(404).json({ ok: false, error: { code: 'PLUGIN_PAGE_NOT_FOUND', message: 'The plugin page or requested asset is unavailable.' } });
 }
 
