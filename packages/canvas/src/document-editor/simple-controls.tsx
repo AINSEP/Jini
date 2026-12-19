@@ -157,16 +157,29 @@ function ColorTools({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   </ToolMenu>;
 }
 
-async function readPublicImage(source: string) {
+const IMAGE_LIMIT = 2_000_000;
+
+function publicImageUrl(source: string) {
   const url = new URL(source);
+  // Do not send URL credentials when importing content from a remote server.
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Choose a public HTTPS image URL.');
-  const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) });
+  return url;
+}
+
+async function readPublicImage(source: string) {
+  const response = await fetch(publicImageUrl(source), {
+    credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000),
+  });
   const type = response.headers.get('content-type')?.split(';')[0] ?? '';
-  const limit = 2_000_000;
-  if (!response.ok || !/^image\/(?:png|jpeg|gif|webp)$/u.test(type) || Number(response.headers.get('content-length')) > limit || !response.body) {
+  // Stream the response because Content-Length can be absent or incorrect.
+  if (!response.ok || !/^image\/(?:png|jpeg|gif|webp)$/u.test(type) || Number(response.headers.get('content-length')) > IMAGE_LIMIT || !response.body) {
     throw new Error('Choose a PNG, JPEG, GIF, or WebP image up to 2 MB.');
   }
-  const reader = response.body.getReader();
+  return new Blob(await readImageChunks(response.body), { type });
+}
+
+async function readImageChunks(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let received = 0;
   try {
@@ -174,11 +187,12 @@ async function readPublicImage(source: string) {
       const { done, value } = await reader.read();
       if (done) break;
       received += value.byteLength;
-      if (received > limit) throw new Error('The image is larger than 2 MB.');
+      // Enforce the byte limit even if the server advertised a smaller response.
+      if (received > IMAGE_LIMIT) throw new Error('The image is larger than 2 MB.');
       chunks.push(new Uint8Array(value));
     }
   } finally { await reader.cancel().catch(() => {}); }
-  return new Blob(chunks, { type });
+  return chunks;
 }
 
 function ImageUrl({ editor }: { editor: Editor }) {

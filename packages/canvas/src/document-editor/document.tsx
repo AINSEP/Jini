@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { generateJSON, Mark } from '@tiptap/core';
+import { createDocument, Mark } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { TableKit } from '@tiptap/extension-table';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
@@ -135,7 +135,7 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
       Typeface, ParagraphOptions, Subscript, Superscript, Highlight, PageBreak, Columns, PageProperties, PageRegion, Footnote, Contents, Comment, TableKit, TaskList, TaskItem.configure({ nested: true }),
       assetImage({ resolve: async (input) => source.current?.resolve(input), embedded: true }),
     ],
-    content: html, immediatelyRender: false,
+    content: html, immediatelyRender: false, editable: !readOnly,
     editorProps: {
       attributes: { role: 'textbox', 'aria-label': label, 'aria-multiline': 'true' },
       handleKeyDown: (view, event) => {
@@ -151,9 +151,10 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
     },
   });
   useEffect(() => {
+    // A host echo of the current edit must not create a second transaction.
     if (!editor || editor.getHTML() === html) return;
     editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false).setMeta('preventUpdate', true)
-      .replaceWith(0, editor.state.doc.content.size, editor.schema.nodeFromJSON(editorJSON(editor, html)).content));
+      .replaceWith(0, editor.state.doc.content.size, createDocument(html, editor.schema).content));
   }, [editor, html]);
   useDocumentHandle(handle, editor, revision);
   useEffect(() => { editor?.setEditable(!readOnly, false); }, [editor, readOnly]);
@@ -195,17 +196,14 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
   </div>;
 }
 
-function editorJSON(editor: Editor, html: string) {
-  return generateJSON(html, editor.extensionManager.extensions);
-}
-
 function useDocumentHandle(handle: Props['handle'], editor: Editor | null, revision: { current: number }) {
   useImperativeHandle<WordProcessorHandle | null, WordProcessorHandle | null>(handle, () => !editor ? null : ({
     read: () => ({ html: editor.getHTML(), revision: revision.current ||= ++liveRevision, selection: selectedText(editor) }),
     update: (expected, html) => {
-      if (!editor?.isEditable || editor.isDestroyed || revision.current !== expected) return false;
+      // Refuse updates addressed to a replaced, closed, or read-only editor.
+      if (!editor.isEditable || editor.isDestroyed || revision.current !== expected) return false;
       const { doc, tr } = editor.state;
-      const next = editor.schema.nodeFromJSON(editorJSON(editor, html));
+      const next = createDocument(html, editor.schema);
       if (doc.eq(next)) return true;
       const { start, tail } = unchangedDocumentBlocks(doc, next);
       const replacement = next.content.cut(start, next.content.size - tail);

@@ -21,22 +21,34 @@ function readReference({ value }: { value: unknown }) {
 
 const raster = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=]+$/iu;
 
-function ImageView({ node, resolve, embedded }: NodeViewProps & { resolve: EditorImageSource['resolve']; embedded: boolean }) {
-  const t = useContext(EditorTranslation);
-  const id = readReference({ value: node.attrs['src'] });
-  const label = String(node.attrs['alt'] ?? '');
+function useResolvedAsset(id: string | undefined, resolve: EditorImageSource['resolve']) {
   const [asset, setAsset] = useState<{ id: string; src: string | undefined }>();
   useEffect(() => {
+    // Reference resolution is opt-in; pasted external URLs must not trigger a request.
     if (!id) return;
     let canceled = false;
     const show = (src: string | undefined) => { if (!canceled) setAsset({ id, src }); };
     void resolve({ id }).then(show, () => show(undefined));
     return () => { canceled = true; };
   }, [id, resolve]);
-  const inline = embedded && typeof node.attrs['src'] === 'string' && raster.test(node.attrs['src']) ? node.attrs['src'] : undefined;
+  return asset;
+}
+
+function embeddedSource(value: unknown, embedded: boolean) {
+  return embedded && typeof value === 'string' && raster.test(value) ? value : undefined;
+}
+
+function ImageView({ node, resolve, embedded }: NodeViewProps & { resolve: EditorImageSource['resolve']; embedded: boolean }) {
+  const t = useContext(EditorTranslation);
+  const id = readReference({ value: node.attrs['src'] });
+  const alt = String(node.attrs['alt'] ?? '');
+  const asset = useResolvedAsset(id, resolve);
+  // A pending lookup for a previous node must never display its image under the new node.
+  const resolved = asset?.id === id ? asset : undefined;
+  const src = embeddedSource(node.attrs['src'], embedded) ?? resolved?.src;
+  const status = id && !resolved ? 'Loading {label}…' : '{label} is unavailable.';
   return <NodeViewWrapper className="document-editor-image">
-    {inline ? <img alt={label} src={inline} draggable={false} /> : id && asset?.id === id && asset.src ? <img alt={label} src={asset.src} draggable={false} />
-      : <span>{t(id && asset?.id !== id ? 'Loading {label}…' : '{label} is unavailable.', { label: label || t('Image') })}</span>}
+    {src ? <img alt={alt} src={src} draggable={false} /> : <span>{t(status, { label: alt || t('Image') })}</span>}
   </NodeViewWrapper>;
 }
 

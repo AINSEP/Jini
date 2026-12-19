@@ -1,7 +1,15 @@
 import { createRef } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RichTextEditor, WordProcessor, type WordProcessorHandle } from './index.js';
+
+beforeEach(() => {
+  // jsdom has no geometry for ProseMirror's selection scrolling.
+  Object.defineProperties(Range.prototype, {
+    getClientRects: { configurable: true, value: () => [] },
+    getBoundingClientRect: { configurable: true, value: () => new DOMRect() },
+  });
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -19,6 +27,23 @@ describe('document editor', () => {
     expect(screen.getByRole('heading', { name: 'Revised', level: 2 })).toBeVisible();
     expect(screen.getByText('Important').tagName).toBe('STRONG');
     expect(onChange.mock.calls).toEqual([[{ markdown: '## Revised\n\n**Important**' }]]);
+  });
+
+  it('undoes and redoes a heading change and emits Markdown for each change', async () => {
+    const onChange = vi.fn();
+    render(<RichTextEditor initialMarkdown={'Original\n\nBody text'} onChange={onChange} />);
+    const heading = await screen.findByRole('combobox', { name: 'Heading style' });
+    fireEvent.change(heading, { target: { value: '2' } });
+    expect(await screen.findByRole('heading', { name: 'Original', level: 2 })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Original' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(await screen.findByRole('heading', { name: 'Original', level: 2 })).toBeVisible();
+    expect(onChange.mock.calls).toEqual([
+      [{ markdown: '## Original\n\nBody text' }],
+      [{ markdown: 'Original\n\nBody text' }],
+      [{ markdown: '## Original\n\nBody text' }],
+    ]);
   });
 
   it('resolves a persisted asset reference through the host', async () => {
