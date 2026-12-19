@@ -10,6 +10,7 @@ import * as artifactView from '../react/components/ArtifactView.js';
 import * as sandboxedDocument from '../sandboxed-document.js';
 import * as sandboxBridge from '../sandbox-bridge.js';
 import * as newTabPreview from '../new-tab-preview.js';
+import * as diagram from '../diagram.js';
 
 // Guards against a module being fully built and tested but never re-exported
 // from the package's public barrel (see packages/ui/src/index.test.ts for
@@ -33,6 +34,7 @@ const modules: Record<string, object> = {
   'sandboxed-document': sandboxedDocument,
   'sandbox-bridge': sandboxBridge,
   'new-tab-preview': newTabPreview,
+  diagram,
 };
 
 describe('package barrel (src/index.ts)', () => {

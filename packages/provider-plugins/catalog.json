@@ -20,6 +20,11 @@
     "path": "plugins/charts-recharts/0.7.31"
   },
   {
+    "id": "diagram-dagre",
+    "version": "0.7.31",
+    "path": "plugins/diagram-dagre/0.7.31"
+  },
+  {
     "id": "formspree",
     "version": "0.7.31",
     "path": "plugins/formspree/0.7.31"
