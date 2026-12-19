@@ -894,3 +894,63 @@ it('keeps each saved-result page independently UTF-8 encodable and repairs split
   expect(offset).toBeNull();
   expect(recovered).toBe(original);
 });
+
+async function collectCatalogResult(client: Client, result: Awaited<ReturnType<Client['callTool']>>, totalChars: number) {
+  expect(result.isError).toBeUndefined();
+  const pointer = resultText(result);
+  expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(12_000);
+  const resultId = pointer.match(/"resultId":"([^"]+)"/u)?.[1];
+  expect(resultId).toEqual(expect.any(String));
+  const chunks: string[] = [];
+  let offset: number | null = 0;
+  for (let index = 0; offset !== null && index <= Math.ceil(totalChars / 8000) + 1; index++) {
+    const page = await client.callTool({ name: 'read_tool_result', arguments: { resultId, offset, limit: 8000 } });
+    expect(page.isError).toBeUndefined();
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(12_000);
+    const [meta, ...lines] = resultText(page).split('\n');
+    const cursor = JSON.parse(meta!) as { resultId: string; offset: number; nextOffset: number | null; totalChars: number };
+    expect(cursor).toMatchObject({ resultId, offset, totalChars });
+    chunks.push(lines.join('\n'));
+    offset = cursor.nextOffset;
+  }
+  expect(offset).toBeNull();
+  return chunks.join('');
+}
+
+it('applies the same complete, bounded catalog delivery to direct and local gateway calls', async () => {
+  const id = 'content.read';
+  const inputSchema = { type: 'object', properties: { id: { type: 'string', description: 'Field guidance. '.repeat(125_001) } } };
+  const descriptor = operation({ id, inputSchema });
+  const fixture = await daemonFixture([{ descriptor, policy: { authorize: () => 'allow' }, handler: vi.fn() }]);
+  const { client: unpaged } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl });
+  const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, resultPaging: true });
+  const direct = { name: 'describe_tool', arguments: { id } };
+  const nested = { name: 'execute_readonly_delegated_tool', arguments: { toolId: 'describe_tool', input: { id } } };
+  const complete = resultText(await unpaged.callTool(direct));
+  expect(complete.length).toBeGreaterThan(2_000_000);
+  const directResult = await client.callTool(direct);
+  const nestedResult = await client.callTool(nested);
+  expect(directResult.isError).toBe(nestedResult.isError);
+  expect(await collectCatalogResult(client, directResult, complete.length)).toBe(complete);
+  expect(await collectCatalogResult(client, nestedResult, complete.length)).toBe(complete);
+  expect(fixture.requests.map(request => request.init.method)).toEqual(['GET', 'GET', 'GET']);
+});
+
+it('keeps oversized ordinary writes refused through direct and delegated calls', async () => {
+  const handler = vi.fn(() => 'result'.repeat(340_000));
+  const write = echoTool({ name: 'write_record', handler });
+  const tools = [write, createExecuteDelegatedToolTool({ runId: 'run' }), createExecuteReadonlyDelegatedToolTool({ runId: 'run' })];
+  const { client } = await bootWireServer({ tools, resultPaging: true });
+  const direct = await client.callTool({ name: write.name });
+  const delegated = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: write.name } });
+  for (const result of [direct, delegated]) {
+    expect(result).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_LIMIT_EXCEEDED' } });
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(12_000);
+    expect(resultText(result)).toContain('Do not repeat a write.');
+    expect(resultText(result)).not.toContain('resultId');
+  }
+  const readonly = await client.callTool({ name: 'execute_readonly_delegated_tool', arguments: { toolId: write.name } });
+  expect(readonly.isError).toBe(true);
+  expect(resultText(readonly)).toContain('Tool "write_record" is not declared read-only');
+  expect(handler).toHaveBeenCalledTimes(2);
+});
