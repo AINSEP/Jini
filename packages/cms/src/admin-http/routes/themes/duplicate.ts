@@ -52,6 +52,8 @@ interface ThemeDuplicateEnvelope {
 export interface ThemeDuplicateRouteDeps {
   workspaceId: string;
   duplicateTheme: ThemeDuplicateFn;
+  /** Opt in when the duplication service implements structure-only copies. Defaults to full-only. */
+  supportsStructureOnly?: boolean;
   /** Asks the host's preview pipeline to re-capture card previews for the themes directory. */
   refreshThemePreviews: () => void;
   catalogThemeIds: () => string[];
@@ -103,6 +105,13 @@ export const themeDuplicateRoute = defineJsonRoute<ThemeDuplicateInput, ThemeDup
   parse: (raw) => duplicateInput({ body: raw.body, sourceThemeId: raw.params.themeId }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeThemes({ authorize, permission: "theme.edit", entityType: "theme" });
+    // Legacy services can ignore the mode argument, so require opt-in before creating a copy.
+    if (input.mode === "structure-only" && deps.supportsStructureOnly !== true) {
+      return rejectClientFacing({ status: 400, refusal: new ClientFacingError({ apiError: {
+        code: "THEME_DUPLICATE_MODE_UNSUPPORTED",
+        message: "This host cannot duplicate theme structure without styles. Choose 'full' or configure a service that supports 'structure-only'.",
+      } }) });
+    }
     try {
       const { result, theme } = deps.duplicateTheme({ sourceThemeId: input.sourceThemeId, newName: input.newName }, { newId: input.newId, mode: input.mode });
       deps.refreshThemePreviews();
