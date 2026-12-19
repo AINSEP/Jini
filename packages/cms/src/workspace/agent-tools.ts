@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import type { AgentToolDefinition } from "@jini-ai/core";
 /**
  * @file The Workspace domain's agent-tool catalog, instantiating this package's shared
@@ -88,23 +89,40 @@ const UPDATE_WORKSPACE_SCHEMA = {
  */
 export function getWorkspaceAgentToolCatalog(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): AgentToolDefinition[] {
   return [
-    {
+    defineTool({
       name: "workspace_get",
       inputExample: {},
-      description: "Reports the caller's own workspace: id, name, slug, and creation time. v1 always has exactly one addressable workspace.",
+      purpose: "Read the details and current version of your workspace.",
+      description: [
+        "Read the details and current version of your workspace.",
+        "Use when: You need its name, slug, id, creation time, or version before updating it.",
+        "Don't use when: You want to rename the workspace. Use workspace_update.",
+        "Arguments: Usually omit the id. If supplied, it must be the current workspace id.",
+        "Returns: The current workspace record and version.",
+        "Side effects: Reads the record without changing it.",
+        "Fails when: The id is for another workspace, access is denied, or the record is unavailable.",
+      ].join("\n"),
       sideEffects: "none",
       authorization: { permission: "workspace.manage" },
       inputSchema: WORKSPACE_GET_SCHEMA,
-    },
-    {
+    }),
+    defineTool({
       name: "workspace_update",
       inputExample: { expectedVersion: 1, name: "Example Studio" },
-      description:
-        "Renames the caller's own workspace: updates name and/or slug. At least one field is required. Does not change the workspace's id or creation time, and has no cascading effects on other domains. Pass expectedVersion from workspace_get; if someone changed it since, nothing is saved and you must re-read.",
+      purpose: "Change the name or URL slug of the current workspace.",
+      description: [
+        "Change the name or URL slug of the current workspace.",
+        "Use when: You want to rename the workspace without creating a new one.",
+        "Don't use when: You only need to check the current name. Use workspace_get.",
+        "Arguments: Read expectedVersion with workspace_get and provide at least one new value.",
+        "Returns: The updated workspace record and version.",
+        "Side effects: Updates the supplied name or slug. The id, creation time, and related records are preserved.",
+        "Fails when: The version changed, a new value is invalid, or access is denied.",
+      ].join("\n"),
       sideEffects: "mutates-durable-state",
       authorization: { permission: "workspace.manage" },
       inputSchema: UPDATE_WORKSPACE_SCHEMA,
-    },
+    }),
     {
       // EXCLUDED BY DESIGN, never wired: see this file's header. Inserts a row no other route can
       // ever address (every workspace route resolves strictly against the boot-wired
@@ -125,13 +143,22 @@ export function getWorkspaceAgentToolCatalog(_required: Record<string, never> = 
       sideEffects: "mutates-durable-state",
       authorization: { permission: "workspace.manage" },
     },
-    {
+    defineTool({
       name: "workspace_list",
       inputExample: {},
-      description: "Lists the workspace addressable by this server. Returns {workspaces:[workspace]}; v1 exposes exactly the current workspace, even if other database rows exist. Requires workspace.manage. Call to discover its id before reading or renaming it; does not switch workspaces. Missing boot-bound workspace or denied permission is refused.",
+      purpose: "List the workspace available to the current session.",
+      description: [
+        "List the workspace available to the current session.",
+        "Use when: You need to find which workspace is available before reading or changing it.",
+        "Don't use when: You need its full details and version. Use workspace_get.",
+        "Arguments: No arguments are required.",
+        "Returns: A workspaces list containing the one workspace this installation exposes.",
+        "Side effects: Reads workspace availability without switching workspaces.",
+        "Fails when: The workspace is unavailable or you lack permission to view it.",
+      ].join("\n"),
       sideEffects: "none",
       authorization: { permission: "workspace.manage" },
       inputSchema: NO_INPUT_SCHEMA,
-    },
+    }),
   ];
 }
