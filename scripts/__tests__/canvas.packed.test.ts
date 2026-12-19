@@ -38,13 +38,18 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasRenderPort, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasRenderPort, type CanvasScreenInspection, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
     const grids: readonly CanvasGrid[] = [{ id: 'square', kind: 'square', step: 8 }];
     const guides: readonly CanvasGuide[] = [{ id: 'left', axis: 'x', position: 24 }];
     const base = { boardId: 'demo', screenId: 'start', expectedRevision: 0 };
     const setGrid: DesignCommandInput<'design.screen.setGrid'> = { ...base, grids };
     const setGuides: DesignCommandInput<'design.screen.setGuides'> = { ...base, guides };
-    void [setGrid, setGuides];
+    const inspect: DesignCommandInput<'design.screen.inspect'> = { boardId: 'demo', screenId: 'start', handle: 'title' };
+    const result: CanvasScreenInspection = {
+      revision: 0, screenId: 'start', handle: 'title', ancestors: [], ancestryComplete: false,
+      declarations: [{ property: 'gap', value: '8px', important: false }], references: [], matches: [],
+    };
+    void [setGrid, setGuides, inspect, result];
     const store: CanvasStore = {
       read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
     };
@@ -107,6 +112,9 @@ describe('packed Canvas consumers', () => {
         assert.equal(typeof canvas.stepFlow, 'function');
         assert.equal(canvas.designCommandSchemas['design.screen.setGrid'].properties.grids.maxItems, 8);
         assert.equal(canvas.designCommandSchemas['design.screen.setGuides'].properties.guides.maxItems, 200);
+        const inspect = canvas.designCommandSchemas['design.screen.inspect'];
+        assert.deepEqual(inspect.required, ['boardId', 'screenId', 'handle']);
+        assert.equal(inspect.additionalProperties, false);
         assert.equal(canvas.createSqlCanvasStore, undefined);
         assert.equal(canvas.createBrowserCapture, undefined);
       `);

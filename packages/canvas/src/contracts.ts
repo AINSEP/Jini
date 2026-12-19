@@ -159,3 +159,21 @@ export interface CanvasArtifact {
   readonly mime: CanvasMime;
   readonly geometry?: CanvasMarkupGeometry;
 }
+
+export interface CanvasInlineDeclaration {
+  readonly property: string;
+  readonly value: string;
+  readonly important: boolean;
+}
+
+export interface CanvasScreenInspection {
+  readonly revision: number;
+  readonly screenId: string;
+  readonly handle: string;
+  readonly ancestors: readonly string[];
+  readonly ancestryComplete: boolean;
+  readonly declarations: readonly CanvasInlineDeclaration[];
+  readonly references: readonly { property: string; name: string; value?: string }[];
+  readonly matches: readonly (CanvasToken & { property: string })[];
+  readonly instance?: CanvasInstance;
+}
