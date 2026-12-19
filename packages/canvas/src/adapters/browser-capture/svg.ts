@@ -8,12 +8,12 @@ const XHTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 // The frame's sandbox and CSP do not travel with the exported file. SVG animation
 // elements could rewrite a sanitized attribute after the document loads.
 const BLOCKED_CLONE_CONTENT = 'script,link,meta,base,iframe,frame,object,embed,template,animate,animateMotion,animateTransform,animateColor,set,discard';
-const RESOURCE_ATTRIBUTES = new Set([
+const RESOURCE_ATTRIBUTES: ReadonlySet<string> = new Set([
   'action', 'formaction', 'ping', 'srcset', 'imagesrcset', 'srcdoc',
   'data', 'manifest', 'archive', 'codebase', 'longdesc', 'lowsrc', 'dynsrc', 'attributionsrc',
 ]);
-const REFERENCE_ATTRIBUTES = new Set(['src', 'href', 'poster', 'background']);
-const CSS_ATTRIBUTES = new Set([
+const REFERENCE_ATTRIBUTES: ReadonlySet<string> = new Set(['src', 'href', 'poster', 'background']);
+const CSS_ATTRIBUTES: ReadonlySet<string> = new Set([
   'style', 'fill', 'stroke', 'clip-path', 'mask', 'mask-image', 'filter', 'cursor',
   'marker', 'marker-start', 'marker-mid', 'marker-end', 'color-profile', 'offset-path',
 ]);
