@@ -96,3 +96,33 @@ test('absence of request data cannot override a provider veto, and failed probes
   expect(await selectProvider(registry, { explicitId: 'local', probe: async () => { throw new Error('private'); } }))
     .toEqual(providerRejected({ code: 'provider_error', message: 'Could not check provider local.' }));
 });
+
+test('names only absent keys in declaration order for either pin and an exhausted default', async () => {
+  const registry = registryFor([entry('default', { credentialKeys: ['token', 'account', 'region'] })]);
+  for (const pin of [{ explicitId: 'default' }, { settingId: 'default' }, {}]) {
+    for (const credentialsPresent of [new Set(['account']), (key: string) => key === 'account']) {
+      expect(await selectProvider(registry, { ...pin, credentialsPresent })).toEqual(providerRejected({
+        code: 'not_configured', message: 'Missing credentials for default: token, region.',
+      }));
+    }
+  }
+});
+
+test('a veto without any usable alternative stays unsupported', async () => {
+  const registry = registryFor([entry('only', { supports: () => false })]);
+  expect(await selectProvider(registry)).toEqual(providerRejected({
+    code: 'unsupported', message: 'Provider only does not support this request.',
+  }));
+});
+
+test('even with opt-in, unconfigured vendors never get probed or selected', async () => {
+  const probe = vi.fn(async () => providerOk<true>({ value: true }));
+  const registry = registryFor([
+    entry('paid', { paid: true, credentialKeys: ['token'] }),
+    entry('default', { remote: true, credentialKeys: ['token'] }),
+    entry('local'), entry('later'),
+  ]);
+  expect(await selectProvider(registry, { allowAutoRemote: true, probe }))
+    .toEqual(providerOk({ value: registry.get({ id: 'local' }) }));
+  expect(probe).toHaveBeenCalledExactlyOnceWith(registry.get({ id: 'local' }));
+});

@@ -28,9 +28,11 @@ async function checkCandidate<Entry extends ProviderEntry<unknown>>(
     if (entry.contract !== contract) {
       return providerRejected({ code: 'invalid_request', message: 'Provider contract mismatch.' });
     }
-    const ready = entry.credentialKeys.every(key => typeof credentialsPresent === 'function'
-      ? credentialsPresent(key, id) : credentialsPresent?.has(key));
-    if (!ready) return providerRejected({ code: 'not_configured', message: `Missing credentials for ${id}.` });
+    const missing = entry.credentialKeys.filter(key => !(typeof credentialsPresent === 'function'
+      ? credentialsPresent(key, id) : credentialsPresent?.has(key)));
+    if (missing.length) {
+      return providerRejected({ code: 'not_configured', message: `Missing credentials for ${id}: ${missing.join(', ')}.` });
+    }
     if (entry.supports && entry.supports(options.request) !== true) {
       return providerRejected({ code: 'unsupported', message: `Provider ${id} does not support this request.` });
     }
@@ -58,15 +60,19 @@ export async function selectProvider<Entry extends ProviderEntry<unknown>>(
     return candidate ? checkCandidate(candidate, registry.contract, options)
       : providerRejected({ code: 'not_found', message: 'The selected provider is not registered.' });
   }
+  // Preserve the preferred actionable reason when no candidate works.
+  let refusal: ProviderResult<RegisteredProvider<Entry>> | undefined;
   const preferred = registry.getDefault();
   if (preferred) {
     const result = await checkCandidate(preferred, registry.contract, options);
     if (result.status === 'ok') return result;
+    if (result.error.code === 'not_configured' || result.error.code === 'unsupported') refusal ??= result;
   }
   for (const candidate of registry.list()) {
     if (candidate.id === preferred?.id) continue;
     const result = await checkCandidate(candidate, registry.contract, options, true);
     if (result.status === 'ok') return result;
+    if (result.error.code === 'not_configured' || result.error.code === 'unsupported') refusal ??= result;
   }
-  return providerRejected({ code: 'not_configured', message: 'No suitable provider is available.' });
+  return refusal ?? providerRejected({ code: 'not_configured', message: 'No suitable provider is available.' });
 }
