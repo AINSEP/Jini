@@ -1038,6 +1038,7 @@ connector-catalog · [README](packages/connectors/README.md)
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/integrations/api-connections/hosted-mcp` | Persist pending device sign-ins across processes with a sealed device code. | `createSqlDeviceAuthorizationStore`, `deviceAad`, `SqlDeviceAuthorizationStoreRequired` |
 | `@jini-ai/integrations/api-connections` | Vault-backed OAuth tokens with refresh leases and owner checks (vault-token-store) | `createVaultOAuthTokenStore`, `createApiConnectionService` |
 | `@jini-ai/integrations/api-connections/vault-stores` | Vault records and tokens for API connections | `createApiConnectionVaultRecordStore`, `createApiConnectionVaultTokenStore` |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins and send audited/redacted guarded requests. | `makeCredentialedRequest`, `buildAuthorizationHeader`, `resolveRequestTarget` |
@@ -1050,7 +1051,6 @@ connector-catalog · [README](packages/connectors/README.md)
 |---|---|
 |`.`|`saved-requests` `secrets`|
 |`api-connections`|`bundled-client-namespace` `contribution` `form-delivery-connection` `hosted-mcp` `shared-api` `shared-oauth-disconnect` `shared-owner`|
-|Persist pending device sign-ins across processes, with a sealed device code|`@jini-ai/integrations/api-connections/hosted-mcp` → `createSqlDeviceAuthorizationStore`, `deviceAad`|
 |`credentialed-http`|`sets` `tools`|
 |`custom-credentials`|`agent-tools` `card-token` `credential-ports` `credential-recovery` `credentialed-request` `custom-credential-create-ui` `custom-credential-set-token-ui` `delete-request-confirmation-ui` `provider-settings-card`|
 |`custom-credentials`|`write-files-validation`|
