@@ -460,6 +460,16 @@ function withBodySignal(response: Response, signal: AbortSignal | undefined): Re
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
+function toMcpHttpResponse(response: Response, text: string): McpHttpResponse {
+  return {
+    status: response.status,
+    contentType: (response.headers.get("content-type") ?? "").toLowerCase(),
+    sessionId: response.headers.get("mcp-session-id") ?? undefined,
+    wwwAuthenticate: response.headers.get("www-authenticate") ?? undefined,
+    text,
+  };
+}
+
 /**
  * The production {@link McpHttpExchange}: one `fetch` per exchange.
  *
@@ -473,7 +483,7 @@ function withBodySignal(response: Response, signal: AbortSignal | undefined): Re
  * a visible failure rather than a silent credential disclosure.
  *
  * Byte caps and strict UTF-8 require an injected readResponseText (HttpFetchPort); without one,
- * construction throws McpProtocolError. The default path keeps unlimited response.text(). The request signal cancels the body stream.
+ * construction throws McpProtocolError. The default path keeps unlimited response.text().
  *
  * @complexity O(n) in the response body length.
  */
@@ -501,13 +511,7 @@ export function createFetchMcpHttpExchange(
         });
         const text = await readText({ response: withBodySignal(response, signal) }, textReadOptions);
         signal?.throwIfAborted();
-        return {
-          status: response.status,
-          contentType: (response.headers.get("content-type") ?? "").toLowerCase(),
-          sessionId: response.headers.get("mcp-session-id") ?? undefined,
-          wwwAuthenticate: response.headers.get("www-authenticate") ?? undefined,
-          text,
-        };
+        return toMcpHttpResponse(response, text);
       } catch (error) {
         // Normalize fetch and stream aborts even when a custom fetch rejects with its own reason.
         if (signal?.aborted) throw new McpProtocolError({ message: "mcp-federation: the request was aborted" });
