@@ -5,10 +5,12 @@ import { escapeText } from './screen.js';
 
 const htmlNamespace = 'http://www.w3.org/1999/xhtml';
 
+/** One `data-prop` element located in a definition's authored HTML. */
 interface Slot {
   name: string;
   type: CanvasComponentPropertyType;
   node: CanvasSourceNode;
+  /** Offsets of the whole opening tag, including its attributes. */
   opening: CanvasSourceRange;
 }
 
@@ -34,6 +36,8 @@ function rejectSyntax(code: string, source: string, offset: number): never {
   rejectInput('canvas.component.context', 'Component HTML has invalid source syntax (' + diagnosticLabel(code) + ').');
 }
 
+// Offsets of the element's inner content; the end is resolved when its closing tag is reached.
+// The analyzer supplies that boundary for explicit HTML containers.
 function slotOpening(node: CanvasSourceNode, parent: CanvasSourceNode | undefined, label: string): CanvasSourceRange {
   // Keep the existing explicit-close diagnostics for missing or implicitly closed slot elements.
   if (!node.outer && node.recovered && !node.raw) {
@@ -67,11 +71,13 @@ function makeSlot({ node, parent, name, properties, ancestry }: {
 }
 
 function checkSyntax(source: string, problems: ReturnType<CanvasSourceAnalyzer>['problems']): void {
+  // A bare less-than in text is content, not a tag: only a name, close slash, or declaration starts one.
   // The tokenizer emits a literal '<' for this diagnostic. Preserve it in adjacent text.
   const error = problems.find(row => row.code !== 'canvas.source.recovered' && row.code !== 'canvas.source.invalid-first-character-of-tag-name');
   if (error) rejectSyntax(error.code, source, error.range?.start ?? 0);
 }
 
+// Keep non-tag markup out of slot recognition without losing source offsets.
 function collectSlots(nodes: readonly CanvasSourceNode[], properties: CanvasComponent['properties']): ReadonlyMap<string, Slot> {
   const slots = new Map<string, Slot>();
   const ancestors: Ancestry[] = [];
@@ -88,9 +94,11 @@ function collectSlots(nodes: readonly CanvasSourceNode[], properties: CanvasComp
   return slots;
 }
 
+/** Locates and validates every `data-prop` slot in a definition's HTML. */
 function componentSlots({ source, properties, analyze, contextTag }: {
   source: string; properties: CanvasComponent['properties']; analyze: CanvasSourceAnalyzer; contextTag?: string;
 }): readonly Slot[] {
+  // Skips comments, declarations and raw text while respecting quoted attribute values.
   const { nodes, problems } = analyze({ html: source, ...(contextTag && { contextTag }) });
   checkSyntax(source, problems);
   const slots = collectSlots(nodes, properties);
@@ -103,6 +111,7 @@ function componentSlots({ source, properties, analyze, contextTag }: {
   return [...slots.values()];
 }
 
+/** Rejects a definition whose declared properties and HTML slots do not agree. */
 export function validateComponent(definition: CanvasComponent, port: CanvasHtmlPort): void {
   if (definition.html !== undefined) {
     componentSlots({ source: definition.html, properties: definition.properties, analyze: requireAnalysis(port) });
@@ -115,6 +124,7 @@ interface Edit extends CanvasSourceRange {
   html: string;
 }
 
+// Find the tag boundary without treating a quoted greater-than sign as markup.
 function beforeDelimiter(source: string, slot: Slot): number {
   const bracket = slot.opening.end - 1;
   const slash = bracket - 1;
@@ -168,6 +178,7 @@ function slotEdit(source: string, slot: Slot, value: string | boolean | undefine
   return undefined;
 }
 
+/** Fills a definition's `data-prop` slots with one instance's values, leaving defaults in place. */
 export function renderComponentHtml({ source, properties, props, analyze, contextTag }: {
   source: string; properties: CanvasComponent['properties']; props: Readonly<Record<string, string | boolean>> | undefined;
   analyze: CanvasSourceAnalyzer; contextTag: string;

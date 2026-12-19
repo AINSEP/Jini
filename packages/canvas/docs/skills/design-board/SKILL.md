@@ -19,7 +19,8 @@ Make a linked component when content should be kept in sync across screens. Pref
 override to duplicating the component. A definition may carry HTML with `data-prop` slots and
 declare each slot as text or boolean; set per-instance values instead of editing the materialized
 markup. Detach when an instance should keep its current materialized value but no longer follow
-later definition edits.
+later definition edits. HTML component writes require a host source analyzer. If it is missing, use a
+text component or have the host add the analyzer.
 
 If a write returns `canvas.revision.stale` or `canvas.commit.conflict`, read again and reevaluate
 the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.

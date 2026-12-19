@@ -41,7 +41,8 @@ canvas.register({ registry });
 
 ### Opt into HTML source analysis
 
-Hosts preparing for contextual rich component writes can add the analyzer to their existing binding.
+HTML component writes require an analyzer. Add it to the existing host binding as shown below.
+A scan-only binding rejects HTML component writes with `canvas.port.missing`.
 
 ```ts
 import { createCanvasHtmlPort } from '@jini-ai/canvas';

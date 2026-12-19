@@ -59,6 +59,7 @@ export function patchScreenElement({ board, input, html }: Mutation): CanvasSnap
   return replaceScreen({ board: next, replacement: patchElement({ screen, element, text, style }) });
 }
 
+/** Parses the declared property types of a component definition from command input. */
 function propertyTypes(value: unknown): Readonly<Record<string, CanvasComponentPropertyType>> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     rejectInput('canvas.component.properties-object', 'Expected a component property type object.');
