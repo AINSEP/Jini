@@ -156,7 +156,9 @@ function createToolProjection(input: InternalTurnInput, _options = {}) {
     const tool = published.get(call.name);
     return tool ? { ...call, name: tool.id, input: tool.operation.decodeInput(call.input) } : call;
   }
-  const { prepareMessage, dispatch } = createMessageDispatcher(input, published, decode);
+  // Provider-only fields such as thought signatures belong in history, never in host calls.
+  const { prepareMessage, dispatch } = createMessageDispatcher(input, published,
+    ({ id, name, input: args }) => decode({ id, name, input: args }));
   return {
     prepareMessage,
     getTools,
