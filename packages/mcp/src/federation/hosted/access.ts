@@ -16,6 +16,7 @@ interface ExternalMcpAdmissionSource {
   readonly url: string | null;
   readonly command: string | null;
   readonly args: string | null;
+  readonly cwd?: string | null | undefined;
   readonly authMode: string;
   readonly sealedEnv: { readonly ciphertext: string } | null;
   readonly sealedOAuth: { readonly ciphertext: string } | null;
@@ -23,7 +24,6 @@ interface ExternalMcpAdmissionSource {
 
 type ExternalMcpAccessRecord = ExternalMcpAdmissionSource & Omit<ExternalMcpAccessSnapshot, "admissionRevision">;
 
-const MAX_ALLOWED_TOOLS = 64;
 /** Decode stored list columns; strict grant readers refuse malformed state. O(n) JSON bytes. */
 /** @agent-note Pure decode of a saved JSON list column. Strict mode throws `ToolInputError` (model-facing, neutral wording); non-strict fails closed to `[]`. */
 export function parseExternalMcpJsonArray({ raw }: { raw: string | null }, { strict = false }: { strict?: boolean | undefined } = {}): string[] {
@@ -67,7 +67,7 @@ export function parseExternalMcpJsonArray({ raw }: { raw: string | null }, { str
  * @complexity O(1).
  * @overallScore 100
  */
-/** @agent-note Saved/compared format: sha256 hex over the exact JSON array below. Never reorder, add or drop inputs; existing approvals and per-call gates compare these bytes. */
+/** @agent-note Saved/compared format: sha256 hex over the exact JSON array below. Preserve the legacy bytes for rows without cwd; existing approvals and per-call gates compare them. */
 export function externalMcpAdmissionRevision(
   record: ExternalMcpAdmissionSource,
 ): string {
@@ -82,6 +82,8 @@ export function externalMcpAdmissionRevision(
         record.authMode,
         record.sealedEnv?.ciphertext ?? null,
         record.authMode === "static_env" ? (record.sealedOAuth?.ciphertext ?? null) : null,
+        // Only configured directories extend the fingerprint, preserving all legacy hashes.
+        ...(record.cwd == null ? [] : [record.cwd]),
       ]),
     )
     .digest("hex");
@@ -118,17 +120,14 @@ export function readExternalMcpToolGrants(
   };
 }
 
-/** Validate already-decoded names using the save path's charset, cap and dedup rule.
+/** Validate already-decoded names using the save path's charset and dedup rule.
  * @agent-note What this throws, the paired `classifyError` must call 'validation'; its message is the
  * model-facing repair reason, so it must stay public-safe (consumers still pass it through core redaction).
- * @throws ExternalMcpValidationError for a refused name or more than 64 tools.
+ * @throws ExternalMcpValidationError for a refused name.
  * @complexity O(names), no I/O.
  */
 /** @agent-note Pure. Throws only the canonical `ExternalMcpValidationError`, which plugin `classifyError` and sign-in refusal recognize. */
 export function validateExternalMcpToolNames({ names, field }: { names: readonly string[]; field: string }, _options = {}): string[] {
-  if (names.length > MAX_ALLOWED_TOOLS) {
-    throw new ExternalMcpValidationError(`at most ${MAX_ALLOWED_TOOLS} tools are supported`, field);
-  }
   for (const name of names) {
     if (!REMOTE_TOOL_NAME_PATTERN.test(name)) {
       throw new ExternalMcpValidationError(
@@ -143,7 +142,7 @@ export function validateExternalMcpToolNames({ names, field }: { names: readonly
 /**
  * Splits an operator's comma-separated list of remote tool names, shared by {@link
  * parseAllowedToolNames} and {@link parseWriteAllowedToolNames} — the two lists use the identical
- * charset, cap and dedup rule, and differ only in which field a rejection names.
+ * charset and dedup rule, and differ only in which field a rejection names.
  *
  * An empty result is a legitimate, meaningful value on either list — it yields a server that
  * contributes (or write-authorizes) zero tools — so it is returned rather than rejected. That is the

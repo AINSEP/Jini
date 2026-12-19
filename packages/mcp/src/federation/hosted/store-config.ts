@@ -46,7 +46,7 @@ async function resolveStdioTarget(
     resolvedEnv = { ...resolvedEnv, [record.oauthTokenEnvName]: token.token };
   }
 
-  return { ok: true, target: { kind: "stdio", command: record.command, args: parseExternalMcpJsonArray({ raw: record.args }), env: resolvedEnv } };
+  return { ok: true, target: { kind: "stdio", command: record.command, args: parseExternalMcpJsonArray({ raw: record.args }), env: resolvedEnv, cwd: record.cwd ?? undefined } };
 }
 
 /**
@@ -218,5 +218,6 @@ function toFederatedLaunchSpec(target: ExternalMcpServerTarget): McpLaunchSpec {
     // Supabase preset. `PATH`/`HOME`/`TMPDIR` are added by the launcher, not here; anything else
     // a server needs is an explicit, written-down grant in its own env block.
     env: target.env,
+    ...(target.cwd === undefined ? {} : { cwd: target.cwd }),
   };
 }
