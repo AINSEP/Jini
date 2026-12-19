@@ -197,6 +197,8 @@ export async function confirm(
   });
   required.signal?.throwIfAborted();
   await deps.tokens.save({ record: token });
+  // Uninstall can win while the backing store is saving the token.
+  hooks.approvalBinding?.activation?.signal.throwIfAborted();
   return token;
 }
 
