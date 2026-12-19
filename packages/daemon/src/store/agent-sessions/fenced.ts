@@ -65,8 +65,8 @@ function matchingSession(
   // An attempt has already consumed its predecessor, including when the previous lookup missed.
   if (!row || row.kind === 'attempt' || !input.previousReplyId || row.replyId !== input.previousReplyId) return null;
   if (typeof row.sessionId !== 'string' || !row.sessionId) return null;
-  if (row.kind === 'current') return row.fence === encoded ? row.sessionId : null;
-  return matchesLegacyKey(row, legacyKey?.(input)) ? row.sessionId : null;
+  const matches = row.kind === 'current' ? row.fence === encoded : matchesLegacyKey(row, legacyKey?.(input));
+  return matches ? row.sessionId : null;
 }
 
 function matchesLegacyKey(row: ResumeBindingRow, expectedKey: string | undefined): boolean {
