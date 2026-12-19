@@ -130,116 +130,60 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
     });
   });
 
-  it.each(['outside-image', 'outside-directory', 'wrong-cwd', 'invalid-settings', 'unsupported-claude', 'codex', 'unknown-version', 'valid', 'configured-temp', 'long-configured-temp'] as const)('enforces %s through the real executor before spawn', async scenario => {
-    const base = mkdtempSync(join(tmpdir(), 'executor-filesystem-'));
-    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      const site = join(base, 'site'); mkdirSync(site);
-      const executable = join(base, 'claude'); writeFileSync(executable, 'fixture, never executed');
-      const runtimeTempBase = scenario === 'configured-temp' ? '/tmp/own-runtime'
-        : scenario === 'long-configured-temp' ? '/tmp/a-runtime-base-that-is-too-long-for-unix-sockets' : undefined;
-      const childEnv = { PATH: '/bin', HOME: base, TMPDIR: '/shared/login-temp', TMP: '/shared/tmp', TEMP: '/shared/temp' };
-      const image = join(base, 'outside-image.png'); writeFileSync(image, 'OUTSIDE_CANARY');
-      const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-      const verify = vi.fn(async () => scenario === 'codex' || scenario === 'unsupported-claude' ? false : scenario === 'unknown-version' ? undefined : true);
-      const actualDef = scenario === 'codex' ? getAgentDef({ id: 'codex' })! : claudeAgentDef;
-      let buildOptions: RuntimeBuildOptions | undefined;
-      let tempDir: string | undefined;
-      let tempExistedAtSpawn = false;
-      let runtimeTempMode: number | undefined;
-      let runtimeTempRealpath: string | undefined;
-      let capturedEnv: NodeJS.ProcessEnv | undefined;
-      // Claude carries its own verified per-run isolation claim (2026-12-10); no fixture claim is needed.
-      const def: RuntimeAgentDef = { ...actualDef, buildArgs: (required, optional) => {
-        buildOptions = optional?.options;
-        return actualDef.buildArgs(required, optional);
-      } };
-      const argsSeen: string[][] = [];
-      const spawnChild = vi.fn((_command: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv }) => {
-        argsSeen.push([...args]);
-        capturedEnv = options.env;
-        tempDir = options.env?.TMPDIR;
-        tempExistedAtSpawn = Boolean(tempDir && existsSync(tempDir));
-        if (def.id === 'claude' && process.platform !== 'win32') {
-          runtimeTempMode = statSync(options.env!.CLAUDE_CODE_TMPDIR!).mode & 0o777;
-          runtimeTempRealpath = realpathSync(options.env!.CLAUDE_CODE_TMPDIR!);
-        }
-        throw new Error('stop after policy capture');
-      });
-      // The daemon's own CLAUDE_CODE_TMPDIR must neither reach the child nor widen its policy (SEC-001).
-      const executor = createAgentExecutor({ lifecycle, hostEnv: { ...childEnv, CLAUDE_CODE_TMPDIR: '/ambient/claude-temp' }, runtime: runtimeFixture({ spawn: spawnChild as unknown as typeof spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel, resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
-          launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: verify }) });
-      const { run } = await lifecycle.start({ contextRef: 'filesystem-test' });
-      const result = executor.run({ runId: run.id, agentId: def.id, cwd: scenario === 'wrong-cwd' ? base : site, prompt: 'hello' }, {
-        filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { userMcp: scenario === 'codex' }, permissionMode: 'bypass', cliParity: true,
-        ...(scenario === 'invalid-settings' ? { settings: 'not JSON' } : {}),
-        ...(scenario === 'outside-image' ? { imagePaths: [image] } : {}),
-        ...(scenario === 'outside-directory' ? { extraAllowedDirs: [base] } : {}),
-        ...(runtimeTempBase ? { env: { ...childEnv, CLAUDE_CODE_TMPDIR: runtimeTempBase } } : {}),
-      });
-      if (['valid', 'unknown-version', 'unsupported-claude', 'codex', 'configured-temp', 'long-configured-temp'].includes(scenario)) {
-        await expect(result).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-        expect(spawnChild).toHaveBeenCalledOnce();
-        expect(tempDir?.startsWith(join(realpathSync(site), '.agent-runtime', 'tmp-'))).toBe(true);
-        expect(tempExistedAtSpawn).toBe(true);
-        expect(capturedEnv?.TMP).toBe(tempDir); expect(capturedEnv?.TEMP).toBe(tempDir);
-        const runTempBase = capturedEnv?.CLAUDE_CODE_TMPDIR;
-        if (def.id === 'claude' && process.platform !== 'win32') {
-          expect(runTempBase).toMatch(/^\/(?:private\/)?var\/tmp\/jini-[A-Za-z0-9]{6}$/);
-          expect(runTempBase).toBe(runtimeTempRealpath);
-          expect(runtimeTempMode).toBe(0o700);
-          expect(Buffer.byteLength(join(runtimeTempRealpath!, `claude-${process.getuid?.()}`))).toBeLessThanOrEqual(44);
-          expect(existsSync(runTempBase!)).toBe(false);
-        }
-        expect(existsSync(tempDir!)).toBe(false); // Startup failure cleans only this run's temp.
-        if (scenario === 'codex' || scenario === 'unsupported-claude') {
-          expect(buildOptions?.filesystemRoot).toBeUndefined();
-          if (scenario === 'unsupported-claude') {
-            expect(buildOptions?.settingSources).toEqual([]);
-            expect(argsSeen[0]![argsSeen[0]!.indexOf('--setting-sources') + 1]).toBe('');
-          }
-          expect(buildOptions?.systemPromptOverlay).toContain('files and shell are not folder-limited for this agent');
-          expect(warnings).toHaveBeenCalledWith('[agent-executor] files and shell are not folder-limited for this agent');
-        } else {
-          expect(argsSeen[0]).toContain('bypassPermissions');
-          expect(argsSeen[0]).toContain('--strict-mcp-config');
-          expect(argsSeen[0]).not.toContain('--add-dir');
-          const settings = JSON.parse(argsSeen[0]![argsSeen[0]!.indexOf('--settings') + 1]!);
-          expect(settings.permissions.blockReadsOutsideWorkingDirectories).toBe(true);
-          // Assert the final --settings after both merges, not just the options handed to buildArgs.
-          const suffix = `claude-${process.getuid?.()}`;
-          const runtimeTemp = join(runTempBase ?? '', suffix);
-          const lexicalTemp = runtimeTemp.replace(/^\/private(?=\/var\/)/, '');
-          const runtimePaths = process.platform === 'win32' ? [] : process.platform === 'darwin' ? [lexicalTemp, `/private${lexicalTemp}`] : [runtimeTemp];
-          for (const denied of (runtimeTempRealpath ? settings.sandbox.filesystem.denyRead : []) as string[]) {
-            const canonicalDeny = existsSync(denied) ? realpathSync(denied) : resolve(denied);
-            expect(runtimeTempRealpath === canonicalDeny || runtimeTempRealpath?.startsWith(canonicalDeny + sep)).toBe(false);
-          }
-          expect(settings.sandbox.filesystem.allowWrite).toEqual([realpathSync(site), tempDir, ...runtimePaths]);
-          expect(settings.sandbox.filesystem.allowRead).toEqual(expect.arrayContaining(runtimePaths));
-          expect(settings.sandbox.filesystem.denyRead).toEqual(expect.arrayContaining(['/tmp', '/private/tmp', '/shared/login-temp', '/shared/tmp', '/shared/temp']));
-          for (const denied of ['/tmp', '/private/tmp', `/tmp/${suffix}`, `/private/tmp/${suffix}`, '/shared/login-temp', base, image,
-            ...(runtimeTempBase ? [join(runtimeTempBase, suffix)] : [])]) {
-            expect(settings.sandbox.filesystem.allowRead).not.toContain(denied);
-            expect(settings.sandbox.filesystem.allowWrite).not.toContain(denied);
-          }
-          expect(buildOptions?.filesystemRuntimeTempBase).toBe(process.platform === 'win32' ? undefined : runTempBase);
-          expect(settings.sandbox.enabled).toBe(process.platform !== 'win32');
-          expect(settings.sandbox.failIfUnavailable).toBe(process.platform !== 'win32');
-          expect(settings.sandbox.allowUnsandboxedCommands).toBe(process.platform === 'win32');
-          expect(settings.sandbox.filesystem.allowRead).not.toContain(tmpdir());
-          expect(JSON.stringify(settings)).not.toContain('/ambient');
-          if (scenario === 'unknown-version') expect(warnings).toHaveBeenCalledWith('[agent-executor] Could not determine filesystem capability. Applying the read block and sandbox settings. (error ERR-0000-0000-0000-0000)');
-        }
-        expect(JSON.stringify(warnings.mock.calls)).not.toContain('OUTSIDE_CANARY');
-        expect(JSON.stringify(argsSeen)).not.toContain('OUTSIDE_CANARY');
-      } else {
-        await expect(result).rejects.toMatchObject({ code: scenario === 'invalid-settings' ? 'FILESYSTEM_POLICY_UNSUPPORTED' : 'FILESYSTEM_POLICY_INVALID' });
-        expect(spawnChild).not.toHaveBeenCalled();
-        if (scenario !== 'invalid-settings') expect(verify).not.toHaveBeenCalled();
+  it.each([
+    { name: 'outside image', input: (h: PolicyPaths) => ({ imagePaths: [h.image] }) },
+    { name: 'outside directory', input: (h: PolicyPaths) => ({ extraAllowedDirs: [h.base] }) },
+    { name: 'wrong cwd', input: (h: PolicyPaths) => ({ cwd: h.base }) },
+  ])('rejects $name at admission without probing or spawning', async ({ input }) => {
+    await withPolicyFixture({}, async h => {
+      await expect(h.run(input(h))).rejects.toMatchObject({ code: 'FILESYSTEM_POLICY_INVALID' });
+      expect(h.verify).not.toHaveBeenCalled();
+      expect(h.spawnChild).not.toHaveBeenCalled();
+    });
+  });
+
+  it('refuses malformed Claude settings before spawn', async () => {
+    await withPolicyFixture({}, async h => {
+      await expect(h.run({ settings: 'not JSON' })).rejects.toMatchObject({ code: 'FILESYSTEM_POLICY_UNSUPPORTED' });
+      expect(h.spawnChild).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    { id: 'codex', verify: false },
+    { id: 'claude', verify: false },
+  ])('uses the unsupported filesystem fallback for $id', async ({ id, verify }) => {
+    await withPolicyFixture({ id, verify }, async h => {
+      await expect(h.run({})).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+      const { args, buildOptions } = expectStagedScratch(h);
+      expect(buildOptions?.filesystemRoot).toBeUndefined();
+      // The Claude fallback still clears personal setting sources.
+      if (id === 'claude') {
+        expect(buildOptions?.settingSources).toEqual([]);
+        expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
       }
-      expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
-    } finally { warnings.mockRestore(); rmSync(base, { recursive: true, force: true }); }
+      expect(buildOptions?.systemPromptOverlay).toContain('files and shell are not folder-limited for this agent');
+      expect(h.warnings).toHaveBeenCalledWith('[agent-executor] files and shell are not folder-limited for this agent');
+    });
+  });
+
+  it('applies Claude policy when the version is unknown', async () => {
+    await withPolicyFixture({ verify: undefined }, async h => {
+      await expect(h.run({})).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+      expectStagedClaudePolicy(h);
+      expect(h.warnings).toHaveBeenCalledWith('[agent-executor] Could not determine filesystem capability. Applying the read block and sandbox settings. (error ERR-0000-0000-0000-0000)');
+    });
+  });
+
+  it.each([
+    { name: 'default scratch' },
+    { name: 'configured scratch', runtimeTempBase: '/tmp/own-runtime' },
+    { name: 'long configured scratch', runtimeTempBase: '/tmp/a-runtime-base-that-is-too-long-for-unix-sockets' },
+  ])('applies Claude policy with $name and removes scratch after spawn failure', async ({ runtimeTempBase }) => {
+    await withPolicyFixture({ runtimeTempBase }, async h => {
+      await expect(h.run({})).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+      expectStagedClaudePolicy(h);
+    });
   });
 
   it.skipIf(process.platform === 'win32').each([
@@ -299,6 +243,158 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
     } finally { h.cleanup({}); }
   });
 });
+
+type PolicyPaths = { base: string; site: string; image: string };
+type PolicyScenario = { id?: string; verify?: boolean | undefined; runtimeTempBase?: string | undefined };
+type PolicyRunInput = { cwd?: string; imagePaths?: string[]; extraAllowedDirs?: string[]; settings?: string };
+
+function captureRuntimeScratch(env: NodeJS.ProcessEnv, id: string) {
+  // Only Claude on Unix uses the dedicated socket scratch base.
+  if (id !== 'claude' || process.platform === 'win32') return {};
+  const path = env.CLAUDE_CODE_TMPDIR!;
+  return { mode: statSync(path).mode & 0o777, canonical: realpathSync(path) };
+}
+
+function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...scenario }: PolicyScenario) {
+  const { base, site } = paths;
+  const executable = join(base, id);
+  writeFileSync(executable, 'fixture, never executed');
+  const childEnv = { PATH: '/bin', HOME: base, TMPDIR: '/shared/login-temp', TMP: '/shared/tmp', TEMP: '/shared/temp' };
+  // An explicitly unknown probe must remain distinct from a fixture using the default supported runtime.
+  const verify = vi.fn(async () => 'verify' in scenario ? scenario.verify : true);
+  const actualDef = getAgentDef({ id })!;
+  let buildOptions: RuntimeBuildOptions | undefined;
+  const def: RuntimeAgentDef = { ...actualDef, buildArgs: (required, optional) => {
+    buildOptions = optional?.options;
+    return actualDef.buildArgs(required, optional);
+  } };
+  const captures: ReturnType<typeof capturePolicySpawn>[] = [];
+  const spawnChild = vi.fn((_command: string, args: readonly string[], { env }: { env?: NodeJS.ProcessEnv }) => {
+    captures.push(capturePolicySpawn(args, env!, id));
+    throw new Error('stop after policy capture');
+  });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const warnings = vi.fn();
+  // The daemon's ambient CLAUDE_CODE_TMPDIR must not reach the child or widen its policy.
+  const executor = createAgentExecutor({ lifecycle, hostEnv: { ...childEnv, CLAUDE_CODE_TMPDIR: '/ambient/claude-temp' },
+    runtime: runtimeFixture({ spawn: spawnChild }),
+    agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
+      resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
+        launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
+      applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: verify }),
+  }, { logger: { warn: warnings } });
+  let runId: string | undefined;
+  return { ...paths, id, runtimeTempBase, verify, spawnChild, captures, warnings, get buildOptions() { return buildOptions; },
+    run: async ({ cwd = site, ...input }: PolicyRunInput) => {
+      const { run } = await lifecycle.start({ contextRef: 'filesystem-test' });
+      runId = run.id;
+      return executor.run({ runId, agentId: def.id, cwd, prompt: 'hello' }, {
+        filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { userMcp: id === 'codex' },
+        permissionMode: 'bypass', cliParity: true, ...input,
+        ...(runtimeTempBase ? { env: { ...childEnv, CLAUDE_CODE_TMPDIR: runtimeTempBase } } : {}),
+      });
+    },
+    terminal: () => lifecycle.get({ runId: runId! }),
+  };
+}
+
+function capturePolicySpawn(args: readonly string[], env: NodeJS.ProcessEnv, id: string) {
+  return { args: [...args], env, scratchExisted: existsSync(env.TMPDIR!), runtimeScratch: captureRuntimeScratch(env, id) };
+}
+
+type PolicyFixture = ReturnType<typeof policyFixture>;
+
+async function withPolicyFixture(scenario: PolicyScenario, check: (h: PolicyFixture) => Promise<void>) {
+  const base = mkdtempSync(join(tmpdir(), 'executor-filesystem-'));
+  const site = join(base, 'site');
+  const image = join(base, 'outside-image.png');
+  let h: PolicyFixture | undefined;
+  try {
+    mkdirSync(site);
+    writeFileSync(image, 'OUTSIDE_CANARY');
+    h = policyFixture({ base, site, image }, scenario);
+    await check(h);
+    expect((await h.terminal())?.state).toBe('failed');
+  } finally {
+    // Remove only scratch positively identified by this fixture even if an assertion failed.
+    for (const { runtimeScratch } of h?.captures ?? []) {
+      if (runtimeScratch.canonical?.match(/^\/(?:private\/)?var\/tmp\/jini-[A-Za-z0-9]{6}$/)) {
+        rmSync(runtimeScratch.canonical, { recursive: true, force: true });
+      }
+    }
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+function expectStagedScratch(h: PolicyFixture) {
+  expect(h.spawnChild).toHaveBeenCalledOnce();
+  const { args, env, scratchExisted, runtimeScratch } = h.captures[0]!;
+  const temp = env.TMPDIR!;
+  expect(temp.startsWith(join(realpathSync(h.site), '.agent-runtime', 'tmp-'))).toBe(true);
+  expect(scratchExisted).toBe(true);
+  expect(env.TMP).toBe(temp);
+  expect(env.TEMP).toBe(temp);
+  expect(existsSync(temp)).toBe(false);
+  // Unix Claude also makes a separate private socket directory, removed on launch failure.
+  if (h.id === 'claude' && process.platform !== 'win32') expectUnixRuntimeScratch(env.CLAUDE_CODE_TMPDIR!, runtimeScratch);
+  expect(JSON.stringify(h.warnings.mock.calls)).not.toContain('OUTSIDE_CANARY');
+  expect(JSON.stringify(h.captures.map(capture => capture.args))).not.toContain('OUTSIDE_CANARY');
+  return { args, env, runtimeScratch, buildOptions: h.buildOptions };
+}
+
+function expectUnixRuntimeScratch(path: string, scratch: { mode?: number; canonical?: string }) {
+  expect(path).toMatch(/^\/(?:private\/)?var\/tmp\/jini-[A-Za-z0-9]{6}$/);
+  expect(path).toBe(scratch.canonical);
+  expect(scratch.mode).toBe(0o700);
+  expect(Buffer.byteLength(join(scratch.canonical!, `claude-${process.getuid?.()}`))).toBeLessThanOrEqual(44);
+  expect(existsSync(path)).toBe(false);
+}
+
+type SandboxPaths = { allowRead: string[]; allowWrite: string[]; denyRead: string[] };
+
+function scratchAliases(runtimeTemp: string): string[] {
+  // Windows has no shell sandbox scratch. macOS resolves /var through /private/var.
+  if (process.platform === 'win32') return [];
+  if (process.platform !== 'darwin') return [runtimeTemp];
+  const lexical = runtimeTemp.replace(/^\/private(?=\/var\/)/, '');
+  return [lexical, `/private${lexical}`];
+}
+
+function expectSandboxPaths(h: PolicyFixture, paths: SandboxPaths, env: NodeJS.ProcessEnv, runtimeScratch?: string) {
+  const suffix = `claude-${process.getuid?.()}`;
+  const aliases = scratchAliases(join(env.CLAUDE_CODE_TMPDIR ?? '', suffix));
+  // Resolve existing deny roots because a lexical alias could hide an overlapping deny.
+  for (const denied of runtimeScratch ? paths.denyRead : []) {
+    const canonicalDeny = existsSync(denied) ? realpathSync(denied) : resolve(denied);
+    expect(runtimeScratch === canonicalDeny || runtimeScratch!.startsWith(canonicalDeny + sep)).toBe(false);
+  }
+  expect(paths.allowWrite).toEqual([realpathSync(h.site), env.TMPDIR, ...aliases]);
+  expect(paths.allowRead).toEqual(expect.arrayContaining(aliases));
+  expect(paths.denyRead).toEqual(expect.arrayContaining(['/tmp', '/private/tmp', '/shared/login-temp', '/shared/tmp', '/shared/temp']));
+  const deniedPaths = ['/tmp', '/private/tmp', `/tmp/${suffix}`, `/private/tmp/${suffix}`, '/shared/login-temp', h.base, h.image,
+    ...(h.runtimeTempBase ? [join(h.runtimeTempBase, suffix)] : [])];
+  for (const denied of deniedPaths) {
+    expect(paths.allowRead).not.toContain(denied);
+    expect(paths.allowWrite).not.toContain(denied);
+  }
+  expect(paths.allowRead).not.toContain(tmpdir());
+}
+
+function expectStagedClaudePolicy(h: PolicyFixture) {
+  const { args, env, runtimeScratch, buildOptions } = expectStagedScratch(h);
+  expect(args).toContain('bypassPermissions');
+  expect(args).toContain('--strict-mcp-config');
+  expect(args).not.toContain('--add-dir');
+  // Inspect the final settings after both merges.
+  const settings = JSON.parse(args[args.indexOf('--settings') + 1]!);
+  expect(settings.permissions.blockReadsOutsideWorkingDirectories).toBe(true);
+  expectSandboxPaths(h, settings.sandbox.filesystem, env, runtimeScratch.canonical);
+  expect(buildOptions?.filesystemRuntimeTempBase).toBe(process.platform === 'win32' ? undefined : env.CLAUDE_CODE_TMPDIR);
+  expect(settings.sandbox.enabled).toBe(process.platform !== 'win32');
+  expect(settings.sandbox.failIfUnavailable).toBe(process.platform !== 'win32');
+  expect(settings.sandbox.allowUnsandboxedCommands).toBe(process.platform === 'win32');
+  expect(JSON.stringify(settings)).not.toContain('/ambient');
+}
 
 type LocalFullFixtureOptions = {
   binary?: string;
