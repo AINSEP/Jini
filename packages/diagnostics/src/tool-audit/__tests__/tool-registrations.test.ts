@@ -33,6 +33,7 @@ describe('tool_gaps_list', () => {
     expect([...toolGapsDerivedRisk]).toEqual([['tool_gaps_list', 'none']]);
     expect(registry.list({})).toEqual([{
       id: 'tool_gaps_list', description: toolGapsAgentToolCatalog[0]!.description,
+      purpose: toolGapsAgentToolCatalog[0]!.purpose,
       readOnly: true, sideEffects: 'none', inputSchema,
     }]);
   });
