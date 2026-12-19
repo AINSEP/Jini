@@ -10,6 +10,12 @@ const envelope = { alg: 'test', keyId: 'key', nonce: 'nonce', ciphertext: 'old' 
 const sealed = { kind: 'sealed', revision, envelope, schema: 2, state: 'usable' } as const;
 const replacement = { sealedOAuth: { ...envelope, ciphertext: 'new' }, schema: 2 } as const;
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 function fixture({ excluded = true }: { excluded?: boolean } = {}) {
   const db = new DatabaseSync(':memory:');
   onTestFinished(() => db.close());
@@ -83,8 +89,8 @@ it('keeps a rotation marker when a writer expires and cannot release a later epo
   const { read, fence, advance } = fixture();
   const first = fence();
   const next = fence();
-  const entered = Promise.withResolvers<number>();
-  const finish = Promise.withResolvers<void>();
+  const entered = deferred<number>();
+  const finish = deferred<void>();
   const oldWork = first.exclusive(key, async epoch => {
     expect(await first.replace(key, epoch, sealed, { inFlight: true })).toBe(true);
     entered.resolve(epoch);
