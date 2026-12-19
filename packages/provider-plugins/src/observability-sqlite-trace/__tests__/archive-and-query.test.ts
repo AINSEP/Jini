@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
+import { observeNativeSqlite, type SqliteDb } from '@jini-ai/core/contracts/storage';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { readTraceTimeline } from '../reader.js';
 import { createSqliteTraceStore } from '../store.js';
@@ -46,22 +47,19 @@ it('keeps structured SQLite result codes on the span without storing the query o
   const { db } = database;
   const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags: { app: 'test', scenario: 'query', commit: 'one' } });
   const port = createSqliteTraceObservabilityPort({ store });
-  const query = 'SELECT private_value FROM missing_table';
-  const tracker = port.trackDbQuery({ system: 'sqlite' });
-  try {
-    await db.query({ sql: query });
-    expect.unreachable('Expected SQLite to reject the missing table');
-  } catch (error) {
-    expect(error).toMatchObject({ code: 'ERR_SQLITE_ERROR', errcode: 1 });
-    tracker.end({ operation: 'select', table: 'missing_table', error });
-  }
+  using native = new DatabaseSync(':memory:');
+  native.exec('CREATE TABLE private_data (id INTEGER PRIMARY KEY); INSERT INTO private_data VALUES (1)');
+  // This fixture uses the native statement interface, the portion shared by both SQLite drivers.
+  const observed = observeNativeSqlite({ db: native as unknown as SqliteDb, tables: ['private_data'] }, { observability: port });
+  const query = 'INSERT INTO private_data VALUES (1)';
+  expect(() => observed.prepare(query).run()).toThrow(expect.objectContaining({ code: 'ERR_SQLITE_ERROR', errcode: 1555 }));
   await store.flush({});
   const [row] = await db.query({ sql: 'SELECT * FROM spans' });
   expect(row?.failed).toBe(1);
   expect(row?.error_message).toBeNull();
   expect(JSON.parse(String(row?.attributes))).toEqual({
-    'db.system': 'sqlite', 'db.operation': 'select', 'db.table': 'missing_table',
-    'db.sqlite.error_code': 'ERR_SQLITE_ERROR', 'db.sqlite.extended_error_code': 1,
+    'db.system': 'sqlite', 'db.operation': 'insert', 'db.table': 'private_data',
+    'db.sqlite.error_code': 'ERR_SQLITE_ERROR', 'db.sqlite.extended_error_code': 1555,
   });
   expect(JSON.stringify(row)).not.toContain(query);
   await store.close({});
