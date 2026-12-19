@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { definePack, type Principal } from '@jini-ai/core';
-import { delegatedToolRoutes, type DelegatedToolExecuteRequest } from '@jini-ai/daemon/http';
+import { delegatedToolRoutes, type DelegatedToolExecuteRequest, type RunStartHandler } from '@jini-ai/daemon/http';
 
 import type { FeatureBuildContext, FeatureComposition } from './feature.js';
 import { mountRoutes } from './mount-routes.js';
@@ -78,4 +78,18 @@ export function delegatedFeatureRoutes(
     ...route,
     handler: (input, optional) => receipt.run({}, () => route.handler(input, optional)),
   }));
+}
+
+/**
+ * The runs route pack's optional deps, each only when set. The lifecycle logs references to the
+ * tool-result media store's objects; the runs route serves them back from the same store.
+ */
+export function optionalRunRouteDeps({ onStarted, kernel }: {
+  readonly onStarted: RunStartHandler | undefined;
+  readonly kernel: Pick<FeatureBuildContext['kernel'], 'toolResultMedia'>;
+}) {
+  return {
+    ...(onStarted === undefined ? {} : { onStarted }),
+    ...(kernel.toolResultMedia === undefined ? {} : { toolResultMedia: kernel.toolResultMedia }),
+  };
 }

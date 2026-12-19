@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkPackageLayers } from '../check-package-layers.js';
 
 describe.each([
+  { owner: 'mcp', target: 'daemon', leaf: 'live-chat/node', source: 'src/server/mailbox.ts', layer: 4, targetLayer: 4 },
   { owner: 'agent-runtime', target: 'integrations', leaf: 'media-providers/catalog', source: 'src/model-discovery-adapters.ts', layer: 3, targetLayer: 4 },
   { owner: 'db', target: 'platform', leaf: 'secrets/credential-sets/contracts', source: 'src/secrets-vault/repo.sql.ts', layer: 2, targetLayer: 2 },
 ])('$owner reviewed leaf edge', ({ owner, target, leaf, source, layer, targetLayer }) => {

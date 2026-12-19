@@ -19,18 +19,19 @@ function fakeExecutor(): { executor: AgentExecutor; calls: AgentExecutorRunInput
 describe('createDefaultRunStartHandler', () => {
   it('resolves run input and hands it straight to agentExecutor.run(), including a supplied agentId and env', async () => {
     const { executor, calls } = fakeExecutor();
+    const liveChat = { workspaceId: 'w', principalId: 'owner', chatId: 'c', alwaysOn: false };
     const resolveRunInput = vi.fn(async (ctx: ResolveRunInputContext) => ({
       agentId: ctx.agentId ?? 'fallback-agent',
       prompt: `prompt for ${ctx.contextRef}`,
       cwd: '/work',
-      env: { FOO: 'bar' },
+      liveChat, env: { FOO: 'bar' },
     }));
     const handler = createDefaultRunStartHandler({ agentExecutor: executor, resolveRunInput });
 
     await handler({ request: { contextRef: 'ctx-1', agentId: 'claude' }, run: { id: 'run-1' } });
 
     expect(resolveRunInput).toHaveBeenCalledWith({ runId: 'run-1', contextRef: 'ctx-1', agentId: 'claude' });
-    expect(calls).toEqual([{ runId: 'run-1', agentId: 'claude', prompt: 'prompt for ctx-1', cwd: '/work', env: { FOO: 'bar' } }]);
+    expect(calls).toEqual([{ runId: 'run-1', agentId: 'claude', prompt: 'prompt for ctx-1', cwd: '/work', liveChat, env: { FOO: 'bar' } }]);
   });
 
   it('omits agentId from the resolveRunInput context when the request has none, and omits env from the executor call when unresolved', async () => {

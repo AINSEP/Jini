@@ -539,17 +539,36 @@ function ToolResultMedia({ result }: { result?: ToolResultEvent | undefined }) {
 
 type ToolResultImage = Extract<ToolResultMediaBlock, { type: 'image' }>;
 
+/** http(s) or a same-site path; never `//host`, `javascript:` or `data:` from a reference. */
+const SAFE_IMAGE_URL = /^(?:https?:\/\/|\/(?!\/))/iu;
+
+/**
+ * Where the `<img>` loads from: inline bytes as a data URI, or a reference the daemon saved to the
+ * host's media store (`ToolResultImageReference`). Inline bytes win when a block carries both
+ * (the types forbid it, but events arrive from the wire): they need no request and cannot be
+ * refused. A reference whose `url` is not a safe target has no bytes to fall back to, so it renders
+ * nothing rather than an image from anywhere.
+ */
+function toolImageSource({ block }: { block: ToolResultImage }): string | undefined {
+  if (block.data !== undefined) return `data:${block.mimeType};base64,${block.data}`;
+  return SAFE_IMAGE_URL.test(block.url) ? block.url : undefined;
+}
+
 /**
  * One tool image: captioned by its `title` (also the alt text) and linked to its `href` in a new
  * tab, so a picture a tool just saved opens full size. The href is tool output, so it gets the same
  * safe-target rule as chat links (`Markdown.tsx`); `javascript:`/`data:` stays an unlinked image.
  */
 function ToolResultImageFigure({ block }: { block: ToolResultImage }) {
+  const source = toolImageSource({ block });
+  if (source === undefined) return null;
   const img = (
     <img
       className="jini-op-media-image"
-      src={`data:${block.mimeType};base64,${block.data}`}
+      src={source}
       alt={block.title ?? ''}
+      // A saved image loads only when its card scrolls into view; inline bytes are already here.
+      loading={block.data === undefined ? 'lazy' : undefined}
       style={{ maxWidth: '100%', height: 'auto', display: 'block' }}
     />
   );

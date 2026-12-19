@@ -12,9 +12,11 @@
  * own `json-file.ts`.
  */
 
+import { checkDoorPermissions, doorRegistryFile, readDoorCapability } from "@jini-ai/core/contracts/runtime";
 import { randomUUID } from "node:crypto";
-import { link, rename } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { link, rename, mkdir, open, lstat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 import { readJsonFile, removeFile, writeJsonFile, type JsonFileWriter } from "./json-file.js";
 
@@ -103,19 +105,20 @@ async function restoreCapturedRecord(files: DaemonRegistryFilePorts, tombstonePa
  * daemon's delayed shutdown cleanup must never delete a newer daemon's already-written record.
  */
 export async function removeDaemonRegistryRecordIfCurrent(
-  { registryPath, pid }: { registryPath: string; pid: number },
+  { registryPath, pid, launchId }: { registryPath: string; pid: number; launchId?: string },
   options: RemoveDaemonRegistryRecordOptions = {},
 ): Promise<void> {
-  const record = await readJsonFile<{ pid?: unknown }>({ filePath: registryPath });
-  if (record?.pid !== pid) return;
+  type Owner = { pid?: unknown; launchId?: unknown };
+  const matches = (record: Owner | null) => record?.pid === pid && (launchId === undefined || record.launchId === launchId);
+  if (!matches(await readJsonFile<Owner>({ filePath: registryPath }))) return;
   const files = options.files ?? DEFAULT_REGISTRY_FILE_PORTS;
 
   // Detach first, then check the captured record: a writer may replace the public path
   // between the initial read and this rename. Only the captured file is ever removed.
   const tombstonePath = `${registryPath}.${process.pid}.${randomUUID()}.removed`;
   if (!(await detachRecord(files, registryPath, tombstonePath))) return;
-  const captured = await readJsonFile<{ pid?: unknown }>({ filePath: tombstonePath });
-  if (captured?.pid !== pid) await restoreCapturedRecord(files, tombstonePath, registryPath);
+  const captured = await readJsonFile<Owner>({ filePath: tombstonePath });
+  if (!matches(captured)) await restoreCapturedRecord(files, tombstonePath, registryPath);
   await removeFile({ filePath: tombstonePath });
 }
 
@@ -173,4 +176,48 @@ export async function readLiveDaemonRegistryRecord({ registryPath }: { registryP
   if (!isValidRegistryRecord(record)) return null;
   if (!isProcessAlive({ pid: record.pid })) return null;
   return record;
+}
+
+interface DoorRecord extends LocalDaemonRegistryRecord {
+  token: string;
+  launchId: string;
+}
+
+export function doorRegistryPath({ appId }: { appId: string }): string {
+  return join(homedir(), ".jini", "doors", doorRegistryFile({ appId }));
+}
+
+async function privatePath(path: string, directory: boolean): Promise<void> {
+  checkDoorPermissions(await lstat(path), directory, process.getuid?.());
+}
+
+/** Never inherit the permissions of a replaced pointer, even for the temporary file. */
+export async function publishDoor({ appId, url, token }: { appId: string; url: string; token: string }): Promise<() => Promise<void>> {
+  const registryPath = doorRegistryPath({ appId });
+  const directory = dirname(registryPath);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await privatePath(directory, true);
+  const launchId = randomUUID();
+  const record: DoorRecord = {
+    launchId, token, url, host: "127.0.0.1", port: Number(new URL(url).port),
+    pid: process.pid, startedAt: new Date().toISOString(),
+  };
+  const temporary = registryPath + "." + launchId;
+  const file = await open(temporary, "wx", 0o600);
+  try {
+    try { await file.writeFile(JSON.stringify(record)); }
+    finally { await file.close(); }
+    await rename(temporary, registryPath);
+  } finally {
+    await removeFile({ filePath: temporary });
+  }
+  return () => removeDaemonRegistryRecordIfCurrent({ registryPath, pid: record.pid, launchId });
+}
+
+/** A registry file cannot redirect the bearer to a different origin or path. */
+export async function discoverDoor({ appId }: { appId: string }): Promise<{ url: string; token: string }> {
+  const registryPath = doorRegistryPath({ appId });
+  await privatePath(dirname(registryPath), true);
+  await privatePath(registryPath, false);
+  return readDoorCapability(await readJsonFile<unknown>({ filePath: registryPath }), pid => isProcessAlive({ pid }));
 }

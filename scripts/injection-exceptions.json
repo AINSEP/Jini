@@ -107,6 +107,24 @@
       "ownerQuestion": "Packed-install review: allow Chat as an opt-in peer for the Server legacy SQLite adapter",
       "approved": "2026-12-07",
       "note": "Only the opt-in legacy SQLite adapter needs the host to install Chat. Manifest only."
+    },
+    {
+      "owner": "mcp",
+      "target": "daemon",
+      "specGlob": "@jini-ai/daemon",
+      "kind": "manifest-peer",
+      "ownerQuestion": "PR #144 finding 2: MCP re-exports the daemon mailbox instead of generating a copy",
+      "approved": "2026-12-16",
+      "note": "Declare the shipped dependency on the daemon Node entry."
+    },
+    {
+      "owner": "mcp",
+      "target": "daemon",
+      "specGlob": "@jini-ai/daemon/live-chat/node",
+      "kind": "export-from",
+      "ownerQuestion": "PR #144 finding 2: MCP re-exports the daemon mailbox instead of generating a copy",
+      "approved": "2026-12-16",
+      "note": "Share mailbox storage through the public Node entry only."
     }
   ]
 }

@@ -26,7 +26,7 @@ import type { AdminToolRefusalReason } from "@jini-ai/core/contracts/hosted-mcp"
  * An admin copy string IS its own i18n key here (`dictionary-translator.ts`), so these functions
  * return the exact English string plus its `{token}` values and let the component bind a locale.
  * Six of the keys below already exist, fully translated, in `external-mcp-i18n.ts` — they were
- * written for this UI in Phase 2C and have been sitting unused since. The four that do not exist
+ * written for this UI in Phase 2C and have been sitting unused since. The three that do not exist
  * are the rare structural refusals, and they fall back to English by design rather than being
  * invented in 21 languages here.
  *

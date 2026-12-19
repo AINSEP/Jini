@@ -112,3 +112,11 @@ it('inherits the nearest adapter unless the nested provider supplies a locale or
   expect(screen.getByTestId('locale')).toHaveTextContent('host');
   expect(screen.getByTestId('folders')).toHaveTextContent('Custom: Folders ({count})');
 });
+
+it('uses the explicit adapter even when the supplied locale is unsupported', () => {
+  const i18n = { locale: 'custom', t: (key: string) => key };
+  render(<JiniChatProvider transport={createFakeChatTransport()} locale="invalid-locale" i18n={i18n}>
+    <LocaleProbe />
+  </JiniChatProvider>);
+  expect(screen.getByTestId('locale')).toHaveTextContent('custom');
+});

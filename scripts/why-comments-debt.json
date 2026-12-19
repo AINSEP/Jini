@@ -2308,6 +2308,50 @@
     {
       "id": "ce4af3bdb4e9",
       "reason": "The comment described MAX_FAMILY_ENTRIES as a bound on the reply size. That count cap is removed on purpose (no count caps on tool families). The replacement comment on MAX_SELECTOR_KEY_LENGTH explains the one remaining bound, which limits a single string's length, not a count."
+    },
+    {
+      "id": "a33fc1525f68",
+      "reason": "#119: the ledger no longer sends an undefined receipt when the merge keeps saved-only events; the receipt now holds the stored events, barriers included. The CheckpointOptions.onPersisted doc now says undefined comes only from older ledgers."
+    },
+    {
+      "id": "c5844552fda7",
+      "reason": "#119: saved-only barriers no longer disable the next delta; the test now asserts the receipt holds the stored events and that the next save issues no read."
+    },
+    {
+      "id": "67b16c6577ef",
+      "reason": "#119: the delta no longer falls back on replay reordering, thinking replacement or tool deduplication; it splices the merged events after their longest common prefix. The new checkpointDelta doc says which inputs still fall back (shorter content only)."
+    },
+    {
+      "id": "88a0967255bb",
+      "reason": "#119: extendsText was replaced by the common-prefix splice, which compares whole serialized events, so no field-by-field text extension (and no field it could drop) remains."
+    },
+    {
+      "id": "1aa479ad895f",
+      "reason": "#119: planCheckpoint no longer parses events_json at all, so 'parsed ONCE and reused' is false and 'saved-only barriers disable it' is false. The still-true sentences (coalesced text, barrier ordering, CAS guards, no ledger cache) are carried over verbatim into the new planCheckpoint doc."
+    },
+    {
+      "id": "6a573dd0f5ce",
+      "reason": "#119: the full fallback no longer parses the saved row ('one parse/stringify only' is false); writeFullCheckpoint's doc now describes the SQL tool read and SQL identical-checkpoint elision."
+    },
+    {
+      "id": "43f9ad324358",
+      "reason": "multi-principal warning replaced by a lock in #144; the multiPrincipal doc in options.ts now says it forces Always on off."
+    },
+    {
+      "id": "e8cc52a7719d",
+      "reason": "resolveLiveChatsOptions no longer returns undefined; #144 always resolves local defaults, and its new doc says so."
+    },
+    {
+      "id": "45046c9ceea7",
+      "reason": "the daemon now owns the local mailbox (#144) instead of the host wiring it in; the ports.ts header comment says so."
+    },
+    {
+      "id": "fe1d4328f139",
+      "reason": "principal-set warning replaced by a first-principal lock in #144; RegistryState now holds principal/locked and notePrincipal explains it."
+    },
+    {
+      "id": "f9d11a34fa83",
+      "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
     }
   ]
 }

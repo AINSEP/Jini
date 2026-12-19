@@ -237,6 +237,11 @@ function observeUnresolvedToolCalls({ ctx }: { ctx: WireChildLifecycleContext },
    * O(t) in unresolved calls; completed results are never replaced with cancellation. */
   async function cancelUnresolvedToolCalls(): Promise<void> {
     await toolSubscription;
+    // A delegated result can still be saving its screenshot (the media offload queues the run's
+    // emits); let it land first, or it would be counted unresolved and get a second tool_result.
+    await lifecycle.settleEmits?.({ runId }).catch(error => {
+      reportPostCloseFailure({ onCleanupFailure: ctx.onCleanupFailure, context: { runId, phase: 'tool-cancellation', pid: child.pid, error } });
+    });
     for (const toolUseId of [...unresolvedToolCalls]) {
       if (!unresolvedToolCalls.has(toolUseId)) continue;
       await lifecycle.emit({ runId, input: { event: 'agent', data: {
