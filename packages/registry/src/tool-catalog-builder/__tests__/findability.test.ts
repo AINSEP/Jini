@@ -21,7 +21,7 @@ function fixture(descriptors: readonly ToolDescriptor[]) {
 test('checks all authored example queries, including terms only in those queries', () => {
   const args = fixture([
     { id: 'lookup', description: 'Find an entry.\nUse when: You need a record.', metadata: {
-      search: { keywords: 'directory', queries: ['quokka', 'wombat'] },
+      search: { keywords: 'directory', names: ['reference lookup'], queries: ['quokka', 'wombat'] },
     } },
     { id: 'archive', description: 'Retire an entry.', metadata: { search: { queries: ['wallaby'] } } },
     { id: 'create', description: 'Create an entry.' },
@@ -31,6 +31,9 @@ test('checks all authored example queries, including terms only in those queries
   expect(catalog.search({ query: 'quokka' })).toEqual([]);
   expect(catalog.search({ query: 'directory' }).map(hit => hit.id)).toEqual(['lookup']);
   expect(catalog.describe({ id: 'lookup' })).not.toHaveProperty('keywords');
+  const [named] = catalog.search({ query: 'reference lookup' });
+  expect(named?.id).toBe('lookup');
+  expect(named).not.toHaveProperty('keywords');
 });
 
 test('reports reciprocal first-place hits even when both tools rank in the top three', () => {

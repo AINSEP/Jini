@@ -1,7 +1,7 @@
 import { toolSearchDescriptionLead } from '@jini-ai/core/tool-search-ranker';
 import { toolDiscoveryMetadata, toolRegistryRevision } from '@jini-ai/core';
 import { nowIso } from '@jini-ai/core/primitives';
-import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery } from './ports.js';
+import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery, ToolDescriptor } from './ports.js';
 import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, inputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 
 type SearchNameIndex = Map<string, ToolCatalogEntry[]>;
@@ -50,7 +50,7 @@ export function listToolCatalogEntries(
 }
 
 function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2query }: {
-  descriptor: ReturnType<CatalogBuilderArgs['source']['list']>[number];
+  descriptor: ToolDescriptor;
   enricher: CatalogBuilderArgs['enricher'];
   includeSearchKeywords: boolean;
   includeDoc2query: boolean;
@@ -105,7 +105,9 @@ export function buildToolCatalogQuery(
       ...indexedCopy({ descriptor, enricher: required.enricher, includeSearchKeywords, includeDoc2query }),
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };
-    indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry });
+    // Named hits bypass the backing store, so give them only public catalog fields.
+    const { keywords: _keywords, ...namedEntry } = entry;
+    indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry: namedEntry });
     return entry;
   });
   const store = required.storeFactory.create({ entries, builtAtIso: nowIso({ clock: required.clock }) });
