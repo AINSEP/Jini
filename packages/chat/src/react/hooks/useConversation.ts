@@ -284,7 +284,7 @@ function projectConversationRun({ previous, assistantId, run }: {
     return { ...message, ...(nextRunId !== undefined ? { runId: nextRunId } : {}), events,
       // Replayed completion prefixes cannot erase a saved interrupted segment.
       content: preserveAssistantContent({ saved: message.content, incoming: assistantContentFromEvents({ events }) }, {}),
-      runStatus, ...(isTerminalRunStatus({ status: runStatus }) ? { endedAt: Date.now() } : {}),
+      runStatus, ...(isTerminalRunStatus({ status: runStatus }) ? { endedAt: run.endedAt ?? message.endedAt ?? Date.now() } : {}),
     };
   });
 }
@@ -381,7 +381,7 @@ async function cancelConversationAndWait({ session }: { session: ConversationSes
   setMessagesState(previous => previous.map(message => {
     if (message.id !== assistantId || isTerminalRunStatus({ status: message.runStatus })) return message;
     const events = terminal ? mergeRunEvents({ saved: message.events, incoming: terminal.events }, {}) : message.events;
-    return { ...message, runStatus: terminal?.status ?? 'canceled', endedAt: Date.now(),
+    return { ...message, runStatus: terminal?.status ?? 'canceled', endedAt: terminal?.endedAt ?? message.endedAt ?? Date.now(),
       ...(terminal?.runId ? { runId: terminal.runId } : {}),
       ...(events ? { events, content: preserveAssistantContent({ saved: message.content,
         incoming: assistantContentFromEvents({ events }) }, {}) } : {}),
