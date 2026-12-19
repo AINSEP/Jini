@@ -104,6 +104,8 @@
  "./node-bridge": {
   "types": "./dist/node-bridge.d.ts",
   "symbols": {
+   "BodySource": "type:d8bb0673e3",
+   "ByteBodyResult": "type:6993a2c45b",
    "NodeDispatchOptions": "interface:0ffe326cd2",
    "NodeDispatcher": "interface:ffabbd8dfe",
    "NodeDispatcherOptions": "interface:789ff76852",
@@ -111,6 +113,8 @@
    "createNodeDispatcher": "function:e3029a5047",
    "maxReserializedJsonBytes": "function:6c318b6388",
    "nodeRequestHeaders": "function:0fb47c7701",
+   "readBoundedBytes": "function:a7bdb0b950",
+   "sendBoundedBodyRefusal": "function:616cf1d233",
    "sendWebResponse": "function:acf54277f6"
   }
  },

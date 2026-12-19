@@ -91,19 +91,18 @@ export async function readBoundedBytes(
   const incoming = source.kind === 'http' ? source.incoming : undefined;
   const stream = source.kind === 'local' ? source.stream : source.incoming;
   const refusal = options.signal?.aborted ? 'aborted' : incoming && requestRefusal(incoming, options.maxBytes);
-  const result: ByteBodyResult = refusal
-    ? { ok: false, reason: refusal }
-    : await collectBody({ ...options, stream, incoming, decodeChunk: byteChunk });
-  // A local stream has no response to preserve. Observe an asynchronous _destroy error.
-  if (!result.ok && source.kind === 'local' && !stream.destroyed) {
-    observeStreamCleanup(stream);
-    stream.destroy();
+  if (refusal) {
+    // A pre-aborted local stream is still owned, even though no bytes were read.
+    if (!incoming) relinquishFailedRead(stream, incoming);
+    return { ok: false, reason: refusal };
   }
-  return result;
+  return collectBody({ ...options, stream, incoming, decodeChunk: byteChunk });
 }
 
-function observeStreamCleanup(stream: Readable): void {
+function relinquishFailedRead(stream: Readable, incoming: IncomingMessage | undefined): void {
+  // Observe async disposal errors until end or close. Only local streams may be destroyed here.
   const dispose = finished(stream, { writable: false }, () => dispose());
+  if (!incoming) stream.destroy();
 }
 
 interface Collection {
@@ -144,6 +143,7 @@ function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChun
       clearTimeout(timer);
       clearImmediate(pendingRead);
       abort?.[Symbol.dispose]();
+      if (!result.ok) relinquishFailedRead(stream, incoming);
       stream.off('readable', scheduleRead);
       stream.off('end', end);
       stream.off('error', interrupted);
@@ -169,6 +169,7 @@ function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChun
       pendingRead = undefined;
       try {
         const chunk: unknown = stream.read();
+        // Null just means the next read must wait for another readable event.
         if (chunk === null) return;
         const bytes = decodeChunk(chunk);
         if (!bytes) return fail('invalid-chunk');
@@ -189,15 +190,17 @@ function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChun
       pendingRead ??= setImmediate(read);
     }
 
-    // Detaching the readable listener leaves the socket usable for the response.
+    // The previous collector used iterator({ destroyOnReturn: false }):
+    // Unlike for-await on the stream itself, leaving this iterator does not destroy the socket.
     // A host rejecting an unread body should close the connection after replying.
+    // Detaching the readable listener also preserves the socket and works during an idle read.
     stream.on('readable', scheduleRead);
     stream.once('end', end);
     stream.once('error', interrupted);
     stream.once('close', interrupted);
     // Events already emitted before ownership was acquired will not be replayed.
-    if (stream.errored) interrupted();
-    else if (stream.readableEnded) end();
-    else if (stream.destroyed) interrupted();
+    if (stream.errored) return interrupted();
+    if (stream.readableEnded) return end();
+    if (stream.destroyed) interrupted();
   });
 }
