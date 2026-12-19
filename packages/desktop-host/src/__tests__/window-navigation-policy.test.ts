@@ -168,11 +168,23 @@ test("a main-frame server redirect to another origin is prevented and handed to 
 });
 
 
-test("same-origin frames can navigate and redirect, and foreign subframes are blocked", () => {
-
-
+test("default policy allows preview frames to navigate and redirect without a browser handoff", () => {
   const fake = installOnFake();
   assert.equal(fake.redirect("http://127.0.0.1:4567/admin/login", true), false);
+  assert.equal(fake.redirect("http://127.0.0.1:4567/embed/123", false), false);
+  assert.equal(fake.redirect("https://video.example/embed/123", false), false);
+  assert.equal(fake.frameNavigate("http://127.0.0.1:4567/embed/123"), false);
+  assert.equal(fake.frameNavigate("https://video.example/embed/123"), false);
+  assert.equal(fake.frameNavigate("about:srcdoc"), false);
+  assert.deepEqual(fake.opened, []);
+});
+
+test("deny mode blocks foreign subframes while allowing same-origin and inline frames", () => {
+  const fake = installOnFake((contents, openExternal) => installAppWindowNavigationPolicy({
+    contents, appOrigin: APP_ORIGIN, externalNavigation: "deny", openExternal: ({ url }) => openExternal(url),
+  }));
+  assert.equal(fake.frameNavigate("about:srcdoc"), false);
+  assert.equal(fake.frameNavigate("about:blank"), false);
   assert.equal(fake.redirect("http://127.0.0.1:4567/embed/123", false), false);
   assert.equal(fake.redirect("https://video.example/embed/123", false), true);
   assert.equal(fake.frameNavigate("http://127.0.0.1:4567/embed/123"), false);
@@ -300,7 +312,7 @@ test('an opaque initial origin cannot admit a main-frame redirect by matching nu
   const fake = installOnFake((contents, openExternal) => installAppWindowNavigationPolicy({ contents, appOrigin: 'file:///initial.html', openExternal: ({ url }) => openExternal(url) }));
   assert.equal(fake.redirect('file:///foreign.html', true), true);
   assert.equal(fake.redirect('https://external.example/', true), true);
-  assert.equal(fake.redirect('https://external.example/', false), true);
+  assert.equal(fake.redirect('https://external.example/', false), false);
   assert.deepEqual(fake.opened, ['https://external.example/']);
 });
 

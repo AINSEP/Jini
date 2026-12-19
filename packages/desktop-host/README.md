@@ -168,7 +168,9 @@ except `./shell/find-menu`, which only adapts Electron's positional window shape
 
 App and renderer policies open external HTTP(S) popups and main-frame navigations in the default
 browser via `openExternal` by default. Set `externalNavigation: 'deny'` to block those requests
-without opening the browser. Foreign subframe navigations and redirects are blocked in either mode.
+without opening the browser. By default, preview frames can navigate and redirect across origins.
+Deny mode applies the window's URL restrictions to subframes too. Both modes allow
+`about:blank` and `about:srcdoc` in subframes. Subframes never trigger browser handoff.
 During development, pass `devServerOrigin` to allow one exact HTTP(S) origin, including its scheme
 and port. The allowance defaults to off.
 

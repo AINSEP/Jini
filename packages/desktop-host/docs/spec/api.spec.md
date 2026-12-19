@@ -202,8 +202,8 @@ if (decideBeforeQuit({ phase:'idle', nothingToDrain:tracker.size === 0 }) === 'd
 | Current signature | Return / dependency |
 |---|---|
 | `isSameOrigin({candidate,reference})`, `isExternalBrowserUrl({raw})` | `boolean` |
-| `installAppWindowNavigationPolicy({contents:NavigableContents,appOrigin,openExternal?,externalNavigation?,devServerOrigin?,isExternalSignInUrl?})` | `void`. Blocks foreign subframe navigation and redirects. Defaults to opening external HTTP(S) popups and main-frame navigations through `openExternal({url})`. Use `externalNavigation: 'deny'` to block without handoff. `devServerOrigin` adds one exact HTTP(S) origin. `isExternalSignInUrl({url})` takes precedence over origin allowances. |
-| `installRendererNavigationPolicy({contents,rendererFileUrl,openExternal})` | `void` |
+| `installAppWindowNavigationPolicy({contents:NavigableContents,appOrigin,openExternal?,externalNavigation?,devServerOrigin?,isExternalSignInUrl?})` | `void`. Defaults to opening external HTTP(S) popups and main-frame navigations through `openExternal({url})` and allowing cross-origin subframes. Use `externalNavigation: 'deny'` to block without handoff and restrict subframe navigation and redirects. Both modes allow `about:blank` and `about:srcdoc` in subframes. `devServerOrigin` adds one exact HTTP(S) origin. `isExternalSignInUrl({url})` takes precedence over origin allowances. |
+| `installRendererNavigationPolicy({contents,rendererFileUrl,openExternal?,externalNavigation?,devServerOrigin?})` | `void`. Uses the same subframe and browser handoff rules as the app window policy. |
 | `installGuestWindowOpenPolicy({contents,isSupervisedGuestUrl,openExternal})` | `void`; supervised predicate receives `{url}` |
 | `isShellPageUrl({raw,pages:ShellPages}, optional = {attachUrl?})` | `boolean`; pages `{isSupervisedSite,rendererFileUrl}` |
 | `applyGuestWebPreferences({webPreferences:GuestWebPreferences,preloadPath})` | `void`; mutates preferences |

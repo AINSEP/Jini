@@ -158,6 +158,9 @@ function installNavigationBoundary({
   } });
 
   const guard = (event: NavigationEvent, url: string, isMainFrame: boolean) => {
+    // Preview frames follow the embedding page's policy by default. Even in deny mode,
+    // blank and srcdoc frames must be able to load their inline documents.
+    if (!isMainFrame && (externalNavigation !== "deny" || /^about:(?:blank|srcdoc)(?:[?#]|$)/u.test(url))) return;
     if (allows(url)) return;
     event.preventDefault();
     if (isMainFrame) handOff(url);
