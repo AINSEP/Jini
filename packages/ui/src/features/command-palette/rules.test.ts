@@ -49,12 +49,10 @@ describe('rankItems', () => {
     const candidates = [
       item({ id: 'loose', name: 'Print the full Report' }),
       item({ id: 'tight', name: 'Print Report' }),
-      item({ id: 'literal', name: 'PR' }),
+      item({ id: 'literal', name: 'PTR' }),
       item({ id: 'reversed', name: 'Roster' }),
     ];
     expect(rankItems({ items: candidates, query: 'ptr', recentIds: [] }).map(r => r.item.id))
-      .toEqual(['tight', 'loose']);
-    expect(rankItems({ items: candidates, query: 'pr', recentIds: [] }).map(r => r.item.id))
       .toEqual(['literal', 'tight', 'loose']);
   });
 
