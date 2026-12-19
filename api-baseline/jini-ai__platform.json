@@ -299,7 +299,8 @@
    "createNodeGuardedHttpPorts": "function:19371b77e9",
    "defaultPlatformMessages": "variable:bb80290d13",
    "guardedFetch": "function:1f4bc4b176",
-   "createStrictPinnedTransport": "function:da347b09fb"
+   "createStrictPinnedTransport": "function:da347b09fb",
+   "createStrictGuard": "function:16b24a90f0"
   }
  },
  "./http/multipart": {

@@ -299,7 +299,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/platform/fs` | Atomic file and JSON writes, path containment, env lines, file locks, directory registries, PID leases and verified moves. | `writeFileAtomic`, `writeJsonFileAtomicAsync`, `resolvePathWithin`, `upsertEnvLine`, `resolveDirectoryHome`, `createNodeDirectoryWorkspace`, `createDirectoryRegistry`, `createDirectoryRunningLock`, `selectWorkspaceDirectory`, `moveDirectoryVerified` |
 | `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix` |
 | `@jini-ai/platform/fs/guarded-reader` | Bounded filesystem reads with roots, deny rules and traversal limits. | `createNodeGuardedReaderFilesystem`, `createGuardedFileReader` |
-| `@jini-ai/platform/http/guarded` | Opt-in pinned TLS transport for a single send with redirect refusal and bounded encoded and decoded reads. | `createStrictPinnedTransport` |
+| `@jini-ai/platform/http/guarded` | Opt-in strict HTTPS guard and pinned TLS transport for a single authorized send with bounded upload and reads. | `createStrictGuard`, `createStrictPinnedTransport` |
 | `@jini-ai/platform/object-store` | Local filesystem provider for core’s object store | `createLocalFsObjectStoreProvider`, `createLocalFsObjectStore` |
 
 | Prefix | Subpaths |

@@ -4,9 +4,9 @@ import { createServer } from "node:https";
 import { getCACertificates, setDefaultCACertificates, type TLSSocket } from "node:tls";
 import { gzipSync } from "node:zlib";
 import { expect, it } from "vitest";
-import type { PinnedPeer, StrictSend } from "@jini-ai/core/contracts/runtime";
+import type { PinnedPeer, StrictSend, WireMessage } from "@jini-ai/core/contracts/runtime";
 import { LEAF_CERT, LEAF_KEY, ROOT_CERT } from "../../../net/__tests__/fixtures/local-probe-tls.js";
-import { createStrictPinnedTransport } from "../index.js";
+import { createStrictGuard, createStrictPinnedTransport, EgressRefusedError } from "../index.js";
 
 async function withSocket(handler: RequestListener, check: (peer: PinnedPeer, getSends: () => number) => Promise<void>) {
   const original = getCACertificates("default");
@@ -191,5 +191,100 @@ it("refuses unsupported content codings and HTTP protocols outside the strict ad
     await expect(transport.sendOnce(requestFor(peer, { url: `http://${peer.authority}/path` }), peer))
       .rejects.toThrow("Invalid strict HTTPS target.");
     expect(sends()).toBe(1);
+  });
+});
+
+function strictGuardFor(peer: PinnedPeer, authHeaderNames?: readonly string[]) {
+  const lookups: string[] = [];
+  const guard = createStrictGuard({
+    transport: createStrictPinnedTransport(), maxUploadBytes: 4, userAgent: "Strict fixture",
+    ...(authHeaderNames === undefined ? {} : { authHeaderNames }),
+    clock: { nowMs: Date.now, timeoutSignal: ({ timeoutMs }) => AbortSignal.timeout(timeoutMs) },
+    dns: { async resolve({ hostname }) { lookups.push(hostname); return [peer.ip]; } },
+    policy: {
+      allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [],
+      loopbackOriginAllowlist: [`https://${peer.authority}`], maxRedirects: 5,
+      connectTimeoutMs: 3_000, maxResponseBytes: 4, maxDecompressedBytes: 4,
+    },
+  });
+  return { guard, lookups };
+}
+
+it("signs the canonical request and sends that message to the sole DNS result", async () => {
+  let captured: unknown;
+  await withSocket((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      captured = { path: request.url, headers: request.headers, bytes: Buffer.concat(chunks) };
+      response.end("ok");
+    });
+  }, async (peer, sends) => {
+    const { guard, lookups } = strictGuardFor(peer, ["X-Signature"]);
+    const request = requestFor(peer, {
+      method: "post", url: `https://${peer.authority}/path?b=2&a=1#unused`, headers: { "X-Meta": "  value  " },
+    });
+    const headers = { "x-meta": "value", "user-agent": "Strict fixture", host: peer.authority, "content-length": "4" };
+    const reply = await guard.send(request, async (message) => {
+      expect(lookups).toEqual(["localhost"]);
+      expect(message).toEqual({ method: "POST", url: `https://${peer.authority}/path?b=2&a=1`, headers, bytes: request.bytes });
+      request.bytes.fill(3);
+      return { "X-SIGNATURE": "signed" };
+    });
+    expect(reply).toEqual({ status: 200, bytes: Buffer.from("ok") });
+    expect(captured).toEqual({
+      path: "/path?b=2&a=1", headers: { ...headers, "x-signature": "signed" }, bytes: Buffer.from([0, 231, 0, 255]),
+    });
+    expect(lookups).toEqual(["localhost"]);
+    expect(sends()).toBe(1);
+  });
+});
+
+it.each([
+  ["auth", { AUTHORIZATION: "caller" }],
+  ["case collision", { "X-Tag": "first", "x-tag": "second" }],
+  ["framing", { "Content-Length": "4" }],
+  ["control character", { "X-Tag": "a\tb" }],
+])("refuses caller %s before DNS, signing, or I/O", async (_name, headers) => {
+  await withSocket((_request, response) => response.end(), async (peer, sends) => {
+    const { guard, lookups } = strictGuardFor(peer);
+    const signed: WireMessage[] = [];
+    await expect(guard.send(requestFor(peer, { headers }), async (message) => {
+      signed.push(message);
+      return { authorization: "signed" };
+    })).rejects.toBeInstanceOf(EgressRefusedError);
+    expect(signed).toEqual([]);
+    expect(lookups).toEqual([]);
+    expect(sends()).toBe(0);
+  });
+});
+
+const signers: Record<string, (message: WireMessage) => Record<string, string>> = {
+  "unapproved header": () => ({ "x-signature": "secret" }),
+  "case-colliding headers": () => ({ Authorization: "secret", authorization: "secret" }),
+  "control character": () => ({ authorization: "secret\r\n" }),
+  "method mutation": (message) => { message.method = "PUT"; return { authorization: "secret" }; },
+  "URL mutation": (message) => { message.url += "/other"; return { authorization: "secret" }; },
+  "body mutation": (message) => { message.bytes[0] = 10; return { authorization: "secret" }; },
+};
+
+it.each(Object.entries(signers))("refuses signer %s without opening a socket", async (_name, sign) => {
+  await withSocket((_request, response) => response.end(), async (peer, sends) => {
+    const { guard } = strictGuardFor(peer);
+    await expect(guard.send(requestFor(peer, { headers: {} }), async (message) => sign(message)))
+      .rejects.toBeInstanceOf(EgressRefusedError);
+    expect(sends()).toBe(0);
+  });
+});
+
+it("refuses a wildcard allowlist and a custom auth header in caller input", async () => {
+  await withSocket((_request, response) => response.end(), async (peer, sends) => {
+    expect(() => strictGuardFor(peer, ["x-signature-*"])).toThrow(EgressRefusedError);
+    const { guard, lookups } = strictGuardFor(peer, ["X-Signature"]);
+    const authorize = async () => { throw new Error("unexpected signer call"); };
+    await expect(guard.send(requestFor(peer, { headers: { "x-SIGNATURE": "caller" } }), authorize))
+      .rejects.toBeInstanceOf(EgressRefusedError);
+    expect(lookups).toEqual([]);
+    expect(sends()).toBe(0);
   });
 });
