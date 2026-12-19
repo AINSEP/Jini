@@ -18,8 +18,17 @@ export function comparePrerelease(left: string | null, right: string | null): nu
 function compareIdentifier(x: string, y: string): number {
   const xNum = /^\d+$/.test(x);
   const yNum = /^\d+$/.test(y);
-  if (xNum && yNum) return Math.sign(Number(x) - Number(y));
+  if (xNum && yNum) {
+    // Compare decimal digits directly so long identifiers never lose precision.
+    const left = x.replace(/^0+(?=\d)/, '');
+    const right = y.replace(/^0+(?=\d)/, '');
+    return Math.sign(left.length - right.length) || compareIdentifierText(left, right);
+  }
   if (xNum !== yNum) return xNum ? -1 : 1;
+  return compareIdentifierText(x, y);
+}
+
+function compareIdentifierText(x: string, y: string): number {
   if (x === y) return 0;
   return x < y ? -1 : 1;
 }
