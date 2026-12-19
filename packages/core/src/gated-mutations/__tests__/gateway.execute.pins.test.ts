@@ -177,6 +177,27 @@ describe('input-bound activation approvals', () => {
     await expect(run(d, original)).resolves.toBe('done');
   });
 
+  it('refuses confirmation when uninstall revokes the activation during token persistence', async () => {
+    const scopes = createApprovalScopes({ ids: { newId: () => 'activation' } });
+    const scope = { workspaceId: 'ws-1', pluginId: 'actions' };
+    const original = hooks({ approvalBinding: { inputDigest: 'one', activation: scopes.activate(scope) } });
+    const store = new InMemoryTokenStore({});
+    const d = deps({
+      save: async input => {
+        await store.save(input);
+        scopes.revoke(scope);
+      },
+      findByToken: input => store.findByToken(input),
+      tryRedeem: input => store.tryRedeem(input),
+      expire: input => store.expire(input),
+    });
+    const displayed = await plan({ ...actor, deps: d, hooks: original });
+    await expect(confirm({ ...actor, deps: d, hooks: original, planId: displayed.planId, planHash: displayed.planHash }))
+      .rejects.toThrow('The plugin activation was revoked');
+    await expect(run(d, original)).rejects.toThrow('The plugin activation was revoked');
+    expect(original.mutations).toEqual([]);
+  });
+
   it('revokes the old activation without revoking another plugin or authorizing the replacement', async () => {
     let id = 0;
     const scopes = createApprovalScopes({ ids: { newId: () => String(++id) } });
