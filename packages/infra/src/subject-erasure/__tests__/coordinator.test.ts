@@ -225,3 +225,21 @@ it('records a blocked-phase evidence submission as failed without advancing the 
   ]);
   expect((await repo.read(locator))?.revision).toBe(0);
 });
+
+it('keeps only evidence fields and treats malformed suppression evidence as a failed checkpoint', async () => {
+  const { compose } = setup();
+  const entry = { identifierDigest: 'opaque-digest', keyVersion: 'v1', purpose: 'delivery', topic: 'updates', reason: 'opt-out' };
+  const runWithProgress = vi.fn<ErasureProgressParticipant['runWithProgress']>()
+    .mockResolvedValueOnce({ status: 'completed', removedCount: 1, keptSuppression: [{ ...entry, topic: '' }] })
+    .mockResolvedValueOnce({ status: 'completed', removedCount: 1, keptSuppression: [Object.assign({}, entry, { extra: 'private' })] });
+  const coordinator = compose([{ id: 'plan', version: 1, runWithProgress }]);
+  await coordinator.request(locator);
+  expect((await coordinator.resume(locator))?.checkpoints).toEqual([
+    { id: 'plan', version: 1, status: 'failed', removedCount: 0, keptSuppression: [] },
+  ]);
+  const complete = await coordinator.resume(locator);
+  expect(complete?.state).toBe('completed');
+  expect(complete?.checkpoints).toEqual([
+    { id: 'plan', version: 1, status: 'completed', removedCount: 1, keptSuppression: [entry] },
+  ]);
+});

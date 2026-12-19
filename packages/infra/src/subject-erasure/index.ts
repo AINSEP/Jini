@@ -224,6 +224,15 @@ function evidenceKey({ identifierDigest, keyVersion, purpose, topic, reason }: E
   return JSON.stringify([identifierDigest, keyVersion, purpose, topic, reason]);
 }
 
+function copyEvidence(evidence: ErasureSuppressionEvidence): ErasureSuppressionEvidence {
+  const { identifierDigest, keyVersion, purpose, topic, reason } = evidence;
+  // Store only the evidence contract fields and fail closed on malformed participant output.
+  if (![identifierDigest, keyVersion, purpose, topic, reason].every(value => typeof value === 'string' && value.length > 0)) {
+    throw new TypeError('Invalid erasure suppression evidence.');
+  }
+  return { identifierDigest, keyVersion, purpose, topic, reason };
+}
+
 async function collectProgress(
   participant: ErasureProgressParticipant,
   input: ParticipantInput,
@@ -235,7 +244,7 @@ async function collectProgress(
   const failed = { ...step, status: 'failed', removedCount, keptSuppression } as const;
   try {
     const result = await participant.runWithProgress(input);
-    const supplied = result.keptSuppression ?? [];
+    const supplied = result.keptSuppression?.map(copyEvidence) ?? [];
     // Losing counts or admitting new evidence in a closed phase can invalidate an attestation.
     if (!validProgress(result, removedCount)) return failed;
     if (participant.allowSuppressionEvidence === false && supplied.length > 0) return failed;
