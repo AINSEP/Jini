@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { FEDERATED_CONNECTION_DEFAULTS } from "../../config.js";
 import { McpAuthFailedError, McpProtocolError } from "../../mcp-protocol.js";
-import { probeExternalMcpServer, type ExternalMcpProbePorts } from "../probe.js";
+import { externalMcpAdmissionRevision } from "../access.js";
+import { probeExternalMcpServer, type ExternalMcpProbePorts, type ExternalMcpStdioVerification } from "../probe.js";
 
 const WS = "acme-ws-1";
 const record = (over: Record<string, unknown> = {}) => ({ serverId: "remote", workspaceId: WS, label: "Remote", transport: "streamable_http", enabled: true, authMode: "none", oauthStatus: null, ...over });
@@ -89,4 +90,79 @@ test("a listing failure after connecting still closes the session, and a failing
   }) as never });
   expect(await probe(p)).toStrictEqual({ ok: false, failure: { kind: "auth" } });
   expect(closes).toBe(1);
+});
+
+const savedCommand = {
+  ...record({ transport: "stdio", enabled: false }),
+  createdAt: "2026-01-02T03:04:05.000Z", command: "docs-mcp", args: '["--local"]', url: null,
+  authMode: "none", sealedEnv: null, sealedOAuth: null, version: 1,
+} as const;
+const revision = externalMcpAdmissionRevision(savedCommand);
+const launch = { command: "docs-mcp", args: ["--local"], env: {} };
+function stdioFixture() {
+  const session = {
+    listTools: vi.fn().mockResolvedValue([{ name: "read_thing", inputSchema: { type: "object" } }]),
+    callTool: vi.fn(),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
+  const stdio = {
+    approve: vi.fn().mockResolvedValue(true),
+    resolve: vi.fn().mockResolvedValue({ ok: true, config: {
+      ...config, transport: "stdio", admissionRevision: revision, target: { kind: "stdio", ...launch },
+    } }),
+    connect: vi.fn().mockResolvedValue(session),
+    remember: vi.fn<ExternalMcpStdioVerification["remember"]>(),
+  };
+  const connect = vi.fn<ExternalMcpProbePorts["connect"]>();
+  const p = { ...ports({ row: savedCommand, connect }), stdio };
+  return { p, stdio, session, connect };
+}
+
+test("an approved saved disabled command is listed once and published for its exact access revision", async () => {
+  const { p, stdio, session, connect } = stdioFixture();
+  expect(await probe(p)).toMatchObject({ ok: true, tools: [{ remoteName: "read_thing" }] });
+  expect(stdio.connect).toHaveBeenCalledExactlyOnceWith({
+    spec: launch, requestTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.connectTimeoutMs, signal: expect.any(AbortSignal),
+  });
+  expect(stdio.remember).toHaveBeenCalledExactlyOnceWith({ workspaceId: WS, serverId: "remote", admissionRevision: revision, names: ["read_thing"] });
+  expect(connect).not.toHaveBeenCalled();
+  expect(session.listTools).toHaveBeenCalledTimes(1);
+  expect(session.callTool).not.toHaveBeenCalled();
+  expect(session.close).toHaveBeenCalledTimes(1);
+});
+
+test("denied local verification never resolves credentials or launches a process", async () => {
+  const { p, stdio } = stdioFixture();
+  stdio.approve.mockResolvedValue(false);
+  expect(await probe(p)).toEqual({ ok: false, failure: { kind: "local_command", stage: "record" } });
+  expect(stdio.resolve).not.toHaveBeenCalled();
+  expect(stdio.connect).not.toHaveBeenCalled();
+  expect(stdio.remember).not.toHaveBeenCalled();
+});
+
+test("a saved command changed during verification cannot publish a listing", async () => {
+  const { p, stdio, session } = stdioFixture();
+  const read = vi.fn(p.repo.findByServerId).mockResolvedValueOnce(savedCommand as never)
+    .mockResolvedValueOnce({ ...savedCommand, version: 2, args: '["changed"]' } as never);
+  expect(await probe({ ...p, repo: { findByServerId: read } })).toEqual({ ok: false, failure: { kind: "unresolved" } });
+  expect(stdio.remember).not.toHaveBeenCalled();
+  expect(session.close).toHaveBeenCalledTimes(1);
+});
+
+test("verification times out across handshake and listing and closes a stalled child", async () => {
+  vi.useFakeTimers();
+  try {
+    const { p, stdio, session } = stdioFixture();
+    const timeoutMs = FEDERATED_CONNECTION_DEFAULTS.connectTimeoutMs;
+    stdio.connect.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve(session), timeoutMs - 1)));
+    session.listTools.mockReturnValue(new Promise(() => undefined));
+    const result = probe(p);
+    await vi.advanceTimersByTimeAsync(timeoutMs);
+    expect(await result).toEqual({ ok: false, failure: { kind: "timeout" } });
+    expect(session.listTools).toHaveBeenCalledTimes(1);
+    expect(session.close).toHaveBeenCalledTimes(1);
+    expect(stdio.remember).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });

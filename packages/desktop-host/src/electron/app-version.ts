@@ -41,8 +41,13 @@ export async function resolveDevAppVersion(
   return `${packageVersion}${devSuffix}`;
 }
 
+export interface AppVersionInvokeEvent {
+  readonly sender?: { readonly mainFrame: object };
+  readonly senderFrame?: object | null;
+}
+
 export interface AppVersionBridgeRequired extends Omit<DevAppVersionRequired, "packageVersion"> {
-  readonly ipcMain: { handle: (channel: string, listener: () => string | Promise<string>) => void };
+  readonly ipcMain: { handle: (channel: string, listener: (event: AppVersionInvokeEvent) => string | Promise<string>) => void };
   readonly app: { getVersion: () => string; isPackaged: boolean };
   readonly channel: string;
 }
@@ -62,10 +67,12 @@ export function registerAppVersionBridge(
   }, optional);
   // Dev registration starts one tag read, shared by all invokes.
   const startup = app.isPackaged ? undefined : Promise.resolve().then(getVersion);
-  if (startup) {
-    observed({ promise: startup });
-    ipcMain.handle(channel, () => startup);
-    return;
-  }
-  ipcMain.handle(channel, getVersion);
+  if (startup) observed({ promise: startup });
+  ipcMain.handle(channel, event => {
+    // A queued IPC call can outlive its frame. Require the current top-level frame before answering.
+    if (!event?.senderFrame || event.senderFrame !== event.sender?.mainFrame) {
+      throw new Error('Only the main window frame can read the application version. Open the About window directly.');
+    }
+    return startup ?? getVersion();
+  });
 }

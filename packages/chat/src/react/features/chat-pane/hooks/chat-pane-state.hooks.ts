@@ -241,19 +241,30 @@ export function usePaneComposerState({ options, state, controllers }: Pick<PaneE
   return { setSelection, sendBlocker, canSend, latestComposerRef };
 }
 
+/** Agent, model and reasoning compared by value; the resolver returns a fresh object each render. */
+function sameSelection({ a, b }: { a: Pick<ChatPaneAgentSelection, 'agentId' | 'model' | 'reasoning'>; b: ChatPaneAgentSelection }): boolean {
+  return a.agentId === b.agentId && a.model === b.model && a.reasoning === b.reasoning;
+}
+
 function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 'options' | 'controllers'>, _optional = {}): PaneComposerState['setSelection'] {
   const { composer, requestedSelection, selection, setInternalSelection, readiness } = controllers;
   const selectionControlled = options.selection !== undefined;
   const setComposerAgent = composer.setAgent;
+  // Last value emitted, compared by value: when the resolver drops part of a request for good (an
+  // effort the model does not offer), `selection` is a new object every render but the same value.
+  const lastEmittedRef = useRef<ChatPaneAgentSelection | null>(null);
   useEffect(() => {
     // Provisional rows can omit the saved model. Only a settled catalog can replace it.
     if (!selection.agentId || readiness.reason === 'model-resolving') return;
     setComposerAgent(selection);
-    if (
-      requestedSelection.agentId === selection.agentId
-      && requestedSelection.model === selection.model
-      && requestedSelection.reasoning === selection.reasoning
-    ) return;
+    if (sameSelection({ a: requestedSelection, b: selection })) {
+      // The host now holds the resolved value, so a later identical normalization is a real change.
+      lastEmittedRef.current = null;
+      return;
+    }
+    const last = lastEmittedRef.current;
+    if (last !== null && sameSelection({ a: last, b: selection })) return;
+    lastEmittedRef.current = selection;
     if (!selectionControlled) setInternalSelection(selection);
     options.onSelectionChange?.(selection);
   }, [

@@ -3,7 +3,7 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import { resolveTabBarTabIndex, tabHandleProps, useActiveTabInView, useTabBarKeyboard } from "./TabBar.hooks.js";
 
 /**
- * @file Controlled horizontal tabs: id/label pairs, active id and change callback, with no routing,
+ * @file Controlled tabs: id/label pairs, active id and change callback, with no routing,
  * persistence or panel lifecycle. SettingsDialogShell also owns a header/sidebar/dialog lifecycle;
  * hosts needing only a tab row can use this standalone component.
  * Optional agent handles tag only elements whose handles are supplied.
@@ -11,6 +11,12 @@ import { resolveTabBarTabIndex, tabHandleProps, useActiveTabInView, useTabBarKey
 export interface TabBarTab {
   readonly id: string;
   readonly label: string;
+  /** DOM ID for the tab button, for example for a panel's aria-labelledby. */
+  readonly tabId?: string;
+  /** DOM ID of the panel controlled by this tab. */
+  readonly ariaControls?: string;
+  /** Adjacent tabs with the same group label are rendered together. */
+  readonly group?: string;
   /** Inline icon before the label. Always aria-hidden because adjacent text already names the
    * tab. Omit for the plain text layout; this slot does not require SettingsDialogShell. */
   readonly icon?: ReactNode | undefined;
@@ -49,6 +55,7 @@ export interface TabBarTab {
 export interface TabBarProps {
   tabs: readonly TabBarTab[];
   activeId: string;
+  orientation?: 'horizontal' | 'vertical';
   onChange: (id: string) => void;
   ariaLabel: string;
   /** Publishes the tablist container itself as agent-addressable. Omit to leave it untagged. */
@@ -95,6 +102,8 @@ function TabBarButton({
     <button
       type="button"
       role="tab"
+      id={tab.tabId}
+      aria-controls={tab.ariaControls}
       className="jini-ui-tab-bar-item"
       aria-selected={active}
       aria-label={tabAccessibleLabel({ tab })}
@@ -118,17 +127,45 @@ function TabBarButton({
   );
 }
 
+function renderTabs({ tabs, activeId, onChange }: Pick<TabBarProps, 'tabs' | 'activeId' | 'onChange'>) {
+  const groups: { label: string | undefined; tabs: TabBarTab[] }[] = [];
+  for (const tab of tabs) {
+    const last = groups.at(-1);
+    // Group only adjacent tabs so rendered and keyboard order match the host's input.
+    if (last && last.label === tab.group) last.tabs.push(tab);
+    else groups.push({ label: tab.group, tabs: [tab] });
+  }
+  return groups.flatMap(group => {
+    const buttons = group.tabs.map(tab => (
+      <TabBarButton
+        key={tab.id}
+        tab={tab}
+        active={activeId === tab.id}
+        tabIndex={resolveTabBarTabIndex({ tabs, activeId, tab })}
+        onChange={onChange}
+      />
+    ));
+    // Ungrouped tabs retain their direct position under the tablist.
+    if (group.label === undefined) return buttons;
+    return [<div className="jini-ui-tab-bar-group" key={`group:${group.tabs[0]!.id}`} role="group" aria-label={group.label}>
+      <span className="jini-ui-tab-bar-group-label" aria-hidden="true">{group.label}</span>
+      {buttons}
+    </div>];
+  });
+}
+
 /** Controlled button-based selection strip, including roving focus and optional agent handles. */
 export function TabBar({
   tabs,
   activeId,
   onChange,
   ariaLabel,
+  orientation = 'horizontal',
   containerHandle,
   useTabBarKeyboardHook = useTabBarKeyboard,
   useActiveTabInViewHook = useActiveTabInView,
 }: TabBarProps) {
-  const { onKeyDown } = useTabBarKeyboardHook({ tabs: tabs, activeId: activeId, onChange: onChange });
+  const { onKeyDown } = useTabBarKeyboardHook({ tabs: tabs, activeId: activeId, onChange: onChange }, { orientation });
   const stripRef = useActiveTabInViewHook({ activeId: activeId });
   return (
     <div
@@ -136,18 +173,11 @@ export function TabBar({
       className="jini-ui-tab-bar"
       role="tablist"
       aria-label={ariaLabel}
+      aria-orientation={orientation}
       onKeyDown={onKeyDown}
       {...(containerHandle ? agentHandle({ handle: containerHandle }, { role: "region", label: ariaLabel }) : {})}
     >
-      {tabs.map((tab) => (
-        <TabBarButton
-          key={tab.id}
-          tab={tab}
-          active={activeId === tab.id}
-          tabIndex={resolveTabBarTabIndex({ tabs: tabs, activeId: activeId, tab: tab })}
-          onChange={onChange}
-        />
-      ))}
+      {renderTabs({ tabs, activeId, onChange })}
     </div>
   );
 }

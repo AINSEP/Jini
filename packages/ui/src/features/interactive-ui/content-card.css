@@ -1,0 +1,7 @@
+/* The provider stylesheet omits Tailwind preflight, so the card owns its border style. */
+.jini-ui-content-card {
+  background-color: var(--jini-bg-panel);
+  color: var(--jini-text);
+  border: 1px solid var(--jini-border);
+  border-radius: var(--jini-radius-lg);
+}

@@ -46,7 +46,12 @@ For Undo, inject a `TurnChangeUndoPort`. Its `read` returns explicit absence for
 and its `apply` must compare every expected value and apply the entire batch in the same atomic
 operation, or return conflicts without writing. Enforce the workspace's normal path scope and
 authorization in those adapters. Undo returns `verified` after a clean apply or `unverified`
-with conflicting ids and no writes. It does not fall back to overwriting mismatched content.
+with conflicting ids and no writes. A verified batch that would restore deleted content returns
+`approval-required` with the deleted ids. Use `createTurnDeleteUndoApproval` with the same
+receipt, port, and workspace gateway configuration to plan the batch and confirm it as the
+authenticated user. Pass the resulting token, trusted actor and gateway configuration as
+`approval` in the undo options. The gateway checks scope, authority and the exact batch, and
+redeems the token before the port applies the batch atomically.
 
 For a default `createVibecodingSession`, supply `guardedReplay` in the history options and use
 `session.withTurn({ turnId, work })` at the trusted boundary of a model turn. Bind the stock edit

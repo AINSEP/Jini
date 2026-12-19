@@ -56,7 +56,6 @@ function exportStamp({ date, timeZone }: { date: Date; timeZone?: string | undef
  * @complexity O(report entries + exported file count).
  */
 export function readmeText({ name, words, metadata, rendered }: { name: string; words?: string | undefined; metadata: Omit<StaticSiteMetadata, "exportedAt"> & { exportedAt?: string | undefined }; rendered: { files: readonly { path: string }[]; publicOrigin?: string | undefined } }, { downloadTheme }: { downloadTheme?: string | undefined } = {}): Buffer {
-  const formNotes = [...new Set(metadata.skipped.references.map(reference => `${serverFeatureName({ url: reference.url })} on ${reference.page}.`))];
   const redirects = new Set(metadata.redirectFiles?.map(file => downloadTheme === undefined ? file : `sites/${downloadTheme}/${file}`));
   const { pages, images, videos } = copyCounts({ files: rendered.files.filter(file => !redirects.has(file.path)) });
   const lines = [`${name} — static copy`, ...(words === undefined ? [] : [`Exported: ${words} (${metadata.exportedAt})`]), `Theme: ${metadata.theme}`,
@@ -66,14 +65,22 @@ export function readmeText({ name, words, metadata, rendered }: { name: string; 
       `To publish it by hand: upload sites/${downloadTheme}/ and media/ together, keeping them side by side.`,
       "Page, asset, social images and llms.txt links are relative to their containing files; external links keep their URLs.",
     ]),
-    ...formNotes.map(note => `Needs a server (does not work in this copy): ${note}`),
+    ...staticCopyLimitations({ metadata, publicOrigin: rendered.publicOrigin }, { download: downloadTheme !== undefined })];
+  return Buffer.from([...lines, ""].join("\n"));
+}
+
+/** Share the README's offline findings with the ZIP result, including the same media redaction. */
+export function staticCopyLimitations({ metadata, publicOrigin }: { metadata: Pick<StaticSiteMetadata, "skipped" | "failed">; publicOrigin?: string | undefined }, { download = false }: { download?: boolean } = {}): string[] {
+  const serverNotes = [...new Set(metadata.skipped.references.map(reference => `${serverFeatureName({ url: reference.url })} on ${reference.page}.`))];
+  const lines = [...serverNotes.map(note => `Needs a server (does not work in this copy): ${note}`),
     ...metadata.failed.routes.map(item => `Not included: Page ${item.path} could not be rendered.`),
     ...metadata.failed.assets.map(item => failedAssetNote({ url: item.url }))];
-  if (!rendered.publicOrigin) lines.push("No public domain is set, so sitemap.xml was left out.",
+  // Without a public origin these discovery and SEO features require omissions documented in the README.
+  if (!publicOrigin) lines.push("No public domain is set, so sitemap.xml was left out.",
     "The Sitemap line in robots.txt was removed and feed.xml was left out because both need absolute public URLs.",
-    downloadTheme === undefined ? "Canonical and og:url metadata and JSON-LD url/@id values were removed; social images and llms.txt links use paths starting at the site root."
-      : "Canonical and og:url metadata and JSON-LD url/@id values were removed.");
-  return Buffer.from([...lines, ""].join("\n"));
+    download ? "Canonical and og:url metadata and JSON-LD url/@id values were removed."
+      : "Canonical and og:url metadata and JSON-LD url/@id values were removed; social images and llms.txt links use paths starting at the site root.");
+  return lines;
 }
 
 /** A denied media response can be a private Library document; its identifier must not reach README. */
