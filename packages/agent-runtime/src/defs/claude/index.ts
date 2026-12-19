@@ -170,12 +170,14 @@ function claudeLaunchPolicy({ options, caps, extraAllowedDirs, imagePaths, runti
     settingsArgs: options.settings ? ['--settings', options.settings] : [] };
 }
 
+const CLAUDE_DISPLAY_NAME = 'Claude Code';
+
 export const claudeAgentDef = {
   ...createAgentModelDiscovery('claude', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => claudeAgentDef.fallbackModels }),
     id: 'claude',
   subagentStartHook: true,
     supportsNativeToolAccess: true,
-    localAccessProtection: { minimumVersion: CLAUDE_FILESYSTEM_MINIMUM_VERSION },
+    localAccessProtection: { displayName: CLAUDE_DISPLAY_NAME, minimumVersion: CLAUDE_FILESYSTEM_MINIMUM_VERSION },
     // Per-run MCP isolation, verified 2026-12-10 on Claude Code 2.1.341: with `--strict-mcp-config` the
     // stream-json init event lists no servers (8 without it: plugins, user, claude.ai connectors), and with
     // `--strict-mcp-config --mcp-config <bridge>` only the bridge. The planner, `buildClaudeMcpConfigArgs`
@@ -187,7 +189,7 @@ export const claudeAgentDef = {
     supportsSubagents: true,
     // `--chrome`/`--no-chrome` via `RuntimeBuildOptions.chromeIntegration` (see `claudeChromeArgs`).
     supportsChromeIntegration: true,
-    name: 'Claude Code',
+    name: CLAUDE_DISPLAY_NAME,
     bin: 'claude',
     // Drop-in forks that ship a CLI argv-compatible with `claude`. Tried in
     // order if `claude` itself isn't on PATH, so users on a single-binary
