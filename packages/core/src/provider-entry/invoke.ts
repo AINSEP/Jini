@@ -1,0 +1,74 @@
+import { orFallbackSync, settleTracker } from '../errors/idioms.js';
+import {
+  ProviderRegistryError, providerRejected, providerUnknown, type ProviderDefinition, type ProviderResult,
+} from '../provider-registry.js';
+import { ToolInputError } from '../tool-input-errors.js';
+import { abortable, ProviderRejection, type ProviderEntry, type ProviderLoadOptions } from './entry.js';
+
+export interface ProviderSpan {
+  readonly contract: string;
+  readonly providerId: string;
+  readonly operation: string;
+  readonly durationMs: number;
+  readonly correlationId: string;
+}
+
+export interface ProviderHooks extends ProviderLoadOptions {
+  readonly correlationId?: string;
+  onStart?(span: ProviderSpan): void;
+  onEnd?(span: ProviderSpan): void;
+  onError?(span: ProviderSpan): void;
+}
+
+function classify(error: unknown): ProviderResult<never> {
+  if (error instanceof ProviderRejection) return providerRejected({ code: error.code, message: error.message });
+  if (error instanceof ProviderRegistryError) {
+    return providerRejected({ code: 'not_configured', message: 'Invalid provider configuration.' });
+  }
+  if (error instanceof ToolInputError) {
+    return providerRejected({ code: 'invalid_request', message: 'Invalid provider input.' });
+  }
+  return indeterminate();
+}
+
+function indeterminate(): ProviderResult<never> {
+  return providerUnknown({ code: 'unexpected_response', message: 'Provider outcome unknown. Reconcile before retrying.' });
+}
+
+/** Invoke exactly once. A cancellation after dispatch cannot prove that a write did not land. */
+export async function invokeProvider<Port, Value>(
+  entry: ProviderDefinition<ProviderEntry<Port>>,
+  operation: string,
+  fn: (port: Port, options: ProviderLoadOptions) => ProviderResult<Value> | Promise<ProviderResult<Value>>,
+  hooks: ProviderHooks = {},
+): Promise<ProviderResult<Value>> {
+  const started = Date.now();
+  const { signal } = hooks;
+  const options = signal ? { signal } : {};
+  const start = Object.freeze({
+    contract: entry.provider.contract, providerId: entry.id, operation, durationMs: 0,
+    correlationId: hooks.correlationId ?? globalThis.crypto.randomUUID(),
+  });
+  settleTracker({ end: () => hooks.onStart?.(start) });
+  let dispatched = false;
+  let result: ProviderResult<Value>;
+  try {
+    result = await abortable(signal, async () => {
+      const port = await entry.provider.load(options);
+      signal?.throwIfAborted();
+      dispatched = true;
+      return fn(port, options);
+    });
+  } catch (error) {
+    if (signal?.aborted) {
+      result = dispatched ? indeterminate() : providerRejected({ code: 'invalid_request', message: 'Cancelled before dispatch.' });
+    } else {
+      // Even a hostile thrown proxy can throw during instanceof.
+      result = orFallbackSync({ work: () => classify(error), fallback: indeterminate(), step: 'provider.classify' });
+    }
+  }
+  const end = Object.freeze({ ...start, durationMs: Math.max(0, Date.now() - started) });
+  if (result.status !== 'ok') settleTracker({ end: () => hooks.onError?.(end) });
+  settleTracker({ end: () => hooks.onEnd?.(end) });
+  return result;
+}
