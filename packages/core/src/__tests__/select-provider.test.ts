@@ -1,0 +1,69 @@
+import { expect, test, vi } from 'vitest';
+import { defineProviderEntry, selectProvider, type ProviderEntry } from '../provider-entry.js';
+import { createProviderRegistry, providerOk, providerRejected, providerUnknown } from '../provider-registry.js';
+
+const ctx = { workspaceId: 'w', mode: 'test' } as const;
+const entry = (id: string, options: Partial<ProviderEntry<string>> = {}) => ({
+  id, provider: defineProviderEntry({
+    contract: 'demo', version: 1, capabilities: ['read'], credentialKeys: [], load: async () => id, ...options,
+  }),
+});
+const registryFor = (seed: ReturnType<typeof entry>[], defaultProviderId = 'default') =>
+  createProviderRegistry({ contract: 'demo' }, { seed, defaultProviderId });
+
+test('explicit, setting, registered default and insertion order have descending priority', async () => {
+  const registry = registryFor(['first', 'default', 'setting', 'chosen'].map(id => entry(id)));
+  for (const [options, id] of [
+    [{ explicitId: 'chosen', settingId: 'setting' }, 'chosen'], [{ settingId: 'setting' }, 'setting'], [{}, 'default'],
+  ] as const) {
+    expect(await selectProvider(registry, options)).toEqual(providerOk({ value: registry.get({ id }) }));
+  }
+});
+
+test('unknown, blank, unavailable and unsupported pins never select a replacement', async () => {
+  const registry = registryFor([
+    entry('default'), entry('locked', { credentialKeys: ['token'] }), entry('limited', { supports: () => false }),
+    entry('offline', { isAvailable: async () => providerUnknown({ code: 'network', message: 'offline' }) }),
+    entry('broken', { supports: () => { throw new Error('private'); } }),
+    entry('wrong', { contract: 'other' }),
+  ]);
+  for (const [id, code] of [
+    ['missing', 'not_found'], ['', 'not_found'], ['locked', 'not_configured'], ['limited', 'unsupported'],
+    ['offline', 'provider_error'], ['broken', 'provider_error'], ['wrong', 'invalid_request'],
+  ] as const) {
+    for (const options of [{ explicitId: id, settingId: 'default' }, { settingId: id }]) {
+      const result = await selectProvider(registry, { ...options, request: 'read', probe: ctx });
+      expect(result).toMatchObject({ status: 'rejected', error: { code } });
+      expect(JSON.stringify(result)).not.toContain('private');
+    }
+  }
+});
+
+test('fallback requires every credential and support, probes once and never loads', async () => {
+  const load = vi.fn(async () => 'wrong');
+  const isAvailable = vi.fn(async () => providerRejected({ code: 'unauthorized', message: 'Denied' }));
+  const registry = registryFor([
+    entry('locked', { credentialKeys: ['a', 'b'] }), entry('limited', { supports: request => request === 'write' }),
+    entry('default', { isAvailable }), entry('ready', { credentialKeys: ['a'], load }), entry('later'),
+  ]);
+  const result = await selectProvider(registry, { credentialsPresent: new Set(['a']), request: 'read', probe: ctx });
+  expect(result).toEqual(providerOk({ value: registry.get({ id: 'ready' }) }));
+  expect(isAvailable).toHaveBeenCalledExactlyOnceWith(ctx);
+  expect(load).not.toHaveBeenCalled();
+  expect(await selectProvider(registry, { explicitId: 'locked', credentialsPresent: (key, id) => id === 'locked' && ['a', 'b'].includes(key) }))
+    .toEqual(providerOk({ value: registry.get({ id: 'locked' }) }));
+});
+
+test('paid and remote fallback require opt-in before any probe, including with credentials', async () => {
+  for (const flag of [{ paid: true }, { remote: true }]) {
+    const registry = registryFor([entry('vendor', { ...flag, credentialKeys: ['key'] })]);
+    const probe = vi.fn(async () => providerOk<true>({ value: true }));
+    const options = { credentialsPresent: new Set(['key']), probe };
+    expect(await selectProvider(registry, options)).toMatchObject({ status: 'rejected', error: { code: 'not_configured' } });
+    expect(probe).not.toHaveBeenCalled();
+    for (const choice of [{ allowAutoRemote: true }, { settingId: 'vendor' }, { explicitId: 'vendor' }]) {
+      expect(await selectProvider(registry, { ...options, ...choice })).toEqual(providerOk({ value: registry.get({ id: 'vendor' }) }));
+    }
+    expect(probe).toHaveBeenCalledTimes(3);
+  }
+});

@@ -1,0 +1,70 @@
+import {
+  providerOk, providerRejected, type ProviderContext, type ProviderRegistry, type ProviderResult, type RegisteredProvider,
+} from '../provider-registry.js';
+import type { ProviderEntry } from './entry.js';
+
+export interface SelectProviderOptions<Entry extends ProviderEntry<unknown>> {
+  readonly explicitId?: string;
+  readonly settingId?: string;
+  readonly credentialsPresent?: ReadonlySet<string> | ((key: string, providerId: string) => boolean);
+  readonly request?: unknown;
+  /** Pass a host context to call isAvailable, or supply a host-specific probe. */
+  readonly probe?: ProviderContext | ((candidate: RegisteredProvider<Entry>) => Promise<ProviderResult<true>>);
+  readonly allowAutoRemote?: boolean;
+}
+
+async function checkCandidate<Entry extends ProviderEntry<unknown>>(
+  candidate: RegisteredProvider<Entry>, contract: string, options: SelectProviderOptions<Entry>, fallback = false,
+): Promise<ProviderResult<RegisteredProvider<Entry>>> {
+  const { id } = candidate;
+  const { credentialsPresent, probe } = options;
+  try {
+    const entry = candidate.provider;
+    if (fallback && !options.allowAutoRemote && (entry.remote || entry.paid)) {
+      return providerRejected({ code: 'forbidden', message: 'Automatic remote or paid selection is disabled.' });
+    }
+    if (entry.contract !== contract) {
+      return providerRejected({ code: 'invalid_request', message: 'Provider contract mismatch.' });
+    }
+    const ready = entry.credentialKeys.every(key => typeof credentialsPresent === 'function'
+      ? credentialsPresent(key, id) : credentialsPresent?.has(key));
+    if (!ready) return providerRejected({ code: 'not_configured', message: `Missing credentials for ${id}.` });
+    if ('request' in options && entry.supports && !entry.supports(options.request)) {
+      return providerRejected({ code: 'unsupported', message: `Provider ${id} does not support this request.` });
+    }
+    if (probe) {
+      const result = typeof probe === 'function' ? await probe(candidate) : await entry.isAvailable?.(probe);
+      if (result?.status === 'rejected') return result;
+      if (result?.status === 'unknown') {
+        return providerRejected({ code: 'provider_error', message: `Could not confirm availability of ${id}.` });
+      }
+    }
+    return providerOk({ value: candidate });
+  } catch {
+    // Selection runs before any operation. A failed availability check is a definite refusal to dispatch.
+    return providerRejected({ code: 'provider_error', message: `Could not check provider ${id}.` });
+  }
+}
+
+/** Select without loading adapters. A configured choice is binding, a default is a preference. */
+export async function selectProvider<Entry extends ProviderEntry<unknown>>(
+  registry: ProviderRegistry<Entry>, options: SelectProviderOptions<Entry> = {},
+): Promise<ProviderResult<RegisteredProvider<Entry>>> {
+  const id = options.explicitId ?? options.settingId;
+  if (id !== undefined) {
+    const candidate = registry.get({ id });
+    return candidate ? checkCandidate(candidate, registry.contract, options)
+      : providerRejected({ code: 'not_found', message: 'The selected provider is not registered.' });
+  }
+  const preferred = registry.getDefault();
+  if (preferred) {
+    const result = await checkCandidate(preferred, registry.contract, options);
+    if (result.status === 'ok') return result;
+  }
+  for (const candidate of registry.list()) {
+    if (candidate.id === preferred?.id) continue;
+    const result = await checkCandidate(candidate, registry.contract, options, true);
+    if (result.status === 'ok') return result;
+  }
+  return providerRejected({ code: 'not_configured', message: 'No suitable provider is available.' });
+}

@@ -3,3 +3,4 @@ export {
   defineProviderEntry, MissingProviderPeerError, ProviderRejection,
   type ProviderEntry, type ProviderLoadOptions,
 } from './provider-entry/entry.js';
+export { selectProvider, type SelectProviderOptions } from './provider-entry/select.js';
