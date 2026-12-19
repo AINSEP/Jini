@@ -20,7 +20,8 @@
       "./read/docx": "node",
       "./read/xlsx": "node",
       "./write/pdf": "node",
-      "./write/pptx": "node",
+      "./write/pdf/browser": "browser",
+      "./write/pptx": "universal",
       "./write/docx": "node",
       "./write/xlsx": "node"
     },
@@ -42,7 +43,7 @@
       "docx": ["./write/docx"],
       "exceljs": ["./read/xlsx", "./write/xlsx"],
       "mammoth": ["./read/docx"],
-      "pdf-lib": ["./write/pdf"],
+      "pdf-lib": ["./write/pdf", "./write/pdf/browser"],
       "pptxgenjs": ["./write/pptx"],
       "unpdf": ["./read/pdf"]
     },
@@ -96,6 +97,11 @@
       "types": "./dist/write/pdf.d.ts",
       "import": "./dist/write/pdf.js",
       "default": "./dist/write/pdf.js"
+    },
+    "./write/pdf/browser": {
+      "types": "./dist/write/pdf-browser.d.ts",
+      "import": "./dist/write/pdf-browser.js",
+      "default": "./dist/write/pdf-browser.js"
     },
     "./write/pptx": {
       "types": "./dist/write/pptx.d.ts",
