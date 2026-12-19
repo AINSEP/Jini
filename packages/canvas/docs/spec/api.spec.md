@@ -42,6 +42,7 @@ your own ports. The Canvas root does not load any editor peers.
 |---|---|
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are pure state transitions. |
+| `screen.create/duplicate` | Available with the host `designCommands` ID allocator and executor authorization. Each command creates one screen in one revision-fenced board write. |
 | `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
@@ -73,6 +74,21 @@ optional fields as stored. The player resolves legacy duplicate triggers in stor
 `stepFlow` applies a selected hotspot synchronously, including overlay back and missing-target
 no-ops. Invalid trigger reuse, targets and directions report `canvas.flow.trigger`,
 `canvas.flow.target` and `canvas.flow.transition` respectively.
+
+Screen creation accepts `boardId`, `expectedRevision`, `title`, `frame` (`phone`, `tablet`
+or `desktop`), `html`, optional `css`, optional integer `viewportWidth` (240–4096 CSS pixels),
+and an optional `x`/`y` pair. The frame supplies the card dimensions and default viewport.
+Placement defaults to the origin. Duplication accepts `boardId`, `expectedRevision`,
+`screenId`, `screenRevision`, optional `title`, an optional `x`/`y` pair, and optional `links`.
+Without coordinates, the tool seeks space on the source row, right then left, with a 32-unit
+gap from scaled board cards that overlap vertically. Coordinates range from −100000 to 100000.
+
+Both writes return `{ revision, screenId, screenRevision: 0 }`. There is a 50-active-screen
+limit. `screen.elements` returns `screenRevision` (zero for older records). Copies retain
+component bindings, viewport, CSS and screen metadata. `links` defaults to `none`. `copy`
+allocates new outgoing hotspot IDs and keeps their targets. `self` also redirects self-targets
+to the duplicate. Incoming links and the board start keep their original targets. Repair
+broken source references before duplicating.
 
 Both alignment tools return `{ revision }`. `screen.setGrid` accepts up to eight
 `CanvasGrid` entries. Square grids use an integer `step` of 1–9999. Column and row

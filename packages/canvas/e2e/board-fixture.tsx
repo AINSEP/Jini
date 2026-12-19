@@ -9,8 +9,11 @@ import type { CanvasDrawingElement, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
 import { captureSample } from './capture-fixture.js';
 
-const narrow = new URLSearchParams(location.search).has('narrow');
-const key = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
+const params = new URLSearchParams(location.search);
+const narrow = params.has('narrow');
+const screenToolsKey = 'canvas-browser-screen-tools-board';
+const boardKey = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
+const key = params.has('screen-tools') ? screenToolsKey : boardKey;
 const layoutRef = createRef<BoardLayoutHandle>();
 const engine = narrow ? createExcalidrawBoardScene({
   UIOptions: { tools: { image: false } }, initialAppState: { viewBackgroundColor: '#f6fffa' },
@@ -85,6 +88,7 @@ Object.assign(window, { canvasSmoke: {
   savedDrawing: () => board.drawing,
   capture: captureSample,
   componentPreview,
+  saveScreenToolsBoard: (snapshot: CanvasSnapshot) => localStorage.setItem(screenToolsKey, JSON.stringify(snapshot)),
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
   changeZoom: (to: number) => layoutRef.current?.zoom({ to }),
@@ -101,7 +105,7 @@ const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
 />;
 
 const root = createRoot(document.querySelector('#root')!);
-root.render(new URLSearchParams(location.search).has('drawing') ? <DrawingExportFixture /> : narrow
+root.render(params.has('drawing') ? <DrawingExportFixture /> : narrow
   ? <main style={{ width: 580, height: 640 }}>
     <div style={{ height: 100 }} />
     <div style={{ height: 600 }}>{editor}</div>
