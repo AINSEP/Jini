@@ -4,7 +4,7 @@ import type { EncodedAudioTranscriptionRequest } from '../contracts/speech-trans
 const endpoint = 'https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&utterances=true&diarize=true';
 const maxUpload = 100 * 1024 * 1024;
 const maxResponse = 16 * 1024 * 1024;
-const aliases = new Map([['audio/x-m4a', 'audio/mp4'], ['audio/x-wav', 'audio/wav']]);
+const aliases: Readonly<Record<string, string>> = Object.freeze({ 'audio/x-m4a': 'audio/mp4', 'audio/x-wav': 'audio/wav' });
 
 export interface DeepgramTranscriptionOptions {
   resolveToken(required: { connectionRef: string }): Promise<string>;
@@ -35,24 +35,24 @@ function requestBody({ bytes, mimeType }: EncodedAudioTranscriptionRequest): Blo
   if (!/^(?:audio|video)\/[a-z0-9.+-]+$/u.test(mimeType) || !bytes.byteLength || bytes.byteLength > maxUpload) {
     throw new Error('Choose a supported audio or video recording up to 100 MiB.');
   }
-  return new Blob([Uint8Array.from(bytes)], { type: aliases.get(mimeType) ?? mimeType });
+  return new Blob([Uint8Array.from(bytes)], { type: aliases[mimeType] ?? mimeType });
 }
 
-const statusErrors = new Map([
-  [401, 'The transcription service rejected the connection token.'],
-  [403, 'The transcription service rejected the connection token.'],
-  [413, 'The transcription service rejected the recording size.'],
-  [429, 'The transcription service is rate limiting requests.'],
-  [400, 'The transcription service could not decode this recording.'],
-  [415, 'The transcription service could not decode this recording.'],
-  [422, 'The transcription service could not decode this recording.'],
-]);
+const statusErrors: Readonly<Record<number, string>> = Object.freeze({
+  400: 'The transcription service could not decode this recording.',
+  401: 'The transcription service rejected the connection token.',
+  403: 'The transcription service rejected the connection token.',
+  413: 'The transcription service rejected the recording size.',
+  415: 'The transcription service could not decode this recording.',
+  422: 'The transcription service could not decode this recording.',
+  429: 'The transcription service is rate limiting requests.',
+});
 
 async function readPayload(response: Response): Promise<TranscriptPayload> {
   // Keep provider bodies out of errors because they may contain audio metadata or transcripts.
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    throw new Error(statusErrors.get(response.status) ?? 'The transcription service could not complete the request.');
+    throw new Error(statusErrors[response.status] ?? 'The transcription service could not complete the request.');
   }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
