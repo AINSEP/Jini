@@ -138,3 +138,16 @@ it("does not arm a parent watch in a standalone Node process", () => {
   watchParentAndExit();
   expect(process.listenerCount("disconnect")).toBe(count);
 });
+
+it("launches without a supervisor or parent IPC when the host opts out", async () => {
+  const { options, emitter, spawn, signalProcess } = fake();
+  const env = { PATH: "/bin" };
+  const child = launchChild({ command: "tool", env }, { ...options, wrapper: "none" });
+  expect(spawn.mock.calls[0]).toEqual([{ command: "tool", args: [] }, {
+    detached: true, cwd: undefined, env, stdio: "pipe", windowsVerbatimArguments: undefined,
+  }]);
+  signalProcess.mockImplementation(() => { throw Object.assign(new Error("gone"), { code: "ESRCH" }); });
+  emitter.emit("exit", 0, null);
+  await expect(child.exited).resolves.toEqual({ code: 0, signal: null });
+  expect(signalProcess.mock.calls).toEqual([[-8100, 0]]);
+});

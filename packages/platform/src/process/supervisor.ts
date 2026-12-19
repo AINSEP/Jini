@@ -1,4 +1,4 @@
-/** Private Node entry point. Only the supervisor owns the parent IPC channel.
+/** Node script entry point. Resolve its path without importing it. Only the supervisor owns the parent IPC channel.
  * A wrapped command shares our POSIX group and inherits ordinary stdin/stdout/stderr.
  * Direct-spawn clients instead supply their group id so they receive native spawn errors.
  */
@@ -30,6 +30,10 @@ function supervise(env = readProcessEnvironment()): void {
   if (mode === "guard") {
     // Explicit disarm on target exit prevents a later disconnect signalling a recycled pid.
     process.once("message", () => process.exit(0));
+    process.send?.("ready", error => {
+      // A dying parent can close IPC between the connected check and this write.
+      if (error) parentGone();
+    });
   } else {
     delete env.JINI_WATCH_PARENT;
     const command = spawn(target, args, { stdio: "inherit", windowsHide: true, windowsVerbatimArguments: mode === "verbatim" });

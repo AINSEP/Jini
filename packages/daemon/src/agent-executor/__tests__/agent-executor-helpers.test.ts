@@ -1,4 +1,9 @@
-import { EventEmitter } from 'node:events';
+import { nodeSpawnPort } from '@jini-ai/node-adapters/process';
+import { EventEmitter, once } from 'node:events';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { stopLaunchedChild } from '@jini-ai/platform/process';
 import { buildAgentBuildArgsOptions } from '../launch-arguments.js';
 import { computeChildEnv, computeRuntimeContext } from '../launch-configuration.js';
 import { spawnAgentChildProcess } from '../launch-child.js';
@@ -341,6 +346,43 @@ describe('isStdinDrivenFormat', () => {
 });
 
 describe('spawnAgentChildProcess', () => {
+  it('launches the configured supervisor alongside the native CLI', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'daemon-supervisor-'));
+    const supervisorPath = join(directory, 'guard.mjs');
+    const marker = join(directory, 'pid');
+    try {
+      await writeFile(supervisorPath, `
+        import { writeFileSync } from 'node:fs';
+        writeFileSync(${JSON.stringify(marker)}, process.argv[3]);
+        process.once('message', () => process.exit(0));
+        process.send('ready');
+      `);
+      const result = spawnAgentChildProcess({
+        input: {
+          cwd: directory,
+          childEnv: {},
+          invocation: { command: process.execPath, args: ['-e', 'process.stdin.resume()'], windowsVerbatimArguments: false },
+        },
+        deps: {
+          spawn: nodeSpawnPort,
+          processSupervisor: { supervisorPath },
+        },
+      });
+      if (result.kind === 'error') throw result.error;
+      const { child } = result;
+      try {
+        const exit = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+        await vi.waitFor(async () => expect(await readFile(marker, 'utf8')).toBe(String(child.pid)));
+        child.stdin!.end();
+        await expect(exit).resolves.toEqual([0, null]);
+      } finally {
+        await stopLaunchedChild({ child }, { graceMs: 100 });
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("returns {kind:'ok', child} with the spawned child when spawn succeeds", () => {
     const fakeChild = Object.assign(new EventEmitter(), { pid: 123 }) as never;
     const spawn = vi.fn(() => fakeChild);
