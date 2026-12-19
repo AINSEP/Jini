@@ -28,16 +28,23 @@ export interface Current {
   readonly root: string;
   readonly revision: string;
   readonly generation: number;
+  /** Previously selected revisions, newest first. Legacy v1 pointers omit this field. */
+  readonly retained?: readonly string[];
   readonly pending: { readonly from: string | null } | null;
   readonly observed: Readonly<Record<string, Fingerprint>>;
 }
 export type StoreCheckpoint = 'objects' | 'manifest' | 'journal' | 'delete' | 'write' | 'prune' | 'clear';
 export interface StoreInput { root: string; stateDir: string; paths: ProjectPaths; limits: ProjectLimits; filesystem: ProjectFilesystemPort }
 export interface StoreOptions {
+  historyLimit?: number;
   /** Internal deterministic process-crash seam; never needed by the public factory. */
   checkpoint?: (input: { step: StoreCheckpoint }) => void | Promise<void>;
 }
 const HASH = /^[a-f0-9]{64}$/;
+// Keep the disk metadata read bounded independently of the host's in-memory undo limit.
+const MAX_RETAINED_REVISIONS = 1024;
+// The atomic JSON writer pretty-prints: allow indentation, quotes, comma and newline per ID.
+const RETAINED_METADATA_BYTES = MAX_RETAINED_REVISIONS * 72 + 32;
 
 /** Immutable object/revision IDs are SHA-256 of their exact bytes. */
 export function digest({ bytes }: { bytes: Uint8Array | string }, _options = {}): string {
@@ -139,9 +146,19 @@ function checkCurrent({ value, root }: { value: unknown; root: string }): Curren
   if (current?.version !== 1 || current.root !== root) corrupt('stateDir belongs to another root or schema');
   assertHash(current.revision);
   if (!Number.isSafeInteger(current.generation) || current.generation < 1) corrupt('invalid generation');
+  checkRetained(current.retained);
   checkPending(current.pending);
   checkObserved(current.observed);
   return current;
+}
+function checkRetained(retained: unknown): void {
+  // Existing v1 pointers predate durable retention and have no previous revisions to pin.
+  if (retained === undefined) return;
+  if (!Array.isArray(retained) || retained.length > MAX_RETAINED_REVISIONS) corrupt('invalid retained revisions');
+  for (const revisionId of retained) {
+    // Only content IDs may be followed as manifest names.
+    if (typeof revisionId !== 'string' || !HASH.test(revisionId)) corrupt('invalid retained revision identifier');
+  }
 }
 function checkObserved(observed: Current['observed']): void {
   if (!observed || typeof observed !== 'object' || Array.isArray(observed)) corrupt('invalid observed file metadata');
@@ -174,7 +191,7 @@ export async function prepareDirectories({ root, stateDir }: { root: string; sta
 
 type StoreContext = StoreInput & {
   currentPath: string; objectPath: (hash: string) => string; manifestPath: (hash: string) => string;
-  checkpoint: (step: StoreCheckpoint) => Promise<void>; metadataLimit: number;
+  checkpoint: (step: StoreCheckpoint) => Promise<void>; metadataLimit: number; retainLimit: number;
 };
 /** Content-addressed persistence and idempotent roll-forward. Call mutations inside locked().
  * @complexity O(bytes + files log files + files × depth²) for capture; memory bounded by maxTreeBytes.
@@ -186,7 +203,8 @@ export function createProjectStore({ root, stateDir, paths, limits, filesystem }
   const checkpoint = async (step: StoreCheckpoint) => { await options.checkpoint?.({ step }); };
   const metadataLimit = limits.maxFiles * 1024 + 4096;
 
-  const context: StoreContext = { root, stateDir, paths, limits, filesystem, currentPath, objectPath, manifestPath, checkpoint, metadataLimit };
+  const retainLimit = Math.min(options.historyLimit ?? 50, MAX_RETAINED_REVISIONS);
+  const context: StoreContext = { root, stateDir, paths, limits, filesystem, currentPath, objectPath, manifestPath, checkpoint, metadataLimit, retainLimit };
   return {
     readCurrent: () => readCurrent(context), manifest: (input: { revisionId: string }) => manifest(context, input),
     object: (input: { file: ManifestFile }) => object(context, input),
@@ -203,7 +221,7 @@ export function createProjectStore({ root, stateDir, paths, limits, filesystem }
 }
 async function readCurrent(context: StoreContext): Promise<Current | null> {
   const { root, currentPath, metadataLimit } = context;
-  const value = await readJson({ path: currentPath, maxBytes: metadataLimit }).catch(error => {
+  const value = await readJson({ path: currentPath, maxBytes: metadataLimit + RETAINED_METADATA_BYTES }).catch(error => {
     if (missing(error)) return undefined;
     throw error;
   });
@@ -449,10 +467,18 @@ async function select(context: StoreContext, { current, revisionId, captured }: 
   await manifest(context, { revisionId });
   if (current?.generation === Number.MAX_SAFE_INTEGER) throw new ProjectError({ code: 'LIMIT', message: 'generation exhausted' });
   const next: Current = { version: 1, root, revision: revisionId, generation: (current?.generation ?? 0) + 1,
+    retained: retainedRevisions(current, revisionId, context.retainLimit),
     pending: captured ? null : { from: current?.revision ?? null }, observed: captured ?? {} };
   await filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: next });
   await checkpoint('journal');
   return captured ? next : materialize(context, { current: next });
+}
+function retainedRevisions(current: Current | null, revisionId: string, limit: number): string[] {
+  // First publication has no previous selection. The selected revision already has its own root.
+  if (!current) return [];
+  const previous = new Set([current.revision, ...(current.retained ?? [])]);
+  previous.delete(revisionId);
+  return [...previous].slice(0, limit);
 }
 /** Refresh a same-content capture's fingerprints without inventing a new revision/generation. */
 async function observe(context: StoreContext, { current, observed }: { current: Current; observed: Current['observed'] }): Promise<Current> {
@@ -462,9 +488,21 @@ async function observe(context: StoreContext, { current, observed }: { current: 
   await filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: next });
   return next;
 }
+function reachableRevisions(current: Current | null, history: ReadonlySet<string>): Set<string> {
+  const revisions = new Set(history);
+  // Before the first selection there is no durable root, even if preparation left orphans.
+  if (!current) return revisions;
+  revisions.add(current.revision);
+  for (const revisionId of current.retained ?? []) revisions.add(revisionId);
+  const from = current.pending?.from;
+  // An unfinished journal still needs its source manifest to finish removals and writes.
+  if (from) revisions.add(from);
+  return revisions;
+}
 /** Both stacks pin manifests and blobs. Expired snapshots do not pin storage indefinitely. */
-async function collect(context: StoreContext, { revisions }: { revisions: ReadonlySet<string> }): Promise<void> {
+async function collect(context: StoreContext, { revisions: history }: { revisions: ReadonlySet<string> }): Promise<void> {
   const { stateDir } = context;
+  const revisions = reachableRevisions(await readCurrent(context), history);
   const objects = new Set<string>();
   for (const revisionId of revisions) {
     for (const file of (await manifest(context, { revisionId })).files) objects.add(file.hash);
