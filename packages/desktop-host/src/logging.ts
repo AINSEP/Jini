@@ -13,7 +13,7 @@
  * package should not hardcode that a caller's error taxonomy matches OD's.
  */
 import { appendFileSync } from 'node:fs';
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { describeLogMeta, type LogDiagnosticsSink, type Logger } from '@jini-ai/core/primitives';
@@ -126,7 +126,7 @@ export interface RendererProcessGoneDetails {
 
 export interface InstallFatalExceptionHandlersOptions {
   /** Optional host recovery or reporting callback for renderer exits. */
-  onRenderProcessGone?: (details: RendererProcessGoneDetails) => void;
+  onRenderProcessGone?: (details: RendererProcessGoneDetails) => void | Promise<void>;
   isHarmless?: (args: { value: unknown }) => boolean;
   reporter?: Pick<ErrorReporter, 'record'>;
   /** Host-owned native crash or exit hook. Defaults to a nonzero process exit. */
@@ -159,11 +159,10 @@ export function installFatalExceptionHandlers(
       // The renderer may be restarted independently of the main process.
       if (!bindRenderProcessGone || !onRenderProcessGone) return unbindFatal;
       try {
-        const unbindRenderer = bindRenderProcessGone(details => orFallbackSync({
-          work: () => onRenderProcessGone(details),
-          fallback: undefined,
-          step: 'Handle renderer process exit',
-        }));
+        const unbindRenderer = bindRenderProcessGone(details => {
+          // A recovery callback may reject without turning the renderer exit into a host failure.
+          void orFallback({ work: () => onRenderProcessGone(details), fallback: undefined, step: 'Handle renderer process exit' });
+        });
         return () => {
           unbindFatal();
           orFallbackSync({ work: unbindRenderer, fallback: undefined, step: 'Detach renderer exit handler' });
