@@ -70,14 +70,14 @@ function signalGroup(pid: number, signal: NodeJS.Signals | 0, options: LaunchOpt
 }
 
 /** Stop the entire group even if its leader exits before the grace period ends. */
-function manageGroup(child: ChildProcess, pid: number, options: LaunchOptions): () => void {
+function manageGroup(child: ChildProcess, pid: number, options: LaunchOptions, native: boolean): () => void {
   const windows = (options.platform ?? process.platform) === "win32";
   const force = () => {
     if (windows) killWindowsTree(pid, options.execFileSync);
     else signalGroup(pid, "SIGKILL", options);
   };
   let disarm: (() => void) | undefined;
-  if (options.wrapper === "sibling") {
+  if (native && options.wrapper === "sibling") {
     try { disarm = startSibling(pid, force); }
     catch (error) {
       // The original spawn has succeeded. Keep its stream and error listeners intact.
@@ -114,8 +114,7 @@ function manageGroup(child: ChildProcess, pid: number, options: LaunchOptions): 
   };
 }
 
-/** Synchronous spawn: listeners may be installed before the first Node error microtask. */
-export function launchChild(spec: ChildSpec, options: LaunchOptions = {}): LaunchedChild {
+function spawnCommand(spec: ChildSpec, options: LaunchOptions): ChildProcess {
   const user = options.detached === "user";
   const wrapped = !user && options.wrapper === true;
   const channel = !user && options.wrapper !== "sibling";
@@ -131,13 +130,20 @@ export function launchChild(spec: ChildSpec, options: LaunchOptions = {}): Launc
     stdio: channel ? withChannel(spec.stdio) : spec.stdio ?? (user ? "ignore" : "pipe"),
     windowsVerbatimArguments: wrapped ? false : verbatim,
   };
-  const child = options.spawn ? options.spawn({ command, args }, settings) : spawn(command, args, settings);
+  return options.spawn ? options.spawn({ command, args }, settings) : spawn(command, args, settings);
+}
+
+/** Synchronous spawn: listeners may be installed before the first Node error microtask. */
+export function launchChild(spec: ChildSpec, options: LaunchOptions = {}): LaunchedChild {
+  const child = spawnCommand(spec, options);
   const { pid } = child;
+  const user = options.detached === "user";
   if (user) child.unref();
   // Never apply native signals to arbitrary synthetic PIDs returned by an injected port.
   const native = child instanceof ChildProcess && !!child.spawnfile;
-  const managed = !user && pid !== undefined && pid > 1 && (native || options.signalProcess || options.execFileSync);
-  const release = managed ? manageGroup(child, pid, options) : undefined;
+  const killPort = (options.platform ?? process.platform) === "win32" ? options.execFileSync : options.signalProcess;
+  const managed = !user && pid !== undefined && pid > 1 && (native || killPort !== undefined);
+  const release = managed ? manageGroup(child, pid, options, native) : undefined;
   let done = false;
   const exited: LaunchedChild["exited"] = new Promise(resolve => {
     const settle = (code: number | null, signal: NodeJS.Signals | null, error?: Error) => {
@@ -151,8 +157,10 @@ export function launchChild(spec: ChildSpec, options: LaunchOptions = {}): Launc
     child.once("error", error => { if (!child.pid) settle(null, null, error); });
   });
   return { child, pid, exited, async stop(input) {
-    if (done) return;
-    if (user) { child.kill("SIGTERM"); return; }
+    if (user) {
+      if (!done && pid !== undefined) child.kill("SIGTERM");
+      return;
+    }
     await stopLaunchedChild({ child }, input);
   } };
 }

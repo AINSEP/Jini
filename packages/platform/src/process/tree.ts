@@ -24,6 +24,7 @@ export async function stopProcessTree({ pid, processes, requestStop }: {
   processes: TreePorts;
   requestStop: () => void | Promise<void>;
 }): Promise<readonly number[]> {
+  if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) throw new RangeError("Invalid child pid");
   const snapshots = processes.listProcessSnapshots({}, {});
   const [, table] = await Promise.all([requestStop(), snapshots]);
   const collect = processes.collectProcessTreePids ?? collectProcessTreePids;

@@ -49,10 +49,12 @@ it("escalates against the group even when the leader exits during grace", async 
 
 it("shares signal handlers and stops all live groups, cancelling timers for empty groups", async () => {
   vi.useFakeTimers();
+  const before = QUIT_SIGNALS.map(signal => process.listenerCount(signal));
   const first = fake();
   const second = fake(8101);
   launchChild({ command: "a" }, first.options);
   const counts = QUIT_SIGNALS.map(signal => process.listenerCount(signal));
+  expect(counts).toEqual(before.map(count => count + 1));
   launchChild({ command: "b" }, second.options);
   expect(QUIT_SIGNALS.map(signal => process.listenerCount(signal))).toEqual(counts);
   const stopped = stopAll();
@@ -63,6 +65,7 @@ it("shares signal handlers and stops all live groups, cancelling timers for empt
   }
   await stopped;
   expect(vi.getTimerCount()).toBe(0);
+  expect(QUIT_SIGNALS.map(signal => process.listenerCount(signal))).toEqual(before);
   await stopAll();
   expect(first.signalProcess.mock.calls).toEqual([[-8100, "SIGTERM"], [-8100, 0]]);
   expect(second.signalProcess.mock.calls).toEqual([[-8101, "SIGTERM"], [-8101, 0]]);
