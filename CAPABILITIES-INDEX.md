@@ -1054,6 +1054,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/slide-design/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/software-engineering` | asset | universal | — |
 | `@jini-ai/agent-plugins/software-engineering/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/spreadsheets` | asset | universal | — |
+| `@jini-ai/agent-plugins/spreadsheets/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/stripe` | asset | universal | — |
 | `@jini-ai/agent-plugins/stripe/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/supabase` | asset | universal | — |
@@ -1132,6 +1134,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/site-import` | Stage a website as drafts for preview |
 | `@jini-ai/agent-plugins/slide-design` | Plan and design slide decks |
 | `@jini-ai/agent-plugins/software-engineering` | Guide software development and verification |
+| `@jini-ai/agent-plugins/spreadsheets` | Analyze granted chat spreadsheets and export query results |
 | `@jini-ai/agent-plugins/stripe` | Connect the Stripe payments provider |
 | `@jini-ai/agent-plugins/supabase` | Set up storage for sign-ups and form entries (soon) |
 | `@jini-ai/agent-plugins/ui-ux-design` | Design accessible interfaces |

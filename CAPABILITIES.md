@@ -1280,6 +1280,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/site-import` | Stage a website as drafts for preview | `@jini-ai/agent-plugins/site-import` |
 | `jini/slide-design` | Plan and design slide decks | `@jini-ai/agent-plugins/slide-design` |
 | `jini/software-engineering` | Guide software development and verification | `@jini-ai/agent-plugins/software-engineering` |
+| `jini/spreadsheets` | Analyze granted CSV, TSV, XLSX and JSON attachments with Arquero, export results, and serve a workspace spreadsheet page | `@jini-ai/agent-plugins/spreadsheets` |
 | `jini/stripe` | Connect the Stripe payments provider | `@jini-ai/agent-plugins/stripe` |
 | `jini/supabase` | Set up storage for sign-ups and form entries (soon) | `@jini-ai/agent-plugins/supabase` |
 | `jini/ui-ux-design` | Design accessible interfaces | `@jini-ai/agent-plugins/ui-ux-design` |
@@ -1299,6 +1300,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |`.`|`admin-surfaces` `ai-engineering/*` `ainsep-browser/*` `calendar/*` `calendly/*` `charts-echarts/*` `charts-recharts/*` `cloudflare/*` `commerce/*` `composio/*` `connect` `core/export-props` `core/folder-zip-error`|
 |`.`|`core/provider-plugin-link` `database/*` `design-taste/*` `expo-rn/*` `ffmpeg-transcode/*` `fly/*` `folder-zip` `folder-zip/node` `formspree/*` `github-pages/*` `github/*` `google-forms/*` `google-login/*` `google-workspace/*`|
 |`.`|`higgsfield-media/*` `html-fragment` `jev/*` `kuinetic/*` `langfuse/*` `meilisearch/*` `netlify/*` `opentelemetry/*` `operations/*` `plugin-ui` `posthog/*` `railway/*` `render/*` `resend/*` `s3-compatible/*` `sentry/*` `shadcn-ui/*`|
+|`.`|`shopify/*` `site-compliance/*` `site-import/*` `slide-design/*` `software-engineering/*` `spreadsheets/*` `stripe/*` `supabase/*` `vercel/*` `wordpress/*`|
 |`.`|`shopify/*` `site-compliance/*` `site-import/*` `slide-design/*` `software-engineering/*` `stripe/*` `supabase/*` `vercel/*` `wordpress/*` `diagrams` `diagrams/*`|
 |`admin-surfaces`|`client` `connections` `node`|
 |`connect`|`executable` `host-deps` `installed-plugin` `new-site-agent-plugin-tokens` `plugin-host`|

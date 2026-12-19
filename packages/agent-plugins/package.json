@@ -40,6 +40,8 @@
       "./plugin-ui": "universal",
       "./calendar": "universal",
       "./calendar/*": "universal",
+      "./spreadsheets": "universal",
+      "./spreadsheets/*": "universal",
       "./ffmpeg-transcode": "universal",
       "./ffmpeg-transcode/adapter": "node",
       "./ffmpeg-transcode/*": "universal",
@@ -372,6 +374,8 @@
     },
     "./calendar": "./calendar/plugin.json",
     "./calendar/*": "./calendar/*",
+    "./spreadsheets": "./spreadsheets/plugin.json",
+    "./spreadsheets/*": "./spreadsheets/*",
     "./ffmpeg-transcode": "./ffmpeg-transcode/plugin.json",
     "./ffmpeg-transcode/adapter": {
       "types": "./dist/ffmpeg-transcode/adapter.d.ts",
@@ -676,6 +680,7 @@
     "ainsep-browser",
     "charts-echarts",
     "calendar",
+    "spreadsheets",
     "ffmpeg-transcode",
     "calendly",
     "charts-recharts",
@@ -733,8 +738,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && node scripts/build-spreadsheets.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
@@ -764,7 +769,10 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@testing-library/react": "^16.3.0",
-    "@jini-ai/ui": "workspace:^"
+    "@jini-ai/ui": "workspace:^",
+    "arquero": "8.0.3",
+    "exceljs": "4.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2"
   },
   "peerDependencies": {
     "@jini-ai/core": "^0.7.12",
