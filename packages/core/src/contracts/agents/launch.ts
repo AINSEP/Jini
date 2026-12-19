@@ -73,3 +73,19 @@ export interface PromptAugmenter {
 // failure. This agent-agnostic, text-based classifier recovers the
 // specific class so the chat shows an accurate reason.
 export type AgentServiceFailureCode = 'AGENT_AUTH_REQUIRED' | 'RATE_LIMITED' | 'UPSTREAM_UNAVAILABLE';
+
+/** Test host capability. Only the launcher supplies run identity and daemon credentials. */
+export interface ExternalDriverPort {
+  run(input: {
+    runId: string;
+    prompt: string;
+    system?: string | null | undefined;
+    signal: AbortSignal;
+    onText: (text: string) => Promise<void>;
+    bridge?: {
+      daemonUrl: string;
+      credential?: (input: { runId: string }) => string | Promise<string>;
+      startupToolIds?: (input: { runId: string }) => readonly string[];
+    } | undefined;
+  }): Promise<'completed' | 'timeout' | 'cancelled'>;
+}
