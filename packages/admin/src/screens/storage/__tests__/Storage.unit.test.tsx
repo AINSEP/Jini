@@ -105,6 +105,24 @@ it("uses the chosen base and sends preview and apply as distinct retention reque
   ]);
 });
 
+it("logs only approved diagnostic fields even when error names and codes carry private data", () => {
+  const log = vi.fn();
+  const reportErrors = createStorageReporter({ deps: {
+    log, failureLog: "Storage request failed", failureCopy: "Try storage cleanup again.",
+    describeErrorForLog: vi.fn(), describeApiError: vi.fn(),
+    reporter: { record: () => ({ errorId: "ERR-0123-4567-89AB-CDEF" }) },
+  } });
+  const error = Object.assign(new TypeError("Private storage failure"), {
+    name: "/private/storage/credentials.json",
+    code: "API_KEY_ABCDEF0123456789",
+  });
+
+  expect(reportErrors({ error })).toBe("Try storage cleanup again. (error ERR-0123-4567-89AB-CDEF)");
+  expect(log.mock.calls).toEqual([
+    ["Storage request failed", "Try storage cleanup again. (error ERR-0123-4567-89AB-CDEF) [TypeError]"],
+  ]);
+});
+
 it("localizes the bound screen and previews old screenshots before spending their grant", async () => {
   const user = userEvent.setup();
   const offline = Object.assign(new TypeError("private stack context"), {

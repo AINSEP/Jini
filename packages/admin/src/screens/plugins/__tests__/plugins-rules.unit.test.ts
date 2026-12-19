@@ -112,6 +112,16 @@ describe("describeApiError — PLUGIN_UNINSTALL's four codes", () => {
     expect(describeApiError({ e: new FakeApiError("unsafe path /private/plugins", "PLUGIN_ID_INVALID"), fallback: "fallback" })).toBe("This plugin ID is invalid. Refresh the Plugins list and select the plugin again.");
   });
 
+  it("passes the invalid-ID guidance to the plugin screen translator", () => {
+    const translate = vi.fn(() => "Actualiza la lista de plugins y vuelve a seleccionar el plugin.");
+    expect(describeApiError({
+      e: new FakeApiError("invalid ID", "PLUGIN_ID_INVALID"), fallback: "fallback",
+    }, { translate })).toBe("Actualiza la lista de plugins y vuelve a seleccionar el plugin.");
+    expect(translate).toHaveBeenCalledExactlyOnceWith(
+      "This plugin ID is invalid. Refresh the Plugins list and select the plugin again.",
+    );
+  });
+
   it("still maps PLUGIN_NOT_FOUND — shared verbatim with PLUGIN_SET_ENABLED's own error envelope", () => {
     expect(describeApiError({ e: new FakeApiError("x", "PLUGIN_NOT_FOUND"), fallback: "fallback" })).toBe("No plugin with that id is installed.");
   });
