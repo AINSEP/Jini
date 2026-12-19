@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "19fd485c24b7",
+      "reason": "Connector cards now resolve by authoritative identity. The old comment described the superseded endpoint matching rule."
+    },
+    {
       "id": "9bf174f7ce30",
       "reason": "The catalog deadline now cancels the in-flight list request directly. The updated comment documents cancellation ownership."
     },

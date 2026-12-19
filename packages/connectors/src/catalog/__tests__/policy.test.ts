@@ -96,3 +96,19 @@ describe('filterListings', () => {
     expect(kept).toHaveLength(1);
   });
 });
+
+it('selects the newest numeric prerelease in either order and preserves shorthand parity', () => {
+  const older = listing({ version: '1.0.0-beta.2' });
+  const newer = listing({ version: '1.0-beta.10' });
+  expect(filterListings({ listings: [older, newer] })).toEqual([newer]);
+  expect(filterListings({ listings: [newer, older] })).toEqual([newer]);
+  expect(compareVersions({ left: newer.version, right: '1.0.0-beta.10+build' })).toBe(0);
+  expect(compareVersions({ left: 'nightly.1', right: 'nightly.2.0' })).toBe(-1);
+});
+
+it('orders long numeric prerelease identifiers without rounding them to a tie', () => {
+  const older = listing({ version: '1.0.0-beta.9007199254740992' });
+  const newer = listing({ version: '1.0.0-beta.9007199254740993' });
+  expect(filterListings({ listings: [older, newer] })).toEqual([newer]);
+  expect(filterListings({ listings: [newer, older] })).toEqual([newer]);
+});

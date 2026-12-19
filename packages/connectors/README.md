@@ -36,8 +36,11 @@ const listings = filterListings({ listings: mergeCurated({ registry: page.listin
 ```
 
 `RegistryFetch` is a fetch-like function (`({ url, signal? }) => response`), so the
-catalog runs on the host's transport and in tests without one. `ListingCache` is a
-TTL cache whose `set` receives the absolute expiry, keeping the cache clock-free.
+client can read the response's byte stream and cancel through the signal. Native
+`Response` works directly. Each page defaults to 4 MiB, 15 seconds and at most
+1,000 entries. The client accepts `maxResponseBytes` and `timeoutMs` overrides.
+`ListingCache` is a TTL cache whose `set` receives the absolute expiry. Use
+`onCacheError` for coded cache diagnostics.
 
 ## Trust rules
 
