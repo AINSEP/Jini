@@ -4135,6 +4135,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/voice/desktop/preload` | `createSpeechBridge`, `speechChannels`, `exposeSpeechBridge`, `SpeechRendererIpcPort`, `exposeNativeSpeechBridge` | desktop | Tovu, Jenzi |
 | `@jini-ai/voice/macos` | `buildDefaultTranscriptionPort`, `createMacOnDeviceTranscriptionPort`, `MacTranscriberMessages`, `ensureHelperCompiled`, `checkAvailability`, `transcribeWav`, `parseHelperJson`, `AvailabilityDeps`, `CompileDeps`, `CompileResult`, `HelperPayload`, `MacTranscriberDeps`, `SpawnResult`, `TranscriberFs`, `MacSpeechHost`, `createNativeMacTranscriptionPort`, `speechHelperSourcePath`, `NativeMacTranscriberConfig`, `resolveTranscriptionPort`, `unavailablePort`, `ResolveTranscriptionPortDeps`, `TranscriptionMessages` | node | Tovu, Jenzi, Sanaa |
 | `@jini-ai/voice/macos/speech-helper.swift` | Swift source | node | — |
+| `@jini-ai/voice/providers/deepgram` | `createDeepgramTranscriptionProvider`, `DeepgramTranscriptionOptions`, `DeepgramTranscriptionRequest`, `DeepgramTranscriptSegment` | node | — |
 | `@jini-ai/voice/providers/elevenlabs` | `createElevenLabsVoiceClient`, `ElevenLabsVoiceOption`, `ElevenLabsCredentials`, `ElevenLabsCredentialResolver`, `ElevenLabsCredentialMissingError`, `ElevenLabsVoiceClientOptions`, `ElevenLabsVoiceListRequired`, `ElevenLabsVoiceListOptions`, `ElevenLabsVoiceClient` | node | — |
 | `@jini-ai/voice/react` | `PushToTalkMicButton`, `useComposerVoiceInput`, `PushToTalkMicButtonProps`, `microphoneFailure`, `describeAvailability`, `PushToTalkController`, `UsePushToTalkOptions`, `ComposerTextHandle`, `ComposerVoiceInput`, `findComposerTextarea`, `useSpaceHoldToTalk`, `ComposerTextareaResolver`, `SpaceHoldBindings`, `UseSpaceHoldToTalkOptions`, `resolveMicButtonView`, `useMicButtonView`, `MicButtonView`, `MicButtonViewInput`, `describeVoiceUnavailability`, `NO_DESKTOP_SHELL_REASON`, `NO_VOICE_SOURCE_REASON`, `VoiceUnavailabilityOptions`, `usePushToTalk` | browser | Tovu, Jenzi, Sanaa |
 | `@jini-ai/voice/react/styles.css` | asset | browser | Tovu, Jenzi, Sanaa |
@@ -4155,6 +4156,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/voice/desktop` | Main-process speech IPC and PCM-to-WAV encoding. |
 | `@jini-ai/voice/desktop/preload` | Preload bridge for speech IPC. |
 | `@jini-ai/voice/macos` | On-device speech recognition. |
+| `@jini-ai/voice/providers/deepgram` | Transcribe host-authorized recordings into timestamped speaker segments. |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. |
 | `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. |
 
