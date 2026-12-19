@@ -314,6 +314,7 @@ export type {
   ResearchHttpDeps,
   ResearchInternalErrorContext,
   ResearchProviderCredentials,
+  ResearchWebSearch,
   ResearchSearchResponse,
   ResearchSource,
 } from './research.js';
@@ -368,7 +369,8 @@ export { ATTACHMENT_LOOKUP_ROUTE_PATH, attachmentLookupRoutes } from './attachme
 export type { RemoteAttachmentLookupOptional, RemoteAttachmentLookupRequired } from '../remote-attachment-lookup.js';
 export { createRemoteAttachmentLookup } from '../remote-attachment-lookup.js';
 
-export { createTavilyResearchProvider } from './research-tavily.adapter.js';
+export { createResearchProviderEntry } from './research-entry.js';
+export { createTavilyResearchProvider, createTavilyWebSearchEntry } from './research-tavily.adapter.js';
 export { createFrontendGuestScope } from './frontend-guest-scope.js';
 export { restoreSurface } from './surface-restoration.js';
 export type { SurfaceHttpResult } from './surface-restoration.js';

@@ -2528,6 +2528,10 @@
     {
       "id": "170aaa0afad6",
       "reason": "False now: createChartProviderRegistry registers through the core provider registry, which rejects duplicate ids instead of replacing them (#179). The new comment above it ('Register lazy resources once...') and chartDefinition's comment on canonical-id collisions explain the current behaviour."
+    },
+    {
+      "id": "ce2a97c2aa68",
+      "reason": "Tavily is no longer the only supported provider. In research.ts, parseResearchSearch can pass an explicit provider ID to searchResearch, which uses selectWebSearchProvider against the host registry."
     }
   ]
 }
