@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { PDFDocument, PDFName, degrees } from 'pdf-lib';
 import { expect, it } from 'vitest';
 import { resolveLimits } from '../src/base/limits.js';
@@ -63,12 +64,16 @@ it('rejects encrypted and certification-restricted merge or flatten inputs with 
     code: 'denied', message: 'A certified PDF with document modification restrictions cannot be edited or merged.',
   });
 
-  const encrypted = await PDFDocument.create();
-  encrypted.addPage();
-  // Model an encryption trailer without any ciphertext. The writer must reject before editing.
-  encrypted.context.trailerInfo.Encrypt = encrypted.context.register(encrypted.context.obj({ Filter: 'Standard' }));
-  await expect(flattenPdf({ bytes: await encrypted.save() })).rejects.toMatchObject({
+  const encrypted = await readFile(new URL('./fixtures/pdf-password.pdf', import.meta.url));
+  await expect(flattenPdf({ bytes: encrypted })).rejects.toMatchObject({
     code: 'denied', message: 'Encrypted PDFs cannot be edited or merged.',
+  });
+  await expect(pdfExtractor.extract({ bytes: encrypted, name, limits: resolveLimits({}) })).rejects.toMatchObject({
+    code: 'denied', message: 'Encrypted PDFs cannot be read.',
+  });
+  const restricted = await readFile(new URL('./fixtures/pdf-permissions.pdf', import.meta.url));
+  await expect(pdfExtractor.extract({ bytes: restricted, name, limits: resolveLimits({}) })).rejects.toMatchObject({
+    code: 'denied', message: 'Encrypted or permission-restricted PDFs cannot be read.',
   });
 });
 
@@ -96,7 +101,7 @@ it('embeds selectable non-Latin text with measured wrapping and PDF metadata', a
   const { bytes } = await pdfExporter.write({ document: {
     title: 'Text export',
     pages: [{ width: 200, height: 300, background: '#EEEEEE', text: [
-      { text: 'Καλημέρα\r\nПривет мир', x: 20, y: 260, size: 12, maxWidth: 55 },
+      { text: 'Καλημέρα\r\nПривет мир', x: 20, y: 260, size: 12, maxWidth: 62 },
     ] }],
   }, limits: {} });
   const pdf = await PDFDocument.load(bytes);

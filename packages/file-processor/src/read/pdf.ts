@@ -41,27 +41,32 @@ interface PdfExtraction {
   readonly layout?: readonly PdfPageLayout[];
 }
 
+function spaceBefore(text: string, separator: string): string {
+  // A literal space run already provides the separation inferred between PDF.js runs.
+  return separator === ' ' && /^\s/u.test(text) ? '' : separator;
+}
+
 function viewerText(items: TextItems): string {
   let text = '';
   let separator = '';
   for (const item of items) {
     if (!('str' in item)) continue;
-    // PDF.js can split adjacent words across font runs or emit a separate space item.
-    if (item.str) {
-      text += /^\s/u.test(item.str) && separator === ' ' ? item.str : separator + item.str;
-      separator = /\s$/u.test(item.str) ? '' : ' ';
+    const { str, hasEOL } = item;
+    if (str) {
+      text += spaceBefore(str, separator) + str;
+      separator = /\s$/u.test(str) ? '' : ' ';
     }
-    if (item.hasEOL) separator = '\n';
+    if (hasEOL) separator = '\n';
   }
   return text.trim();
 }
 
 function textRun(item: TextItem, viewport: Viewport, userUnit: number): PdfTextRun[] {
-  const [a = 0, b = 0, , , tx = 0, ty = 0] = item.transform;
+  const [a, b, , , tx, ty] = item.transform as [number, number, number, number, number, number];
   const scale = Math.hypot(a, b);
   if (!scale || !item.str.trim()) return [];
-  const [x = 0, y = 0] = viewport.convertToViewportPoint(tx, ty);
-  const [endX = 0, endY = 0] = viewport.convertToViewportPoint(tx + a * item.width / scale, ty + b * item.width / scale);
+  const [x, y] = viewport.convertToViewportPoint(tx, ty) as [number, number];
+  const [endX, endY] = viewport.convertToViewportPoint(tx + a * item.width / scale, ty + b * item.width / scale) as [number, number];
   const size = item.height * userUnit;
   // Rotated text can advance vertically in the viewer.
   const horizontal = Math.abs(endX - x) >= Math.abs(endY - y);
@@ -107,18 +112,24 @@ function validateSelection(pages: readonly number[] | undefined, total: number):
   }
 }
 
+function readWindow(pdf: Pdf, limits: FileReadLimits, { pages, cursor = 0 }: PdfReadOptions) {
+  validateSelection(pages, pdf.numPages);
+  const total = pages?.length ?? pdf.numPages;
+  const end = Math.min(total, cursor + limits.maxPages);
+  return { cursor, total, end, pageAt: (index: number) => pages?.[index] ?? index + 1 };
+}
+
 async function readPages({ pdf, limits }: { pdf: Pdf; limits: FileReadLimits },
-  { cursor = 0, pages: selection, layout = false, signal }: PdfReadOptions): Promise<PdfExtraction> {
-  validateSelection(selection, pdf.numPages);
+  options: PdfReadOptions): Promise<PdfExtraction> {
+  const { layout = false, signal } = options;
+  const { cursor, total, end, pageAt } = readWindow(pdf, limits, options);
   const pages: string[] = [];
   const layouts: PdfPageLayout[] = [];
   let bytes = 0;
-  const total = selection?.length ?? pdf.numPages;
-  const end = Math.min(total, cursor + limits.maxPages);
   // Only decode the selected window so a cursor never scans preceding pages.
   for (let index = cursor; index < end; index++) {
     signal?.throwIfAborted();
-    const result = await extractPdfPage(pdf, selection?.[index] ?? index + 1, layout);
+    const result = await extractPdfPage(pdf, pageAt(index), layout);
     bytes += Buffer.byteLength(result.text);
     if (bytes > limits.maxOutputBytes && pages.length) break;
     requireWithin({ count: bytes, max: limits.maxOutputBytes, message: 'A PDF page exceeds the text output limit.' });

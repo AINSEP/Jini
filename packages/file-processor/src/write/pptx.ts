@@ -38,6 +38,17 @@ function isSlideList(document: readonly PptxSlide[] | PptxDocument): document is
   return Array.isArray(document);
 }
 
+function* graphicInputs(graphics: readonly PptxGraphic[]): Iterable<string | Uint8Array> {
+  for (const graphic of graphics) {
+    switch (graphic.kind) {
+      case 'text': yield graphic.text; break;
+      case 'image': yield graphic.bytes; break;
+      // Rectangles consume a block even though they carry no text or image data.
+      case 'rectangle': yield ''; break;
+    }
+  }
+}
+
 function* slideInputs({ slides, title }: PptxDocument): Iterable<string | Uint8Array> {
   if (title !== undefined) yield title;
   for (const slide of slides) {
@@ -45,10 +56,7 @@ function* slideInputs({ slides, title }: PptxDocument): Iterable<string | Uint8A
     yield slide.notes ?? '';
     yield* (slide.text ?? []).map(block => block.text);
     yield* (slide.images ?? []).map(block => block.bytes);
-    for (const graphic of slide.graphics ?? []) {
-      // Rectangles consume a block even though they carry no text or image data.
-      yield graphic.kind === 'text' ? graphic.text : graphic.kind === 'image' ? graphic.bytes : '';
-    }
+    yield* graphicInputs(slide.graphics ?? []);
   }
 }
 
@@ -61,27 +69,29 @@ function colorHex(value: string): string {
 
 type Slide = ReturnType<PptxGenJS['addSlide']>;
 
-function addImage(page: Slide, { bytes, type, ...frame }: SlideImage): void {
+function addImage(page: Slide, { bytes, type, x, y, w, h, altText }: SlideImage): void {
   const data = `data:image/${type};base64,${Buffer.from(bytes).toString('base64')}`;
-  page.addImage({ ...frame, data });
+  page.addImage({ x, y, w, h, data, ...(altText === undefined ? {} : { altText }) });
 }
 
-function addText(page: Slide, { text, color, ...frame }: SlideText, positioned: boolean): void {
+function addText(page: Slide, { text, color, x, y, w, h, fontFace, fontSize, bold, align }: SlideText, positioned: boolean): void {
   // A rendered text line already has its own frame. Office must keep its baseline and width.
-  page.addText(text, { ...frame, ...(color === undefined ? {} : { color: colorHex(color) }),
+  page.addText(text, { x, y, w, h,
+    ...(fontFace === undefined ? {} : { fontFace }),
+    ...(fontSize === undefined ? {} : { fontSize }),
+    ...(bold === undefined ? {} : { bold }),
+    ...(align === undefined ? {} : { align }), ...(color === undefined ? {} : { color: colorHex(color) }),
     ...(positioned ? { margin: 0, valign: 'middle', wrap: false } : {}) });
 }
 
 function addGraphic(deck: PptxGenJS, page: Slide, graphic: PptxGraphic): void {
   switch (graphic.kind) {
     case 'text': {
-      const { kind: _kind, ...block } = graphic;
-      addText(page, block, true);
+      addText(page, graphic, true);
       break;
     }
     case 'image': {
-      const { kind: _kind, ...block } = graphic;
-      addImage(page, block);
+      addImage(page, graphic);
       break;
     }
     case 'rectangle': {

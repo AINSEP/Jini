@@ -57,6 +57,19 @@ async function embedTextFont(pdf: PDFDocument, bytes?: Uint8Array): Promise<PDFF
   }
 }
 
+function splitLongWord(word: string, width: number, measure: (text: string) => number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const char of word) {
+    if (current && measure(current + char) > width) {
+      lines.push(current);
+      current = '';
+    }
+    current += char;
+  }
+  return [...lines, current];
+}
+
 function wrapLine(line: string, width: number, measure: (text: string) => number): string[] {
   const lines: string[] = [];
   let current = '';
@@ -67,14 +80,9 @@ function wrapLine(line: string, width: number, measure: (text: string) => number
     }
     // Split overlong tokens at Unicode code point boundaries.
     if (current.trimEnd()) lines.push(current.trimEnd());
-    current = '';
-    for (const char of word.trimStart()) {
-      if (current && measure(current + char) > width) {
-        lines.push(current);
-        current = '';
-      }
-      current += char;
-    }
+    const pieces = splitLongWord(word.trimStart(), width, measure);
+    current = pieces.pop() ?? '';
+    lines.push(...pieces);
   }
   lines.push(current);
   return lines;

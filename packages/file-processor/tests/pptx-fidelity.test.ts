@@ -15,7 +15,7 @@ it('exports ordered editable graphics, styling, image alt text, notes and deck m
         fontFace: 'Arial', fontSize: 19, align: 'center' },
     ] }],
   } });
-  const zip = await yauzl.fromBufferPromise(Buffer.from(bytes), { lazyEntries: true });
+  const zip = await yauzl.fromBufferPromise(Buffer.from(bytes), { lazyEntries: true, validateEntrySizes: true, strictFileNames: true });
   const parts = new Map<string, string>();
   try {
     for await (const entry of zip.eachEntry()) {

@@ -21,18 +21,22 @@ interface UnpdfModule {
   getDocumentProxy(bytes: Uint8Array, options: Record<string, unknown>): Promise<PdfDocument>;
 }
 
+function spaceBefore(text: string, separator: string): string {
+  // A literal space run already provides the separation inferred between PDF.js runs.
+  return separator === ' ' && /^\s/u.test(text) ? '' : separator;
+}
+
 function viewerText(items: readonly TextItem[]): string {
   let text = '';
   let separator = '';
   for (const { str, hasEOL } of items) {
-    // PDF.js can split adjacent words by font or provide a space as its own text item.
     if (str) {
-      text += /^\s/u.test(str) && separator === ' ' ? str : separator + str;
+      text += spaceBefore(str, separator) + str;
       separator = /\s$/u.test(str) ? '' : ' ';
     }
     if (hasEOL) separator = '\n';
   }
-  return text.trim();
+  return text + (separator === '\n' ? separator : '');
 }
 
 /** Extract sequential pages; never use unpdf.extractText, which fans out over every page.
