@@ -3171,6 +3171,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 |---|---|---|---|
 | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
 | `@jini-ai/file-processor/captions` | `parseCaptions`, `writeCaptions`, `CaptionFormat`, `CaptionCue` | universal | — |
+| `@jini-ai/file-processor/isolated` | `createIsolatedFileReader`, `IsolatedFileReaderError`, `IsolatedFileResult`, `IsolatedFileReaderOptions`, `IsolatedFileReader` | node | unscanned |
 | `@jini-ai/file-processor/read/docx` | `docxExtractor` | node | — |
 | `@jini-ai/file-processor/read/pdf` | `pdfExtractor`, `PdfTextRun`, `PdfPageLayout` | node | OM |
 | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | node | OM |
@@ -3184,6 +3185,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 |---|---|
 | `@jini-ai/file-processor` | Model-independent reads of approved paths and conversation attachments, plus opt-in document extraction and export. |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. |
+| `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. |
 | `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. |
 | `@jini-ai/file-processor/read/xlsx` | Opt-in Excel (.xlsx) extractor. |

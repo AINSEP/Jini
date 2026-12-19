@@ -15,6 +15,7 @@
     "entries": {
       ".": "node",
       "./captions": "universal",
+      "./isolated": "node",
       "./read/pdf": "node",
       "./read/docx": "node",
       "./read/xlsx": "node",
@@ -70,6 +71,10 @@
       "types": "./dist/captions/index.d.ts",
       "import": "./dist/captions/index.js",
       "default": "./dist/captions/index.js"
+    },
+    "./isolated": {
+      "types": "./dist/isolated/index.d.ts",
+      "node": "./dist/isolated/index.js"
     },
     "./read/pdf": {
       "types": "./dist/read/pdf.d.ts",
