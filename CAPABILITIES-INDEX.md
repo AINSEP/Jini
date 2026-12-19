@@ -2922,7 +2922,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 |---|---|---|---|
 | `@jini-ai/devops` | none (domain marker) | node | — |
 | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher`, `Capability`, `CapabilityMatcher` | node | — |
-| `@jini-ai/devops/host-checks` | `CheckId`, `HostProfile`, `Finding`, `CheckResult`, `parseHostProfile`, `runHostChecks` | node | — |
+| `@jini-ai/devops/host-checks` | `CheckId`, `HostProfile`, `Finding`, `CheckResult`, `parseHostProfile`, `runHostChecks`, `DebtBaseOptions`, `FindingBaseline`, `FindingRow`, `GuardFinding`, `GitRationaleOptions`, `RationaleSources` | node | — |
+| `@jini-ai/devops/host-checks/ast` | `ErrorCopyPolicy`, `ErrorRatchetOptions` | node | — |
 | `@jini-ai/devops/agent-jobs` | `parseCodexRun`, `buildCodexInvocation`, `runAgentJobs`, `AgentJob`, `AgentJobOptions`, `CodexInvocation`, `AgentCliRunnerPort`, `JobFilesystemPort`, `AgentEventDecoderPort`, `ParsedCodexRun`, `AgentJobResult`, `createNodeAgentCliRunner`, `createNodeJobFilesystem`, `PromptDirectoryPort`, `readPromptJobs` | node | — |
 | `@jini-ai/devops/backup/plan-store` | `SiteBackupPlanStore`, `DEFAULT_PLAN_TTL_MS`, `DEFAULT_MAX_PLANS`, `SiteBackupPlan`, `TakeSiteBackupPlanResult`, `DEFAULT_MAX_TOTAL_PLANS` | node | Tovu, Jenzi |
 | `@jini-ai/devops/backup/push-jobs` | `SiteBackupPushJobs`, `FINISHED_JOB_TTL_MS`, `SiteBackupPushProgress`, `PushJobKey`, `PushJob`, `PushJobWait` | universal | Jenzi |
