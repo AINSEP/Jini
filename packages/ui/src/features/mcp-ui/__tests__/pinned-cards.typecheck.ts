@@ -53,6 +53,7 @@ export interface PinnedStringField extends PinnedSurfaceFieldBase {
 
 export interface PinnedNumberField extends PinnedSurfaceFieldBase {
   readonly kind: 'number';
+  readonly integer?: true;
   readonly value?: number;
   readonly placeholder?: string;
   readonly min?: number;
