@@ -1,0 +1,91 @@
+/**
+ * A labeled tool-search evaluation set: the campaign catalog plus 30 general tools, and natural
+ * queries an agent would send, each with the one tool it should find. Written before any ranker
+ * was run against it and not tuned to any ranker's results; add cases, never edit one to pass.
+ */
+import { CAMPAIGN_CATALOG } from './tool-search-catalog.js';
+
+interface EvalTool { readonly id: string; readonly description: string; readonly keywords?: string; readonly usageNotes?: string }
+
+const GENERAL_TOOLS: readonly EvalTool[] = [
+  { id: 'page.navigate', description: 'Navigate the connected browser tab to a different page in the same app.' },
+  { id: 'page.fill', description: 'Fill a text field on the currently visible page.' },
+  { id: 'page.click', description: 'Click an element on the current page by its accessible name.' },
+  { id: 'page.screenshot', description: 'Capture a screenshot of the visible page.' },
+  { id: 'canvas.artboard.resizeCopy', description: 'Duplicate an artboard at a new size.' },
+  { id: 'canvas.artboard.resize', description: 'Resize an artboard in place.' },
+  { id: 'canvas.layer.delete', description: 'Delete the selected layers from the canvas.' },
+  { id: 'canvas.exportPng', description: 'Export the current artboard as a PNG image.' },
+  { id: 'clipboard.copy', description: 'Copy the selection to the clipboard.' },
+  { id: 'terminal.create', description: 'Spawns an interactive shell session rooted at a resolved working directory.' },
+  { id: 'terminal.run', description: 'Run a shell command and return its output.' },
+  { id: 'files.read', description: 'Read a text file from the workspace.' },
+  { id: 'files.write', description: 'Write text to a file in the workspace, creating it if missing.' },
+  { id: 'files.search', description: 'Search file contents in the workspace for a pattern.' },
+  { id: 'git.commit', description: 'Commit staged changes with a message.' },
+  { id: 'git.status', description: 'Show the working tree status.' },
+  { id: 'email.send', description: 'Send an email to one or more recipients.', keywords: 'mail message compose' },
+  { id: 'email.list', description: 'List recent emails in the inbox.' },
+  { id: 'calendar.createEvent', description: 'Create a calendar event with a title, time and attendees.', keywords: 'meeting schedule' },
+  { id: 'calendar.listEvents', description: 'List upcoming calendar events.' },
+  { id: 'daemon.db.vacuum', description: 'Runs SQLite VACUUM against the daemon database and reports reclaimed bytes.' },
+  { id: 'settings.theme.apply', description: 'Apply a color theme to the app.', keywords: 'dark mode light mode appearance' },
+  { id: 'posts.publish', description: 'Publish a draft post to the blog.' },
+  { id: 'posts.schedule', description: 'Schedule a post to publish at a later time.' },
+  { id: 'analytics.report', description: 'Build a traffic report for a date range.', keywords: 'stats visitors pageviews' },
+  { id: 'contacts.add', description: 'Add a contact to the address book.' },
+  { id: 'contacts.import', description: 'Import contacts from a CSV file.' },
+  { id: 'invoices.create', description: 'Create an invoice for a customer.', keywords: 'billing' },
+  { id: 'payments.refund', description: 'Refund a payment, fully or partly.' },
+  { id: 'images.generate', description: 'Generate an image from a text prompt.' },
+];
+
+export const EVAL_CATALOG: readonly EvalTool[] = [...CAMPAIGN_CATALOG, ...GENERAL_TOOLS];
+
+/** [query, the tool it should rank first]. */
+export const EVAL_QUERIES: readonly (readonly [string, string])[] = [
+  ['create a campaign paused', 'campaigns.create'],
+  ['new marketing campaign', 'campaigns.create'],
+  ['list ad accounts', 'meta_ads_list_ad_accounts'],
+  ['create a custom audience', 'meta_ads_create_custom_audience'],
+  ['upload an image for an ad', 'meta_ads_upload_ad_image'],
+  ['ad set budget', 'meta_ads_create_ad_set'],
+  ['ad insights', 'meta_ads_get_ad_insights'],
+  ['go to another page', 'page.navigate'],
+  ['navigate to the settings page', 'page.navigate'],
+  ['fill in the email field', 'page.fill'],
+  ['click the submit button', 'page.click'],
+  ['take a screenshot', 'page.screenshot'],
+  ['resize copy artboard', 'canvas.artboard.resizeCopy'],
+  ['duplicate the artboard at a different size', 'canvas.artboard.resizeCopy'],
+  ['resize the artboard', 'canvas.artboard.resize'],
+  ['delete layers', 'canvas.layer.delete'],
+  ['export png', 'canvas.exportPng'],
+  ['export the artboard as an image', 'canvas.exportPng'],
+  ['copy to clipboard', 'clipboard.copy'],
+  ['open a shell', 'terminal.create'],
+  ['run a command in the terminal', 'terminal.run'],
+  ['read a file', 'files.read'],
+  ['write to a file', 'files.write'],
+  ['search the files for a pattern', 'files.search'],
+  ['commit my changes', 'git.commit'],
+  ['git status', 'git.status'],
+  ['send an email', 'email.send'],
+  ['compose a message', 'email.send'],
+  ['show my inbox', 'email.list'],
+  ['schedule a meeting', 'calendar.createEvent'],
+  ['upcoming events', 'calendar.listEvents'],
+  ['vacuum the database', 'daemon.db.vacuum'],
+  ['switch to dark mode', 'settings.theme.apply'],
+  ['apply a theme', 'settings.theme.apply'],
+  ['publish the draft', 'posts.publish'],
+  ['schedule a post for later', 'posts.schedule'],
+  ['visitor stats', 'analytics.report'],
+  ['add a new contact', 'contacts.add'],
+  ['import contacts from csv', 'contacts.import'],
+  ['bill a customer', 'invoices.create'],
+  ['refund the payment', 'payments.refund'],
+  ['generate an image from a prompt', 'images.generate'],
+  ['calendar.createEvent', 'calendar.createEvent'],
+  ['page.navigate', 'page.navigate'],
+];

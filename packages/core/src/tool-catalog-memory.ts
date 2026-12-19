@@ -1,69 +1,33 @@
-import { escapeRegExp } from './text/escape.js';
+import { createToolSearchIndex, type ToolSearchEngine } from './tool-search-ranker.js';
+import { DEFAULT_TOOL_SEARCH_LIMIT, toolSearchHitText } from './tool-search-presentation.js';
 import type { ToolMetadata } from './tool-metadata-types.js';
 
 interface CatalogRow {
   readonly id: string; readonly description: string; readonly inputSchema?: unknown;
+  readonly purpose?: string;
   readonly keywords?: string; readonly usageNotes?: string;
 }
 
-interface SearchFields {
-  readonly legacy: boolean;
-  readonly fields: readonly (readonly [string, number])[];
-}
-
-function indexSearchFields({ id, description, keywords, usageNotes }: CatalogRow): SearchFields {
-  // Legacy rows count a term once even if it occurs in both ID and description.
-  if (keywords === undefined && usageNotes === undefined) {
-    return { legacy: true, fields: [[`${id} ${description}`.toLowerCase(), 1]] };
-  }
-  // Mirror the BM25 column weights in packages/registry/src/tool-catalog/sqlite.ts so
-  // search-only vocabulary can influence both rankers without being folded into authored prose.
-  return { legacy: false, fields: [[id.toLowerCase(), 6], [description.toLowerCase(), 1],
-    [(keywords ?? '').toLowerCase(), 4], [(usageNotes ?? '').toLowerCase(), 0.5]] };
-}
-
-function compileSearchTerm(text: string) {
-  // A short term inside an unrelated word should not collect the full field weight.
-  return { text, wordStart: new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp({ text })}`, 'u') };
-}
-
-function fieldMatches(text: string, term: ReturnType<typeof compileSearchTerm>, legacy: boolean): boolean {
-  return legacy ? text.includes(term.text) : term.wordStart.test(text);
-}
-
-/** BM25 inverse document frequency; always positive, so a term in every row still counts a little. */
-function inverseDocumentFrequency({ rows, documentFrequency }: { rows: number; documentFrequency: number }): number {
-  return Math.log(1 + (rows - documentFrequency + 0.5) / (documentFrequency + 0.5));
-}
-
-/** Independent snapshots for small catalogs. Rank enriched rows by weighted word-prefix evidence,
- * and legacy rows by substring evidence. Each unique query term is weighted by its BM25-style IDF
- * over the catalog (a term in most rows counts little; a rare one counts a lot). Ties stay in
- * registration order.
- * No storage or provider dependency.
- * @complexity Linear scan of entry text per term, then O(h log h) to rank h matching entries. */
-export function createMemoryCatalog<Row extends CatalogRow>(entries: readonly Row[]) {
-  const rows = entries.map(entry => ({ entry: { ...entry }, ...indexSearchFields(entry) }));
-  const byId = new Map(rows.map(({ entry }) => [entry.id, entry]));
+/** Independent snapshots, ranked by the shared BM25F ranker (`@jini-ai/core/tool-search-ranker`) over
+ * id, purpose, description, keywords and usage notes, so this catalog and the registry's SQLite catalog order
+ * the same rows identically. Ties stay in registration order. A blank query lists every entry in
+ * registration order with score 1. No storage or provider dependency. `engine` swaps the scoring
+ * engine and defaults to the built-in BM25F engine.
+ * @complexity Index built once per snapshot; a search visits rows sharing a query term, then sorts the hits. */
+export function createMemoryCatalog<Row extends CatalogRow>(
+  entries: readonly Row[], { engine }: { engine?: ToolSearchEngine | undefined } = {},
+) {
+  const rows = entries.map(entry => ({ ...entry }));
+  const index = createToolSearchIndex({ rows }, { engine });
+  const byId = new Map(rows.map(entry => [entry.id, entry]));
+  const hitOf = (entry: Row, score: number) => {
+    const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, purpose, ...hit } = entry;
+    return { ...hit, description: toolSearchHitText({ purpose, description: entry.description }), score };
+  };
   return {
-    search({ query }: { query: string }, { limit = 10 }: { limit?: number } = {}) {
-      const terms = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))].map(compileSearchTerm);
-      // Per term: the field weight each row matches, so df and the score share one scan.
-      const matched = terms.map(term => rows.map(({ fields, legacy }) => fields.reduce(
-        (sum, [text, weight]) => sum + (fieldMatches(text, term, legacy) ? weight : 0), 0,
-      )));
-      const idf = matched.map(weights => inverseDocumentFrequency({
-        rows: rows.length, documentFrequency: weights.filter(weight => weight > 0).length,
-      }));
-      const hits = rows.flatMap(({ entry }, index) => {
-        const score = terms.length === 0 ? 1 : matched.reduce(
-          (sum, weights, termIndex) => sum + (idf[termIndex] ?? 0) * (weights[index] ?? 0), 0,
-        );
-        if (score === 0) return [];
-        const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, ...hit } = entry;
-        return [{ ...hit, score }];
-      });
-      return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+    search({ query }: { query: string }, { limit = DEFAULT_TOOL_SEARCH_LIMIT }: { limit?: number } = {}) {
+      if (!/\S/.test(query)) return rows.slice(0, limit).map(entry => hitOf(entry, 1));
+      return index.search({ query }, { limit }).map(({ index: at, score }) => hitOf(rows[at]!, score));
     },
     describe: ({ id }: { id: string }) => byId.get(id) ?? null,
   };

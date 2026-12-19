@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events";
 import { routeQuitSignals, QUIT_SIGNALS } from "../shutdown/index.js";
 
 
-function harness() {
+function harness(stopAll = processes.stopAll) {
   const processLike = new EventEmitter();
   const calls = { quit: 0, forceExit: 0, unref: 0 };
   const timers: { fn: () => void; ms: number }[] = [];
@@ -22,7 +22,7 @@ function harness() {
       forceExit: () => (calls.forceExit += 1),
       deadlineMs: 15_000,
     },
-    { setTimer },
+    { setTimer, stopAll },
   );
   return { processLike, calls, timers };
 }

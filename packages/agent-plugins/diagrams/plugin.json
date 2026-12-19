@@ -1,0 +1,31 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "diagrams",
+  "version": "0.1.0",
+  "description": "Teaches the assistant to draw ER maps, flowcharts and customer journeys with the layered diagram provider: when to send a Diagram, the DiagramSpec props, how to keep labels short, and an ER example built from tables and foreign keys. Know-how only: no code, no MCP server; the diagram provider plugin (diagram-dagre) draws the diagrams and switches this plugin on and off.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/diagrams-agent",
+      "displayName": "Diagrams",
+      "summary": "Lets the assistant draw ER maps, flowcharts and journeys in chat. Ask for a diagram of your schema or process.",
+      "providerPlugin": "diagram-dagre",
+      "provides": ["diagram"]
+    }
+  },
+  "keywords": [
+    "diagram",
+    "diagrams",
+    "er-diagram",
+    "entity-relationship",
+    "schema-diagram",
+    "flowchart",
+    "journey",
+    "graph",
+    "data-model",
+    "foreign-key",
+    "visualization",
+    "diagram-spec",
+    "diagram-dagre"
+  ]
+}

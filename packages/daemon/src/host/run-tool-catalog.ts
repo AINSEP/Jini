@@ -1,7 +1,7 @@
 import { canExposeRunTool } from '../core/tool-target.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
-import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
+import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
 import { inspectCommand } from '../tool-command-validation.js';
 import type { Pad } from './ports.js';
@@ -81,7 +81,7 @@ function discoveryMetadata({ entry }: { entry: ToolCatalogEntry }, _optional: Pa
 function rankedDiscoveryHit({ hit, entry }: { hit: ToolCatalogSearchHit; entry: ToolCatalogEntry }, _optional: Pad = {}): ToolCatalogSearchHit {
   const { id, score, source, readOnly, sideEffects, signature } = hit;
   const inputSignature = discoveryInputSignature({ inputSchema: entry.inputSchema });
-  return { id, score, source, description: entry.description, inputSignature,
+  return { id, score, source, description: toolSearchHitText(entry), inputSignature,
     ...(signature === undefined ? {} : { signature: inputSignature }),
     ...(readOnly === undefined ? {} : { readOnly }),
     ...(sideEffects === undefined ? {} : { sideEffects }),
@@ -96,9 +96,10 @@ function appendDescriptorMatches(
 ): void {
   const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   for (const { entry } of entries) {
-    const text = `${entry.id} ${entry.description}`.toLocaleLowerCase();
+    const hitText = toolSearchHitText(entry);
+    const text = `${entry.id} ${entry.purpose ?? ''} ${entry.description}`.toLocaleLowerCase();
     if (!found.has(entry.id) && terms.every(term => text.includes(term))) {
-      found.set(entry.id, { id: entry.id, description: entry.description, source: entry.source, score: 0,
+      found.set(entry.id, { id: entry.id, description: hitText, source: entry.source, score: 0,
         inputSignature: discoveryInputSignature({ inputSchema: entry.inputSchema }),
         ...(entry.readOnly === undefined ? {} : { readOnly: entry.readOnly }),
         ...(entry.sideEffects === undefined ? {} : { sideEffects: entry.sideEffects }),
@@ -138,7 +139,7 @@ export function createRunToolCatalog(
     has: ({ id }) => entries.has(id),
     commandFor: ({ id }) => entries.get(id)?.command,
     describe: ({ id }) => entries.get(id)?.entry ?? guidance({ id }),
-    search: ({ query }, { limit = 8 } = {}) => {
+    search: ({ query }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) => {
       const found = new Map<string, ToolCatalogSearchHit>();
       for (const hit of catalog.search({ query }, { limit })) {
         const entry = entries.get(hit.id)?.entry ?? guidance({ id: hit.id });

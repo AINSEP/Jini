@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRotatingLogFileSink, installConsoleLogFile, readLogFileTail, type LogEntry } from "../log-file.js";
+import { createDurableIncidentFileSink, IncidentWriteError, createRotatingLogFileSink, installConsoleLogFile, readLogFileTail, type LogEntry } from "../log-file.js";
 
 const entry = (seq: number, message = "🦊"): LogEntry => ({
   seq,
@@ -168,4 +168,20 @@ describe("installConsoleLogFile", () => {
     expect(capture.file.isHealthy()).toBe(false);
     capture.uninstall();
   });
+});
+
+it("acknowledges each queued incident after writing it and reports oversized records", async () => {
+  const sink = createDurableIncidentFileSink({ filePath }, { maxBytes: recordBytes });
+  await expect(sink.write({ entry: entry(0, "oversized record") })).rejects.toMatchObject({ reason: "record-too-large" });
+  await Promise.all([sink.write({ entry: entry(1) }), sink.write({ entry: entry(2) })]);
+  expect(readFileSync(filePath, "utf8")).toBe(jsonl(entry(2)));
+  expect(readFileSync(filePath + ".1", "utf8")).toBe(jsonl(entry(1)));
+});
+
+it("rejects failed incident writes with a typed storage failure", async () => {
+  writeFileSync(filePath, "not a directory");
+  const sink = createDurableIncidentFileSink({ filePath: join(filePath, "incidents.log") });
+  await expect(sink.write({ entry: entry(1) })).rejects.toBeInstanceOf(IncidentWriteError);
+  await expect(sink.write({ entry: entry(2) })).rejects.toMatchObject({ reason: "storage-failure" });
+  expect(readFileSync(filePath, "utf8")).toBe("not a directory");
 });

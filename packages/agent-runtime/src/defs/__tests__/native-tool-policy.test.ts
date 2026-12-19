@@ -11,6 +11,18 @@ describe('explicit native fallback grant', () => {
     expect(resolveNativeToolDenies({ enabled: undefined, denied }, {})).toBe(denied);
     expect(resolveNativeToolDenies({ enabled: false }, {})).toContain('Bash');
   });
+  it('opts into disabling all Claude built-ins while retaining the scoped MCP config', () => {
+    const required = { prompt: 'hello', imagePaths: [] };
+    const runtimeContext = { mcpJsonPath: '/run/bridge.json' };
+    const options = { nativeToolAccess: false, allowedTools: ['mcp__jini__lookup'] };
+    const args = claudeAgentDef.buildArgs(required, { runtimeContext, options: { ...options, disableNativeBuiltins: true } });
+    expect(args.slice(args.indexOf('--tools'), args.indexOf('--tools') + 2)).toEqual(['--tools', '']);
+    expect(args.slice(args.indexOf('--mcp-config'), args.indexOf('--mcp-config') + 2)).toEqual(['--mcp-config', '/run/bridge.json']);
+    expect(args).toContain('--strict-mcp-config');
+    expect(args).toContain('mcp__jini__lookup');
+    expect(claudeAgentDef.buildArgs(required, { runtimeContext, options })).not.toContain('--tools');
+  });
+
   it('Claude actually enforces both grants in argv', () => {
     const locked = claudeAgentDef.buildArgs({ prompt: 'hello', imagePaths: [] }, { options: { nativeToolAccess: false } });
     expect(locked).toContain('--disallowedTools');

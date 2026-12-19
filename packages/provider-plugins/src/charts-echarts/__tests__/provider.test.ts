@@ -1,4 +1,5 @@
 import './dom-setup.js';
+import { runProviderEntryConformance } from '@jini-ai/core/provider-entry/testkit';
 import { describe, expect, it } from 'vitest';
 import { chartCatalogManifests, createChartProviderRegistry } from '@jini-ai/ui/charts';
 import { type ChartSpec } from '@jini-ai/core/contracts/charts';
@@ -64,5 +65,16 @@ describe('ECharts artifact through the neutral UI chart host', () => {
     const ids = manifests.map(({ id }) => id);
     for (const kind of ECHARTS_KINDS) expect(ids).toContain(`${ECHARTS_PROVIDER_ID}.${kind}-chart`);
     expect(ids).toContain('chart.spec');
+  });
+});
+
+
+describe('chart resource conformance', () => {
+  runProviderEntryConformance(it, {
+    makeEntry: () => registry().list()[0]!.definition,
+    sampleRequest: capability => ({ spec: {
+      schemaVersion: 1, kind: capability.slice(0, -'-chart'.length), categoryKey: 'x',
+      data: [{ x: 1, y: 3 }, { x: 2, y: 4 }], series: [{ key: 'y' }],
+    } }),
   });
 });

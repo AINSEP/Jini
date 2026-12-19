@@ -1,4 +1,5 @@
 import './dom-setup.js';
+import { runProviderEntryConformance } from '@jini-ai/core/provider-entry/testkit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { DEFAULT_INTERACTIVE_UI_REGISTRY } from '@jini-ai/ui/interactive-ui';
@@ -8,8 +9,12 @@ import { createChartProviderRegistry, chartWireManifests } from '@jini-ai/ui/cha
 import { createChartInteractiveRegistry } from '@jini-ai/ui/charts/react';
 import { mount, supportsRechartsSpec, RECHARTS_PROVIDER_ID, RECHARTS_KINDS } from '../client/provider.js';
 
+function providerRegistry() {
+  return createChartProviderRegistry({ providers: [{ id: RECHARTS_PROVIDER_ID, kinds: RECHARTS_KINDS, enabled: true, supports: supportsRechartsSpec, load: async () => ({ mount }) }] });
+}
+
 function registry() {
-  const providers = createChartProviderRegistry({ providers: [{ id: RECHARTS_PROVIDER_ID, kinds: RECHARTS_KINDS, enabled: true, supports: supportsRechartsSpec, load: async () => ({ mount }) }] });
+  const providers = providerRegistry();
   return createChartInteractiveRegistry({ registry: DEFAULT_INTERACTIVE_UI_REGISTRY, providers });
 }
 describe('Recharts artifact through the neutral UI host and A2UI catalog', () => {
@@ -64,5 +69,16 @@ describe('Recharts artifact through the neutral UI host and A2UI catalog', () =>
     expect(container.querySelectorAll('tbody tr')).toHaveLength(values.length);
     expect(Array.from(container.querySelectorAll('tbody td'), cell => cell.textContent))
       .toEqual(values.flatMap((value, index) => [`Slice ${index}`, String(value)]));
+  });
+});
+
+
+describe('chart resource conformance', () => {
+  runProviderEntryConformance(it, {
+    makeEntry: () => providerRegistry().list()[0]!.definition,
+    sampleRequest: capability => ({ spec: {
+      schemaVersion: 1, kind: capability.slice(0, -'-chart'.length), categoryKey: 'x',
+      data: [{ x: 1, y: 3 }, { x: 2, y: 4 }], series: [{ key: 'y' }],
+    } }),
   });
 });

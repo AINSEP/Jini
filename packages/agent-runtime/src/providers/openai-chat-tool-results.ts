@@ -116,6 +116,7 @@ export async function executeOpenAiToolCalls({ executeTool, calls, onEvent }: { 
 ): Promise<OpenAiToolExecutionOutcome> {
   const toolResultMessages: OpenAiMessageParam[] = [];
   const followUpParts: OpenAiContentPart[] = [];
+  await executeTool.prepareMessage?.(calls);
   for (const call of calls) {
     const result = await executeTool(call);
     const sanitized = sanitizeOpenAiToolResult({ result }, options);

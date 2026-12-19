@@ -142,3 +142,97 @@ at fault. An invalid or overly long key is identified by position. Resolved URLs
 `startDomainBindingSweeper` (`@jini-ai/devops/dns`): the host injects its pre-bound due-bindings sweep
 (absent → idle handle) and a REQUIRED unref'd timer `scheduler` (`{ every, after }`; the webhook worker's
 `nodeWebhookDeliveryScheduler` fits structurally). Start it only in the process that serves the site.
+
+## Jini first
+
+Install `@jini-ai/devops` as an app dev dependency. Use `jini-first search "what
+you need"` before planning reusable code. Search prints up to five entry points
+and their imports from the capability manifest shipped with this package.
+
+### Pull request check
+
+Run `jini-first check --base origin/main` locally against committed changes.
+The check compares HEAD with the merge base, reports findings with the Jini
+imports to use, and returns 1 on findings or errors. Add `--json` to emit an
+array of findings on stdout. The check reads added dependencies and new JS/TS
+files. Run it from the app checkout.
+
+In the app workflow, install dev dependencies using the app's pinned package
+manager. A full checkout makes the PR base and merge base available. Below,
+replace `<release-commit>` with the pinned Jini commit that ships the action.
+
+```yaml
+name: Jini first
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  jini-first:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - uses: AINSEP/Jini/packages/devops/jini-first-action@<release-commit>
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+```
+
+Apps can also run `./node_modules/.bin/jini-first check --base "$PR_BASE"` as
+a step in an existing PR-only, non-draft job.
+
+### Claude Code and Codex
+
+Add this to the app's `.claude/settings.json`.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "Write|Edit|MultiWrite|MultiEdit|NotebookEdit|Bash",
+      "hooks": [{"type": "command", "command": "npx --no-install jini-first hook"}]
+    }]
+  }
+}
+```
+
+The hook uses the installed manifest offline. For a direct invocation that
+avoids the extra npm process, use `./node_modules/.bin/jini-first hook`.
+It checks new files and package-manager add commands. Existing file edits and
+test files are exempt from the write hook.
+
+For Codex, add this app `AGENTS.md` rule and enable the PR check above. Codex
+Cloud does not run the local Claude hook.
+
+> Before planning a reusable capability, run `jini-first search "<words>"`.
+> Use the matching Jini import. If Jini lacks the capability, add a temporary
+> allowlist entry and send the Jini steward a one-line spec.
+
+### Temporary gaps
+
+Put the exception in the app root. A path names one repo-relative file or
+directory. Use an issue, PR, or inbox link for the gap. Expiry uses UTC
+calendar dates and expired entries fail CI even when the file is untouched.
+
+```json
+[
+  {
+    "path": "src/import/workbook.ts",
+    "reason": "Needs workbook write support for the app's import workflow",
+    "jiniGap": "https://github.com/AINSEP/Jini/issues/123",
+    "expires": "2027-01-31"
+  }
+]
+```
+
+Use a path-specific exception for optional peers that the app needs to install
+to activate a Jini adapter. Regenerate the published catalog from the Jini
+checkout with `node --import tsx scripts/generate-capabilities.ts`. The Jini
+guard checks that the checked-in manifest matches the generated one.

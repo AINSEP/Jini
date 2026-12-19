@@ -119,3 +119,51 @@ it('enforces byte, frame and aggregate stream caps', async () => {
   }
   expect(f.rows.map(row => row.kind)).toEqual(['intent', 'intent']);
 });
+
+it('uses a same-origin endpoint declared by the authorizing host', async () => {
+  const endpoint = 'https://models.example.test/deployment/chat/completions';
+  const f = fixture({ binding: { endpoint } });
+  const response = await createModelBroker(f.ports, f.limits).handle(call());
+  expect(await response.text()).toContain('[DONE]');
+  expect(f.sent[0]?.url).toBe(endpoint);
+  expect(f.sent[0]?.pinnedAddress).toEqual({ address: '8.8.8.8', family: 4 });
+});
+
+it.each([
+  'https://other.example.test/chat/completions',
+  'https://name:secret@models.example.test/chat/completions',
+  'https://models.example.test/chat/completions#fragment',
+])('rejects a mismatched or unsafe declared endpoint before resolving the key (%s)', async endpoint => {
+  const f = fixture({ binding: { endpoint } });
+  const ports = { ...f.ports, resolveKey: async () => { f.order.push('key'); return secret; } };
+  expect((await createModelBroker(ports, f.limits).handle(call())).status).toBe(502);
+  expect(f.order).toEqual([]);
+});
+
+it('rechecks the host endpoint before dispatching with credentials', async () => {
+  const f = fixture();
+  let admissions = 0;
+  const ports = {
+    ...f.ports,
+    authorize: async () => ({ ...f.binding, endpoint: `https://models.example.test/deployment/${++admissions}` }),
+  };
+  expect((await createModelBroker(ports, f.limits).handle(call())).status).toBe(403);
+  expect(f.sent).toEqual([]);
+});
+
+it('strict usage rejects an otherwise complete stream missing final usage', async () => {
+  const f = fixture({
+    binding: { requireUsageEvidence: true },
+    upstream: async () => nativeResponse(splitBytes(chatTool + chatFinish + chatDone)),
+  });
+  const response = await createModelBroker(f.ports, f.limits).handle(call());
+  await expect(response.text()).rejects.toThrow();
+  expect(f.rows.map(row => row.kind)).toEqual(['intent']);
+});
+
+it('strict usage forwards the native terminal once final usage is recorded', async () => {
+  const f = fixture({ binding: { requireUsageEvidence: true } });
+  const response = await createModelBroker(f.ports, f.limits).handle(call());
+  expect(await response.text()).toBe(chatTool + chatFinish + chatUsage + chatDone);
+  expect(f.rows.at(-1)).toMatchObject({ kind: 'completion', usage: { inputTokens: 10, outputTokens: 3 } });
+});
