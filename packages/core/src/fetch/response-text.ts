@@ -24,9 +24,11 @@ type DetailedTextReadInput = {
   strictUtf8?: boolean;
   signal?: AbortSignal;
 };
-type StreamTextReadOptions = TextReadOptions & {
+type StreamTextReadOptions = {
+  maxResponseBytes?: number | undefined;
+  strictUtf8?: boolean | undefined;
   onLimit?: "reject" | "truncate";
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 };
 
 /**
@@ -62,11 +64,7 @@ export async function readFetchResponseText(
   const details = "result" in input && input.result === "details";
   const { maxResponseBytes, strictUtf8, signal } = options;
   // Truncation belongs to the explicit detailed overload, even with wider structurally typed options.
-  const readOptions = details ? input : {
-    ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }),
-    ...(strictUtf8 === undefined ? {} : { strictUtf8 }),
-    ...(signal === undefined ? {} : { signal }),
-  };
+  const readOptions = details ? input : { maxResponseBytes, strictUtf8, signal };
   validateTextReadOptions({ maxResponseBytes: readOptions.maxResponseBytes, requireCap: details });
   if (!details && readOptions.maxResponseBytes === undefined && !readOptions.strictUtf8 && !readOptions.signal) return input.response.text();
   const result = await consumeResponseText({ response: input.response, awaitCancel: !details && !readOptions.signal }, readOptions);
