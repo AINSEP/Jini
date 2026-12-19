@@ -97,8 +97,9 @@ jobs:
       # Catalog generation validates completed manifests and integrity without loading vendor code.
       - run: pnpm guard:plugins
         if: ${{ inputs.force != true }}
+      # Generates the release catalog that publish-pending checks, so it runs on every publish.
       - run: pnpm guard:plugins:catalog
-        if: ${{ inputs.force != true }}
+        continue-on-error: ${{ inputs.force == true }}
       - run: pnpm check:packed-install
         if: ${{ inputs.force != true }}
       - run: pnpm exec vitest run scripts/__tests__/check-plugin-isolation.test.ts scripts/__tests__/plugin-package-gates.test.ts scripts/__tests__/agent-plugin-subpaths.test.ts scripts/__tests__/retired-plugin-packages.test.ts scripts/__tests__/standalone-agent-plugin.integration.test.ts
