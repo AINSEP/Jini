@@ -539,7 +539,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Prefix | Subpaths |
 |---|---|
 |`.`|`annotation-canvas` `board` `html-editor` `sketch-editor` `sql` `views` `views/core`|
-|`adapters`|`browser-capture` `excalidraw` `grapesjs`|
+|`adapters`|`browser-capture` `excalidraw` `grapesjs` `paper`|
 
 ## ui · `@jini-ai/ui`
 

@@ -11,6 +11,7 @@ import {
   patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
+import { booleanVector, createVector } from './commands/vector.js';
 import type { DesignCommandId } from './schemas.js';
 
 export interface Invocation {
@@ -90,6 +91,13 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.token.set': mutation(applyToken),
   'design.board.arrange': mutation(arrangeBoard),
   'design.board.saveLayout': mutation(saveBoardLayout),
+  'design.vector.create': mutation(createVector),
+  'design.vector.boolean': async invocation => {
+    const { board, input, dependencies, context } = invocation;
+    assertRevision({ board, expected: revision(input) });
+    const changed = await booleanVector({ board, input, pathOps: dependencies.pathOps, signal: context.signal });
+    return commit({ invocation, changed });
+  },
   'design.export.png': invocation => exportArtifact({ ...invocation, signal: invocation.context.signal, format: 'png', fullPage: false }),
   'design.export.pdf': invocation => exportArtifact({ ...invocation, signal: invocation.context.signal, format: 'pdf', fullPage: false }),
   'design.markup.capture': invocation => captureMarkup({ ...invocation, signal: invocation.context.signal }),

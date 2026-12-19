@@ -618,6 +618,9 @@ importers:
       parse5:
         specifier: ^7.3.0 || ^8.0.1
         version: 8.0.1
+      svg-pathdata:
+        specifier: 8.0.0
+        version: 8.0.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -679,6 +682,9 @@ importers:
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
+      paper:
+        specifier: 1.0.0-rc.2
+        version: 1.0.0-rc.2
       react:
         specifier: ^19.2.0
         version: 19.2.7
@@ -5321,6 +5327,11 @@ packages:
     resolution: {integrity: sha512-HEHNfbars9v4pgpW6SO1KSPkfoS0xVOM/9UzkJltjlsHZmJasxg8aXkuZa7SMf8vKGIBhpUsPluQSqhJFCqebw==}
     engines: {node: '>=0.4.0'}
 
+  acorn@8.15.0:
+    resolution: {integrity: sha512-NZyJarBfL7nWwIq+FDL6Zp/yHEhePMNnnJ0y3qfieCrmNvYct8uvtiV41UvlSe6apAfk0fY1FbWx+NwfmpvtTg==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
   acorn@8.17.0:
     resolution: {integrity: sha512-xRQbDb9BnwDafYNn6Vwl839DYVjqXYb1XVGtWAZ1kcDc6iwAL4hg3B1dZlRiuENFeO2H53gFG3in621AdERVAg==}
     engines: {node: '>=0.4.0'}
@@ -7668,6 +7679,18 @@ packages:
   papaparse@5.7.1:
     resolution: {integrity: sha512-qOR+UDWv6D3hMxnWWOk0ZpBdCkd+kw5Yh7aXOaNSQU8A+73EA2bhW7EiUix/hY0yulUi5FRvt7PpYSI2VDvY0g==}
 
+  paper@1.0.0-rc.2:
+    resolution: {integrity: sha512-UwRFTqR7Ng1GqPJl/9+Z5s6AwGZHYJ4Bc3LsdflfQaC/0aVtqNJcHUJKjbBhon+xP4EzswOmVASRJMibR94V0w==}
+    engines: {node: '>=22.22.0'}
+    peerDependencies:
+      '@napi-rs/canvas': ^1.2.1
+      happy-dom: ^21.0.4
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+      happy-dom:
+        optional: true
+
   parse5@7.3.0:
     resolution: {integrity: sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==}
 
@@ -8394,6 +8417,10 @@ packages:
   supports-preserve-symlinks-flag@1.0.0:
     resolution: {integrity: sha512-ot0WnXS9fgdkgIcePe6RHNk1WA8+muPa6cSjeR3V8K27q9BB1rTE3R1p7Hv0z1ZyAc8s6Vvv8DIyWf681MAt0w==}
     engines: {node: '>= 0.4'}
+
+  svg-pathdata@8.0.0:
+    resolution: {integrity: sha512-2Zqf5zsrX44Ws9y52EdHYrzGGnzyQG0jgREw+S3nP7zdx7QeH3QJonnGPvjtxPmYzU5mJMJ2YM+q2hUWGENWFg==}
+    engines: {node: '>=22.16.0'}
 
   symbol-tree@3.2.4:
     resolution: {integrity: sha512-9QNk5KwDF+Bvz+PyObkmSYjI5ksVUYtjW7AU22r2NKcfLJcXp96hkDWU3+XndOsUb+AQ9QhfzfCT2O+CNWT5Tw==}
@@ -11961,6 +11988,8 @@ snapshots:
     dependencies:
       acorn: 8.18.0
 
+  acorn@8.15.0: {}
+
   acorn@8.17.0: {}
 
   acorn@8.18.0: {}
@@ -14787,6 +14816,10 @@ snapshots:
 
   papaparse@5.7.1: {}
 
+  paper@1.0.0-rc.2:
+    dependencies:
+      acorn: 8.15.0
+
   parse5@7.3.0:
     dependencies:
       entities: 6.0.1
@@ -15635,6 +15668,8 @@ snapshots:
       has-flag: 4.0.0
 
   supports-preserve-symlinks-flag@1.0.0: {}
+
+  svg-pathdata@8.0.0: {}
 
   symbol-tree@3.2.4: {}
 

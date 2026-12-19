@@ -11,6 +11,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
+| `/adapters/paper` | Headless vector boolean and stroke-outline path operations | paper |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |

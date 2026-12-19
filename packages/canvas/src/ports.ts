@@ -4,6 +4,7 @@ import type {
 } from './contracts.js';
 
 import type { BoardArrangement } from './commands/board.js';
+import type { CanvasPathOpsPort } from './vector/ports.js';
 
 export type CanvasSignal = ToolExecutionContext['signal'];
 
@@ -77,6 +78,8 @@ export interface DesignCanvasDependencies {
   readonly html: CanvasHtmlPort;
   readonly render?: CanvasRenderPort;
   readonly output?: CanvasOutputPort;
+  /** Vector geometry for `design.vector.boolean`. Without it that command reports a specific error. */
+  readonly pathOps?: CanvasPathOpsPort;
   readonly now?: () => number;
 }
 
