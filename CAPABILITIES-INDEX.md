@@ -3750,7 +3750,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/provider-plugins/observability-sentry/*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace` | asset | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/*` | files under this path | node | — |
-| `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline`, `TraceTimelineSelector`, `TraceTimelineEvent`, `TraceTimeline`, `TraceMemoryView`, `readTraceMemory`, `TraceSessionRow`, `listSessionTraces`, `pruneCompletedTraces` | node | — |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline`, `TraceTimelineSelector`, `TraceTimelineEvent`, `TraceTimeline`, `TraceMemoryView`, `readTraceMemory`, `TraceSessionRow`, `listSessionTraces`, `pruneCompletedTraces`, `TraceContinuation`, `TracePageOptions` | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/server` | `createSqliteTraceProvider`, `createSqliteObservabilityProvider`, `default` | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | `openSqliteTrace`, `OpenSqliteTraceSettings`, `OpenSqliteTraceOptions`, `SqliteTraceProviderLoader`, `SqliteTraceHandle` | node | — |
 | `@jini-ai/provider-plugins/payments-stripe` | asset | node | — |
