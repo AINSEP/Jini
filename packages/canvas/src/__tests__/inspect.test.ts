@@ -2,7 +2,7 @@ import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { describe, expect, it, vi } from 'vitest';
 import type { CanvasInspectPort, CanvasInspection, CanvasSnapshot, DesignCanvasDependencies } from '../index.js';
 import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
-import { ancestorHandles } from '../commands/inspect.js';
+import { ancestorHandles, classifyAncestorTag, validComputedBox } from '../commands/inspect.js';
 import { parseInlineStyle } from '../commands/inline-style.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 
@@ -170,4 +170,23 @@ describe('ancestorHandles', () => {
     })).toEqual(['outer']);
     expect(ancestorHandles({ html: raw, start: -1, handles: new Map() })).toEqual([]);
   });
+});
+
+it('classifies tags by their effect on the ancestor stack and target offset', () => {
+  expect(classifyAncestorTag('DIV', undefined, undefined, true)).toStrictEqual({ kind: 'close', tag: 'div' });
+  expect(classifyAncestorTag(undefined, undefined, undefined, false)).toBeUndefined();
+  expect(classifyAncestorTag(undefined, 'HR', '', true)).toStrictEqual({ kind: 'target', tag: 'hr' });
+  expect(classifyAncestorTag(undefined, 'SCRIPT', '/', false)).toStrictEqual({ kind: 'raw', tag: 'script' });
+  expect(classifyAncestorTag(undefined, 'HR', '', false)).toBeUndefined();
+  expect(classifyAncestorTag(undefined, 'custom-element', '/', false)).toBeUndefined();
+  expect(classifyAncestorTag(undefined, 'Div', '', false)).toStrictEqual({ kind: 'push', tag: 'div' });
+});
+
+it('accepts computed boxes only when all four values are finite numbers', () => {
+  const box = { x: -5, y: 0, width: 0, height: 20 };
+  expect(validComputedBox(box)).toBe(true);
+  expect(validComputedBox(null)).toBe(false);
+  expect(validComputedBox({ x: 0, y: 0, width: 10 })).toBe(false);
+  expect(validComputedBox({ ...box, x: '0' })).toBe(false);
+  expect(validComputedBox({ ...box, height: Infinity })).toBe(false);
 });

@@ -115,6 +115,19 @@ function selfClosing({ tag, attributes }: { tag: string; attributes: string | un
   return voids.has(tag) || /\/\s*$/u.test(attributes ?? '');
 }
 
+// Give the inspected opening priority over raw-text and void handling so optional ancestors still close.
+export function classifyAncestorTag(
+  closing: string | undefined, opening: string | undefined, attributes: string | undefined, atTarget: boolean,
+): { kind: 'close' | 'target' | 'raw' | 'push'; tag: string } | undefined {
+  if (closing) return { kind: 'close', tag: closing.toLowerCase() };
+  if (!opening) return undefined;
+  const tag = opening.toLowerCase();
+  if (atTarget) return { kind: 'target', tag };
+  if (rawText.has(tag)) return { kind: 'raw', tag };
+  if (selfClosing({ tag, attributes })) return undefined;
+  return { kind: 'push', tag };
+}
+
 /** Handled ancestors of one source offset, outermost first, following element nesting in the source. */
 export function ancestorHandles({ html, start, handles }: {
   html: string;
@@ -125,37 +138,43 @@ export function ancestorHandles({ html, start, handles }: {
   const stack: OpenTag[] = [];
   const pattern = new RegExp(htmlTag.source, 'gu');
   let match: RegExpExecArray | null;
-  while ((match = pattern.exec(html)) !== null && match.index <= start) {
+  scan: while ((match = pattern.exec(html)) !== null && match.index <= start) {
     const [, closing, opening, attributes] = match;
-    if (closing) {
-      closeTag(stack, closing.toLowerCase());
-      continue;
+    const action = classifyAncestorTag(closing, opening, attributes, match.index === start);
+    switch (action?.kind) {
+      case 'target':
+        // The inspected opening tag closes optional ancestors even though it is not one itself.
+        closeImplicit(stack, action.tag);
+        break scan;
+      case 'close':
+        closeTag(stack, action.tag);
+        break;
+      case 'raw':
+        pattern.lastIndex = rawTextEnd({ html, tag: action.tag, from: pattern.lastIndex });
+        break;
+      case 'push': {
+        const { tag } = action;
+        closeImplicit(stack, tag);
+        const handle = handles.get(match.index);
+        stack.push(handle === undefined ? { tag } : { tag, handle });
+        break;
+      }
     }
-    if (!opening) continue;
-    const tag = opening.toLowerCase();
-    if (match.index === start) {
-      // The inspected opening tag closes optional ancestors even though it is not one itself.
-      closeImplicit(stack, tag);
-      break;
-    }
-    if (rawText.has(tag)) {
-      pattern.lastIndex = rawTextEnd({ html, tag, from: pattern.lastIndex });
-      continue;
-    }
-    if (selfClosing({ tag, attributes })) continue;
-    closeImplicit(stack, tag);
-    const handle = handles.get(match.index);
-    stack.push(handle === undefined ? { tag } : { tag, handle });
   }
   return stack.flatMap(entry => entry.handle === undefined ? [] : [entry.handle]);
+}
+
+// Require complete finite geometry before exposing the adapter's computed inspection.
+export function validComputedBox(box: unknown): boolean {
+  if (!box || typeof box !== 'object') return false;
+  const { x, y, width, height } = box as Record<string, unknown>;
+  return [x, y, width, height].every(side => typeof side === 'number' && Number.isFinite(side));
 }
 
 function computedInspection(value: unknown): CanvasComputedInspection {
   if (!value || typeof value !== 'object') invalid('The inspect adapter returned no computed result. Details: canvas.inspect.computed');
   const { box, styles } = value as { readonly box?: unknown; readonly styles?: unknown };
-  const rect = box && typeof box === 'object' ? box as Record<string, unknown> : undefined;
-  const sides = rect ? [rect.x, rect.y, rect.width, rect.height] : [];
-  if (sides.length !== 4 || sides.some(side => typeof side !== 'number' || !Number.isFinite(side))) {
+  if (!validComputedBox(box)) {
     invalid('The inspect adapter returned an invalid box. Details: canvas.inspect.box');
   }
   if (!styles || typeof styles !== 'object' || Array.isArray(styles)
