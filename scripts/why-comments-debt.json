@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "64ce0b5d6de2",
+      "reason": "PR #189 supersedes verification's redirect-following, idle-timeout-only behavior. The fixture now requires redirect refusal and a total deadline on both GETs because a public redirect must never count as verified access."
+    },
+    {
+      "id": "71e813dc6044",
+      "reason": "PR #189 removes the legacy verification exception to redirect refusal and total deadlines. The replacement helper comment preserves value-free transport failure handling and documents the shared policy for both GETs."
+    },
+    {
       "id": "8ef891aad093",
       "reason": "Valid top-level examples now belong in tools/list as well as command discovery. The replacement comment explains why only schema compilation excludes all examples."
     },
