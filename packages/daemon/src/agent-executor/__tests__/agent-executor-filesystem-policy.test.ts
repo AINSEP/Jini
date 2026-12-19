@@ -270,7 +270,7 @@ function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...
     return actualDef.buildArgs(required, optional);
   } };
   const captures: ReturnType<typeof capturePolicySpawn>[] = [];
-  const spawnChild = vi.fn((_command: string, args: readonly string[], { env }: { env?: NodeJS.ProcessEnv }) => {
+  const spawnChild = vi.fn((_command: string, args: readonly string[], { env }: { env?: NodeJS.ProcessEnv | undefined }) => {
     captures.push(capturePolicySpawn(args, env!, id));
     throw new Error('stop after policy capture');
   });
