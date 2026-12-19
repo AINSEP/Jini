@@ -298,3 +298,43 @@ it('refuses a local path without a host-composed filesystem guard', async () => 
     ok: false, code: 'denied', message: 'Reading local paths requires a guarded filesystem binding from the host.',
   });
 });
+
+it('preserves raw CSV cells only on an explicitly configured reader', async () => {
+  const name = 'data.csv';
+  const text = 'Name,Email\nAda,"ada@example.com"\nLin,"lin@example.com"';
+  const source = { attachmentId: 'visible' };
+  const options = { attachments: attachment(Buffer.from(text), name) };
+  const redacted = createFileReader({ roots: {} });
+  const raw = createFileReader({ roots: {} }, { cellMode: 'raw', limits: { maxRows: 1 } });
+  expect(JSON.stringify(await redacted.read(source, options))).not.toContain('ada@example.com');
+  expect(await raw.read(source, options)).toEqual({
+    ok: true, name, mime: 'text/csv', size: Buffer.byteLength(text),
+    content: { kind: 'csv', header: ['Name', 'Email'], rows: [['Ada', 'ada@example.com']], nextCursor: '1' },
+  });
+  expect(await raw.read({ ...source, cursor: '1' }, options)).toMatchObject({
+    ok: true, content: { rows: [['Lin', 'lin@example.com']] },
+  });
+  expect(await raw.read(source, { attachments: attachment(Buffer.from(text), '.env') })).toMatchObject({
+    ok: false, code: 'denied',
+  });
+});
+
+it('preserves text in host-picked metadata files while continuing to mask siblings and attachments', async () => {
+  const root = folder();
+  const text = '{"owner":"ada@example.com"}';
+  const name = 'metadata.json';
+  for (const file of [name, 'other.json', '.env']) writeFileSync(join(root, file), text);
+  const reader = createFileReader({ roots: { work: root } }, {
+    openGuardedRoot, unmaskedTextFiles: [{ root: 'work', path: name }, { root: 'work', path: '.env' }],
+  });
+  expect(await reader.read({ root: 'work', path: name })).toEqual({
+    ok: true, name, mime: 'text/plain', size: Buffer.byteLength(text), content: { kind: 'text', text },
+  });
+  const sibling = await reader.read({ root: 'work', path: 'other.json' });
+  expect(sibling).toMatchObject({ ok: true, content: { kind: 'text' } });
+  expect(JSON.stringify(sibling)).not.toContain('ada@example.com');
+  const attached = await reader.read({ attachmentId: 'visible' }, { attachments: attachment(Buffer.from(text), name) });
+  expect(attached).toMatchObject({ ok: true, content: { kind: 'text' } });
+  expect(JSON.stringify(attached)).not.toContain('ada@example.com');
+  expect(await reader.read({ root: 'work', path: '.env' })).toMatchObject({ ok: false, code: 'denied' });
+});
