@@ -9,6 +9,10 @@
  * a fresh host has no legacy data to migrate, and a SQLite adapter names a
  * host's own database schema. Both stay host-side, composed against the
  * `SettingsRepoPort` this barrel exports.
+ *
+ * The settings ledger and the owner-scoped JSON settings store have separate ports.
+ * Use the optional SQLite entry for the owner-scoped store and configure any
+ * legacy table migration in host composition.
  */
 
 export {
@@ -151,3 +155,5 @@ export { applyDefinitions, createCmsSettingsService, createCmsSettingsChangeFeed
 export { type FailClosedReadOptions, readEffectiveFailClosed, readUserLayerObject } from "./guarded-reads.js";
 
 export type { DefinitionResult, SettingsChangeFeed } from "./cms-adapter.js";
+
+export type { OwnerSettingsAccess, OwnerSettingsKey, OwnerSettingsScope, OwnerSettingsStore } from './owner-settings.js';

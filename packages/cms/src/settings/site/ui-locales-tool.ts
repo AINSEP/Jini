@@ -1,26 +1,27 @@
-import { ToolInputError } from "@jini-ai/core";
+import { defineTool, ToolInputError } from "@jini-ai/core";
 import { buildDomainRegistrations, indexCatalogById, requireNoInput, type AgentToolDefinition, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 
 /** n05's real gap: supported admin language codes were only discoverable by shell reads.
  * Uses the canonical kernel catalog contract shared by the native feature tools. */
-export const uiLocalesAgentToolCatalog: AgentToolDefinition[] = [{
+export const uiLocalesAgentToolCatalog: AgentToolDefinition[] = [defineTool({
   name: "settings_list_ui_locales",
-  description:
-    "Lists the languages and exact locale codes offered by the admin interface language selector. " +
-    "Call before switching your admin language to Spanish, Portuguese, Italian, Polish, German, or English, " +
-    "or to check which UI languages are supported; Portuguese uses pt-BR, not pt. " +
-    "Returns {locales:[{code,label}],setting:'core.language.locale',scope:'user',writeTool:'settings_set_ui_preference'}. " +
-    "Then read settings_get_effective (namespace core.language) and use settings_set_ui_preference with " +
-    "setting core.language.locale and value equal to a returned code. This list is read-only and takes no arguments; " +
-    "access requires settings.read. Offered options do not guarantee complete translation coverage. " +
-    "The preference changes only the calling operator's admin menus and labels; it does not translate public site content, " +
-    "set a visitor-facing site language, or change the language of assistant replies.",
+  purpose: "List the languages offered for the admin interface.",
+  description: [
+    "List the languages offered for the admin interface.",
+    "Use when: You need to check whether a language is available or look up its code before changing your own admin menus.",
+    "Don't use when: You want to translate the public site or change the assistant's reply language.",
+    "Arguments: No arguments are required.",
+    "Returns: Each language label and code, and the preference name and tool for changing it. Use a returned code with settings_set_ui_preference after reading settings_get_effective for core.language. An offered language may not translate every label.",
+    "Side effects: Reads the options without changing your language.",
+    "Fails when: You supply arguments or lack permission to read settings.",
+  ].join("\n"),
+  inputExample: {},
   sideEffects: "none",
   authorization: { permission: "settings.read" },
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
-}];
+})];
 
 export const uiLocalesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   // -> requireToolPermission + a copy of the host's offered locales; no setting or other durable state is written.

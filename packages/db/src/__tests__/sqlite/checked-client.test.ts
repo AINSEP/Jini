@@ -12,11 +12,12 @@ function nativeFake() {
   const controls: string[] = [];
   const statements: string[] = [];
   const exactModes: boolean[] = [];
+  const beginFailure = new Error("native begin failed");
   const commitFailure = new Error("native commit failed");
   const rollbackFailure = new Error("native rollback failed");
   const state = {
     rows: [{ value: 1n }] as unknown[], changes: 1n, lastInsertRowid: 1n,
-    transaction: false, commit: "ok" as "ok" | "before" | "after", failRollback: false,
+    transaction: false, failBegin: false, commit: "ok" as "ok" | "before" | "after", failRollback: false,
     closes: 0, yielded: 0,
   };
   const database: IntegerSource = {
@@ -24,7 +25,10 @@ function nativeFake() {
     get inTransaction() { return state.transaction; },
     exec(source) {
       controls.push(source);
-      if (source === "BEGIN IMMEDIATE") state.transaction = true;
+      if (source === "BEGIN IMMEDIATE") {
+        if (state.failBegin) throw beginFailure;
+        state.transaction = true;
+      }
       if (source === "COMMIT") {
         if (state.commit === "before") throw commitFailure;
         state.transaction = false;
@@ -47,7 +51,7 @@ function nativeFake() {
     },
     pragma() {}, backup: async () => {}, close() { state.closes++; },
   };
-  return { database, state, controls, statements, exactModes, commitFailure, rollbackFailure };
+  return { database, state, controls, statements, exactModes, beginFailure, commitFailure, rollbackFailure };
 }
 
 function checkedFixture() {
@@ -359,4 +363,21 @@ test("a checked iterator can stop early even when the borrowed driver omits opti
   assert.deepEqual(iterator.return?.(), { done: true, value: undefined });
   assert.deepEqual(nativeCalls, [["site-a"]]);
   assert.deepEqual(f.statements, ["select id from borrowed_cursor where scope = ?"]);
+});
+
+test("types a native BEGIN failure, skips the body and leaves the lease reusable", async () => {
+  const f = checkedFixture();
+  f.state.failBegin = true;
+  let calls = 0;
+  const run = () => withSqliteTransaction({
+    client: f.client, kernel: f.kernel, work: async () => ++calls,
+  });
+  await assert.rejects(run(), (error) => error instanceof SqliteClientError
+    && error.code === "begin_failed" && error.cause === f.beginFailure);
+  assert.equal(calls, 0);
+  assert.equal(f.client.inTransaction, false);
+  assert.deepEqual(f.controls, ["BEGIN IMMEDIATE"]);
+  f.state.failBegin = false;
+  assert.equal(await run(), 1);
+  assert.deepEqual(f.controls, ["BEGIN IMMEDIATE", "BEGIN IMMEDIATE", "COMMIT"]);
 });

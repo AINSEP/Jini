@@ -4,7 +4,11 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 /** workspace registration declarations; shared placement rationale lives in the host aggregator. */
 export const toolMetadata = {
   "workspace_list": {
-    search: { keywords: "workspace list available current site id name slug" },
+    search: { keywords: "workspace list available current site id name slug", queries: [
+      "Which workspace is this session connected to?",
+      "List the workspaces I can access from here.",
+      "Is another workspace available to switch to?",
+    ] },
     approval: { class: 'read', confirmation: 'direct' },
   },
 
@@ -17,7 +21,6 @@ export const toolMetadata = {
         "Can you show me when this workspace was created?",
         "What's our current workspace slug?",
         "I want basic info about our own workspace.",
-        "Do we have more than one workspace here?",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },

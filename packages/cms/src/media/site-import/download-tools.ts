@@ -1,4 +1,4 @@
-import { createApprovalHandler, ToolInputError, type ApprovalAnswer, type ToolExecutionContext,
+import { arg, defineTool, createApprovalHandler, ToolInputError, type ApprovalAnswer, type ToolExecutionContext,
   type ToolExecutionOptions, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
 import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
 import type { StagedMediaFile } from '@jini-ai/core/contracts/site/cms-media';
@@ -178,21 +178,107 @@ async function persist(input: StagedInput & { destination: ResolvedTarget; targe
   if (target.kind !== 'folder' || destination.kind !== 'folder') return invalid('Download destination changed.');
   return { ...base, ...await publishFolder({ ...input, target, destination }) };
 }
-const str = { type: 'string', minLength: 1 };
 const SAVE_ID = 'download.save';
-const SAVE_DESCRIPTOR: ToolRegistration['descriptor'] = {
-  id: SAVE_ID, readOnly: false, sideEffects: 'mutates-durable-state',
-  description: 'Save a captured browser download, URL or host blob to an approved destination.',
+
+const DESTINATIONS_DESCRIPTOR = defineTool({
+  id: 'download.destinations',
+  purpose: 'List the allowed places to save a download.',
+  description: `List the allowed places to save a download.
+Use when: You need to find a folder or a library that can receive a downloaded file.
+Don't use when: You have chosen a destination and want to save the file. Use download.save.
+Arguments: This reads the destinations available to you. It takes no arguments.
+Returns: Read the destination identifiers, labels, and types.
+Side effects: Reads available destinations without writing any files.
+Fails when: The host cannot list the destinations for your session.`,
+  readOnly: true,
+  sideEffects: 'none',
+  inputExample: {},
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  metadata: {
+    title: 'List allowed download destinations',
+    search: {
+      keywords: 'download destinations allowed locations save folder library path available approved storage',
+      queries: [
+        'Where am I allowed to save this download?',
+        'List the folders that can receive browser downloads.',
+        'Which private library destinations are available for downloaded files?',
+      ],
+    },
+  },
+});
+
+const RECEIPT_DESCRIPTOR = defineTool({
+  id: 'download.get',
+  purpose: 'Read the save receipt for one downloaded file.',
+  description: `Read the save receipt for one downloaded file.
+Use when: You need to verify where an earlier download was saved or see its metadata.
+Don't use when: You need to save the file for the first time. Use download.save.
+Arguments: Get the receipt id from download.save.
+Returns: Read the saved file’s name, destination, and file information when available.
+Side effects: Reads the receipt without opening or changing the file.
+Fails when: The id is invalid or the receipt is unavailable to you.`,
+  readOnly: true,
+  sideEffects: 'none',
+  inputExample: { id: 'example-receipt' },
+  usageNotes: 'Use the receipt ID returned by download.save.',
+  inputSchema: arg.object({ description: 'One download receipt id.', properties: {
+    id: arg.string({ description: 'The receipt id from download.save.' }, { minLength: 1 }),
+  } }),
+  metadata: {
+    title: 'Read a download receipt',
+    search: {
+      keywords: 'download receipt saved file verify where destination location inspect metadata result',
+      queries: [
+        'Where did that downloaded file end up?',
+        'Look up the receipt for my previous download.',
+        'Show the saved file name and destination from this download receipt.',
+      ],
+    },
+  },
+});
+
+const SAVE_DESCRIPTOR = defineTool({
+  id: SAVE_ID,
+  purpose: 'Save a download to an allowed folder or library after confirmation.',
+  description: `Save a download to an allowed folder or library after confirmation.
+Use when: You want to keep a captured browser download, a file at a URL, or a file staged by the host.
+Don't use when: You only need to check where you can save a file. Use download.destinations.
+Arguments: Use a captured download id from the current session, the complete URL, or a provided file id. Choose a destination from download.destinations.
+Returns: Read the receipt id, name, and destination after a save. A declined request returns saved false and a reason.
+Side effects: Shows the source and destination for approval, then saves a file if approved.
+Fails when: The source or destination is unavailable or changes after approval, the format or size is refused, or the file name is unsafe.`,
+  readOnly: false,
+  sideEffects: 'mutates-durable-state',
   inputExample: { source: { kind: 'browser', downloadId: 'example-capture' }, target: { kind: 'library', destinationId: 'example-library' } },
   usageNotes: 'Use a browser capture ID from the current session and a destination ID from download.destinations.',
   inputSchema: { type: 'object', required: ['source', 'target'], additionalProperties: false, properties: {
-    name: str, source: { type: 'object', required: ['kind'], additionalProperties: false, properties: {
-      kind: { enum: ['url', 'browser', 'blob'] }, url: str, downloadId: str, blobId: str,
-    } }, target: { type: 'object', required: ['kind', 'destinationId'], additionalProperties: false, properties: {
-      kind: { enum: ['folder', 'library'] }, destinationId: str, relativePath: str, folderId: { anyOf: [str, { type: 'null' }] },
+    name: arg.string({ description: 'An optional filename for the saved copy.' }, { minLength: 1 }),
+    source: { type: 'object', required: ['kind'], additionalProperties: false, description: 'The file to save.', properties: {
+      kind: arg.enum({ values: ['url', 'browser', 'blob'], description: 'Use url for a remote file, browser for a captured download, or blob for a file provided by the host.' }),
+      url: arg.string({ description: 'The URL to fetch when kind is url.' }, { minLength: 1 }),
+      downloadId: arg.string({ description: 'The browser download id from this session.' }, { minLength: 1 }),
+      blobId: arg.string({ description: 'The staged file id supplied by the host.' }, { minLength: 1 }),
+    } },
+    target: { type: 'object', required: ['kind', 'destinationId'], additionalProperties: false, description: 'The selected place to save the file.', properties: {
+      kind: arg.enum({ values: ['folder', 'library'], description: 'Save to a folder or a private library.' }),
+      destinationId: arg.string({ description: 'Destination id returned by download.destinations.' }, { minLength: 1 }),
+      relativePath: arg.string({ description: 'An optional path inside a folder destination.' }, { minLength: 1 }),
+      folderId: { description: 'An optional folder id inside a library destination. Null selects its root.',
+        anyOf: [arg.string({ description: 'An existing library folder id.' }, { minLength: 1 }), { type: 'null' }] },
     } },
   } },
-};
+  metadata: {
+    title: 'Save a downloaded file',
+    search: {
+      keywords: 'save download browser capture URL file staged folder library store keep confirm',
+      queries: [
+        'Save the file I just downloaded in the browser.',
+        'Keep this remote file in my approved downloads folder.',
+        'Store this browser download in the private Library.',
+      ],
+    },
+  },
+});
 
 function owner({ principal }: ToolExecutionContext): Owner {
   return { scope: principal.id, principalId: principal.id };
@@ -274,14 +360,9 @@ export function createDownloadToolRegistrations(ports: DownloadBindings): ToolRe
   });
 
   return [
-    { policy: ports.policy, descriptor: { id: 'download.destinations', description: 'List allowed download destinations.', readOnly: true, sideEffects: 'none',
-      inputExample: {},
-      inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-    handler: ctx => ports.listDestinations(owner(ctx)) },
-    { policy: ports.policy, descriptor: { id: 'download.get', description: 'Read one saved download receipt.', readOnly: true, sideEffects: 'none',
-      inputExample: { id: 'example-receipt' }, usageNotes: 'Use the receipt ID returned by download.save.',
-      inputSchema: { type: 'object', properties: { id: str }, required: ['id'], additionalProperties: false } },
-    handler: ctx => ports.getReceipt({ ...owner(ctx), id: text(record(ctx.input, 'Download input').id, 'id') }) },
+    { policy: ports.policy, descriptor: DESTINATIONS_DESCRIPTOR, handler: ctx => ports.listDestinations(owner(ctx)) },
+    { policy: ports.policy, descriptor: RECEIPT_DESCRIPTOR,
+      handler: ctx => ports.getReceipt({ ...owner(ctx), id: text(record(ctx.input, 'Download input').id, 'id') }) },
     { policy: ports.policy, descriptor: SAVE_DESCRIPTOR, handler: save },
   ];
 }
