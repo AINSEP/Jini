@@ -11,6 +11,15 @@ import { migrate } from '../schema.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
 const cli = fileURLToPath(new URL('../trace-run.ts', import.meta.url));
+const measureWrites = `
+  let largest = 0;
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...args) => {
+    largest = Math.max(largest, Buffer.byteLength(chunk));
+    return write(chunk, ...args);
+  };
+  process.on('exit', () => console.error('largest-write=' + largest));
+`;
 const reportPeak = 'process.on("exit", () => console.error("peak-kib=" + process.resourceUsage().maxRSS))';
 
 async function buildHistory(path: string, count: number) {
@@ -60,7 +69,8 @@ it('serializes the full JSON history within a bounded increase in peak RSS', asy
 }, 30_000);
 
 function runMemoryCli(path: string, ...flags: string[]) {
-  return promisify(execFile)(process.execPath, ['--import', 'tsx', cli, path, '--run', 'run', '--memory', ...flags]);
+  return promisify(execFile)(process.execPath, ['--import', 'tsx', '--import', `data:text/javascript,${encodeURIComponent(measureWrites)}`,
+    cli, path, '--run', 'run', '--memory', ...flags]);
 }
 
 it('interleaves memory lines across pages and keeps the JSON sections intact', async () => {
@@ -89,7 +99,10 @@ it('interleaves memory lines across pages and keeps the JSON sections intact', a
       ...Array.from({ length: 101 }, (_, i) => `turn turn-${String(i).padStart(6, '0')}`),
       'tool lookup', 'budget budget.test', 'error test', 'turn undated',
     ]);
-    const { stdout: json } = await runMemoryCli(path, '--json');
+    const { stdout: json, stderr } = await runMemoryCli(path, '--json');
+    const largestWrite = Number(/largest-write=(\d+)/.exec(stderr)?.[1]);
+    expect(largestWrite).toBeGreaterThan(0);
+    expect(largestWrite).toBeLessThan(4096);
     const view = JSON.parse(json);
     expect(view.traces).toEqual(['resumed', 'trace']);
     expect(view.turns.map((row: { turn_id: string }) => row.turn_id)).toEqual([
