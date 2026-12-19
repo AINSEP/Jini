@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createChartProviderRegistry } from '@jini-ai/ui/charts';
+import { mountChart } from '@jini-ai/ui/charts/browser';
 import { admitBrowserProviderAssets } from '@jini-ai/plugins/host/node';
 import { expect, it, vi } from 'vitest';
 import { createRechartsRuntimeSource } from '../index.js';
@@ -36,8 +38,17 @@ it('resolves the staged package and admits only browser assets from the reviewed
   }
 });
 
-it('leaves the host without a chart provider if the optional package is missing', () => {
-  expect(createRechartsRuntimeSource({ release: { version: '1.2.3', integrity: {} }, searchPaths: [] }, {
+it('renders chart data as a table if the optional package is missing', async () => {
+  const runtime = createRechartsRuntimeSource({ release: { version: '1.2.3', integrity: {} }, searchPaths: [] }, {
     resolvePackage: () => { throw Object.assign(new Error('not installed'), { code: 'MODULE_NOT_FOUND' }); },
-  })).toBeUndefined();
+  });
+  expect(runtime).toBeUndefined();
+  const element = document.createElement('div');
+  const chart = mountChart({
+    element, registry: createChartProviderRegistry({ providers: [] }),
+    spec: { kind: 'bar', categoryKey: 'month', series: [{ key: 'count' }], data: [{ month: 'Jan', count: 42 }] },
+  });
+  await chart.ready;
+  expect(Array.from(element.querySelectorAll('table tbody td'), cell => cell.textContent)).toEqual(['Jan', '42']);
+  chart.destroy({});
 });

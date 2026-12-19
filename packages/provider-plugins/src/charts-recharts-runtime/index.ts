@@ -23,7 +23,7 @@ export function createRechartsRuntimeSource(
   // The pin is a package version, so it must never resolve out of the provider directory.
   if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(release.version)) throw new TypeError('Invalid Recharts release version');
   const approval: BundledBrowserProviderApproval = {
-    pluginId: PLUGIN_ID, version: release.version, integrity: { ...release.integrity },
+    pluginId: PLUGIN_ID, version: release.version, integrity: Object.freeze({ ...release.integrity }),
     browserProviders: [{
       id: RECHARTS_DEFAULT_PROVIDER, kind: 'chart', contractVersion: 1, kinds: ['bar', 'line', 'pie'],
       javascript: 'client/provider.js', stylesheet: 'client/styles.css',
