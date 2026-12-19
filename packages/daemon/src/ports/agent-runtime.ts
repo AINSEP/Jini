@@ -1,4 +1,5 @@
-import { legacyWarmLaunchSlot, type RuntimeLiveChatWire } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { legacyWarmLaunchSlot } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { LiveChatWire } from '../agent-executor/live-chat/session.js';
 /** @file Everything `@jini-ai/daemon` needs from an agent runtime, stated as one port. The host binds it (usually
  * `createAgentRuntimeBindings` from `@jini-ai/agent-runtime`) and proves the match with `satisfies AgentRuntimePort`.
  * Vocabulary comes from `@jini-ai/core/contracts/agents`; the Node-typed session types are in `./agent-runtime-sessions.ts`.
@@ -91,7 +92,7 @@ export interface AgentRuntimeStrategies {
   /** @deprecated One-release alias of `liveChatLaunch`. */
   [legacyWarmLaunchSlot]?: LiveChatLaunchStrategy;
   /** Opens the definition's live wire session. The daemon supplies process and persistence effects. */
-  readonly liveChatWire?: RuntimeLiveChatWire;
+  readonly liveChatWire?: LiveChatWire;
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
   /** Re-shapes one parsed stream event so a native tool call carries its bridge-correlation candidate; absent: events pass unchanged. */
   readonly toolCallReceipt?: (required: { event: Record<string, unknown> }) => Record<string, unknown>;

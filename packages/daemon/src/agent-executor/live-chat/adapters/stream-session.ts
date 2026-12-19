@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { legacyWarmLaunchSlot, type RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { legacyWarmLaunchSlot } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createControlScanner } from '../../child-input.js';
 import { bindChildIoReporter, observeChildIo, terminateChildTreeBestEffort } from '../../event-cleanup.js';
 import type { ExecutorScope, StagedLaunch } from '../../launch.js';
@@ -7,7 +7,7 @@ import { defaultReadMcpJsonFile, JINI_MCP_SERVER_KEY } from '../../mcp-json-file
 import { LiveChatLaunchError } from '../errors.js';
 import { chatPeerIdentity, type LiveChatIdentity } from '../identity.js';
 import { policyDigest } from '../policy-digest.js';
-import type { Frame, LiveChatAdapter, LiveLaunch, LiveSessionPorts } from '../session.js';
+import type { Frame, LiveChatAdapter, LiveLaunch, LiveSessionPorts, LiveWirePorts } from '../session.js';
 
 function canReuseProcess({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }) {
   const { prepared: { resources, admitted: { input }, lock, mcpBridge }, invocation } = staged;
@@ -66,7 +66,7 @@ function adoptScratch({ scope, runId }: { scope: LiveSessionPorts['scope']; runI
   return scratchKey;
 }
 
-function sessionPorts({ scope, ...ports }: LiveSessionPorts): RuntimeLiveSessionPorts {
+function sessionPorts({ scope, ...ports }: LiveSessionPorts): LiveWirePorts {
   return {
     ...ports,
     requiredServerName: JINI_MCP_SERVER_KEY,

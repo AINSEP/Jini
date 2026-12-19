@@ -1,21 +1,27 @@
-import type { ChildProcess } from 'node:child_process';
 import type { LiveChatErrorCode, LiveChatLaunchError } from './live-chat-errors.js';
 
 export type Frame = Record<string, unknown>;
 
+/** Process, stderr, and signal types supplied by the platform binding. */
+export interface LiveSessionPlatform {
+  readonly child: unknown;
+  readonly stderr: unknown;
+  readonly signal: unknown;
+}
+
 /** Where a bound owner turn writes the child's output. Supplied by the run's lifecycle wiring. */
-export type LiveTurnSink = {
+export type LiveTurnSink<Platform extends LiveSessionPlatform> = {
   stdout(line: string): void;
-  stderr(chunk: Buffer): void;
+  stderr(chunk: Platform['stderr']): void;
   fail(message: string): void;
-  finish(code: number | null, signal: NodeJS.Signals | null): Promise<void>;
+  finish(code: number | null, signal: Platform['signal'] | null): Promise<void>;
 };
 
 /** One owner turn bound to a live process. */
-export interface LiveTurn {
+export interface LiveTurn<Platform extends LiveSessionPlatform> {
   ownerMessageId: string;
   sessionId: string | undefined;
-  attach(sink: LiveTurnSink): void;
+  attach(sink: LiveTurnSink<Platform>): void;
   complete(): void;
   peer(event: Frame): void;
   stop(): Promise<void>;
@@ -26,7 +32,7 @@ export interface LiveSessionStreamBindings {
   claude(input: { onEvent(event: Frame): void }): StreamHandler;
 }
 
-export type BoundLiveTurn = { child: ChildProcess; turn: LiveTurn };
+export type BoundLiveTurn<Platform extends LiveSessionPlatform> = { child: Platform['child']; turn: LiveTurn<Platform> };
 
 type Chat = { readonly workspaceId: string; readonly principalId: string; readonly chatId: string };
 type NativePeerRecord = {
@@ -44,7 +50,7 @@ type NativePeerRecord = {
   readonly at: number;
 };
 
-type ChildRun = { child: ChildProcess; runId: string };
+type ChildRun<Platform extends LiveSessionPlatform> = { child: Platform['child']; runId: string };
 type Run = { runId: string };
 
 export type LiveBinding = {
@@ -54,7 +60,7 @@ export type LiveBinding = {
 };
 
 /** Process and persistence effects delegated back to the daemon that owns them. */
-export interface RuntimeLiveSessionPorts {
+export interface RuntimeLiveSessionPorts<Platform extends LiveSessionPlatform> {
   readonly streams: LiveSessionStreamBindings;
   readonly chat: Chat;
   readonly address: string;
@@ -64,7 +70,7 @@ export interface RuntimeLiveSessionPorts {
   readonly live: {
     readonly idleMs: number;
     readonly scheduler: { schedule(input: { delayMs: number; callback: () => void }): () => void };
-    readonly pool: { touch(slot: RuntimeLiveSession): void };
+    readonly pool: { touch(slot: RuntimeLiveSession<Platform>): void };
     readonly record: (record: NativePeerRecord) => Promise<void>;
     readonly revoke: ((input: Run) => void) | undefined;
   };
@@ -72,8 +78,8 @@ export interface RuntimeLiveSessionPorts {
   /** Construct a host-recognized refusal even when its adapter resolves from a separate module graph. */
   readonly launchError: (message: string, code: LiveChatErrorCode) => LiveChatLaunchError;
   readonly warn: (input: { message: string }) => void;
-  readonly observeChild: (input: ChildRun) => () => void;
-  readonly terminateChild: (input: ChildRun) => Promise<void>;
+  readonly observeChild: (input: ChildRun<Platform>) => () => void;
+  readonly terminateChild: (input: ChildRun<Platform>) => Promise<void>;
   readonly clearRun: (input: Run) => void;
   readonly adoptScratch: (input: Run) => string | undefined;
   readonly cleanupScratch: (input: Run) => Promise<void>;
@@ -86,22 +92,22 @@ export interface RuntimeLiveSessionPorts {
 }
 
 /** The registry's view of one chat's live process. Adapters implement it per transport. */
-export interface RuntimeLiveSession {
+export interface RuntimeLiveSession<Platform extends LiveSessionPlatform> {
   readonly chat: Chat;
   active(): boolean;
   idle(): boolean;
   /** Resolves once no owner turn holds the process (or it stopped). */
   whenIdle(): Promise<void>;
   compatible(input: Pick<LiveBinding, 'launch' | 'input'>): boolean;
-  start(input: ChildRun & { release(): void }): void;
-  bind(input: LiveBinding): Promise<BoundLiveTurn | undefined>;
+  start(input: ChildRun<Platform> & { release(): void }): void;
+  bind(input: LiveBinding): Promise<BoundLiveTurn<Platform> | undefined>;
   stop(exited?: boolean): Promise<void>;
 }
 
-export type RuntimeLiveSessionFactory = (ports: RuntimeLiveSessionPorts) => RuntimeLiveSession;
+export type RuntimeLiveSessionFactory<Platform extends LiveSessionPlatform> = (ports: RuntimeLiveSessionPorts<Platform>) => RuntimeLiveSession<Platform>;
 
 /** A runtime-selected live session transport that can inspect the resolved launch format. */
-export interface RuntimeLiveChatWire {
+export interface RuntimeLiveChatWire<Platform extends LiveSessionPlatform> {
   readonly accepts: (input: { format: string; prompt: string | undefined }) => boolean;
-  readonly createSession: RuntimeLiveSessionFactory;
+  readonly createSession: RuntimeLiveSessionFactory<Platform>;
 }

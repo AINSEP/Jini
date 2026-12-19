@@ -63,7 +63,7 @@
       "./contracts/hosted-mcp": "universal",
       "./contracts/agents": "universal",
       "./contracts/agents/legacy-warm-chat": "universal",
-      "./contracts/agents/live-chat-session": "node",
+      "./contracts/agents/live-chat-session": "universal",
       "./contracts/ai-trace": "universal",
       "./contracts/observability": "universal",
       "./contracts/storage": "universal",

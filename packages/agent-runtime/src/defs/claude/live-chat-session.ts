@@ -1,7 +1,13 @@
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
-import type { BoundLiveTurn, Frame, LiveBinding, LiveChatLaunchError, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, LiveBinding, LiveChatLaunchError, LiveTurnSink as RuntimeLiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+
+type LivePlatform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
+type BoundLiveTurn = RuntimeBoundLiveTurn<LivePlatform>;
+type LiveTurnSink = RuntimeLiveTurnSink<LivePlatform>;
+type LiveSession = RuntimeLiveSession<LivePlatform>;
+type LiveSessionPorts = RuntimeLiveSessionPorts<LivePlatform>;
 
 type Peer = { id: string; uuid: string; sender: string; text: string };
 
@@ -32,7 +38,7 @@ function serverErrors(value: unknown): Record<string, string> {
 /** How long an owner turn waits for an interrupted peer turn to end before the process is replaced. */
 const PEER_INTERRUPT_BARRIER_MS = 2_000;
 
-function ownerGate({ setOwner }: Pick<RuntimeLiveSessionPorts, 'setOwner'>) {
+function ownerGate({ setOwner }: Pick<LiveSessionPorts, 'setOwner'>) {
   let active = false;
   return (next: boolean) => {
     if (next === active) return;
@@ -42,12 +48,12 @@ function ownerGate({ setOwner }: Pick<RuntimeLiveSessionPorts, 'setOwner'>) {
 }
 
 /** Claude Code's stream-json control protocol: one process per chat, tools gated to owner turns. */
-export function createClaudeLiveSession(ports: RuntimeLiveSessionPorts): RuntimeLiveSession {
+export function createClaudeLiveSession(ports: LiveSessionPorts): LiveSession {
   return new ClaudeStreamJsonSession(ports);
 }
 
 // The pool keys LRU order by identity, so the session must be the very object it reserved.
-class ClaudeStreamJsonSession implements RuntimeLiveSession {
+class ClaudeStreamJsonSession implements LiveSession {
   private readonly setOwner: ReturnType<typeof ownerGate>;
   private child!: ChildProcess;
   private sessionId: string | undefined;
@@ -81,10 +87,10 @@ class ClaudeStreamJsonSession implements RuntimeLiveSession {
   private writes = Promise.resolve();
   private readonly seen = new Set<string>();
   private readonly decoder = new StringDecoder('utf8');
-  private readonly scanner: ReturnType<RuntimeLiveSessionPorts['scanControl']>;
+  private readonly scanner: ReturnType<LiveSessionPorts['scanControl']>;
   private parser: ReturnType<ClaudeStreamJsonSession['idleParser']>;
 
-  constructor(private readonly ports: RuntimeLiveSessionPorts) {
+  constructor(private readonly ports: LiveSessionPorts) {
     this.setOwner = ownerGate(ports);
     this.scanner = ports.scanControl({ feed: line => this.feed(line) });
     this.parser = this.idleParser();
