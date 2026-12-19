@@ -60,6 +60,7 @@ export function SketchMainMenu({
           {exportLabel}
         </MainMenu.Item>
       ) : null}
+      {/* The host and engine must both opt in before the drawing export can be offered. */}
       {onExportSvg ? (
         <MainMenu.Item
           data-testid="sketch-menu-export-svg"

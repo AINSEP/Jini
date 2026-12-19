@@ -20,6 +20,7 @@ const plainAttributes = new Set([
 ]);
 const fragment = /^#([\w-][\w.:-]*)$/u;
 const localUrl = /^url\(#([\w-][\w.:-]*)\)$/u;
+const referenceTargets = new Map([['clip-path', 'clipPath'], ['mask', 'mask']]);
 const color = /^(?:#[\da-f]{3,8}|[a-z]+|(?:rgb|rgba|hsl|hsla)\([\d\s.,%+/-]+\))$/iu;
 const rasterImage = /^data:image\/(?:png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/|gif;base64,R0lGOD|webp;base64,UklGR)[\da-z+/]*={0,2}$/iu;
 
@@ -44,10 +45,10 @@ function validateHref(element: Element, value: string, byId: ReadonlyMap<string,
 function validatePresentation(name: string, value: string, byId: ReadonlyMap<string, Element>): void {
   // Restrict CSS-bearing attributes to fixed grammar so escapes and nested URLs cannot bypass validation.
   if (name === 'style' && value === 'white-space: pre;') return;
-  if ((name === 'fill' || name === 'stroke') && color.test(value)) return;
-  const target = name === 'clip-path' ? 'clipPath' : name;
+  if (['fill', 'stroke'].includes(name) && color.test(value)) return;
+  const target = referenceTargets.get(name);
   const id = localUrl.exec(value)?.[1];
-  if (id && byId.get(id)?.localName === target) return;
+  if (target && id && byId.get(id)?.localName === target) return;
   unsafe('unsupported styling or a non-local reference');
 }
 
