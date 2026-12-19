@@ -59,12 +59,12 @@ const RECEIPT_BY_DIALECT: ReadonlyMap<string, ToolCallReceipt> = new Map([
 ]);
 
 const codexTiming = debuglog('jini-codex');
-const FIRST_EVENT_TIMING_BY_DIALECT = new Map([['codex', {
+const CODEX_FIRST_EVENT_TIMING = Object.freeze({
   get enabled() { return codexTiming.enabled; },
   report({ runId, elapsedMs }: { runId: string; elapsedMs: number }) {
     codexTiming('runId=%s spawnToFirstEventMs=%d', runId, elapsedMs);
   },
-}]]);
+});
 
 /** Keyed by definition id: the bridge preparation writes the one CLI's own settings file, so a shared
  * declared strategy (`env-passthrough`) is not enough to select it. */
@@ -157,7 +157,7 @@ function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<strin
 function declaredSlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const toolCallReceipt = def.eventParser === undefined ? undefined : RECEIPT_BY_DIALECT.get(def.eventParser);
   // Match the parser dialect because multiple definitions can share the same wire format.
-  const firstEventTiming = def.eventParser === undefined ? undefined : FIRST_EVENT_TIMING_BY_DIALECT.get(def.eventParser);
+  const firstEventTiming = def.eventParser === 'codex' ? CODEX_FIRST_EVENT_TIMING : undefined;
   const instructionsDocument = def.systemPromptDelivery === undefined ? undefined : INSTRUCTIONS_DOCUMENT_BY_STRATEGY.get(def.systemPromptDelivery.strategy);
   return {
     ...(toolCallReceipt ? { toolCallReceipt } : {}),
