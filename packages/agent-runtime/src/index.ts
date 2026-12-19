@@ -125,3 +125,4 @@ export * from './model-registry.js';
 export * from './prompt-augmenter.js';
 export * from './delete-approval.js';
 export * from './delete-message.js';
+export { createNativeDeleteHook } from './native-delete-hook.js';

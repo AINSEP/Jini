@@ -15,7 +15,7 @@ export interface DeleteOutcome {
   readonly reason?: string;
 }
 
-function failure(error: unknown, path = ''): DeleteOutcome {
+export function failure(error: unknown, path = ''): DeleteOutcome {
   if (!(error instanceof DeleteApprovalError)) return { path, status: 'error', code: 'ERROR' };
   const status = error.code === 'CANCELLED' ? 'cancelled' : error.code === 'CHANGED' ? 'fingerprint-changed' : 'error';
   return { path: error.path || path, status, code: error.code, reason: error.message };
