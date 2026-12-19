@@ -98,6 +98,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/core/contracts/site/routines` | Store routine schedules with optional extended cron syntax. | `RoutineSchedule` |
 | `@jini-ai/core` | Compose packs, register tools and share authorization and redaction rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` |
 | `@jini-ai/core/contracts/agents/legacy-warm-chat` | Retain the warm-chat pool and option aliases for existing hosts. | `createWarmClaudePool`, `WarmClaudeOptions` |
 | `@jini-ai/core/contracts/agents/live-chat-session` | Bind live runtime wire sessions and warm-chat compatibility to a process host. | `RuntimeLiveChatWire`, `RuntimeLiveSessionFactory`, `LiveChatLaunchError`, `createLiveChatPool` |
@@ -211,6 +212,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/daemon` | Schedule local-time jobs with missed-run catch-up and optional extended cron syntax, or schedule a single run. | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule` |
 | `@jini-ai/daemon` | Register the owner’s list, create, pause, resume and delete routine tools with fresh confirmation for writes. | `contributeRoutineTools`, `createRoutineToolDiscovery`, `ROUTINE_TOOL_COPY`, `ROUTINE_LIST_TOOL_ID`, `ROUTINE_CREATE_TOOL_ID`, `ROUTINE_SET_ENABLED_TOOL_ID`, `ROUTINE_DELETE_TOOL_ID`, `RoutineToolHost`, `RoutineToolsRequired`, `RoutineToolDeps`, `RoutineCopy`, `RoutineCopyKey` |
 | `@jini-ai/daemon` | Launch claimed routine runs as durable owner chat turns and record their outcomes. | `createRoutineRunHandler`, `RoutineRunStarter`, `RoutineRunHandlerRequired`, `collapseSummary` |
 | `@jini-ai/daemon` | Authorize routine commands, project public results and adjust schedules after a committed change. | `createRoutineCommands`, `toRunSummary`, `RoutineCommands`, `RoutineActor`, `RoutineCommandAvailability`, `RoutineRefusal`, `RoutineCommandsRequired`, `RoutineCommandsOptions` |

@@ -15,6 +15,7 @@ import type { RoutineProjectTarget, RoutineSchedule, Weekday } from './types.js'
 export { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback, tzWallToUtcGapTransition } from './timezone.js';
 import { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapTransition } from './timezone.js';
 import { nextCronRunAt, parseCron } from './cron.js';
+import { Cron } from 'croner';
 import { RoutineScheduleError } from './routine-errors.js';
 
 type LocalDate = Pick<ReturnType<typeof partsInTimezone>, 'year' | 'month' | 'day'>;
@@ -159,7 +160,7 @@ export function nextRunAtForSchedule({ schedule }: { readonly schedule: RoutineS
     return schedule.at > now.getTime() ? new Date(schedule.at) : null;
   }
   if (schedule.kind === 'cron') {
-    return nextCronRunAt({ rule: parseCron(schedule.expression), timezone: schedule.timezone, now });
+    return nextScheduledCron(schedule, now);
   }
   return null;
 }
@@ -228,11 +229,33 @@ function validateOnceSchedule(schedule: Extract<RoutineSchedule, { kind: 'once' 
   }
 }
 
+function nextScheduledCron(schedule: Extract<RoutineSchedule, { kind: 'cron' }>, now: Date): Date | null {
+  // Stored schedules without a dialect keep their existing wall-clock and DST rules.
+  if (schedule.dialect === undefined) {
+    return nextCronRunAt({ rule: parseCron(schedule.expression), timezone: schedule.timezone, now });
+  }
+  if (schedule.dialect !== 'extended') {
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_INVALID', detail: 'Unknown cron dialect' });
+  }
+  // Bound expression parsing before handing input to the extended grammar.
+  if (typeof schedule.expression !== 'string' || schedule.expression.length > 1_024) {
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_INVALID', detail: 'Expected a cron expression of at most 1024 characters' });
+  }
+  try {
+    // With no callback the parser only calculates dates and owns no timer.
+    return new Cron(schedule.expression, { timezone: schedule.timezone }).nextRun(now);
+  } catch (error) {
+    throw new RoutineScheduleError({
+      code: 'ROUTINE_CRON_INVALID', detail: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 function validateCronSchedule(schedule: Extract<RoutineSchedule, { kind: 'cron' }>, now: Date | undefined): void {
-  const rule = parseCron(schedule.expression);
   validateTimezone(schedule.timezone);
-  if (nextCronRunAt({ rule, timezone: schedule.timezone, now: now ?? new Date() }) === null) {
-    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_NEVER_FIRES', detail: `"${rule.expression}" never matches a real date` });
+  // A syntactically valid expression can still describe no reachable calendar date.
+  if (nextScheduledCron(schedule, now ?? new Date()) === null) {
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_NEVER_FIRES', detail: `"${schedule.expression}" never matches a real date` });
   }
 }
 
