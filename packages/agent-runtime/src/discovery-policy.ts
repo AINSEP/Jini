@@ -14,11 +14,12 @@ export interface DiscoveryScope {
   def: RuntimeAgentDef;
   stage: DiscoveryStage;
   signal?: AbortSignal | undefined;
+  cwd?: string | undefined;
 }
 
-const discoveryScope = new AsyncLocalStorage<DiscoveryScope>();
+const discoveryScope = new AsyncLocalStorage<DiscoveryScope | undefined>();
 
-export function inDiscoveryStage<T>(scope: DiscoveryScope, work: () => T): T {
+export function inDiscoveryStage<T>(scope: DiscoveryScope | undefined, work: () => T): T {
   return discoveryScope.run(scope, work);
 }
 

@@ -12,7 +12,7 @@
  */
 import { execFile } from 'node:child_process';
 import { scheduleProbeProcess } from './probe-scheduler.js';
-import { discoverySignal } from './discovery-policy.js';
+import { activeDiscoveryStage, discoverySignal } from './discovery-policy.js';
 import os from 'node:os';
 import { promisify } from 'node:util';
 import { planCommandInvocation, type RuntimePlatform } from '@jini-ai/core/contracts/runtime';
@@ -54,9 +54,10 @@ export function execAgentFile({ command, args }: { command: string; args: string
     { args, fallbackComSpec: commandShell.fallbackComSpec },
   );
   const signal = discoverySignal(options.signal);
+  const cwd = options.cwd ?? activeDiscoveryStage()?.cwd ?? os.tmpdir();
   return scheduleProbeProcess({ work: async () => {
     const pending = execute({ command: invocation.command, args: invocation.args, options: {
-      killSignal: 'SIGKILL', ...options, ...(signal && { signal }), cwd: options.cwd ?? os.tmpdir(),
+      killSignal: 'SIGKILL', ...options, ...(signal && { signal }), cwd,
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     } }, {});
     try { return await pending; }

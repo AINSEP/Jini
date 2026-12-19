@@ -1,6 +1,7 @@
 import { rememberLiveModels } from './models.js';
 import { noopAmrProfileResolver, type AmrProfileResolver } from './amr-profile-resolver.js';
 import { createHash } from 'node:crypto';
+import { isAbsolute } from 'node:path';
 import { userToolchainBinDirs } from './executables.js';
 import { createAgentRuntimeState, defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 import { getRuntimeModelDiscoveryDeps } from './model-discovery-adapters.js';
@@ -282,22 +283,41 @@ async function probe(
   // detection probes the shim but chat/run spawns the native binary, the
   // UI incorrectly reports "not installed" until the user pins the bin
   // override by hand even though the real launch path is healthy.
-  const { state, env } = options;
-  const launch = resolveAgentLaunch({ def: def }, { configuredEnv: configuredEnv, state, env });
+  const { state, env, context, discoveryPolicy } = options;
+  // An explicitly scoped scan uses the host's exact executable, environment and cwd at every stage.
+  if (discoveryPolicy && context) return probeScopedLaunch(def, context, options);
+  const launch = resolveAgentLaunch({ def }, { configuredEnv, state, env });
   if (!launch.selectedPath || !launch.launchPath) {
     return unavailableAgent({ def, diagnostic: buildExecutableDiagnostic({ def }, { configuredEnv, state, env }) });
   }
   const probeEnv = probeEnvForLaunch({ def, configuredEnv, launch, state, env });
-  const outcome = await runDiscoveryStage('version', def, options, () => probeVersionAtPath(def, launch.launchPath!, probeEnv));
+  const { launchPath, selectedPath } = launch;
+  return probeResolved({ def, launchPath, selectedPath, probeEnv,
+    notInvocable: cause => buildNotInvocableDiagnostic({ def, launch, cause }) }, options);
+}
+
+function probeScopedLaunch(def: RuntimeAgentDef, context: ModelDiscoveryContext, options: DetectionOptions) {
+  // Relative paths would reintroduce host defaults and PATH search into an explicitly scoped scan.
+  if (!isAbsolute(context.executable) || !isAbsolute(context.cwd)) return unavailableAgent({ def });
+  return probeResolved({ def, launchPath: context.executable, selectedPath: context.executable, probeEnv: context.env,
+    notInvocable: () => undefined }, options);
+}
+
+async function probeResolved({ def, launchPath, selectedPath, probeEnv, notInvocable }: {
+  def: RuntimeAgentDef; launchPath: string; selectedPath: string; probeEnv: NodeJS.ProcessEnv;
+  notInvocable(cause: NotInvocableCause): AgentDiagnostic | undefined;
+}, options: DetectionOptions): Promise<DetectedAgent> {
+  const outcome = await runDiscoveryStage('version', def, options, () => probeVersionAtPath(def, launchPath, probeEnv));
   // A denied version stage has no invocability evidence.
   if (!outcome) return unavailableAgent({ def });
-  recordVersion({ def, launchPath: launch.launchPath, outcome }, state);
+  recordVersion({ def, launchPath, outcome }, options.state);
   if (outcome.kind === 'not-invocable') {
-    return unavailableAgent({ def, diagnostic: buildNotInvocableDiagnostic({ def, launch, cause: outcome.cause }) });
+    const diagnostic = notInvocable(outcome.cause);
+    return unavailableAgent({ def, ...(diagnostic && { diagnostic }) });
   }
   const version = scopedVersion(def, outcome.version, options.discoveryPolicy);
   if (version === undefined) return unavailableAgent({ def });
-  return probeInvocableAgent({ def, launchPath: launch.launchPath, selectedPath: launch.selectedPath, probeEnv, version }, options);
+  return probeInvocableAgent({ def, launchPath, selectedPath, probeEnv, version }, options);
 }
 
 function recordVersion({ def, launchPath, outcome }: { def: RuntimeAgentDef; launchPath: string; outcome: VersionProbeOutcome }, state: AgentRuntimeState) {
@@ -312,11 +332,11 @@ function scopedVersion(def: RuntimeAgentDef, version: string | null, policy?: Na
   return policy.missingVersion({ def }) === 'allow-invocable' ? null : undefined;
 }
 
-async function runDiscoveryStage<T>(stage: DiscoveryStage, def: RuntimeAgentDef, { discoveryPolicy: policy, signal }: DetectionOptions, work: () => Promise<T>): Promise<T | undefined> {
+async function runDiscoveryStage<T>(stage: DiscoveryStage, def: RuntimeAgentDef, { discoveryPolicy: policy, signal, context }: DetectionOptions, work: () => Promise<T>): Promise<T | undefined> {
   if (!policy) return work();
   signal?.throwIfAborted();
   if (!policy.allowProbe({ def, stage })) return undefined;
-  const result = await inDiscoveryStage({ policy, def, stage, signal }, work);
+  const result = await inDiscoveryStage({ policy, def, stage, signal, cwd: context?.cwd }, work);
   signal?.throwIfAborted();
   return result;
 }
@@ -492,7 +512,7 @@ function rememberDetectedModelList(
   rememberLiveModels({ agentId: def.id, models: models.filter((row) => row.identityKind !== 'routing-mode') }, { scope: scope, state });
 }
 
-export interface AgentDetectionModelOptions { discoveryPolicy?: NativeDiscoveryPolicy; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext; deps?: ModelDiscoveryDeps; force?: boolean; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv;
+export interface AgentDetectionModelOptions { discoveryPolicy?: NativeDiscoveryPolicy; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext | undefined; deps?: ModelDiscoveryDeps; force?: boolean; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv;
   probeAgent?: (input: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; amrProfileResolver: AmrProfileResolver }, options: AgentDetectionModelOptions) => Promise<DetectedAgent>;
 }
 
@@ -533,7 +553,7 @@ function detectionJobs({ agentIds }: { agentIds?: readonly string[] }, optional:
   return selectedDefs(agentIds).map(async def => {
     const configuredEnv = configuredEnvByAgent[def.id] ?? {};
     const context = modelContextByAgent[def.id];
-    const agent = await safeProbe({ def, configuredEnv }, { ...(context ? { context } : {}), ...base });
+    const agent = await safeProbe({ def, configuredEnv }, { ...base, context });
     // Publish exactly the list shown to the picker so later selection validation sees it.
     rememberDetectedModelList({ def, configuredEnv, models: agent.models, amrProfileResolver }, { state, env });
     return agent;
