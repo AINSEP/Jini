@@ -218,6 +218,8 @@ export interface PdfMergeInput {
   readonly pages?: readonly number[];
   /** Uniform scale for both content and page geometry. */
   readonly scale?: number;
+  /** Exact output page dimensions in points, with independent axis scaling. */
+  readonly size?: { readonly width: number; readonly height: number };
 }
 
 async function loadEditablePdf(bytes: Uint8Array): Promise<PDFDocument> {
@@ -338,30 +340,48 @@ function selectedIndices(source: PDFDocument, pages: PdfMergeInput['pages'], ava
   return pages.map(page => page - 1);
 }
 
-function scalePage(page: PDFPage, scale: number): void {
-  const { width, height } = page.getSize();
-  if (![width * scale, height * scale].every(size => Number.isFinite(size) && size > 0 && size <= 14400)) {
+function scalePage(page: PDFPage, target: { width: number; height: number }): void {
+  const { width, height } = target;
+  if (![width, height].every(size => Number.isFinite(size) && size > 0 && size <= 14400)) {
     throw new FileProcessingError({ code: 'denied', message: 'Scaled PDF page dimensions must be positive and at most 14,400 points.' });
   }
-  // PDF-lib scales content and annotations, but setSize preserves custom box origins
-  // and dimensions. Scale every page box in the same coordinate system as the artwork.
-  const scaleBox = ({ x, y, width, height }: PdfFrame) => [x * scale, y * scale, width * scale, height * scale] as const;
-  const media = scaleBox(page.getMediaBox());
+  const xScale = width / page.getWidth();
+  const yScale = height / page.getHeight();
+  // A malformed source box cannot supply a usable scale for the output content.
+  if (![xScale, yScale].every(scale => Number.isFinite(scale) && scale > 0)) {
+    throw new FileProcessingError({ code: 'denied', message: 'Source PDF dimensions must be positive and finite.' });
+  }
+  // Scale every page box in the same coordinate system as the artwork.
+  const scaleBox = (box: PdfFrame) => [
+    box.x * xScale, box.y * yScale, box.width * xScale, box.height * yScale,
+  ] as const;
+  const [x, y] = scaleBox(page.getMediaBox());
   const crop = scaleBox(page.getCropBox());
   const bleed = scaleBox(page.getBleedBox());
   const trim = scaleBox(page.getTrimBox());
   const art = scaleBox(page.getArtBox());
-  page.scaleContent(scale, scale);
-  page.scaleAnnotations(scale, scale);
-  page.setMediaBox(...media);
+  page.scaleContent(xScale, yScale);
+  page.scaleAnnotations(xScale, yScale);
+  page.setMediaBox(x, y, width, height);
   page.setCropBox(...crop);
   page.setBleedBox(...bleed);
   page.setTrimBox(...trim);
   page.setArtBox(...art);
 }
 
+function resizeMergePage(page: PDFPage, scale: number, size: PdfMergeInput['size']): void {
+  // Preserve the original page dictionaries and annotations for an unscaled copy.
+  if (size === undefined && scale === 1) return;
+  const original = page.getSize();
+  scalePage(page, size ?? { width: original.width * scale, height: original.height * scale });
+}
+
 async function appendInput(merged: PDFDocument, input: PdfMergeInput, maxPages: number): Promise<void> {
-  const { scale = 1, bytes, pages } = input;
+  const { scale = 1, bytes, pages, size } = input;
+  // Combining both options makes the requested final page dimensions ambiguous.
+  if (size !== undefined && input.scale !== undefined) {
+    throw new FileProcessingError({ code: 'denied', message: 'Specify either PDF merge scale or exact page size.' });
+  }
   if (!Number.isFinite(scale) || scale <= 0) {
     throw new FileProcessingError({ code: 'denied', message: 'PDF merge scale must be a positive finite number.' });
   }
@@ -369,32 +389,50 @@ async function appendInput(merged: PDFDocument, input: PdfMergeInput, maxPages: 
   const indices = selectedIndices(source, pages, maxPages - merged.getPageCount());
   await flattenForm(source);
   for (const page of await merged.copyPages(source, indices)) {
-    // Preserve the original page dictionaries and annotations for an unscaled copy.
-    if (scale !== 1) scalePage(page, scale);
+    resizeMergePage(page, scale, size);
     merged.addPage(page);
   }
 }
 
+type MergeSource = Uint8Array | PdfMergeInput;
+
+async function* boundedMergeInputs(
+  inputs: readonly MergeSource[] | AsyncIterable<MergeSource>,
+  budget: ReturnType<typeof writeBudget>,
+  title?: string,
+  signal?: AbortSignal,
+): AsyncIterable<PdfMergeInput> {
+  let count = title === undefined ? 0 : 1;
+  let bytes = Buffer.byteLength(title ?? '');
+  requireWithin({ count, max: budget.maxBlocks, message: 'The document contains too many text or image blocks.' });
+  requireWithin({ count: bytes, max: budget.maxInputBytes, message: 'The source content exceeds the input byte limit.' });
+  for await (const input of inputs) {
+    signal?.throwIfAborted();
+    const source = input instanceof Uint8Array ? { bytes: input } : input;
+    requireWithin({ count: ++count, max: budget.maxBlocks, message: 'The document contains too many text or image blocks.' });
+    bytes += source.bytes.byteLength;
+    requireWithin({ count: bytes, max: budget.maxInputBytes, message: 'The source content exceeds the input byte limit.' });
+    yield source;
+    // Check before pulling the next capture from an asynchronous producer.
+    signal?.throwIfAborted();
+  }
+}
+
 async function encodeMerge(
-  { inputs, title, maxPages }: { inputs: readonly PdfMergeInput[]; title?: string; maxPages: number },
-  { signal }: FileOperationOptions,
+  inputs: AsyncIterable<PdfMergeInput>, maxPages: number, title?: string,
 ): Promise<Uint8Array> {
   const merged = await PDFDocument.create();
   if (title !== undefined) merged.setTitle(title);
-  for (const input of inputs) {
-    signal?.throwIfAborted();
-    await appendInput(merged, input, maxPages);
-  }
+  for await (const input of inputs) await appendInput(merged, input, maxPages);
   return savePdf({ pdf: merged, emptyMessage: 'The merged PDF must contain at least one page.' });
 }
 
 export async function mergePdfs(
-  { inputs, title }: { inputs: readonly (Uint8Array | PdfMergeInput)[]; title?: string },
+  { inputs, title }: { inputs: readonly MergeSource[] | AsyncIterable<MergeSource>; title?: string },
   { limits = {}, ...options }: FileOperationOptions & { limits?: FileWriteLimits } = {},
 ): Promise<WrittenFile> {
   const budget = writeBudget(limits);
-  const sources = inputs.map(input => input instanceof Uint8Array ? { bytes: input } : input);
-  checkInputs({ inputs: [...sources.map(input => input.bytes), ...(title === undefined ? [] : [title])], budget });
+  const sources = boundedMergeInputs(inputs, budget, title, options.signal);
   return writeBounded({ mime, format: 'merged PDF', budget,
-    encode: () => encodeMerge({ inputs: sources, maxPages: budget.maxPages, ...(title === undefined ? {} : { title }) }, options) }, options);
+    encode: () => encodeMerge(sources, budget.maxPages, title) }, options);
 }

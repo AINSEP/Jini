@@ -165,3 +165,52 @@ it('generates a selectable Unicode appearance for a form field missing its appea
   expect((await PDFDocument.load(bytes)).getForm().getFields()).toEqual([]);
   expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages).toEqual(['Привет']);
 });
+
+it('merges a stream in order and resizes selected pages independently on each axis', async () => {
+  const source = await PDFDocument.create();
+  const page = source.addPage([400, 300]);
+  page.setCropBox(10, 15, 350, 240);
+  page.drawText('Streamed text', { x: 30, y: 100, size: 12 });
+  source.addPage().drawText('Unselected page');
+  const input = await source.save();
+  async function* captures() {
+    yield { bytes: input, pages: [1], size: { width: 960, height: 540 } };
+    yield { bytes: input, pages: [2], size: { width: 320, height: 180 } };
+  }
+  const { bytes } = await mergePdfs({ inputs: captures(), title: 'Captures' });
+  const merged = await PDFDocument.load(bytes);
+  expect(merged.getTitle()).toBe('Captures');
+  expect(merged.getPages().map(item => item.getSize())).toEqual([
+    { width: 960, height: 540 }, { width: 320, height: 180 },
+  ]);
+  expect(merged.getPage(0).getCropBox()).toEqual({ x: 24, y: 27, width: 840, height: 432 });
+  const proxy = await getDocumentProxy(Uint8Array.from(bytes));
+  try {
+    const content = await (await proxy.getPage(1)).getTextContent();
+    expect(content.items).toContainEqual(expect.objectContaining({
+      str: 'Streamed text', transform: [28.8, 0, 0, 21.6, 72, 180],
+    }));
+  } finally { await proxy.loadingTask.destroy(); }
+});
+
+it('closes the capture iterator on a cumulative input limit without pulling another page', async () => {
+  const source = await PDFDocument.create();
+  source.addPage();
+  const bytes = await source.save();
+  const events: string[] = [];
+  async function* captures() {
+    try {
+      events.push('first');
+      yield bytes;
+      events.push('second');
+      yield bytes;
+      events.push('third');
+      yield bytes;
+    } finally {
+      events.push('closed');
+    }
+  }
+  await expect(mergePdfs({ inputs: captures() }, { limits: { maxInputBytes: bytes.length } }))
+    .rejects.toMatchObject({ message: 'The source content exceeds the input byte limit.' });
+  expect(events).toEqual(['first', 'second', 'closed']);
+});
