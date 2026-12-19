@@ -5,7 +5,7 @@ import { FileProcessingError, type AttachmentReader, type FileAttachment, type F
   type FileOperationOptions, type FileReader, type FileReadLimits, type FileReadRefusal, type FileReadResult,
   type FileReadRequest, type FileRefusalCode } from './contracts.js';
 import { boundContent, checkOutput, decodeText, imageMetadata, pageText, redactText, svgMetadata } from './content.js';
-import { looksLikeCsv, pageCsv } from './csv.js';
+import { looksLikeCsv, pageCsv, type CsvReadOptions } from './csv.js';
 import { checkAttachmentName, combineDenyRules, guardedRefusal, readRootFile, type OpenGuardedRoot } from './guards.js';
 import { parseCursor, requireWithin, resolveLimits } from './limits.js';
 
@@ -14,7 +14,7 @@ export type {
   FileReader, FileReadLimits, FileReadRequest, FileReadResult, FileReadRefusal, FileWriteLimits, FileRefusalCode, WrittenFile,
 } from './contracts.js';
 export { FileProcessingError } from './contracts.js';
-export { csvExporter } from './csv.js';
+export { csvExporter, type CsvReadOptions } from './csv.js';
 export { guardOfficeArchive } from './office-archive.js';
 export { readGuardedText, type GuardedTextHost, type OpenGuardedRoot } from './guards.js';
 export { buildFileReadTool, fileReadToolDescriptor } from './tool.js';
@@ -27,6 +27,8 @@ export interface FileReaderOptions {
   extractors?: readonly FileExtractor[];
   /** Preserve CSV and workbook cells for trusted data imports. Use a dedicated reader for display or tools. */
   cellMode?: 'redacted' | 'raw';
+  /** CSV record handling for this host reader. Use raw cells when importing values. */
+  csv?: CsvReadOptions;
   /** Exact root aliases and relative paths selected by the host for unmasked metadata reads. */
   unmaskedTextFiles?: readonly { root: string; path: string }[];
 }
@@ -58,6 +60,8 @@ const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['A single text line exceeds the output byte limit.', 'too_large'],
   ['A single CSV row exceeds the output byte limit.', 'too_large'],
   ['The CSV header has too many columns.', 'too_large'],
+  ['A CSV record exceeds the input byte limit.', 'too_large'],
+  ['A CSV field exceeds the text length limit.', 'too_large'],
   ['The extractor returned too many rows.', 'too_large'],
   ['A table row has too many columns.', 'too_large'],
   ['The extractor returned too many pages.', 'too_large'],
@@ -153,7 +157,7 @@ async function sourceFile(
 }
 
 function extractInline(
-  { file, cursor, limits, maskText }: { file: FileAttachment; cursor: number; limits: FileReadLimits; maskText: boolean },
+  { file, cursor, limits, maskText, csvOptions }: { file: FileAttachment; cursor: number; limits: FileReadLimits; maskText: boolean; csvOptions: CsvReadOptions | undefined },
 ): Extraction {
   const text = decodeText(file.bytes);
   if (text === undefined) return refused('unsupported_type');
@@ -162,16 +166,16 @@ function extractInline(
   if (svg !== undefined) return { mime: 'image/svg+xml', content: svg };
   // A CSV hint resolves ambiguous one-column UTF-8; two matching multi-column rows need no hint.
   const csv = extname(file.name).toLowerCase() === '.csv' || file.mime === 'text/csv' || looksLikeCsv(text);
-  if (csv) return { mime: 'text/csv', content: pageCsv({ text, offset: cursor, limits }) };
+  if (csv) return { mime: 'text/csv', content: pageCsv({ text, offset: cursor, limits, options: csvOptions }) };
   return { mime: 'text/plain', content: pageText({ text, offset: cursor, limits, maskText }) };
 }
 
 async function extractFile(
-  { file, limits, extractors, maskText }: { file: FileAttachment; limits: FileReadLimits; extractors: readonly FileExtractor[]; maskText: boolean },
+  { file, limits, extractors, maskText, csvOptions }: { file: FileAttachment; limits: FileReadLimits; extractors: readonly FileExtractor[]; maskText: boolean; csvOptions: CsvReadOptions | undefined },
   { cursor, sheet, signal }: FileOperationOptions & { cursor: number; sheet?: number | undefined },
 ): Promise<Extraction> {
   const info = await fileTypeFromBuffer(file.bytes, signal === undefined ? {} : { signal });
-  if (info === undefined) return extractInline({ file, cursor, limits, maskText });
+  if (info === undefined) return extractInline({ file, cursor, limits, maskText, csvOptions });
   const { mime } = info;
   if (mime.startsWith('image/')) return { mime, content: imageMetadata(file.bytes) };
   const extractor = extractors.find(candidate => candidate.types.includes(mime));
@@ -184,15 +188,15 @@ async function extractFile(
     : { ok: false, code: 'unsupported_type', message: `Reading ${format} files is not turned on in this app.` };
 }
 
-type ReadState = { request: FileReadRequest; limits: FileReadLimits; extractors: readonly FileExtractor[]; redaction: Redaction };
+type ReadState = { request: FileReadRequest; limits: FileReadLimits; extractors: readonly FileExtractor[]; redaction: Redaction; csvOptions: CsvReadOptions | undefined };
 
 async function completeRead(
-  { file, request, limits, extractors, redaction }: ReadState & { file: FileAttachment }, { signal }: FileOperationOptions = {},
+  { file, request, limits, extractors, redaction, csvOptions }: ReadState & { file: FileAttachment }, { signal }: FileOperationOptions = {},
 ): Promise<FileReadResult> {
   // Capture size before passing bytes to an extractor that may transfer its ArrayBuffer.
   const size = file.bytes.byteLength;
   requireWithin({ count: size, max: limits.maxInputBytes, message: 'The file exceeds the input byte limit.' });
-  const extraction = await extractFile({ file, limits, extractors, maskText: redaction.maskText }, { cursor: parseCursor(request.cursor), sheet: request.sheet, signal });
+  const extraction = await extractFile({ file, limits, extractors, maskText: redaction.maskText, csvOptions }, { cursor: parseCursor(request.cursor), sheet: request.sheet, signal });
   signal?.throwIfAborted();
   if ('ok' in extraction) return extraction;
   checkOutput({ content: extraction.content, limits });
@@ -218,17 +222,29 @@ async function readOne(
   }
 }
 
+function resolveCsvOptions(options: CsvReadOptions | undefined): CsvReadOptions | undefined {
+  if (options === undefined) return undefined;
+  for (const limit of [options.maxRecordBytes, options.maxCellChars]) {
+    // An omitted cap leaves the shared input and output budgets in force.
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+      throw new FileProcessingError({ code: 'denied', message: 'CSV read limits must be positive integers.' });
+    }
+  }
+  return { ...options };
+}
+
 /** The reader owns format dispatch and limits. Only the host can supply roots, peers or attachment authority. */
 export function createFileReader({ roots }: { roots: Scope['roots'] }, options: FileReaderOptions = {}): FileReader {
   const { denyRules, openGuardedRoot, limits = {}, extractors = [] } = options;
   const scope: Scope = { roots: { ...roots }, denyRules: combineDenyRules(denyRules),
     ...(openGuardedRoot === undefined ? {} : { openGuardedRoot }) };
   const resolvedLimits = resolveLimits(limits);
+  const csvOptions = resolveCsvOptions(options.csv);
   const rawCells = options.cellMode === 'raw';
   const unmasked = new Set(options.unmaskedTextFiles?.map(({ root, path }) => JSON.stringify([root, path])));
   return { read: (request, optional = {}) => {
     // Only a guarded local path approved by the host qualifies. Attachment metadata cannot select it.
     const maskText = request.attachmentId !== undefined || !unmasked.has(JSON.stringify([request.root, request.path]));
-    return readOne({ request, scope, limits: resolvedLimits, extractors, redaction: { rawCells, maskText } }, optional);
+    return readOne({ request, scope, limits: resolvedLimits, extractors, csvOptions, redaction: { rawCells, maskText } }, optional);
   } };
 }
