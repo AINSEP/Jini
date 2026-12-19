@@ -137,8 +137,8 @@ export const savedChartViewCoverage = {
 } as const;
 
 type ChartSearch = NonNullable<NonNullable<ToolDescriptor['metadata']>['search']>;
-const chartDiscovery = [
-  {
+const chartDiscovery = {
+  list: {
     id: 'chart.list', title: 'List saved charts and tables', purpose: 'List the charts and tables you saved.',
     use: 'You want to browse your saved visuals or find one by folder.',
     avoid: 'You already have the saved item id and need its data. Use chart.inspect.',
@@ -152,7 +152,7 @@ const chartDiscovery = [
       'Find the id of a chart in my saved library.',
     ] },
   },
-  {
+  get: {
     id: 'chart.get', title: 'Read a saved chart record', purpose: 'Read the saved chart or table record and its current revision.',
     use: 'You need the saved data or a revision before editing the item.',
     avoid: 'You just want display-ready data. Use chart.inspect with the display view.',
@@ -166,7 +166,7 @@ const chartDiscovery = [
       'Look up the record details for this saved visual id.',
     ] },
   },
-  {
+  open: {
     id: 'chart.open', title: 'Open a saved visual', purpose: 'Open a saved chart or table for display.',
     use: 'You want to show a visual already stored in the chart library.',
     avoid: 'You need its current revision for an edit. Use chart.inspect with the record view.',
@@ -180,7 +180,7 @@ const chartDiscovery = [
       'Get the display data to redraw this saved chart.',
     ] },
   },
-  {
+  inspect: {
     id: 'chart.inspect', title: 'Inspect a saved visual', purpose: 'Read a saved chart or table as a full record or as display-ready data.',
     use: 'You have the saved item id and need to inspect its contents or show it.',
     avoid: 'You need to find the id first. Use chart.list.',
@@ -194,7 +194,7 @@ const chartDiscovery = [
       'Open the visual I saved to the chart library.',
     ] },
   },
-  {
+  save: {
     id: 'chart.save', title: 'Save a new visual', purpose: 'Save a chart or data table to open again later.',
     use: 'You want to keep a visual and its underlying data in the saved library.',
     avoid: 'You want to show a visual now without saving it. Use the conversation display tool.',
@@ -208,7 +208,7 @@ const chartDiscovery = [
       'Store these graph results in my saved visuals folder.',
     ] },
   },
-  {
+  change: {
     id: 'chart.change', title: 'Manage a saved visual', purpose: 'Rename, duplicate, pin, trash, or restore a saved chart or table.',
     use: 'You want to organize a visual you already saved.',
     avoid: 'You are saving a new chart with new data. Use chart.save.',
@@ -223,9 +223,9 @@ const chartDiscovery = [
       'Duplicate this visual with a new title.',
     ] },
   },
-] as const;
+} as const;
 
-type ChartDiscovery = (typeof chartDiscovery)[number];
+type ChartDiscovery = (typeof chartDiscovery)[keyof typeof chartDiscovery];
 
 function chartDescription(entry: ChartDiscovery): string {
   return [
@@ -261,17 +261,17 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
     },
   });
   return [
-    make(chartDiscovery[0], true,
+    make(chartDiscovery.list, true,
       { folderId, cursor: str('Cursor returned by the previous list page.'),
         limit: arg.number({ description: 'Maximum number of saved items to return.' }, { integer: true, minimum: 1, maximum: 100 }) }, [], { inputExample: { limit: 20 } }, (args, scope) => charts.list({
         scope, ...folder(args.folderId), ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
         ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
       })),
-    make(chartDiscovery[1], true,
+    make(chartDiscovery.get, true,
       { id }, ['id'], { inputExample: { id: 'example-chart' }, usageNotes: useChartId }, (args, scope) => charts.get({ scope, id: text(args.id, 'id') })),
-    make(chartDiscovery[2], true,
+    make(chartDiscovery.open, true,
       { id }, ['id'], { inputExample: { id: 'example-chart' }, usageNotes: useChartId }, (args, scope) => charts.open({ scope, id: text(args.id, 'id') })),
-    make(chartDiscovery[3], true,
+    make(chartDiscovery.inspect, true,
       { id, view: arg.enum({ description: 'record returns the whole saved item. display returns the data ready to show.', values: chartViews }) },
       ['id', 'view'], { inputExample: { id: 'example-chart', view: 'display' } }, (args, scope) => {
         const key = { scope, id: text(args.id, 'id') };
@@ -280,7 +280,7 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
         if (args.view === 'display') return charts.open(key);
         return invalid('Choose record or display for the saved chart view.');
       }),
-    make(chartDiscovery[4], false,
+    make(chartDiscovery.save, false,
       { title, folderId, snapshot: { type: 'object', description: 'The chart or table data to save.', properties: {
         kind: { enum: ['chart', 'table'], description: 'Whether to store a chart or a table.' },
         spec: { type: 'object', description: 'The complete chart configuration and data.' },
@@ -291,7 +291,7 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
       } } }, (args, scope, mutation) => charts.save({
         scope, title: text(args.title, 'title'), ...folder(args.folderId), snapshot: args.snapshot, source: { runId: mutation.runId },
       }, mutation)),
-    make(chartDiscovery[5], false,
+    make(chartDiscovery.change, false,
       { id, expectedRevision: str('Current revision from the saved chart record.'),
         change: { type: 'object', description: 'The action to apply to the saved item.', required: ['kind'], properties: {
         kind: { enum: ['rename', 'duplicate', 'pin', 'trash', 'restore'],
