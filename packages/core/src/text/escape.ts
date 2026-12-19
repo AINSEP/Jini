@@ -4,10 +4,12 @@
  * shared because importing them would have closed a runtime import cycle. A module that imports
  * nothing can be imported from anywhere.
  *
- * In the old replacement chains, `&` was replaced first: it is the escape character for every entity
- * after it, so replacing any other character first would double-escape the `&` that replacement
- * introduced. A single replacement pass only visits the original characters. The apostrophe
+ * `&` is replaced first: it is the escape character for every entity after it, so replacing any
+ * other character first would double-escape the `&` that replacement introduced. The apostrophe
  * becomes the numeric `&#39;` in HTML, because `&apos;` is undefined in HTML4/XHTML1.
+ *
+ * The ordering above describes the old replacement chains. The current single pass visits only
+ * original characters and leaves the ampersands in replacement entities alone.
  */
 
 /** Exactly the characters {@link SPECIAL} can match, so every match has an entity in both tables. */
