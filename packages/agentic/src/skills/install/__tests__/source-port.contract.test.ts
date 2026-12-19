@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createSkillInstaller, createSkillLayout, createNodeSkillFilesystem, prepareSkillInstall,
-  SkillInputError, type SkillInstallDeps, type SkillSourceFetchPort, type SkillSourceValidatorPort,
+  SkillInputError, type SkillInstallDeps, type SkillSourceFetchPort, type SkillSourceValidatorPort, type PublishedSkillInstall,
 } from '../index.js';
 
 type Source = { url: string; revision: string };
@@ -193,3 +193,73 @@ describe('installer guards that a strict validator would otherwise mask', () => 
     await expect(api.installSkill({ ...ctx, url })).resolves.toMatchObject({ toolId: 'skill_incident', enabled: true });
   }));
 });
+
+describe('host skill publishing', () => {
+  it('publishes the approved bytes from the catalog without a workspace layout or refetch', async () => {
+    const entries = new Map<string, PublishedSkillInstall<Source>>();
+    const fetchSource = vi.fn<SkillSourceFetchPort<Source>>(async () => ({ files: upload(), source }));
+    const onChanged = vi.fn((_change: { workspaceId: string; toolId: string }) => {
+      expect(entries.has('skill_incident')).toBe(true);
+    });
+    const installer = createSkillInstaller({
+      ...preparationPorts(),
+      sourceCatalog: { fetchSource, validateSource },
+    }, {
+      checkCompatibility: async ({ prepared }) => prepared.source === source,
+      publish: async installed => { entries.set(installed.toolId, installed); },
+      onChanged,
+    });
+    const prepared = await installer.prepareSkillInstall({ ...ctx, url });
+    expect(entries.size).toBe(0);
+    const installed = await installer.commitSkillInstall({ ...ctx, prepared });
+    expect(installed).toEqual({ toolId: 'skill_incident', name: 'incident', description: 'Respond to outages.', source, enabled: true });
+    expect(entries.get('skill_incident')).toEqual({ ...ctx, ...installed, files: new Map([['SKILL.md', Buffer.from(markdown)]]) });
+    expect(fetchSource.mock.calls).toEqual([[{ url }, {}]]);
+    expect(onChanged.mock.calls).toEqual([[{ ...ctx, toolId: 'skill_incident' }]]);
+  });
+
+  it('rejects incompatible skill uploads before publishing or notifying', async () => {
+    const publish = vi.fn(async () => {});
+    const onChanged = vi.fn();
+    const installer = createSkillInstaller(preparationPorts(), {
+      checkCompatibility: () => false,
+      publish,
+      onChanged,
+    });
+    await expect(installer.installSkill({ ...ctx, files: upload() })).rejects.toThrow('Skill is incompatible with the host.');
+    expect(publish).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('passes publication failures through and permits a retry', async () => {
+    const failure = new Error('registry unavailable');
+    const publish = vi.fn(async () => {}).mockRejectedValueOnce(failure);
+    const onChanged = vi.fn();
+    const installer = createSkillInstaller(preparationPorts(), { publish, onChanged });
+    const input = { ...ctx, files: upload() };
+    await expect(installer.installSkill(input)).rejects.toBe(failure);
+    expect(onChanged).not.toHaveBeenCalled();
+    await expect(installer.installSkill(input)).resolves.toEqual({
+      toolId: 'skill_incident', name: 'incident', description: 'Respond to outages.', source: 'uploaded', enabled: true,
+    });
+    expect(onChanged.mock.calls).toEqual([[{ ...ctx, toolId: 'skill_incident' }]]);
+    expect(publish).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers workspace management while routing installs to the publisher when both are configured', () => fixture(async ({ deps, root }) => {
+    const publish = vi.fn(async () => {});
+    const installer = createSkillInstaller(deps, { publish });
+    await installer.installSkill({ ...ctx, files: upload() });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(await readdir(root)).toEqual([]);
+    expect(await installer.listManagedSkills(ctx)).toEqual([]);
+  }));
+});
+
+function preparationPorts() {
+  return {
+    archiveReader: { open: async () => { throw new Error('unexpected archive read'); } },
+    yamlReader: { read: () => ({ name: 'incident', description: 'Respond to outages.' }) },
+    toolId: ({ name }: { name: string }) => `skill_${name}`,
+  };
+}
