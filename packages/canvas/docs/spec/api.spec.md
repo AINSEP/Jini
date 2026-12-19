@@ -46,6 +46,7 @@ your own ports. The Canvas root does not load any editor peers.
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
 | `screen.elements/patchElement/setViewport/inspect` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. Inspect reports inline declarations, exact and probable token matches, handled ancestors and a linked instance; a bound inspect port adds the computed box and styles. |
 | `screen.setLayout/setConstraints/layout` | Translate Figma auto layout and constraints into allowlisted CSS: stack or grid containers, hug, fill or fixed children, and absolute pins with px or percentage edges. The read-back derives one mode, sizing and constraint pair per handle, with measured boxes only when the host binds a layout port. |
+| `screen.create/duplicate/remove/explore` | Create validates the supplied HTML and places the frame with board geometry. Duplicate deep-copies under a new stable ID, keeps element handles and copies hotspots, optionally re-targeting self-links. Remove also drops its hotspots and instances and reassigns or clears the start screen. Explore makes one to six side-by-side copies in a single revision. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
 | `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. Detach keeps the rendered HTML. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
@@ -54,8 +55,9 @@ your own ports. The Canvas root does not load any editor peers.
 
 The host injects audit and confirmation through the existing executor. The host owns board isolation,
 storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.
-Restore approval is bound to the executor's principal and normalized command object, and still fails
-if another writer advances the board before it commits. An expired confirmation is not reusable.
+Restore and screen-removal approval is bound to the executor's principal and normalized command
+object, and still fails if another writer advances the board before it commits. An expired
+confirmation is not reusable.
 
 `BoardStorePort.saveLayout` receives the current revision and must return success only after its
 authorized commit. `subscribe` publishes complete snapshots, including remote edits. Thumbnail

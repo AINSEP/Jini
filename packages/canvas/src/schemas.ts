@@ -17,6 +17,7 @@ const move = {
 const items = { type: 'array', maxItems: 100, items: move } as const;
 const offset = { type: 'string', maxLength: 32, description: 'CSS length such as 16px, 2rem or 10%.' } as const;
 const dimension = (description: string) => ({ type: 'number', minimum: 0, maximum: 9_999, description }) as const;
+const point = { x: { type: 'number' }, y: { type: 'number' }, scale: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } } as const;
 
 function schema<const T extends Readonly<Record<string, unknown>>, const K extends readonly (keyof T & string)[]>(
   properties: T, required: K,
@@ -82,6 +83,10 @@ export const designCommandSchemas = {
     left: offset, right: offset, top: offset, bottom: offset,
   }, ['screenId', 'handle']),
   'design.screen.layout': schema({ screenId: identifier, handle: identifier }, ['screenId']),
+  'design.screen.create': write({ html: text, css: text, title: text, viewportWidth: { type: 'integer', description: 'CSS pixels from 240 to 4096.' }, ...point }, ['html', 'x', 'y']),
+  'design.screen.duplicate': write({ screenId: identifier, title: text, ...point, retargetHotspots: { type: 'boolean' } }, ['screenId']),
+  'design.screen.remove': write({ screenId: identifier }, ['screenId']),
+  'design.screen.explore': write({ screenId: identifier, count: { type: 'integer', minimum: 1, maximum: 6 } }, ['screenId', 'count']),
 } as const;
 
 export type DesignCommandId = keyof typeof designCommandSchemas;
