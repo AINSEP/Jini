@@ -263,7 +263,7 @@ test("verifyCustomCredential: an 'invalid' (403) result with no stored username 
 
 test("verifyCustomCredential: a 'valid' (200) result carries no authDiagnostic at all", async () => {
   const writeDeps = await seedWithoutUsername();
-  const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "" }]);
+  const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "" }, { status: 401, headers: {}, bodyText: "" }]);
   const deps = makeDeps(httpClient, writeDeps);
 
   const result = await verifyCustomCredential(deps, { workspaceId: WORKSPACE, label: "basic.example" });

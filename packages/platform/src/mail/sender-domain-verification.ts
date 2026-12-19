@@ -59,7 +59,8 @@ async function askProvider(required: { deps: SenderDomainVerificationDeps; provi
     }, ...(deps.resolveDomainReadCredential ? { resolveDomainReadCredential: deps.resolveDomainReadCredential } : {}) }, { surfaceLookupFailure: true });
     if (result.status === "ok") return { state: result.value.state, domain, providerId };
     const reason = providerReadFailureReason({ result, secrets });
-    const failure = fromThrown({ error: { code: result.error.code, message: safeMailProviderText({ text: result.error.message }, { secrets }) } }, { exactSecrets: secrets });
+    const { code, message } = result.error;
+    const failure = fromThrown({ error: { code, message: safeMailProviderText({ text: message }, { secrets }) } }, { exactSecrets: secrets });
     return { state: "unknown", domain, providerId, reason, failure };
   } catch (error) {
     return unavailable(error, providerId, domain, secrets);

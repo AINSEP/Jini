@@ -139,3 +139,21 @@ it("deskfx2 SHOULD-1: a stat error other than ENOENT never qualifies for pruning
     expect(fs.readFileSync(catalog, "utf8")).toBe(before);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+it("validates host metadata and retains it when a different owner reopens the directory", () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "jini-catalog-metadata-")));
+  try {
+    const workspace = createNodeDirectoryWorkspace({
+      homeDir: root, defaultFolder: "Sites", envName: "SITES_HOME", settingsFile: path.join(root, "setting.json"),
+      registryName: "sites.json", runningName: "running.json",
+    }, { env: {} });
+    const registry = workspace.registry({});
+    const record = { id: "original", name: "Site", path: root, createdBy: "owner", lastOpened: null };
+    registry.merge({ entries: [{ ...record, metadata: { layout: "electron" } }] });
+    registry.merge({ entries: [{ ...record, createdBy: "another", metadata: { layout: "other" } }] });
+    expect(registry.list({})).toEqual([{ ...record, metadata: { layout: "electron" } }]);
+    expect(() => registry.merge({ entries: [{ ...record, metadata: { weight: Infinity } }] })).toThrow("invalid directory record");
+    registry.merge({ entries: [{ ...record, metadata: { layout: "updated" } }] });
+    expect(registry.list({})).toEqual([{ ...record, metadata: { layout: "updated" } }]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

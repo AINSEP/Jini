@@ -62,6 +62,8 @@ export interface CreateTerminalOptions {
 export interface CreateTerminalServiceOptions {
   /** Lazily loads the PTY spawner. Concurrent `create()` calls share one attempt; success is cached, failure permits retry. */
   loadSpawnPty: () => Promise<PtySpawn>;
+  /** Complete per-session child environment. Omit for legacy ambient inheritance. */
+  environmentForSession?: (options: Readonly<CreateTerminalOptions>) => Readonly<Record<string, string>>;
   /** Count backstop for the per-session output ring-buffer; `maxBufferBytes` is the real ceiling. */
   maxEvents?: number;
   /** UTF-8 byte ceiling for retained reattach scrollback (evicted oldest-first; the newest event is always kept). */

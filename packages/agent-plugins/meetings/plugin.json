@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "meetings",
+  "version": "0.1.0",
+  "description": "Record private microphone audio and approve transcript access for meeting notes.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/meetings",
+      "displayName": "Meetings",
+      "provides": [
+        "meetings"
+      ]
+    }
+  }
+}
