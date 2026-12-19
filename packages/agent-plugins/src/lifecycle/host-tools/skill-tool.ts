@@ -544,12 +544,14 @@ function withToolGate(registration: ToolRegistration, gate: AgentPluginToolGate,
 /** Keep host metadata and manifest vocabulary, but index skill names rather than full summaries. */
 function pluginToolMetadata(source: AgentPluginToolSource, hostMetadata: ToolMetadataById | undefined) {
   const metadata = toolMetadataFor({ toolId: source.id, metadata: hostMetadata });
-  const names = [...(metadata?.search?.names ?? []), ...source.skills.map(skill => skill.name)];
+  const { title = "Read plugin guidance", search = {} } = metadata ?? {};
+  const { names: hostNames = [], keywords: hostKeywords, queries } = search;
+  const names = [...hostNames, ...source.skills.map(skill => skill.name)];
   const plugin = humanize(source.pluginId);
-  const keywords = [plugin, "read load guidance instructions skills help examples reference", metadata?.search?.keywords, ...(source.searchKeywords ?? []), ...names];
-  return { ...metadata, title: metadata?.title ?? "Read plugin guidance", search: {
-    ...metadata?.search, names, keywords: keywords.filter(Boolean).join(" "),
-    queries: metadata?.search?.queries ?? [
+  const keywords = [plugin, "read load guidance instructions skills help examples reference", hostKeywords, ...(source.searchKeywords ?? []), ...names];
+  return { ...metadata, title, search: {
+    names, keywords: keywords.filter(Boolean).join(" "),
+    queries: queries ?? [
       `Show the ${plugin} instructions for getting started.`,
       `Read the ${plugin} guidance before I make changes.`,
       `What reference files come with ${plugin}'s instructions?`,

@@ -10,7 +10,7 @@ export type { ProviderSettingFieldProjection, ProviderStatusRow, ProviderStatusP
  * Never a setting value: hosts and endpoints can carry private tenant URLs, and secrets never leave
  * the server. Agent plugins (content/agent-plugins/<vendor>/) name the vendor; this tool names none.
  */
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolDefinition, type DerivedRiskByToolId, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolDefinition, type DerivedRiskByToolId, type ToolRegistration } from "@jini-ai/core";
 import type { ToolMetadataById } from '@jini-ai/core';
 export const PROVIDER_STATUS_TOOL_ID = "provider_status";
 

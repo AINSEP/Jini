@@ -1,5 +1,5 @@
 import { hostToolDiscovery } from './discovery-metadata.js';
-import { defineTool, buildDomainRegistrations, indexCatalogById, optionalNumber, optionalString, requireInputRecord, ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type AgentToolDefinition, type ToolMetadataById } from "@jini-ai/core";
+import { defineTool, buildDomainRegistrations, indexCatalogById, optionalNumber, optionalString, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type AgentToolDefinition, type ToolMetadataById } from "@jini-ai/core";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { describeAgentPluginCompatibility, agentPluginDependentWarnings } from "../compatibility.js";
 import { projectAgentPluginSearchPage } from "../search-projection.js";
