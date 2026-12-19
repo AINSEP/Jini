@@ -42,8 +42,8 @@ function summarize(content: FileContent): IsolatedFileResult {
   switch (kind) {
     case 'csv': return { kind, text: tableText(content), truncated };
     case 'pages': return { kind, text: content.pages.join('\n\n'), truncated };
-    case 'text': return { kind, text: content.text, truncated };
   }
+  return { kind, text: content.text, truncated };
 }
 
 export async function extractAttachment(file: FileAttachment) {
