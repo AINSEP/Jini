@@ -394,6 +394,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./package.json": "./package.json",
     "./contracts/standing-draft": {
       "types": "./dist/contracts/standing-draft.d.ts",
       "import": "./dist/contracts/standing-draft.js",
