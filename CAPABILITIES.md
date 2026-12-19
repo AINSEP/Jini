@@ -1136,3 +1136,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 - **Media folders** — `@jini-ai/cms/media` supplies paged folder reads and tools over a host repository. The repository owns scope and permissions, and folder moves must validate the tree and write in one transaction. The Admin library enables its folder bar only with the optional binding.
 - **Saved visualizations** — `@jini-ai/agentic/core` stores chart and table snapshots via an injected `ChartStore` and renders the stored data when reopened. Scope and revision checks stay in the store. Optional `folderId` is an opaque host identifier, not a second folder system.
 - **Download saves** — `@jini-ai/cms/media` can save a guarded URL or an existing browser capture/blob after approval. Use the optional sink `contentScan` for additional checks. JSON and archives must be named in the destination MIME allowlist. Folder sinks must anchor paths to the approved directory, refuse symlink traversal, and publish atomically without clobbering an existing file.
+
+| Capability | Entry point | Exports |
+| --- | --- | --- |
+| Fence native session resume by launch identity over host-locked storage | `@jini-ai/daemon/store/agent-sessions` | `createFencedAgentSessionStore`, `ResumeBindingPort` |
