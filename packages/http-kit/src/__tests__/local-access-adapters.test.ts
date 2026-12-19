@@ -85,3 +85,32 @@ it('rejects a Node request without a method and removes existing CORS grants', (
   expect(res.hasHeader('Access-Control-Allow-Origin')).toBe(false);
   expect(res.hasHeader('Access-Control-Allow-Private-Network')).toBe(false);
 });
+
+it('selects distinct credentials and refusal statuses per route over Node HTTP', async () => {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+    const origin = 'http://127.0.0.1:' + address.port;
+    const secret = createLocalAccessSecretStore({ separateShellToken: true });
+    const middleware = createLocalAccessMiddleware({
+      origin, secret, modes: { get: () => 'locked', set: async change => change.mode, subscribe: () => () => {} },
+      credentialForRequest: req => req.url === '/mcp' ? 'mcp-bearer' : 'shell-cookie',
+      refusalStatuses: { SECRET_MISSING: 403 },
+    });
+    server.on('request', (req, res) => middleware(req, res, () => res.writeHead(204).end()));
+    const cookie = { Cookie: secret.cookie({ origin }).split(';')[0]! };
+    const bearer = { Authorization: 'Bearer ' + secret.token() };
+    expect((await fetch(origin, { headers: cookie })).status).toBe(204);
+    expect((await fetch(origin + '/mcp', { headers: bearer })).status).toBe(204);
+    const absent = await fetch(origin);
+    expect(absent.status).toBe(403);
+    expect(await absent.json()).toMatchObject({ code: 'SECRET_MISSING', status: 403 });
+    const wrong = await fetch(origin + '/mcp', { headers: cookie });
+    expect(wrong.status).toBe(401);
+    expect(await wrong.json()).toMatchObject({ code: 'SECRET_INVALID', status: 401 });
+  } finally {
+    server.close();
+  }
+});
