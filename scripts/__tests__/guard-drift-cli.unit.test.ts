@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 
-const { checkKyselyIsolation, runKyselyIsolationSelfTest } = vi.hoisted(() => ({
+const { checkModuleContract, checkKyselyIsolation, runKyselyIsolationSelfTest } = vi.hoisted(() => ({
+  checkModuleContract: vi.fn(() => []),
   checkKyselyIsolation: vi.fn(() => []),
   runKyselyIsolationSelfTest: vi.fn(() => []),
 }));
@@ -18,6 +19,7 @@ vi.mock('../check-hardwiring.js', () => ({ checkHardwiring: () => [] }));
 vi.mock('../check-env-access.js', () => ({ checkEnvAccess: () => [] }));
 vi.mock('../check-engine-boundaries.js', () => ({ checkEngineBoundaries: () => [] }));
 vi.mock('../check-extensionless-imports.js', () => ({ checkExtensionlessImports: () => [] }));
+vi.mock('../check-module-contract.js', () => ({ checkModuleContract }));
 vi.mock('../check-kysely-isolation.js', () => ({ checkKyselyIsolation }));
 vi.mock('../check-model-fallback-freshness.js', () => ({ checkModelFallbackFreshness: () => [] }));
 vi.mock('../check-protocol-purity.js', () => ({ checkProtocolPurity: () => [] }));
@@ -52,6 +54,9 @@ it('runs the Kysely check and its self-test before reporting success', async () 
     expect(runKyselyIsolationSelfTest).toHaveBeenCalledOnce();
     expect(checkKyselyIsolation).toHaveBeenCalledOnce();
     expect(checkKyselyIsolation).toHaveBeenCalledWith(
+      { repoRoot: expect.any(String) }, { baseRef: 'pr-base', firstCommit: 'first-push-commit' },
+    );
+    expect(checkModuleContract).toHaveBeenCalledExactlyOnceWith(
       { repoRoot: expect.any(String) }, { baseRef: 'pr-base', firstCommit: 'first-push-commit' },
     );
     expect(error).not.toHaveBeenCalled();

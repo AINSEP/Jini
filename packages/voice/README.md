@@ -16,7 +16,7 @@ whether voice input is available and where transcription runs. Web Audio and Med
 | `@jini-ai/voice/providers/elevenlabs` | Node-only catalog listing with injected HTTP, credentials and time. It does not transcribe or synthesize. |
 
 React and Electron are optional peers. Only the React entry needs React, and only the native preload
-binding needs Electron. The preload export retains the standard import fallback for bundlers that do
+binding needs Electron (43.8.1 or newer). The preload export retains the standard import fallback for bundlers that do
 not set the `electron` condition. The host owns its public bridge name, namespace, sender policy, strings,
 and rollout flags. Pair a desktop `SpeechBridge` with `createPcmVoiceSource`; pair an explicit
 browser transcription port with `createMediaRecorderVoiceSource`. The browser adapter sends the

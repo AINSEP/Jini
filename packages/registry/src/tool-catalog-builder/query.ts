@@ -110,25 +110,31 @@ export function buildToolCatalogQuery(
 }
 
 export interface RefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }> extends ToolCatalogQuery {
-  /** The snapshot current requests must use, reseeded first if the registry revision advanced.
+  /** The snapshot current requests must use, reseeded first if the catalog revision changed.
    * Hosts that answer from more than `query` (a namespace overview built from the same entries)
    * read it here so both halves come from one seed and cannot disagree. */
   current(): S;
 }
 
-/** Revocable host scopes advance a registry revision (`@jini-ai/core`'s `toolRegistryRevision`);
- * every search/describe compares it and reseeds through the host's `seed` only when it changed.
+/** Search and describe reseed when the registry revision or the host revision key changes.
+ * Hosts can provide a stable composite key covering every source consulted by `seed`.
  * The host's seed decides what a reseed reuses: reseeding the SAME backend connection keeps one
  * snapshot owner and avoids leaking a replacement connection per revision. A static registry
  * without a revision (`undefined`) never reseeds, so it stays a plain snapshot.
  * @complexity O(1) per request when the revision is unchanged; one `seed()` when it moved. */
 export function createRefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }>(
-  required: { seed: () => S; registry: object }, _optional: Record<string, never> = {},
+  required: { seed: () => S } & ({ registry: object } | { getRevision: () => string | number | undefined }),
+  _optional: Record<string, never> = {},
 ): RefreshingToolCatalogQuery<S> {
+  // A host aggregating several registries owns the revision of the composite view.
+  const readRevision = 'getRevision' in required
+    ? required.getRevision
+    : () => toolRegistryRevision({ registry: required.registry });
+  // Capture before seeding so a revision advanced during seed is checked on the next request.
+  let revision = readRevision();
   let snapshot = required.seed();
-  let revision = toolRegistryRevision({ registry: required.registry });
   const current = (): S => {
-    const next = toolRegistryRevision({ registry: required.registry });
+    const next = readRevision();
     if (next !== revision) { snapshot = required.seed(); revision = next; }
     return snapshot;
   };
