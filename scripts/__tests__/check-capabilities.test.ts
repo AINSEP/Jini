@@ -182,6 +182,19 @@ describe('capabilities drift guard', () => {
     }]);
   });
 
+  it('rejects a root import row for a package that only exports subpaths', () => {
+    write('packages/sample/package.json', JSON.stringify({
+      name: '@jini-ai/sample',
+      exports: { './picker': './src/picker/index.ts' },
+    }));
+    const index = header + '| `@jini-ai/sample/picker` | Picker | `pickModel`, `reExported` | universal | — |\n';
+    write('CAPABILITIES-INDEX.md', index);
+    expect(check(index + '| `@jini-ai/sample` | Root | `createSample` | node | — |\n')).toEqual([{
+      rule: 'CAP-unknown-subpath', file: 'CAPABILITIES.md:4',
+      reason: expect.stringContaining('has no "." key in "exports"'),
+    }]);
+  });
+
   it('fails a package that does not exist', () => {
     const violations = check(goodDoc + '\nUse `@jini-ai/nope/thing`.\n');
     expect(violations).toEqual([{

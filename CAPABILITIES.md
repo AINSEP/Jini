@@ -66,7 +66,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
 | Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
-| Send a Slack message from an agent with an authorized connection | `@jini-ai/agent-plugins/composio` | Install the `jini/composio` plugin manifest and connect Slack through the host. Search for Slack posting, chat integrations, connected apps. |
+| Send a Slack message from an agent with an authorized connection | `@jini-ai/agent-plugins/composio` | The exported `jini/composio` manifest is marked “soon.” In hosts that enable it, connect Slack and approve the post through Composio. Search for Slack posting, chat integrations, connected apps. |
 | Build an admin shell and side navigation | `@jini-ai/admin/react/shell` | `AdminShell`, `useAdminShellSession`. Search for dashboard layout, admin navigation, sidebar. |
 | Collect privacy-aware web analytics or record a page view | `@jini-ai/analytics` | `ingestHit`, `AnalyticsPrivacyPolicy`. Search for analytics beacon, traffic, pageview, UTM. |
 | Store and track generated files from an agent run | `@jini-ai/artifacts` | `ArtifactStore`, `createInMemoryArtifactStore`. Search for generated assets, deliverables, artifact metadata. |

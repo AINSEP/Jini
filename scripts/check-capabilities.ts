@@ -258,6 +258,7 @@ type CapabilityDoc = ReturnType<typeof parseDoc> & { file: string };
 function unknownTokenViolations(doc: CapabilityDoc, packages: Map<string, PackageInfo>): Violation[] {
   const violations: Violation[] = [];
   const reported = new Set<string>();
+  const rowEntries = new Set(doc.rows.flatMap(row => row.entryTokens));
   for (const { specifier, line } of doc.tokens) {
     if (reported.has(specifier)) continue;
     const pkg = packages.get(packageOf(specifier));
@@ -267,8 +268,9 @@ function unknownTokenViolations(doc: CapabilityDoc, packages: Map<string, Packag
       violations.push({ rule: 'CAP-unknown-package', file, reason: `\`${specifier}\` names package ${packageOf(specifier)}, which is not a package under packages/. Remove the row or correct the package name.` });
       continue;
     }
-    if (specifier === pkg.name) continue;
-    const key = `./${specifier.slice(pkg.name.length + 1)}`;
+    const key = specifier === pkg.name ? '.' : `./${specifier.slice(pkg.name.length + 1)}`;
+    // Package headings can name packages that expose only subpaths. Import rows need a real root.
+    if (key === '.' && !rowEntries.has(specifier)) continue;
     if (pkg.entries.some(entry => entry.key === key || wildcardMatches(entry.key, key))) continue;
     reported.add(specifier);
     violations.push({ rule: 'CAP-unknown-subpath', file, reason: `\`${specifier}\` is not an export of ${pkg.name}: ${pkg.manifestFile} has no "${key}" key in "exports". Remove the row, or rename it to the subpath that replaced it.` });
