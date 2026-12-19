@@ -103,6 +103,17 @@ result means the revision conflicted and the host should keep the editor open or
 reload. A normal unmount also starts a flush. Reconciliation applies authoritative updates outside local undo. The host binds image
 placement and decides whether it is allowed in its current mode.
 
+### Drawing SVG
+
+`SketchEditorProps.onExportSvg(drawing: SketchSvgExport): Promise<void>` receives
+`{ bytes: Uint8Array, mime: 'image/svg+xml' }` from the drawing editor. The action
+requires this callback and `SketchEditorEnginePort.exportToSvg(options: SketchExportToSvgOptions)`.
+The engine receives the live nondeleted elements, sanitized app state and scene files
+used by PNG and returns an `SVGSVGElement`. The editor validates the serialized SVG
+before invoking the callback. Unsupported markup, unresolved local references and
+external references report `canvas.document.unsafe`. Render and save failures report
+`canvas.port.failed`.
+
 ## HTML composition
 
 `InteractiveHtmlEditor` is a ref-forwarding component. The host owns `html`, `onChange`, protection predicates,

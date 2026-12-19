@@ -852,6 +852,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/adapters/grida-snap` | Bind optional Grida snap and distance math. | `createGridaSnap` |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
+| `@jini-ai/canvas/sketch-editor`, `@jini-ai/canvas/adapters/excalidraw` | Save editable drawing SVG through an optional engine and host callback. | `SketchEditor`, `SketchEditorEnginePort`, `SketchExportToSvgOptions`, `SketchSvgExport` |
 
 | Prefix | Subpaths |
 |---|---|

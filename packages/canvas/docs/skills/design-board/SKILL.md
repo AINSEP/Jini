@@ -38,3 +38,6 @@ Exports return an opaque artifact reference. Use `design.export.svg` when advert
 provide the screen ID and current board revision. Label the result **Screen snapshot SVG**.
 Use **Drawing SVG** for a separate sketch export. For markup, use full-page CSS coordinates and the
 returned scale. A truncated capture does not cover the page beyond its reported height.
+
+Use **Export drawing SVG** in the sketch editor when the host offers it. Its path geometry
+represents the drawing. Refer to HTML screen exports as **Screen snapshot SVG**.
