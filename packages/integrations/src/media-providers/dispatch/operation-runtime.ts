@@ -89,7 +89,7 @@ function resultToPayload(result: RenderResult) {
   };
 }
 
-function toOperationError(error: unknown): AsyncOperationError {
+function toOperationError(error: unknown): AsyncOperationError & { failure: FailureRecord } {
   const failure = fromThrown({ error }, { code: 'MEDIA_OPERATION_FAILED' });
   const message = failure.vendorMessage ?? failure.code;
   return { message, failure, ...(failure.status && { status: failure.status }),
@@ -204,7 +204,7 @@ export async function startOperation<Meta>(required: RequiredArgs<OperationRunti
         // Retry the store write only. Never resubmit a possibly billable request.
         const saved = await persistWithRetry(deps.store, operationId, { status: 'failed', error },
           deps.persistRetryDelaysMs ?? DEFAULT_PERSIST_RETRY_DELAYS_MS);
-        const failure = error.failure!;
+        const failure = error.failure;
         if (!saved) reportPersistenceFailure(deps, operationId, failure);
         return { done: false, operationId, failure };
     }
