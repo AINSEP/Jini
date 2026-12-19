@@ -94,9 +94,9 @@ function styleUpdates(value: unknown): ReadonlyMap<string, string> {
   if (styles.length === 0) invalid('Supply at least one supported layout declaration. Details: canvas.style.empty');
   return new Map(styles.map(([key, item]) => {
     const rule = layout.get(key);
-    if (rule === undefined) invalid(`The ${key} property is not an allowlisted layout property. Details: canvas.style.property`);
-    if (typeof item !== 'string') invalid(`The ${key} layout value must be a string. Details: canvas.style.type`);
-    if (!acceptsStyle(rule, item)) invalid(`The ${key} layout value is not allowed. Details: canvas.style.value`);
+    if (rule === undefined) invalid(`Unsupported layout property: ${key}. Details: canvas.style.property`);
+    if (typeof item !== 'string') invalid(`Unsupported type for the ${key} layout value. Supply a string. Details: canvas.style.type`);
+    if (!acceptsStyle(rule, item)) invalid(`Unsupported layout value for ${key}. Details: canvas.style.value`);
     return [key, item] as const;
   }));
 }
