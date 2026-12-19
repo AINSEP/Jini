@@ -135,7 +135,7 @@ const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['exte
  * `CLAUDE_CONFIG_DIR` is not in the child baseline env, but the staging step reads the operator's real value from the host env. */
 export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV];
 
-type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat'>;
+type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat' | 'name' | 'localAccessProtection'>;
 
 /** The slots the declared `externalMcpInjection` strategy selects: how the MCP bridge reaches the CLI (an env-carried document, or a staged home). */
 function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
@@ -213,5 +213,14 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
 /** Strategies for one definition. O(1): a handful of map lookups. A definition that declares nothing gets `{}`
  * (plus the shared folder-limit policy, see `idSlots`). */
 export function strategiesForDef({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
-  return { ...declaredSlots({ def }), ...stagingSlotsForDef({ def }), ...idSlots({ def }) };
+  const { localAccessProtection } = def;
+  return {
+    ...declaredSlots({ def }),
+    ...stagingSlotsForDef({ def }),
+    ...idSlots({ def }),
+    // A shared filesystem hook does not attest to protection for explicit local access.
+    ...(localAccessProtection === undefined ? {} : {
+      localAccessProtection: { displayName: def.name, minimumVersion: localAccessProtection.minimumVersion },
+    }),
+  };
 }

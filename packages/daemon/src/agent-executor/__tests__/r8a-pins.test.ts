@@ -78,6 +78,7 @@ it("a 'local-full' run stages the config dir before buildArgs, hands its path ov
       // A runtime must declare its config key so the host env filter can forward it.
       launch: { ...agentRuntime.launch, hostEnvNames: () => ['FIXTURE_CONFIG'] },
       strategies: { for: () => ({
+      localAccessProtection: { displayName: def.name, minimumVersion: '1.0.0' },
       filesystem: { supported: ({ input }) => { order.push('policy'); expect(input.filesystemAccess).toBe('local-full'); } },
       configDir: { envKey: 'FIXTURE_CONFIG', stage: async () => {
         order.push('stage-config'); return { path: '/fake/config', cleanup: cleanupConfig };

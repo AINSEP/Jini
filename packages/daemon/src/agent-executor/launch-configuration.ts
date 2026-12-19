@@ -57,25 +57,34 @@ function usableFilesystemSlot({ slot }: { slot: AgentRuntimeStrategies['filesyst
   return slot != null && typeof slot.supported === 'function';
 }
 
-/** The first refusal the evidence can prove, in the order that decides the most specific message.
- * A `false` probe means either "not the Claude CLI" or "this Claude CLI is too old"; the agent id is
- * what tells those apart here. Pure, O(1). */
-function localFullRefusal({ supported, hasFilesystemSlot, agentId }: { supported: boolean | void; hasFilesystemSlot: boolean; agentId: string }): LocalFullRefusalDetail | null {
-  if (supported === false) return agentId === 'claude' ? 'VERSION_UNSUPPORTED' : 'AGENT_NOT_SUPPORTED';
+type LocalFullRefusal = Exclude<LocalFullRefusalDetail, 'VERSION_UNSUPPORTED'>
+  | { readonly detail: 'VERSION_UNSUPPORTED'; readonly displayName: string; readonly minimumVersion: string };
+
+/** The first refusal the evidence can prove, in the order that decides the most specific message. Pure, O(1). */
+function localFullRefusal({ supported, hasFilesystemSlot, protection }: {
+  supported: boolean | void; hasFilesystemSlot: boolean; protection: AgentRuntimeStrategies['localAccessProtection'];
+}): LocalFullRefusal | null {
+  // A positive probe alone cannot establish that the definition protects this access level.
+  if (protection === undefined) return 'AGENT_NOT_SUPPORTED';
+  // A negative probe for a declared capability means the installed CLI does not meet its requirements.
+  if (supported === false) return { detail: 'VERSION_UNSUPPORTED', ...protection };
   if (supported === undefined) return 'VERSION_UNKNOWN';
   return hasFilesystemSlot ? null : 'NO_FILESYSTEM_SLOT';
 }
 
 /** A refusal's own sentence plus its detail token. Staging text never names a host path. Pure, O(1). */
-function localFullRefusalMessage({ detail, agentId }: { detail: LocalFullRefusalDetail; agentId: string }): string {
-  const text: Record<LocalFullRefusalDetail, string> = {
-    AGENT_NOT_SUPPORTED: `Local access is only protected for the Claude CLI; ${agentId} is not supported.`,
-    VERSION_UNSUPPORTED: `Local access is not protected for ${agentId}: the installed Claude CLI is older than the supported version. Update the Claude CLI and try again.`,
-    VERSION_UNKNOWN: `Local access could not be confirmed for ${agentId}: the CLI version is unknown. Update the CLI and try again.`,
-    NO_FILESYSTEM_SLOT: `Local access is not available for ${agentId}: its agent runtime has no filesystem policy.`,
-    STAGING_FAILED: `Local access could not be prepared for ${agentId}: staging the private runtime folder failed. Check the workspace folder and try again.`,
+function localFullRefusalMessage({ refusal, displayName }: { refusal: LocalFullRefusal; displayName: string }): string {
+  // Only a definition that declares protection can provide an actionable minimum version.
+  if (typeof refusal === 'object') {
+    return `Local access protection requires ${refusal.displayName} ${refusal.minimumVersion} or later. Update ${refusal.displayName} and try again. [FILESYSTEM_POLICY_UNSUPPORTED:${refusal.detail}]`;
+  }
+  const text: Record<typeof refusal, string> = {
+    AGENT_NOT_SUPPORTED: `${displayName} does not support local access protection. There is no supported CLI version for this agent.`,
+    VERSION_UNKNOWN: `Local access could not be confirmed for ${displayName}: the CLI version is unknown. Update the CLI and try again.`,
+    NO_FILESYSTEM_SLOT: `Local access is not available for ${displayName}: its agent runtime has no filesystem policy.`,
+    STAGING_FAILED: `Local access could not be prepared for ${displayName}: staging the private runtime folder failed. Check the workspace folder and try again.`,
   };
-  return `${text[detail]} [FILESYSTEM_POLICY_UNSUPPORTED:${detail}]`;
+  return `${text[refusal]} [FILESYSTEM_POLICY_UNSUPPORTED:${refusal}]`;
 }
 
 async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: ExecutorScope;
@@ -96,11 +105,11 @@ async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: Exe
 async function stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, filesystemRoot, localFull }: {
   scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution;
   spawnEnv: NodeJS.ProcessEnv; filesystemRoot: string; localFull: boolean;
-}): Promise<LocalFullRefusalDetail | null> {
+}): Promise<LocalFullRefusal | null> {
   const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
-  const slot = scope.agentRuntime.strategies.for({ def }).filesystem;
+  const { filesystem: slot, localAccessProtection } = scope.agentRuntime.strategies.for({ def });
   if (localFull) {
-    const refusal = localFullRefusal({ supported, hasFilesystemSlot: usableFilesystemSlot({ slot }), agentId: def.id });
+    const refusal = localFullRefusal({ supported, hasFilesystemSlot: usableFilesystemSlot({ slot }), protection: localAccessProtection });
     if (refusal) return refusal;
   }
   const runtimeTemps = await stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnEnv, fs: fsPromises });
@@ -139,13 +148,13 @@ export async function enforceFilesystemRuntime({ scope, input, def, launch, spaw
   }
   if (filesystemRoot === undefined) return prepareOwnerScratch({ scope, input, def, spawnEnv });
   // Any staging error fails closed with a fixed message because host errors can include private paths.
-  const prepared = await orFallback<LocalFullRefusalDetail | null>({
+  const prepared = await orFallback<LocalFullRefusal | null>({
     step: 'Prepare folder-limited runtime', fallback: 'STAGING_FAILED',
     work: () => stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, filesystemRoot, localFull }),
   });
   if (prepared !== null) {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: localFull
-      ? localFullRefusalMessage({ detail: prepared, agentId: def.id })
+      ? localFullRefusalMessage({ refusal: prepared, displayName: def.name })
       : 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
   }
 }
