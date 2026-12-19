@@ -547,6 +547,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // Leave undefined for adapters that have no native MCP transport wired
   // yet.
   externalMcpInjection?:
+    | 'external-driver' // Test-only in-process client of the run's authenticated bridge routes.
     | 'claude-mcp-json'
     | 'acp-merge'
     | 'opencode-env-content'
