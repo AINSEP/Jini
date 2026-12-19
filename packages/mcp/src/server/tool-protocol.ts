@@ -44,6 +44,7 @@
  * responsibility ( Decision 4), not this generic wrapper's.
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
+import { defineTool } from '@jini-ai/core';
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
 import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
@@ -164,6 +165,12 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
   readonly description: string;
   readonly annotations?: Tool['annotations'];
   readonly handler: (requiredArgs: { args: Args; ctx: McpToolContext }) => Promise<unknown> | unknown;
+}
+
+/** Apply the registry's description checks to the MCP tool's wire name. */
+export function defineMcpTool(tool: McpToolDef & { purpose: string }) {
+  defineTool({ ...tool, id: tool.name, purpose: tool.purpose });
+  return tool;
 }
 
 /** Expose an admitted registered tool through the host's existing gated dispatcher. */
