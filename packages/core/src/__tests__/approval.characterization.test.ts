@@ -333,6 +333,19 @@ describe('applyApprovalPolicy', () => {
     },
   );
 
+  it('requires a declaration before asking a human to approve a risky command', async () => {
+    const handler = vi.fn();
+    const askHuman = vi.fn();
+    // Untyped consumers can omit the options argument even though the declaration is required.
+    const applied: ToolRegistration = Reflect.apply(applyApprovalPolicy, undefined, [{
+      registration: { ...registration(), handler }, classify: () => 'write', asks: () => true,
+      describe: async () => 'Write', askHuman, notConfirmed: () => 'declined',
+    }]);
+    await expect(applied.handler(context())).rejects.toThrow('An approval policy must declare a revision reader or opt out for a stateless action.');
+    expect(askHuman).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('runs an explicitly stateless command after acceptance', async () => {
     const askHuman = vi.fn(async (): Promise<ApprovalAnswer> => ({ confirmed: true }));
     const applied = applyApprovalPolicy({

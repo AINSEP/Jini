@@ -4,7 +4,7 @@ import type { ToolExecutionContext, ToolExecutionOptions, ToolHandler, ToolRegis
 import { describeErrorForLog } from './model-facing-tool-errors.js';
 import type { IdGenerator } from './primitives/ids.js';
 import { isNonArrayRecord } from './records.js';
-import { revalidateApprovalPrecondition, type ApprovalPrecondition, type ApprovalPreconditionPort } from './approval-precondition.js';
+import { revalidateApprovalPrecondition, snapshotApprovalPrecondition, type ApprovalPrecondition, type ApprovalPreconditionPort } from './approval-precondition.js';
 
 /** Host-supplied timer port so the approval wait never touches ambient timers. */
 export interface ApprovalSchedulerPort {
@@ -393,14 +393,7 @@ export function applyApprovalPolicy<TDescription>(
       const actionClass = classify({ input: ctx.input });
       const ask = asks({ class: actionClass });
       if (!ask) return { actionClass, ask };
-      // Runtime callers must make the same declaration as typed registrations.
-      if (!preconditionPort) throw new ToolInputError({ message: 'An approval policy must declare a revision reader or opt out for a stateless action.' });
-      const precondition = preconditionPort === 'stateless' ? undefined
-        : await preconditionPort.capturePrecondition({ input: ctx.input, ctx });
-      // A missing binding cannot support review when a reader was declared.
-      if (preconditionPort !== 'stateless' && !precondition) throw new ToolInputError({ message: 'The action target could not be verified.' });
-      // A preview formatter may expose the binding but must not change what apply checks.
-      const binding = precondition && Object.freeze({ ...precondition });
+      const binding = await snapshotApprovalPrecondition({ ctx, port: preconditionPort });
       if (!optional.context) return { actionClass, ask, precondition: binding };
       return { actionClass, ask, precondition: binding, snapshot: await optional.context.capture({ ctx }) };
     },
@@ -417,6 +410,7 @@ export function applyApprovalPolicy<TDescription>(
     notConfirmed: ({ reason, prepared }) => notConfirmed({ reason, prepared: prepared?.actionClass }),
     run: async ({ ctx, prepared }, options) => {
       const executionContext = prepared.ask && optional.context ? optional.context.prepare({ ctx, snapshot: prepared.snapshot }) : ctx;
+      // A direct or explicitly stateless command has no reviewed binding to check.
       if (prepared.precondition && preconditionPort && preconditionPort !== 'stateless') {
         await revalidateApprovalPrecondition({ ctx: executionContext, precondition: prepared.precondition, port: preconditionPort });
         // Revalidation can outlive cancellation. Keep that refusal without applying the action.
