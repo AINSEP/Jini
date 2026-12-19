@@ -1,7 +1,7 @@
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
-import { createRunEventQueue, createRawChannelListener, attachMessageRelay } from './event-io.js';
+import { childFinishOptions, createRunEventQueue, createRawChannelListener, attachMessageRelay } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, reportPostCloseFailure, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createRpcAgentEventSender, translateAcpError } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -104,6 +104,8 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
     capturedSessionId: undefined as string | undefined,
     // Real `FailureClassificationContext.sideEffects` signals — see that interface's own doc.
     userVisibleOutputSeen: false, toolCallSeen: false,
+    // The parser's terminal reason (e.g. `max_tool_turns`), carried onto `finish()`.
+    terminalReason: undefined as string | undefined,
   };
   const { enqueueEmit, getTail } = createRunEventQueue({});
   attachMessageRelay({ register: ctx.registerMessageRelay, child,
@@ -139,7 +141,7 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
 
 async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getController }: {
   ctx: WireAcpLifecycleContext;
-  state: { cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; descendantPids: number[] };
+  state: { cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; descendantPids: number[]; terminalReason?: string | undefined };
   getTail: ReturnType<typeof createRunEventQueue>['getTail']; unsubscribeCancel: () => void;
   output: ReturnType<typeof observeRunOutput>; code: number | null; signal: NodeJS.Signals | null;
   getController: () => ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null;
@@ -164,7 +166,7 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
         } })
       : false;
   const sessionRef = acpSessionRef({ ctx, state, controller: getController() });
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(sessionRef !== undefined ? { sessionRef } : {}) });
+  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(sessionRef, state.terminalReason));
 }
 
 async function recordDescendants({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }): Promise<void> {
