@@ -2422,6 +2422,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/core/contracts/admin-module` | `defineAdminModule`, `adminPort`, `AdminPortToken`, `PortMap`, `PortValues`, `AdminTab`, `AdminPage`, `AdminModule`, `ScopedPorts`, `TabId`, `AdminDescription`, `AdminInstance`, `TabViewProps`, `ModulePageProps`, `ModuleViews`, `ModuleBinding`, `UseAdminController`, `AdminModuleUi` | universal | Tovu, OM |
 | `@jini-ai/core/contracts/agents` | `resolveLiveChatCapability`, `personalMcpExplicitlyOff`, `shortAgentVersion`, `RuntimeModelSource`, `McpBridgeMechanism`, `RuntimeReasoningInModelId`, `RuntimeBuildOptions`, `RuntimeContext`, `RuntimeCapabilityMap`, `RuntimeListModels`, `RuntimePromptBudgetError`, `RuntimeStdoutPolicy`, `RuntimeLockAcquireContext`, `RuntimeLockHandoffContext`, `RuntimeLockHold`, `RuntimeLock`, `RuntimeAgentDef`, `AcpModelProbeRequest`, `AcpModelProbe`, `ModelIdentityKind`, `RuntimeEnv`, `RuntimeModelOption`, `RuntimeReasoningOption`, `ConnectionTestKind`, `ConnectionTestProtocol`, `ProviderModelOption`, `ProviderModelsRequest`, `ProviderModelsKind`, `ProviderModelsResponse`, `DnsLookupAddress`, `DnsLookupFn`, `ProviderModelsQuery`, `ModelSource`, `DiscoveredModel`, `ModelCatalogSnapshot`, `DefaultModelResolution`, `ModelDiscoveryContext`, `AgentModelDiscoveryPort`, `ModelProbeResult`, `ModelCacheEntry`, `ModelDiscoveryDeps`, `RuntimeSelectionError`, `NativeCapabilities`, `NativeToolPolicyInput`, `RunConsentKey`, `RunPlan`, `RunPlanHost`, `AgentLaunchKind`, `AgentLaunchResolution`, `PreparedAgentLogFile`, `PreparedPromptFile`, `WorkspaceContextItem`, `RunContextSelection`, `PromptAugmenter`, `AgentServiceFailureCode`, `BaseUrlValidationResult`, `BaseUrlGuardPort`, `PinnedFetchInit`, `PinnedFetchResponse`, `PinnedFetch`, `ProviderTurnEventRecord`, `ProviderToolTurnResult`, `AnthropicToolTurnResult`, `ProviderToolTurnPort`, `LiveChatTransport`, `LiveChatPeerTurns`, `LiveChatCapability` | universal | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/core/contracts/agents/inventory` | `AgentInventoryOption`, `AgentInventorySummary` | universal | Tovu, DIFM |
+| `@jini-ai/core/contracts/agents/legacy-warm-chat` | `createWarmClaudePool`, `WarmClaudeOptions` | universal | daemon |
+| `@jini-ai/core/contracts/agents/live-chat-session` | `RuntimeLiveChatWire`, `RuntimeLiveSessionFactory`, `LiveChatLaunchError`, `createLiveChatPool`, `legacyWarmIdleMs`, `legacyWarmOption`, `legacyWarmLaunchSlot`, `LegacyWarmOptions`, `LegacyWarmPeerRecord`, `legacyLiveChatBusyMessage`, `toWarmChatError`, `LiveChatErrorCode`, `DEFAULT_LIVE_CHAT_LIMIT`, `LiveChatPool`, `LiveChatSlot`, `BoundLiveTurn`, `Frame`, `RuntimeLiveSession`, `RuntimeLiveSessionPorts`, `LiveBinding`, `LiveTurnSink`, `LiveSessionPlatform` | universal | daemon |
 | `@jini-ai/core/contracts/agents/proxy-provider` | `ProxyRunSharedOptions`, `ProxyRunContext`, `ProxyProviderRegistration` | universal | — |
 | `@jini-ai/core/contracts/agents/proxy-provider-kit` | `parseCommon`, `parseToolsProxyRequest`, `isRecord`, `isArray`, `nonEmptyString`, `isString`, `isNumber`, `OptionalFieldCheck`, `firstOptionalFieldError`, `requiredFieldError`, `pickDefined`, `TOOLS_CHECK`, `SYSTEM_CHECK`, `COMMON_OPTIONAL_CHECKS`, `ParsedProxyCommon`, `firstRequiredFieldError`, `extendParsed`, `ParsedToolsProxyRequest`, `toolsOption` | universal | — |
 | `@jini-ai/core/contracts/agents/reply-length` | `replyLengthGuidance`, `DEFAULT_REPLY_LENGTH`, `REPLY_LENGTH_OPTIONS`, `ReplyLength` | universal | OM |
@@ -4108,8 +4110,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/voice` | `SpeechBridge`, `VoiceInputSource`, `nextPushToTalkState`, `PushToTalkCapture`, `EncodedAudioTranscriber`, `EncodedAudioTranscriptionRequest`, `SpeechTranscribeRequest`, `TranscriptionAvailability`, `TranscriptionResult`, `describePushToTalkIndicator`, `INITIAL_PUSH_TO_TALK_STATE`, `PushToTalkEvent`, `PushToTalkIndicator`, `PushToTalkState`, `PushToTalkStatus`, `SPACE_HOLD_TO_TALK_MS`, `SPACE_KEY`, `voiceCaptureFailureCopy`, `resolveSpaceHoldKeyDown`, `resolveSpaceHoldKeyUp`, `SpaceHoldKeyDownAction`, `SpaceHoldKeyDownInput`, `SpaceHoldKeyUpAction`, `SpaceHoldPhase`, `validateMonoPcmWav` | universal | Tovu, Jenzi |
-| `@jini-ai/voice/browser` | `createPcmVoiceSource`, `createMediaRecorderVoiceSource`, `createMicPushToTalkCapture`, `createMediaRecorderCapture`, `MediaRecorderCaptureOptions`, `VoiceCaptureError` | browser | Tovu, Jenzi, Sanaa |
+| `@jini-ai/voice` | `SpeechBridge`, `VoiceInputSource`, `nextPushToTalkState`, `PushToTalkCapture`, `EncodedAudioTranscriber`, `EncodedAudioTranscriptionRequest`, `SpeechTranscribeRequest`, `TranscriptionAvailability`, `TranscriptionResult`, `describePushToTalkIndicator`, `INITIAL_PUSH_TO_TALK_STATE`, `PushToTalkEvent`, `PushToTalkIndicator`, `PushToTalkState`, `PushToTalkStatus`, `SPACE_HOLD_TO_TALK_MS`, `SPACE_KEY`, `voiceCaptureFailureCopy`, `resolveSpaceHoldKeyDown`, `resolveSpaceHoldKeyUp`, `SpaceHoldKeyDownAction`, `SpaceHoldKeyDownInput`, `SpaceHoldKeyUpAction`, `SpaceHoldPhase`, `TranscriptionPort`, `UnsupportedVoicePlatformError`, `validateMonoPcmWav` | universal | Tovu, Jenzi |
+| `@jini-ai/voice/browser` | `createPcmVoiceSource`, `createMediaRecorderVoiceSource`, `createMicPushToTalkCapture`, `createMediaRecorderCapture`, `MediaRecorderCaptureOptions`, `VoiceCaptureError`, `createWebSpeechVoiceSource` | browser | Tovu, Jenzi, Sanaa |
 | `@jini-ai/voice/desktop` | `registerNativeSpeechIpc`, `encodeMonoWav`, `float32ToInt16Pcm`, `buildWavHeader`, `WAV_HEADER_BYTES`, `registerSpeechIpc`, `MAX_TRANSCRIBE_SAMPLES`, `RegisterSpeechIpcArgs`, `SpeechIpcEvent`, `SpeechIpcMessages`, `SpeechIpcPort`, `speechChannels`, `NativeSpeechHost`, `NativeSpeechIpcMain`, `SpeechIpcErrorOptions`, `TranscriptionPort` | desktop | Tovu, Jenzi, Sanaa |
 | `@jini-ai/voice/desktop/preload` | `createSpeechBridge`, `speechChannels`, `exposeSpeechBridge`, `SpeechRendererIpcPort`, `exposeNativeSpeechBridge` | desktop | Tovu, Jenzi |
 | `@jini-ai/voice/macos` | `buildDefaultTranscriptionPort`, `createMacOnDeviceTranscriptionPort`, `MacTranscriberMessages`, `ensureHelperCompiled`, `checkAvailability`, `transcribeWav`, `parseHelperJson`, `AvailabilityDeps`, `CompileDeps`, `CompileResult`, `HelperPayload`, `MacTranscriberDeps`, `SpawnResult`, `TranscriberFs`, `MacSpeechHost`, `createNativeMacTranscriptionPort`, `speechHelperSourcePath`, `NativeMacTranscriberConfig`, `resolveTranscriptionPort`, `unavailablePort`, `ResolveTranscriptionPortDeps`, `TranscriptionMessages` | node | Tovu, Jenzi, Sanaa |
@@ -4117,6 +4119,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/voice/providers/elevenlabs` | `createElevenLabsVoiceClient`, `ElevenLabsVoiceOption`, `ElevenLabsCredentials`, `ElevenLabsCredentialResolver`, `ElevenLabsCredentialMissingError`, `ElevenLabsVoiceClientOptions`, `ElevenLabsVoiceListRequired`, `ElevenLabsVoiceListOptions`, `ElevenLabsVoiceClient` | node | — |
 | `@jini-ai/voice/react` | `PushToTalkMicButton`, `useComposerVoiceInput`, `PushToTalkMicButtonProps`, `microphoneFailure`, `describeAvailability`, `PushToTalkController`, `UsePushToTalkOptions`, `ComposerTextHandle`, `ComposerVoiceInput`, `findComposerTextarea`, `useSpaceHoldToTalk`, `ComposerTextareaResolver`, `SpaceHoldBindings`, `UseSpaceHoldToTalkOptions`, `resolveMicButtonView`, `useMicButtonView`, `MicButtonView`, `MicButtonViewInput`, `describeVoiceUnavailability`, `NO_DESKTOP_SHELL_REASON`, `NO_VOICE_SOURCE_REASON`, `VoiceUnavailabilityOptions`, `usePushToTalk` | browser | Tovu, Jenzi, Sanaa |
 | `@jini-ai/voice/react/styles.css` | asset | browser | Tovu, Jenzi, Sanaa |
+| `@jini-ai/voice/testing` | `assertTranscriptionFixture`, `TranscriptionFixture` | universal | — |
 
 </details>
 
@@ -4129,6 +4132,39 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/voice/macos` | On-device speech recognition. |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. |
 | `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. |
+
+## `@jini-ai/voice-macos`
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/voice-macos` | `buildDefaultTranscriptionPort`, `createMacOnDeviceTranscriptionPort`, `MacTranscriberMessages`, `ensureHelperCompiled`, `checkAvailability`, `transcribeWav`, `parseHelperJson`, `AvailabilityDeps`, `CompileDeps`, `CompileResult`, `HelperPayload`, `MacTranscriberDeps`, `SpawnResult`, `TranscriberFs`, `MacSpeechHost`, `createNativeMacTranscriptionPort`, `speechHelperSourcePath`, `NativeMacTranscriberConfig`, `resolveTranscriptionPort`, `unavailablePort`, `ResolveTranscriptionPortDeps`, `TranscriptionMessages` | node | — |
+| `@jini-ai/voice-macos/desktop` | `registerNativeSpeechIpc`, `encodeMonoWav`, `float32ToInt16Pcm`, `buildWavHeader`, `WAV_HEADER_BYTES`, `registerSpeechIpc`, `MAX_TRANSCRIBE_SAMPLES`, `RegisterSpeechIpcArgs`, `SpeechIpcEvent`, `SpeechIpcMessages`, `SpeechIpcPort`, `speechChannels`, `NativeSpeechHost`, `NativeSpeechIpcMain`, `SpeechIpcErrorOptions`, `TranscriptionPort` | desktop | — |
+| `@jini-ai/voice-macos/desktop/preload` | `createSpeechBridge`, `speechChannels`, `exposeSpeechBridge`, `SpeechRendererIpcPort`, `exposeNativeSpeechBridge` | desktop | — |
+| `@jini-ai/voice-macos/speech-helper.swift` | Swift source | node | — |
+
+## `@jini-ai/voice-whisper`
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/voice-whisper` | `createWhisperTranscriptionPort`, `WhisperTranscriptionOptions` | node | — |
+
+## `@jini-ai/voice-windows`
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/voice-windows` | `createWindowsTranscriptionPort`, `UnsupportedVoicePlatformError` | universal | — |
+
+## `@jini-ai/voice-ios`
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/voice-ios` | `createIosTranscriptionPort`, `UnsupportedVoicePlatformError` | universal | — |
+
+## `@jini-ai/voice-android`
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/voice-android` | `createAndroidTranscriptionPort`, `UnsupportedVoicePlatformError` | universal | — |
 
 ## Host integration notes
 
