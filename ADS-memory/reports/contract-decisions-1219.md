@@ -4,10 +4,12 @@ Baseline `origin/main` at `911646178`. Paths are relative to the repository root
 
 ## DIFM 2 · Command approval and undo
 
-“Current” can select a different record while someone considers approval.  
+“Current” can select a different record while someone considers approval.<br>
 A retry through MCP can reach another executor and lose both the original selection and the undo history.
 
 **Evidence.** `packages/core/src/tool-registry.ts:369` registers tools, `packages/mcp/src/server/command-surface.ts:69` dispatches and `packages/daemon/src/tool-executor.ts:76` holds pending confirmations. #215 (`bb8c3713e`) already defines Preview and Target in `packages/core/src/command-lifecycle.ts:4` and DurableCommandJournal at `packages/core/src/command-lifecycle.ts:179`.
+
+The existing gate recomputes the plan at `packages/core/src/gated-mutations/gateway.ts:213`. Preserve stricter domain checks such as human-only deletes at `packages/devops/src/dns/approval.ts:87`. No separate open freshness PR surfaced. #215's commit path at `packages/daemon/src/command-lifecycle.ts:121` is the integration point. Map confirmed plan or version drift to `CHANGED` and retire as aborted. Keep invocation ID misuse distinct from target drift. Preserve #184's scoped dispatch and paging.
 
 **Decision.** Lift the host's freshness rule into a new strict registration surface in `@jini-ai/core`. Require this declaration for **every** approval-gated command, including irreversible commands and undo. Validate at registration and reject unclassified dynamic gates before prompting. Keep ungated registrations unchanged. Hosts supply authenticated actor, stable invocation ID, reader, clock, policy and transactional storage.
 
@@ -87,6 +89,8 @@ Repository scripts assume particular debt files, sibling paths and exclusions.<b
 Copying those assumptions can silently remove another repository's code from review.
 
 **Evidence.** `scripts/check-complexity.mjs:3` keys debt by file, qualified function and rule. `scripts/check-complexity.mjs:146` loads trusted base debt. `scripts/check-why-comments.mjs:18` configures report exclusions and sibling discovery. #214 (`8ccf39ba5`) supplies the profile in `packages/devops/src/host-checks/profile.ts:3` and parser at `packages/devops/src/host-checks/profile.ts:111`.
+
+The message-based identity at `packages/devops/src/checks/complexity-debt.ts:13` cannot safely match the script's qualified functions. Keep that existing comparator available for its original callers.
 
 **Decision.** Adopt #214's Node entry `@jini-ai/devops/host-checks` for these two checks. Use its existing HostProfile type, shown structurally below. The host wrapper supplies reviewed JSON, workspace root, immutable base/head commit IDs, pinned analyzers and explicit corpus mappings. Keep existing scripts and defaults through parity testing.
 
@@ -169,7 +173,7 @@ interface ForegroundHandle {
 
 Attach error, exit, close and drain handlers before returning. Freeze the first spawn failure or leader exit, deliver once per subscription and replay synchronously to late listeners. Isolate listener errors and make unsubscribe idempotent. IPC failure cannot synthesize exit. Stop, natural exit, registry drain and parent loss share one cleanup and the same closed promise. Use the platform watchdog on a dedicated lifetime channel for cooperative children or a supervising wrapper for opaque executables.
 
-**Rejected alternatives and failure behavior.** A second registry could double-signal. PID snapshots cannot establish ownership. Require a private POSIX group and a launcher-controlled anchor with launch-specific OS identity that keeps group identity stable through signaling. Verify before TERM and again before KILL after grace. Never signal the parent group or an ambiguous target. Loss of proof returns unverified. Confirm group absence independently and drain pipes before reporting empty. Bound both waits and report timeout for survivors or stuck pipes. Reject unsupported containment before spawn, including escaping descendants and Windows until native Job Object support exists.
+**Rejected alternatives and failure behavior.** A second registry could double-signal. PID snapshots cannot establish ownership. Require a private POSIX group and a launcher-controlled anchor with launch-specific OS identity that keeps group identity stable through signaling. Verify before TERM and again before KILL after grace. Never signal the parent group or an ambiguous target. Loss of proof returns unverified. Confirm group absence independently and drain pipes before reporting empty. Bound both waits and report timeout for survivors or stuck pipes. Reject unsupported containment before spawn, including requests to contain descendants that can leave the group and Windows until native Job Object support exists.
 
 **Tests.** Cover immediate failure, exit before subscription, repeated stop during shutdown, IPC failure and independent output drains. Run a TERM-resistant grandchild and kill its parent on POSIX. Exercise identity reuse, permission loss, anchor loss and stuck pipes. Assert one exit, no speculative signal and no false empty.
 
@@ -180,7 +184,7 @@ Arguments, negotiated session options and resumed defaults can diverge from the 
 
 **Evidence.** `packages/agent-runtime/src/core/bounded-line-stream.ts:2` sets the character fallback. #201 (`e4567007d`, change `f463f21d0`) already accepts both byte budgets at `packages/agent-runtime/src/core/bounded-line-stream.ts:40`. `packages/agent-runtime/src/registry.ts:50` enumerates AGENT_DEFS. `packages/agent-runtime/src/defs/codebuddy/index.ts:67` declares capability flags and `packages/agent-runtime/src/agent-protocol/acp/session.ts:139` describes session negotiation.
 
-**Decision.** Keep #201's framer. In `@jini-ai/agent-runtime/stream-line-limit` resolve one immutable plan per launch and require an independent parity fixture for every registered CLI. Hosts supply policy ceilings, defaults, authenticated session storage and trusted executable/version probes. Adapter definitions declare the native route for each field.
+**Decision.** Keep #201's framer. In `@jini-ai/agent-runtime/stream-line-limit` resolve one immutable plan per launch and require an independent parity fixture for every registered CLI. Hosts supply policy ceilings, defaults, authenticated session storage and trusted executable/version probes. Adapter definitions declare a BudgetRoute for each field, including explicit local enforcement.
 
 ```ts
 type StreamBudget = Readonly<{ maxLineBytes?: number; maxTotalBytes?: number }>
@@ -199,3 +203,35 @@ Resolve each field from override, saved default, then host default, bounded by t
 **Rejected alternatives and failure behavior.** Universal flags break unsupported versions. Native-only settings leave local buffering exposed. Install local limits before output. Emit one flag/value pair only for confirmed byte semantics. Reject conflicting raw flags. On ACP new/load/resume verify advertised IDs and exact decimal acknowledgements before prompting. Unknown support stays local unless native enforcement is mandatory, in which case refuse. Close on partial writes, rejection or timeout without prompting or saving.
 
 **Tests.** Assert exact set equality between fixture IDs and AGENT_DEFS with no duplicates. For each definition compare independently expected values to actual parser options and captured final argv or ACP traffic, including absence on local-only routes. Exercise supported and stale probes, new and resumed sessions, conflicting defaults, zero, omitted and clamped budgets. Feed split UTF-8 scalars and CRLF at and above the boundary. Verify line recovery after LF and one terminal cumulative overflow including discarded bytes. Preserve #184's completed effects and redacted exit reason.
+
+## Implementation order
+
+Read top to bottom within each chain. Independent chains can run concurrently. Dependencies on open PRs mean the cited behavior must be available and verified on the target base. Reuse landed work. Each estimate includes adjacent tests and package typecheck. Repeat per host, store or CLI where indicated.
+
+| Job | Hours | Deliverable | Depends on |
+| --- | ---: | --- | --- |
+| H1 | 2 | Map one host's trusted profile and compare legacy CLI output | #214 |
+| H2 | 1 | Enable wrapper after identical fixture results | H1 |
+| C1 | 2 | Lift reader/opt-out declaration and registration checks | Host freshness rule, #215 core |
+| C2 | 3 | Bind acceptance, retirement and atomic revision checks in one journal adapter | C1, #215 journal |
+| C3 | 2 | Exercise registry, MCP and undo through the same gate | C2, #184 scoped dispatch |
+| B1 | 2 | Validate control frames and capability negotiation | None |
+| B2 | 3 | Implement peer inventory and lease enforcement per companion | B1 |
+| B3 | 2 | Bind and switch live views with teardown | B2, #184 inventory, C3 if reversible |
+| O1 | 3 | Complete #217 O2 epoch enforcement and reject legacy writes per store | #217 evidence types and fence |
+| O2 | 2 | Verify historical evidence per source and test blocked grants | O1 |
+| O3 | 3 | Add dual readers, fenced reseal and callback path behind disabled rollout | O2 |
+| O4 | 3 | Fence refresh and recovery, verify guarded wire behavior and gate activation | O3, #216 T4, writer drain |
+| E1 | 2 | Define v2 validation and conversion fixtures | None |
+| E2 | 3 | Implement atomic intake, checkpoints and upgrade per ledger store | E1 |
+| E3 | 2 | Enforce phase barriers, retries and terminal receipt | E2 |
+| E4 | 2 | Verify crash recovery per owner and migrate after v1 writer drain | E3, O1 for grant erasure |
+| F1 | 2 | Extend registry lifetime and reconcile parent watchdog | #158, #163 callback |
+| F2 | 3 | Verify POSIX ownership and safe escalation with a controlled anchor | F1 |
+| F3 | 2 | Expose replayable handle and verify sidecar teardown | F2 |
+| S1 | 2 | Resolve immutable plans and session revisions | #201 byte budgets |
+| S2 | 2 | Declare and probe routes per CLI with independent expectations | S1 |
+| S3 | 3 | Verify ACP negotiation and resume acknowledgements | S1, #184 session behavior |
+| S4 | 2 | Bind parser and defaults at launch and enforce registry-wide parity | All S2 adapters, S3 |
+
+Publish capability rows and API baselines only with actual exports. This design introduces none.
