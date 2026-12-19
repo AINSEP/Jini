@@ -1050,6 +1050,7 @@ connector-catalog · [README](packages/connectors/README.md)
 |---|---|
 |`.`|`saved-requests` `secrets`|
 |`api-connections`|`bundled-client-namespace` `contribution` `form-delivery-connection` `hosted-mcp` `shared-api` `shared-oauth-disconnect` `shared-owner`|
+|Persist pending device sign-ins across processes, with a sealed device code|`@jini-ai/integrations/api-connections/hosted-mcp` → `createSqlDeviceAuthorizationStore`, `deviceAad`|
 |`credentialed-http`|`sets` `tools`|
 |`custom-credentials`|`agent-tools` `card-token` `credential-ports` `credential-recovery` `credentialed-request` `custom-credential-create-ui` `custom-credential-set-token-ui` `delete-request-confirmation-ui` `provider-settings-card`|
 |`custom-credentials`|`write-files-validation`|
