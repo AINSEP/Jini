@@ -132,6 +132,24 @@ describe('useFileDropzone', () => {
     expect(finish).toHaveBeenCalledTimes(1);
   });
 
+  it('finishes processing without staging if intake is disabled before the next paint', async () => {
+    const onFiles = vi.fn();
+    const finish = vi.fn();
+    const onProcessingStart = vi.fn(() => finish);
+    const { rerender } = render(<Harness onFiles={onFiles} onProcessingStart={onProcessingStart} />);
+    const input = screen.getByTestId('input') as HTMLInputElement;
+    const files = Array.from({ length: FILE_DROPZONE_PROCESSING_FILE_COUNT_THRESHOLD }, (_, i) => file(`f${i}.bin`));
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    fireEvent.change(input);
+    expect(onProcessingStart).toHaveBeenCalledTimes(1);
+    rerender(<Harness disabled onFiles={onFiles} onProcessingStart={onProcessingStart} />);
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(finish).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to a plain setTimeout when requestAnimationFrame is unavailable', async () => {
     const originalRaf = window.requestAnimationFrame;
     // @ts-expect-error -- simulating an environment without rAF
