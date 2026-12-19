@@ -32,7 +32,7 @@ function readSheet({ worksheet, offset, limits }: { worksheet: Worksheet; offset
 }
 
 async function loadWorkbook(
-  { bytes, limits }: { bytes: Uint8Array; limits: FileReadLimits },
+  { bytes, limits, xlsxByteBudget }: { bytes: Uint8Array; limits: FileReadLimits; xlsxByteBudget?: boolean },
   options: FileOperationOptions,
 ): Promise<ExcelJS.Workbook> {
   const workbook = new ExcelJS.Workbook();
@@ -41,7 +41,7 @@ async function loadWorkbook(
   const ignoreNodes = ['drawing', 'picture', 'hyperlinks', 'extLst', 'cols', 'dataValidations', 'conditionalFormatting', 'tableParts'];
   // Workbook loading preserves sparse rows and names even when archive parts are out of order.
   try {
-    const checked = await preflightXlsxArchive({ bytes, limits, signal: options.signal });
+    const checked = await preflightXlsxArchive({ bytes, limits, xlsxByteBudget, signal: options.signal });
     await workbook.xlsx.load(Uint8Array.from(checked).buffer, { ignoreNodes });
   } catch (cause) {
     options.signal?.throwIfAborted();
@@ -115,14 +115,21 @@ function typedSheets(
   });
 }
 
+/** Replace the default 100:1 ratio checks with explicit compressed and expanded byte caps. */
+export type XlsxArchiveBudget = Pick<FileReadLimits, 'maxInputBytes' | 'maxExpandedBytes'>;
+
 /** Read every populated cell and cached formula result without evaluating formulas. */
 export async function readXlsx(
-  { bytes, limits: overrides = {} }: { bytes: Uint8Array; limits?: Partial<FileReadLimits> },
+  { bytes, limits: overrides = {}, archiveBudget }: { bytes: Uint8Array; limits?: Partial<FileReadLimits>; archiveBudget?: XlsxArchiveBudget },
   options: FileOperationOptions = {},
 ): Promise<readonly XlsxSheet[]> {
   const { maxColumns, maxRows, maxSheets, maxOutputBytes } = spreadsheetLimits;
   const limits = resolveLimits({ maxInputBytes: maxOutputBytes, maxColumns, maxRows, maxSheets, maxOutputBytes, ...overrides });
-  const workbook = await loadWorkbook({ bytes, limits }, options);
+  // Require both explicit caps before opting out of the ratio, including for JavaScript callers.
+  const archiveLimits = archiveBudget === undefined ? limits : resolveLimits({
+    ...limits, maxInputBytes: archiveBudget.maxInputBytes, maxExpandedBytes: archiveBudget.maxExpandedBytes,
+  });
+  const workbook = await loadWorkbook({ bytes, limits: archiveLimits, xlsxByteBudget: archiveBudget !== undefined }, options);
   try {
     return typedSheets({ workbook, limits, signal: options.signal });
   } catch (cause) {

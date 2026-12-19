@@ -151,6 +151,23 @@ describe('Excel range preflight', () => {
     }]);
   });
 
+  it('accepts a highly compressible workbook within explicit archive byte budgets', async () => {
+    const repeated = '<'.repeat(31_000);
+    const values = Array.from({ length: 120 }, (_, index) => repeated + index);
+    const bytes = await fixture(sheet => {
+      sheet.addRow(['Text']);
+      for (const value of values) sheet.addRow([value]);
+    });
+    const archiveBudget = { maxInputBytes: 12 * 1024 ** 2, maxExpandedBytes: 48 * 1024 ** 2 };
+    await expect(readXlsx({ bytes })).rejects.toMatchObject({ code: 'too_large', message: expect.stringContaining('100:1') });
+    const [sheet] = await readXlsx({ bytes, archiveBudget });
+    expect(sheet?.cells.map(({ value }) => value)).toEqual(['Text', ...values]);
+    await expect(readXlsx({ bytes, archiveBudget: { ...archiveBudget, maxInputBytes: bytes.byteLength - 1 } }))
+      .rejects.toMatchObject({ code: 'too_large', message: 'The Office file exceeds the input byte limit.' });
+    await expect(readXlsx({ bytes, archiveBudget: { ...archiveBudget, maxExpandedBytes: 12 * 1024 ** 2 } }))
+      .rejects.toMatchObject({ code: 'too_large', message: 'The Office archive exceeds the expanded byte limit.' });
+  });
+
   it('keeps the full dimensions of a sparse four-by-three merged worksheet', async () => {
     const bytes = await fixture(sheet => {
       sheet.getCell('A1').value = 'Title';

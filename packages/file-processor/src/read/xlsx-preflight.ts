@@ -108,10 +108,10 @@ function removeDefinedNames({ xml, signal }: { xml: string; signal?: AbortSignal
 
 /** Inspect the verified ZIP before ExcelJS can expand cell and range declarations. */
 export async function preflightXlsxArchive(
-  { bytes, limits, signal }: { bytes: Uint8Array; limits: FileReadLimits; signal?: AbortSignal | undefined },
+  { bytes, limits, xlsxByteBudget, signal }: { bytes: Uint8Array; limits: FileReadLimits; xlsxByteBudget?: boolean | undefined; signal?: AbortSignal | undefined },
 ): Promise<Buffer> {
   // Reopen only the verified copy whose entries and expanded byte count the Office guard has bounded.
-  const checked = await guardOfficeArchive({ bytes, limits, format: 'xlsx' }, { signal });
+  const checked = await guardOfficeArchive({ bytes, limits, format: 'xlsx', xlsxByteBudget }, { signal });
   const archive = await JSZip.loadAsync(checked);
   const budget = { cells: 0, mergedCells: 0 };
   for (const entry of Object.values(archive.files)) {
