@@ -1,3 +1,4 @@
+import { sanitizeUntrustedText } from "@jini-ai/core/text";
 import { TOKEN_ERROR_CODES } from './protocol-error-codes.js';
 import type { TokenRequestDeps } from '@jini-ai/core/contracts/oauth';
 export type { TokenRequestDeps } from '@jini-ai/core/contracts/oauth';
@@ -57,22 +58,35 @@ export async function requestOAuthToken(requiredArgs: OAuthRequiredArgs<TokenReq
         operatorAction: 'Check network access to this provider, then try connecting again. Nothing was retried automatically.' } });
     let idToken: string | undefined;
     let tokenType: string | undefined;
+    let requestId: string | null = null;
     try {
         const config = createOAuthClientConfiguration({ client, endpoint, endpointName: 'token_endpoint' });
         // OAuth-only callers lack issuer/JWKS trust inputs. Keep identity data opaque until
         // explicit validation, and preserve provider token-type casing after upstream validation.
-        config[customFetch] = async (url, options) => adaptOAuthResponse({ response: await guardedFetch(url, options) }, {
-            project(body) {
-                idToken = typeof body.id_token === 'string' && body.id_token !== '' ? body.id_token : undefined;
-                tokenType = typeof body.token_type === 'string' ? body.token_type : undefined;
-                delete body.id_token;
-            },
-        });
+        config[customFetch] = async (url, options) => {
+            const response = await guardedFetch(url, options);
+            requestId = response.headers.get('x-request-id') ?? response.headers.get('request-id');
+            return adaptOAuthResponse({ response }, {
+                project(body) {
+                    idToken = typeof body.id_token === 'string' && body.id_token !== '' ? body.id_token : undefined;
+                    tokenType = typeof body.token_type === 'string' ? body.token_type : undefined;
+                    delete body.id_token;
+                },
+            });
+        };
         const tokens = await executeTokenGrant({ config, params });
         return projectTokenSet({ tokens, idToken, tokenType, clock });
     } catch (error) {
         if (guardedFetch.failure) throw guardedFetch.failure.error;
-        throw tokenRequestError({ error, status: guardedFetch.status ?? 200 });
+        const failure = tokenRequestError({ error, status: guardedFetch.status ?? 200 });
+        // Keep the correlation header outside browser/model copy and discard upstream causes,
+        // which can contain the entire token response or grant request.
+        if (requestId) {
+            const exactSecrets = [client.clientSecret ?? '', ...Object.values(requiredArgs.params)];
+            const safeId = sanitizeUntrustedText({ text: requestId }, { exactSecrets, maxLength: 96 });
+            Object.defineProperty(failure, 'cause', { value: new Error(`Vendor request ID: ${safeId}`), configurable: true });
+        }
+        throw failure;
     }
 }
 

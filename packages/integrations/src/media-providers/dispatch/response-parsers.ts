@@ -1,3 +1,4 @@
+import { sanitizeUntrustedText } from "@jini-ai/core/text";
 /**
  * Reusable `VendorResponseParser` factories for the two response shapes
  * that genuinely repeat, byte-for-byte, across multiple already-ported
@@ -50,6 +51,13 @@ export async function readDirectOpenAIImageBytes(
   return Buffer.from(await imgResp.arrayBuffer());
 }
 
+function mediaErrorExcerpt(text: string, headers: HeadersInit | undefined, maxLength: number): string {
+  const values = [...new Headers(headers).values()];
+  // Providers can echo either the complete Authorization header or just its credential.
+  const exactSecrets = values.flatMap(value => [value, value.replace(/^(Bearer|Basic) /i, '')]);
+  return truncate({ s: sanitizeUntrustedText({ text }, { exactSecrets, maxLength: Number.MAX_SAFE_INTEGER }), n: maxLength });
+}
+
 type Resolvable<T, Args extends object> = T | ((required: Args) => T);
 
 function resolve<T, Args extends object>(value: Resolvable<T, Args>, args: Args): T {
@@ -80,7 +88,7 @@ export function createRawBytesParser<Meta = undefined>(options: RawBytesParserOp
     if (!resp.ok) {
       const text = await resp.text();
       const tag = resolve(options.errorTag, { meta: request.meta });
-      throw new Error(`${tag} ${resp.status}: ${truncate({ s: text, n: 240 })}`);
+      throw new Error(`${tag} ${resp.status}: ${mediaErrorExcerpt(text, request.init.headers, 240)}`);
     }
     const bytes = Buffer.from(await resp.arrayBuffer());
     if (bytes.length === 0) {
@@ -133,9 +141,9 @@ export function createHexEnvelopeAudioParser<Meta extends HexEnvelopeAudioMeta>(
   return async ({ resp, request }) => {
     const respText = await resp.text();
     if (!resp.ok) {
-      throw new Error(`${errorTag} ${resp.status}: ${truncate({ s: respText, n: 240 })}`);
+      throw new Error(`${errorTag} ${resp.status}: ${mediaErrorExcerpt(respText, request.init.headers, 240)}`);
     }
-    const data = parseHexEnvelopeBody({ respText, errorTag });
+    const data = parseHexEnvelopeBody({ respText, errorTag, headers: request.init.headers });
     const bytes = decodeHexEnvelopeAudio({ data, errorTag });
     const seconds = formatAudioSeconds(data.extra_info?.audio_length);
     return {
@@ -147,16 +155,16 @@ export function createHexEnvelopeAudioParser<Meta extends HexEnvelopeAudioMeta>(
 }
 
 /** Parses an OK hex-envelope body and rejects a non-JSON body or a logical (`base_resp.status_code !== 0`) failure. */
-function parseHexEnvelopeBody(required: { respText: string; errorTag: string }): HexEnvelopeAudioResponse {
-  const { respText, errorTag } = required;
+function parseHexEnvelopeBody(required: { respText: string; errorTag: string; headers: HeadersInit | undefined }): HexEnvelopeAudioResponse {
+  const { respText, errorTag, headers } = required;
   let data: HexEnvelopeAudioResponse;
   try {
     data = JSON.parse(respText);
   } catch {
-    throw new Error(`${errorTag} non-JSON: ${truncate({ s: respText, n: 200 })}`);
+    throw new Error(`${errorTag} non-JSON: ${mediaErrorExcerpt(respText, headers, 200)}`);
   }
   if (data.base_resp && data.base_resp.status_code !== 0) {
-    throw new Error(`${errorTag} api error ${data.base_resp.status_code}: ${data.base_resp.status_msg || 'unknown'}`);
+    throw new Error(`${errorTag} api error ${data.base_resp.status_code}: ${mediaErrorExcerpt(String(data.base_resp.status_msg || 'unknown'), headers, 240)}`);
   }
   return data;
 }

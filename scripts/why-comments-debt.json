@@ -2352,6 +2352,30 @@
     {
       "id": "f9d11a34fa83",
       "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
+    },
+    {
+      "id": "6efacca74a47",
+      "reason": "All kinds now enforce the shared metadata contract before dispatch. Domain owners still validate values."
+    },
+    {
+      "id": "3b85158ec1ab",
+      "reason": "Kept the domain forwarding explanation. Shared field validation now refuses provider target overrides before this function."
+    },
+    {
+      "id": "64ce0b5d6de2",
+      "reason": "Verification now refuses redirects and applies a total deadline. The regression asserts both transport properties."
+    },
+    {
+      "id": "71e813dc6044",
+      "reason": "The guarded GET still drops transport errors and shares the deadline policy for authenticated and anonymous requests. The former redirect-following verification policy was the defect."
+    },
+    {
+      "id": "8d434ba9db1e",
+      "reason": "A terminal submit verdict now retries the storage write on transient failure. The new comment preserves the reason no vendor submit is retried."
+    },
+    {
+      "id": "eaccd80c7c8f",
+      "reason": "The initialization promise still handles rejection immediately. Its handler now reports the incident once and settles false so later ticks skip reconciliation."
     }
   ]
 }

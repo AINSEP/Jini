@@ -186,11 +186,10 @@ export async function startOperation<Meta>(required: RequiredArgs<OperationRunti
   const settle = (async (): Promise<StartOperationOutcome> => {
     const submitted = await submitAndParse(deps, params);
     if (!submitted.ok) {
-        // Nothing was obtained from the vendor — no job handle exists to protect, so a single
-        // terminal write is safe. Best-effort even here: a write failure at this point must not
-        // reject `settle` (see the `finally` below) and leaves the row `'submitted'`, which is at
-        // least as safe as `'failed'` would have been.
-        await deps.store.update({ id: operationId, patch: { status: 'failed', error: toOperationError(submitted.error) } }).catch(() => undefined);
+        // A terminal submit failure has no job handle to preserve. Retry its durable verdict
+        // through transient store errors, without sending the submit again.
+        const patch: AsyncOperationPatch = { status: 'failed', error: toOperationError(submitted.error) };
+        await persistWithRetry(deps.store, operationId, patch, deps.persistRetryDelaysMs ?? DEFAULT_PERSIST_RETRY_DELAYS_MS);
         return { done: false, operationId };
     }
     const { outcome } = submitted;
