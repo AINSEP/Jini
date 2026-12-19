@@ -12,15 +12,13 @@ export function isCsvDelimiter(value: unknown): value is CsvDelimiter {
   return csvDelimiters.some(delimiter => delimiter === value);
 }
 
-const lineEndings = new Set(['\r\n', '\n', '\r']);
-
 function* csvSeparatorCounts(text: string): Generator<number[]> {
   let counts = [0, 0, 0, 0];
   let nonEmpty = false;
   // Consume quoted fields as one token, including escaped quotes and embedded line breaks.
   const tokens = /(?<![^,;|\t\r\n])"(?:[^"]|"")*(?:"|$)|\r\n|[\r\n,;|\t]|[^"\r\n,;|\t]+|"/g;
   for (const [token] of text.replace(/^\uFEFF/, '').matchAll(tokens)) {
-    if (lineEndings.has(token)) {
+    if (/^[\r\n]/.test(token)) {
       // Blank lines provide no evidence about the table's width.
       if (nonEmpty) yield counts;
       counts = [0, 0, 0, 0];
