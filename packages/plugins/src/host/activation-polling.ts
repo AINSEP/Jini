@@ -1,3 +1,5 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { pluginFailureStep } from "./boot-failure.js";
 /** @file Server-owned durable plugin-activation reconciliation (moved from the host composition
  * root). The host passes its activation repo, workspace and attach/detach callbacks. */
 import type { PluginActivationRepoPort } from "@jini-ai/core/contracts/site/plugins-host";
@@ -24,6 +26,7 @@ export interface PluginActivationPollDeps {
   readonly onPluginDisabled: (pluginId: string) => void;
   /** The host's log channel; an attach or poll failure goes in its error bag, never as line text. */
   readonly logger: Logger;
+  readonly reporter?: Pick<ErrorReporter, "record">;
 }
 
 /** A plugin whose last attach failed: what was logged, and how many passes to wait before retrying.
@@ -135,20 +138,18 @@ export function startPluginActivationPolling(
     onPluginDisabled: (pluginId) => { if (!stopped) deps.onPluginDisabled(pluginId); },
   };
 
-  const seeded = deps.pluginRuntimeReady.then(async () => {
-    const records = await deps.pluginActivationRepo.listAll();
-    for (const record of records) {
-      if (record.workspaceId === deps.workspaceId && record.enabled) attachedIds.add(record.pluginId);
-    }
-  });
-  // Mark the rejection handled now: the first tick attaches its `.catch` only after `intervalMs`,
-  // and every tick still logs the failure through its own chain below.
-  seeded.catch(() => undefined);
+  const seeded = deps.pluginRuntimeReady.then(() => seedAttachedPlugins({ deps, attachedIds }))
+    .catch((error: unknown) => {
+      // A rejected readiness/seed promise is permanent for this poller. Report it once before
+      // ticks observe the settled result, and keep reconciliation blocked when boot is incomplete.
+      if (!stopped) reportPollInitializationFailure({ deps, error });
+      return false;
+    });
 
   const timer = setInterval(() => {
     if (stopped) return;
     void seeded
-      .then(() => stopped ? undefined : reconcilePluginActivationsOnce({ deps: pollingDeps, attachedIds, failures }))
+      .then((ready) => ready && !stopped ? reconcilePluginActivationsOnce({ deps: pollingDeps, attachedIds, failures }) : undefined)
       .catch((error: unknown) => {
             deps.logger.warn({ message: "[plugin-runtime] plugin activation poll failed" }, { error });
       });
@@ -163,3 +164,20 @@ export function startPluginActivationPolling(
   };
 }
 
+async function seedAttachedPlugins({ deps, attachedIds }: {
+  deps: PluginActivationPollDeps; attachedIds: Set<string>;
+}): Promise<boolean> {
+  const records = await deps.pluginActivationRepo.listAll();
+  for (const record of records) {
+    if (record.workspaceId === deps.workspaceId && record.enabled) attachedIds.add(record.pluginId);
+  }
+  return true;
+}
+
+function reportPollInitializationFailure({ deps, error }: { deps: PluginActivationPollDeps; error: unknown }): void {
+  const step = pluginFailureStep(error, "Initialize plugin activation polling");
+  const message = recordFailureCopy({ error, step, operation: "plugin.runtime", message: `[plugin-runtime] ${step} failed` },
+    { reporter: deps.reporter });
+  // Logger failure must not re-reject the shared readiness promise.
+  try { deps.logger.warn({ message }); } catch { /* The incident was already reported. */ }
+}

@@ -110,14 +110,31 @@ function requestTracking({ span }: { span: StartSpan }): ObservabilityPort['trac
   };
 }
 
+function sqliteErrorAttributes(system: string, error: unknown): OperationAttributes {
+  // SQLite drivers expose either a symbolic code or a numeric extended result code (or both).
+  if (system.toLowerCase() !== 'sqlite' || typeof error !== 'object' || error === null) return {};
+  const { code, errcode } = error as { code?: unknown; errcode?: unknown };
+  return definedAttributes({ entries: {
+    'db.sqlite.error_code': typeof code === 'string' && /^(?:ERR_SQLITE_ERROR|SQLITE_[A-Z0-9_]{1,64})$/.test(code) ? code : undefined,
+    'db.sqlite.extended_error_code': typeof errcode === 'number' && Number.isSafeInteger(errcode) && errcode >= 0
+      ? errcode : undefined,
+  } });
+}
+
+function queryLabel(value: string | undefined): string | undefined {
+  return value !== undefined && /^[a-z_][a-z0-9_.-]{0,127}$/i.test(value) ? value : undefined;
+}
+
 function databaseTracking({ span }: { span: StartSpan }): ObservabilityPort['trackDbQuery'] {
   return ({ system }) => {
-    const tracked = span({ kind: 'db.query', name: 'db', attributes: { 'db.system': system } });
+    const tracked = span({ kind: 'db.query', name: 'db', attributes: definedAttributes({ entries: { 'db.system': queryLabel(system) } }) });
     return {
       run: tracked.run,
-      end: ({ operation, table, error }) => tracked.end({ outcome: operation, failed: error !== undefined,
-        attributes: definedAttributes({ entries: { 'db.operation': operation, 'db.table': table } }),
-        errorType: errorTypeOf({ error }) }),
+      end: ({ operation, table, error }) => tracked.end({ outcome: queryLabel(operation) ?? 'statement', failed: error !== undefined,
+        // The query outcome may carry SQL, binds, or an error message that echoes SQL.
+        attributes: { ...definedAttributes({ entries: { 'db.operation': queryLabel(operation), 'db.table': queryLabel(table) } }),
+          ...sqliteErrorAttributes(system, error) },
+        errorType: queryLabel(errorTypeOf({ error })) }),
     };
   };
 }
@@ -168,6 +185,7 @@ function errorReporter({ store, now, mint, scope }: {
     const trace = context.trace ?? scope.getStore();
     store.recordError({
       errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
+      synthetic: context.synthetic,
       operation: context.operation, label: context.label, level: context.level,
       traceId: trace?.traceId, spanId: trace?.spanId,
       message: error instanceof Error ? error.message : String(error),

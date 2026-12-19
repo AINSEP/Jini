@@ -8,6 +8,8 @@ export const DEFAULT_SCHEDULE_KINDS: ScheduleKindOption[] = [
   { kind: 'daily', label: 'Daily' },
   { kind: 'weekdays', label: 'Weekdays' },
   { kind: 'weekly', label: 'Weekly' },
+  { kind: 'once', label: 'Once' },
+  { kind: 'cron', label: 'Cron' },
 ];
 
 /** Default weekday grid, Sunday-first (index 0 = Sunday), matching the

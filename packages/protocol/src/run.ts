@@ -13,6 +13,8 @@ export function isTerminalRunState({ state }: { state: RunState }, _optional: Re
 }
 
 export interface RunStatus {
+  failure?: NonNullable<import('./errors.js').RunErrorPayload['failure']>;
+  reason?: string;
   id: string;
   state: RunState;
   label?: string;

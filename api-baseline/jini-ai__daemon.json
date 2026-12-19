@@ -661,6 +661,7 @@
    "parseSurfaceCallbackRequest": "function:d0b83591b7",
    "readA2uiAction": "function:c1bdf3b7fb",
    "readChatAttachmentForOwner": "function:fd996586a8",
+   "readResolvedAttachmentBytes": "function:56d231e6ff",
    "readSurfacePrincipalId": "function:be388fcbfe",
    "readyRoute": "variable:b3e0c7e292",
    "researchRoutes": "function:70607ac6de",

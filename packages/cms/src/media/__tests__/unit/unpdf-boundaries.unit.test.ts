@@ -83,3 +83,32 @@ it('cancellation destroys a PDF whose text operation is stalled', async () => {
   expect(destroy).toHaveBeenCalledOnce();
   expect(await result).toBeInstanceOf(DocumentTextExtractionError);
 });
+
+it('preserves viewer spacing and line breaks between PDF text runs', async () => {
+  const extractor = createUnpdfDocumentTextExtractor({}, { loadModule: async () => ({
+    getDocumentProxy: async () => ({
+      numPages: 1,
+      getPage: async () => ({
+        getTextContent: async () => ({ items: [{ str: 'First' }, { str: 'word' }, { hasEOL: true },
+          { str: 'Next' }, { str: ' ' }, { str: 'line' }] }),
+        cleanup() {},
+      }),
+      loadingTask: { async destroy() {} },
+    }),
+  }) });
+  await expect(extractor.extract({ bytes: new Uint8Array([1]), limits: { maxPages: 1, maxCharacters: 100 } }))
+    .resolves.toEqual({ text: 'First word\nNext line', truncated: false, pagesRead: 1, totalPages: 1 });
+});
+
+it('checks declared PDF permissions before reaching any page text', async () => {
+  const getPage = vi.fn();
+  const destroy = vi.fn(async () => {});
+  const extractor = createUnpdfDocumentTextExtractor({}, { loadModule: async () => ({
+    getDocumentProxy: async () => ({ numPages: 1, getPage, getPermissions: async () => [],
+      loadingTask: { destroy } }),
+  }) });
+  await expect(extractor.extract({ bytes: new Uint8Array([1]), limits: { maxPages: 1, maxCharacters: 100 } }))
+    .rejects.toMatchObject({ code: 'DOCUMENT_TEXT_FAILED', message: 'Encrypted or permission-restricted PDFs cannot be read.' });
+  expect(getPage).not.toHaveBeenCalled();
+  expect(destroy).toHaveBeenCalledOnce();
+});

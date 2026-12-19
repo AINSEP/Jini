@@ -1,3 +1,4 @@
+import type { DisplayClaim } from './display-claim.js';
 import type { ApprovalAnswer, ApprovalSource, Card, PendingApproval, AnswerReceipt } from './contracts.js';
 
 const isolatedClaim = Symbol('isolated test approval');
@@ -7,8 +8,13 @@ interface ProtectedSource extends ApprovalSource {
 
 type Presentation = Omit<PendingApproval, 'id'>;
 type Respond = (input: Omit<ApprovalAnswer, 'id'>) => boolean | Promise<boolean>;
+export interface ApprovalRegistrationOptions {
+  /** The callback claims this handle under the host's execution lock. The registry owns teardown. */
+  displayClaim?: Pick<DisplayClaim<unknown>, 'expiresAt' | 'close'>;
+}
+
 export interface ApprovalRegistry extends ApprovalSource {
-  register(card: Presentation, respond: Respond): () => void;
+  register(card: Presentation, respond: Respond, options?: ApprovalRegistrationOptions): () => void;
 }
 
 function expired(card: PendingApproval) {
@@ -23,28 +29,40 @@ function valid(card: PendingApproval, answer: ApprovalAnswer) {
 
 /** Bind a rendered card's lifetime to its existing answer callback. No token store is enumerated. */
 export function createApprovalRegistry(source: string): ApprovalRegistry {
-  const cards = new Map<string, { card: PendingApproval; respond: Respond; claimed: boolean }>();
+  const cards = new Map<string, { card: PendingApproval; respond: Respond; claimed: boolean; displayClaim?: ApprovalRegistrationOptions['displayClaim'] }>();
   const listeners = new Set<() => void>();
   function changed() { for (const listener of listeners) listener(); }
-  function dispose(id: string) { if (cards.delete(id)) changed(); }
-  async function claim(input: ApprovalAnswer, isolated: boolean) {
-    const entry = cards.get(input.id);
-    if (!entry || entry.claimed || !valid(entry.card, input) ||
-        (!isolated && (entry.card.humanOnly || entry.card.agentMayConfirm === false))) return { accepted: false };
+  function dispose(id: string) {
+    const entry = cards.get(id);
+    if (!entry) return;
+    cards.delete(id);
+    entry.displayClaim?.close();
+    changed();
+  }
+  async function deliver(entry: NonNullable<ReturnType<typeof cards.get>>, input: ApprovalAnswer) {
     entry.claimed = true;
     try {
       const accepted = await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) });
       if (accepted) dispose(input.id);
       return { accepted };
     } finally {
+      // A registered display claim retires even when the operation rejects or declines the answer.
+      if (entry.displayClaim) dispose(input.id);
       entry.claimed = false;
     }
   }
+  async function claim(input: ApprovalAnswer, isolated: boolean) {
+    const entry = cards.get(input.id);
+    if (!entry || entry.claimed || !valid(entry.card, input) ||
+        (!isolated && (entry.card.humanOnly || entry.card.agentMayConfirm === false))) return { accepted: false };
+    return deliver(entry, input);
+  }
   const registry: ApprovalRegistry & ProtectedSource = {
     source,
-    register(input, respond) {
+    register(input, respond, { displayClaim } = {}) {
       const id = crypto.randomUUID();
-      cards.set(id, { card: { ...input, id }, respond, claimed: false });
+      const card = { ...input, id, ...(displayClaim && { expiresAt: displayClaim.expiresAt }) };
+      cards.set(id, { card, respond, claimed: false, displayClaim });
       changed();
       return () => dispose(id);
     },

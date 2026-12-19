@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/registry",
-  "version": "0.7.12",
+  "version": "0.7.30",
   "description": "Tool catalog construction, host-defined search enrichment, and SQLite or in-memory catalog storage.",
   "license": "Apache-2.0",
   "repository": {
@@ -16,7 +16,11 @@
       "./tool-catalog/sqlite": "node",
       "./tool-catalog-builder": "universal",
       "./tool-catalog-builder/sqlite": "node",
-      ".": "node"
+      ".": "node",
+      "./tool-search-engines/minisearch": "universal",
+      "./tool-search-engines/fuse": "universal",
+      "./tool-search-engines/orama": "universal",
+      "./tool-search-engines/sqlite-fts5": "node"
     },
     "isolation": {
       "entries": {
@@ -24,8 +28,22 @@
         "./tool-catalog-builder/sqlite": "tool-catalog"
       }
     },
+    "optionalPeerEntries": {
+      "minisearch": [
+        "./tool-search-engines/minisearch"
+      ],
+      "fuse.js": [
+        "./tool-search-engines/fuse"
+      ],
+      "@orama/orama": [
+        "./tool-search-engines/orama"
+      ]
+    },
     "optionalPeers": {
-      "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries."
+      "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
+      "minisearch": "opt-in: MiniSearch tool search engine; import @jini-ai/registry/tool-search-engines/minisearch — The MiniSearch tool search engine could not load minisearch. Install minisearch@7.2.0 to use it.",
+      "fuse.js": "opt-in: Fuse.js tool search engine; import @jini-ai/registry/tool-search-engines/fuse — The Fuse.js tool search engine could not load fuse.js. Install fuse.js@7.5.0 to use it.",
+      "@orama/orama": "opt-in: Orama tool search engine; import @jini-ai/registry/tool-search-engines/orama — The Orama tool search engine could not load @orama/orama. Install @orama/orama@3.1.18 to use it."
     }
   },
   "type": "module",
@@ -45,6 +63,26 @@
       "types": "./dist/tool-catalog-builder/sqlite.d.ts",
       "import": "./dist/tool-catalog-builder/sqlite.js",
       "default": "./dist/tool-catalog-builder/sqlite.js"
+    },
+    "./tool-search-engines/minisearch": {
+      "types": "./dist/tool-search-engines/minisearch.d.ts",
+      "import": "./dist/tool-search-engines/minisearch.js",
+      "default": "./dist/tool-search-engines/minisearch.js"
+    },
+    "./tool-search-engines/fuse": {
+      "types": "./dist/tool-search-engines/fuse.d.ts",
+      "import": "./dist/tool-search-engines/fuse.js",
+      "default": "./dist/tool-search-engines/fuse.js"
+    },
+    "./tool-search-engines/orama": {
+      "types": "./dist/tool-search-engines/orama.d.ts",
+      "import": "./dist/tool-search-engines/orama.js",
+      "default": "./dist/tool-search-engines/orama.js"
+    },
+    "./tool-search-engines/sqlite-fts5": {
+      "types": "./dist/tool-search-engines/sqlite-fts5.d.ts",
+      "import": "./dist/tool-search-engines/sqlite-fts5.js",
+      "default": "./dist/tool-search-engines/sqlite-fts5.js"
     },
     ".": {
       "types": "./dist/index.d.ts",
@@ -79,18 +117,33 @@
     "@jini-ai/core": "workspace:^"
   },
   "peerDependencies": {
-    "better-sqlite3": "^13.0.0"
+    "better-sqlite3": "^13.0.0",
+    "minisearch": "7.2.0",
+    "fuse.js": "7.5.0",
+    "@orama/orama": "3.1.18"
   },
   "devDependencies": {
     "@jini-ai/core": "workspace:^",
     "@jini-ai/db": "workspace:*",
     "@jini-ai/platform": "workspace:^",
     "@jini-ai/protocol": "workspace:^",
+    "@orama/orama": "3.1.18",
     "@types/better-sqlite3": "^7.6.11",
-    "better-sqlite3": "^13.0.0"
+    "better-sqlite3": "^13.0.0",
+    "fuse.js": "7.5.0",
+    "minisearch": "7.2.0"
   },
   "peerDependenciesMeta": {
     "better-sqlite3": {
+      "optional": true
+    },
+    "minisearch": {
+      "optional": true
+    },
+    "fuse.js": {
+      "optional": true
+    },
+    "@orama/orama": {
       "optional": true
     }
   }

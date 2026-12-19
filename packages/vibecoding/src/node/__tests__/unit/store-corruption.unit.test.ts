@@ -8,13 +8,13 @@ import { projectLimits } from '../../paths.js';
 const roots: string[] = [], hash = 'a'.repeat(64);
 afterEach(async () => { for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true }); });
 
-async function fixture() {
+async function fixture(maxFiles = 2) {
   const base = await fs.mkdtemp(join(tmpdir(), 'jini-store-contract-')); roots.push(base);
   // realpath keeps the persisted root portable across /tmp -> /private/tmp on macOS.
   const canonical = await fs.realpath(base), root = join(canonical, 'app'), stateDir = join(canonical, 'state');
   await fs.mkdir(root); await fs.writeFile(join(root, 'safe.txt'), 'safe');
   await openFileTreeProject({ root, stateDir, policy: { allows: () => true } });
-  const limits = projectLimits({ limits: { maxFiles: 2, maxFileBytes: 16, maxTreeBytes: 20 } });
+  const limits = projectLimits({ limits: { maxFiles, maxFileBytes: 16, maxTreeBytes: 20 } });
   const paths = createProjectPaths({ root, limits, policy: { allows: () => true } });
   const store = createProjectStore({ root, stateDir, paths, limits });
   const current = await store.readCurrent();
@@ -40,6 +40,14 @@ it.each([
   await expect(store.recover()).rejects.toMatchObject({ code: 'CORRUPT', message });
   expect(await fs.readFile(join(root, 'safe.txt'), 'utf8')).toBe('safe');
   expect(await fs.readFile(join(stateDir, 'current.json'), 'utf8')).toBe(serialized);
+});
+
+it.each([1024, 10_000])('reads a pin list of %i even with the smallest file budget', async count => {
+  const { store, current, stateDir } = await fixture(1);
+  const priorRevisions = Array.from({ length: count }, (_, index) => index.toString(16).padStart(64, '0'));
+  const pointer = { ...current, priorRevisions };
+  await fs.writeFile(join(stateDir, 'current.json'), JSON.stringify(pointer, null, 2));
+  expect(await store.readCurrent()).toEqual(pointer);
 });
 
 const file = { path: 'safe.txt', hash, size: 4 };

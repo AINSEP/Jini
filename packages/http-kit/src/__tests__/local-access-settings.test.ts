@@ -7,7 +7,7 @@ import {
 
 function fixture(config: LocalAccessModeOptions = {}) {
   const secret = createLocalAccessSecretStore();
-  const modes = createLocalAccessModeStore(config);
+  const modes = createLocalAccessModeStore({ initialMode: 'open', ...config });
   const deliverToShell = vi.fn();
   const tokenLocation = 'Settings > Local access > Copy MCP token';
   const packs = [createLocalAccessPack({
@@ -85,4 +85,10 @@ it.each(['cancel', 'relock'])('discards stale approval after %s', async action =
   else await f.set(lock);
   await expect(pending).rejects.toMatchObject({ code: 'APPROVAL_STALE' });
   expect(await f.get()).toEqual(lock);
+});
+
+
+it('starts locked unless the trusted host explicitly configures compatibility mode', () => {
+  expect(createLocalAccessModeStore().get()).toBe('locked');
+  expect(createLocalAccessModeStore({ initialMode: 'open' }).get()).toBe('open');
 });

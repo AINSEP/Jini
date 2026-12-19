@@ -4,6 +4,7 @@ import { orFallback } from '@jini-ai/core/errors/idioms';
 import { BrokerRefusal, publicRefusal } from './model-broker-errors.js';
 import type { Lifetime } from './model-broker-lifetime.js';
 import type { BrokerLimits, ProviderObservation, ProviderWire, TokenEvidence } from './model-broker-types.js';
+import { validatedUsage } from './model-broker-observe.js';
 import { emptyEvidence } from './model-broker-usage.js';
 
 interface StreamInput {
@@ -11,6 +12,7 @@ interface StreamInput {
   readonly lifetime: Lifetime;
   readonly limits: BrokerLimits;
   readonly wire: ProviderWire;
+  readonly requireUsageEvidence?: boolean | undefined;
   readonly secrets: readonly string[];
   complete(usage: TokenEvidence): Promise<void>;
 }
@@ -145,8 +147,8 @@ async function pullStream({ state, input, controller }: {
     controller.enqueue(safe);
     return;
   }
-  if (!state.observation.ended) throw new BrokerRefusal({ reason: 'stream' });
-  await input.complete(state.observation.usage);
+  const usage = validatedUsage({ observation: state.observation, requireUsageEvidence: input.requireUsageEvidence });
+  await input.complete(usage);
   input.lifetime.signal.throwIfAborted();
   controller.enqueue(utf8.encode(state.held.join('')));
   controller.close();

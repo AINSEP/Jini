@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "home-assistant",
+  "version": "0.1.0",
+  "description": "List home automation rooms, devices, and states, and approve exact device controls.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/home-assistant",
+      "displayName": "Home automation",
+      "provides": [
+        "home-assistant"
+      ]
+    }
+  }
+}
