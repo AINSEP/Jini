@@ -34,12 +34,18 @@ export interface ErasureParticipantCheckpoint extends ErasureProgress, ErasureSt
 
 type ParticipantInput = ErasureLocator & { readonly idempotencyKey: string };
 
-/** Both participant forms must make effects safe to replay with the same key. */
-export type ErasureParticipant = ErasureStep & (
-  | { run(input: ParticipantInput): Promise<'completed' | 'pending'> }
-  | { runWithProgress(input: ParticipantInput): Promise<ErasureProgress>;
-      readonly allowSuppressionEvidence?: boolean }
-);
+/** Complete only after verification. Replaying the supplied key must be safe. */
+export interface ErasureParticipant extends ErasureStep {
+  run(input: ParticipantInput): Promise<'completed' | 'pending'>;
+}
+
+/** Report cumulative counts and retained evidence while effects remain safe to replay. */
+export interface ErasureProgressParticipant extends ErasureStep {
+  runWithProgress(input: ParticipantInput): Promise<ErasureProgress>;
+  readonly allowSuppressionEvidence?: boolean;
+}
+
+type RegisteredParticipant = ErasureParticipant | ErasureProgressParticipant;
 
 export interface ErasureReceipt {
   readonly requestId: string;
@@ -91,7 +97,7 @@ export interface SubjectErasure {
 }
 
 interface SubjectErasureDeps {
-  readonly participants: readonly ErasureParticipant[];
+  readonly participants: readonly RegisteredParticipant[];
   readonly repo: ErasureRepo;
   /** Serialize all workers on the scope/subject pair without opening a transaction around run. */
   readonly withSubjectLane: <T>(input: { subject: SubjectRef; run: () => Promise<T> }) => Promise<T>;
@@ -118,9 +124,9 @@ function copyStep({ id, version }: ErasureStep): ErasureStep {
   return { id, version };
 }
 
-function compileParticipants(participants: readonly ErasureParticipant[]): ReadonlyMap<string, ErasureParticipant> {
+function compileParticipants(participants: readonly RegisteredParticipant[]): ReadonlyMap<string, RegisteredParticipant> {
   if (participants.length === 0) throw new SubjectErasureError('empty-participants');
-  const byId = new Map<string, ErasureParticipant>();
+  const byId = new Map<string, RegisteredParticipant>();
   for (const participant of participants) {
     const { id, version } = participant;
     if (!id.trim() || !Number.isSafeInteger(version) || version < 1) throw new SubjectErasureError('invalid-participant');
@@ -130,7 +136,7 @@ function compileParticipants(participants: readonly ErasureParticipant[]): Reado
   return byId;
 }
 
-function bindParticipant(participant: ErasureParticipant): ErasureParticipant {
+function bindParticipant(participant: RegisteredParticipant): RegisteredParticipant {
   // Bind methods before storing them so participant instances retain their receiver.
   if ('runWithProgress' in participant) return {
     ...copyStep(participant),
@@ -141,7 +147,7 @@ function bindParticipant(participant: ErasureParticipant): ErasureParticipant {
 }
 
 type ProgressDeps = Pick<SubjectErasureDeps, 'repo' | 'clock'> & {
-  byId: ReadonlyMap<string, ErasureParticipant>;
+  byId: ReadonlyMap<string, RegisteredParticipant>;
 };
 
 function nextStep(record: ErasureRecord): ErasureStep {
@@ -150,7 +156,7 @@ function nextStep(record: ErasureRecord): ErasureStep {
   return step;
 }
 
-function findParticipant(byId: ProgressDeps['byId'], step: ErasureStep): ErasureParticipant | undefined {
+function findParticipant(byId: ProgressDeps['byId'], step: ErasureStep): RegisteredParticipant | undefined {
   const participant = byId.get(step.id);
   return participant?.version === step.version ? participant : undefined;
 }
@@ -219,7 +225,7 @@ function evidenceKey({ identifierDigest, keyVersion, purpose, topic, reason }: E
 }
 
 async function collectProgress(
-  participant: Extract<ErasureParticipant, { runWithProgress: unknown }>,
+  participant: ErasureProgressParticipant,
   input: ParticipantInput,
   previous: ErasureParticipantCheckpoint | undefined,
 ): Promise<ErasureParticipantCheckpoint> {
@@ -244,7 +250,7 @@ async function collectProgress(
 async function resumeWithProgress({ deps, record, participant, input }: {
   deps: ProgressDeps;
   record: ErasureRecord;
-  participant: Extract<ErasureParticipant, { runWithProgress: unknown }>;
+  participant: ErasureProgressParticipant;
   input: ParticipantInput;
 }): Promise<ErasureStatus | null> {
   // Refuse before effects if the host cannot atomically retain the participant's evidence.

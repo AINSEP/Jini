@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createSubjectErasure, SubjectErasureError, type ErasureParticipant } from '../index.js';
+import { createSubjectErasure, SubjectErasureError, type ErasureParticipant, type ErasureProgressParticipant } from '../index.js';
 import { createMemoryErasureRepo, createTestLane } from './memory-repo.js';
 
 const locator = { requestId: 'request-a', subject: { scope: 'scope-a', id: 'subject-a' } };
@@ -13,7 +13,7 @@ function setup() {
   const repo = createMemoryErasureRepo();
   const withSubjectLane = createTestLane();
   const clock = { nowMs: () => fixedTime };
-  const compose = (participants: readonly ErasureParticipant[]) =>
+  const compose = (participants: readonly (ErasureParticipant | ErasureProgressParticipant)[]) =>
     createSubjectErasure({ participants, repo, withSubjectLane, clock });
   return { repo, compose, withSubjectLane, clock };
 }
@@ -185,7 +185,7 @@ it('rejects a ledger row with no next step and no committed receipt', async () =
 it('persists evidence and cumulative counts across retries without reopening a completed participant', async () => {
   const { compose, repo } = setup();
   const evidence = { identifierDigest: 'opaque-digest', keyVersion: 'v1', purpose: 'delivery', topic: 'updates', reason: 'opt-out' };
-  const runWithProgress = vi.fn<Extract<ErasureParticipant, { runWithProgress: unknown }>['runWithProgress']>()
+  const runWithProgress = vi.fn<ErasureProgressParticipant['runWithProgress']>()
     .mockResolvedValueOnce({ status: 'pending', removedCount: 2, keptSuppression: [evidence] })
     .mockResolvedValueOnce({ status: 'completed', removedCount: 1 })
     .mockResolvedValueOnce({ status: 'completed', removedCount: 3, keptSuppression: [evidence] });
