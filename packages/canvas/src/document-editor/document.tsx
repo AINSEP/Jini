@@ -34,7 +34,10 @@ export type WordProcessorHandle = {
 };
 
 type Selection = { from: number; to: number; text: string };
+const documentHooks = { useEditor, useEditorState, useDocumentHandle };
+
 type Props = {
+  hooks?: typeof documentHooks;
   html: string; readOnly?: boolean; label: string; imageSource?: EditorImageSource; Glyph: EditorIcon;
   handle?: Ref<WordProcessorHandle | null>;
   allowLocalLink?: (href: string) => boolean;
@@ -113,15 +116,15 @@ function ImageUpload({ editor, input }: { editor: Editor; input: React.RefObject
   </>;
 }
 
-function WordCount({ editor }: { editor: Editor }) {
-  const text = useEditorState({ editor, selector: ({ editor: current }) => current.getText().trim() });
+function WordCount({ editor, useEditorStateHook = useEditorState }: { editor: Editor; useEditorStateHook?: typeof useEditorState }) {
+  const text = useEditorStateHook({ editor, selector: ({ editor: current }) => current.getText().trim() });
   const words = text.match(/\S+/gu)?.length ?? 0;
   return <span>{words} {words === 1 ? 'word' : 'words'} · {[...text].length} characters</span>;
 }
 
 let liveRevision = 0;
 
-export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection }: Props) {
+export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection, hooks = documentHooks }: Props) {
   const source = useRef(imageSource);
   source.current = imageSource;
   const [paged, setPaged] = useState(true);
@@ -129,7 +132,7 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
   const [spellcheck, setSpellcheck] = useState(true);
   const upload = useRef<HTMLInputElement>(null);
   const revision = useRef(0);
-  const editor = useEditor({
+  const editor = hooks.useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, isAllowedUri: (href) => safeLink({ href }) || allowLocalLink?.(href) === true } }),
       Typeface, ParagraphOptions, Subscript, Superscript, Highlight, PageBreak, Columns, PageProperties, PageRegion, Footnote, Contents, Comment, TableKit, TaskList, TaskItem.configure({ nested: true }),
@@ -156,7 +159,7 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
     editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false).setMeta('preventUpdate', true)
       .replaceWith(0, editor.state.doc.content.size, createDocument(html, editor.schema).content));
   }, [editor, html]);
-  useDocumentHandle(handle, editor, revision);
+  hooks.useDocumentHandle(handle, editor, revision);
   useEffect(() => { editor?.setEditable(!readOnly, false); }, [editor, readOnly]);
   const signalSelection = useRef(onSelection);
   signalSelection.current = onSelection;
@@ -172,7 +175,7 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
     return () => owner.removeEventListener('selectionchange', read);
   }, [editor, readOnly]);
   useEffect(() => { editor?.view.dom.setAttribute('spellcheck', String(spellcheck)); }, [editor, spellcheck]);
-  const setup = useEditorState({ editor, selector: ({ editor: current }) => {
+  const setup = hooks.useEditorState({ editor, selector: ({ editor: current }) => {
     const node = current?.state.doc.firstChild;
     return node?.type.name === 'pageProperties' ? node.attrs : defaultPage;
   } }) ?? defaultPage;
@@ -196,7 +199,7 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
   </div>;
 }
 
-function useDocumentHandle(handle: Props['handle'], editor: Editor | null, revision: { current: number }) {
+function useDocumentHandle(handle: Ref<WordProcessorHandle | null> | undefined, editor: Editor | null, revision: { current: number }) {
   useImperativeHandle<WordProcessorHandle | null, WordProcessorHandle | null>(handle, () => !editor ? null : ({
     read: () => ({ html: editor.getHTML(), revision: revision.current ||= ++liveRevision, selection: selectedText(editor) }),
     update: (expected, html) => {

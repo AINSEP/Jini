@@ -24,8 +24,8 @@ const marks = [
   ['Subscript', 'subscript', <span>x<sub>2</sub></span>], ['Superscript', 'superscript', <span>x<sup>2</sup></span>],
 ] as const;
 
-function MarkButtons({ editor, bubble }: { editor: Editor; bubble?: boolean }) {
-  const active = useEditorState({ editor, selector: ({ editor }) => marks.map(([, mark]) => editor.isActive(mark)) });
+function MarkButtons({ editor, bubble, useEditorStateHook = useEditorState }: { editor: Editor; bubble?: boolean; useEditorStateHook?: typeof useEditorState }) {
+  const active = useEditorStateHook({ editor, selector: ({ editor }) => marks.map(([, mark]) => editor.isActive(mark)) });
   return <>{marks.slice(0, bubble ? 3 : undefined).map(([label, mark, icon], index) =>
     <ToolButton key={mark} icon={icon} label={label} pressed={active[index]} onClick={() => editor.chain().focus().toggleMark(mark).run()} />)}</>;
 }
@@ -78,8 +78,8 @@ function LinkFields({ editor }: { editor: Editor }) {
 const fonts = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Helvetica', 'Verdana', 'Courier New', 'Times New Roman'];
 const aligns = [['left', AlignLeftIcon], ['center', AlignCenterIcon], ['right', AlignRightIcon], ['justify', AlignJustifyIcon]] as const;
 
-function Styles({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
-  const state = useEditorState({ editor, selector: ({ editor: current }) => ({
+function Styles({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
+  const state = useEditorStateHook({ editor, selector: ({ editor: current }) => ({
     font: current.getAttributes('typeface')['font'] as string | null,
     size: current.getAttributes('typeface')['size'] as string | null,
     align: current.getAttributes('heading')['align'] ?? current.getAttributes('paragraph')['align'],
@@ -119,8 +119,8 @@ function Styles({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   </>;
 }
 
-function TableMenu({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
-  const active = useEditorState({ editor, selector: ({ editor }) => editor.isActive('table') });
+function TableMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
+  const active = useEditorStateHook({ editor, selector: ({ editor }) => editor.isActive('table') });
   const chain = () => editor.chain().focus();
   return <ToolMenu label="Table" icon={<Glyph name="table-line" />}>
     <MenuAction name="Insert table" run={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
@@ -230,12 +230,15 @@ function useCompactToolbar() {
   return { ref, compact };
 }
 
-export function SimpleToolbar({ editor, images, upload, Glyph, extras }: {
+const toolbarHooks = { useEditorState, useCompactToolbar };
+
+export function SimpleToolbar({ editor, images, upload, Glyph, extras, hooks = toolbarHooks }: {
+  hooks?: typeof toolbarHooks;
   editor: Editor; images: readonly EditorImage[]; upload: () => void; Glyph: EditorIcon; extras: ReactNode;
 }) {
-  const state = useEditorState({ editor, selector: ({ editor }) => ({ undo: editor.can().undo(), redo: editor.can().redo() }) });
+  const state = hooks.useEditorState({ editor, selector: ({ editor }) => ({ undo: editor.can().undo(), redo: editor.can().redo() }) });
   const actions = blockActions(editor);
-  const { ref, compact } = useCompactToolbar();
+  const { ref, compact } = hooks.useCompactToolbar();
   const insert = <ToolbarGroup aria-label="Insert">
     <ToolMenu label="Link" icon={<LinkIcon />}><LinkFields editor={editor} /></ToolMenu>
     <ToolMenu label="Image" icon={<ImagePlusIcon />}>
@@ -280,8 +283,8 @@ function slashMatch(editor: Editor) {
   if (match) return { from: $from.start(), to: $from.pos, filter: match[1]!.trim().toLowerCase() };
 }
 
-function SlashMenu({ editor }: { editor: Editor }) {
-  const context = useEditorState({ editor, selector: ({ editor }) => slashMatch(editor) });
+function SlashMenu({ editor, useEditorStateHook = useEditorState }: { editor: Editor; useEditorStateHook?: typeof useEditorState }) {
+  const context = useEditorStateHook({ editor, selector: ({ editor }) => slashMatch(editor) });
   const [dismissed, dismiss] = useState('');
   const [index, setIndex] = useState(0);
   const [position, setPosition] = useState<{ left: number; top: number }>();

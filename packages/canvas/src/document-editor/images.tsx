@@ -38,17 +38,25 @@ function embeddedSource(value: unknown, embedded: boolean) {
   return embedded && typeof value === 'string' && raster.test(value) ? value : undefined;
 }
 
-function ImageView({ node, resolve, embedded }: NodeViewProps & { resolve: EditorImageSource['resolve']; embedded: boolean }) {
+function assetStatus(id: string | undefined, asset: ReturnType<typeof useResolvedAsset>) {
+  // Only a matching receipt settles the current lookup, even when no image is available.
+  if (asset?.id === id) return { src: asset?.src, status: '{label} is unavailable.' };
+  return { src: undefined, status: id ? 'Loading {label}…' : '{label} is unavailable.' };
+}
+
+function ImageView({ node, resolve, embedded, useResolvedAssetHook = useResolvedAsset }: NodeViewProps & {
+  resolve: EditorImageSource['resolve'];
+  embedded: boolean;
+  useResolvedAssetHook?: typeof useResolvedAsset;
+}) {
   const t = useContext(EditorTranslation);
   const id = readReference({ value: node.attrs['src'] });
   const alt = String(node.attrs['alt'] ?? '');
-  const asset = useResolvedAsset(id, resolve);
-  // A pending lookup for a previous node must never display its image under the new node.
-  const resolved = asset?.id === id ? asset : undefined;
-  const src = embeddedSource(node.attrs['src'], embedded) ?? resolved?.src;
-  const status = id && !resolved ? 'Loading {label}…' : '{label} is unavailable.';
+  const asset = useResolvedAssetHook(id, resolve);
+  const resolved = assetStatus(id, asset);
+  const src = embeddedSource(node.attrs['src'], embedded) ?? resolved.src;
   return <NodeViewWrapper className="document-editor-image">
-    {src ? <img alt={alt} src={src} draggable={false} /> : <span>{t(status, { label: alt || t('Image') })}</span>}
+    {src ? <img alt={alt} src={src} draggable={false} /> : <span>{t(resolved.status, { label: alt || t('Image') })}</span>}
   </NodeViewWrapper>;
 }
 

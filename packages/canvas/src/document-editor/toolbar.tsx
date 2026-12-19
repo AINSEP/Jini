@@ -88,8 +88,8 @@ function TableControls({ editor, active, t, Icon }: { editor: Editor; active: bo
     onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />;
 }
 
-export function FormattingToolbar({ editor, images, t, Icon }: { editor: Editor; images: readonly EditorImage[] } & Presentation) {
-  const state = useEditorState({ editor, selector: ({ editor: current }) => ({
+export function FormattingToolbar({ editor, images, t, Icon, useEditorStateHook = useEditorState }: { editor: Editor; images: readonly EditorImage[]; useEditorStateHook?: typeof useEditorState } & Presentation) {
+  const state = useEditorStateHook({ editor, selector: ({ editor: current }) => ({
     heading: Number(current.getAttributes('heading')['level'] ?? 0),
     marks: formats.map(({ mark }) => current.isActive(mark)),
     nodes: blocks.map(({ node }) => current.isActive(node)),

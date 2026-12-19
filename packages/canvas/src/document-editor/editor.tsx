@@ -15,14 +15,15 @@ export type RichTextEditorProps = {
   imageSource?: EditorImageSource;
   translate?: EditorTranslate;
   icon?: EditorIcon;
+  useEditorHook?: typeof useEditor;
 };
 
-export function RichTextEditor({ initialMarkdown, onChange, label = 'Document content', imageSource, translate: t = english, icon: Icon }: RichTextEditorProps) {
+export function RichTextEditor({ initialMarkdown, onChange, label = 'Document content', imageSource, translate: t = english, icon: Icon, useEditorHook = useEditor }: RichTextEditorProps) {
   const [markdownMode, setMarkdownMode] = useState(false);
   const [markdown, setMarkdown] = useState(initialMarkdown);
   const source = useRef(imageSource);
   source.current = imageSource;
-  const editor = useEditor({
+  const editor = useEditorHook({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, isAllowedUri: (href) => safeLink({ href }) } }),
       Markdown.configure({ markedOptions: { gfm: true } }),

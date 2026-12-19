@@ -67,9 +67,9 @@ export function StructureMenu({ editor, Glyph }: { editor: Editor; Glyph: Editor
   </ToolMenu>;
 }
 
-export function CommentMenu({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
+export function CommentMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
   const [comment, setComment] = useState('');
-  const state = useEditorState({ editor, selector: ({ editor: live }) => ({
+  const state = useEditorStateHook({ editor, selector: ({ editor: live }) => ({
     selected: !live.state.selection.empty, active: String(live.getAttributes('documentComment')['text'] ?? ''),
   }) });
   return <ToolMenu label="Comments" icon={<Glyph name="chat-1-line" />}>
