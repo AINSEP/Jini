@@ -8,7 +8,7 @@
 | `packages/agent-runtime/src/defs/hermes/executable.ts` | Defines the `HERMES_BIN` executable override. |
 | `packages/agent-runtime/src/agent-protocol/pi-rpc/session.ts` | Protocol-level `notify` method. It does not send owner notifications. |
 | `packages/agent-runtime/src/skills/chat-motion-overlay/assets/remotion-template/src/components/types.ts` | Telegram appears as a visual chat container only. |
-| `packages/mcp/src/federation/trust.ts` | Telegram and SMS appear in tool trust classification. |
+| `packages/mcp/src/federation/trust.ts` | SMS appears in tool trust classification. |
 | `packages/cms/forms/src/notify-subscriber.ts` | Form submission notification subscriber. Its event and delivery contracts are specific to forms. |
 | `packages/core/src/primitives/result.ts` and `packages/core/src/agent-tools.ts` | The placeholder reuses the shared result and agent tool definition types through public exports. |
 
