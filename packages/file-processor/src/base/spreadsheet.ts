@@ -12,6 +12,8 @@ export interface XlsxCell {
   readonly formula?: string;
   /** The reference of an array formula, when the cell is its master. */
   readonly formulaRange?: string;
+  /** Optional Excel number format code. */
+  readonly numberFormat?: string;
 }
 
 export interface XlsxSheet {

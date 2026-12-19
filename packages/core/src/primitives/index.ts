@@ -15,5 +15,8 @@ export { hasAttributeOnAnyNodeShape } from './node-shape.js';
 export type { NodeShape } from './node-shape.js';
 export { createLazyProxy } from './lazy-proxy.js';
 export { hasPngSignature, hasJpegSignature, hasGifSignature, hasWebpSignature, hasAvifSignature, ftypBoxEnd, SIGNATURE_BYTES, readPngDimensions, readJpegDimensions } from './image-signatures.js';
+export { sniffBinaryMedia } from './media-signatures.js';
+export type { BinaryMediaMime } from './media-signatures.js';
+export { readImageHeader } from './image-dimensions.js';
 export { formatByteLimit } from './byte-limit.js';
 export { observedRunHandlers } from './chat-observation.js';

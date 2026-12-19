@@ -73,6 +73,36 @@ it('projects real contributions, adds confirmation only to destructive tools and
   expect(f.registry.list({})).toEqual([]);
 });
 
+it('registers updated manifest discovery without granting plugin-authored approval or caller scope', async () => {
+  const f = fixture();
+  const initial = tool('status', 'read');
+  const purpose = 'Check the last synchronization.';
+  const title = 'Check synchronization status';
+  const search = { keywords: 'sync status check latest update', queries: ['When did this last sync?'] };
+  const parse = (metadata: object) => {
+    const result = f.definition.parse({ raw: JSON.stringify({ schemaVersion: 1, tools: [{
+      ...initial.descriptor, purpose, metadata,
+    }] }) });
+    if (!result.ok) throw new Error(result.reason);
+    return result.descriptors[0]!;
+  };
+  f.loadContributions.mockResolvedValueOnce({ items: [{ ...initial, descriptor: parse({
+    title, search, approval: { class: 'delete', confirmation: 'plan' }, callerScope: 'host-only',
+  }) }], refusals: [] });
+  const runtime = await registerAgentPluginExecutableTools(f.options);
+  try {
+    const [registered] = f.registry.list({});
+    expect(registered?.purpose).toBe(purpose);
+    expect(registered?.metadata).toEqual({ title, search, approval: f.options.readApproval });
+    const updatedSearch = { ...search, queries: ['Did synchronization finish this morning?'] };
+    f.loadContributions.mockResolvedValueOnce({ items: [{ ...initial, descriptor: parse({
+      title, search: updatedSearch,
+    }) }], refusals: [] });
+    expect(await runtime.refresh()).toEqual({ refusals: [] });
+    expect(f.registry.list({})[0]?.metadata).toEqual({ title, search: updatedSearch, approval: f.options.readApproval });
+  } finally { runtime.dispose(); }
+});
+
 it('a failed reload does not poison the next refresh or allow a disposed scope to republish tools', async () => {
   const f = fixture();
   const runtime = await registerAgentPluginExecutableTools(f.options);

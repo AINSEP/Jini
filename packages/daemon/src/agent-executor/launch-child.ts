@@ -1,5 +1,4 @@
-import { launchChild } from '@jini-ai/platform/process';
-import type { ChildProcess } from 'node:child_process';
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
@@ -7,6 +6,7 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
+import { rememberChildStop } from './managed-child-stop.js';
 import { armHandoffWatcher } from './handoff.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
@@ -58,22 +58,23 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
   }; readonly deps: { readonly spawn: ProcessSpawnPort; readonly processSupervisor?: CreateAgentExecutorOptions['processSupervisor'] } }
 ): SpawnAgentChildProcessResult {
   try {
-    return {
-      kind: 'ok',
-      // Keep native CLI argv, PID, stdio and spawn/error events. A sibling watches the
-      // daemon's IPC channel because an opaque agent cannot run watchParentAndExit.
-      child: launchChild({
-        command: input.invocation.command, args: input.invocation.args,
-        cwd: input.cwd,
-        env: input.childEnv,
-        stdio: ['pipe', 'pipe', 'pipe'],
-        windowsVerbatimArguments: input.invocation.windowsVerbatimArguments,
-      }, {
-        spawn: deps.spawn,
-        wrapper: deps.processSupervisor?.wrapper ?? 'sibling',
-        supervisorPath: deps.processSupervisor?.supervisorPath,
-      }).child,
+    const { command, args, windowsVerbatimArguments } = input.invocation;
+    let stop: (() => Promise<void>) | undefined;
+    const spawnOptions: SpawnOptions = {
+      cwd: input.cwd, env: input.childEnv, detached: process.platform !== 'win32',
+      stdio: ['pipe', 'pipe', 'pipe'], windowsVerbatimArguments,
     };
+    // An explicit opt-out launches the CLI without parent-death monitoring.
+    if (deps.processSupervisor?.wrapper === 'none') return { kind: 'ok', child: deps.spawn({ command, args }, spawnOptions) };
+    const supervisorPath = deps.processSupervisor?.supervisorPath;
+    // Keep native CLI argv, PID, stdio and spawn/error events. A sibling watches the
+    // daemon's IPC channel because an opaque agent cannot run watchParentAndExit.
+    const child = deps.spawn({ command, args }, spawnOptions, {
+      onStop: managedStop => { stop = managedStop; },
+      ...(supervisorPath === undefined ? {} : { supervisorPath }),
+    });
+    if (stop) rememberChildStop(child, stop);
+    return { kind: 'ok', child };
   } catch (error) {
     return { kind: 'error', error };
   }

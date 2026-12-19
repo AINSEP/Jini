@@ -79,6 +79,24 @@ test("SVG upload stores sanitized bytes under their own hash, deduplicates, and 
   assert.equal((await deps.mediaRepo.list({ workspaceId: WORKSPACE_ID })).length, 2);
 });
 
+test('keeps the folder and derivation on the asset while deduplicating its sealed bytes', async () => {
+  const { deps } = makeDeps();
+  const input = {
+    workspaceId: WORKSPACE_ID, filename: 'graphic.png', contentType: 'image/png',
+    bytes: bytesFrom('shared-content'), createdByPrincipal: 'owner',
+  };
+  const original = (await uploadMedia({ deps, input })).media;
+  const provenance = { kind: 'derived' as const, operation: 'image.crop', sourceIds: [original.id], params: { width: 12 } };
+  const derived = (await uploadMedia({ deps, input: { ...input, folderId: 'folder', provenance } })).media;
+  assert.notEqual(derived.id, original.id);
+  assert.equal(derived.source.sha256, original.source.sha256);
+  assert.equal((await deps.blobRepo.list({ workspaceId: WORKSPACE_ID })).length, 1);
+  const { media: stored } = await getMediaById({ deps, input: { workspaceId: WORKSPACE_ID, id: derived.id } });
+  assert.equal(stored.folderId, 'folder');
+  assert.deepEqual(stored.source.provenance, provenance);
+  assert.deepEqual(original.source.provenance, { kind: 'upload' });
+});
+
 test("uploadMedia stores bytes, a media row, and an 'original' rendition", async () => {
   const { deps } = makeDeps();
 

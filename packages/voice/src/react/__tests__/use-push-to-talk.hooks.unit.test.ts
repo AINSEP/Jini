@@ -13,6 +13,7 @@ import { deferred, fakeCapture, fakeSource, transcript } from "./fixtures.js";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 /**
@@ -333,4 +334,53 @@ it("delivers to the latest committed transcript callback without restarting the 
   expect(first).not.toHaveBeenCalled();
   expect(second).toHaveBeenCalledExactlyOnceWith("current composer");
   expect(source.isAvailable).toHaveBeenCalledTimes(1);
+});
+
+it("accepts a new hold before the released hold receives mic permission", async () => {
+  const grant = deferred<void>();
+  const old = fakeCapture({ start: () => grant.promise });
+  const next = fakeCapture({ stopAndTranscribe: async () => transcript("new hold") });
+  const source = fakeSource({ createCapture: vi.fn(() => next).mockReturnValueOnce(old) });
+  const { result, onTranscript } = await ready(old, source);
+  act(() => {
+    expect(result.current.startHold()).toBe(true);
+    expect(result.current.startHold()).toBe(false);
+    result.current.endHold();
+    expect(result.current.startHold()).toBe(true);
+  });
+  await act(async () => { grant.resolve(undefined); await grant.promise; });
+  expect(result.current.indicator.isRecording).toBe(true);
+  await act(async () => result.current.endHold());
+  expect(old.cancel).toHaveBeenCalledTimes(1);
+  expect(old.stopAndTranscribe).not.toHaveBeenCalled();
+  expect(onTranscript).toHaveBeenCalledExactlyOnceWith("new hold");
+});
+
+it("times out transcription, accepts a retry, and ignores the late result", async () => {
+  const pending = deferred<TranscriptionResult>();
+  const old = fakeCapture({ stopAndTranscribe: () => pending.promise });
+  const next = fakeCapture({ stopAndTranscribe: async () => transcript("retry") });
+  const source = fakeSource({ createCapture: vi.fn(() => next).mockReturnValueOnce(old) });
+  const { result, onTranscript } = await ready(old, source);
+  vi.useFakeTimers();
+  await act(async () => { expect(result.current.startHold()).toBe(true); });
+  act(result.current.endHold);
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(result.current.indicator.label).toBe("Transcription timed out. Try again.");
+  expect(old.cancel).toHaveBeenCalledTimes(1);
+  await act(async () => { expect(result.current.startHold()).toBe(true); });
+  await act(async () => result.current.endHold());
+  await act(async () => { pending.resolve(transcript("old")); await pending.promise; });
+  expect(onTranscript).toHaveBeenCalledExactlyOnceWith("retry");
+});
+
+it("shows the incident reference while keeping wrapped transcription details private", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const capture = fakeCapture({ stopAndTranscribe: async () => { throw new Error("private details (ERR-A123-B234-C345-D456)"); } });
+  const { result } = await ready(capture);
+  await act(async () => { expect(result.current.startHold()).toBe(true); });
+  await act(async () => result.current.endHold());
+  expect(result.current.indicator.label).toBe(
+    "The recording could not be transcribed. Try recording again. (error ERR-A123-B234-C345-D456)",
+  );
 });

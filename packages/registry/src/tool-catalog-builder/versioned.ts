@@ -46,7 +46,12 @@ export function createVersionedToolCatalog<Catalog, Revision = string | number>(
   { source, build, maxScopes = 64 }: VersionedToolCatalogOptions<Catalog, Revision>,
   _optional: Record<string, never> = {},
 ): VersionedToolCatalog<Catalog, Revision> {
-  if (!Number.isSafeInteger(maxScopes) || maxScopes < 0) throw new RangeError('maxScopes must be a non-negative safe integer');
+  // The eviction loop requires a finite, integral capacity.
+  if (!Number.isSafeInteger(maxScopes) || maxScopes < 0) {
+    throw Object.assign(new RangeError('maxScopes must be a non-negative safe integer'), {
+      code: 'TOOL_CATALOG_INVALID_MAX_SCOPES' as const,
+    });
+  }
   const entries = new Map<string, { revision: Revision; catalog: Catalog }>();
   return {
     snapshot({ scope }) {

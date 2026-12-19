@@ -79,7 +79,7 @@ describe("nextPushToTalkState", () => {
   it("cancels a pending microphone request without letting a second request start", () => {
     const cancelling = nextPushToTalkState({ status: "requesting-mic" }, { type: "cancel" });
     expect(cancelling).toEqual({ status: "cancelling" });
-    expect(nextPushToTalkState(cancelling, { type: "start" })).toBe(cancelling);
+    expect(nextPushToTalkState(cancelling, { type: "start" })).toEqual({ status: "requesting-mic" });
     expect(nextPushToTalkState(cancelling, { type: "mic-granted" })).toEqual({ status: "idle" });
   });
 

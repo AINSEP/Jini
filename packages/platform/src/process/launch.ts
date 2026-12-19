@@ -2,6 +2,7 @@ import { ChildProcess, spawn, type SpawnOptions, type StdioOptions } from "node:
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCommandInvocation } from "../command.js";
+import { readProcessEnvironment } from "../windows-system-tools.js";
 import { register, stopLaunchedChild, type StopOptions } from "./registry.js";
 import { killWindowsTree, type TreeStopOptions } from "./tree.js";
 
@@ -81,12 +82,12 @@ function watchSibling(guard: ChildProcess, path: string, force: () => void): () 
   };
 }
 
-function startSibling(pid: number, force: () => void, options: LaunchOptions): (() => void) | undefined {
+function startSibling(pid: number, force: () => void, options: LaunchOptions, env = readProcessEnvironment()): (() => void) | undefined {
   const path = options.supervisorPath ?? supervisorPath();
   try {
     const guard = spawn(process.execPath, supervisorArgs(path, ["guard", String(pid)], options.supervisorPath === undefined), {
       detached: true, windowsHide: true, stdio: ["ignore", "ignore", "inherit", "ipc"],
-      env: { SystemRoot: process.env.SystemRoot, ELECTRON_RUN_AS_NODE: "1" },
+      env: { SystemRoot: env.SystemRoot, ELECTRON_RUN_AS_NODE: "1" },
     });
     return watchSibling(guard, path, force);
   } catch (error) {
@@ -141,35 +142,36 @@ function manageGroup(child: ChildProcess, pid: number, options: LaunchOptions, n
   };
 }
 
-function resolveCommandInvocation(spec: ChildSpec) {
+function resolveCommandInvocation(spec: ChildSpec, env: NodeJS.ProcessEnv) {
   return spec.windowsVerbatimArguments === undefined
-    ? createCommandInvocation({ command: spec.command, args: [...(spec.args ?? [])], env: spec.env ?? process.env })
+    ? createCommandInvocation({ command: spec.command, args: [...(spec.args ?? [])], env: spec.env ?? env })
     : { command: spec.command, args: [...(spec.args ?? [])], windowsVerbatimArguments: spec.windowsVerbatimArguments };
 }
 
 function childSpawnOptions(
   spec: ChildSpec,
   options: LaunchOptions,
+  env: NodeJS.ProcessEnv,
   { user, windowsVerbatimArguments }: { user: boolean; windowsVerbatimArguments: boolean | undefined },
 ): SpawnOptions {
   // The sibling owns its IPC channel. An explicit opt-out gives the CLI no channel.
   const channel = !user && options.wrapper !== "sibling" && options.wrapper !== "none";
   return {
     cwd: spec.cwd, detached: user || (options.platform ?? process.platform) !== "win32",
-    env: channel ? { ...(spec.env ?? process.env), JINI_WATCH_PARENT: "1" } : spec.env,
+    env: channel ? { ...(spec.env ?? env), JINI_WATCH_PARENT: "1" } : spec.env,
     stdio: channel ? withChannel(spec.stdio) : spec.stdio ?? (user ? "ignore" : "pipe"),
     windowsVerbatimArguments,
   };
 }
 
-function spawnCommand(spec: ChildSpec, options: LaunchOptions): ChildProcess {
+function spawnCommand(spec: ChildSpec, options: LaunchOptions, env = readProcessEnvironment()): ChildProcess {
   const user = options.detached === "user";
   const wrapped = !user && options.wrapper === true;
-  const invocation = resolveCommandInvocation(spec);
+  const invocation = resolveCommandInvocation(spec, env);
   const verbatim = spec.windowsVerbatimArguments ?? invocation.windowsVerbatimArguments;
   const command = wrapped ? process.execPath : invocation.command;
   const args = wrapped ? supervisorArgs(options.supervisorPath ?? supervisorPath(), [verbatim ? "verbatim" : "wrap", invocation.command, ...invocation.args], options.supervisorPath === undefined) : invocation.args;
-  const settings = childSpawnOptions(spec, options, { user, windowsVerbatimArguments: wrapped ? false : verbatim });
+  const settings = childSpawnOptions(spec, options, env, { user, windowsVerbatimArguments: wrapped ? false : verbatim });
   return options.spawn ? options.spawn({ command, args }, settings) : spawn(command, args, settings);
 }
 

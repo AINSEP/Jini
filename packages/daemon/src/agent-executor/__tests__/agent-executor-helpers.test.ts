@@ -394,7 +394,7 @@ describe('spawnAgentChildProcess', () => {
       env: { PATH: '/bin' },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsVerbatimArguments: false,
-    });
+    }, { onStop: expect.any(Function) });
   });
 
   it("returns {kind:'error', error} without throwing when spawn throws synchronously", () => {

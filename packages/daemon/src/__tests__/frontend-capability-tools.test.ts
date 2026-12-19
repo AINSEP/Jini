@@ -51,9 +51,13 @@ it('runs page batch steps in order through the normal approval gate and stops af
   const { registry, invoke } = recordingRegistry();
   invoke.mockResolvedValueOnce({ elements: [] }).mockResolvedValueOnce({ clicked: 'open' });
   const toolRegistry = createToolRegistry({});
-  for (const registration of createFrontendCapabilityRegistrations({
+  const registrations = createFrontendCapabilityRegistrations({
     registry, capabilities: [{ id: 'page.find_elements', description: 'Read the page.' }, { ...PAGE_CLICK, requiresConfirmation: true }],
-  }, { policy: { authorize: () => 'allow' } })) toolRegistry.register(registration);
+  }, { policy: { authorize: () => 'allow' } });
+  const batch = registrations.find(({ descriptor }) => descriptor.id === 'page.batch');
+  expect(batch?.descriptor).toMatchObject({ readOnly: false, requiresConfirmation: false });
+  expect(batch?.descriptor.description).toContain('execute_delegated_tool');
+  for (const registration of registrations) toolRegistry.register(registration);
   const onConfirm = vi.fn(() => 'confirm' as 'confirm' | 'deny').mockReturnValueOnce('confirm').mockReturnValueOnce('deny');
   const executor = createToolExecutor({ registry: toolRegistry }, { delegate: { onConfirm } });
   const { principal, run } = executionContext();
