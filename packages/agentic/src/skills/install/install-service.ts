@@ -212,7 +212,6 @@ async function uninstallSkill<Source extends object>({ env, input }: { env: Inst
   });
 }
 
-/** Validate before writes. Workspace installs queue by resolved root and publish via rename. */
 export function createSkillInstaller<Source extends object = GitHubSkillSource>(deps: SkillPreparationDeps<Source> & { layout?: never }, optional: SkillInstallerOptions<Source> & Required<Pick<SkillInstallerOptions<Source>, "publish">>): SkillInstallOperations<Source>;
 export function createSkillInstaller<Source extends object = GitHubSkillSource>(deps: SkillInstallDeps<Source>, optional?: SkillInstallerOptions<Source>): SkillInstaller<Source>;
 export function createSkillInstaller<Source extends object = GitHubSkillSource>(deps: SkillInstallDeps<Source> | SkillPreparationDeps<Source>, optional: SkillInstallerOptions<Source> = {}): SkillInstallOperations<Source> {
@@ -254,6 +253,9 @@ async function publishSkillInstall<Source extends object>({ workspaceId, prepare
   return managed;
 }
 
+/** Validate before writes; publish via rename, with instance-local queues keyed by resolved root.
+ * Cross-process exclusivity remains the host filesystem/layout adapter's responsibility.
+ */
 function workspaceInstaller<Source extends object>({ deps, onChanged }: { deps: SkillInstallDeps<Source>; onChanged: OnChanged | undefined }) {
   const env: InstallerEnv<Source> = { deps, onChanged, queues: new Map() };
   return {
