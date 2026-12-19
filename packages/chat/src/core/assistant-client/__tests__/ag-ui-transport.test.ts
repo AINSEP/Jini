@@ -930,3 +930,47 @@ it("the approval client forwards exact raw observations and reports an empty rep
   expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
   expect(handlers.onEvent).not.toHaveBeenCalled();
 });
+
+it.each([
+  [{ status: "error", reason: "canceled" }, "failed"],
+  [{ reason: "failed" }, "failed"],
+  [{ reason: "cancelled" }, "canceled"],
+  [{ status: "canceled" }, "canceled"],
+  [{ reason: "stop" }, "succeeded"],
+])("reports the correlated delivery result %j", async (result, expected) => {
+  const { client, agents, handlers } = setup();
+  const onTurnState = vi.fn();
+  const started = client.startAgUiRun({ input: { history, signal: new AbortController().signal },
+    handlers: { ...handlers, onTurnState } });
+  const agent = agents[0]!;
+  const { threadId, runId } = agent.inputs[0]!;
+  agent.observer!.next({ type: EventType.RUN_STARTED, threadId, runId });
+  await started;
+  agent.observer!.next({ type: EventType.RUN_FINISHED, threadId, runId, result });
+  expect(onTurnState).toHaveBeenCalledExactlyOnceWith(expected);
+});
+
+it.each(["run-canon", "other"])("correlates durable interruption with the accepted run (%s)", async runId => {
+  const { client, agents, handlers, bindRun } = durableSetup();
+  const onTurnState = vi.fn();
+  const started = client.startAgUiRun({ input: { history, conversationId: "conv-1", signal: new AbortController().signal },
+    handlers: { ...handlers, onTurnState }, durable: { launch: LAUNCH, bindRun } });
+  const observer = agents[0]!.observer!;
+  observer.next({ type: EventType.RUN_STARTED, threadId: "conv-1", runId: "run-canon" });
+  await started;
+  observer.next({ type: EventType.RUN_FINISHED, threadId: "conv-1", runId, outcome: { type: "interrupt" } });
+  expect(onTurnState.mock.calls).toEqual(runId === "run-canon" ? [["interrupted"]] : []);
+});
+
+it.each(["runId", "threadId"])("ignores a delivery outcome for a different %s", async key => {
+  const { client, agents, handlers } = setup();
+  const onTurnState = vi.fn();
+  const started = client.startAgUiRun({ input: { history, signal: new AbortController().signal },
+    handlers: { ...handlers, onTurnState } });
+  const agent = agents[0]!;
+  const { threadId, runId } = agent.inputs[0]!;
+  agent.observer!.next({ type: EventType.RUN_STARTED, threadId, runId });
+  await started;
+  agent.observer!.next({ type: EventType.RUN_FINISHED, threadId, runId, [key]: "other" });
+  expect(onTurnState).not.toHaveBeenCalled();
+});

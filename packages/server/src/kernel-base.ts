@@ -13,8 +13,9 @@
  * simplify, because a readiness probe that stops probing still answers `200`. Ownership by the base,
  * borrowing by features, is what makes the feature set genuinely independent.
  */
+import { createSqlitePeerTurnStore } from '@jini-ai/daemon/live-chat/node';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
-import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
+import { observeNativeSqlite, type NativeSqliteObservability, type SqliteClient, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { join } from 'node:path';
 import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntimeState, type NativeAgentRuntime } from '@jini-ai/agent-runtime';
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
@@ -339,14 +340,17 @@ function instrumentAgentExecutor(
 }
 
 function kernelCloser(
-  { agentRuntime, storage, tracking }: { agentRuntime: NativeAgentRuntime; storage: KernelStorageHandles; tracking: AbortController },
+  { agentRuntime, storage, tracking, agentExecutor }: { agentExecutor: AgentExecutor; agentRuntime: NativeAgentRuntime; storage: KernelStorageHandles; tracking: AbortController },
   _optional: Record<string, never> = {},
 ): JiniKernelBase['close'] {
   const { eventLog, journalEventLog, disposeTracing, sqlite } = storage;
   let closed: Promise<void> | null = null;
   return () => {
     closed ??= (async () => {
-      try { await agentRuntime.dispose({}); } finally {
+      try {
+        try { await agentExecutor.closeLiveChats?.({ shutdown: true }); }
+        finally { await agentRuntime.dispose({}); }
+      } finally {
         // Stop the runtime first so traces can finish with the real outcome.
         tracking.abort();
         disposeTracing();
@@ -357,6 +361,23 @@ function kernelCloser(
     })();
     return closed;
   };
+}
+
+function kernelPeerTurns({ options, sqlite }: {
+  options: CreateJiniKernelBaseOptions; sqlite: KernelSqliteAccess | null;
+}) {
+  const policy = options.agentExecutor?.liveChats;
+  // The mailbox only needs the base, non-generic prepare contract.
+  const mailboxDb: SqliteClient | undefined = sqlite?.connection;
+  return mailboxDb && !policy?.peerTurns && !policy?.multiPrincipal && policy?.allow !== false
+    ? { peerTurns: createSqlitePeerTurnStore({ db: mailboxDb }) } : {};
+}
+
+function kernelRunServiceOptions({ options, sqlite }: {
+  options: CreateJiniKernelBaseOptions; sqlite: KernelSqliteAccess | null;
+}) {
+  const reporter = options.errors?.reporter;
+  return { ...(reporter ? { toolFailureReporter: reporter } : {}), ...kernelPeerTurns({ options, sqlite }) };
 }
 
 /**
@@ -370,20 +391,20 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
   let agentRuntime: NativeAgentRuntime | undefined;
   try {
     agentRuntime = createKernelAgentRuntime({ options });
-    const reporter = options.errors?.reporter;
-    const services = createDaemonRunServices({ lifecycle }, reporter ? { toolFailureReporter: reporter } : {});
+    const services = createDaemonRunServices({ lifecycle }, kernelRunServiceOptions({ options, sqlite }));
     const executor = bindKernelExecutor({ options, agentRuntime, services, journal });
     const tracking = new AbortController();
     const observability = options.errors?.observability;
     const agentExecutor = instrumentAgentExecutor({ executor, lifecycle, signal: tracking.signal }, {
       trackAgentRun: observability?.trackAgentRun?.bind(observability),
     });
+    const toolResultMedia = options.lifecycle?.toolResultMedia;
     return {
       eventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
       registry: services.registry,
       toolExecutor: services.toolExecutor,
-      ...(options.lifecycle?.toolResultMedia === undefined ? {} : { toolResultMedia: options.lifecycle.toolResultMedia }),
-      close: kernelCloser({ agentRuntime, storage, tracking }),
+      ...(toolResultMedia === undefined ? {} : { toolResultMedia }),
+      close: kernelCloser({ agentRuntime, storage, tracking, agentExecutor }),
     };
   } catch (error) {
     await closeFailedAcquisition({ featureConnection: sqlite?.connection, opened: [eventLog, journalEventLog] }, { agentRuntime, disposeTracing });

@@ -16,3 +16,4 @@ export type { NodeShape } from './node-shape.js';
 export { createLazyProxy } from './lazy-proxy.js';
 export { hasPngSignature, hasJpegSignature, hasGifSignature, hasWebpSignature, hasAvifSignature, ftypBoxEnd, SIGNATURE_BYTES } from './image-signatures.js';
 export { formatByteLimit } from './byte-limit.js';
+export { observedRunHandlers } from './chat-observation.js';
