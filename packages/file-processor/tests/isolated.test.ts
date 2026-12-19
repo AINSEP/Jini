@@ -182,3 +182,26 @@ it('kills a worker even if the injected launcher cancels the read before returni
   expect(child.kill).toHaveBeenCalledWith('SIGKILL');
   expect(child.send).not.toHaveBeenCalled();
 });
+
+it.each([null, { ok: false }, { ok: true, ...result, kind: 'unknown' }])(
+  'terminates workers with malformed IPC replies (%j)', async reply => {
+    const { reader, children } = setup();
+    const pending = reader.read(input);
+    await vi.waitFor(() => expect(children).toHaveLength(1));
+    children[0]!.emit('message', reply);
+    await expect(pending).rejects.toMatchObject({ code: 'CRASHED' });
+    expect(children[0]!.kill).toHaveBeenCalledWith('SIGKILL');
+  },
+);
+
+it('terminates a worker when sending throws and frees the slot for another read', async () => {
+  const { reader, spawn } = setup(1);
+  const child = fakeChild();
+  vi.mocked(child.send).mockImplementation(() => { throw new Error('broken pipe'); });
+  spawn.mockReturnValueOnce(child);
+  await expect(reader.read(input)).rejects.toMatchObject({ code: 'CRASHED' });
+  expect(child.kill).toHaveBeenCalledWith('SIGKILL');
+  await expect(reader.resolveAttachment({ id: 'next', maxBytes: 5 })).resolves.toEqual({
+    bytes: new Uint8Array(file.bytes), name: file.name, mime: file.mime,
+  });
+});
