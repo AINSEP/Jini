@@ -9,7 +9,7 @@
  *
  * Shape: {@link deriveRunActivity} reads the events the pane already has and returns the latest
  * signal; {@link RUN_ACTIVITY_LABELS} is the ONE table that turns a signal into words. The clock
- * (seconds since the signal began) is the caller's: the React hook ticks it once a second. Nothing
+ * (seconds since the run began) is the caller's: the React hook ticks it once a second. Nothing
  * here special-cases a particular tool.
  *
  * Status events this reads (a host translates its runtime's heartbeats into them):
@@ -19,6 +19,7 @@
  */
 import { withoutUndefined } from '@jini-ai/core/records';
 import { a2uiSurfaceIdOf, displayOnlySurfaceIdOf } from '@jini-ai/protocol/a2ui';
+import { toolPresentation } from './tool-presentation.js';
 import { isDelegatedWrapperToolName } from './tool-events.js';
 import { isReplyBoundary } from './turn-usage.js';
 import { SURFACE_QUESTION_META_KEY } from './question-answer.js';
@@ -37,7 +38,7 @@ export type RunActivity =
 /** {@link deriveRunActivity}'s result: the signal, plus a key that changes whenever the signal restarts. */
 export interface RunActivityState {
   readonly activity: RunActivity;
-  /** Changes when a new signal begins, so the caller restarts its clock (e.g. `tool:<id>`). */
+  /** Changes when a new signal begins, for callers tracking activity transitions (e.g. `tool:<id>`). */
   readonly key: string;
   /** Count of events the person can see (text, tool rows, cards). A change means "something new". */
   readonly visibleCount: number;
@@ -78,7 +79,7 @@ function stringField(data: unknown, key: string): string | undefined {
 /** `"page.fill"` → `"Page Fill"`, `"mcp__supabase__list_projects"` → `"List Projects"`. Display only. */
 export function humanizeToolName({ name }: { name: string }, { input }: { input?: (unknown) | undefined } = {}): string {
   // A transport wrapper's real tool id is in `input.toolId`.
-  const real = isDelegatedWrapperToolName({ name: name }) ? (stringField(input, 'toolId') ?? name) : name;
+  const real = delegatedIdentity({ name, input });
   const bare = real.startsWith('mcp__') ? real.split('__').slice(2).join('__') || real : real;
   return bare
     .split(/[._\s]+/)
@@ -87,12 +88,17 @@ export function humanizeToolName({ name }: { name: string }, { input }: { input?
     .join(' ');
 }
 
-interface OpenTool {
-  readonly id: string;
-  readonly name: string;
-  readonly input: unknown;
-  readonly index: number;
+function delegatedIdentity({ name, input }: { name: string; input: unknown }): string {
+  return isDelegatedWrapperToolName({ name }) ? stringField(input, 'toolId') ?? name : name;
 }
+
+/** Discovery stays out of the transcript regardless of which transport wrapped the call. */
+export function isDiscoveryCall(event: Extract<AgentEvent, { kind: 'tool_use' }>): boolean {
+  const call = event.bridgeCall ?? toolPresentation(event);
+  return DISCOVERY_TOOL_NAMES.has(delegatedIdentity(call));
+}
+
+type OpenTool = Extract<AgentEvent, { kind: 'tool_use' }> & { readonly index: number };
 
 interface Scan {
   open: OpenTool[];
@@ -171,7 +177,7 @@ function scanEvent(scan: Scan, event: AgentEvent, index: number): void {
   if (event.kind === 'tool_use') {
     scan.pendingQuestionIndex = -1;
     scan.open = scan.open.filter((tool) => tool.id !== event.id);
-    scan.open.push({ id: event.id, name: event.name, input: event.input, index });
+    scan.open.push({ ...event, index });
     return;
   }
   if (event.kind === 'tool_result') {
@@ -229,12 +235,13 @@ function openToolSignal(
     return { activity: { kind: 'awaiting-answer' }, key: `card:${scan.lastCardIndex}` };
   }
   const key = `tool:${newestOpen.id}`;
-  if (DISCOVERY_TOOL_NAMES.has(newestOpen.name)) return { activity: { kind: 'finding-tool' }, key };
+  if (isDiscoveryCall(newestOpen)) return { activity: { kind: 'finding-tool' }, key };
+  const call = newestOpen.bridgeCall ?? toolPresentation(newestOpen);
   const reported = scan.progress && scan.progress.index > newestOpen.index ? scan.progress.seconds : undefined;
   return {
     activity: {
       kind: 'running-tool',
-      tool: humanizeToolName({ name: newestOpen.name }, { input: newestOpen.input }),
+      tool: newestOpen.title?.trim() || humanizeToolName({ name: call.name }, { input: call.input }),
       ...withoutUndefined({ source: { reportedSeconds: reported } }),
     },
     key,
@@ -312,7 +319,7 @@ export type RunActivityTranslate = (key: string, vars?: Record<string, string | 
 
 /** The clock values a label may use. */
 export interface RunActivityClock {
-  /** Seconds since this signal began (already corrected by any `tool_progress` report). */
+  /** Seconds since the run began. */
   readonly seconds: number;
   /** Milliseconds since anything new appeared on screen. */
   readonly idleMs: number;
