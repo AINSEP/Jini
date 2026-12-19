@@ -49,6 +49,7 @@
       "./web": "node",
       "./command": "node",
       "./process": "node",
+      "./installer": "node",
       "./toolchain": "node",
       "./proxy-env": "node",
       "./shell": "node",
@@ -273,6 +274,11 @@
       "types": "./dist/command.d.ts",
       "import": "./dist/command.js",
       "default": "./dist/command.js"
+    },
+    "./installer": {
+      "types": "./dist/installer/index.d.ts",
+      "import": "./dist/installer/index.js",
+      "default": "./dist/installer/index.js"
     },
     "./process": {
       "types": "./dist/process.d.ts",
