@@ -1,3 +1,5 @@
+import { ownerKeyOf } from "./owner-key.js";
+export { ownerKeyOf } from "./owner-key.js";
 import type { UUID } from "@jini-ai/core/primitives";
 import type { OAuthClient, OAuthProviderDescriptor } from "@jini-ai/core/contracts/oauth";
 import type { ExternalMcpConnectStart, ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
@@ -14,13 +16,6 @@ export const CLIENT_REJECTED_PROVIDER_CODES: readonly string[] = ["invalid_clien
 /** The binding key an authorization `state` is issued against. Workspace-scoped so a state minted in
  *  one workspace cannot be redeemed in another, and server-scoped so it cannot be redeemed against a
  *  different connection in the same workspace. */
-export function ownerKeyOf(
-  { workspaceId, serverId }: { workspaceId: UUID; serverId: string },
-  _optional: Record<string, never> = {},
-): string {
-  return `${workspaceId}:${serverId}`;
-}
-
 /** EXTRACT-S5 H3 (moved under `exactOptionalPropertyTypes`): an absent audience is omitted instead of passed as
  *  `undefined`; the OAuth operations treat both the same (`input.resource === undefined`). No I/O. */
 export function resourceOption(

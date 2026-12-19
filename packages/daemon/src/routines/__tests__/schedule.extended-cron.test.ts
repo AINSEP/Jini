@@ -21,3 +21,9 @@ it('preserves the five-field default and validates extended expressions', () => 
   expect(() => validateSchedule({ schedule: cron('60 * * * * *') }, { now })).toThrow('ROUTINE_CRON_INVALID');
   expect(() => validateSchedule({ schedule: cron('0 0 30 FEB *') }, { now })).toThrow('ROUTINE_CRON_NEVER_FIRES');
 });
+
+it('matches five-field parser behavior through a fall-back fold and combined day fields', () => {
+  const afterFirstFold = new Date('2026-11-01T08:30:00Z');
+  expect(nextRunAtForSchedule({ schedule: cron('30 1 * * *') }, { now: afterFirstFold })?.toISOString()).toBe('2026-11-02T09:30:00.000Z');
+  expect(nextRunAtForSchedule({ schedule: cron('0 9 2 * MON') }, { now })?.toISOString()).toBe('2026-12-21T17:00:00.000Z');
+});

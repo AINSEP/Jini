@@ -4,7 +4,7 @@ import type { DeviceAuthorizationStore } from '@jini-ai/core/contracts/site/api-
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { KeyringPort, SecretSealerPort } from '@jini-ai/core/contracts/vault';
 import { nowIso, type Clock, type UUID } from '@jini-ai/core/primitives';
-import { ownerKeyOf } from '../sign-in-flow.js';
+import { ownerKeyOf } from '../owner-key.js';
 
 export { ownerKeyOf as deviceAad };
 
