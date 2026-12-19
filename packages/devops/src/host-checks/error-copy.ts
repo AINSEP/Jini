@@ -1,0 +1,130 @@
+import ts from 'typescript'
+import { calleeName, fingerprint, locate, parseGuardSource, walk } from './guard-ast.js'
+import type { GuardFinding } from './finding-ratchet.js'
+
+export interface ErrorCopyPolicy {
+  isVagueCopy?: (text: string) => boolean
+  isCopyProperty?: (name: string) => boolean
+  isCopySink?: (name: string) => boolean
+  isTrustedCall?: (expression: string) => boolean
+}
+
+const vague = /^(?:something went wrong|unknown error|(?:an? )?(?:unexpected|unknown) error (?:has )?occurred|(?:the )?(?:request|operation|action) failed)[.!…]?$/iu
+const copyProperties = new Set(['error', 'message', 'detail', 'reason'])
+const copySinks = /^(?:set(?:Error|Failure|Status)\w*|fail|error|warn)$/u
+const trustedCall = /^(?:catalog\w*|\w*Reporter|reporter|describeFailure|recordFailureCopy|recordFailureReference|describeActionFailureCopy|priorFailure|sendFailure|dispatch|\w*\.reporter\.(?:record|describe)|reporter\.(?:record|describe))$/u
+const errorConstructors = new Set(['Error', 'TypeError', 'RangeError'])
+
+export const defaultErrorCopyPolicy: Readonly<Required<ErrorCopyPolicy>> = Object.freeze({
+  isVagueCopy: (text: string) => vague.test(text),
+  isCopyProperty: (name: string) => copyProperties.has(name),
+  isCopySink: (name: string) => copySinks.test(name),
+  isTrustedCall: (expression: string) => trustedCall.test(expression),
+})
+
+function bindingNames(name?: ts.BindingName): string[] {
+  if (!name) return []
+  if (ts.isIdentifier(name)) return [name.text]
+  return name.elements.flatMap(element => ts.isBindingElement(element) ? bindingNames(element.name) : [])
+}
+
+function declaresCaughtName(node: ts.Node, names: ReadonlySet<string>): boolean {
+  if (ts.isFunctionLike(node)) return node.parameters.some(param => bindingNames(param.name).some(name => names.has(name)))
+  if (ts.isCatchClause(node)) return bindingNames(node.variableDeclaration?.name).some(name => names.has(name))
+  return false
+}
+
+function isReference(node: ts.Identifier): boolean {
+  const parent = node.parent
+  if (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent) || ts.isVariableDeclaration(parent)) {
+    return parent.name !== node
+  }
+  return true
+}
+
+function usedIn(node: ts.Node, names: ReadonlySet<string>): boolean {
+  // A nested handler can redeclare the outer error name without using the outer error at all.
+  if (declaresCaughtName(node, names)) return false
+  if (ts.isIdentifier(node) && names.has(node.text) && isReference(node)) return true
+  return Boolean(ts.forEachChild(node, child => usedIn(child, names) || undefined))
+}
+
+function sourcedCopy(node: ts.Node, caught: ReadonlySet<string>, policy: Required<ErrorCopyPolicy>): boolean {
+  if (ts.isCallExpression(node) && policy.isTrustedCall(node.expression.getText())) return true
+  if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) return false
+  if (ts.isIdentifier(node) && caught.has(node.text)) return false
+  if (ts.isPropertyAccessExpression(node)) return sourcedCopy(node.expression, caught, policy)
+  if (ts.isConditionalExpression(node)) return sourcedCopy(node.whenTrue, caught, policy) && sourcedCopy(node.whenFalse, caught, policy)
+  // forEachChild short-circuits on a truthy result, so search for an unsourced descendant.
+  return !ts.forEachChild(node, child => !sourcedCopy(child, caught, policy) || undefined)
+}
+
+function thrownCopy(node: ts.Node): ts.Expression | undefined {
+  if (!ts.isThrowStatement(node) || !node.expression || !ts.isNewExpression(node.expression)) return
+  if (errorConstructors.has(calleeName(node.expression.expression) ?? '')) return node.expression.arguments?.[0]
+}
+
+function printedCopy(node: ts.Node, caught: ReadonlySet<string>, policy: Required<ErrorCopyPolicy>) {
+  if (ts.isThrowStatement(node)) return thrownCopy(node)
+  if (ts.isPropertyAssignment(node) && policy.isCopyProperty(node.name.getText().replace(/^['"]|['"]$/gu, ''))) return node.initializer
+  if (ts.isCallExpression(node) && policy.isCopySink(calleeName(node.expression) ?? '')) {
+    return node.arguments.find(argument => !sourcedCopy(argument, caught, policy))
+  }
+}
+
+function promiseCatch(node: ts.Node): ts.ArrowFunction | ts.FunctionExpression | undefined {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== 'catch') return
+  const handler = node.arguments[0]
+  if (handler && (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))) return handler
+}
+
+function functionLabel(node: ts.SignatureDeclaration): string {
+  const owner = node.parent
+  const ownerName = (owner as ts.NamedDeclaration).name
+  const name = node.name ?? ownerName ?? (ts.isBinaryExpression(owner) && owner.right === node ? owner.left : undefined)
+  if (name) return name.getText()
+  if (ts.canHaveModifiers(owner) && ts.getModifiers(owner)?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword)) return 'default'
+  const call = ts.isCallExpression(owner) ? owner.expression.getText() : ts.SyntaxKind[owner.kind]
+  const body = (node as ts.FunctionLikeDeclaration).body
+  return `${call}:${fingerprint(node.getText().slice(0, body ? body.getStart() - node.getStart() : 0))}`
+}
+
+function symbolAt(node: ts.Node): string {
+  const names: string[] = []
+  for (let at: ts.Node | undefined = node; at?.parent; at = at.parent) {
+    if (ts.isFunctionLike(at)) names.unshift(functionLabel(at))
+    else if ((ts.isClassLike(at) || ts.isModuleDeclaration(at)) && at.name) names.unshift(at.name.getText())
+  }
+  return names.join('/') || '<module>'
+}
+
+type Emit = (rule: string, node: ts.Node, message: string) => void
+
+function inspectCatch(node: ts.Node, body: ts.Node, binding: ts.BindingName | undefined, emit: Emit, policy: Required<ErrorCopyPolicy>) {
+  const names = new Set(bindingNames(binding))
+  if (!names.size || !usedIn(body, names)) emit('catch-uses-error', node, 'Use the caught error to handle, classify or report the failure.')
+  walk(body, candidate => {
+    const copy = printedCopy(candidate, names, policy)
+    if (copy && !sourcedCopy(copy, names, policy)) emit('catch-reporter-copy', copy, 'Use catalog or reporter words for a failure in a catch.')
+  })
+}
+
+export function scanErrorSource(file: string, source: string, overrides: ErrorCopyPolicy = {}): GuardFinding[] {
+  const ast = parseGuardSource(file, source)
+  const policy = { ...defaultErrorCopyPolicy, ...overrides }
+  const findings: GuardFinding[] = []
+  const emit: Emit = (rule, node, message) => {
+    const symbol = symbolAt(node)
+    const key = `${symbol.length <= 120 ? symbol : fingerprint(symbol)}:${fingerprint(node.getText(ast))}`
+    findings.push({ rule: `errors/${rule}`, file, key, related: [], value: 1, ...locate(ast, node), message })
+  }
+  walk(ast, node => {
+    if ((ts.isStringLiteralLike(node) || ts.isJsxText(node)) && policy.isVagueCopy(node.text.trim())) {
+      emit('specific-copy', node, 'Name what failed and give the caller a next step.')
+    }
+    if (ts.isCatchClause(node)) inspectCatch(node, node.block, node.variableDeclaration?.name, emit, policy)
+    const handler = promiseCatch(node)
+    if (handler) inspectCatch(handler, handler.body, handler.parameters[0]?.name, emit, policy)
+  })
+  return findings
+}
