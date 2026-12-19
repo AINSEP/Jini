@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { EncryptedPDFError, PDFDict, PDFDocument, PDFForm, PDFName, rgb, type PDFFont, type PDFObject, type PDFPage } from 'pdf-lib';
+import { EncryptedPDFError, PDFDict, PDFDocument, PDFDropdown, PDFForm, PDFName, PDFOptionList, PDFTextField, StandardFonts, rgb, type PDFField, type PDFFont, type PDFObject, type PDFPage } from 'pdf-lib';
 import { FileProcessingError, type FileExporter, type FileOperationOptions, type FileWriteLimits, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { checkInputs, writeBounded, writeBudget, type EmbeddedImage } from './limits.js';
@@ -186,6 +186,8 @@ function graphicInput(graphic: PdfGraphic): string | Uint8Array {
     case 'text': return graphic.text;
     case 'image': return graphic.bytes;
     case 'rectangle': return graphic.color;
+    // JavaScript callers can supply a kind outside the TypeScript union.
+    default: throw new FileProcessingError({ code: 'denied', message: 'The PDF graphic kind must be text, image, or rectangle.' });
   }
 }
 
@@ -264,7 +266,32 @@ function removeFlattenedWidgets(pdf: PDFDocument, widgets: Set<PDFObject>): void
   }
 }
 
-function flattenForm(pdf: PDFDocument): void {
+function appearanceText(field: PDFField): readonly string[] {
+  if (field instanceof PDFTextField) return [field.getText() ?? ''];
+  if (field instanceof PDFDropdown) return field.getSelected();
+  if (field instanceof PDFOptionList) return field.getOptions();
+  return [];
+}
+
+function fontCovers(font: PDFFont, values: readonly string[]): boolean {
+  const codes = new Set(font.getCharacterSet());
+  return values.every(value => Array.from(value.replace(/[\r\n\t]/gu, '')).every(char => codes.has(char.codePointAt(0)!)));
+}
+
+async function updateFormAppearances(pdf: PDFDocument, form: PDFForm): Promise<void> {
+  const fields = form.getFields().filter(field => field.needsAppearancesUpdate());
+  if (!fields.length) return;
+  const values = fields.flatMap(appearanceText);
+  const standard = await pdf.embedFont(StandardFonts.Helvetica);
+  // Preserve existing appearances and embed the Unicode font only when a dirty field needs it.
+  const font = fontCovers(standard, values) ? standard : await embedTextFont(pdf);
+  if (!fontCovers(font, values)) {
+    throw new FileProcessingError({ code: 'denied', message: 'The PDF form contains text outside the available appearance font.' });
+  }
+  form.updateFieldAppearances(font);
+}
+
+async function flattenForm(pdf: PDFDocument): Promise<void> {
   const acroForm = pdf.catalog.getAcroForm();
   if (!acroForm) return;
   const form = PDFForm.of(acroForm, pdf);
@@ -273,9 +300,10 @@ function flattenForm(pdf: PDFDocument): void {
   }
   const widgets = fieldWidgets(pdf, form);
   try {
-    form.updateFieldAppearances();
+    await updateFormAppearances(pdf, form);
     form.flatten({ updateFieldAppearances: false });
   } catch (cause) {
+    if (cause instanceof FileProcessingError) throw cause;
     throw new FileProcessingError({ code: 'denied', message: 'The PDF form field appearances could not be flattened.', cause });
   }
   removeFlattenedWidgets(pdf, widgets);
@@ -290,7 +318,7 @@ export async function flattenPdf(
     const pdf = await loadEditablePdf(bytes);
     requireWithin({ count: pdf.getPageCount(), max: budget.maxPages, message: 'The PDF contains too many pages to flatten.' });
     options.signal?.throwIfAborted();
-    flattenForm(pdf);
+    await flattenForm(pdf);
     return savePdf({ pdf, emptyMessage: 'The PDF to flatten must contain at least one page.' });
   } }, options);
 }
@@ -339,7 +367,7 @@ async function appendInput(merged: PDFDocument, input: PdfMergeInput, maxPages: 
   }
   const source = await loadEditablePdf(bytes);
   const indices = selectedIndices(source, pages, maxPages - merged.getPageCount());
-  flattenForm(source);
+  await flattenForm(source);
   for (const page of await merged.copyPages(source, indices)) {
     // Preserve the original page dictionaries and annotations for an unscaled copy.
     if (scale !== 1) scalePage(page, scale);

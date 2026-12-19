@@ -152,3 +152,16 @@ it('paints PDF export frames in scene order and leaves the foreground text selec
   expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages)
     .toEqual(['Quarterly figures']);
 });
+
+it('generates a selectable Unicode appearance for a form field missing its appearance stream', async () => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage();
+  const field = pdf.getForm().createTextField('recipient');
+  field.addToPage(page, { x: 50, y: 500, width: 240, height: 30 });
+  field.setText('Привет');
+  for (const widget of field.acroField.getWidgets()) widget.dict.delete(PDFName.of('AP'));
+  const original = await pdf.save({ updateFieldAppearances: false });
+  const { bytes } = await flattenPdf({ bytes: original });
+  expect((await PDFDocument.load(bytes)).getForm().getFields()).toEqual([]);
+  expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages).toEqual(['Привет']);
+});
