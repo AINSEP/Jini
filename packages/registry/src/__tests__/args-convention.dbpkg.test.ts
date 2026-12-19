@@ -30,20 +30,23 @@ describe('tool catalog object arguments and unchanged behavior', () => {
       const second = createSqliteCatalogStoreFactory({ db }).create(secondArgs);
       const firstMemory = memory.create(firstArgs);
       const secondMemory = memory.create(secondArgs);
+      // The low-level SQLite search includes a signature that the public builder adds for memory.
+      const firstHits = [{ ...firstMemory.search({ query: 'page' })[0], inputSignature: 'call describe_tool for the arguments' }];
+      const secondHits = [{ ...secondMemory.search({ query: 'page' })[0], inputSignature: 'call describe_tool for the arguments' }];
 
-      expect(first.search({ query: 'page' })).toEqual(firstMemory.search({ query: 'page' }));
+      expect(first.search({ query: 'page' })).toEqual(firstHits);
       expect(second.describe({ id: secondEntry.id })).toEqual(secondMemory.describe({ id: secondEntry.id }));
       expect(first.describe({ id: firstEntry.id })).toEqual(firstMemory.describe({ id: firstEntry.id }));
       expect(first.describe({ id: secondEntry.id })).toBeNull();
       expect(db.prepare('SELECT updated_at FROM tool_catalog').get()).toEqual({ updated_at: Date.parse(firstArgs.builtAtIso) });
-      expect(second.search({ query: 'page' })).toEqual(secondMemory.search({ query: 'page' }));
+      expect(second.search({ query: 'page' })).toEqual(secondHits);
       expect(second.describe({ id: firstEntry.id })).toBeNull();
 
       db.exec('BEGIN');
-      expect(first.search({ query: 'page' })).toEqual(firstMemory.search({ query: 'page' }));
+      expect(first.search({ query: 'page' })).toEqual(firstHits);
       db.exec('ROLLBACK');
-      expect(second.search({ query: 'page' })).toEqual(secondMemory.search({ query: 'page' }));
-      expect(first.search({ query: 'page' })).toEqual(firstMemory.search({ query: 'page' }));
+      expect(second.search({ query: 'page' })).toEqual(secondHits);
+      expect(first.search({ query: 'page' })).toEqual(firstHits);
     } finally { db.close(); }
   });
 

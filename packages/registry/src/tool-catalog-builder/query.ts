@@ -130,7 +130,8 @@ export interface RefreshingToolCatalogQuery<S extends { readonly query: ToolCata
  * The host's seed decides what a reseed reuses: reseeding the SAME backend connection keeps one
  * snapshot owner and avoids leaking a replacement connection per revision. A static registry
  * without a revision stays a plain snapshot unless the host supplies a changing revision.
- * The host callback should be cheap and return a stable value until its seed inputs change. */
+ * The host callback should be cheap and return a stable value until its seed inputs change.
+ * @complexity O(1) per request when both revisions are unchanged; one `seed()` when either moves. */
 export function createRefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }>(
   required: { seed: () => S; registry: object; revision?: () => string | number | undefined },
   _optional: Record<string, never> = {},
