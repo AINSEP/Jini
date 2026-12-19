@@ -1,3 +1,4 @@
+import { readDelegatedResult } from '@jini-ai/protocol';
 import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, optionalNumber, pickUsage, safeParseJson, stringifyContent } from '../../json-event-stream-shared.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, Usage, UsageFields } from '../../json-event-stream-shared.js';
@@ -87,6 +88,21 @@ function emitOpenCodeToolOutcome(required: {
   onEvent({ type: 'tool_result', toolUseId: callId, content: OPENCODE_FAILED_TOOL_COPY, isError: true });
 }
 
+function bridgeResultCandidate(name: string, statePart: JsonObject, _options = {}) {
+  // OpenCode 1.17.10 renders MCP text blocks joined by two newlines.
+  // Reconstruct the single-text result only. The daemon matches it against the saved bridge receipt.
+  if (!name.startsWith('jini_') || statePart.status !== 'completed' || typeof statePart.output !== 'string') return {};
+  const separator = statePart.output.indexOf('\n\n');
+  if (separator < 0) return {};
+  const receipt = readDelegatedResult({ content: [
+    { type: 'text', text: statePart.output.slice(0, separator) },
+    { type: 'text', text: statePart.output.slice(separator + 2) },
+  ] });
+  return receipt ? {
+    delegatedToolUseId: receipt.marker.toolUseId, delegatedResultContent: receipt.content,
+  } : {};
+}
+
 function handleOpenCodeToolUse(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   const part = openCodePart(obj);
   if (typeof part.tool !== 'string' || typeof part.callID !== 'string') return false;
@@ -99,6 +115,7 @@ function handleOpenCodeToolUse(obj: JsonObject, onEvent: StreamEventHandler, sta
       id: part.callID,
       name: part.tool,
       input: safeParseJson({ value: statePart.input }) ?? statePart.input ?? null,
+      ...bridgeResultCandidate(part.tool, statePart),
     });
   }
   emitOpenCodeToolOutcome({ statePart, callId: part.callID, key, onEvent, state });

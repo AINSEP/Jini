@@ -1,11 +1,12 @@
 /** Saved-server probe used by the admin route and assistant tools. Jini's hosted probe resolves, connects once and
  * classifies; this file binds the host's store read and HTTP session and keeps the host's response contract: statuses,
- * legacy codes, copy and settings links. Local verification requires a host opt-in. Neither path invokes tools. */
+ * legacy codes, copy and settings links. Local commands need a host opt-in: a verification port or a stdio session
+ * factory. Neither path invokes tools. */
 import type { ExternalMcpServerConfig, ExternalMcpConfigFailure, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import type { UUID } from "@jini-ai/core/primitives";
 import { createFetchMcpHttpExchange } from "./adapter.http.js";
 import type { McpHttpExchange, McpHttpLaunchSpec, McpSessionPort } from "./ports.js";
-import { probeExternalMcpServer as probeHostedMcpServer, type ExternalMcpProbeFailure, type ExternalMcpProbeSessionFactory, type ExternalMcpStdioVerification } from "./hosted/probe.js";
+import { probeExternalMcpServer as probeHostedMcpServer, type ExternalMcpProbeFailure, type ExternalMcpProbeSessionFactory, type ExternalMcpProbePorts, type ExternalMcpStdioVerification } from "./hosted/probe.js";
 
 /** The deps slice the probe itself reads. The host's own deps type (its store sealer, its OAuth service)
  *  extends this and reaches the store only through {@link ExternalMcpProbeHost.readEnabledConfigs}. */
@@ -39,6 +40,8 @@ export interface ExternalMcpProbeHost<Deps extends ExternalMcpProbeBaseDeps> {
   readonly settingsDeepLink: (required: { serverId: string }) => string;
   /** The host's legacy error code for a reauthorization the store detected during this call. */
   readonly reauthCode: string;
+  /** Supply a session factory only on a trusted host that permits launching saved commands. */
+  readonly connectStdio?: ExternalMcpProbePorts["connectStdio"];
   /** The host's fixed, credential-free copy for one connect-failure category. */
   readonly connectFailureText: (required: { id: "auth" | "timeout" | "unreachable" }) => string;
 }
@@ -46,6 +49,11 @@ export interface ExternalMcpProbeHost<Deps extends ExternalMcpProbeBaseDeps> {
 type ProbeFailureResponse = { readonly ok: false; readonly status: number; readonly body: Record<string, unknown> };
 
 const CONNECT_FAILURES = { auth: { status: 401, code: "MCP_AUTH_REJECTED" }, timeout: { status: 504, code: "MCP_TIMEOUT" }, unreachable: { status: 502, code: "MCP_SERVER_UNREACHABLE" } } as const;
+
+function stdioFailureResponse(failure: Extract<ExternalMcpProbeFailure, { kind: "stdio_failure" }>): ProbeFailureResponse {
+  const { status, code } = CONNECT_FAILURES[failure.timeout ? "timeout" : "unreachable"];
+  return { ok: false, status, body: { error: failure.reason, code } };
+}
 
 /** The two local-command refusals: the record-level one points the operator at typing tool names. */
 function localCommandResponse({ stage }: { stage: "record" | "launch" }, _optional = {}): ProbeFailureResponse {
@@ -94,6 +102,8 @@ export function createExternalMcpProbe<Deps extends ExternalMcpProbeBaseDeps>({ 
         return { ok: false, status: 400, body: { error: `no external MCP server is configured as '${serverId}'`, code: "INVALID_MCP_SERVER", details: { field: "id" } } };
       case "local_command":
         return localCommandResponse({ stage: failure.stage });
+      case "stdio_failure":
+        return stdioFailureResponse(failure);
       case "disabled":
         return { ok: false, status: 400, body: { error: "this server is disabled — enable it before probing", code: "MCP_SERVER_DISABLED", details: { field: "enabled" } } };
       case "reauth_required":
@@ -116,6 +126,7 @@ export function createExternalMcpProbe<Deps extends ExternalMcpProbeBaseDeps>({ 
         readEnabledConfigs: ({ workspaceId }) => host.readEnabledConfigs({ deps, workspaceId }),
         connect: deps.connect ?? defaultProbeConnect,
         ...(deps.stdioVerification === undefined ? {} : { stdio: deps.stdioVerification }),
+        connectStdio: host.connectStdio,
       },
       workspaceId: deps.workspaceId,
       serverId,

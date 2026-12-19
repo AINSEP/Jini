@@ -11,18 +11,20 @@ export interface LocalAccessModeStore {
 export interface LocalAccessOptions extends Omit<LocalAccessPolicy, 'mode'> {
   readonly modes: LocalAccessModeStore;
   /** Classify by the host's route table before reading the body. */
+  readonly credentialForRequest?: (request: IncomingMessage) => LocalAccessPolicy['credential'];
   readonly isUpload?: (request: IncomingMessage) => boolean;
 }
 
 function admit({ request, options, upload }: {
   request: IncomingMessage; options: LocalAccessOptions; upload: boolean;
 }) {
-  const { origin, secret, modes, opaqueOrigin } = options;
+  const { modes, credentialForRequest, ...policy } = options;
+  const credential = credentialForRequest?.(request);
   return decideLocalAccess({
     rawHeaders: request.rawHeaders,
     method: request.method ?? '',
     route: upload ? 'upload' : 'json',
-  }, { origin, secret, mode: modes.get(), ...(opaqueOrigin !== undefined && { opaqueOrigin }) });
+  }, { ...policy, mode: modes.get(), ...(credential !== undefined && { credential }) });
 }
 
 /**

@@ -1,3 +1,4 @@
+import { vendorHttpError, vendorBodyError } from './vendor-failure.js';
 /**
  * Reusable `VendorResponseParser` factories for the two response shapes
  * that genuinely repeat, byte-for-byte, across multiple already-ported
@@ -27,7 +28,7 @@
  * vendor's — see this package's `vendor-adapter.ts` module doc for why
  * `parseResponse` is a function, not a further declarative shape.
  */
-import { parseOpenAICompatibleJson, truncate, withRequestInit } from './openai-compatible.js';
+import { parseOpenAICompatibleJson, withRequestInit } from './openai-compatible.js';
 import { assertAndFetchExternalAsset } from './ssrf-guard.js';
 import type { MediaRawBytesParserOptions, MediaVendorAdapter } from '@jini-ai/core/contracts/site/media-provider-contribution';
 import type { RenderContext, VendorResponseParser } from './types.js';
@@ -46,7 +47,7 @@ export async function readDirectOpenAIImageBytes(
   if (entry.b64_json) return Buffer.from(entry.b64_json, 'base64');
   if (!entry.url) throw new Error(`${providerTag} response had neither b64_json nor url`);
   const imgResp = await assertAndFetchExternalAsset({ url: entry.url }, { ...ctx, init: withRequestInit(ctx) });
-  if (!imgResp.ok) throw new Error(`${providerTag} image fetch ${imgResp.status}`);
+  if (!imgResp.ok) throw await vendorHttpError(imgResp, `${providerTag} image fetch`);
   return Buffer.from(await imgResp.arrayBuffer());
 }
 
@@ -78,9 +79,8 @@ export interface RawBytesParserOptions<Meta> extends Omit<MediaRawBytesParserOpt
 export function createRawBytesParser<Meta = undefined>(options: RawBytesParserOptions<Meta>): MediaVendorAdapter<Meta>['parseResponse'] {
   return async ({ resp, request }) => {
     if (!resp.ok) {
-      const text = await resp.text();
       const tag = resolve(options.errorTag, { meta: request.meta });
-      throw new Error(`${tag} ${resp.status}: ${truncate({ s: text, n: 240 })}`);
+      throw await vendorHttpError(resp, `${tag}`, request.init.headers);
     }
     const bytes = Buffer.from(await resp.arrayBuffer());
     if (bytes.length === 0) {
@@ -131,11 +131,11 @@ export function createHexEnvelopeAudioParser<Meta extends HexEnvelopeAudioMeta>(
 ): VendorResponseParser<Meta> {
   const { errorTag } = options;
   return async ({ resp, request }) => {
-    const respText = await resp.text();
     if (!resp.ok) {
-      throw new Error(`${errorTag} ${resp.status}: ${truncate({ s: respText, n: 240 })}`);
+      throw await vendorHttpError(resp, `${errorTag}`, request.init.headers);
     }
-    const data = parseHexEnvelopeBody({ respText, errorTag });
+    const respText = await resp.text();
+    const data = parseHexEnvelopeBody({ respText, errorTag, headers: request.init.headers });
     const bytes = decodeHexEnvelopeAudio({ data, errorTag });
     const seconds = formatAudioSeconds(data.extra_info?.audio_length);
     return {
@@ -147,16 +147,16 @@ export function createHexEnvelopeAudioParser<Meta extends HexEnvelopeAudioMeta>(
 }
 
 /** Parses an OK hex-envelope body and rejects a non-JSON body or a logical (`base_resp.status_code !== 0`) failure. */
-function parseHexEnvelopeBody(required: { respText: string; errorTag: string }): HexEnvelopeAudioResponse {
-  const { respText, errorTag } = required;
+function parseHexEnvelopeBody(required: { respText: string; errorTag: string; headers: HeadersInit | undefined }): HexEnvelopeAudioResponse {
+  const { respText, errorTag, headers } = required;
   let data: HexEnvelopeAudioResponse;
   try {
     data = JSON.parse(respText);
   } catch {
-    throw new Error(`${errorTag} non-JSON: ${truncate({ s: respText, n: 200 })}`);
+    throw vendorBodyError(`${errorTag} non-JSON`, respText, undefined, headers);
   }
   if (data.base_resp && data.base_resp.status_code !== 0) {
-    throw new Error(`${errorTag} api error ${data.base_resp.status_code}: ${data.base_resp.status_msg || 'unknown'}`);
+    throw vendorBodyError(`${errorTag} api error ${data.base_resp.status_code}`, data.base_resp.status_msg || 'unknown', String(data.base_resp.status_code), headers);
   }
   return data;
 }

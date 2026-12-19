@@ -407,6 +407,14 @@ describe('probeAgentAuthStatus', () => {
     expect(result).toEqual({ status: 'ok' });
   });
 
+  it('scrubs both authentication probe streams before keeping the tail', async () => {
+    mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: '{"authenticated": false} Bearer fragile', stderr: 'denied password=unlisted' });
+    const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['x'] } }, resolvedBin: '/bin/claude', env: {} });
+    expect(result?.stdoutTail).toContain('authenticated');
+    expect(result?.stderrTail).toContain('denied');
+    expect(JSON.stringify(result)).not.toMatch(/fragile|unlisted/);
+  });
+
   it('truncates a tail longer than 400 chars to its last 400 chars', async () => {
     const long = 'a'.repeat(500) + 'TAIL_END';
     mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: `{"authenticated": false} ${long}`, stderr: '' });

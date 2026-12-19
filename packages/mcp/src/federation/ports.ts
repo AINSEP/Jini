@@ -80,7 +80,7 @@ export interface McpStdioChannel {
   onMessage({ listener }: { listener: (required: { message: string }) => void }): void;
   /** Registers the sink for "this channel is gone" — process exit, stream error, explicit close. */
   onClose({ listener }: { listener: (required: { reason: string }) => void }): void;
-  close(required: Record<string, never>): void;
+  close(required: Record<string, never>): void | Promise<void>;
 }
 
 /**
@@ -302,7 +302,7 @@ export interface McpClientInfo { readonly name: string; readonly version: string
 export type RemoteToolDescriptorAnnotations = RemoteToolDescriptor["annotations"];
 
 /** Required wire payload and optional per-call cancellation. */
-export interface McpToolCallRequiredArgs { readonly name: string; readonly arguments: Record<string, unknown> }
+export interface McpToolCallRequiredArgs { readonly name: string; readonly arguments: Record<string, unknown>; readonly _meta?: Record<string, unknown> }
 export interface McpToolCallOptions { readonly signal?: AbortSignal | undefined }
 export interface McpHttpRequestRequiredArgs {
   readonly url: string; readonly method: "POST" | "DELETE"; readonly headers: Readonly<Record<string, string>>;

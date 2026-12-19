@@ -258,6 +258,52 @@ describe('shared adapter conformance', () => {
 
 
 describe('launch compatibility and cache recovery', () => {
+  it('opts into a first concrete launch model without changing the default policy', async () => {
+    const fake = fakeDeps();
+    const def = cliPort();
+    fake.setOutput('provider/preferred\nprovider/alternate\n');
+    const policyContext = { ...context, launchPolicy: 'preserve-or-first-concrete' as const };
+    await expect(resolveModelForLaunch({ def, context }, { deps: fake.deps })).rejects.toThrow('pick a concrete model');
+    expect((await resolveModelForLaunch({ def, context: policyContext }, { deps: fake.deps })).model).toBe('provider/preferred');
+    expect((await resolveModelForLaunch({
+      def, context: { ...policyContext, model: 'provider/alternate' },
+    }, { deps: fake.deps })).model).toBe('provider/alternate');
+    await expect(resolveModelForLaunch({
+      def, context: { ...policyContext, resumeSessionId: 'resumed' },
+    }, { deps: fake.deps })).rejects.toThrow('Resumed session model metadata is required');
+  });
+
+  it('preserves a catalog alias in argv selection while retaining its resolved model as evidence', async () => {
+    const fake = fakeDeps();
+    const def = {
+      fallbackModels: [
+        { id: 'stable-alias', label: 'Alias', identityKind: 'alias' as const, resolvedId: 'provider/concrete' },
+        { id: 'provider/concrete', label: 'Concrete' },
+      ],
+    };
+    const pinned = { ...context, model: 'stable-alias' };
+    expect((await resolveModelForLaunch({ def, context: pinned }, { deps: fake.deps })).model).toBe('provider/concrete');
+    expect(await resolveModelForLaunch({
+      def, context: { ...pinned, launchPolicy: 'preserve-or-first-concrete' },
+    }, { deps: fake.deps })).toMatchObject({ model: 'stable-alias', resolution: { id: 'provider/concrete' } });
+  });
+
+  it('validates a provider-qualified OpenCode model with the selected launch environment', async () => {
+    const fake = fakeDeps();
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    fake.deps.process.run = async ({ context: { env } }) => {
+      if (env.OPENCODE_CONFIG === '/blocked.json') throw new Error('provider error may contain a secret');
+      return { stdout: env.OPENCODE_CONFIG === '/approved.json' ? 'example/free\n' : 'other/model\n', stderr: '' };
+    };
+    const select = (config: string, model: string) => resolveModelForLaunch({
+      def, context: { ...context, env: { ...context.env, OPENCODE_CONFIG: config }, model },
+    }, { deps: fake.deps });
+    expect((await select('/approved.json', 'example/free')).model).toBe('example/free');
+    await expect(select('/approved.json', 'example/missing')).rejects.toThrow('model is unavailable');
+    await expect(select('/other.json', 'example/free')).rejects.toThrow('provider is missing');
+    await expect(select('/blocked.json', 'example/free')).rejects.toThrow('could not load the model catalog');
+  });
+
   it('passes an explicit unlisted custom model unchanged unless the definition disables custom models', async () => {
     const fake = fakeDeps();
     const def = { ...cliPort(), supportsCustomModel: true };

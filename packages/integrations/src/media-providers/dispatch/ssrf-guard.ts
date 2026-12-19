@@ -149,7 +149,7 @@ export async function assertExternalAssetUrl({ rawUrl }: { rawUrl: string }, { l
  * @throws URL/policy refusals, a missing client, and DNS/transport failures before unsafe I/O.
  * @complexity O(a + b) for a DNS answers and b bounded decoded asset bytes.
  */
-export async function assertAndFetchExternalAsset({ url }: { url: string }, { init = {}, lookup: _lookup, ...outbound }: MediaOutboundOptions & { init?: MediaOutboundRequestInit | undefined; lookup?: DnsLookupFn | undefined } = {}): Promise<Response> {
+export async function assertAndFetchExternalAsset({ url }: { url: string }, { init = {}, lookup: _lookup, ...outbound }: MediaOutboundOptions & { init?: MediaOutboundRequestInit | undefined; lookup?: DnsLookupFn | undefined; maxResponseBytes?: number } = {}): Promise<Response> {
   // Preserve the early URL diagnostic. DNS vetting belongs to the client that pins the socket,
   // not an independent lookup followed by a fetch that resolves the hostname a second time.
   if (outbound.allowPrivateNetwork !== true && outbound.httpClient === undefined) {

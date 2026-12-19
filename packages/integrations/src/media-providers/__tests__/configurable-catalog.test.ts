@@ -37,7 +37,7 @@ describe("MEDIA_PROVIDER_CATALOG", () => {
     // The UI sample ships 15; the engine catalogue is materially larger, minus the two exclusions.
     expect(MEDIA_PROVIDER_CATALOG.length).toBeGreaterThan(15);
     expect(MEDIA_PROVIDER_CATALOG.map((provider) => provider.id).sort()).toEqual([
-      "openai", "volcengine", "nanobanana", "imagerouter", "openrouter", "custom-image",
+      "openai", "volcengine", "nanobanana", "imagerouter", "openrouter", "custom-image", "deepinfra",
       "comfyui", "bfl", "fal", "leonardo", "replicate", "google", "kling", "midjourney", "minimax",
       "suno", "udio", "elevenlabs", "fishaudio", "senseaudio", "aihubmix", "tavily",
     ].sort());

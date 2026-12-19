@@ -2,6 +2,7 @@ import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { createGuardedFileReader, createNodeGuardedReaderFilesystem } from '@jini-ai/platform/fs/guarded-reader';
+import { CLAUDE_FILESYSTEM_VERSION_FLOOR } from './defs/claude/filesystem-version.js';
 import { execAgentFile } from './invocation.js';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 
@@ -73,6 +74,10 @@ export function createClaudeFilesystemSupportProbe(_required: Record<string, nev
 /** Probe official CLI enforcement, retrying uncertain evidence once without logging its values.
  * The 2.1.285 floor covers native read blocking and admin-required sandbox locks.
  * https://code.claude.com/docs/en/sandboxing#repository-settings-under-an-admin-required-sandbox
+ * The first refusal the evidence can prove, in the order that decides the most specific message,
+ * used to depend on the caller knowing which CLI it was probing. A `false` probe means either
+ * "not the Claude CLI" or "this Claude CLI is too old"; the agent id is what told those apart.
+ * The local-access declaration now carries that distinction for launch admission.
  * True means supported, false means known unsupported, undefined means apply settings optimistically.
  * O(1) metadata I/O and at most two bounded subprocesses per cache slot. Standalone calls
  * probe independently; executors bind a cache with createClaudeFilesystemSupportProbe.
@@ -115,9 +120,10 @@ async function probeFilesystemSupport(required: {
 /** Compare the already parsed official version tuple against the enforcement floor. Pure, O(1). */
 function supportedClaudeVersion({ version }: { version: RegExpExecArray }, _optional = {}): boolean {
   const major = Number(version[1]), minor = Number(version[2]), patch = Number(version[3]);
-  if (major !== 2) return major > 2;
-  if (minor !== 1) return minor > 1;
-  return patch >= 285;
+  const [minimumMajor, minimumMinor, minimumPatch] = CLAUDE_FILESYSTEM_VERSION_FLOOR;
+  if (major !== minimumMajor) return major > minimumMajor;
+  if (minor !== minimumMinor) return minor > minimumMinor;
+  return patch >= minimumPatch;
 }
 
 /** Runtime assets under a denied home remain readable, never writable. Native installs need the

@@ -105,12 +105,12 @@ test("batch internal failures get the host's secret-only redaction and one error
   expect(executor.getAuditRecord({ executionId: executionIds[0]! })?.events.at(-1))
     .toMatchObject({ phase: "failed", detail: `upstream rejected credential ${secret}` });
 
-  const single = await executor.execute({ ...call, toolId: "batch", input: { action: "internal" } });
+  const single = await executor.execute({ ...call, toolId: "batch", input: { action: "internal" }, operationId: "save-operation" });
   expect(single).toMatchObject({ status: "failed", errorKind: "internal",
     error: "Error ERR-0002-0000-0000-0000: upstream rejected credential [REDACTED]" });
   expect(mintErrorId).toHaveBeenCalledTimes(2);
   expect(failures).toHaveLength(2);
-  expect(failures[1]?.meta).toMatchObject({ errorId: "ERR-0002-0000-0000-0000", attributes: { "tool.execution_id": single.executionId } });
+  expect(failures[1]?.meta).toMatchObject({ errorId: "ERR-0002-0000-0000-0000", attributes: { "tool.execution_id": single.executionId, "agent.run.id": call.run.id, "tool.operation_id": "save-operation" } });
 });
 
 test("nested calls still bypass recovery even when the host stack is wired", async () => {

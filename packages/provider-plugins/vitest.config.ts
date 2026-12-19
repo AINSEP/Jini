@@ -9,8 +9,8 @@ export default defineConfig({
   // applies server.fs.allow to Vitest's module loads, so the temp root is allowed next to the workspace.
   server: { fs: { allow: [fileURLToPath(new URL('../..', import.meta.url)), tmpdir()] } },
   test: {
-    // Chart providers render real React/Recharts SVG; every other provider source stays node-only.
+    // Chart and diagram providers render real DOM/SVG; every other provider source stays node-only.
     // Their DOM test files import `__tests__/dom-setup.ts` themselves (no package-wide setup file).
-    environmentMatchGlobs: [['src/charts-*/**', 'jsdom']],
+    environmentMatchGlobs: [['src/charts-*/**', 'jsdom'], ['src/diagram-*/**', 'jsdom']],
   },
 });

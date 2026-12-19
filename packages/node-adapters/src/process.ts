@@ -14,13 +14,14 @@
  * come from {@link nodeCommandShell}; process start comes from {@link nodeSpawnPort}.
  */
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import { launchChild } from "@jini-ai/platform/process";
 import type { ProcessControlPort, RuntimePlatform } from "@jini-ai/core/contracts/runtime";
 
 /** The three platform process functions the process-control port wraps; a Node host passes
  * `@jini-ai/platform/process`'s `listProcessSnapshots`, `stopProcesses` and `waitForProcessExit`. */
 export interface ProcessFunctions {
   readonly listProcessSnapshots: (required: Record<string, never>, optional: { timeoutMs?: number; commandLines?: boolean }) => ReturnType<ProcessControlPort["listProcessSnapshots"]>;
-  readonly stopProcesses: (pids: Array<number | null | undefined>) => ReturnType<ProcessControlPort["stopProcesses"]>;
+  readonly stopProcesses: (pids: Array<number | null | undefined>, options?: Parameters<ProcessControlPort["stopProcesses"]>[1]) => ReturnType<ProcessControlPort["stopProcesses"]>;
   readonly waitForProcessExit: (pid: number | null | undefined, timeoutMs?: number) => ReturnType<ProcessControlPort["waitForProcessExit"]>;
 }
 
@@ -34,7 +35,10 @@ export function createProcessControlPort(required: { readonly functions: Process
   const { functions } = required;
   return {
     listProcessSnapshots: (_required = {}, optional = {}) => functions.listProcessSnapshots({}, optional),
-    stopProcesses: ({ pids }) => functions.stopProcesses([...pids]),
+    stopProcesses: ({ pids }, optional) => {
+      // Preserve the one-argument call shape for existing injected functions.
+      return optional === undefined ? functions.stopProcesses([...pids]) : functions.stopProcesses([...pids], optional);
+    },
     waitForProcessExit: ({ pid }, { timeoutMs } = {}) => functions.waitForProcessExit(pid, timeoutMs),
   };
 }
@@ -51,8 +55,22 @@ export type SpawnFunction = (command: string, args: string[], options: SpawnOpti
  */
 export function createSpawnPort(required: { readonly spawn: SpawnFunction }, _optional: Record<string, never> = {}) {
   const { spawn: spawnFunction } = required;
-  return ({ command, args }: { readonly command: string; readonly args: readonly string[] }, options: SpawnOptions = {}): ChildProcess =>
+  const start = ({ command, args }: { command: string; args: readonly string[] }, options: SpawnOptions): ChildProcess =>
     spawnFunction(command, [...args], options);
+  return (spec: { readonly command: string; readonly args: readonly string[] }, options: SpawnOptions = {},
+    supervision?: { readonly onStop: (stop: () => Promise<void>) => void }): ChildProcess => {
+    if (supervision === undefined) return start(spec, options);
+    // The native port can supervise the group without replacing the agent's argv, PID or streams.
+    const launched = launchChild({
+      ...spec,
+      ...(typeof options.cwd === "string" ? { cwd: options.cwd } : {}),
+      ...(options.env === undefined ? {} : { env: options.env }),
+      ...(options.stdio === undefined ? {} : { stdio: options.stdio }),
+      windowsVerbatimArguments: options.windowsVerbatimArguments,
+    }, { spawn: start, wrapper: "sibling" });
+    supervision.onStop(launched.stop);
+    return launched.child;
+  };
 }
 
 /** The Node implementation of the spawn port, ready for a host to hand to daemon. */

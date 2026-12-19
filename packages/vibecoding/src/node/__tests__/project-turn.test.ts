@@ -158,3 +158,88 @@ test('UTF-8 bytes, turn count and aggregate size limits refuse before a write', 
   ]) await expect(project.applyTurn({ expectedRevision, changes })).rejects.toMatchObject({ code: 'LIMIT' });
   expect(await fs.readFile(join(root, 'index.ts'), 'utf8')).toBe('before');
 });
+
+const pngHeader = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+
+test('mixed turns round-trip binary creates and replacements through the store and history', async () => {
+  const { root, stateDir, project } = await fixture();
+  const imagePath = join(root, 'icon.png');
+  const created = await project.applyTurn({ expectedRevision: await project.getRevision(), changes: [
+    { op: 'replace', id: 'index.ts', content: 'with icon' },
+    { kind: 'create', path: 'icon.png', bytes: pngHeader },
+  ] });
+  expect(created.status).toBe('committed');
+  expect(await fs.readFile(join(root, 'index.ts'), 'utf8')).toBe('with icon');
+  expect(new Uint8Array(await fs.readFile(imagePath))).toEqual(pngHeader);
+
+  const unchanged = await project.applyTurn({ expectedRevision: created.revision, changes: [
+    { kind: 'replace', path: 'icon.png', bytes: pngHeader.slice() },
+  ] });
+  expect(unchanged).toEqual({ status: 'unchanged', revision: created.revision, diagnostics: [] });
+  expect(project.history.entries()).toHaveLength(1);
+  await project.history.undo();
+  expect(await fs.readFile(join(root, 'index.ts'), 'utf8')).toBe('before');
+  await expect(fs.readFile(imagePath)).rejects.toMatchObject({ code: 'ENOENT' });
+  await project.history.redo();
+  expect(new Uint8Array(await fs.readFile(imagePath))).toEqual(pngHeader);
+
+  // Both leading bytes decode to U+FFFD. A text-based diff would miss this replacement.
+  const changedHeader = pngHeader.slice();
+  changedHeader[0] = 0x8a;
+  const replaced = await project.applyTurn({ expectedRevision: await project.getRevision(), changes: [
+    { kind: 'replace', path: 'icon.png', bytes: changedHeader },
+  ] });
+  expect(replaced.status).toBe('committed');
+  expect(replaced.revision.revisionId).not.toBe(created.revision.revisionId);
+  expect(new Uint8Array(await fs.readFile(imagePath))).toEqual(changedHeader);
+
+  await project.history.undo();
+  expect((await project.getRevision()).revisionId).toBe(created.revision.revisionId);
+  expect(new Uint8Array(await fs.readFile(imagePath))).toEqual(pngHeader);
+  await project.history.redo();
+  expect(new Uint8Array(await fs.readFile(imagePath))).toEqual(changedHeader);
+  const expectedRevision = await project.getRevision();
+  await project.close();
+
+  const reopened = await openFileTreeProject({ root, stateDir, policy: { allows: () => true } });
+  expect(await reopened.getRevision()).toEqual(expectedRevision);
+  expect(new Uint8Array(await fs.readFile(imagePath))).toEqual(changedHeader);
+});
+
+test.each([
+  {
+    limits: { maxTextBytes: 7, maxBinaryBytes: 8 },
+    changes: [
+      { kind: 'create', path: 'icon.png', bytes: pngHeader },
+      { op: 'replace', id: 'index.ts', content: 'éééé' },
+    ],
+    code: 'TEXT_BYTE_LIMIT', path: 'index.ts',
+  },
+  {
+    limits: { maxTextBytes: 8, maxBinaryBytes: 7 },
+    changes: [
+      { op: 'replace', id: 'index.ts', content: 'éééé' },
+      { kind: 'create', path: 'icon.png', bytes: pngHeader },
+    ],
+    code: 'BINARY_BYTE_LIMIT', path: 'icon.png',
+  },
+] as const)('a final $code failure leaves the entire mixed turn unwritten', async ({ limits, changes, code, path }) => {
+  const { root, stateDir, project: original } = await fixture();
+  await original.close();
+  const project = await openFileTreeProject({ root, stateDir, policy: { allows: () => true } }, { limits });
+  const expectedRevision = await project.getRevision();
+  const pointer = await fs.readFile(join(stateDir, 'current.json'), 'utf8');
+  const objects = await fs.readdir(join(stateDir, 'objects'));
+  const manifests = await fs.readdir(join(stateDir, 'manifests'));
+
+  await expect(project.applyTurn({ expectedRevision, changes })).rejects.toMatchObject({
+    name: 'ProjectError', code, message: `${path} is 8 bytes and exceeds the 7-byte limit`,
+  });
+  expect(await fs.readdir(root)).toEqual(['index.ts']);
+  expect(await fs.readFile(join(root, 'index.ts'), 'utf8')).toBe('before');
+  expect(await fs.readFile(join(stateDir, 'current.json'), 'utf8')).toBe(pointer);
+  expect(await fs.readdir(join(stateDir, 'objects'))).toEqual(objects);
+  expect(await fs.readdir(join(stateDir, 'manifests'))).toEqual(manifests);
+  expect(await project.getRevision()).toEqual(expectedRevision);
+  expect(project.history.retainedEntries()).toEqual([]);
+});

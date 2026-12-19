@@ -51,6 +51,7 @@ export interface McpToolServerRequiredArgs {
 
 /** Opt-in stdio guards; omitting all three keeps SDK limits, concurrency and immediate EOF closure. */
 export interface McpToolServerOptions extends StdioHostingOptions {
+  readonly deleteApproval?: NonNullable<McpToolContext['deleteApproval']>;
   /** Observe the SDK stdio initialize and first list requests without sending anything on stdout. */
   readonly startupTrace?: StartupTrace;
   readonly reporter?: Pick<ErrorReporter, 'record'>;
@@ -237,7 +238,7 @@ function createCommandDiagnostics({ ctx, logger = startupLogger }: { ctx: McpToo
     ignored.add(id);
     report(diagnostic);
   };
-  return { report, reportIgnoredExample };
+  return { report, reportIgnoredExample, logger };
 }
 
 function reportProjectedExamples(index: ReadonlyMap<string, McpToolDef>, report: NonNullable<McpToolContext['reportIgnoredExample']>): void {
@@ -341,6 +342,19 @@ function guardUnavailableCommandTools({ index, startupReasons, reasons }: {
   }
 }
 
+function reportStartupPublicationSkips({ skipped, logger }: {
+  skipped: ToolExposurePromotion['skipped'];
+  logger: Pick<Logger, 'warn'>;
+}): void {
+  const counts = {
+    'tool-limit': skipped.filter(({ reason }) => reason === 'tool-limit').length,
+    'schema-byte-limit': skipped.filter(({ reason }) => reason === 'schema-byte-limit').length,
+    'not-found': skipped.filter(({ reason }) => reason === 'not-found').length,
+  };
+  const message = `MCP tools/list skipped ${skipped.length} startup tools (${JSON.stringify(counts)}). Use the tool catalog and gateway for unpublished tools.`;
+  orFallbackSync({ work: () => logger.warn({ message }), fallback: undefined, step: 'Report MCP publication limits' });
+}
+
 /**
  * Own only the MCP projection/dispatch index. F0 owns immutable exposure, and the daemon catalog
  * supplies each descriptor; the temporary source below is not another definition catalog.
@@ -366,6 +380,8 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
     ...(options.maxSchemaBytes === undefined ? {} : { maxSchemaBytes: options.maxSchemaBytes }),
   });
   const initial = exposure.promote({ toolIds: descriptors.map(descriptor => descriptor.id) });
+  // Startup has no describe_tool response to explain omissions, so report the budget here.
+  if (initial.skipped.length > 0) reportStartupPublicationSkips({ skipped: initial.skipped, logger: diagnostics.logger });
   for (const tool of initial.snapshot.tools) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));
   descriptors = [];
   let notificationPending = false;
@@ -458,6 +474,19 @@ function registerResourceHandlers({ cfg, server, ctx, withActivity }: {
   });
 }
 
+function bindDeleteLifetime(ctx: McpToolContext, hook: McpToolContext['deleteApproval'], lifetime: AbortSignal): McpToolContext {
+  if (!hook) return ctx;
+  return { ...ctx, deleteApproval: (call, execute) => {
+    // SDK cancellation covers one request. Transport closure withdraws all open cards.
+    const signal = call.signal ? AbortSignal.any([call.signal, lifetime]) : lifetime;
+    return hook({ ...call, signal }, async args => {
+      // A late callback from a disconnected client cannot consume a stale decision.
+      signal.throwIfAborted();
+      await execute(args);
+    });
+  } };
+}
+
 /** Install the shared tool/resource dispatch for either hosting lifecycle. O(tools + resources).
  * Transport closure clears result pages; the returned cleanup also covers failed stdio closure.
  */
@@ -470,6 +499,8 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   const toolIndex = buildToolIndex({ tools: [...requiredArgs.tools, ...(resultPages ? [resultPages.tool] : [])] });
   let ctx = buildToolContext({ resolvedBaseUrl: await requiredArgs.resolveBaseUrl() }, options);
 
+  const lifetime = new AbortController();
+  ctx = bindDeleteLifetime(ctx, options.deleteApproval, lifetime.signal);
   const server = cfg.createServer({
     info: { name: requiredArgs.name, version: requiredArgs.version },
     options: {
@@ -492,9 +523,11 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   try {
     await server.connect({ transport });
     const onclose = transport.onclose;
-    transport.onclose = () => { onclose?.(); resultPages?.clear({}); };
-    return () => resultPages?.clear({});
+    const dispose = () => { lifetime.abort(); resultPages?.clear({}); };
+    transport.onclose = () => { dispose(); onclose?.(); };
+    return dispose;
   } catch (error) {
+    lifetime.abort();
     resultPages?.clear({});
     throw error;
   }

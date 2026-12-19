@@ -1,3 +1,5 @@
+import { activeDiscoveryStage, DiscoveryProbeDenied, inDiscoveryStage } from './discovery-policy.js';
+
 type Priority = 'version' | 'metadata';
 
 /** Runs `work` on a later microtask unless `signal` was aborted while it waited in the queue. */
@@ -37,4 +39,20 @@ export function createProbeScheduler(_input: Record<string, never>, _options: Re
     });
   };
 }
-export const scheduleProbeProcess = createProbeScheduler({});
+const schedule = createProbeScheduler({});
+
+/** Check the captured stage at execution, even for subprocesses queued inside an adapter. */
+export function scheduleProbeProcess<T>(
+  { work }: { work: () => Promise<T> },
+  options: { priority?: Priority; signal?: AbortSignal | undefined } = {},
+): Promise<T> {
+  const scope = activeDiscoveryStage();
+  // A queue slot can be released by a different scan; use the submitting call's context.
+  if (!scope) return schedule({ work: () => inDiscoveryStage(undefined, work) }, options);
+  return schedule({ work: () => inDiscoveryStage(scope, () => {
+    scope.signal?.throwIfAborted();
+    // A queue can outlive its scan. Neither cancellation nor a refusal may reach the executor.
+    if (!scope.policy.allowProbe({ def: scope.def, stage: scope.stage })) throw new DiscoveryProbeDenied();
+    return work();
+  }) }, options);
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "apply-to-jobs",
+  "version": "0.1.0",
+  "description": "Read public job feeds and parse application trackers for review.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/apply-to-jobs",
+      "displayName": "Job applications",
+      "provides": [
+        "apply-to-jobs"
+      ]
+    }
+  }
+}

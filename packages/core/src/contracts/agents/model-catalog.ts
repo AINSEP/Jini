@@ -160,6 +160,8 @@ export interface ModelDiscoveryContext {
   accountScope?: string;
   env: RuntimeEnv;
   model?: string;
+  /** Opt into preserving admitted aliases and choosing the first concrete catalog model for new unpinned launches. */
+  launchPolicy?: 'preserve-or-first-concrete';
   resumeSessionId?: string;
   /** Host-supplied authoritative metadata for the resumed session. */
   resumedModelId?: string;

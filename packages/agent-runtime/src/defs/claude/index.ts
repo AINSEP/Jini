@@ -2,6 +2,7 @@ import { loadMmdRouteModels } from '../../mmd-routes.js';
 import { loadAnthropicLiveModels, mergeLiveModels } from '../../anthropic-live-models.js';
 import { loadClaudeCodeModels } from '../../claude-code-models.js';
 import { resolveNativeCapabilityDenies, resolveNativeToolDenies } from '../../native-tool-policy.js';
+import { CLAUDE_FILESYSTEM_MINIMUM_VERSION } from './filesystem-version.js';
 import { claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 // Reasoning's synthetic Default keeps its own label, separate from the model default: that was
@@ -115,6 +116,8 @@ function claudeToolPolicyArgs(options: RuntimeBuildOptions): string[] {
       ...(options.disallowedTools !== undefined ? { denied: options.disallowedTools } : {}) }, {}) }, {});
   const allowedTools = options.allowedTools ?? [];
   return [
+    // Disable the entire built-in catalog so new tools cannot escape a static deny list.
+    ...(options.disableNativeBuiltins ? ['--tools', ''] : []),
     ...(deniedTools.length > 0 ? ['--disallowedTools', ...deniedTools] : []),
     ...(allowedTools.length > 0 ? ['--allowedTools', ...allowedTools] : []),
   ];
@@ -170,11 +173,14 @@ function claudeLaunchPolicy({ options, caps, extraAllowedDirs, imagePaths, runti
     settingsArgs: options.settings ? ['--settings', options.settings] : [] };
 }
 
+const CLAUDE_DISPLAY_NAME = 'Claude Code';
+
 export const claudeAgentDef = {
   ...createAgentModelDiscovery('claude', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => claudeAgentDef.fallbackModels }),
     id: 'claude',
   subagentStartHook: true,
     supportsNativeToolAccess: true,
+    localAccessProtection: { displayName: CLAUDE_DISPLAY_NAME, minimumVersion: CLAUDE_FILESYSTEM_MINIMUM_VERSION },
     // Per-run MCP isolation, verified 2026-12-10 on Claude Code 2.1.341: with `--strict-mcp-config` the
     // stream-json init event lists no servers (8 without it: plugins, user, claude.ai connectors), and with
     // `--strict-mcp-config --mcp-config <bridge>` only the bridge. The planner, `buildClaudeMcpConfigArgs`
@@ -186,7 +192,7 @@ export const claudeAgentDef = {
     supportsSubagents: true,
     // `--chrome`/`--no-chrome` via `RuntimeBuildOptions.chromeIntegration` (see `claudeChromeArgs`).
     supportsChromeIntegration: true,
-    name: 'Claude Code',
+    name: CLAUDE_DISPLAY_NAME,
     bin: 'claude',
     // Drop-in forks that ship a CLI argv-compatible with `claude`. Tried in
     // order if `claude` itself isn't on PATH, so users on a single-binary
