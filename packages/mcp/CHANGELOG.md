@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Bound grant payload size, support host-approved saved stdio verification and opted-in credential-free LAN endpoints, and align exact lookup hints and delegated tool argument shapes (#188).
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.

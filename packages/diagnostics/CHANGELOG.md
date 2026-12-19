@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Expose process-tree selection for memory sampling and a stall watchdog (#208).
+
 ## 0.7.29
 
 - Add the Node-only `@jini-ai/diagnostics/log-file` entry with a bounded log ring, a rotating redacted log file sink, a tail reader that spans rotated files, and one-call console log capture (#160).

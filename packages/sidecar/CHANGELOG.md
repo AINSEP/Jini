@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Expose `watchParentDeath` with reparenting, signal-zero and lifetime-pipe EOF detection for graceful child shutdown (#163).
+
 # @jini-ai/sidecar
 
 ## 0.7.6

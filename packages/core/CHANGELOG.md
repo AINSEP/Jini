@@ -1,3 +1,11 @@
+## 0.7.30
+
+- Add the v1 provider module contract, typed operation and resource descriptors, and bounded spreadsheet-safe table output (#178).
+- Return typed 413 errors with the configured byte limit for oversized request bodies (#183).
+- Carry claimed-surface capability and run contracts (#186).
+- Allow a host-supplied composite catalog revision and report goal blockers at the attempt limit (#197).
+- Rank the in-memory tool catalog with BM25-style IDF per unique query term, so a term common to most ids no longer outranks a rare term in a description. (#152, carried forward from the unpublished 0.7.29)
+
 ## 0.7.29
 
 - Rank the in-memory tool catalog with BM25-style IDF per unique query term, so a term common to most ids no longer outranks a rare term in a description.

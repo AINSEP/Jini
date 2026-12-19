@@ -1,3 +1,8 @@
+## 0.7.30
+
+- Reconcile bounded turn snapshots into attributed write receipts (#176).
+- Require fresh confirmation through the existing gateway before undo restores deleted files (#183).
+
 ## Unreleased
 
 - The Node HTML entry gets `parse5` from Vibe Coding dependencies. React remains a host choice.

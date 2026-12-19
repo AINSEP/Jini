@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Update `ws` to address production dependency advisories (#195).
+
 ## Unreleased
 
 - The package installs `ws` for the Node-only `./adapters/ws` entry. The root does not import the WebSocket adapter.

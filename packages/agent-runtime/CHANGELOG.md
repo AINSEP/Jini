@@ -1,3 +1,10 @@
+## 0.7.30
+
+- Classify bounded Claude and Codex CLI authentication status evidence in the inventory API (#170).
+- Append a one-line, date-only "Current date" to the system prompt of API-key provider tool turns by default; pass `datePrompt: false` to runProviderToolTurn to opt out. (#151)
+- Add `@jini-ai/agent-runtime/provider-env` and a `providerEnv` option on `createNativeAgentRuntime`: CLI children no longer inherit credential-shaped env names, and each CLI receives only the provider keys its owner opted in (login shell first, then a boot-held map), with diagnostics that name the variable and never its value. (#154)
+- Document which token-limit field the OpenAI chat adapter sends per model, for hosts behind a strict proxy. (#151)
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.

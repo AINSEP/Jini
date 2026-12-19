@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Activate the tool-catalog snapshot on the borrowed SQLite connection for search and describe, with IDF-weighted score expectations (#197).
+
 ## 0.7.12
 
 - **Migration for strict TypeScript hosts.** The catalog owns transactions. Pass a database with `exec` and `prepare` to `createSqliteCatalogStoreFactory`. Remove the extra `transaction` property from inline `ToolCatalogSqliteDb` adapters.

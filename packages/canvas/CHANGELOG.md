@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Rebase restored canvas state against the current snapshot and carry persistence acknowledgements through the view ports (#197).
+
 ## Unreleased
 
 - Document the React 18 requirement for the stock Excalidraw adapter. Other Canvas entries retain React 19 support.

@@ -1,3 +1,9 @@
+## 0.7.30
+
+- Fix autolink handling for trailing punctuation (#182).
+- Preserve durable run timing and tool outcomes, improve Markdown and A2UI rendering, and settle claimed surfaces after renderer acknowledgement (#186).
+- Emit a normalized chat-pane selection once per resolved value, so a host handler that saves it no longer loops when the resolver drops the requested reasoning effort. (#151)
+
 ## 0.7.28
 
 - Fix the composer sticking on "Waiting for the active model catalog." with no way out. While the host is unreachable and no agent catalog has answered, the chat pane now shows a stalled-catalog message with a Retry button, and agent failure cards cover the same case (#142).

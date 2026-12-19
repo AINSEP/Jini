@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Share A2UI row and column alignment and distribution rules across renderers (#186).
+
 ## 0.7.20
 
 - Add the `live_chat_status` agent event for "Always on" chats. Hosts that switch on event `type` should ignore types they do not know.

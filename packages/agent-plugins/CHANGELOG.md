@@ -1,3 +1,8 @@
+## 0.7.30
+
+- Read bounded, declared admin assets from pinned installations using the shared no-follow descriptor reader (#171).
+- Add revision-checked SQLite calendar tombstones and validate events before tombstone mutations and bump the bundled calendar plugin from 0.1.2 to 0.1.3 (#197).
+
 ## 0.7.24
 
 - The Agent Plugin tools file parser (`parseAgentPluginToolsFile`) no longer limits the number of declarations (was 128), the description length (was 8000 characters) or the input schema size (was 64 KiB). Oversized schema `examples` are kept instead of being dropped with a diagnostic. The name pattern, the `.mjs` module rule, the object-schema rule, the non-empty description and the at-least-one-declaration rule still apply. The refusal texts changed to `tools must list at least one declaration` and `tool '<name>' needs a non-empty description`.

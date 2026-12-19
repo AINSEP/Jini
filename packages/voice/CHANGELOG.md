@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Raise the optional Electron peer minimum to 43.8.1 (#195).
+
 ## 0.7.20
 
 - Centre the push-to-talk mic glyph in its button so it lines up with the neighbouring footer icons.

@@ -1,3 +1,8 @@
+## 0.7.30
+
+- Send a typed 413 before closing an incomplete upload when possible (#183).
+- Serve byte ranges from an admitted file descriptor through `sendFileResponse`, with bounded reads and interruption handling (#207).
+
 # @jini-ai/http-kit
 
 ## 0.7.29

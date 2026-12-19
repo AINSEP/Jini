@@ -1,3 +1,8 @@
+## 0.7.30
+
+- Share A2UI layout behavior, contain dialog focus per document, and ship ContentCard styling in the compiled stylesheet (#186).
+- Improve TabBar group and panel associations, vertical keyboard navigation and admin styling (#197).
+
 ## 0.7.23
 
 - Export FileTree and useFileTree for lists of file paths, with keyboard navigation, file icons and full path tooltips. Import @jini-ai/ui/styles/file-tree.css for default styling. The plugin viewer accepts a host-bound FileTree through AdminKit.fileTree and retains the existing viewer for older kits.

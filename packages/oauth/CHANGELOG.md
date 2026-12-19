@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Apply guard-aware, issuer-bound discovery for loopback development OAuth (#161).
+
 # @jini-ai/oauth
 
 ## 0.7.6

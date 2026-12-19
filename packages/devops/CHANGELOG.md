@@ -1,3 +1,8 @@
+## 0.7.30
+
+- Return per-theme offline compatibility findings with the private static-export ZIP link (#190).
+- Raise the optional Electron peer minimum to 43.8.1 (#195).
+
 ## Unreleased
 
 - The Node static-export adapter gets `parse5` from DevOps dependencies. Hosts do not install the parser separately.
