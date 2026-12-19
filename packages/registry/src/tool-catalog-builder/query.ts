@@ -62,6 +62,7 @@ export function buildToolCatalogQuery(
   required: CatalogBuilderArgs,
   optional: { includeSearchKeywords?: boolean; includeDoc2query?: boolean } = {},
 ): ToolCatalogQuery {
+  const { includeSearchKeywords = true, includeDoc2query = true } = optional;
   const descriptors = [...required.source.list()];
   if (new Set(descriptors.map(descriptor => descriptor.id)).size !== descriptors.length) {
     throw new Error('catalog tool IDs must be unique');
@@ -80,12 +81,10 @@ export function buildToolCatalogQuery(
       id: descriptor.id,
       ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
       source: required.classifier.classify({ id: descriptor.id }),
-      description: (optional.includeSearchKeywords ?? true)
+      description: includeSearchKeywords
         ? required.enricher.indexedDescription({ id: descriptor.id, description,
           ...(descriptor.metadata ? { metadata: descriptor.metadata } : {}),
-        }, {
-          includeDoc2query: optional.includeDoc2query ?? true,
-        }) : description,
+        }, { includeDoc2query }) : description,
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };
     indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry });

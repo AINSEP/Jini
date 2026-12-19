@@ -173,8 +173,8 @@ async function main(): Promise<void> {
     firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
   });
   const descriptions = checkToolDescriptions({ repoRoot: REPO_ROOT }, {
-    baseRef: process.env.TOOL_DESCRIPTION_BASE_REF || 'HEAD',
-    firstCommit: process.env.TOOL_DESCRIPTION_FIRST_PUSH_COMMIT || '',
+    baseRef: process.env.TOOL_DESCRIPTION_BASE_REF,
+    firstCommit: process.env.TOOL_DESCRIPTION_FIRST_PUSH_COMMIT,
   });
   const added = [...drift, ...isolation, ...descriptions];
 

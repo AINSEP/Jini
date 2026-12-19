@@ -131,11 +131,12 @@ export function toolDescriptionGrowth({ current, ceiling }: { current: Debt; cei
 /** Report new findings, stale allowances, and attempted increases against CI's trusted base. */
 export function checkToolDescriptions(
   { repoRoot }: { repoRoot: string },
-  options: { baseRef?: string; firstCommit?: string } = {},
+  options: { baseRef?: string | undefined; firstCommit?: string | undefined } = {},
 ): Violation[] {
   const ceiling = JSON.parse(readFileSync(join(repoRoot, DEBT_FILE), 'utf8')) as Debt;
   const trusted = debtAtBase({ root: repoRoot, file: DEBT_FILE }, {
-    ...options,
+    baseRef: options.baseRef || 'HEAD',
+    firstCommit: options.firstCommit || '',
     // At adoption, derive the ceiling from the declared tools at the trusted commit.
     whenMissing: read => Object.fromEntries(Object.keys(ceiling).map(file => [
       file, inspectToolDescriptions({ file, source: read(file) ?? '' }),

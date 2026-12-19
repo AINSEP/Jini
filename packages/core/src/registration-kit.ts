@@ -583,6 +583,14 @@ function readCatalogExample({ id, catalogEntry }: { id: string; catalogEntry: Ag
   });
 }
 
+function catalogDiscoveryText({ description, purpose, usageNotes }: AgentToolDefinition) {
+  return {
+    description,
+    ...(purpose === undefined ? {} : { purpose }),
+    ...(usageNotes === undefined ? {} : { usageNotes }),
+  };
+}
+
 /** One wired tool: every build-time gate first, then the descriptor/handler/policy triple. */
 function registrationFor(
   { spec, id, handler }: { spec: DomainRegistrationSpec; id: string; handler: ToolHandler },
@@ -606,11 +614,9 @@ function registrationFor(
   return {
     descriptor: {
       id,
-      ...(catalogEntry.purpose === undefined ? {} : { purpose: catalogEntry.purpose }),
-      description: catalogEntry.description,
+      ...catalogDiscoveryText(catalogEntry),
       inputSchema: catalogEntry.inputSchema,
       ...(inputExample === undefined ? {} : { inputExample }),
-      ...(catalogEntry.usageNotes === undefined ? {} : { usageNotes: catalogEntry.usageNotes }),
       ...(catalogEntry.outputSchema === undefined ? {} : { outputSchema: catalogEntry.outputSchema }),
       ...(metadata ? { metadata } : {}),
       // The ONE place a domain's declared risk becomes the descriptor flag every read-only gate
