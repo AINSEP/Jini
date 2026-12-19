@@ -20,7 +20,7 @@ function claudeEvidence(loggedIn: unknown, method: unknown): CliAuthKind {
   return method === 'api_key' || method === 'apiKey' ? 'api-key' : 'unknown';
 }
 
-const codexLines = new Map<string, CliAuthKind>([
+const codexLines: ReadonlyMap<string, CliAuthKind> = new Map<string, CliAuthKind>([
   ['logged in using chatgpt', 'subscription'],
   ['logged in using an api key', 'api-key'],
   ['logged in using api key', 'api-key'],
