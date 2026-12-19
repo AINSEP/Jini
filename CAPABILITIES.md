@@ -15,6 +15,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Plug agent detection and launch into the daemon's ports | `@jini-ai/agent-runtime` | `createAgentRuntimeBindings` |
 | Show a model picker with reasoning levels | `@jini-ai/agent-runtime/model-selection` | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
 | Fetch the live model list from a vendor API | `@jini-ai/agent-runtime/model-catalog/live-discovery` | `createLiveModelDiscovery`, `fetchLiveClaudeModels` |
+| Preserve an admitted model alias or pick the first concrete catalog model for a new launch | `@jini-ai/agent-runtime/model-discovery` | `resolveModelForLaunch` with `context.launchPolicy: "preserve-or-first-concrete"` |
 | Pick the model to launch, with an offline fallback | `@jini-ai/agent-runtime/model-discovery` | `createAgentModelDiscovery`, `resolveModelForLaunch` |
 | Cache and queue slow CLI probes | `@jini-ai/agent-runtime/cli-probe-cache` | `createCliProbeCache`, `createCliProbeQueue` |
 | Disable all Claude Code built-ins for an MCP-only run | `@jini-ai/daemon`, `@jini-ai/agent-runtime` | `disableNativeBuiltins: true` |

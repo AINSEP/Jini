@@ -133,12 +133,19 @@ function isConcreteId(id: string | undefined): id is string {
 function isOfflineLabelMatch({ catalog, row, selection }: { catalog: ModelCatalogSnapshot; row: DiscoveredModel | undefined; selection: string }): boolean {
   return catalog.freshness === 'offline-fallback' && row !== undefined && row.id !== selection;
 }
+function firstLaunchModel({ context, catalog }: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot }): string | undefined {
+  // Packaged hints do not establish that an unpinned model is admitted by the selected CLI configuration.
+  if (context.launchPolicy !== 'preserve-or-first-concrete' || catalog.freshness === 'offline-fallback') return undefined;
+  return catalog.models.find(row => row.identityKind === 'concrete')?.id;
+}
+
 /** Resolve a scoped catalog's selection to concrete launch evidence. Pure. */
 function resolveFromCatalog(
   { context, catalog, configSelection, fingerprint, resolvedAt }: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; configSelection: string | undefined; fingerprint: string; resolvedAt: string },
 ): DefaultModelResolution {
   if (missingResumedModel(context)) return RESUMED_MODEL_REQUIRED;
-  const selection = context.model || context.resumedModelId || catalog.defaultSelectionId || configSelection;
+  const selection = context.model || context.resumedModelId || catalog.defaultSelectionId || configSelection
+    || firstLaunchModel({ context, catalog });
   if (!selection) return { status: 'unresolved', reason: 'Native metadata did not resolve a default; pick a concrete model.' };
   const row = findRow(catalog.models, selection);
   if (isOfflineLabelMatch({ catalog, row, selection })) return { status: 'unresolved', selectionId: selection, reason: 'Offline hints cannot resolve a display name or alias.' };
@@ -346,7 +353,16 @@ export async function resolveModelForLaunch({ def, context, deps, effort }: { de
     : await discovery.resolveDefaultModel({ context, catalog }, { ...optional, deps });
   if (resolution.status !== 'resolved') throw new Error(resolution.reason);
   const launchEffort = launchEffortFor({ def, catalog, resolution, effort });
-  return { model: resolution.id, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
+  const model = launchModelId({ context, catalog, resolution });
+  return { model, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
+}
+function launchModelId({ context, catalog, resolution }: {
+  context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; resolution: Extract<DefaultModelResolution, { status: 'resolved' }>;
+}): string {
+  // The launch may preserve the alias while resolution retains concrete evidence for effort validation.
+  if (context.launchPolicy !== 'preserve-or-first-concrete' || !resolution.selectionId) return resolution.id;
+  const selected = findRow(catalog.models, resolution.selectionId);
+  return selected?.identityKind === 'alias' ? selected.id : resolution.id;
 }
 /** The effort level a launch runs at, or a refusal when the caller named a level the model does not offer. */
 function launchEffortFor({ def, catalog, resolution, effort }: { def: ModelDiscoveryDefinition; catalog: ModelCatalogSnapshot; resolution: Extract<DefaultModelResolution, { status: 'resolved' }>; effort: string | undefined }): string | undefined {
