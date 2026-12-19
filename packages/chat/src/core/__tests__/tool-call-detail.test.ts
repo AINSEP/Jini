@@ -149,3 +149,22 @@ describe('describeCollapsedToolCall', () => {
     expect(describeCollapsedToolCall({ input: 'key', result: { content: 'ok' } }, { redact: ({ text }) => ({ text: text.toUpperCase(), secretRedacted: false, count: 0 }) })).toBe('KEY\nOK');
   });
 });
+
+it('keeps interruption diagnostics beside an explicit unconfirmed outcome', () => {
+  const required = { input: undefined, result: { content: 'Connection closed', outcome: 'unknown' as const } };
+  expect(describeToolCallDetail(required)).toEqual({
+    inputText: null, outputText: 'Connection closed', noteKey: 'The tool did not confirm whether the call completed.',
+  });
+  expect(describeCollapsedToolCall(required)).toBe('Connection closed\nThe tool did not confirm whether the call completed.');
+});
+
+it('summarizes long structured output by size while retaining the redacted expanded detail', () => {
+  const token = 'sk-' + 'SyntheticSecret0123456789'.repeat(2);
+  const content = JSON.stringify({ token, body: 'x'.repeat(500) });
+  const required = { input: undefined, result: { content } };
+  expect(describeCollapsedToolCall(required)).toBe('Object with 2 fields');
+  const output = describeToolCallDetail(required).outputText;
+  expect(output).toContain('[token removed]');
+  expect(output).not.toContain(token);
+  expect(output).toContain('x'.repeat(500));
+});

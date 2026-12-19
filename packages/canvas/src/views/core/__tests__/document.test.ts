@@ -138,6 +138,13 @@ describe('concurrent append constraints', () => {
     expect(result.ok && result.document.nodes[0]?.children).toEqual(['text', 'remote', 'local', 'shared', 'after', 'last']);
   });
 
+  it('can put local children first between shared anchors', () => {
+    const local = appendAll('local', 'shared', 'last');
+    const remote = appendAll('remote', 'shared', 'after');
+    const result = rebaseCanvas({ base: page, local, remote, catalog }, { appendOrder: 'local-first' });
+    expect(result.ok && result.document.nodes[0]?.children).toEqual(['text', 'local', 'remote', 'shared', 'last', 'after']);
+  });
+
   it('distinguishes an absent data model from an explicit null field in canonical comparison', () => {
     const { dataModel: _model, ...base } = page;
     expect(rebaseCanvas({ base, local: { ...base, dataModel: { title: null } }, remote: { ...base, title: 'Changed' }, catalog }))

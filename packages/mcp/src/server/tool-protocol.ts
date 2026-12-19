@@ -287,8 +287,12 @@ export function commandRecoveryResult({ recovery }: { recovery: CommandInputReco
 }
 
 function argumentErrorResult({ tool, message }: { tool: McpToolDef; message: string }): CallToolResult {
-  const result = errorResult({ message });
-  if (!tool.argumentNormalization?.foldIntoInput) return result;
+  if (!tool.argumentNormalization?.foldIntoInput) return errorResult({ message });
+  // Folding is also available to wrappers without a command ID. Offer this repair only when the schema has it.
+  const recovery = Object.hasOwn(tool.inputSchema.properties ?? {}, 'toolId')
+    ? '\nSupply the command ID as `toolId` and its arguments in the nested `input` object.'
+    : '';
+  const result = errorResult({ message: message + recovery });
   return { ...result, structuredContent: { failureStage: 'invalid_envelope' },
     content: [...result.content, { type: 'text', text: '[jini:invalid_envelope]' }] };
 }
