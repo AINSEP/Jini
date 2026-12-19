@@ -36,7 +36,7 @@ export interface NativeToolPolicyInput {
 
 /** Host-owned configuration used to launch a new restricted run in a private home. */
 export interface AgentConfigHomeOptions {
-  /** Host-admitted OpenCode providers. The runtime validates which launches support this field. */
+  /** OpenCode only. Explicit, host-admitted provider map for a new restricted run with a private config home. */
   readonly openCodeIsolatedProviders?: Readonly<Record<string, unknown>>;
 }
 
