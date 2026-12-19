@@ -1,12 +1,13 @@
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { createAgentPluginLayout } from '../../layout.js';
 import { createYauzlAgentPluginArchiveReader, type YauzlPort } from '../../yauzl-archive-reader.js';
 import { buildZipFixture } from '../fixtures/build-zip.js';
+import { forceRemove } from '../fixtures/force-remove.js';
 import { installAgentPlugin } from '../test-support.js';
 import { AGENT_PLUGINS_SCHEMA_URL } from '../../../index.js';
 import { installUploadedAgentPlugin } from '../../../site/install-upload.js';
@@ -77,6 +78,6 @@ it('reuses the admitted bytes and index for installation after manifest prefligh
     expect(await readFile(join(result.packageRoot, 'plugin.json'), 'utf8')).toBe(manifest);
   } finally {
     admitted.close();
-    await rm(cwd, { recursive: true, force: true });
+    await forceRemove(cwd);
   }
 });
