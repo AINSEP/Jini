@@ -13,7 +13,7 @@ export { applyExternalMcpAccess, saveExternalMcpServer, deleteExternalMcpServer 
 export { parseEnvBlock, parseArgs, parseOAuthScopes } from "./store-input.js";
 export { normalizeExternalMcpAccessToken } from "./store-credentials.js";
 export { externalMcpRecordHasStoredToken, listExternalMcpServerViews } from "./store-view.js";
-export { readEnabledExternalMcpConfigs, toResolvedFederatedConnections } from "./store-config.js";
+export { readEnabledExternalMcpConfigs, resolveSavedStdioConfig, toResolvedFederatedConnections } from "./store-config.js";
 export { InMemoryExternalMcpServerRepo } from "./store.memory.js";
 export * from "./revocation.js";
 export * from "./connection-gate.js";
