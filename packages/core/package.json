@@ -53,6 +53,7 @@
       "./settings": "universal",
       "./settings/browser-settings": "universal",
       "./settings/sqlite": "node",
+      "./package.json": "universal",
       "./native-approval-memory": "universal",
       "./operator-locale": "universal",
       "./plugin-directory": "universal",
