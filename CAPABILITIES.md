@@ -1126,6 +1126,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/google-login` | Google sign-in for members or Supabase Auth (soon) | `@jini-ai/agent-plugins/google-login` |
 | `jini/google-workspace` | Google Sheets only (soon). Chat tools and form row delivery for selected or app-created spreadsheets | `@jini-ai/agent-plugins/google-workspace` |
 | `jini/higgsfield-media` | Generate images and save them in Media | `@jini-ai/agent-plugins/higgsfield-media` |
+| Higgsfield OAuth proxy | Discover and call hosted MCP tools over stdio with a host-supplied bearer credential | `@jini-ai/agent-plugins/higgsfield-media/mcp.json` (`local-proxy`) |
 | `jini/jev` | Build sorting and scoring features using Jev | `@jini-ai/agent-plugins/jev` |
 | `jini/kuinetic` | Apply kUInetic animation effects | `@jini-ai/agent-plugins/kuinetic` |
 | `jini/langfuse` | Connect the Langfuse tracing provider | `@jini-ai/agent-plugins/langfuse` |

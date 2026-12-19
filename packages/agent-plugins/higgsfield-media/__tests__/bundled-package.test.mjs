@@ -24,7 +24,7 @@ test('the higgsfield-media package ships its skill and both references, each cit
   const files = await shippedFiles();
   const skill = await readText('SKILL.md');
   assert.deepEqual(files, [
-    'http-session.mjs', 'mcp.json', 'plugin.json', 'rpc.mjs', 'server.mjs', 'skills/higgsfield-media/SKILL.md',
+    'http-session.mjs', 'mcp.json', 'plugin.json', 'rpc.mjs', 'server.mjs', 'skills/generate-media/SKILL.md', 'skills/higgsfield-media/SKILL.md',
     ...references.map(name => `skills/higgsfield-media/references/${name}`),
   ]);
   for (const name of references) assert.ok(skill.includes(`references/${name}`), name);

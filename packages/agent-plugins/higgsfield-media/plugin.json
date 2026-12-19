@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "higgsfield-media",
-  "version": "1.1.2",
-  "description": "Generates images or video through Higgsfield's hosted MCP server, follows asynchronous jobs, then imports the returned asset into this site's Media library. Connect the account through the person's browser sign-in, never an API key. Discover this account's current tools, schemas and model entitlements; the worked model and plan examples are historical, not guarantees. Covers operator write grants, polling without sync:true, connection recovery and importing media from its URL.",
+  "version": "1.2.1",
+  "description": "Generate images and video through Higgsfield, then check the asynchronous job for the resulting assets.",
   "author": "Jini",
   "license": "Apache-2.0",
   "keywords": [
@@ -43,7 +43,13 @@
     "text-to-image",
     "higgsfield-media",
     "media:image",
-    "media:video"
+    "media:video",
+    "video",
+    "videos",
+    "clip",
+    "animation",
+    "animate",
+    "images"
   ],
   "extensions": {
     "jini": {
@@ -104,6 +110,45 @@
         "external_mcp_list": "higgsfield",
         "external_mcp_save": "higgsfield"
       }
+    },
+    "difm": {
+      "enabledByDefault": true,
+      "i18n": {
+        "es": {
+          "Generate images and video through Higgsfield, then check the asynchronous job for the resulting assets.": "Genera imágenes y vídeos con Higgsfield y consulta el trabajo para ver los archivos resultantes.",
+          "Connect Higgsfield": "Conectar Higgsfield",
+          "Sign in to Higgsfield in your browser. Generation uses your workspace credits.": "Inicia sesión en Higgsfield en el navegador. La generación usa créditos de tu espacio de trabajo.",
+          "This Higgsfield request may use workspace credits.": "Esta solicitud a Higgsfield podría usar créditos de tu espacio de trabajo.",
+          "generate-media": "Generar contenido multimedia"
+        }
+      },
+      "displayName": "Higgsfield",
+      "desktopGuidance": "For Higgsfield image or video generation, read the generate-media skill.",
+      "oauth": {
+        "higgsfield": {
+          "label": "Higgsfield",
+          "title": "Connect Higgsfield",
+          "description": "Sign in to Higgsfield in your browser. Generation uses your workspace credits.",
+          "origins": [
+            "https://mcp.higgsfield.ai",
+            "https://higgsfield.ai"
+          ],
+          "readTools": [
+            "models_explore",
+            "job_status",
+            "jobs_wait",
+            "show_generations",
+            "show_generation_by_ids"
+          ],
+          "confirmation": "This Higgsfield request may use workspace credits.",
+          "proxyServer": "local-proxy"
+        }
+      },
+      "provides": [
+        "higgsfield",
+        "video-gen",
+        "image-gen"
+      ]
     }
   }
 }
