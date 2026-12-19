@@ -31,6 +31,7 @@
       "./observability-sentry/*": "node",
       "./observability-sqlite-trace": "node",
       "./observability-sqlite-trace/reader": "node",
+      "./observability-sqlite-trace/load": "node",
       "./observability-sqlite-trace/*": "node",
       "./payments-stripe": "node",
       "./payments-stripe/*": "node",
@@ -75,6 +76,10 @@
     "./observability-sqlite-trace/reader": {
       "types": "./dist/observability-sqlite-trace/reader.d.ts",
       "import": "./dist/observability-sqlite-trace/reader.js"
+    },
+    "./observability-sqlite-trace/load": {
+      "types": "./dist/observability-sqlite-trace/load.d.ts",
+      "import": "./dist/observability-sqlite-trace/load.js"
     },
     "./observability-sqlite-trace/*": "./plugins/observability-sqlite-trace/*",
     "./payments-stripe": "./plugins/payments-stripe/0.7.29/jini.plugin.json",
@@ -136,7 +141,11 @@
     "access": "public",
     "registry": "https://registry.npmjs.org"
   },
+  "peerDependenciesMeta": {
+    "@jini-ai/plugins": { "optional": true }
+  },
   "peerDependencies": {
+    "@jini-ai/plugins": "^0.7.31",
     "@jini-ai/core": "^0.7.29",
     "@jini-ai/protocol": "^0.7.20"
   },

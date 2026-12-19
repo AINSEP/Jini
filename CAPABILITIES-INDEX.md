@@ -3621,6 +3621,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/provider-plugins/observability-sqlite-trace` | asset | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline`, `TraceTimelineSelector`, `TraceTimelineEvent`, `TraceTimeline`, `TraceMemoryView`, `readTraceMemory`, `TraceSessionRow`, `listSessionTraces`, `pruneCompletedTraces` | node | — |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/load` | `openSqliteTrace`, `OpenSqliteTraceSettings`, `OpenSqliteTraceOptions`, `SqliteTraceHandle` | node | — |
 | `@jini-ai/provider-plugins/payments-stripe` | asset | node | — |
 | `@jini-ai/provider-plugins/payments-stripe/*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/plugins/*` | files under this path | node | — |
@@ -3636,6 +3637,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | Entry point | Capability |
 |---|---|
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read one failing conversation by incident, run, or trace ID, including resumed segments. |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. |
 
 ## `@jini-ai/registry`
 
