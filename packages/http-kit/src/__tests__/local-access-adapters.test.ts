@@ -4,13 +4,13 @@ import { createServer, IncomingMessage, request, ServerResponse } from 'node:htt
 import express from 'express';
 import { expect, it, vi } from 'vitest';
 import {
-  createLocalAccessMiddleware, createLocalAccessSecretStore, createLocalAccessUpgradeGuard,
+  createLocalAccessMiddleware, createLocalAccessSecretStore, createLocalAccessUpgradeGuard, createNodeLocalAccess,
   type LocalAccessMode,
 } from '../local-access.js';
 
-async function fixture() {
+async function fixture(rawNode = false) {
   const app = express();
-  const server = createServer(app).listen(0, '127.0.0.1');
+  const server = createServer().listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
@@ -22,15 +22,24 @@ async function fixture() {
     subscribe: () => () => {},
   };
   const options = { origin, modes, secret: createLocalAccessSecretStore() };
-  app.use(createLocalAccessMiddleware({ ...options, isUpload: req => req.url === '/upload' }));
-  app.use((_req, res) => res.sendStatus(204));
   const accepted = vi.fn();
-  server.on('upgrade', createLocalAccessUpgradeGuard({
-    ...options, accept: (_req, socket, head) => {
-      accepted(head);
-      socket.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n');
-    },
-  }));
+  const isUpload = (req: IncomingMessage) => req.url === '/upload';
+  const upgradeHandler: Parameters<typeof createNodeLocalAccess>[0]['upgrade'] = (_req, socket, head) => {
+    accepted(head);
+    socket.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n');
+  };
+  if (rawNode) {
+    const guarded = createNodeLocalAccess({
+      ...options, isUpload, request: (_req, res) => res.writeHead(204).end(), upgrade: upgradeHandler,
+    });
+    server.on('request', guarded.request);
+    server.on('upgrade', guarded.upgrade);
+  } else {
+    app.use(createLocalAccessMiddleware({ ...options, isUpload }));
+    app.use((_req, res) => res.sendStatus(204));
+    server.on('request', app);
+    server.on('upgrade', createLocalAccessUpgradeGuard({ ...options, accept: upgradeHandler }));
+  }
   return { ...options, accepted, server };
 }
 
@@ -42,8 +51,8 @@ async function upgrade({ origin, from }: { origin: string; from: string }) {
   return response.statusCode;
 }
 
-it('guards actual upgrades and preflights across live mode changes', async () => {
-  const { server, accepted, origin, modes, secret } = await fixture();
+it.each([false, true])('guards upgrades and preflights across live mode changes (raw Node: %s)', async rawNode => {
+  const { server, accepted, origin, modes, secret } = await fixture(rawNode);
   const from = 'https://foreign.example';
   try {
     expect(await upgrade({ origin, from: origin })).toBe(204);
@@ -84,4 +93,18 @@ it('rejects a Node request without a method and removes existing CORS grants', (
   expect(res.statusCode).toBe(400);
   expect(res.hasHeader('Access-Control-Allow-Origin')).toBe(false);
   expect(res.hasHeader('Access-Control-Allow-Private-Network')).toBe(false);
+});
+
+it('keeps duplicate Host headers visible through the raw Node adapter', async () => {
+  const { server, origin } = await fixture(true);
+  try {
+    const req = request(origin, { headers: ['Host', new URL(origin).host, 'Host', new URL(origin).host] });
+    req.end();
+    const [response] = await once(req, 'response');
+    const [data] = await once(response, 'data');
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(String(data))).toMatchObject({ code: 'HOST_DUPLICATE' });
+  } finally {
+    server.close();
+  }
 });
