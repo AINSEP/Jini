@@ -2488,6 +2488,22 @@
     {
       "id": "bfa7bd5e7991",
       "reason": "The rewritten module header retains host ownership and the Node subpath rationale and describes the shared ranker and snapshot activation."
+    },
+    {
+      "id": "d1d5677a5f64",
+      "reason": "The daemon routines/timezone.ts no longer implements timezone math or depends directly on Intl.DateTimeFormat. It re-exports the shared implementation in packages/core/src/routine-schedule/timezone.ts."
+    },
+    {
+      "id": "3deb47584609",
+      "reason": "RecurringSchedulePicker.tsx now edits once and cron schedules alongside the presets. Its ScheduleValue in schedule-picker/types.ts aliases the neutral RoutineSchedule contract, replacing the standalone union described by the old comment."
+    },
+    {
+      "id": "ccdd75c4edc8",
+      "reason": "ScheduleFields.tsx now sends once schedules to OnceFields for date, time, and timezone, and cron schedules to CronFields for an expression, timezone, and preview. The old time-plus-timezone claim no longer covers every non-hourly kind."
+    },
+    {
+      "id": "85be8536a756",
+      "reason": "schedule-picker/types.ts now aliases RoutineSchedule from @jini-ai/core/contracts/site/routines, which includes once and cron. The separate four-kind union and host mapping it described are gone."
     }
   ]
 }
