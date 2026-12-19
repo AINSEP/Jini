@@ -55,14 +55,14 @@ function access<T>(run: () => T): T {
   }
 }
 
-function readBrowser(settings: OwnerSettingsAccess, scope: OwnerSettingsScope, defaults: BrowserSettings): BrowserSettings {
-  const stored = settings.get({ ...scope, key: selectedKey });
+function readBrowser(settings: OwnerSettingsAccess, { ownerId, workspaceId }: OwnerSettingsScope, defaults: BrowserSettings): BrowserSettings {
+  const stored = settings.get({ ownerId, workspaceId, key: selectedKey });
   // A malformed row may contain an active stop-all latch, so only absence uses defaults.
   return stored === undefined ? structuredClone(defaults) : parseBrowserSettings(stored);
 }
 
-function readBackend(settings: OwnerSettingsAccess, scope: OwnerSettingsScope, id: string): Record<string, string> {
-  const stored = settings.get({ ...scope, key: backendKey(id) });
+function readBackend(settings: OwnerSettingsAccess, { ownerId, workspaceId }: OwnerSettingsScope, id: string): Record<string, string> {
+  const stored = settings.get({ ownerId, workspaceId, key: backendKey(id) });
   return stored === undefined ? {} : parseBackendValues(stored);
 }
 
