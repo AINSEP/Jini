@@ -5,7 +5,7 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 export const toolMetadata = {
   "trash_item": {
     search: {
-      keywords: "delete remove get rid of menu menus submission submissions form entry entries spam navigation nav header footer delete menu remove menu delete menus remove menus",
+      keywords: "delete remove trash menu form submission navigation header footer recover reversible",
       queries: [
         "How do I delete a navigation menu from the footer?",
         "Can you remove the old menu in the header?",
