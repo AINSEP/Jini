@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveNativeToolDenies } from '../../native-tool-policy.js';
+import { createMcpOnlyToolPolicy, resolveNativeToolDenies } from '../../native-tool-policy.js';
 import { claudeAgentDef } from '../claude/index.js';
 import { codexAgentDef } from '../codex/index.js';
 
@@ -62,5 +62,27 @@ describe('trusted CLI parity vs explicit locked provider policy', () => {
     expect(locked).toContain('features.shell_tool=false');
     expect(locked).toContain('features.multi_agent=false');
     expect(locked).not.toContain('sandbox_mode="danger-full-access"');
+  });
+});
+
+describe('MCP-only tool policy', () => {
+  it('uses the explicit bridge and denies native reads, editing and delegation', () => {
+    const options = createMcpOnlyToolPolicy({ allowedTools: ['mcp__bridge__*'] }, {
+      disallowedTools: ['Read', 'ExtraNativeTool'],
+    });
+    const args = claudeAgentDef.buildArgs({ prompt: 'hello', imagePaths: [] }, {
+      options, runtimeContext: { mcpJsonPath: '/run/bridge.json' },
+    });
+    const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
+    expect(denied).toEqual(expect.arrayContaining(['Read', 'Glob', 'Bash', 'Write', 'Agent', 'ExtraNativeTool']));
+    expect(denied.filter(tool => tool === 'Read')).toEqual(['Read']);
+    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__bridge__*']);
+    expect(args).toContain('--strict-mcp-config');
+    expect(args).toContain('/run/bridge.json');
+    expect(args).toContain('--disable-slash-commands');
+  });
+
+  it('rejects native tools in the bridge preapproval list', () => {
+    expect(() => createMcpOnlyToolPolicy({ allowedTools: ['Bash'] })).toThrow('Expected MCP tool selectors');
   });
 });
