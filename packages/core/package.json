@@ -50,6 +50,8 @@
       "./agent-handles": "universal",
       "./sortable": "universal",
       "./settings": "universal",
+      "./settings/browser-settings": "universal",
+      "./settings/sqlite": "node",
       "./native-approval-memory": "universal",
       "./operator-locale": "universal",
       "./plugin-directory": "universal",
@@ -593,6 +595,16 @@
       "types": "./dist/agent-handles/index.d.ts",
       "import": "./dist/agent-handles/index.js",
       "default": "./dist/agent-handles/index.js"
+    },
+    "./settings/browser-settings": {
+      "types": "./dist/settings/browser-settings.d.ts",
+      "import": "./dist/settings/browser-settings.js",
+      "default": "./dist/settings/browser-settings.js"
+    },
+    "./settings/sqlite": {
+      "types": "./dist/settings/sqlite.d.ts",
+      "import": "./dist/settings/sqlite.js",
+      "default": "./dist/settings/sqlite.js"
     },
     "./settings": {
       "types": "./dist/settings/index.d.ts",

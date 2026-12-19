@@ -151,3 +151,5 @@ export { applyDefinitions, createCmsSettingsService, createCmsSettingsChangeFeed
 export { type FailClosedReadOptions, readEffectiveFailClosed, readUserLayerObject } from "./guarded-reads.js";
 
 export type { DefinitionResult, SettingsChangeFeed } from "./cms-adapter.js";
+
+export type { OwnerSettingsAccess, OwnerSettingsKey, OwnerSettingsScope, OwnerSettingsStore } from './owner-settings.js';

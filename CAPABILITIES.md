@@ -1254,3 +1254,10 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Capability | Entry point | Use |
 |---|---|---|
 | Track each erasure participant’s status, removal count and retained evidence | `@jini-ai/infra/subject-erasure` | `createSubjectErasure` with a progress-capable repository |
+
+### Owner and browser settings
+
+| Capability | Entry point | Use |
+|---|---|---|
+| Store durable settings per owner, workspace and key in SQLite | `@jini-ai/core/settings/sqlite` | `createSqliteOwnerSettings` |
+| Switch browser backends atomically while preserving the stop-all latch | `@jini-ai/core/settings/browser-settings` | `createBrowserSettings` with fail-closed reads |
