@@ -3153,6 +3153,7 @@
  "./primitives": {
   "types": "./dist/primitives/index.d.ts",
   "symbols": {
+   "BinaryMediaMime": "type:5686d09d3c",
    "CREATOR_KINDS": "variable:8864e9a3c8",
    "Clock": "interface:7229e2675d",
    "CreatorKind": "type:c545887fe1",
@@ -3188,6 +3189,7 @@
    "parseSseRecord": "function:9432f949f1",
    "pathContains": "function:218c2e1e8a",
    "resolveCreatorKind": "function:5a265f903a",
+   "sniffBinaryMedia": "function:aca0cca306",
    "toIsoDateTime": "function:af0e5e7a2d",
    "toMsClock": "function:4ddbc46f3f",
    "trimChars": "function:baca3b2e99",
