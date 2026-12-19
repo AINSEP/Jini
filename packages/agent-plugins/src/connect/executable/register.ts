@@ -63,11 +63,11 @@ function createExecutableRegistrationAdapter<Registry extends AgentPluginExecuta
     } } } : registration;
     const nonDestructiveEffect = asks ? 'mutates-durable-state' : 'none';
     const sideEffects = owner.effect === 'destructive' ? 'deletes-durable-state' : nonDestructiveEffect;
-    const { purpose, metadata } = owner.discovery;
-    const discovery = {
-      ...(purpose === undefined ? {} : { purpose }),
-      // Host metadata retains authority over approval and all other non-discovery fields.
-      metadata: { ...descriptor.metadata, ...metadata },
+    const { metadata } = owner.discovery;
+    // Merge only reviewed discovery fields so host approval and search names survive.
+    const discovery = metadata === undefined ? owner.discovery : {
+      ...owner.discovery,
+      metadata: { ...descriptor.metadata, ...metadata, search: { ...descriptor.metadata?.search, ...metadata.search } },
     };
     const classified = withExtensionApprovalPolicy({ registration: { ...gated, descriptor: { ...descriptor, ...discovery, readOnly: !asks, sideEffects, ...(asks ? {} : { timeoutMs }) } }, family: APPROVAL_FAMILY_BY_EFFECT[owner.effect] });
     // An admin action may be the one that signs a connection in, so its unconnected ones are left unbound.

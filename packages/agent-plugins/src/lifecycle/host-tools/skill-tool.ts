@@ -89,17 +89,16 @@ function buildPluginToolDescription(
 ): string {
   const humanPlugin = humanize(pluginId);
   const defaultNote = defaultSkillReason
-    ? `Called with no argument, returns the '${defaultSkillName}' skill (${defaultSkillReason}).`
-    : `Called with no argument, returns this plugin's own eponymous '${defaultSkillName}' skill.`;
+    ? `'${defaultSkillName}' by default (${defaultSkillReason}).`
+    : `Defaults to '${defaultSkillName}'.`;
   return [
-    `Load ${humanPlugin} guidance before design or implementation.`,
-    "Use when: You are planning a task and need the plugin's instructions or examples.",
-    "Don't use when: You need to discover which plugins are installed. Use Find installed plugins.",
-    `Arguments: ${defaultNote} Pass 'skill' for another skill or 'file' for supporting text.`,
-    "Returns: The guidance and the list of available skills and files.",
-    "Side effects: Reads the guidance without changing the plugin.",
-    "Fails when: The plugin is disabled or the request has unexpected fields. Unknown skills or refused files return the available options." +
-      (navigation === undefined ? "" : ` ${navigation}`),
+    `Load ${humanPlugin} guidance.`,
+    "Use when: Planning work.",
+    "Don't use when: Finding plugins.",
+    `Arguments: Skill or file. ${defaultNote}`,
+    "Returns: Guidance, skills, files.",
+    "Side effects: None.",
+    "Fails when: Unavailable." + (navigation === undefined ? "" : ` ${navigation}`),
   ].join("\n");
 }
 
