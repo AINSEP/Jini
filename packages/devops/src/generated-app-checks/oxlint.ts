@@ -9,7 +9,6 @@ import { checkGeneratedApp, type GeneratedAppFinding } from './index.js';
 import { sourceMap } from './sources.js';
 
 const run = promisify(execFile);
-const require = createRequire(import.meta.url);
 
 type LintOutput = {
   diagnostics: Array<{ filename: string; code: string; severity: string; labels?: Array<{ span?: { line?: number } }> }>;
@@ -44,6 +43,7 @@ export async function checkGeneratedAppWithOxlint(
   { browser = false }: { browser?: boolean } = {},
 ): Promise<{ findings: GeneratedAppFinding[]; ok: boolean }> {
   const files = sourceMap(sources);
+  const require = createRequire(import.meta.url);
   const executable = join(dirname(require.resolve('oxlint/package.json')), 'bin/oxlint');
   const directory = await mkdtemp(join(tmpdir(), 'generated-app-check-'));
   let output: string;

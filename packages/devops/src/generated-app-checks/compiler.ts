@@ -57,10 +57,10 @@ function resolveLocal(name: string, from: string, options: ts.CompilerOptions, f
   }).resolvedModule;
 }
 
-const unavailable = new Set([2304, 2503, 2552, 2580, 2584, 2591, 2607, 2732, 2874, 2875, 7026]);
+const unavailable = Object.freeze([2304, 2503, 2552, 2580, 2584, 2591, 2607, 2732, 2874, 2875, 7026]);
 
 export function actionableDiagnostic(issue: ts.Diagnostic): issue is ts.DiagnosticWithLocation {
-  if (!issue.file || issue.start === undefined || issue.category !== ts.DiagnosticCategory.Error || unavailable.has(issue.code)) return false;
+  if (!issue.file || issue.start === undefined || issue.category !== ts.DiagnosticCategory.Error || unavailable.includes(issue.code)) return false;
   // Missing external packages and asset loaders are expected in a source-only type check.
   if (issue.code !== 2307) return true;
   const text = issue.file.text.slice(issue.start, issue.start + issue.length!).slice(1, -1);
