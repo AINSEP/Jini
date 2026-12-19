@@ -133,6 +133,40 @@ export function createRotatingLogFileSink(required: { filePath: string }, option
   return createLogFileCapture(required, options).sink;
 }
 
+interface TailLines {
+  readonly maxLines: number;
+  readonly lines: string[];
+  suffix: Buffer[];
+}
+
+function readTailChunk(fd: number, start: number, end: number): Buffer {
+  const chunk = Buffer.allocUnsafe(end - start);
+  const bytesRead = readSync(fd, chunk, 0, chunk.length, start);
+  if (bytesRead !== chunk.length) throw new Error("Log file changed while reading its tail");
+  return chunk;
+}
+
+function emitTailLine(prefix: Buffer, tail: TailLines): void {
+  // Reassemble the entire line as bytes before decoding any split UTF-8 characters.
+  const line = tail.suffix.length ? Buffer.concat([prefix, ...tail.suffix.reverse()]) : prefix;
+  tail.lines.push(line.toString("utf8").replace(/\r$/, ""));
+  tail.suffix = [];
+}
+
+/** Scans one chunk backwards and returns true when the line limit is reached. */
+function scanTailChunk(chunk: Buffer, endsAtEof: boolean, tail: TailLines): boolean {
+  let lineEnd = chunk.length;
+  for (let index = lineEnd - 1; index >= 0; index -= 1) {
+    if (chunk[index] !== LF) continue;
+    // A terminal delimiter does not add a line; interior blank lines do.
+    if (!endsAtEof || index !== chunk.length - 1) emitTailLine(chunk.subarray(index + 1, lineEnd), tail);
+    if (tail.lines.length === tail.maxLines) return true;
+    lineEnd = index;
+  }
+  if (lineEnd > 0) tail.suffix.push(chunk.subarray(0, lineEnd));
+  return false;
+}
+
 /** Adds complete lines newest first, reading backwards in chunks from a single open file. */
 function collectTail(filePath: string, maxLines: number, lines: string[]): void {
   const fd = openLog(filePath);
@@ -140,31 +174,15 @@ function collectTail(filePath: string, maxLines: number, lines: string[]): void 
   try {
     const { size } = fstatSync(fd);
     if (size === 0) return;
+    const tail: TailLines = { maxLines, lines, suffix: [] };
     let end = size;
-    let suffix: Buffer[] = [];
-
-    function emit(prefix: Buffer): void {
-      const line = suffix.length ? Buffer.concat([prefix, ...suffix.reverse()]) : prefix;
-      lines.push(line.toString("utf8").replace(/\r$/, ""));
-      suffix = [];
-    }
-
     while (end > 0) {
       const start = Math.max(0, end - READ_CHUNK_BYTES);
-      const chunk = Buffer.allocUnsafe(end - start);
-      let lineEnd = readSync(fd, chunk, 0, chunk.length, start);
-      if (lineEnd !== chunk.length) throw new Error("Log file changed while reading its tail");
-      for (let index = lineEnd - 1; index >= 0; index -= 1) {
-        if (chunk[index] !== LF) continue;
-        // A terminal delimiter does not add a line; interior blank lines do.
-        if (start + index !== size - 1) emit(chunk.subarray(index + 1, lineEnd));
-        if (lines.length === maxLines) return;
-        lineEnd = index;
-      }
-      if (lineEnd > 0) suffix.push(chunk.subarray(0, lineEnd));
+      const chunk = readTailChunk(fd, start, end);
+      if (scanTailChunk(chunk, end === size, tail)) return;
       end = start;
     }
-    emit(Buffer.alloc(0));
+    emitTailLine(Buffer.alloc(0), tail);
   } finally {
     closeSync(fd);
   }

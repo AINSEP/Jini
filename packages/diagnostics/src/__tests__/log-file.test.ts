@@ -102,6 +102,15 @@ describe("readLogFileTail", () => {
     expect(readLogFileTail({ filePath }, { maxLines: 0 })).toEqual([]);
     expect(readLogFileTail({ filePath: join(dir, "absent") })).toEqual([]);
   });
+
+  it("rebuilds an unterminated line with split UTF-8 characters at two chunk boundaries", () => {
+    const chunkBytes = 64 * 1024;
+    // The reader starts at EOF. Both boundaries fall halfway through a four-byte character.
+    const longLine = `start🦊${"x".repeat(chunkBytes - 4)}🦊${"y".repeat(chunkBytes - 2)}`;
+    writeFileSync(filePath, `older\n${longLine}`);
+    expect(readLogFileTail({ filePath }, { maxLines: 1 })).toEqual([longLine]);
+    expect(readLogFileTail({ filePath }, { maxLines: 2 })).toEqual(["older", longLine]);
+  });
 });
 
 describe("installConsoleLogFile", () => {
