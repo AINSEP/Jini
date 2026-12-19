@@ -48,6 +48,20 @@ describe('Markdown', () => {
     expect(screen.getByText('italic', { selector: 'em' })).toBeInTheDocument();
   });
 
+  it.each([4, 5, 6])('recognizes an H%i immediately after a paragraph', (level) => {
+    const marker = '#'.repeat(level);
+    render(<Markdown>{['Intro', marker + ' Details', '', marker + 'Literal'].join('\n')}</Markdown>);
+    expect(screen.getByText('Intro', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading')).toEqual([screen.getByRole('heading', { level, name: 'Details' })]);
+    expect(screen.getByText(marker + 'Literal', { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it('keeps lower-level heading markers verbatim inside a code fence', () => {
+    const { container } = render(<Markdown>{['```', '###### Inside', '```'].join('\n')}</Markdown>);
+    expect(container.querySelector('pre code')?.textContent).toBe('###### Inside');
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+
   // Regression: `_[^_]+_` matched intraword, so a secrets table row `ANALYTICS_ROOT_KEY_SEED`
   // rendered as `ANALYTICS<em>ROOT</em>KEY_SEED` — underscores eaten, name unreadable. CommonMark
   // forbids an intraword `_` from opening or closing emphasis; only `*` may.
