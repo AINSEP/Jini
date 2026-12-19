@@ -36,7 +36,7 @@ function takeLines({ lines, offset, limits }: { lines: readonly string[]; offset
   return picked;
 }
 
-export function pageText({ text, offset, limits, maskText }: { text: string; offset: number; limits: FileReadLimits; maskText: boolean }): Extract<FileContent, { kind: 'text' }> {
+export function pageText({ text, offset, limits, maskText = true }: { text: string; offset: number; limits: FileReadLimits; maskText?: boolean }): Extract<FileContent, { kind: 'text' }> {
   // Redact the whole string before slicing so multiline credentials cannot be exposed at a page seam.
   const lines = (maskText ? redactText(text) : text).split('\n');
   const page = takeLines({ lines, offset, limits });
