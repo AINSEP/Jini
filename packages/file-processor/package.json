@@ -20,7 +20,8 @@
       "./read/xlsx": "node",
       "./write/pdf": "node",
       "./write/pptx": "node",
-      "./write/docx": "node"
+      "./write/docx": "node",
+      "./write/xlsx": "node"
     },
     "neutralEntries": [
       "src/base"
@@ -38,7 +39,7 @@
     },
     "optionalPeerEntries": {
       "docx": ["./write/docx"],
-      "exceljs": ["./read/xlsx"],
+      "exceljs": ["./read/xlsx", "./write/xlsx"],
       "mammoth": ["./read/docx"],
       "pdf-lib": ["./write/pdf"],
       "pptxgenjs": ["./write/pptx"],
@@ -46,7 +47,7 @@
     },
     "optionalPeers": {
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
-      "exceljs": "opt-in: Excel reading; import @jini-ai/file-processor/read/xlsx — Install exceljs in your app for this format adapter.",
+      "exceljs": "opt-in: Excel import and export; import @jini-ai/file-processor/read/xlsx or @jini-ai/file-processor/write/xlsx — Install exceljs in your app for this format adapter.",
       "mammoth": "opt-in: Word reading; import @jini-ai/file-processor/read/docx — Install mammoth in your app for this format adapter.",
       "pdf-lib": "opt-in: PDF export and merging; import @jini-ai/file-processor/write/pdf — Install pdf-lib in your app for this format adapter.",
       "pptxgenjs": "opt-in: PowerPoint export; import @jini-ai/file-processor/write/pptx — Install pptxgenjs in your app for this format adapter.",
@@ -100,6 +101,11 @@
       "types": "./dist/write/docx.d.ts",
       "import": "./dist/write/docx.js",
       "default": "./dist/write/docx.js"
+    },
+    "./write/xlsx": {
+      "types": "./dist/write/xlsx.d.ts",
+      "import": "./dist/write/xlsx.js",
+      "default": "./dist/write/xlsx.js"
     }
   },
   "files": [

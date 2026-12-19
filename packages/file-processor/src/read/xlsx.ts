@@ -1,8 +1,13 @@
-import ExcelJS, { type Row, type Worksheet } from 'exceljs';
-import { type ExtractedContent, type FileExtractor, type FileReadLimits } from '../base/contracts.js';
-import { nextPage, requireWithin } from '../base/limits.js';
+import ExcelJS, { type Cell, type CellValue, type Row, type Worksheet } from 'exceljs';
+import { FileProcessingError, type ExtractedContent, type FileExtractor, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
+import { nextPage, requireWithin, resolveLimits } from '../base/limits.js';
+import { jsonByteLength } from '../base/content.js';
+import { checkCellLengths, spreadsheetLimits, type XlsxCell, type XlsxSheet } from '../base/spreadsheet.js';
 import { guardOfficeArchive } from './archive.js';
 
+export type { SpreadsheetError, SpreadsheetValue, XlsxCell, XlsxSheet } from '../base/spreadsheet.js';
+
+const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 type Sheet = Extract<ExtractedContent, { kind: 'workbook' }>['sheets'][number];
 
 function readRow({ row, limits }: { row: Row; limits: FileReadLimits }): string[] {
@@ -26,14 +31,105 @@ function readSheet({ worksheet, offset, limits }: { worksheet: Worksheet; offset
   return { name: worksheet.name, header, rows, ...nextPage({ offset, returned: rows.length, total }) };
 }
 
+async function loadWorkbook(
+  { bytes, limits, typed }: { bytes: Uint8Array; limits: FileReadLimits; typed: boolean },
+  options: FileOperationOptions,
+): Promise<ExcelJS.Workbook> {
+  const buffer = await guardOfficeArchive({ bytes, limits, format: 'xlsx' }, options);
+  const workbook = new ExcelJS.Workbook();
+  const ignoreNodes = ['drawing', 'picture', 'hyperlinks', 'extLst'];
+  // The typed model represents original cells. Skipping range expansion also prevents
+  // merged ranges and column metadata from allocating cells that are absent in the XML.
+  if (typed) ignoreNodes.push('mergeCells', 'cols', 'tableParts', 'dataValidations', 'conditionalFormatting');
+  // Workbook loading preserves sparse rows and names even when archive parts are out of order.
+  try {
+    await workbook.xlsx.load(Uint8Array.from(buffer).buffer, { ignoreNodes });
+  } catch (cause) {
+    options.signal?.throwIfAborted();
+    throw new FileProcessingError({ code: 'denied', message: 'The Excel workbook contains invalid worksheet or formula data.', cause });
+  }
+  options.signal?.throwIfAborted();
+  return workbook;
+}
+
+function scalar(value: CellValue): XlsxCell['value'] {
+  if (value == null || typeof value !== 'object') return value ?? null;
+  if (value instanceof Date || 'error' in value) return value;
+  // Text and hyperlinks are exposed as content without an actionable destination.
+  if ('richText' in value) return value.richText.map(run => run.text).join('');
+  if ('text' in value) return value.text;
+  return null;
+}
+
+function arrayRange(value: CellValue): string | undefined {
+  // ExcelJS exposes array-formula metadata on its model even though the public type omits it.
+  if (value && typeof value === 'object' && 'shareType' in value && value.shareType === 'array' && 'ref' in value) {
+    return typeof value.ref === 'string' ? value.ref : undefined;
+  }
+  return undefined;
+}
+
+function typedCell({ cell, row, column }: { cell: Cell; row: number; column: number }): XlsxCell {
+  // ExcelJS resolves relative references for shared formulas without evaluating them.
+  const expression = cell.formula;
+  const formula = expression === undefined ? {} : { formula: `=${expression}` };
+  const range = arrayRange(cell.value);
+  const value = scalar(expression === undefined ? cell.value : cell.result);
+  const result = { row, column, value, ...formula, ...(range === undefined ? {} : { formulaRange: range }) };
+  checkCellLengths(result);
+  return result;
+}
+
+function typedSheets(
+  { workbook, limits, signal }: { workbook: ExcelJS.Workbook; limits: FileReadLimits; signal?: AbortSignal | undefined },
+): XlsxSheet[] {
+  requireWithin({ count: workbook.worksheets.length, max: limits.maxSheets, message: 'The Excel workbook contains too many worksheets.' });
+  let slots = 0;
+  let bytes = 2;
+  return workbook.worksheets.map(sheet => {
+    const rows = sheet.rowCount;
+    requireWithin({ count: rows, max: limits.maxRows, message: 'An Excel worksheet exceeds the row limit.' });
+    const columns = sheet.columnCount;
+    requireWithin({ count: columns, max: limits.maxColumns, message: 'An Excel worksheet exceeds the column limit.' });
+    slots += rows * columns;
+    requireWithin({ count: slots, max: spreadsheetLimits.maxCells, message: 'The Excel workbook exceeds the total cell limit.' });
+    const result: { name: string; rows: number; columns: number; cells: XlsxCell[] } = { name: sheet.name, rows, columns, cells: [] };
+    bytes += jsonByteLength(result) + 1;
+    sheet.eachRow((row, rowNumber) => {
+      signal?.throwIfAborted();
+      row.eachCell((cell, column) => {
+        const value = typedCell({ cell, row: rowNumber - 1, column: column - 1 });
+        bytes += jsonByteLength(value) + 1;
+        requireWithin({ count: bytes, max: limits.maxOutputBytes, message: 'The typed Excel workbook exceeds the output byte limit.' });
+        result.cells.push(value);
+      });
+    });
+    requireWithin({ count: bytes, max: limits.maxOutputBytes, message: 'The typed Excel workbook exceeds the output byte limit.' });
+    return result;
+  });
+}
+
+/** Read every populated cell and cached formula result without evaluating formulas. */
+export async function readXlsx(
+  { bytes, limits: overrides = {} }: { bytes: Uint8Array; limits?: Partial<FileReadLimits> },
+  options: FileOperationOptions = {},
+): Promise<readonly XlsxSheet[]> {
+  const { maxColumns, maxRows, maxSheets, maxOutputBytes } = spreadsheetLimits;
+  const limits = resolveLimits({ maxColumns, maxRows, maxSheets, maxOutputBytes, ...overrides });
+  const workbook = await loadWorkbook({ bytes, limits, typed: true }, options);
+  try {
+    return typedSheets({ workbook, limits, signal: options.signal });
+  } catch (cause) {
+    options.signal?.throwIfAborted();
+    if (cause instanceof FileProcessingError) throw cause;
+    throw new FileProcessingError({ code: 'denied', message: 'The Excel workbook contains an invalid cell or shared formula.', cause });
+  }
+}
+
 export const xlsxExtractor: FileExtractor = {
-  types: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  types: [mime],
   async extract({ bytes, limits }, { cursor = 0, sheet, signal } = {}): Promise<ExtractedContent> {
-    const buffer = await guardOfficeArchive({ bytes, limits, format: 'xlsx' }, signal === undefined ? {} : { signal });
-    const workbook = new ExcelJS.Workbook();
-    // Workbook loading preserves sparse rows and names even when archive parts are out of order.
-    await workbook.xlsx.load(Uint8Array.from(buffer).buffer, { ignoreNodes: ['drawing', 'picture', 'hyperlinks', 'extLst'] });
-    signal?.throwIfAborted();
+    const workbook = await loadWorkbook({ bytes, limits, typed: false }, { signal });
     const allSheets = workbook.worksheets;
     const worksheets = sheet === undefined ? allSheets.slice(0, limits.maxSheets) : allSheets.slice(sheet, sheet + 1);
     return { kind: 'workbook', totalSheets: allSheets.length, sheets: worksheets.map(worksheet => readSheet({ worksheet, offset: cursor, limits })) };

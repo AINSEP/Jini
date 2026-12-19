@@ -14,6 +14,7 @@ export type {
   FileReader, FileReadLimits, FileReadRequest, FileReadResult, FileReadRefusal, FileWriteLimits, FileRefusalCode, WrittenFile,
 } from './contracts.js';
 export { FileProcessingError } from './contracts.js';
+export { csvExporter } from './csv.js';
 export { guardOfficeArchive } from '../read/archive.js';
 export { readGuardedText, type GuardedTextHost, type OpenGuardedRoot } from './guards.js';
 export { buildFileReadTool, fileReadToolDescriptor } from './tool.js';
@@ -55,6 +56,7 @@ const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['A PDF page exceeds the text output limit.', 'too_large'],
   ['The PDF exceeds the input byte limit.', 'too_large'],
   ['An Excel row has too many columns.', 'too_large'],
+  ['The Excel workbook contains invalid worksheet or formula data.', 'denied'],
   ['These Excel rows exceed the output byte limit.', 'too_large'],
   ['An Office archive entry expanded past its declared size.', 'too_large'],
   ['The Office file exceeds the input byte limit.', 'too_large'],
