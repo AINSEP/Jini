@@ -563,12 +563,25 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. | `pdfExporter`, `flattenPdf`, `mergePdfs` |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with styled, editable graphics, notes, and image alt text. | `pptxExporter` |
 | `@jini-ai/file-processor/read/docx` | Read bounded whole Word bodies (.docx and .doc) and import rich DOCX as sanitized HTML. | `docxExtractor`, `readWordText`, `readDocxHtml` |
+| `@jini-ai/file-processor/read/docx` | Check a DOCX ZIP directory against caller-defined part and expanded-byte limits before decompressing it. | `preflightDocxArchive` |
+| `@jini-ai/file-processor/write/docx` | Export rich Word documents with paper size, orientation, margins, breaks, headers, and footers. | `docxExporter` |
+| `@jini-ai/file-processor/write/pdf/html` | Lay out rich HTML in PDF with paper size, orientation, margins, breaks, headers, and footers. | `pdfHtmlExporter` |
+| `@jini-ai/file-processor/read/docx` | Import editable DOCX HTML with caller-set editor size limits and optional browser raster decoding. | `readDocxHtml` |
+| `@jini-ai/file-processor/write/pptx` | Write slides with embedded images in a browser and choose the slide canvas dimensions. | `pptxExporter` |
+| `@jini-ai/file-processor/write/pdf/browser` | Write PDF pages with embedded images in a browser. | `pdfExporter` |
+| `@jini-ai/file-processor/read/docx` | Read whole DOCX text in a time- and heap-limited worker with optional WordExtractor paragraph spacing. | `readWordText` |
 | `@jini-ai/file-processor/read/pdf` | Opt-in PDF text extractor for the file reader. | `pdfExtractor` |
 | `@jini-ai/file-processor/read/xlsx` | Read paged Excel display values or a typed workbook with formulas and cached results. | `xlsxExtractor`, `readXlsx` |
 | `@jini-ai/file-processor/write/docx` | Export Word (.docx) with styles, lists, tables, and images from blocks or sanitized HTML. | `docxExporter`, `DocxHtmlDocument` |
 | `@jini-ai/file-processor/write/pdf` | Export content to PDF and merge PDFs. | `pdfExporter`, `mergePdfs` |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint (.pptx) with deck metadata, image alt text, editable styled text and shapes. | `pptxExporter`, `PptxDeck`
 | `@jini-ai/file-processor/write/xlsx` | Write typed Excel workbooks with formulas and cached results. | `xlsxExporter` |
+| `@jini-ai/file-processor/write/xlsx` | Update an original Excel workbook with typed cells, retaining supported number formats and cached formula values. | `xlsxExporter` |
+| `@jini-ai/file-processor/read/xlsx` | Keep worksheet dimensions contributed by merged ranges while exposing only the cells that own values. | `readXlsx` |
+| `@jini-ai/file-processor/read/xlsx` | Read highly compressible Excel workbooks under explicit input and expanded byte caps. | `readXlsx` |
+| `@jini-ai/file-processor/write/xlsx` | Choose how Excel displays dates while preserving the full cell timestamp. | `xlsxExporter` |
+| `@jini-ai/file-processor/write/xlsx` | Compress Excel exports with deflate under source and output byte limits. | `xlsxExporter` |
+| `@jini-ai/file-processor` | Import bounded CSV records with original field values and configurable handling of empty lines. | `createFileReader` |
 
 ## platform · `@jini-ai/sidecar`
 

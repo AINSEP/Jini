@@ -42,9 +42,11 @@ function safeStyle(value: string): string {
   return declarations.join('; ');
 }
 
-function safeRasterSource(value: string): boolean {
+type RasterValidation = 'signature' | 'declared-type';
+
+function safeRasterSource(value: string, validation: RasterValidation): boolean {
   const raster = /^data:(image\/(?:png|jpeg|gif|webp));base64,([a-zA-Z0-9+/]+={0,2})$/u.exec(value);
-  return !!raster && matchesDocxRaster({ bytes: Buffer.from(raster[2]!, 'base64'), mime: raster[1]! });
+  return !!raster && (validation === 'declared-type' || matchesDocxRaster({ bytes: Buffer.from(raster[2]!, 'base64'), mime: raster[1]! }));
 }
 
 function safeLink(value: string): boolean {
@@ -52,8 +54,8 @@ function safeLink(value: string): boolean {
   return !/[\u0000-\u0020\u007f]/u.test(value) && /^(?:https?:\/\/|mailto:|#)/iu.test(value);
 }
 
-function safeImageAttribute(name: string, value: string): boolean {
-  if (name === 'src') return safeRasterSource(value);
+function safeImageAttribute(name: string, value: string, validation: RasterValidation): boolean {
+  if (name === 'src') return safeRasterSource(value, validation);
   return name === 'alt' || (/^(?:width|height)$/u.test(name) && /^[1-9]\d{0,3}$/u.test(value));
 }
 
@@ -63,29 +65,50 @@ function safeAnchorAttribute({ name, value, externalLinks }: { name: string; val
   return name === 'id' && /^[\w-]+$/u.test(value);
 }
 
-function safeAttribute({ tag, name, value, externalLinks }: { tag: string; name: string; value: string; externalLinks: boolean }): boolean {
-  if (tag === 'img') return safeImageAttribute(name, value);
+function safeAttribute({ tag, name, value, externalLinks, rasterValidation }: { tag: string; name: string; value: string; externalLinks: boolean; rasterValidation: RasterValidation }): boolean {
+  if (tag === 'img') return safeImageAttribute(name, value, rasterValidation);
   if (tag === 'a') return safeAnchorAttribute({ name, value, externalLinks });
   if (tag === 'td' || tag === 'th') return /^(?:colspan|rowspan)$/u.test(name) && /^[1-9]\d?$/u.test(value);
   return tag === 'ol' && name === 'start' && /^[1-9]\d{0,4}$/u.test(value);
 }
 
-function cleanAttributes(element: Ast.Element, { generatedStyles, externalLinks }: Context): void {
-  const attrs: Ast.Element['attrs'] = [];
-  for (const { name, value } of element.attrs) {
-    // The generated class names are private to Mammoth conversion and never survive into the HTML.
-    const inline = name === 'style' ? value : generatedStyles.get(value);
-    if (name === 'style' || (name === 'class' && inline !== undefined)) {
-      const cleaned = safeStyle(inline ?? '');
-      if (cleaned) attrs.push({ name: 'style', value: cleaned });
-    } else if (safeAttribute({ tag: element.tagName, name, value, externalLinks })) {
-      attrs.push({ name, value });
-    }
-  }
-  element.attrs = attrs;
+const pageAttributes: Readonly<Record<string, RegExp>> = {
+  'data-page-break': /^(?:true)?$/u,
+  'data-page-size': /^(?:letter|legal|a4)$/u,
+  'data-orientation': /^(?:portrait|landscape)$/u,
+  'data-page-margin': /^(?:narrow|normal|wide)$/u,
+  'data-page-region': /^(?:header|footer)$/u,
+};
+
+function safePageAttribute(tag: string, name: string, value: string): boolean {
+  if (tag === 'p' && name === 'data-paragraph-style') return /^(?:title|subtitle)$/u.test(value);
+  return tag === 'div' && Object.hasOwn(pageAttributes, name) && pageAttributes[name]!.test(value);
 }
 
-type Context = { nodes: number; blocks: number; cells: number; maxBlocks: number; externalLinks: boolean; generatedStyles: ReadonlyMap<string, string> };
+function sanitizedAttribute(element: Ast.Element, attr: Ast.Element['attrs'][number], state: Context) {
+  const { name, value } = attr;
+  const { generatedStyles, externalLinks, rasterValidation, paged } = state;
+  const inline = name === 'style' ? value : generatedStyles.get(value);
+  // The generated class names are private to Mammoth conversion and never survive into the HTML.
+  if (name === 'style' || (name === 'class' && inline !== undefined)) {
+    const cleaned = safeStyle(inline ?? '');
+    return cleaned ? { name: 'style', value: cleaned } : undefined;
+  }
+  if (paged && safePageAttribute(element.tagName, name, value)) return attr;
+  return safeAttribute({ tag: element.tagName, name, value, externalLinks, rasterValidation }) ? attr : undefined;
+}
+
+function cleanAttributes(element: Ast.Element, state: Context): void {
+  element.attrs = element.attrs.map(attr => sanitizedAttribute(element, attr, state)).filter(attr => attr !== undefined);
+}
+
+export interface DocxHtmlStructureLimits {
+  readonly maxNodes?: number;
+  readonly maxSiblings?: number;
+  readonly maxTableCells?: number;
+}
+
+type Context = { paged: boolean; rasterValidation: RasterValidation; maxNodes: number; maxTableCells: number; nodes: number; blocks: number; cells: number; maxBlocks: number; externalLinks: boolean; generatedStyles: ReadonlyMap<string, string> };
 function countElement(node: Ast.Element, state: Context): void {
   if (blockTags.includes(node.tagName)) {
     state.blocks++;
@@ -94,13 +117,13 @@ function countElement(node: Ast.Element, state: Context): void {
   if (node.tagName === 'td' || node.tagName === 'th') {
     // Count empty cells and merged columns as work even when their source text is small.
     state.cells += Number(node.attrs.find(attr => attr.name === 'colspan')?.value ?? '1');
-    requireWithin({ count: state.cells, max: 10_000, message: 'The Word HTML contains too many table cells.' });
+    requireWithin({ count: state.cells, max: state.maxTableCells, message: 'The Word HTML contains too many table cells.' });
   }
 }
 
 function keepNode({ node, depth, state }: { node: Ast.ChildNode; depth: number; state: Context }): boolean {
   state.nodes++;
-  requireWithin({ count: state.nodes, max: 50_000, message: 'The Word HTML contains too many nodes.' });
+  requireWithin({ count: state.nodes, max: state.maxNodes, message: 'The Word HTML contains too many nodes.' });
   requireWithin({ count: depth, max: 64, message: 'The Word HTML is nested too deeply.' });
   if (!defaultTreeAdapter.isElementNode(node)) return defaultTreeAdapter.isTextNode(node);
   // Drop whole foreign and active subtrees, including SVG, MathML and templates.
@@ -113,28 +136,34 @@ function keepNode({ node, depth, state }: { node: Ast.ChildNode; depth: number; 
   return true;
 }
 
-function boundChildren(parent: Ast.ParentNode): void {
-  // parse5 moves fragment children one by one; a broad tree makes that operation quadratic.
-  requireWithin({ count: parent.childNodes.length + 1, max: 4096, message: 'The Word HTML contains too many sibling nodes.' });
+function boundedTree(maxSiblings: number): typeof defaultTreeAdapter {
+  function boundChildren(parent: Ast.ParentNode): void {
+    // parse5 moves fragment children one by one. A broad tree makes that operation quadratic.
+    requireWithin({ count: parent.childNodes.length + 1, max: maxSiblings, message: 'The Word HTML contains too many sibling nodes.' });
+  }
+  return {
+    ...defaultTreeAdapter,
+    appendChild(parent, child) {
+      boundChildren(parent);
+      defaultTreeAdapter.appendChild(parent, child);
+    },
+    insertBefore(parent, child, reference) {
+      boundChildren(parent);
+      defaultTreeAdapter.insertBefore(parent, child, reference);
+    },
+  };
 }
 
-const boundedTree = {
-  ...defaultTreeAdapter,
-  appendChild(parent: Ast.ParentNode, child: Ast.ChildNode) {
-    boundChildren(parent);
-    defaultTreeAdapter.appendChild(parent, child);
-  },
-  insertBefore(parent: Ast.ParentNode, child: Ast.ChildNode, reference: Ast.ChildNode) {
-    boundChildren(parent);
-    defaultTreeAdapter.insertBefore(parent, child, reference);
-  },
-};
-
-export function cleanDocxHtml({ source, maxBlocks = 50_000, externalLinks = false, generatedStyles = new Map<string, string>() }: {
+export function cleanDocxHtml({
+  source, maxBlocks = 50_000, externalLinks = false, generatedStyles = new Map<string, string>(),
+  rasterValidation = 'signature', structure = {}, paged = false,
+}: {
   source: string; maxBlocks?: number; externalLinks?: boolean; generatedStyles?: ReadonlyMap<string, string>;
+  rasterValidation?: RasterValidation; structure?: DocxHtmlStructureLimits; paged?: boolean;
 }): string {
-  const fragment = parseFragment(source, { treeAdapter: boundedTree });
-  const state = { nodes: 0, blocks: 0, cells: 0, maxBlocks, externalLinks, generatedStyles };
+  const { maxNodes = 50_000, maxSiblings = 4096, maxTableCells = 10_000 } = structure;
+  const fragment = parseFragment(source, { treeAdapter: boundedTree(maxSiblings) });
+  const state = { paged, nodes: 0, blocks: 0, cells: 0, maxBlocks, externalLinks, generatedStyles, rasterValidation, maxNodes, maxTableCells };
   fragment.childNodes = fragment.childNodes.filter(node => keepNode({ node, depth: 1, state }));
   return serialize(fragment);
 }
