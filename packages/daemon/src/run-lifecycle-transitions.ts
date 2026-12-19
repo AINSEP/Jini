@@ -91,7 +91,49 @@ export function createRunOnCancelRequestedMethod({ requireRun }: { requireRun: R
   };
 }
 
-export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }: { requireRun: ReturnType<typeof createRunLookup>; eventLog: EventLog; trackTerminalRun: ReturnType<typeof createTerminalRunTracker> }): RunLifecycle["finish"] {
+/**
+ * Appends 'end' and commits the terminal transition. With a prepared-emit queue (the media offload),
+ * it first waits, bounded, for the emits already queued, so a tool result still saving its screenshot
+ * is logged before 'end' instead of being refused after it; then the seal refuses the rest.
+ */
+async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, sealEmits }: {
+  readonly record: RunRecord; readonly finishInput: FinishRunInput; readonly eventLog: EventLog;
+  readonly trackTerminalRun: ReturnType<typeof createTerminalRunTracker>; readonly sealEmits: ((record: RunRecord) => Promise<() => void>) | undefined;
+}): Promise<RunStatus> {
+  // No queue, no extra tick: 'end' is appended exactly as it was before the offload existed.
+  const unseal = sealEmits === undefined ? undefined : await sealEmits(record);
+  try {
+    const endPayload: RunEndPayload = {
+      code: finishInput.code,
+      signal: finishInput.signal,
+      status: TERMINAL_OUTCOME_TO_END_STATUS[finishInput.status],
+      resumable: finishInput.resumable,
+      ...(finishInput.sessionRef !== undefined ? { sessionRef: finishInput.sessionRef } : {}),
+    };
+    const endEntry = await eventLog.append({ runId: finishInput.runId, event: 'end', data: endPayload });
+
+    // Commit the in-memory terminal transition only after its durable end entry exists. Until
+    // then `finishPromise` reserves the transition and blocks emits/concurrent finishes.
+    record.watchdog?.cancel({});
+    record.slowRunWatchdog?.cancel({});
+    record.status.state = finishInput.status;
+    record.status.updatedAt = endEntry.recordedAt;
+    record.status.endedAt = endEntry.recordedAt;
+    record.resumable = finishInput.resumable;
+    record.terminalEndEntry = endEntry;
+    trackTerminalRun(finishInput.runId, record, endEntry.recordedAt);
+    const endEvent = toRunEvent({ runId: finishInput.runId, entry: endEntry });
+    notifySubscribers(record, endEvent);
+
+    resolveTerminalWaiters(record);
+    return toPublicStatus(record);
+  } finally {
+    // Once 'end' is logged the terminal state refuses emits; if it failed to log, the run is still live.
+    unseal?.();
+  }
+}
+
+export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, sealEmits }: { requireRun: ReturnType<typeof createRunLookup>; eventLog: EventLog; trackTerminalRun: ReturnType<typeof createTerminalRunTracker>; sealEmits?: (record: RunRecord) => Promise<() => void> }): RunLifecycle["finish"] {
   return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef"> = {}): Promise<RunStatus> {
     const finishInput: FinishRunInput = { ...requiredArgs, ...optionalArgs };
     const record = requireRun(finishInput.runId);
@@ -102,32 +144,7 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }
     if (isTerminalRunState({ state: record.status.state })) {
       return toPublicStatus(record);
     }
-    const finishing = (async (): Promise<RunStatus> => {
-      const endPayload: RunEndPayload = {
-        code: finishInput.code,
-        signal: finishInput.signal,
-        status: TERMINAL_OUTCOME_TO_END_STATUS[finishInput.status],
-        resumable: finishInput.resumable,
-        ...(finishInput.sessionRef !== undefined ? { sessionRef: finishInput.sessionRef } : {}),
-      };
-      const endEntry = await eventLog.append({ runId: finishInput.runId, event: 'end', data: endPayload });
-
-      // Commit the in-memory terminal transition only after its durable end entry exists. Until
-      // then `finishPromise` reserves the transition and blocks emits/concurrent finishes.
-      record.watchdog?.cancel({});
-      record.slowRunWatchdog?.cancel({});
-      record.status.state = finishInput.status;
-      record.status.updatedAt = endEntry.recordedAt;
-      record.status.endedAt = endEntry.recordedAt;
-      record.resumable = finishInput.resumable;
-      record.terminalEndEntry = endEntry;
-      trackTerminalRun(finishInput.runId, record, endEntry.recordedAt);
-      const endEvent = toRunEvent({ runId: finishInput.runId, entry: endEntry });
-      notifySubscribers(record, endEvent);
-
-      resolveTerminalWaiters(record);
-      return toPublicStatus(record);
-    })();
+    const finishing = commitFinish({ record, finishInput, eventLog, trackTerminalRun, sealEmits });
     record.finishPromise = finishing;
     try {
       return await finishing;

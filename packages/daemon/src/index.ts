@@ -93,6 +93,16 @@ export {
 } from './run-lifecycle-registry.js';
 export { buildStartPayload } from './run-lifecycle-registration.js';
 export { deliverReplayedEvents, deliverUndeliveredEvents, finishStreamSubscription } from './run-lifecycle-events.js';
+export {
+  DEFAULT_TOOL_RESULT_MEDIA_MAX_BYTES,
+  DEFAULT_TOOL_RESULT_MEDIA_MIN_BASE64_CHARS,
+  DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS,
+  defaultToolResultMediaUrl,
+  offloadToolResultMedia,
+  toolResultMediaKey,
+  toolResultMediaType,
+  type ToolResultMediaStoreOptions,
+} from './tool-result-media-offload.js';
 export { computeRetentionDelayMs, armWatchdogIfConfigured, armSlowRunWatchdogIfConfigured } from './run-lifecycle-timers.js';
 export * from './ai-trace-lifecycle.js';
 export { type ConfirmationDecision, type ToolAuthorizationRequest, type ToolConfirmationRequest, type ExecutionDelegate, type ToolExecutionPhase, type ToolExecutionAuditEvent, type ToolExecutionAuditRecord, type ToolExecutionStatus, type ToolExecutionErrorKind, type ToolExecutionResult, type ToolExecutor, type PrepareToolGuidance, type CreateToolExecutorOptions } from './tool-executor-types.js';

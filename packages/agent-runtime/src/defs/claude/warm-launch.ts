@@ -1,22 +1,43 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
+function withoutStaticMcp(argv: readonly string[], mcpPath: string | undefined): string[] | undefined {
+  const args = [...argv];
+  if (!mcpPath) return args;
+  // A static entry would shadow the SDK server set and pin the first run's bearer.
+  const index = args.indexOf(mcpPath);
+  if (index < 1 || args[index - 1] !== '--mcp-config') return;
+  args.splice(index - 1, 2);
+  return args;
+}
+
+function parseLaunchSettings(raw: string | undefined): Record<string, any> | undefined {
+  // A settings file cannot be merged safely here. Leave that launch one-shot.
+  if (!raw?.trim().startsWith('{')) return;
+  try { return JSON.parse(raw); }
+  catch { return; }
+}
+
+function guardableHooks(settings: Record<string, any>): Record<string, any> | undefined {
+  if (settings.disableAllHooks || (settings.crossSessionInbound && settings.crossSessionInbound !== 'accept')) return;
+  const hooks = settings.hooks ?? {};
+  if (typeof hooks !== 'object' || Array.isArray(hooks)
+    || (hooks.PreToolUse !== undefined && !Array.isArray(hooks.PreToolUse))) return;
+  return hooks;
+}
+
 function guardedArgs({ argv, mcpPath, marker }: {
   argv: readonly string[]; mcpPath: string | undefined; marker: string;
 }) {
-  const args = [...argv];
-  if (mcpPath) {
-    // A static entry would shadow the SDK server set and pin the first run's bearer.
-    const index = args.indexOf(mcpPath);
-    if (index < 1 || args[index - 1] !== '--mcp-config') return;
-    args.splice(index - 1, 2);
-  }
+  const args = withoutStaticMcp(argv, mcpPath);
+  if (!args) return;
+  if (!args.includes('--settings')) args.push('--settings', '{}');
   const index = args.indexOf('--settings');
-  if (index < 0) return;
-  const settings = JSON.parse(args[index + 1]!);
-  if (settings.disableAllHooks || (settings.crossSessionInbound && settings.crossSessionInbound !== 'accept')) return;
+  const settings = parseLaunchSettings(args[index + 1]);
+  if (!settings) return;
+  const hooks = guardableHooks(settings);
+  if (!hooks) return;
   const guard = { hooks: [{ type: 'command', command: 'test -f ' + marker + ' || exit 2', timeout: 5 }] };
-  const hooks = settings.hooks ?? {};
   args[index + 1] = JSON.stringify({ ...settings, crossSessionInbound: 'accept',
     hooks: { ...hooks, PreToolUse: [guard, ...(hooks.PreToolUse ?? [])] } });
   return args;

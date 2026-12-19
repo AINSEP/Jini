@@ -97,6 +97,7 @@ function onDisconnected(ctx: FollowCtx) {
   const { s, env } = ctx;
   if (s.stopped || s.dropped) return;
   s.dropped = true;
+  env.handlers.onTurnState?.("disconnected");
   s.streamEpoch += 1;
   s.recoveryPending = true;
   s.reconnectDelayMs = Math.min(30_000, Math.max(1_000, s.reconnectDelayMs * 2));

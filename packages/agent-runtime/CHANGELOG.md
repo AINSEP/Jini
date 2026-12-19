@@ -1,3 +1,15 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Local owner chats now keep eligible Claude sessions between turns by default. AssistantHost supplies conversation identity and releases sessions on deletion or shutdown. Durable launch callbacks receive trusted chat identity. Kernel security mode `host` keeps process reuse enabled and locks the OS-account mailbox unless `security.singlePrincipal` is true. Only agents with a live adapter register for peer mail. Multi-principal services must set `liveChats.multiPrincipal: true` to disable reuse and the local mailbox before the first turn.
+
+## 0.7.26
+
+- Claude Code tool results now carry their images in `media` (`{type:'image', mimeType, data}`) instead of JSON-stringified into `content`, the same shape Codex results use. The text of the result stays in `content`.
+
 ## 0.7.25
 
 - New subpath `@jini-ai/agent-runtime/stream-line-limit` exports `MAX_STREAM_LINE_CHARS`, the stream parsers' existing 8 MiB line cap, so a host can frame stdout to the same limit (the daemon's tests pin its own copy to it).
