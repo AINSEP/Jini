@@ -35,6 +35,25 @@ describe('A2uiSurfaceCard', () => {
     expect(document.querySelector('.a2ui-column')).not.toBeNull();
   });
 
+  it('lays out a nested row and column with catalog alignment and distribution in a narrow pane', () => {
+    const events = [createSurfaceMessage('s1', [
+      { id: 'root', component: 'Column', children: ['row'], align: 'end', justify: 'center' },
+      { id: 'row', component: 'Row', children: ['first', 'second'], align: 'center', justify: 'spaceBetween' },
+      { id: 'first', component: 'Text', text: 'First' },
+      { id: 'second', component: 'Text', text: 'Second' },
+    ])];
+    const { container } = renderWithChatSurfaces(<div style={{ width: 240 }}>
+      <A2uiSurfaceCard name="a2ui" clock={testClock} events={events} runStreaming={false} runSucceeded runId="run-1" />
+    </div>);
+    expect(container.querySelector('.a2ui-column')).toHaveStyle({
+      display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center',
+    });
+    expect(container.querySelector('.a2ui-row')).toHaveStyle({
+      display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    });
+    expect(screen.getByText('First').parentElement).toBe(screen.getByText('Second').parentElement);
+  });
+
   it('uses the host catalog with the supplied registry on mount and rebuilds on remount in Strict Mode', () => {
     const host = fakeChatSurfaces();
     const catalogFromRegistry = vi.fn(host.a2ui.catalogFromRegistry);

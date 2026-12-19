@@ -1,4 +1,4 @@
-import { writeNumericBinding, type ComponentInstance, type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
+import { a2uiLayoutStyle, writeNumericBinding, type ComponentInstance, type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
 import type { ChangeEvent } from 'react';
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import { parseDynamicValue, type A2uiInterpreter } from '@jini-ai/protocol/a2ui';
@@ -63,8 +63,12 @@ export function renderA2uiPrimitive(props: PrimitiveProps, _options = {}): React
   switch (component.component) {
     case 'TextField': return renderNumericField(props);
     case 'Text': return createElement('span', { ...attributes, className: `a2ui-text a2ui-text-${String(component.props.variant)}` }, resolveText(component.props.text));
-    case 'Column': return createElement('div', { ...attributes, className: 'a2ui-column' }, renderChildList(component.props.children));
-    case 'Row': return createElement('div', { ...attributes, className: 'a2ui-row' }, renderChildList(component.props.children));
+    case 'Column':
+    case 'Row': {
+      const direction = component.component === 'Row' ? 'row' : 'column';
+      const style = a2uiLayoutStyle({ direction, align: component.props.align, justify: component.props.justify });
+      return createElement('div', { ...attributes, className: `a2ui-${direction}`, style }, renderChildList(component.props.children));
+    }
     case 'Card': return createElement('div', { ...attributes, className: 'a2ui-card' }, renderChild(String(component.props.child)));
     case 'Button': return createElement('button', { ...attributes, type: 'button', className: `a2ui-button a2ui-button-${String(component.props.variant)}`,
       onClick: () => onAction(componentId) }, renderChild(String(component.props.child)));
