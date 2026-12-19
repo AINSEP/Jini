@@ -9,3 +9,5 @@ Add optional page search and approval-gated child page creation.
 Add optional read-only security inspection for supplied text.
 
 Add optional web search with canonical source metadata.
+
+Add optional read-only public job feeds and application tracker parsing.
