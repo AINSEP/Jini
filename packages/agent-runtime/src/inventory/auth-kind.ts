@@ -36,13 +36,38 @@ function codexKind(output: string): CliAuthKind {
   return kinds.size === 1 ? [...kinds][0]! : 'unknown';
 }
 
+type StoredCredentialMatcher = (line: string) => boolean;
+
+// Compiled separately so the inventory subpath stays usable outside Node.
+const sgr = new RegExp(String.fromCharCode(27) + '\\[[0-?]*[ -/]*[@-~]', 'g');
+
+function listedCredentialKind(output: string, matches: StoredCredentialMatcher): CliAuthKind {
+  let foundSection = false;
+  let insideCredentials = false;
+  for (const line of output.replace(sgr, '').split(/\r\n?|\n/)) {
+    const heading = /^\s*[^\w\s]*\s*(Credentials|Environment)\b/i.exec(line);
+    // Only the stored-credential section can prove local sign-in.
+    if (heading) {
+      insideCredentials = heading[1]!.toLowerCase() === 'credentials';
+      foundSection ||= insideCredentials;
+      continue;
+    }
+    // Other boxes and plain section headings terminate the stored listing.
+    if (/^\s*[┌└]|^[A-Za-z]/.test(line)) insideCredentials = false;
+    if (insideCredentials && matches(line)) return 'subscription';
+  }
+  return foundSection ? 'signed-out' : 'unknown';
+}
+
 /** Classify evidence from the selected executable's existing probe, independent of configured keys. */
 export function classifyCliAuth({ agentId, stdout, stderr }: {
   agentId: string; stdout: string; stderr: string;
-}): CliAuthKind {
+}, { storedCredentialMatches }: { storedCredentialMatches?: StoredCredentialMatcher } = {}): CliAuthKind {
   if (stdout.length + stderr.length > 64_000) return 'unknown';
   const encoder = new TextEncoder();
   if (encoder.encode(stdout).length + encoder.encode(stderr).length > 64_000) return 'unknown';
+  // A supplied matcher selects stored-list evidence and models stderr as diagnostic output.
+  if (storedCredentialMatches) return listedCredentialKind(stdout, storedCredentialMatches);
   if (agentId === 'claude') return claudeKind(stdout);
   if (agentId === 'codex') return codexKind(stdout + '\n' + stderr);
   return 'unknown';

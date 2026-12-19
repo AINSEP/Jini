@@ -1149,9 +1149,12 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | Entry point | Capability |
 |---|---|
 | `@jini-ai/agent-runtime` | Detect installed coding CLIs and their models, resolve how to launch them, stream their output; ACP/pi-rpc protocols and LLM provider adapters. `createNativeAgentRuntime()` bundles detection, model probes and launch resolution; the `RuntimeAgentDef` type lives in `@jini-ai/core/contracts/agents`. |
+| `@jini-ai/agent-runtime` | Restrict executable lookup to absolute PATH directories, including quoted directories. |
 | `@jini-ai/agent-runtime/cli-probe-cache` | Queue and cache slow CLI detection/model probes; collect settled agents. |
+| `@jini-ai/agent-runtime/cli-probe-cache` | Await one shared CLI probe for cold or forced reads and receive its result or failure. |
 | `@jini-ai/agent-runtime/custom-instructions` | Resolve and cache user custom instructions and format them as a prompt overlay. |
 | `@jini-ai/agent-runtime/inventory` | Build a summarized inventory of detected agents. |
+| `@jini-ai/agent-runtime/inventory` | Classify a CLI login using a caller-selected stored credential and exclude environment listings. |
 | `@jini-ai/agent-runtime/model-catalog/cache` | Cache discovered models per instance and merge model lists. |
 | `@jini-ai/agent-runtime/model-catalog/live-discovery` | Fetch live model lists from vendor APIs with a host-supplied key and merge them with probed lists. |
 | `@jini-ai/agent-runtime/model-discovery` | Per-agent model discovery with TTL caching and an offline snapshot fallback; pick the model a launch uses. |

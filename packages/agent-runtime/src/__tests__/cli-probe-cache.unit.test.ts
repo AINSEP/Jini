@@ -228,3 +228,57 @@ test("collectSettledAgents keeps the current order, appends new ids, and drops r
   assert.deepEqual(published[0]!.snapshot, [{ id: "a", v: "old" }, { id: "b", v: "live" }]);
   assert.deepEqual(result, [{ id: "b", v: "live" }, { id: "new", v: "live" }]);
 });
+
+test("await mode returns one completed snapshot for overlapping cold and forced reads", async () => {
+  const next = deferred<string[]>();
+  const forces: boolean[] = [];
+  const cache = createCliProbeCache({
+    initial: () => { throw new Error("await mode should not use the initial snapshot"); },
+    probeQueue: createCliProbeQueue(),
+    probe: ({ force }) => { forces.push(force); return next.promise; },
+  }, { mode: "await" });
+  const cold = cache.read({});
+  assert.equal(cache.read({ force: true }), cold);
+  assert.equal(cache.read({ force: true }), cold);
+  next.resolve(["completed"]);
+  assert.deepEqual(await cold, ["completed"]);
+  await cache.settled({});
+  assert.deepEqual(forces, [false]);
+  assert.deepEqual(await cache.read({}), ["completed"]);
+  assert.deepEqual(forces, [false]);
+});
+
+test("await mode shares failure, leaves a fresh snapshot usable, and retries on the next forced read", async () => {
+  const failure = new Error("probe failed");
+  let calls = 0;
+  const probeQueue = createCliProbeQueue();
+  const cache = createCliProbeCache({
+    initial: () => "initial",
+    probeQueue,
+    probe: async () => {
+      calls++;
+      if (calls === 2) throw failure;
+      return "result " + calls;
+    },
+  }, { mode: "await" });
+  assert.equal(await cache.read({}), "result 1");
+  const forced = cache.read({ force: true });
+  assert.equal(cache.read({ force: true }), forced);
+  assert.equal(await cache.read({}), "result 1");
+  await assert.rejects(forced, error => error === failure);
+  assert.equal(await cache.read({ force: true }), "result 3");
+});
+
+test("an initial await mode failure is retryable without forcing", async () => {
+  let attempts = 0;
+  const cache = createCliProbeCache({
+    initial: () => "initial",
+    probeQueue: createCliProbeQueue(),
+    probe: async () => {
+      if (++attempts === 1) throw new Error("unavailable");
+      return "ready";
+    },
+  }, { mode: "await" });
+  await assert.rejects(cache.read({}), /unavailable/);
+  assert.equal(await cache.read({}), "ready");
+});

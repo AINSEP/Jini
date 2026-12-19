@@ -177,13 +177,22 @@ export function agentBinEnvKey({ agentId }: { agentId: string | undefined }, _op
   return AGENT_BIN_ENV_KEYS.get(agentId) ?? null;
 }
 
-export function resolveOnPath({ bin }: { bin: string }, options: ExecutableResolutionOptions = {}): string | null {
-  return searchPath({ bin }, withDefaults(options));
+/** Resolve a binary, optionally restricting lookup to absolute directories in the supplied PATH. */
+export function resolveOnPath({ bin }: { bin: string }, options: ExecutableResolutionOptions & { pathOnly?: boolean } = {}): string | null {
+  const resolved = withDefaults(options);
+  if (!options.pathOnly) return searchPath({ bin }, resolved);
+  // Explicit paths and parent segments must not escape the PATH-only search.
+  if (!bin || /[\\/:]/.test(bin) || bin === '.' || bin === '..') return null;
+  const raw = resolved.env.PATH ?? (process.platform === 'win32' ? resolved.env.Path : undefined) ?? '';
+  const dirs = raw.split(delimiter)
+    .map(dir => dir.replace(/^"(.*)"$/, '$1'))
+    .filter(dir => path.isAbsolute(dir));
+  return searchPath({ bin, dirs }, resolved);
 }
 
-function searchPath({ bin }: { bin: string }, options: ResolvedOptions): string | null {
+function searchPath({ bin, dirs }: { bin: string; dirs?: string[] }, options: ResolvedOptions): string | null {
   const exts = process.platform === 'win32' ? pathExtEntries(options.env) : [''];
-  for (const dir of resolvePathDirs(options)) {
+  for (const dir of dirs ?? resolvePathDirs(options)) {
     for (const ext of exts) {
       const full = path.join(dir, bin + ext);
       const executable = executableFilePath(full, options);

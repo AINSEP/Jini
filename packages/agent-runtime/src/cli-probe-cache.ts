@@ -26,50 +26,71 @@ export interface CliProbeProgress<T> {
  * @complexity O(1) bookkeeping; snapshot/probe cost belongs to the injected inventory port. */
 export function createCliProbeCache<T>(
   { initial, probe, probeQueue }: { initial: () => T; probe: (input: { force: boolean }, progress: CliProbeProgress<T>) => Promise<T>; probeQueue: CliProbeQueue },
-  { expiresAt, retryAfterMs }: {
+  { expiresAt, retryAfterMs, mode = "background" }: {
     expiresAt?: (input: { snapshot: T }, options: Record<string, never>) => number;
     retryAfterMs?: number;
+    /** Cold, expired and forced reads can instead await one scan and receive its error. */
+    mode?: "background" | "await";
   } = {},
 ) {
   let snapshot: Promise<T> | undefined;
-  let pending: Promise<void> | undefined;
+  let pending: Promise<T> | undefined;
   let rescanQueued = false;
   let snapshotExpiresAt: number | undefined;
   // The keys the running scan has not settled; undefined until its probe first publishes.
   let pendingKeys: ReadonlySet<string> | undefined;
 
   /** The progress port for one scan. A publish after that scan ended is ignored. */
-  function progressFor({ scan }: { scan: Promise<void> | undefined }, _options: Record<string, never> = {}): CliProbeProgress<T> {
+  function progressFor({ scan }: { scan: Promise<T> }, _options: Record<string, never> = {}): CliProbeProgress<T> {
     return { publish: ({ snapshot: partial, pendingKeys: keys }) => {
+      // Ignore stale publications and keep the last complete snapshot in await mode.
       if (pending !== scan) return;
-      snapshot = Promise.resolve(partial);
+      if (mode === "background") snapshot = Promise.resolve(partial);
       pendingKeys = new Set(keys);
     } };
   }
 
-  function refresh({ force }: { force: boolean }, _options: Record<string, never> = {}): void {
-    if (pending) { rescanQueued ||= force; return; }
-    snapshotExpiresAt = Infinity;
+  function refresh({ force }: { force: boolean }): Promise<T> {
+    // Background reads hold the previous snapshot while this scan is pending.
+    if (mode === "background") snapshotExpiresAt = Infinity;
     pendingKeys = undefined;
-    // Let the request serialize its cached response before even launching the first CLI.
-    const turn = new Promise<void>(resolve => { setImmediate(resolve); });
-    const scan: Promise<void> = probeQueue.tail.then(() => turn).then(async () => {
-      try {
-        const result = await probe({ force }, progressFor({ scan }));
-        snapshotExpiresAt = expiresAt?.({ snapshot: result }, {}) ?? Infinity;
-        snapshot = Promise.resolve(result);
-      }
-      catch {
-        // Keep last-good data without hammering a failing host or caching an initial failure forever.
-        snapshotExpiresAt = retryAfterMs === undefined ? Infinity : Date.now() + retryAfterMs;
-      }
+    // Background reads get a turn to serialize the cached response before a CLI runs.
+    const turn = mode === "background" ? new Promise<void>(resolve => { setImmediate(resolve); }) : undefined;
+    const scan: Promise<T> = probeQueue.tail.then(() => turn).then(async () => {
+      const result = await probe({ force }, progressFor({ scan }));
+      snapshotExpiresAt = expiresAt?.({ snapshot: result }, {}) ?? Infinity;
+      snapshot = Promise.resolve(result);
+      return result;
+    }).catch(error => {
+      // Only background callers swallow failures and honor the retry cooldown.
+      if (mode === "background") snapshotExpiresAt = retryAfterMs === undefined ? Infinity : Date.now() + retryAfterMs;
+      throw error;
     }).finally(() => {
       pending = undefined;
       pendingKeys = undefined;
+      // A forced background read requests one extra scan after the running one.
       if (rescanQueued) { rescanQueued = false; refresh({ force: true }); }
     });
     pending = scan;
-    probeQueue.tail = scan;
+    // A rejected scan must not poison the queue shared across caches.
+    probeQueue.tail = scan.then(() => {}, () => {});
+    return scan;
+  }
+
+  function readAwaited(force: boolean): Promise<T> {
+    // Regular reads can still use a fresh completed snapshot during a forced refresh.
+    if (!force && snapshot && (snapshotExpiresAt ?? 0) > Date.now()) return snapshot;
+    return pending ?? refresh({ force });
+  }
+
+  function readBackground(force: boolean): Promise<T> {
+    snapshot ??= Promise.resolve(initial());
+    if (snapshotExpiresAt === undefined || force || snapshotExpiresAt <= Date.now()) {
+      // Preserve the existing background rescan semantics.
+      if (pending) rescanQueued ||= force;
+      else refresh({ force });
+    }
+    return snapshot;
   }
 
   return {
@@ -80,13 +101,11 @@ export function createCliProbeCache<T>(
       return key === undefined || pendingKeys === undefined || pendingKeys.has(key);
     },
     read({ force = false }: { force?: boolean }, _options: Record<string, never> = {}): Promise<T> {
-      snapshot ??= Promise.resolve(initial());
-      if (snapshotExpiresAt === undefined || force || snapshotExpiresAt <= Date.now()) refresh({ force });
-      return snapshot;
+      return mode === "await" ? readAwaited(force) : readBackground(force);
     },
     /** Explicit completion port for diagnostics/tests; HTTP readers never call it. */
     async settled(_input: Record<string, never>, _options: Record<string, never> = {}): Promise<void> {
-      while (pending) await pending;
+      while (pending) await pending.catch(() => {});
     },
   };
 }
