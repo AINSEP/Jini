@@ -21,16 +21,23 @@ async function readOpened(handle: FileHandle): Promise<ReadOutcome> {
   const stat = await handle.stat();
   if (!stat.isFile()) return { refusal: "File request refused: only regular text files are readable." };
   if (stat.size > MAX_FILE_BYTES) return { refusal: TOO_LARGE };
-  const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);
+  const bytes = await readBoundedBytes(handle, MAX_FILE_BYTES);
+  return bytes.length > MAX_FILE_BYTES ? { refusal: TOO_LARGE } : decodeText(bytes);
+}
+
+/** Shared by installed text readers. Probe one byte past the cap to detect growth. */
+export async function readBoundedBytes(handle: FileHandle, cap: number): Promise<Buffer> {
+  const buffer = Buffer.alloc(cap + 1);
   let length = 0;
   while (length < buffer.length) {
     const { bytesRead } = await handle.read(buffer, length, buffer.length - length, null);
     if (!bytesRead) break;
     length += bytesRead;
   }
-  return length > MAX_FILE_BYTES ? { refusal: TOO_LARGE } : decodeText(buffer.subarray(0, length));
+  return buffer.subarray(0, length);
 }
 
+export const TEXT_OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 /** Whitespace control bytes text may carry: tab, LF and CR. */
 const TEXT_CONTROL_BYTES: ReadonlySet<number> = new Set([9, 10, 13]);
 function isControlByte(byte: number): boolean {
@@ -69,7 +76,7 @@ function validateFile(file: string): string | undefined {
 
 /** Open the resolved target with no-follow and read at most cap + 1, including growing files. */
 export async function readContained(filesystem: FilesystemPort, absolute: string): Promise<ReadOutcome> {
-  const handle = await filesystem.open(absolute, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => undefined);
+  const handle = await filesystem.open(absolute, TEXT_OPEN_FLAGS).catch(() => undefined);
   if (!handle) return { refusal: UNREADABLE };
   // Never reflect native errors or caller paths: either can contain an absolute host path.
   return readOpened(handle).catch(() => ({ refusal: UNREADABLE })).finally(() => handle.close().catch(() => {}));
