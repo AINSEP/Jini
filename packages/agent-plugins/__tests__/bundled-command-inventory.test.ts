@@ -14,6 +14,10 @@ it('accounts for every shipped executable tool manifest in the bundled command c
       if (Array.isArray(document?.tools)) manifests.push(`${plugin.name}/${file.name}`);
     }
   }
+  // google-workspace/__tests__/command-examples.test.mjs loads this manifest's real modules and
+  // checks every projected registry descriptor. Changes to the inventory must add coverage there too.
+  // Calendar's installed modules and projected examples are covered by calendar/__tests__/tools.test.mjs.
+  // The migrated bundles also load their real declarations in the tests below.
   expect(manifests.sort()).toEqual([
     'apply-to-jobs/jini-agent-tools.json',
     'calendar/jini-agent-tools.json',
