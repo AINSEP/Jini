@@ -67,6 +67,27 @@ import { pdfExtractor } from '@jini-ai/file-processor/read/pdf';
 const reader = createFileReader({ roots: {} }, { extractors: [pdfExtractor] });
 ```
 
+ExcelJS 4.4.0 depends on an affected Unzipper version. If you install the XLSX
+peer, merge this override into your app's root `package.json` for npm:
+
+```json
+{
+  "overrides": {
+    "exceljs": { "unzipper": "0.12.5" }
+  }
+}
+```
+
+For pnpm, merge the override into the root `pnpm-workspace.yaml`:
+
+```yaml
+overrides:
+  'exceljs>unzipper': 0.12.5
+```
+
+Reinstall to update the host lockfile, then rerun its production audit.
+[Unzipper advisory GHSA-2756-j7rr-9464](https://github.com/advisories/GHSA-2756-j7rr-9464)
+
 Add an app-owned `FileExtractor` the same way, for example one that performs OCR on PDFs.
 Without an extractor, a recognized PDF, DOCX or XLSX returns `unsupported_type` with copy
 explaining that the format is not enabled. Built-in Office extractors verify ZIP expansion
