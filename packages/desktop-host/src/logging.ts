@@ -13,7 +13,7 @@
  * package should not hardcode that a caller's error taxonomy matches OD's.
  */
 import { appendFileSync } from 'node:fs';
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { describeLogMeta, type LogDiagnosticsSink, type Logger } from '@jini-ai/core/primitives';
@@ -119,7 +119,14 @@ export function isHarmlessSocketOptionError({ value }: { value: unknown }): bool
   return message.includes('EINVAL');
 }
 
+export interface RendererProcessGoneDetails {
+  readonly reason: string;
+  readonly exitCode: number;
+}
+
 export interface InstallFatalExceptionHandlersOptions {
+  /** Optional host recovery or reporting callback for renderer exits. */
+  onRenderProcessGone?: (details: RendererProcessGoneDetails) => void | Promise<void>;
   isHarmless?: (args: { value: unknown }) => boolean;
   reporter?: Pick<ErrorReporter, 'record'>;
   /** Host-owned native crash or exit hook. Defaults to a nonzero process exit. */
@@ -129,6 +136,7 @@ export interface InstallFatalExceptionHandlersOptions {
 type FatalFault = { error: unknown; step: string };
 type FatalExceptionHandlerPorts = {
   logger: Logger;
+  bindRenderProcessGone?: (listener: (details: RendererProcessGoneDetails) => void) => () => void;
   bindFatalEvents: (listeners: {
     uncaught: (error: unknown) => void;
     rejected: (error: unknown) => void;
@@ -139,14 +147,32 @@ type FatalExceptionHandlerPorts = {
  * Installs `uncaughtException`/`unhandledRejection` handlers that log and
  * swallow harmless errors, and for anything else remove themselves before
  * calling the host's exit hook. Detaching before reporting keeps a diagnostics fault
- * from reaching the same handlers during teardown. Returns a function that uninstalls both handlers.
+ * from reaching the same handlers during teardown. The returned function removes all bindings.
  */
 export function installFatalExceptionHandlers(
-  { logger, bindFatalEvents }: FatalExceptionHandlerPorts,
-  { reporter, isHarmless = isHarmlessSocketOptionError, ...options }: InstallFatalExceptionHandlersOptions = {},
+  { logger, bindFatalEvents, bindRenderProcessGone }: FatalExceptionHandlerPorts,
+  { reporter, isHarmless = isHarmlessSocketOptionError, onRenderProcessGone, ...options }: InstallFatalExceptionHandlersOptions = {},
 ): () => void {
   return installDesktopFatalBoundary({
-    bindFatalEvents,
+    bindFatalEvents: listeners => {
+      const unbindFatal = bindFatalEvents(listeners);
+      // The renderer may be restarted independently of the main process.
+      if (!bindRenderProcessGone || !onRenderProcessGone) return unbindFatal;
+      try {
+        const unbindRenderer = bindRenderProcessGone(details => {
+          // A recovery callback may reject without turning the renderer exit into a host failure.
+          void orFallback({ work: () => onRenderProcessGone(details), fallback: undefined, step: 'Handle renderer process exit' });
+        });
+        return () => {
+          unbindFatal();
+          orFallbackSync({ work: unbindRenderer, fallback: undefined, step: 'Detach renderer exit handler' });
+        };
+      } catch (error) {
+        // Roll back the process listeners if the host cannot subscribe to renderer exits.
+        unbindFatal();
+        throw error;
+      }
+    },
     onFatal: fault => {
       const errorId = recordFailureReference({ ...fault, operation: 'process.fatal' }, { reporter });
       logger.error({ message: `The desktop host stopped unexpectedly. Reopen the application. (error ${errorId})` });

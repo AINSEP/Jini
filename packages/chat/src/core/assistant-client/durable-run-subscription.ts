@@ -64,7 +64,7 @@ function notifyTerminal({ ctx, message, status, handlers }: {
   ctx: FollowCtx; message: ChatMessage; status: ChatMessage['runStatus']; handlers: FollowCtx['env']['handlers'];
 }, _optional = {}): void {
   if (status === 'succeeded' || status === 'failed' || status === 'canceled') {
-    handlers.onTerminal?.({ status, runId: message.runId ?? ctx.s.runId, events: message.events ?? [] });
+    handlers.onTerminal?.({ status, runId: message.runId ?? ctx.s.runId, events: message.events ?? [], ...(message.endedAt === undefined ? {} : { endedAt: message.endedAt }) });
   }
 }
 

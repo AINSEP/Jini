@@ -50,7 +50,8 @@ export function defaultChatPaneSelection({ agent }: { agent: ChatPaneAgent }): C
   // Legacy hosts without structured resolution retain their first-concrete-entry behavior.
   // Use that fallback for unresolved native defaults too: an off-list alias must not strand
   // a usable catalog. The picker still excludes aliases without concrete model evidence.
-  const model = configuredPickerModel(agent) || concreteModelOptions(agent)[0]?.id;
+  const fallback = agent.requireExplicitModelChoice ? undefined : concreteModelOptions(agent)[0]?.id;
+  const model = configuredPickerModel(agent) || fallback;
   // The level the CLI runs at when no effort is named, so the picker shows what a run will get.
   const reasoning = defaultReasoningFor({ agent, model: concreteModelOptions(agent).find(option => option.id === model) });
   return selectionOf({ agentId: agent.id, model, reasoning });

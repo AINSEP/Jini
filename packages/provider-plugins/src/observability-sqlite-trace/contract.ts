@@ -75,3 +75,13 @@ export interface TraceErrorRecord {
 
 /** Re-exported so a host reads the event vocabulary from the entry it builds the sink against. */
 export type { AiContentCapture, AiTraceEvent };
+
+// A transaction belongs to the connection, including across awaits. Keep other writes
+// on that handle out of the transaction. SQLite serializes separate connections.
+const tails = new WeakMap<SqliteTraceDatabase, Promise<void>>();
+
+export function serializeTraceAccess<T>(db: SqliteTraceDatabase, work: () => T | Promise<T>): Promise<T> {
+  const next = (tails.get(db) ?? Promise.resolve()).then(work);
+  tails.set(db, next.then(() => undefined, () => undefined));
+  return next;
+}
