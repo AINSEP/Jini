@@ -1,0 +1,11 @@
+{"query":"create a promotion","expected":["promo_create"],"siblings":["promo_update","promo_pause"],"kind":"ordinary","note":"Direct wording of promo_create."}
+{"query":"refund a customer order","expected":["order_refund"],"kind":"ordinary","note":"Direct wording of order_refund."}
+{"query":"list recent orders","expected":["order_list"],"kind":"ordinary","note":"Direct wording of order_list."}
+{"query":"how much money did we make last month","expected":["report_sales"],"kind":"paraphrase","note":"Revenue over a date range, no shared nouns."}
+{"query":"change what an item costs","expected":["product_update"],"siblings":["product_create"],"kind":"paraphrase","note":"Price change on an existing product."}
+{"query":"stop the running promotion","expected":["promo_pause"],"siblings":["promo_delete","promo_update"],"kind":"sibling","note":"Stop without deleting is pause."}
+{"query":"remove a promotion permanently","expected":["promo_delete"],"siblings":["promo_pause"],"kind":"sibling","note":"Permanent removal is delete."}
+{"query":"create a promotion paused","expected":["promo_create"],"siblings":["vendor_acme_promo_create","vendor_acme_promo_pause","promo_pause"],"kind":"vendor","note":"promo_create supports startPaused; Acme tools are the vendor twins."}
+{"query":"pause the acme partner promo","expected":["vendor_acme_promo_pause"],"siblings":["promo_pause"],"kind":"vendor","note":"Names the Acme network explicitly."}
+{"query":"translate the shop into French","expected":[],"kind":"unsupported","note":"No localization tool."}
+{"query":"refund a promotion budget to the card","expected":[],"kind":"unsupported","note":"Near miss: order_refund refunds orders, not promotion spend."}
