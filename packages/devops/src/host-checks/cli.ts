@@ -1,7 +1,24 @@
-import type { CheckId } from './profile.js'
+import type { CheckId, CheckResult, Finding } from './profile.js'
 
 const requiredFlags = ['--root', '--profile', '--base', '--head'] as const
 const flags = Object.freeze([...requiredFlags, '--check', '--format']) as readonly string[]
+
+// Keep diagnostic text tied to the CLI's finite code vocabulary.
+const failureMessages = {
+  usage: 'host checks: usage\n',
+  profile: 'host checks: profile\n',
+  source: 'host checks: source\n',
+  analyzer: 'host checks: analyzer\n',
+} satisfies Record<Extract<CheckResult, { exit: 2 }>['error'], string>
+
+const findingLabels = {
+  new: 'new',
+  worse: 'worse',
+  stale: 'stale',
+  improved: 'improved',
+  removed: 'removed',
+  'debt-growth': 'debt-growth',
+} satisfies Record<Finding['reason'], string>
 
 function readFlags(argv: readonly string[]): Map<string, string> {
   const values = new Map<string, string>()
@@ -61,13 +78,13 @@ export async function runHostCheckCli(argv: readonly string[]): Promise<number> 
   return result.exit
 }
 
-function writeResult(result: import('./profile.js').CheckResult, format: string): void {
+function writeResult(result: CheckResult, format: string): void {
   if (format === 'json') process.stdout.write(JSON.stringify(result) + '\n')
   if (result.exit === 2) {
-    process.stderr.write('host checks: ' + result.error + '\n')
+    process.stderr.write(failureMessages[result.error])
   } else if (format === 'text') {
     for (const entry of result.findings) {
-      process.stdout.write(`[${entry.check}] ${entry.path}:${entry.line} ${entry.reason} ${entry.id}\n`)
+      process.stdout.write(`[${entry.check}] ${entry.path}:${entry.line} ${findingLabels[entry.reason]} ${entry.id}\n`)
     }
     if (result.exit === 0) process.stdout.write('host checks: ok\n')
   }

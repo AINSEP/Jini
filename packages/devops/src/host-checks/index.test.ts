@@ -155,3 +155,17 @@ it('keeps CLI usage diagnostics on stderr in JSON mode', () => {
     2, '{"version":1,"exit":2,"error":"usage"}\n', 'host checks: usage\n',
   ])
 })
+
+it('reports a complexity finding with its fixed code in text mode', () => {
+  const { root, write, commit } = repository()
+  write('src/a.ts', 'export const value = 1')
+  write('complexity.json', '[]')
+  const base = commit('base')
+  write('src/a.ts', 'export function run(a: boolean) { if (a) return 1; return 2 }')
+  const head = commit('head')
+  write('profile.json', JSON.stringify(complexity))
+  const finding = runCli('--root', root, '--profile', join(root, 'profile.json'), '--base', base, '--head', head)
+  expect([finding.status, finding.stdout, finding.stderr]).toEqual([
+    1, '[complexity] src/a.ts:1 new ["src/a.ts","run","complexity"]\n', '',
+  ])
+})
