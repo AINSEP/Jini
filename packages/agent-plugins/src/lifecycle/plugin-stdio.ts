@@ -61,7 +61,7 @@ export function createPluginStdioCaller(required: PluginStdioPorts, _optional: R
       const entry = await required.assertContained({ packageRoot: revision.packageRoot, entryPath });
       const env = await consumeGrant({ ...options, scope });
       // Credential grants may not replace the module chosen by the trusted runtime configuration.
-      if (Object.hasOwn(env, 'JINI_PLUGIN_MCP_MODULE')) throw new Error('Runtime module override refused');
+      if (Object.keys(env).some(name => name.toUpperCase() === 'JINI_PLUGIN_MCP_MODULE')) throw new Error('Runtime module override refused');
       input.signal.throwIfAborted();
       const fresh = await requireRevision({ ports: required, scope });
       if (fresh.packageRoot !== revision.packageRoot) throw new Error('Revision changed');
